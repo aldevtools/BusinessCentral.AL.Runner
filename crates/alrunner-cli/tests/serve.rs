@@ -6169,6 +6169,7 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
             "recordWrites",
             "recordTransactionEnds",
             "recordLoads",
+            "profileRecordOperations",
         ]
     );
     s.send(json!({"command": "capabilities", "extra": 1}));

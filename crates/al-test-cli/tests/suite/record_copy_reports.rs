@@ -2175,13 +2175,13 @@ codeunit 50155 "BW Test"
     end;
 
     [Test]
-    procedure FieldDescending_Refused()
+    procedure FieldDescending_SessionCaller()
     var
         Line: Record "BW Row";
     begin
         Seed(Line);
         Line.SetAscending(Code, false);
-        Expect(Callee.Describe(Line), '');
+        Expect(Callee.Describe(Line), 'f={} n=2 key=Code asc=Yes grp=0 mo=No');
     end;
 
     [Test]
@@ -2244,13 +2244,13 @@ codeunit 50155 "BW Test"
 
     // Last: the filter of group 1 it leaves is seen by every record of the table in the session.
     [Test]
-    procedure Group1_Refused()
+    procedure Group1_SessionCaller()
     var
         Line: Record "BW Row";
     begin
         Seed(Line);
         InGroup(Line, 1);
-        Expect(Callee.Describe(Line), '');
+        Expect(Callee.Describe(Line), 'f={} n=1 key=Code asc=Yes grp=0 mo=No');
     end;
 }
 "##;
@@ -2269,10 +2269,12 @@ fn by_value_views_of_the_probe_run_and_their_neighbors_refuse_or_keep_main() {
         ("TemporaryToPlainParameter_Pinned", PASS, false),
         // No filter to drop: what main gave (corpus:"LT TRV Tests" pins the stored table).
         ("TemporaryToPlainParameter_NoFilter_NotFlagged", PASS, false),
-        ("Group1_Refused", VIEW_REFUSED, false),
+        // A caller in the session company, codeunit to codeunit: the fresh view of corpus PR 2591 (flagged).
+        ("Group1_SessionCaller", PASS, true),
         ("Group3_Refused", VIEW_REFUSED, false),
         ("CallerStandsInGroup4_Refused", VIEW_REFUSED, false),
-        ("FieldDescending_Refused", VIEW_REFUSED, false),
+        // A caller in the session company, codeunit to codeunit: the fresh view of corpus PR 2591 (flagged).
+        ("FieldDescending_SessionCaller", PASS, true),
         ("PageProcedure_Group0Filter_Refused", VIEW_REFUSED, false),
         ("PageProcedure_NoFilter_KeepsMain", PASS, false),
         ("TableExtensionProcedure_Group0Filter_Refused", VIEW_REFUSED, false),

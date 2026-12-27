@@ -65,18 +65,6 @@ codeunit 50100 C {
     begin
         Cleanup(); if TryAssignGlobal() then exit('assigned'); exit(GetLastErrorText() + '|' + GetLastErrorCode());
     end;
-    procedure HeldByValueAfterUnregister(): Text
-    var O: Record \"ALT CRM Order\"; V: Variant;
-    begin
-        Cleanup(); Reg(); V := O; Cleanup(); Ran := false; Take(V); exit(Format(Ran));
-    end;
-    local procedure Filled(var V: Variant) var O: Record \"ALT CRM Order\"; begin Cleanup(); Reg(); V := O; Cleanup(); end;
-    procedure VariantIntoLocalVariant(): Text var V: Variant; W: Variant; begin Filled(V); W := V; exit(Format(W.IsRecord())); end;
-    procedure VariantIntoGlobalVariant(): Text var V: Variant; begin Filled(V); Held := V; exit(Format(Held.IsRecord())); end;
-    local procedure Touch(var V: Variant) begin Ran := true; end;
-    procedure VariantToVarParameter(): Text var V: Variant; begin Filled(V); Ran := false; Touch(V); exit(Format(Ran)); end;
-    local procedure IntoParameter(V: Variant): Text var O: Record \"ALT CRM Order\"; begin V := O; exit(Format(V.IsRecord())); end;
-    procedure IntoByValueParameter(): Text begin Cleanup(); exit(IntoParameter(1)); end;
     procedure AfterUnregister(): Text
     var O: Record \"ALT CRM Order\"; V: Variant; Ref: RecordRef;
     begin
@@ -226,6 +214,10 @@ codeunit 50100 C {
         exit('ran');
     end;
 
+    procedure WriteRow(): Text begin Cleanup(); Reg(); Ins(1, 'a', 1); exit('1'); end;
+    procedure CountRows(): Text
+    var E: Record \"ALT CRM Entity\";
+    begin exit(Format(E.Count())); end;
     procedure RowsAfterRollback(): Text
     var E: Record \"ALT CRM Entity\";
     begin
@@ -293,10 +285,10 @@ fn insert_assigns_a_guid_to_a_null_primary_key() {
     assert_eq!(text("AssignsGuid"), "No/No/first/2");
 }
 
-// Whether a CRM table's own triggers run through the test connection is not pinned.
+// corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_EmptyGuid_RunsOnInsert; the other shapes: crm_triggers.rs.
 #[test]
-fn a_crm_insert_trigger_is_refused() {
-    refused("TriggerInsert", "TableType = CRM");
+fn a_crm_insert_trigger_runs() {
+    assert_eq!(text("TriggerInsert"), "trig");
 }
 
 #[test]
@@ -304,10 +296,22 @@ fn an_unpinned_method_on_a_crm_table_is_refused() {
     refused("UnpinnedMethod", "TableType = CRM");
 }
 
-// Whether a rollback takes back rows of the test connection is not pinned: the rows are refused after one.
+// The rollback of a caught error leaves the rows of the test connection as written (corpus PR 2598, CrmRecordRowsAfterMove.al,
+// Record_Insert_ThenError_Runs).
 #[test]
-fn rows_after_a_rollback_are_refused() {
-    refused("RowsAfterRollback", "rollback");
+fn rows_stay_after_the_rollback_of_a_caught_error() {
+    assert_eq!(text("RowsAfterRollback"), "1");
+    assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
+}
+
+// What the rollback at the end of a test does to them is not pinned: the rows are refused after it.
+#[test]
+fn rows_after_the_rollback_of_the_runner_are_refused() {
+    let mut built = al_testkit::Built::from_source(CONN);
+    built.run_in("C", "WriteRow").expect("the row is written");
+    built.session.rollback_transaction();
+    let refusal = al_testkit::refusal(built.run_in("C", "CountRows"));
+    assert!(refusal.contains("rollback"), "{refusal}");
 }
 
 // Corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableNoConnection_RaisesArgument and _GetTableTestConnection: RecordRef.GetTable of a
@@ -341,11 +345,7 @@ fn a_variant_takes_the_record_only_with_the_default_connection() {
 fn a_by_value_variant_parameter_takes_the_record_only_with_the_default_connection() {
     assert_eq!(text("ByValueNoConnection"), format!("{MUST_REGISTER} No"));
     assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
-    for cell in [
-        "ByValueTestConnection",
-        "ByValueTemporary",
-        "HeldByValueAfterUnregister",
-    ] {
+    for cell in ["ByValueTestConnection", "ByValueTemporary"] {
         let expected = if cell == "ByValueTestConnection" {
             "passed Yes"
         } else {
@@ -369,25 +369,4 @@ fn a_global_variant_and_a_variant_filled_before_the_unregister_raise() {
             "{cell}"
         );
     }
-}
-
-// Not measured, so as on main and without a flag: a Variant that holds the record already, assigned on or handed to a `var` parameter, and
-// a by-value Variant parameter as the target.
-#[test]
-fn a_variant_that_holds_a_crm_record_moves_without_the_check() {
-    let mut wrong = Vec::new();
-    for cell in [
-        "VariantIntoLocalVariant",
-        "VariantIntoGlobalVariant",
-        "VariantToVarParameter",
-        "IntoByValueParameter",
-    ] {
-        let got = al_testkit::run_in(CONN, "C", cell);
-        if !matches!(&got, Ok(Value::Text(t)) if *t == "Yes")
-            || assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection)
-        {
-            wrong.push(format!("{cell}: {got:?}"));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

@@ -186,11 +186,6 @@
 98055 SaveAsFile_WordTwo_EE
 98055 SaveAsFile_WordTwo_ER
 98055 SaveAsFile_WordTwo_RR
-98064 Cell9_HandlerWrote_Content
-98064 CellD_HandlerSetNothing
-98064 CellE_HandlerFallsThrough_FailedCall
-98064 HandlerAddedResponseHeader
-98064 HandlerReadsItsOwnResponse
 98084 UsLogo_GuidedExperienceIcon_Jpeg16x8_AppH
 98084 UsLogo_GuidedExperienceIcon_Jpeg400x300_AppJ
 98084 UsLogo_GuidedExperienceIcon_Jpeg535x534_AppG
@@ -219,7 +214,6 @@
 98550 PY_BaseAddress_Joins_2
 98550 PY_NoBaseAddress_Paths_1
 98550 PY_NoBaseAddress_Paths_2
-98550 PY_ReasonPhrase_1
 98603 Instance_SaveAsExcel
 98603 Instance_SaveAsWord
 98603 RecordFilter_RowsTheDatasetReads
@@ -258,7 +252,6 @@
 98795 HttpContentCodeunit_CreateSecret_StatementRead_Unwrapped
 98890 Y76_Patch_Delete_RelativePaths
 98890 Y76_Post_Put_RelativePaths
-98940 Handler_StatusCodes
 98957 DisabledRead_AfterDisabledSet
 98959 CodeunitRead_AfterDisabledSet
 98961 DisabledReadB_AfterCodeunitSet

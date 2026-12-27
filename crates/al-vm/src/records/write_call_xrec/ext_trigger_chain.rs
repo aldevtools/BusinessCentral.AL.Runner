@@ -63,7 +63,7 @@ impl Session {
             let x = self.after_insert_of_card(object, rc, base)?;
             let fields = x.borrow().fields.clone();
             let read_under = Assumption::XRecExtTriggerChainPageCaller;
-            return Some(ProcXrec::PlainMarked(fields, XREC_OF_PAGE_INSERT, read_under));
+            return Some(ProcXrec::PlainMarked(fields, Some(XREC_OF_PAGE_INSERT), read_under));
         };
         let base = self.chain_base(object, rc, below, call.depth, |x| call.handed_out(x))?;
         (call.copies_as_given.get() && self.after_trigger_of_statement(&call, object, rc, base))
@@ -81,6 +81,7 @@ impl Session {
             && !crate::records::insert_delete_xrec::fields_identical(&x.borrow().fields, &call.fields)
         {
             call.copies_as_given.set(false);
+            call.copy_acted_on(x);
         }
     }
 
@@ -177,7 +178,7 @@ impl Session {
             CallKind::Delete => "OnAfterDelete",
             CallKind::Modify | CallKind::Rename => return false,
         };
-        let Some(t) = self.trigger_of_call_at(call, rc, base, Reader::ProcedureOrModify) else {
+        let Some(t) = self.trigger_of_call_at(call, rc, base, Reader::Procedure) else {
             return false;
         };
         let table = rc.borrow().table as usize;

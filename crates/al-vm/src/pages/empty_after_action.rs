@@ -43,12 +43,17 @@ impl Session {
     /// On the read-only temporary List of `temp_list_refill` with no row (an action refilled it with none, or a filter no row
     /// matches) every control of the repeater reads blank, an expression and a page variable too (testpage/
     /// corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRows_FilterWithoutMatch, corpus:"TP TmpExpr Tests"/OpenView_NoRow_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_NoRowWithUpdate_FilterAndFirst, corpus:"TP TmpExpr Tests"/RunModal_ThreeOtherRows_FilterWithoutMatch, corpus:"TP TmpExpr Tests"/RunModal_NoRow_FilterAndFirst).
-    pub(super) fn value_reads_blank(&self, st: &St, idx: usize) -> bool {
+    pub(super) fn value_reads_blank(&self, st: &St, idx: usize) -> Result<bool, Signal> {
+        if self.emptied_list_shows_value(st, idx)? {
+            return Ok(false);
+        }
         let no_row = st.borrow().cursor == Cursor::None;
         let blank_row = st.borrow().empty_after_action && no_row;
-        ((blank_row || (no_row && self.temp_list_refill_pinned(st))) && self.in_repeater(st, idx))
-            || self.shows_no_row(st, idx)
-            || self.failed_step_reads_blank(st, idx)
+        Ok(
+            ((blank_row || (no_row && self.temp_list_refill_pinned(st))) && self.in_repeater(st, idx))
+                || self.shows_no_row(st, idx)
+                || self.failed_step_reads_blank(st, idx),
+        )
     }
 
     pub(super) fn empty_view_after_action(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
@@ -111,6 +116,7 @@ impl Session {
             s.focus = None;
             s.focus_in_row = false;
             s.empty_after_action = true;
+            s.emptied_list = Default::default();
         }
         let table = rec.borrow().table as usize;
         let fresh = self.initial_fields(table);

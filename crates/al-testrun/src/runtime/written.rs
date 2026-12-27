@@ -341,7 +341,7 @@ impl ReachIndex {
     /// an object by an id known only at run time, writes a table not known statically (an xmlport, media, `DataTransfer`, a
     /// `LoadPackageData` with a table id known only at run time, a record method on something that is not a variable) or
     /// runs the triggers of one, or has a part it cannot say anything of (an object that is not compiled). A write through a
-    /// `RecordRef` and a `LoadPackageData` with a constant table id are not (`Step::NamedWrite`: `baseline::tables_changed_or_loaded`
+    /// `RecordRef` and a `LoadPackageData` with a constant table id are not (`Step::NamedWrite`: `write_reach::tables_changed_or_loaded`
     /// names their tables, every table for a RecordRef on a run-time id), nor is a refused statement or routine (`Step::Unnamed`: what the
     /// rest of its body names is its reach), for install code that could not run (`install::written_over`). `true` for a
     /// routine the index does not know of.
@@ -1118,7 +1118,7 @@ enum Step {
     /// it is taken the walk's reason is set.
     Unknown(Box<str>),
     /// A write through a `RecordRef` or a `NavApp.LoadPackageData` with a constant table id: as [`Step::Write`] of no table
-    /// for a walk. The tables it writes are named by `baseline::tables_changed_or_loaded` (a constant id) or by every table
+    /// for a walk. The tables it writes are named by `write_reach::tables_changed_or_loaded` (a constant id) or by every table
     /// (a run-time id there), so [`ReachIndex::writes_unresolved`] leaves it to that.
     NamedWrite,
     /// Part of the reach a walk takes as unknown ([`Step::Unknown`]) and that [`ReachIndex::writes_unresolved`] leaves to
@@ -1711,6 +1711,8 @@ impl Rec<'_> {
     fn builtin(&mut self, o: usize, r: usize, id: al_ir::BuiltinId, receiver: Option<&Place>, args: &[Arg]) {
         use builtin_class::Class;
         use state::*;
+        // An id lowering picks by how a value is written has the class and the triggers of the method it stands for.
+        let id = id.written_base();
         let name = id.name();
         let method = id.method();
         let kind = name.split('.').next().unwrap_or("");
@@ -1784,7 +1786,7 @@ impl Rec<'_> {
                 self.out.reads_any |= recordref;
                 self.platform_table(al_vm::RECORD_LINK);
             }
-            // `NavApp.LoadPackageData` with a constant table id loads that table, which `baseline::tables_changed_or_loaded`
+            // `NavApp.LoadPackageData` with a constant table id loads that table, which `write_reach::tables_changed_or_loaded`
             // names (al-runner issue 7359).
             Class::WritesAnyTable if method == "LoadPackageData" && const_arg(0).is_some() => {
                 self.step(Step::NamedWrite)
@@ -1877,10 +1879,10 @@ impl Rec<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    pub(super) fn lowered(src: &str) -> Lowered {
+    pub(crate) fn lowered(src: &str) -> Lowered {
         al_sema::lower::compile(
             vec![al_sema::workspace::AppSource {
                 id: "a".into(),
@@ -1893,7 +1895,7 @@ mod tests {
         .1
     }
 
-    pub(super) fn routine(l: &Lowered, object: &str, name: &str) -> (usize, usize) {
+    pub(crate) fn routine(l: &Lowered, object: &str, name: &str) -> (usize, usize) {
         let o = l.program.objects.heads().iter().position(|o| o.name == object).unwrap();
         let r = l.program.objects[o]
             .routines

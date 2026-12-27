@@ -10,9 +10,13 @@
 
 use crate::Session;
 use crate::storage_kind::{StorageKind, StorageKinds};
+use al_builtins::assumptions::Assumption;
 
 mod shared;
 pub use shared::{NotShared, SharedBaseline};
+
+/// Number sequences (company, name) with the assumption a later codeunit's calls on them pass.
+pub(crate) type LaterCodeunitMarks = std::collections::BTreeSet<((String, String), Assumption)>;
 
 /// What a session keeps of the baseline run; see the module comment.
 #[derive(Clone)]
@@ -52,12 +56,20 @@ pub struct Baseline {
     /// The data is what a test codeunit left: captured in a session that entered one (`Session::in_test_codeunit`) or
     /// that started from such data. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub codeunit_left: bool,
+    /// The number sequences whose state the later codeunits get from an assumption, with that assumption: a later
+    /// codeunit's call on one passes `assume` ([`Session::carry_numbers_taken`] for `later-codeunit-sequences`, a Delete
+    /// an asserterror kept under Disabled isolation for `disabled-delete-outlives-asserterror`). Not part of the bytes; a
+    /// frozen copy keeps it.
+    pub later_codeunit_sequences: LaterCodeunitMarks,
     /// The sequences a test method of an earlier codeunit under RequiredTestIsolation = Disabled inserted and committed
     /// (al-testrun `numbers_taken.rs` `disabled_unpinned`): every NumberSequence call on one in a session started from this
     /// baseline passes through assumption `disabled-test-sequence-next-codeunit` (`Session::check_unmeasured_sequence`).
     /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
+    /// Table object -> the marks of the assumed tables (`ir::Program::assumed_objects`) used by the code that wrote it
+    /// (`crate::tables::RowMarks`): a test that touches the table carries them.
+    marked_tables: crate::tables::RowMarks,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -94,9 +106,10 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
+/// Layout 15: the marks of the assumed tables on the tables they wrote, at the end.
 /// Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0e";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0f";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -241,6 +254,16 @@ impl Baseline {
                 put_i64(&mut out, *last);
             }
         }
+        put_u32(&mut out, self.marked_tables.len() as u32);
+        for (table, marks) in &self.marked_tables {
+            put_u32(&mut out, *table);
+            // By id: the bit of an assumption is its place in the registry of one build.
+            let marks = al_builtins::assumptions::listed(*marks);
+            put_u32(&mut out, marks.len() as u32);
+            for a in marks {
+                put_str(&mut out, a.info().id);
+            }
+        }
         Some(out)
     }
 
@@ -363,6 +386,15 @@ impl Baseline {
                 .collect::<Option<Vec<_>>>()?;
             followed.push(((table, company), batches));
         }
+        let mut marked_tables = crate::tables::RowMarks::new();
+        for _ in 0..r.u32()? {
+            let table = r.u32()?;
+            let mut marks = al_builtins::assumptions::HitBits::EMPTY;
+            for _ in 0..r.u32()? {
+                marks = marks.with(al_builtins::assumptions::by_id(&r.str()?)?);
+            }
+            marked_tables.insert(table, marks);
+        }
         if !r.is_empty() {
             return None;
         }
@@ -380,11 +412,13 @@ impl Baseline {
             // Not part of the bytes (see the field).
             held_logins: Default::default(),
             codeunit_left: false,
+            later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
             company_unknown,
             full_copies,
             restamped_rows,
             followed: followed.into(),
+            marked_tables,
             install_rows: None,
             origin: new_origin(),
         })
@@ -419,12 +453,25 @@ impl Baseline {
         self
     }
 
+    /// Whether a sequence `start` holds is marked for the later codeunits here and not in `start`
+    /// (`later_codeunit_sequences`): a later codeunit must then start from this baseline. A mark on a sequence a test made
+    /// does not count: the codeunit's rollback drops that sequence.
+    pub fn marks_more_than(&self, start: &Baseline) -> bool {
+        (self
+            .later_codeunit_sequences
+            .difference(&start.later_codeunit_sequences))
+        .any(|(k, _)| start.sequences.contains_key(k))
+    }
+
     /// This baseline with the rows of `start` in place of its own (every table and company), and everything else as it
     /// is: the counters, isolated storage, number sequences and last stamp. It holds data of its own, so it gets an origin
     /// of its own.
     pub fn with_rows_of(&self, start: &Baseline) -> Baseline {
+        let mut marked_tables = start.marked_tables.clone();
+        al_data::memory::add_kept_marks(&mut marked_tables, &self.marked_tables);
         Baseline {
             store: start.store.clone(),
+            marked_tables,
             origin: new_origin(),
             ..self.clone()
         }
@@ -461,6 +508,7 @@ impl Session {
     pub fn capture_baseline(&mut self) -> Baseline {
         self.commit_transaction();
         self.sequences_changed.clear();
+        self.access_notes.only_restarted.clear();
         Baseline {
             company_built: false,
             install_rows: None,
@@ -485,6 +533,7 @@ impl Session {
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
+            later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             sequences_from_tests: self.access_notes.from_tests.iter().cloned().collect(),
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
@@ -498,6 +547,7 @@ impl Session {
             full_copies: self.full_copies.iter().cloned().collect(),
             restamped_rows: self.restamped_rows.clone(),
             followed: self.tx.followed.for_baseline(),
+            marked_tables: self.marked_tables_now(),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
@@ -605,27 +655,59 @@ impl Session {
     /// `NumberSequence.Next` is not given back when the codeunit's writes are rolled back, while its new sequences and its
     /// isolated storage writes are (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al:30-31, C302_B2_TestWritesStorage
     /// :447-457). A test's Restart of a sequence of `b` is rolled back too, with the numbers taken after it: the later
-    /// codeunits see the sequence as it was just before the first Restart, the numbers taken before it included. A test's
-    /// Delete of a sequence of `b` that it had not taken numbers from, and what it did with the name after (Insert,
-    /// Next), is rolled back the same way. codeunits/run-onrun/SeqCarry.al (corpus pin 9cf26907, every CI major and
-    /// SaaS): Restart R1_Act :391-411, read by R2_Act :503-510; Delete D1_Act :123-132, read by D2_Act :206-211.
-    /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a
-    /// sequence of `b` was changed otherwise (a Delete after numbers were taken from it, or both Restart and Delete),
-    /// which is not pinned; `b` is left as it was, and `names` are the sequences of the session that differ from `b` or
-    /// that a Restart or Delete touched: the only ones whose state the later codeunits may not see as `b` holds it. A
-    /// sequence outside `names` is `b`'s in the session too.
+    /// codeunits see the sequence as it was just before the first Restart, the numbers taken before it included
+    /// (codeunits/run-onrun/SeqCarry.al, corpus pin 9cf26907, every CI major and SaaS: Restart R1_Act :391-411, read by
+    /// R2_Act :503-510; Delete D1_Act :123-132, read by D2_Act :206-211).
+    ///
+    /// `start` is the state before the codeunit's OnRun ran, and a sequence is one of three kinds by it:
+    /// - **Own**: made by the OnRun trigger (not in `start`). The later codeunits see it as OnRun left it, whatever the
+    ///   tests did to it: Next, Restart, Delete (assumption `later-codeunit-sequences`, cells N1-N3; the later codeunit
+    ///   of corpus-pr2429:"NSQ Reader"/A_Current finds every cell sequence at Current 1). Nothing is carried.
+    /// - **Older**: in `start` and untouched by OnRun. A Restart is seen as it was before the step. A step an asserterror
+    ///   undid is gone and the numbers taken after it stay; one it kept is seen as it was before the step, a Delete too
+    ///   (`Session::later_read_step_fate`, cells O1-O7). Any other Delete after numbers were taken is not measured.
+    /// - **Changed by OnRun**: in `start`, with another state in `b`. Not measured with a Delete after numbers were taken.
+    ///
+    /// The own sequences this decides on unpinned cells (not `own_restart_pinned`), and those the session already marked, go to `b.later_codeunit_sequences` whatever
+    /// this returns: a later codeunit's calls on them are flagged (assumption `later-codeunit-sequences`).
+    ///
+    /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a sequence
+    /// of `b` was changed otherwise, which is not pinned; `b` is left as it was, and `names` are the sequences of the
+    /// session that differ from `b` or that a Restart or Delete touched, own sequences left out: the only ones whose state
+    /// the later codeunits may not see as `b` holds it. A sequence outside `names` is `b`'s in the session too.
     pub fn carry_numbers_taken(
         &self,
         b: &mut Baseline,
+        start: Option<&Baseline>,
     ) -> Option<Result<(), std::collections::BTreeSet<(String, String)>>> {
+        let own = |k: &(String, String)| start.is_some_and(|s| !s.sequences.contains_key(k));
         let mut taken = Vec::new();
         let mut rolled_back = false;
+        // The sequences this rule decides on the assumption's cells: own ones the tests touched, the pinned shape left out.
+        let served: Vec<_> = (b.sequences.iter())
+            .filter(|(k, then)| {
+                own(k)
+                    && (self.access_notes.only_restarted.contains_key(*k) || self.sequences.get(*k) != Some(*then))
+                    && !self.own_restart_pinned(k, then)
+            })
+            .map(|(k, _)| k.clone())
+            .collect();
+        // The one place the marks go to the later codeunits, ahead of every return below.
+        b.later_codeunit_sequences
+            .extend(served.into_iter().map(|k| (k, Assumption::LaterCodeunitSequences)));
+        b.later_codeunit_sequences
+            .extend(self.later_codeunit_sequences.iter().cloned());
         for (k, then) in &b.sequences {
+            if own(k) {
+                continue;
+            }
             if let Some(c) = self.sequences_changed.get(k) {
                 let seen = match (c.restarted, c.deleted) {
+                    // corpus-pr2429:"NSQ Reader"/A_Current, cells O4, O6, O7: a step an asserterror kept.
+                    _ if c.kept_by_rollback => &c.before,
                     (true, false) => &c.before,
                     (false, true) if c.before == *then => then,
-                    _ => return Some(Err(self.numbers_not_followed(b))),
+                    _ => return Some(Err(self.numbers_not_followed(b, &own))),
                 };
                 rolled_back = true;
                 if seen != then {
@@ -637,7 +719,7 @@ impl Session {
                 continue;
             }
             let Some(now) = self.sequences.get(k) else {
-                return Some(Err(self.numbers_not_followed(b)));
+                return Some(Err(self.numbers_not_followed(b, &own)));
             };
             let moved_on = now.increment == then.increment
                 && now.seed == then.seed
@@ -647,7 +729,7 @@ impl Session {
                     _ => false,
                 };
             if !moved_on {
-                return Some(Err(self.numbers_not_followed(b)));
+                return Some(Err(self.numbers_not_followed(b, &own)));
             }
             taken.push((k.clone(), now.clone()));
         }
@@ -655,7 +737,18 @@ impl Session {
             return None;
         }
         b.sequences.extend(taken);
+        let numbers = al_data::memory::KeptState::NumberSequences;
+        al_data::memory::add_state_marks(numbers, &mut b.marked_tables, &self.store.row_marks());
         Some(Ok(()))
+    }
+
+    /// The pinned later read of an own sequence (`then`: as `OnRun` left it): made with `CompanySpecific = false`, a number
+    /// taken by `OnRun`, then one Restart and nothing else on it. The later codeunits see it as `OnRun` left it
+    /// (codeunits/run-onrun/SeqCarry.al:371-372 `OnRun`, :411 the Restart, read by :508, :516 and :536). Repeated Restarts
+    /// with nothing between them are not in the pin and keep main's clean answer; corpus PR 2585 measures the same read
+    /// after two, three and ten.
+    fn own_restart_pinned(&self, key: &(String, String), then: &crate::sessionops::Sequence) -> bool {
+        key.0.is_empty() && then.last.is_some() && self.access_notes.only_restarted.get(key) == Some(&true)
     }
 
     /// Of the sequences that differ from `start`, those the session only inserted and kept with a Commit statement: absent
@@ -682,10 +775,15 @@ impl Session {
     }
 
     /// The sequences [`Session::carry_numbers_taken`] leaves unfollowed: those that differ from `b` and those a Restart or
-    /// Delete touched.
-    fn numbers_not_followed(&self, b: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+    /// Delete touched, the own ones (`own`) left out.
+    fn numbers_not_followed(
+        &self,
+        b: &Baseline,
+        own: &dyn Fn(&(String, String)) -> bool,
+    ) -> std::collections::BTreeSet<(String, String)> {
         let mut names = self.sequence_keys_differ(b);
         names.extend(self.sequences_changed.keys().cloned());
+        names.retain(|k| !own(k));
         names
     }
 
@@ -709,6 +807,7 @@ impl Session {
         self.isolated_written_in_codeunit.clear();
         self.sequences = b.sequences.clone();
         self.sequences_changed.clear();
+        self.access_notes.only_restarted.clear();
         self.clear_tx_changes();
         self.clear_unmeasured();
         // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install
@@ -729,6 +828,8 @@ impl Session {
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
         self.codeunit_left = b.codeunit_left;
+        self.later_codeunit_sequences = b.later_codeunit_sequences.clone();
+        self.mark_later_codeunit_sequences();
         self.access_notes.from_tests = (b.sequences_from_tests.iter())
             .map(|k| crate::storage_checkpoint::loose(&k.0, &k.1))
             .collect();
@@ -740,6 +841,7 @@ impl Session {
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
         self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
+        self.store.mark_rows(b.marked_tables.clone());
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -815,6 +917,7 @@ mod tests {
             company_built: true,
             held_logins: Default::default(),
             codeunit_left: false,
+            later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
@@ -834,6 +937,11 @@ mod tests {
                 ((50000, Some("B".into())), vec![(1_000_000_011, 1_000_000_012)]),
             ]
             .into(),
+            marked_tables: crate::tables::RowMarks::from([(
+                50001,
+                al_builtins::assumptions::HitBits::EMPTY
+                    .with(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp),
+            )]),
             install_rows: None,
             origin: new_origin(),
         }
@@ -843,7 +951,7 @@ mod tests {
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?}",
             b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
@@ -856,7 +964,8 @@ mod tests {
             b.company_unknown,
             b.full_copies,
             b.restamped_rows,
-            b.followed
+            b.followed,
+            b.marked_tables
         )
     }
 

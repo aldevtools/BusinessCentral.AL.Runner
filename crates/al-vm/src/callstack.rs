@@ -139,6 +139,7 @@ pub(crate) fn frame_head(program: &ir::Program, object: usize, routine: usize) -
         object,
         CallFrame {
             event: false,
+            subscriber: false,
             routine,
             pos,
             instance: std::ptr::null(),

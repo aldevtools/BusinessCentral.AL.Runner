@@ -79,7 +79,7 @@ Variables used below: `CORPUS` (corpus clone), `BCLINUX` (bc-linux clone), `DRAF
 
 You write tests that only **observe**, run them once on the container, and a script turns what BC did into assertions. You never type an expected value by hand.
 
-1. **Draft** a small standalone extension in `$DRAFTS/<topic>/`: its own `app.json` (own id; `idRanges` cover your object ids and 69160-69163; `preprocessorSymbols` `BC27PLUS`, `BC28PLUS`), Microsoft dependencies only, no corpus fixtures. Add the observing form of the helper: run `python3 tools/corpus-writer/obsmode.py on`, copy `$CORPUS/tests/al-language/_fixtures/ProbeObserver.Codeunit.al` into the app, then run `obsmode.py off`. Every test ends with `Observer.Finish();` and records facts in the global variable `Observer` of the helper `"Probe Observer"` (codeunit 69160, in `corpus:"Probe Observer"`):
+1. **Draft** a small standalone extension in `$DRAFTS/<topic>/`: its own `app.json` (own id; `idRanges` cover your object ids and 69160-69163; `preprocessorSymbols` `BC27PLUS`, `BC28PLUS`), Microsoft dependencies only, no corpus fixtures. Add the observing form of the helper: run `python3 tools/corpus-writer/obsmode.py on`, copy `$CORPUS/tests/*/_fixtures/ProbeObserver.Codeunit.al` (in `al-language-support`, or in `al-language` in an older checkout) into the app, then run `obsmode.py off`. Every test ends with `Observer.Finish();` and records facts in the global variable `Observer` of the helper `"Probe Observer"` (codeunit 69160, in `corpus:"Probe Observer"`):
    ```al
    var
        Observer: Codeunit "Probe Observer"; // global: a `_More` test reads the rest of a cut observation from it

@@ -112,7 +112,7 @@ fn cx() -> AccessContext {
 
 fn range(field: usize, lo: Option<Value>, hi: Option<Value>) -> FieldFilter {
     FieldFilter {
-        typed_equal_ends: false,
+        equal_ends: None,
         lang: al_builtins::filter::filter_language(),
         field,
         expr: FilterExpr::Range(lo, hi),
@@ -370,7 +370,7 @@ fn a_delete_all_without_filters_marks_the_table_emptied_until_a_rollback() {
     let mut s = MemStore::default();
     assert!(!s.emptied(&cx, &t));
     let filter = FieldFilter {
-        typed_equal_ends: false,
+        equal_ends: None,
         lang: al_builtins::filter::filter_language(),
         field: 0,
         expr: al_builtins::filter::FilterExpr::Eq(Value::Integer(1)),

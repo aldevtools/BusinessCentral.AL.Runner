@@ -813,7 +813,7 @@ impl Session {
                 && r.adhoc.is_none()
                 && (shape != Shape::Read || r.field_descending == 0)
                 && !r.marked_only
-                && r.read_isolation == 0
+                && r.read_isolation.assigned() == 0
                 && r.security_filtering == r.declared_security_filtering
                 && r.auto_calc.is_empty()
                 && (!all_fields || r.load.list.request().is_none())

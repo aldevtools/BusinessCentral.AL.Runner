@@ -292,6 +292,7 @@ fn run(options: &RunOptions) -> CorpusRuntime {
 fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_clean() {
     let rt = run(&RunOptions::default());
     let assumed = Some("transaction-type-read-only-writes");
+    let handler = Some("request-page-handler-no-transaction");
     let mut wrong = Vec::new();
     for (test, id) in [
         ("Insert", assumed),
@@ -303,15 +304,15 @@ fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_
         ("PendingInCaller", assumed),
         ("OpenPage", assumed),
         ("OpenPageThenData", assumed),
-        ("Handler", assumed),
+        ("Handler", handler),
         // The handler's own code only: a page trigger and a Codeunit.Run it sets off write (Snapshot_Handler_* there).
         ("HandlerSetsField", assumed),
         ("HandlerClosesQuery", assumed),
         ("HandlerCloses", assumed),
-        ("HandlerRuns", assumed),
+        ("HandlerRuns", handler),
         ("HandlerRunsUsed", None),
-        ("HandlerRunsThenWrites", assumed),
-        ("HandlerTries", assumed),
+        ("HandlerRunsThenWrites", handler),
+        ("HandlerTries", handler),
     ] {
         let results = rt.results();
         let r = results.iter().find(|r| r.test == test).expect(test);

@@ -226,6 +226,10 @@ impl Session {
     pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
         let ext_trigger = self.ext_trigger_xrec_running(table, rc);
+        // No xRec of a CRM table's write trigger is measured (`crm/triggers.rs`), whatever the chain.
+        if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = ext_trigger {
+            return ProcXrec::PlainUnpinned(mark);
+        }
         let own = self.table_or_its_extension(f.object, table);
         // The pinned chains of record/validate/XRecTableProcThroughCodeunit.al answer first, as on main.
         if own
@@ -240,7 +244,9 @@ impl Session {
             return ProcXrec::OfWriteCall(call, place);
         }
         // The chain from an extension's OnAfterInsert or OnAfterDelete through a codeunit (`write_call_xrec/ext_trigger_chain.rs`).
-        if let Some(x) = self.ext_trigger_chain_xrec(object, rc, f) {
+        // Or the extension's own call on Rec in its trigger, a page writing the row (`page_insert_xrec.rs`).
+        let chain = self.ext_trigger_chain_xrec(object, rc, f);
+        if let Some(x) = chain.or_else(|| self.page_write_proc_xrec(object, rc, f)) {
             return x;
         }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.
@@ -751,7 +757,7 @@ impl Session {
     }
 
     /// The object and the routine frame `d` runs.
-    pub(super) fn routine_at(&self, d: usize) -> (&al_ir::Object, &Routine) {
+    pub(crate) fn routine_at(&self, d: usize) -> (&al_ir::Object, &Routine) {
         let ob = &self.engine.program.objects[self.frames[d]];
         (ob, &ob.routines[self.call_stack[d].routine])
     }
@@ -886,6 +892,11 @@ impl Session {
             && (0..sub.params).all(|i| same_var(i) && same_name(i))
             && al_version::xrec_leading_params_measured(self.engine.target.as_ref()))
         .then_some(Declared::Leading)
+    }
+
+    /// Whether subscriber `sub` declares every parameter of its event `publisher` with its `var` mark ([`Declared::All`]).
+    pub(super) fn declares_all_params(&self, sub: &Routine, publisher: &Routine) -> bool {
+        self.declared_params(sub, publisher) == Some(Declared::All)
     }
 
     /// Whether every frame between frame `trigger` and frame `publisher` is a transfer of the record that corpus PR 1885's probe

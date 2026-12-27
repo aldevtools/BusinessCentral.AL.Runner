@@ -51,7 +51,7 @@ fn service_name_measured(name: &str) -> bool {
 
 /// The object kind of an `ObjectType` member the probe measured with CompanyName(): page, report, query, table, codeunit and
 /// xmlport (cells page to xmlport).
-fn object_kind(object: Option<&str>) -> Option<ObjKind> {
+pub(super) fn object_kind(object: Option<&str>) -> Option<ObjKind> {
     match object {
         Some("Page") => Some(ObjKind::Page),
         Some("Report") => Some(ObjKind::Report),

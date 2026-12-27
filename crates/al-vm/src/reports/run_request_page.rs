@@ -20,9 +20,7 @@ impl Session {
             if quit {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
             }
-            // After a RunModal of the variable: the error, and no page opens
-            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
-            if self.report_run_modal_done_on(&inst) {
+            if self.report_started_before(&inst, Started::RequestPage) {
                 return Err(running::already_run());
             }
             let schema = self.report_schema(&inst)?;
@@ -116,6 +114,7 @@ impl Session {
         if self.request_page_only_starts(inst, schema, &call)? {
             return Ok(String::new());
         }
+        self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
         let run = self.report_prepare(inst, schema, false)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
@@ -132,7 +131,9 @@ impl Session {
                 self.pages.saved_values.remove(&(schema.object as u32));
             }
         }
-        match self.request_page_closed(inst, schema, closed, &mut call)? {
+        let closed = self.request_page_closed(inst, schema, closed, &mut call)?;
+        self.report_mark_started(inst, Started::RequestPage);
+        match closed {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
             (RequestClosed::SavedAsXml, _) => {

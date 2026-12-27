@@ -88,6 +88,19 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     if along_path {
         return Ok(pinned(by_id));
     }
+    // Extensions that change the run with OnPreRendering alone: a dependency before its dependent, whatever their ids
+    // (assumption `report-rendering-payload`; the VM marks it where two or more of those triggers run).
+    if by_id.iter().all(|&a| {
+        by_id
+            .iter()
+            .all(|&b| ws.app_sees(app(a), app(b)) || ws.app_sees(app(b), app(a)))
+    }) && by_id
+        .iter()
+        .all(|&e| crate::reports::changes_only_pre_rendering(&ws.object_ast(e)))
+    {
+        by_id.sort_by_key(|&e| (ws.app_depth(app(e)), ws.objects[e].id, e));
+        return Ok(pinned(by_id));
+    }
     if let [consumer, owner] = by_id[..]
         && app(consumer) != app(owner)
         && crate::reports::direct_report_dependency(ws, consumer, owner)
@@ -127,10 +140,15 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         (holder != Some(a), id, ws.objects[e].id, e)
     };
     if let Some(p) = holder {
-        // The holder's extensions apply first; ids against that path are not measured.
-        let top_holder = by_id.iter().filter(|&&e| app(e) == p).map(|&e| ws.objects[e].id).max();
-        let low_other = by_id.iter().filter(|&&e| app(e) != p).map(|&e| ws.objects[e].id).min();
-        if top_holder > low_other {
+        // The holder's extensions apply first. An extension of another app with a lower object id than one of the holder's is
+        // measured only where the order of the two cannot be seen (corpus pull request 2717: 99000858 and 99000965 of Base
+        // Application against 68753 to 68755).
+        let inverted = |h: usize, o: usize| app(h) == p && app(o) != p && ws.objects[h].id > ws.objects[o].id;
+        if by_id.iter().any(|&h| {
+            by_id
+                .iter()
+                .any(|&o| inverted(h, o) && crate::reports::extensions_meet(ws, h, o))
+        }) {
             return Err(refused());
         }
     }
@@ -153,8 +171,8 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
 /// corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset (consumer 61124 in
 /// corpus:reportextension:"RPT Dependency Uses Added Rows", owner 61144 in corpus:reportextension:"RPT Dependency Adds Rows").
 fn modifies_dependency_item(ws: &Workspace, base: usize, consumer: usize, owner: usize) -> bool {
-    // `dependency_dataset_items` gives the owner's items only when the consumer modifies one as pinned.
-    crate::reports::dependency_dataset_items(ws, consumer, base)
+    // Only the pinned addlast items: a pair around an item beside a base item goes on to `extensions_meet`.
+    crate::reports::addlast_dependency_items(ws, consumer, base)
         .iter()
         .any(|(source, _, _)| *source == owner)
 }

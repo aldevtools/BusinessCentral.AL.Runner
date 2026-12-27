@@ -131,11 +131,20 @@ fn every_reader_of_the_ext_trigger_xrec_refuses() {
 /// trigger's xRec run; a table procedure called on Rec straight from the trigger runs with the call's copy (assumption
 /// `xrec-copy-at-call`, corpus PR 1912 XRecRecMethodsSTests.al:1162 `S_Ins_E1AI_TableProc`), and so does a Validate in it, whose
 /// OnValidate gets the procedure's xRec (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates `OnInsert_RecProcValidates`); a
-/// field write and a table procedure called through a codeunit refuse. `Copy(xRec)` runs and flags the test `xrec-rec-one-view`:
-/// corpus PR 2490 (open), the OnAfterInsert cells of codeunit "XOV Tests", copy the xRec of this trigger.
+/// field write runs (corpus PR 2478 XRecActsTests.al) and a table procedure called through a codeunit refuses.
+/// `Copy(xRec)` runs and flags the test `xrec-rec-one-view`: corpus PR 2490 (open), the OnAfterInsert cells of codeunit
+/// "XOV Tests", copy the xRec of this trigger.
 #[test]
 fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
-    for codeunit in ["Z Read", "Z Delete", "Z Get", "Z Count", "Z Proc", "Z Validate"] {
+    for codeunit in [
+        "Z Read",
+        "Z Delete",
+        "Z Get",
+        "Z Count",
+        "Z Proc",
+        "Z Validate",
+        "Z Write",
+    ] {
         let o = run(codeunit);
         assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
     }
@@ -144,13 +153,11 @@ fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
         matches!(copied.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XRecRecOneView)),
         "Z Copy: {copied:?}"
     );
-    for codeunit in ["Z CuProc", "Z Write"] {
-        let o = run(codeunit);
-        assert!(
-            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
-            "{codeunit}: {o:?}"
-        );
-    }
+    let o = run("Z CuProc");
+    assert!(
+        matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
+        "Z CuProc: {o:?}"
+    );
 }
 
 /// A `DeleteAll` row: the views are not made one, so a filter set on xRec in the row's OnDelete records no `xrec-rec-one-view`

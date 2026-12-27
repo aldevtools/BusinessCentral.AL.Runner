@@ -442,7 +442,7 @@ fn run_login(
             let wrote =
                 crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, after_refusal)?;
             session.commit_transaction();
-            let hits = al_builtins::assumptions::take_hit_bits();
+            let hits = session.take_kept_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {
                 crate::login_start::no_key(&engine, no_key);
             }
@@ -919,7 +919,7 @@ fn run_codeunit_inner(
                 let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
                 session.start_sleep_budget(limit);
                 // What OnRun runs through does not count for the first test.
-                al_builtins::assumptions::clear_hits();
+                session.take_kept_hit_bits();
                 if let Err(why) = runner.before_on_run(session, obj) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
@@ -982,7 +982,7 @@ fn run_codeunit_inner(
                         )));
                     }
                     Err(Signal::Unsupported(r)) => break 'on_run Some(format!("OnRun: {r}")),
-                    Err(Signal::Error(e)) => {
+                    Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                         if on_run_rows == OnRunRows::PerTest {
                             return Err(all(Outcome::NotRun(format!(
                                 "OnRun failed (runner behaviour not pinned): {}",
@@ -1013,7 +1013,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = al_builtins::assumptions::take_hit_bits();
+                on_run_marks = session.take_marks_for_later();
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1021,7 +1021,8 @@ fn run_codeunit_inner(
                 // What the refused OnRun wrote and the language and WorkDate it set do not reach the tests, nor its marks.
                 session.store_mut().watch(Default::default());
                 crate::stopped_state::roll_back_refused_test(session, carried);
-                al_builtins::assumptions::clear_hits();
+                // A single instance keeps what it wrote.
+                session.take_marks_for_later();
                 on_run_refused = Some(why);
             }
         }
@@ -1070,6 +1071,8 @@ fn run_codeunit_inner(
                 if data_driven::expand_source(session, lowered, object, r, &name, &mut queue) {
                     data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
+                // The data rows carry what their source read.
+                session.take_marks_for_later();
                 continue;
             }
             let (decided, case) = item.step.into_decided_and_case();
@@ -1102,7 +1105,7 @@ fn run_codeunit_inner(
             let mut runner_refused: Option<String> = None;
             session.clear_fault_site();
             session.report_refusal_after_denial = refusal_after_denial(engine, lowered, &mut reach_index, object, r);
-            al_builtins::assumptions::clear_hits();
+            session.take_kept_hit_bits();
             session.take_tdd_reached();
             let mut began = false;
             let mut skipped = false;
@@ -1141,8 +1144,9 @@ fn run_codeunit_inner(
                             .store_mut()
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
-                        al_builtins::assumptions::clear_hits();
+                        session.take_kept_hit_bits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
+                        al_builtins::assumptions::add_hit_bits(session.later_marks());
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -1229,7 +1233,8 @@ fn run_codeunit_inner(
                                     &mut cases_ok,
                                     |session| {
                                         crate::isolation::noting_body(session, sequences.as_mut(), model, |session| {
-                                            match &case {
+                                            session.profile_test(Some(&name));
+                                            let result = match &case {
                                                 None => session.call(object, r, instance.clone(), Vec::new()),
                                                 Some((source, index, id)) => data_driven::run_case(
                                                     session,
@@ -1241,7 +1246,9 @@ fn run_codeunit_inner(
                                                     *index,
                                                     id,
                                                 ),
-                                            }
+                                            };
+                                            session.profile_test(None);
+                                            result
                                         })
                                     },
                                 )
@@ -1278,11 +1285,11 @@ fn run_codeunit_inner(
                         // ADR-062: a test that lowered its permissions to sets that do not grant everything, and made no
                         // access since that the gate refused, is not run either: no access kind is enforced yet.
                         let result = match result {
-                            Ok(_) | Err(Signal::Error(_)) => match session.permissions_lowered_at_end() {
+                            Err(e) if e.raised().is_none() => Err(e),
+                            result => match session.permissions_lowered_at_end() {
                                 Some(why) => Err(Signal::unsupported(why)),
                                 None => result,
                             },
-                            r => r,
                         };
                         session.tx_model = al_vm::TxModel::AutoCommit;
                         let unexecuted = session.end_ui_scope();
@@ -1333,7 +1340,7 @@ fn run_codeunit_inner(
                                 };
                                 Outcome::NotRun(r.into_reason())
                             }
-                            Err(Signal::Error(e)) => {
+                            Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                                 session.rollback_transaction();
                                 let message = e.message.clone();
                                 failure = Some(*e);
@@ -1492,7 +1499,7 @@ fn run_codeunit_inner(
                     .refusal_sites
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
-            let marks = al_builtins::assumptions::take_hits();
+            let marks = al_builtins::assumptions::listed(session.take_marks_for_later());
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
@@ -2500,10 +2507,7 @@ fn ended_of(outcome: &Outcome, began: bool) -> Option<Ended> {
 
 /// The AL error a call ended with, if any.
 fn on_run_error<T>(ran: &Result<T, Signal>) -> Option<&AlError> {
-    match ran {
-        Err(Signal::Error(e)) => Some(e),
-        _ => None,
-    }
+    ran.as_ref().err().and_then(Signal::raised)
 }
 
 /// Ends OnRun's time limit when a runner step around OnRun was refused: the watchdog stops and the Sleep budget ends, so
@@ -2557,6 +2561,10 @@ fn start_isolation(
     session.stop_noting_tx_ends();
     let sequences = (isolation == TestIsolation::Codeunit)
         .then(|| crate::isolation::CodeunitSequences::begin(session, measured_runner));
+    // What an asserterror leaves of a Delete there reads them (al-vm `sequence_start/tx_changes.rs` `disabled_step_fate`).
+    if isolation == TestIsolation::Disabled {
+        session.note_tx_ends(false);
+    }
     session.begin_codeunit_row_locks(isolation == TestIsolation::Codeunit && !execute, onrun_from);
     (checkpoint, sequences)
 }
@@ -2572,10 +2580,11 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
     }
 }
 
-/// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`: it compiled only through
-/// them), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
-/// and Company Triggers step that opened the company for this session before its first test (orchestrator decision
-/// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left).
+/// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`, which no lowering fills
+/// today: what a table rests on is `ir::Program::assumed_objects`, marked per use), when the codeunit's OnRun shape is
+/// assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login and Company Triggers step that opened the
+/// company for this session before its first test (orchestrator decision 2026-11-15, al-runner issue 8060: every test of
+/// the session runs on what that step left).
 fn mark_test_start_assumptions(
     lowered: &Lowered,
     on_run_shape_assumed: bool,

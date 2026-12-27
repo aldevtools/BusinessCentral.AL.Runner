@@ -340,8 +340,8 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "InternalRelatedOfTheExtensionsApp",
         ],
     );
-    // A conditional modify() whose read no family holds keeps main's row refusal, whose reason names the Field row
-    // (`conditional_modify_refused` in crates/al-vm/src/platform/field_relation.rs), not RelationFieldNo.
+    // A conditional modify() whose read no family holds serves neither relation column, so RelationFieldNo and
+    // RelationTableNo are refused alike (`columns_unknown` in crates/al-vm/src/platform/field_relation.rs).
     for n in [
         "ModifyAddsACondition",
         "ModifyAddsAConditionTableNo",
@@ -350,7 +350,7 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
     ] {
         let r = &outcome(&o, n).1;
         assert!(
-            matches!(r, Outcome::NotRun(why) if why.contains("the Field row of such a relation is not pinned")),
+            matches!(r, Outcome::NotRun(why) if why.contains("the TableRelation a tableextension adds ends in a condition")),
             "{n}: {r:?}"
         );
     }
@@ -541,7 +541,7 @@ codeunit 50192 T
 "#;
 
 /// A page routine reads RelationFieldNo off the row its page put back: the 0 is the platform's, so the read is flagged as a
-/// read of the row is (`marks.rs` `relation_field_no_page_row_mark`). Without the row's mark it would be a clean pass where
+/// read of the row is (`assumed_value.rs` `assumed_value_page_row_mark`). Without the row's mark it would be a clean pass where
 /// main refuses the row (a shape main measured no cell of).
 #[test]
 fn issue_10396_relation_without_field_page_routine_reads_restored_row() {

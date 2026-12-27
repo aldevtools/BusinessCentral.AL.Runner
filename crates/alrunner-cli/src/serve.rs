@@ -100,7 +100,8 @@ const PROTOCOL_VERSION: u32 = 2;
 /// statement that assigns one field of a record (ADR-030, amendment 2026-12-13); `recordWrites`: the `recordEvents` field of
 /// `runTests` and `execute`, with events of kind `write` (issue 10894); `recordTransactionEnds`: events of kind
 /// `transactionEnd` in that list (issue 10894 part 3); `recordLoads`: events of kind `load` in that list (issue 10894
-/// part 2).
+/// part 2); `profileRecordOperations`: `alRunner.recordOperations` in the files of `profile`
+/// (issue 10781).
 const CAPABILITIES: &[&str] = &[
     "testLineMessages",
     "executeCodeWithSourcePaths",
@@ -116,6 +117,7 @@ const CAPABILITIES: &[&str] = &[
     "recordWrites",
     "recordTransactionEnds",
     "recordLoads",
+    "profileRecordOperations",
 ];
 
 fn out(v: &Value) {

@@ -5,6 +5,7 @@
 //! by its types.
 
 use super::plain::{Plain, PlainFilterExpr};
+use al_builtins::query_column_filter::ColumnFilterCall;
 
 /// The number of a node: its index in [`Arena::nodes`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +59,7 @@ pub(crate) enum Node {
     /// `Rc<RefCell<LibraryValue>>`.
     Library(al_builtins::library_kind::LibraryKind, super::library::LibraryNode),
     /// `Arc<BlobCell>`: a deep copy of the buffer.
-    Blob(al_builtins::stream::BlobBuf),
+    Blob(Box<al_builtins::stream::BlobBuf>),
     /// A temporary table, by its id (`TempId`): every record that shares it names this node.
     TempTable(super::temps::TempImage),
     /// The row a record's load buffer fetched (`FetchedRow`'s `Rc`).
@@ -100,14 +101,16 @@ pub(crate) enum DotNetNode {
 #[derive(Debug)]
 pub(crate) struct QueryNode {
     pub(crate) object: u32,
-    pub(crate) filters: Vec<(usize, PlainFilterExpr)>,
+    pub(crate) filters: Vec<(usize, PlainFilterExpr, ColumnFilterCall)>,
     pub(crate) filter_replaced: bool,
+    pub(crate) filter_calls: Vec<(usize, ColumnFilterCall)>,
     pub(crate) top: Option<i32>,
     pub(crate) security_filtering: Option<i32>,
+    pub(crate) changed_while_open: bool,
     pub(crate) instance: Option<NodeId>,
     pub(crate) in_before_open: bool,
     pub(crate) closed: bool,
-    pub(crate) reopen: al_builtins::query_reopen_step::ReopenStep,
+    pub(crate) plain_variable: bool,
 }
 
 // The arena is part of the image any thread may keep.

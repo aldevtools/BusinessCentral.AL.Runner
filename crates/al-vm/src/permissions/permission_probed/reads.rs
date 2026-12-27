@@ -520,7 +520,7 @@ fn target_cell_measured(t: &Target, rec: &crate::records::Rec) -> bool {
         && TARGET_CELLS.iter().any(|c| {
             t.types.first() == Some(&c.key)
                 && t.rows == c.rows
-                && r.read_isolation == c.isolation
+                && r.read_isolation.assigned() == c.isolation
                 && c.value.is(value)
                 && match c.filter_on {
                     CellFilterOn::Key => *field == 0,
@@ -553,5 +553,5 @@ fn probed_read_target(t: &Target) -> bool {
 /// (review of PR 10879, round 6, HIGH 2). The `Target` arm checks the same facts per cell (`target_cell_measured`).
 fn cells_read_order(rec: &crate::records::Rec) -> bool {
     let r = rec.borrow();
-    r.key == 0 && r.ascending && r.read_isolation == 0
+    r.key == 0 && r.ascending && r.read_isolation.assigned() == 0
 }

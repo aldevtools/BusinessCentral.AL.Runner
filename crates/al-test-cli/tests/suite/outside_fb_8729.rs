@@ -111,18 +111,13 @@ fn issue_8729_neighbors() {
 }
 
 /// Every pinned close test again with a handler that first caught an error gives the pinned answer (corpus PR 1531): the
-/// mirrors pass, but the four whose pinned test the runner refuses with nothing caught too.
+/// mirrors pass, but the one whose pinned test the runner refuses with nothing caught too.
 #[test]
 fn issue_8729_pinned_matrix_after_a_caught_error() {
-    let refused_as_pinned = [
-        "CardStaticRun_HandlerCaughtEditOk_PageModifyRecordError",
-        "DocumentStaticRunModal_HandlerCaughtLineRefusesOk_NoError",
-        "DocumentStaticRunModal_HandlerCaughtLineRefusesOk_QueryCloseError",
-        "DocumentStaticRunModal_HandlerCaughtLineRefusesOk_ClosePageError",
-    ];
+    let refused_as_pinned = "CardStaticRun_HandlerCaughtEditOk_PageModifyRecordError";
     for codeunit in ["CEM Caught Page Handler Tests", "CEM Caught Document Tests"] {
         for (name, r, _) in outcomes(codeunit) {
-            if refused_as_pinned.contains(&name.as_str()) {
+            if name == refused_as_pinned {
                 assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}");
             } else {
                 assert_eq!(r, Outcome::Pass, "{name}");

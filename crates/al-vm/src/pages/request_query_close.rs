@@ -16,7 +16,7 @@ impl Session {
     /// static `Report.Run(Id)`, whose request page has controls that are fields (one or two, bound to a Date or a Text) and
     /// data items (a dataset of one Integer data item), at least one field, no extension and no SaveValues, on a report no event subscriber listens to; the page is not
     /// the one of a RunRequestPage; the session language is 1033 (the veto text is measured in 1033 and 1031 only); and
-    /// the handler wrote nothing to the store (a handler's table write raises `DB:BWTMissing`, an open transaction's is not measured).
+    /// the handler wrote nothing to the store (its own table write raises `DB:BWTMissing`, `reports/request_handler.rs`).
     fn request_veto_measured(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
@@ -93,9 +93,10 @@ impl Session {
     /// handler's error is the one raised (neighbor cells `Served_Error_*`, `ErrorWithoutCall`, `ReadThenError`,
     /// `TwoSetValuesThenError`, `OkThenError`, `Base_TextUncaught`, `Base_ErrorInProc`: OnQueryClosePage(Cancel) once, no
     /// OnClosePage, no OnPreReport). The error code is the measured `TestValidation` (a SetValue whose OnValidate raised, or
-    /// whose text did not convert) or `Dialog` (an `Error` of the handler or of a procedure it called). `false`: not measured.
+    /// whose text did not convert), `Dialog` (an `Error` of the handler or of a procedure it called) or `DB:BWTMissing` (a table
+    /// write of the handler: corpus PR 2494, ReportRequestHandlerWrites.al, Handler_Insert_None_VetoOnce_*). `false`: not measured.
     pub(super) fn handler_error_veto(&self, st: &St, err: &AlError) -> bool {
-        if !(matches!(err.code.as_str(), "TestValidation" | "Dialog")
+        if !(matches!(err.code.as_str(), "TestValidation" | "Dialog" | "DB:BWTMissing")
             && self.handler_calls_measured(st)
             && self.request_veto_measured(st))
         {

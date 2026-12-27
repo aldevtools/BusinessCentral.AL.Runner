@@ -17,7 +17,7 @@
 //! form is (`by_id_as_name`; the cells of corpus PR 1466 pin it, a variant marks `subscriber-publisher-by-id`); a
 //! subscriber that writes any other publisher as a bare id is bound only in the shapes `by_id_measured` allows. A shape no
 //! passing cell of the pinned corpus asserts marks the entry of its shape where the program asks for its event's subscribers
-//! (`Registry::note_by_id_event`): `subscriber-publisher-by-id` (variants of corpus PR 1466's cells), `by-id-table-of-other-app`
+//! (`Registry::note_assumed_event`): `subscriber-publisher-by-id` (variants of corpus PR 1466's cells), `by-id-table-of-other-app`
 //! (corpus PR 2079), and the codeunit shapes of corpus PR 2092 in `by_id_codeunit.rs` (`by-id-format-address`,
 //! `by-id-system-initialization`, `by-id-dependency-codeunit`). Install code that reaches such a subscriber marks the tables it
 //! writes through al-testrun `install::assume_by_id_install_tables` (`is_by_id_install`: `subscriber-publisher-by-id`;
@@ -48,6 +48,14 @@ pub struct Subscriber {
     pub manual: bool,
     /// `ElementName`, as written (a field name for field events, else empty).
     pub element: String,
+}
+
+impl Subscriber {
+    /// Whether it receives a raised event: a static one, or a `Manual` one while `bound` says an instance of its
+    /// codeunit is.
+    pub fn can_run(&self, bound: impl Fn(usize) -> bool) -> bool {
+        !self.manual || bound(self.object)
+    }
 }
 
 /// An `[IntegrationEvent]` / `[BusinessEvent]` / `[InternalEvent]` routine.
@@ -99,6 +107,9 @@ pub struct Registry {
     /// ([`by_id_measured`]) with the entries of the shapes of those subscribers ([`ByIdPin::Assumed`]): asking for their
     /// subscribers marks each of them.
     by_id_assumed: HashMap<(usize, String), std::collections::BTreeSet<Assumption>>,
+    /// (twin, lower-case event name) of the events of every twin of a subscriber bound by a pick beyond the pin
+    /// ([`ir::PublisherRef::PickedAssumed`]): asking for their subscribers marks the assumption `subscriber-publisher-table-twins`.
+    twin_assumed: std::collections::HashSet<(usize, String)>,
     /// (object, routine) of the `install_subscribers` written with a bare publisher id ([`Registry::is_by_id_install`]).
     by_id_install: std::collections::HashSet<(usize, usize)>,
     /// (object, routine) of the subscribers written with a bare publisher id in a codeunit shape of `by_id_codeunit.rs`
@@ -273,6 +284,7 @@ impl Default for Registry {
             unavailable_global: Default::default(),
             missing: HashMap::new(),
             by_id_assumed: Default::default(),
+            twin_assumed: Default::default(),
             by_id_install: Default::default(),
             by_id_codeunit: Default::default(),
             dependency_platform_by_id: Vec::new(),
@@ -422,7 +434,9 @@ impl Registry {
         event: &str,
     ) -> ById {
         let heads = program.objects.heads();
-        // Only the bare id is measured; `Codeunit::<id>` does not compile in BC (must-not-compile 3216): it refuses as on main.
+        // Only the bare id is measured. BC compiles no `Codeunit::<id>` (must-not-compile 3216), and al-sema refuses it in a
+        // workspace app (alcodes/subscriber_publisher_id.rs). A dependency app is not judged: there the text after `::` is
+        // `written`, so the ids handled below keep that handling and any other id binds its publisher (`publisher_of`).
         if let Some(p) = bare.and_then(|id| by_id_as_name(&program.apps, o, (ObjKind::Codeunit, id), event)) {
             return ById::AsName(p.codeunit.1);
         }
@@ -1113,22 +1127,31 @@ impl Registry {
     }
 
     pub fn is_subscribed(&self, object: usize, event: &str) -> bool {
-        self.note_by_id_event(object, event);
+        self.is_heard(object, event, |_| true)
+    }
+
+    /// [`Registry::is_subscribed`], counting a `Manual` subscriber only while `bound` says an instance of its codeunit is.
+    pub fn is_heard(&self, object: usize, event: &str, bound: impl Fn(usize) -> bool) -> bool {
+        self.note_assumed_event(object, event);
         self.subscribers
             .get(&(object, event.to_string()))
-            .is_some_and(|v| !v.is_empty())
+            .is_some_and(|v| v.iter().any(|s| s.can_run(&bound)))
             || self.missing.contains_key(&(object, event.to_string()))
     }
 
     /// The subscribers of `event` (lower case) of `object`, in the order they receive it.
     pub fn subscribers_at(&self, object: usize, event: &str) -> Option<&Vec<Subscriber>> {
-        self.note_by_id_event(object, event);
+        self.note_assumed_event(object, event);
         self.subscribers.get(&(object, event.to_string()))
     }
 
     /// Marks the entry of each shape of the subscribers of `event` of `object` that are written with a bare publisher id
-    /// (`by_id_assumed`).
-    fn note_by_id_event(&self, object: usize, event: &str) {
+    /// (`by_id_assumed`), and `subscriber-publisher-table-twins` when a subscriber of this twin or of another one is bound
+    /// by a pick beyond the pin (`twin_assumed`).
+    fn note_assumed_event(&self, object: usize, event: &str) {
+        if !self.twin_assumed.is_empty() && self.twin_assumed.contains(&(object, event.to_string())) {
+            assume(Assumption::SubscriberPublisherTableTwins);
+        }
         if self.by_id_assumed.is_empty() {
             return;
         }
@@ -1198,7 +1221,7 @@ impl Registry {
     }
 
     /// Subscriber `(object, routine)`, written with the bare publisher id `id` in a shape [`by_id_measured`] covers and bound to
-    /// `found`: every key it receives `event` under marks the assumption (`note_by_id_event`, [`Registry::is_by_id_install`]).
+    /// `found`: every key it receives `event` under marks the assumption (`note_assumed_event`, [`Registry::is_by_id_install`]).
     fn note_by_id(
         &mut self,
         (object, routine): (usize, usize),
@@ -1272,6 +1295,11 @@ impl Registry {
         self.by_id_codeunit.contains(&(object, routine))
     }
 
+    /// Whether any subscriber is one of [`Registry::is_by_id_codeunit`].
+    pub fn has_by_id_codeunit(&self) -> bool {
+        !self.by_id_codeunit.is_empty()
+    }
+
     /// The publisher object that subscriber attribute `a` of routine `r` of object `oi` (kind `kind` named in its first argument)
     /// is bound to, for `event`: the object the compile resolved its publisher name to in the subscriber's file (`ir::PublisherRef`,
     /// al-sema `Workspace::subscriber_publisher`), a shell never. `Some(None)`: no object of the program. `None`: the subscriber is
@@ -1292,8 +1320,17 @@ impl Registry {
         let (targets, why): (Vec<usize>, MissingWhy) = match &a.publisher {
             ir::PublisherRef::NotSubscriber | ir::PublisherRef::NotVisible => return Some(None),
             ir::PublisherRef::Only(t) => return Some(compiled(*t)),
-            // events/subscriber-namespace/SnUsingTests.al:28-56, SnOwnNamespaceTests.al:25-53, SnOwnOverUsingTests.al:26-54.
+            // corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests": codeunit twins and, in the
+            // TableSubscriber tests of the first two, table twins with an IntegrationEvent the twin declares.
             ir::PublisherRef::Picked { object, .. } => return Some(compiled(*object)),
+            // The picks beyond that pin (twin-table and twin-access cells) run through the assumption.
+            // That no subscriber runs on another twin's event is assumed with the pick, so the event of every twin is
+            // marked.
+            ir::PublisherRef::PickedAssumed { object, twins } => {
+                self.twin_assumed
+                    .extend(twins.iter().map(|&t| (t as usize, event.to_string())));
+                return Some(compiled(*object));
+            }
             ir::PublisherRef::Unpicked(twins) => {
                 let w = written();
                 let name = w
@@ -1401,6 +1438,12 @@ pub fn split_args(attribute: &str) -> Vec<String> {
 /// (`Microsoft.Foundation.Company."Company-Initialize"` is `Company-Initialize`), and whether
 /// there was a namespace. Dots inside quotes belong to the name.
 pub(crate) fn publisher_name(written: &str) -> (String, bool) {
+    let parts = publisher_parts(written);
+    (parts.last().cloned().unwrap_or_default(), parts.len() > 1)
+}
+
+/// The written publisher name as its namespace segments and name, each unquoted.
+pub(crate) fn publisher_parts(written: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;
@@ -1415,8 +1458,7 @@ pub(crate) fn publisher_name(written: &str) -> (String, bool) {
         }
     }
     parts.push(cur);
-    let qualified = parts.len() > 1;
-    (unquote(parts.last().map_or("", |p| p.as_str())), qualified)
+    parts.iter().map(|p| unquote(p)).collect()
 }
 
 /// The text of a name argument: `'On Foo'` → `On Foo` (`''` is an

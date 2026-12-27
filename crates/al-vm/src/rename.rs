@@ -11,11 +11,12 @@
 //! Rename propagation to related tables. Entry points: `rename_references`, `propagate_rename`.
 
 use crate::Session;
+use crate::rename_blank_key::changes_to_or_from_blank;
 use crate::rename_short_field::RenameCall;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
-use al_builtins::value::Value;
+use al_builtins::value::{RtType, Value};
 use al_data::{RenameOutcome, Scan, Store, TableDef, WriteOutcome, position};
 use al_ir as ir;
 use std::cmp::Ordering;
@@ -46,17 +47,250 @@ impl RenameRef {
     }
 }
 
+/// A field (of table object `table`, of type `ty`) whose relation to the renamed table the runner cannot read, and why.
+struct UnreadRef {
+    table: u32,
+    ty: RtType,
+    why: String,
+}
+
+/// An arm that an earlier text of a relation has for the renamed table, while the runner cannot read the relation as a
+/// whole and its last text does not name the table.
+struct EarlierRef {
+    arm: RenameRef,
+    why: String,
+}
+
+/// Every relation to a renamed table (`Session::rename_references`). A rule that asks how many relations the table has
+/// counts the unread ones too.
+#[derive(Default)]
+pub(crate) struct References {
+    read: Vec<RenameRef>,
+    unread: Vec<UnreadRef>,
+    /// No rule that asks how many relations the table has counts these.
+    earlier: Vec<EarlierRef>,
+}
+
+impl References {
+    /// No field relates to the table.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.read.is_empty() && self.unread.is_empty()
+    }
+
+    /// The one relation to the table, or `None` with none, with several and with an unread one.
+    pub(crate) fn sole(&self) -> Option<&RenameRef> {
+        match (self.read.as_slice(), self.unread.as_slice()) {
+            ([r], []) => Some(r),
+            _ => None,
+        }
+    }
+
+    /// The relations the runner reads.
+    pub(crate) fn read(&self) -> &[RenameRef] {
+        &self.read
+    }
+}
+
+/// The field's TableRelation as written: the text of each declaration and `modify()`.
+fn relation_shape(f: &ir::Field) -> String {
+    if !f.relation_texts.is_empty() {
+        return f.relation_texts.join(" / ");
+    }
+    f.properties
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
+        .map_or_else(String::new, |(_, v)| v.clone())
+}
+
 impl Session {
-    /// Every relation arm that points at table `t`, or why the rename cannot be done faithfully.
-    pub(crate) fn rename_references(&self, t: &TableDef) -> Result<Vec<RenameRef>, Signal> {
+    /// Refuses the rename of a row of `t` from `old` to `new` where the outcome depends on what an unread relation says.
+    /// It does not when the field's table holds no row (nothing follows; corpus:"LT Y65 Rename Const Relation"/Y65_Rename_Reporter_Item
+    /// renames Item while "MD RelTwo XA Host", which holds such fields, is empty) and neither error that the declared
+    /// relation raises without a row can come: the one of a key that changes to or from blank (`rename_blank_key.rs`) and
+    /// the one of a key that does not convert to the field (`rename_short_field.rs`). Asked before the triggers and again
+    /// before the rows follow, as a trigger can insert a row or change the key.
+    pub(crate) fn refuse_unread_references(
+        &self,
+        t: &TableDef,
+        refs: &References,
+        old: &[Value],
+        new: &[Value],
+    ) -> Result<(), Signal> {
+        let changed = |k: &&usize| ops::compare(&old[**k], &new[**k]).ok() != Some(Ordering::Equal);
+        // Which key field an unread relation targets is not known, so each one that changes counts.
+        let changed: Vec<usize> = t.keys[0].iter().filter(changed).copied().collect();
+        for u in &refs.unread {
+            let converts = |v: &Value| ops::convert(v.clone(), &u.ty).is_ok();
+            let matters = if self.store.has_rows(u.table) {
+                "its table holds rows"
+            } else if changed.iter().any(|&k| changes_to_or_from_blank(t, k, old, new)) {
+                "the key changes to or from a blank or zero value"
+            } else if !changed.iter().all(|&k| converts(&old[k]) && converts(&new[k])) {
+                "the old or new key value does not convert to that field"
+            } else {
+                continue;
+            };
+            return unsupported(format!("Rename of {}: {}, and {matters}", t.name, u.why));
+        }
+        Ok(())
+    }
+
+    /// Refuses the rename of a row of `t` when a row holds the old value and an arm of an earlier relation text applies to
+    /// it (`rows_that_follow`): which rows follow a rename through mixed texts is not measured, and the row would stay as
+    /// it is without a word (al-runner issue 11752). No other rename is refused. An arm the runner cannot evaluate shows
+    /// no such row. Asked only once the row is renamed, so a rename that fails keeps its error.
+    fn refuse_earlier_references(
+        &self,
+        rec: &crate::records::Rec,
+        t: &TableDef,
+        refs: &References,
+        old: &[Value],
+        new: &[Value],
+    ) -> Result<(), Signal> {
+        for EarlierRef { arm: r, why } in &refs.earlier {
+            let Some(child) = self.engine.tables[r.table].clone() else {
+                continue;
+            };
+            let rel = r.related_field(t);
+            if rename_equal(&old[rel], &new[rel])? {
+                continue;
+            }
+            let Ok(held) = ops::convert(old[rel].clone(), &child.fields[r.pos].ty) else {
+                continue;
+            };
+            // The rename of a row that every company shares reaches the rows of every company, as in `propagate_rename`.
+            let companies = if !t.per_company && child.per_company {
+                self.store.companies_with_rows(child.object)
+            } else {
+                vec![rec.borrow().company.as_deref().unwrap_or(&self.cx.company).to_string()]
+            };
+            for company in companies {
+                let cx = al_data::AccessContext {
+                    company: company.as_str().into(),
+                    user: self.cx.user.clone(),
+                };
+                // The reading marks no assumption: a rename that goes on does not rest on it.
+                let (follows, _) = al_builtins::assumptions::with_marks_apart(|| -> Result<bool, Signal> {
+                    Ok(self.arm_takes_renamed_row(t, &r.arm, new)?
+                        && !self.rows_that_follow(&cx, t, &child, r, held.clone(), new)?.is_empty())
+                });
+                if follows.unwrap_or(false) {
+                    return unsupported(format!(
+                        "Rename of {}: {why}, and a row holds the old key value",
+                        t.name
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the renamed row, now `new`, passes the constants and filters of the arm's where() on the related table (the
+    /// `field()` links are per referencing row: `rows_that_follow`).
+    fn arm_takes_renamed_row(&self, t: &TableDef, arm: &ir::RelationArm, new: &[Value]) -> Result<bool, Signal> {
+        let mut takes = true;
+        for w in arm.wheres.iter().flatten() {
+            if let ir::RelationWhere::Value { related, text, .. } = w {
+                let expr = self
+                    .parse_filter_text(text, &t.fields[*related].ty)
+                    .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?;
+                // A value the filter cannot compare does not count as failing it (hard rule 4; issue 6924).
+                if let Some(e) = expr.compare_error(&new[*related]) {
+                    return Err(rename_refusal(e));
+                }
+                takes &= expr.matches(&new[*related])?;
+            }
+        }
+        Ok(takes)
+    }
+
+    /// The rows of `child` whose field holds `old_value` and to which the arm of `r` applies, read before any is rewritten.
+    fn rows_that_follow(
+        &self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        child: &TableDef,
+        r: &RenameRef,
+        old_value: Value,
+        new: &[Value],
+    ) -> Result<Vec<Vec<Value>>, Signal> {
+        let schema = self.engine.program.objects[r.table].table.as_ref().expect("table");
+        let filters = [FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field: r.pos,
+            expr: FilterExpr::Eq(old_value),
+            group: 0,
+        }];
+        let mut rows = Vec::new();
+        let mut after: Option<Vec<Value>> = None;
+        loop {
+            let next = self
+                .store
+                .next(
+                    cx,
+                    child,
+                    &Scan {
+                        key: 0,
+                        filters: &filters,
+                        ascending: true,
+                        after: after.as_deref(),
+                    },
+                )
+                .map_err(|e| Signal::unsupported(format!("{e}")))?;
+            let Some(row) = next else { break };
+            after = Some(position(child, 0, &row));
+            if self.arm_applies_to(t, child, &schema.fields, r, &row, new)? {
+                rows.push(row);
+            }
+        }
+        Ok(rows)
+    }
+
+    /// Whether the arm of `r` applies to `row`: an `if` arm applies to rows whose conditions hold (a condition on a
+    /// FlowFilter field is not evaluated), and the `field()` links of its where() must match the renamed row.
+    fn arm_applies_to(
+        &self,
+        t: &TableDef,
+        child: &TableDef,
+        fields: &[ir::Field],
+        r: &RenameRef,
+        row: &[Value],
+        new: &[Value],
+    ) -> Result<bool, Signal> {
+        for c in &r.arm.conditions {
+            if ir::FieldFacts::of(&fields[c.field]).class == ir::FieldClass::FlowFilter {
+                continue;
+            }
+            if !self.relation_cond_holds(child, &fields[r.pos].name, c, &row[c.field])? {
+                return Ok(false);
+            }
+        }
+        let mut linked = true;
+        for w in r.arm.wheres.iter().flatten() {
+            if let ir::RelationWhere::Field { related, own } = w {
+                let want = ops::convert(row[*own].clone(), &t.fields[*related].ty)?;
+                linked &= rename_equal(&new[*related], &want)?;
+            }
+        }
+        Ok(linked)
+    }
+
+    /// Every relation arm that points at table `t`, and the fields whose relation to it cannot be read.
+    pub(crate) fn rename_references(&self, t: &TableDef) -> Result<References, Signal> {
         let name = t.name.to_lowercase();
-        let mut refs = Vec::new();
+        let mut refs = References::default();
         for (oi, o) in self.engine.program.objects.heads().iter().enumerate() {
             let Some(schema) = &o.table else { continue };
             for (pos, f) in schema.fields.iter().enumerate() {
                 if !f.relation {
                     continue;
                 }
+                let unread = |why: String| UnreadRef {
+                    table: oi as u32,
+                    ty: f.ty.clone(),
+                    why,
+                };
                 // The arms with `Field = filter(x)` conditions are kept apart (`relation_runtime`); a rename follows them as
                 // validation does (assumption rename-follows-filter-condition-arms).
                 let arms = if f.relation_arms.is_empty() {
@@ -65,14 +299,31 @@ impl Session {
                     &f.relation_arms
                 };
                 if arms.is_empty() {
+                    let why = || {
+                        format!(
+                            "{}.{} relates to it through a TableRelation shape that is not understood yet (TableRelation = {})",
+                            o.name,
+                            f.name,
+                            relation_shape(f)
+                        )
+                    };
                     let mentions = f.properties.iter().any(|(k, v)| {
                         k.eq_ignore_ascii_case("TableRelation") && crate::recmeta::mentions_table(v, &name)
                     });
                     if mentions {
-                        return unsupported(format!(
-                            "Rename of {}: {}.{} relates to it through a TableRelation shape that is not understood yet",
-                            t.name, o.name, f.name
-                        ));
+                        refs.unread.push(unread(why()));
+                    } else if self.engine.field_facts[oi][pos].validate_relation {
+                        let earlier = f.relation_by_text.iter().filter(|a| a.table == Some(t.object as usize));
+                        refs.earlier
+                            .extend(earlier.filter(|a| a.wheres.is_some()).map(|arm| EarlierRef {
+                                arm: RenameRef {
+                                    table: oi,
+                                    pos,
+                                    arm: arm.clone(),
+                                    sole_arm: false,
+                                },
+                                why: why(),
+                            }));
                     }
                     continue;
                 }
@@ -88,15 +339,18 @@ impl Session {
                                 );
                             }
                             if arm.wheres.is_none() {
-                                return unsupported(format!(
-                                    "Rename of {}: the where() of {}.{}'s relation is not understood yet",
-                                    t.name, o.name, f.name
-                                ));
+                                refs.unread.push(unread(format!(
+                                    "the where() of {}.{}'s relation is not understood yet (TableRelation = {})",
+                                    o.name,
+                                    f.name,
+                                    relation_shape(f)
+                                )));
+                                continue;
                             }
                             for a in &arm.assumes {
                                 al_builtins::assumptions::assume(*a);
                             }
-                            refs.push(RenameRef {
+                            refs.read.push(RenameRef {
                                 table: oi,
                                 pos,
                                 arm: arm.clone(),
@@ -106,10 +360,10 @@ impl Session {
                         // An arm whose target the workspace does not declare may still be this table
                         // through a name we could not resolve.
                         None if crate::recmeta::mentions_table(&arm.table_name, &name) => {
-                            return unsupported(format!(
-                                "Rename of {}: {}.{} relates to a table of the same name this workspace cannot resolve",
-                                t.name, o.name, f.name
-                            ));
+                            refs.unread.push(unread(format!(
+                                "{}.{} relates to a table of the same name this workspace cannot resolve",
+                                o.name, f.name
+                            )));
                         }
                         _ => {}
                     }
@@ -125,12 +379,14 @@ impl Session {
         &mut self,
         rec: &crate::records::Rec,
         t: &TableDef,
-        refs: &[RenameRef],
+        refs: &References,
         old: &[Value],
         new: &[Value],
         statement_from_al: bool,
     ) -> Result<(), Signal> {
-        for r in refs {
+        self.refuse_unread_references(t, refs, old, new)?;
+        self.refuse_earlier_references(rec, t, refs, old, new)?;
+        for r in refs.read() {
             let Some(child) = self.engine.tables[r.table].clone() else {
                 continue;
             };
@@ -151,8 +407,6 @@ impl Session {
                     t.name, child.name
                 ));
             }
-            let engine = self.engine.clone();
-            let schema = engine.program.objects[r.table].table.as_ref().expect("table");
             if !self.engine.field_facts[r.table][r.pos].validate_relation {
                 continue;
             }
@@ -160,22 +414,7 @@ impl Session {
             if rename_equal(&old[rel], &new[rel])? {
                 continue;
             }
-            // The renamed row must pass the arm's where() on the related table (the field() links are per child row).
-            let wheres = r.arm.wheres.clone().unwrap_or_default();
-            let mut parent_ok = true;
-            for w in &wheres {
-                if let ir::RelationWhere::Value { related, text, .. } = w {
-                    let expr = self
-                        .parse_filter_text(text, &t.fields[*related].ty)
-                        .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?;
-                    // A value the filter cannot compare does not count as failing it (hard rule 4; issue 6924).
-                    if let Some(e) = expr.compare_error(&new[*related]) {
-                        return Err(rename_refusal(e));
-                    }
-                    parent_ok &= expr.matches(&new[*related])?;
-                }
-            }
-            if !parent_ok {
+            if !self.arm_takes_renamed_row(t, &r.arm, new)? {
                 continue;
             }
             let ty = &child.fields[r.pos].ty;
@@ -196,60 +435,7 @@ impl Session {
                     continue;
                 }
             };
-            // The rows carrying the old value, snapshotted before any is rewritten.
-            let filters = [FieldFilter {
-                typed_equal_ends: false,
-                lang: al_builtins::filter::filter_language(),
-                field: r.pos,
-                expr: FilterExpr::Eq(old_value),
-                group: 0,
-            }];
-            let mut rows = Vec::new();
-            let mut after: Option<Vec<Value>> = None;
-            loop {
-                let next = self
-                    .store
-                    .next(
-                        &cx,
-                        &child,
-                        &Scan {
-                            key: 0,
-                            filters: &filters,
-                            ascending: true,
-                            after: after.as_deref(),
-                        },
-                    )
-                    .map_err(|e| Signal::unsupported(format!("{e}")))?;
-                let Some(row) = next else { break };
-                after = Some(position(&child, 0, &row));
-                rows.push(row);
-            }
-            for row in rows {
-                // An `if` arm applies to rows whose conditions hold; a condition on a FlowFilter
-                // field is not evaluated.
-                let mut holds = true;
-                for c in &r.arm.conditions {
-                    if ir::FieldFacts::of(&schema.fields[c.field]).class == ir::FieldClass::FlowFilter {
-                        continue;
-                    }
-                    if !self.relation_cond_holds(&child, &schema.fields[r.pos].name, c, &row[c.field])? {
-                        holds = false;
-                        break;
-                    }
-                }
-                if !holds {
-                    continue;
-                }
-                let mut linked = true;
-                for w in &wheres {
-                    if let ir::RelationWhere::Field { related, own } = w {
-                        let want = ops::convert(row[*own].clone(), &t.fields[*related].ty)?;
-                        linked &= rename_equal(&new[*related], &want)?;
-                    }
-                }
-                if !linked {
-                    continue;
-                }
+            for row in self.rows_that_follow(&cx, t, &child, r, old_value, new)? {
                 let old_pk = child.primary_key(&row);
                 let mut changed = row.clone();
                 changed[r.pos] = new_value.clone();

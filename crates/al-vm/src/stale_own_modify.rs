@@ -77,7 +77,7 @@ impl DatabaseHookBuffer {
             && before.security_filtering == rec.security_filtering
             && before.security_filtering_unpinned == rec.security_filtering_unpinned
             && before.security_filtering_array == rec.security_filtering_array
-            && before.read_isolation == rec.read_isolation
+            && before.read_isolation.assigned() == rec.read_isolation.assigned()
             && before.auto_calc == rec.auto_calc
             && before.load.list == rec.load.list
             && before.load.partial == rec.load.partial
@@ -207,7 +207,7 @@ impl Session {
 
     /// Notes that a guarded Insert of `rec` answered false (the key existed): the buffer keeps the version it had, and a Modify
     /// through it is refused when the row is newer (corpus:"LT Y71 Failed Insert Modify"). The version's entry counts
-    /// it.
+    /// it. Every failed Insert of a temporary record parts it from its row (`temp_blob_share.rs`).
     pub(crate) fn note_failed_insert(
         &self,
         t: &TableDef,
@@ -215,6 +215,7 @@ impl Session {
         outcome: &Result<Value, Signal>,
         insert_hook: DatabaseHookEffect,
     ) {
+        self.cut_temp_blobs(&mut rec.borrow_mut());
         if !(self.ret_used && matches!(outcome, Ok(Value::Boolean(false))) && !rec.borrow().temporary) {
             return;
         }

@@ -674,9 +674,9 @@ codeunit 60402 "Attribute Tests"
 }
 "#;
 
-// Under a test runner codeunit (`Steps::Al`) the method's `[TestPermissions(Restrictive)]` is recorded as it is under the built-in steps
-// (`RunnerReset::before`): the method of a Disabled codeunit that says Restrictive is no cell's state (Twin10 G5_28 :3246-:3345; BC's answer differs by host, so it is not measurable), so the
-// report that declares InherentPermissions keeps main's refusal there, while the method without the attribute is served.
+// Under a test runner codeunit (`Steps::Al`) a report that declares InherentPermissions runs in a `Disabled` codeunit with and
+// without a method that says `[TestPermissions(Restrictive)]`. Measured on a real BC 28.5 container with a custom test runner
+// codeunit (standalone probe q1224-tr, result standalone-q1224-tr-870019bc14ef: `Plain` passed, `Restrictive` passed).
 #[test]
 fn a_runner_codeunit_records_the_method_attribute_for_the_report_gates() {
     let got = outcomes_through(ATTRIBUTE_RUNNER, 60402, Some(60400));
@@ -687,9 +687,5 @@ fn a_runner_codeunit_records_the_method_attribute_for_the_report_gates() {
             .expect("ran")
     };
     assert_eq!(by("Plain"), Outcome::Pass);
-    assert!(
-        matches!(by("Restrictive"), Outcome::NotRun(_)),
-        "{:?}",
-        by("Restrictive")
-    );
+    assert_eq!(by("Restrictive"), Outcome::Pass);
 }

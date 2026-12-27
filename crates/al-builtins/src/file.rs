@@ -1,16 +1,16 @@
 //! The `File` data type, on the host file system capability (ADR-006, `al-host::FileSystem`).
 //!
-//! The corpus pins none of this. Its only reach is Base Application report 91 "Export
-//! Consolidation" and the File Management codeunit behind it (corpus:"Precompiled Option Caption"
-//! and four more files run the report), which need the calls to lower. What runs is what Microsoft
-//! Learn's "File data type" page documents plainly, on a file system that is in memory unless the
-//! command line gives a directory; every assumption is a row in docs/probes-needed.md ("File").
-//! Everything else is refused when it runs, never guessed at:
+//! The corpus pins none of this except `Seek`'s positions and errors (below). Its only other reach is Base Application
+//! report 91 "Export Consolidation" and the File Management codeunit behind it (corpus:"Precompiled Option Caption"
+//! and four more files run the report), which need the calls to lower. What runs is what Microsoft Learn's "File data
+//! type" page documents plainly, on a file system that is in memory unless the command line gives a directory; every
+//! assumption is a row in docs/probes-needed.md ("File"). Everything else is refused when it runs, never guessed at:
 //!
 //! - Browser round trips (`Upload`, `Download`, `UploadIntoStream`, `DownloadFromStream`, `View`)
 //!   need a client. AL Runner v2 refuses `Upload` and `Download` the same way
 //!   (`AlRunner/Patches/FilePatches.cs`, docs/scope.md section 3.4).
-//! - Binary mode, reads of other types, `Seek`, `Trunc`, `Pos` and file stamps have no pinned form.
+//! - Binary mode, reads of other types, `Trunc`, `Pos` and file stamps have no pinned form. `Seek` runs for the shape
+//!   corpus:"LT P110 File Read Seek"/P110_Seek pins, and the write after it rests on assumption `file-seek-write-lands`.
 //!
 //! A file is a buffer ([`crate::stream::BlobRef`]), so `CreateInStream` and `CreateOutStream` are the
 //! stream types the corpus already pins for Blob fields. `Create` and `Open` fill it, `Close` writes
@@ -22,7 +22,7 @@
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
-use crate::stream::{BlobRef, Encoding, InState, write_bytes};
+use crate::stream::{BlobRef, Encoding, InState};
 use crate::value::{LibraryValue, Value};
 
 type Out = Result<Value, Signal>;
@@ -61,6 +61,16 @@ pub struct FileState {
     /// Whether writes are allowed (`Create` and temporary files, or `Open` with `WriteMode`).
     pub writable: bool,
     pub temp: bool,
+    /// A `Seek` set the position since `Create`, `Open` or `CreateTempFile`: the next `Write` runs only where it appends
+    /// at the end and rests on assumption `file-seek-write-lands`.
+    pub seeked: bool,
+    /// Where `Seek` left the file and where `Write` writes next: the position of a File handle. An `OutStream` the file
+    /// shares keeps its own position in [`crate::stream::BlobBuf::write_pos`], which a seek does not move, and starts at this
+    /// position when it is created (probe `P51FileSameOutStreamSeek`).
+    pub file_pos: usize,
+    /// The position and the length `Seek` found, while no `Write` ran since: the append after a seek runs only where the seek
+    /// landed on the length and nothing changed that length since (assumption `file-seek-write-lands`).
+    pub seek_landing: Option<(usize, usize)>,
     /// The facts of the handle since its `Create` or `Open` (the two modes are filled in at the `Close`).
     pub handle: FileHandle,
 }
@@ -76,6 +86,9 @@ impl Default for FileState {
             open: false,
             writable: false,
             temp: false,
+            seeked: false,
+            file_pos: 0,
+            seek_landing: None,
             handle: FileHandle::default(),
         }
     }
@@ -183,6 +196,9 @@ fn create(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.writable = true;
         s.temp = false;
         s.handle = handle;
+        s.seeked = false;
+        s.file_pos = 0;
+        s.seek_landing = None;
         Ok(())
     })?;
     c.fs_opened(&name);
@@ -219,7 +235,7 @@ fn open(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             crate::stream::mark_carried(&blob, mark);
             blob.borrow_mut().written = false;
         } else if let Some(mark) = placeholder {
-            blob.borrow_mut().render_pending = Some(mark);
+            blob.borrow_mut().put_mark(mark);
         }
         s.name.clone_from(&name);
         s.blob = blob;
@@ -228,6 +244,9 @@ fn open(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.writable = s.write_mode;
         s.temp = false;
         s.handle = handle;
+        s.seeked = false;
+        s.file_pos = 0;
+        s.seek_landing = None;
         Ok(s.blob.clone())
     })
     .map(|blob| c.fs_opened_buffer(&name, &blob))?;
@@ -254,6 +273,9 @@ fn create_temp(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.writable = true;
         s.temp = true;
         s.handle = FileHandle::default();
+        s.seeked = false;
+        s.file_pos = 0;
+        s.seek_landing = None;
         Ok(())
     })?;
     Ok(Value::Boolean(true))
@@ -324,6 +346,30 @@ fn write(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         if !s.text_mode {
             return unsupported("File.Write in binary mode (the binary form of the value is not pinned)");
         }
+        // The one write after a seek that evidence measures is the append a test framework's log makes on a file it opened
+        // for writing: an existing, non-empty text file, default or UTF-8 encoding, where the seek landed on the length and
+        // nothing changed that length since (al-runner issue 10455, assumption `file-seek-write-lands`). Any other position a
+        // seek set (over content, past the end, or after a stream moved the length) has no measured write.
+        let at = if s.seeked {
+            let len = s.blob.borrow().bytes.len();
+            let served = matches!(
+                s.seek_landing,
+                Some((pos, landing)) if pos == landing && pos > 0 && pos == len
+            ) && s.file_pos == len
+                && !s.temp
+                && !s.handle.created
+                && matches!(s.enc, Encoding::MsDos | Encoding::Utf8);
+            if !served {
+                return unsupported(
+                    "File.Write after File.Seek to a position that is not the end of an opened text file (what BC writes there is not pinned)",
+                );
+            }
+            crate::assumptions::assume(crate::assumptions::Assumption::FileSeekWriteLands);
+            s.file_pos
+        } else {
+            // Without a seek the write lands on the buffer position `main` writes at, which an OutStream on the file moved on.
+            s.blob.borrow().write_pos
+        };
         let Some(mut text) = a.first().and_then(crate::native::text_of) else {
             return unsupported(format!(
                 "File.Write of {} (only a text is documented plainly)",
@@ -331,7 +377,8 @@ fn write(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             ));
         };
         text.push_str("\r\n");
-        write_bytes(&s.blob, &s.enc.encode(&text));
+        let (_, end) = crate::stream::write_bytes_at_pos(&s.blob, at, &s.enc.encode(&text));
+        s.file_pos = end;
         Ok(Value::Null)
     })
 }
@@ -350,24 +397,112 @@ fn len(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     })
 }
 
+/// `Seek(Position)`: moves the byte position from the start, which a later `Write` uses. The position may be the length or
+/// beyond it, and the length does not change then (corpus:"LT P110 File Read Seek"/P110_Seek `pos_seek_len`,
+/// `pos_seek_beyond`, `len_after_seek_beyond`). A negative position raises `StreamIO:IO` with the text the same cell pins
+/// only up to its first quote, so the text is raised as unpinned (`seek_negative`). On a file that is not open it raises
+/// the error corpus:"LT P110 File Errors"/P110_ClosedFileUse and P110_NeverOpenedUse pin.
+fn seek(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+    let pos = match a.first() {
+        Some(Value::Integer(p)) => i64::from(*p),
+        other => return unsupported(format!("File.Seek with {}", other.describe())),
+    };
+    with_file(r, |s| {
+        // Only the binary named `Create` cell with bytes (corpus:"LT P110 File Read Seek"/P110_Seek) and the never-opened
+        // and closed binary `Create` cells (corpus:"LT P110 File Errors"/P110_ClosedFileUse, P110_NeverOpenedUse) are pinned.
+        // Every other file state runs through assumption `file-seek-write-lands`.
+        let pinned = s.handle.created
+            && !s.text_mode
+            && !s.temp
+            && s.handle.in_streams == 0
+            && s.handle.out_streams == 0
+            && !s.blob.borrow().bytes.is_empty();
+        let closed_pinned = s.name.is_empty() || (s.handle.created && !s.temp && !s.text_mode && !s.write_mode);
+        if !s.open {
+            if !closed_pinned {
+                crate::assumptions::assume(crate::assumptions::Assumption::FileSeekWriteLands);
+            }
+            return crate::native::raise("The file is not open.", "FileNotOpened");
+        }
+        if pos < 0 {
+            if !pinned {
+                crate::assumptions::assume(crate::assumptions::Assumption::FileSeekWriteLands);
+            }
+            return Err(Signal::Error(Box::new(crate::native::unpinned_text_error(
+                "StreamIO:IO",
+                "the rest of the text of File.Seek's negative-position error (corpus:\"LT P110 File Read Seek\"/P110_Seek `seek_negative` pins it up to its first quote)",
+            ))));
+        }
+        // An OutStream that already exists keeps writing at its own place; only a seek to the start of such a file is measured.
+        if s.handle.out_streams > 0 && pos != 0 {
+            return unsupported(
+                "File.Seek on a file that has an OutStream, to a position other than the start (not pinned)",
+            );
+        }
+        if !pinned {
+            crate::assumptions::assume(crate::assumptions::Assumption::FileSeekWriteLands);
+        }
+        let len = s.blob.borrow().bytes.len();
+        // An InStream that already read from this file is not measured across a seek: its later reads refuse.
+        {
+            let mut buf = s.blob.borrow_mut();
+            if buf.file && buf.file_streams.read && s.handle.in_streams > 0 {
+                buf.file_streams.refuse_read = true;
+            }
+        }
+        s.file_pos = pos as usize;
+        s.seeked = true;
+        s.seek_landing = Some((pos as usize, len));
+        Ok(Value::Null)
+    })
+}
+
 fn name(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     with_file(r, |s| Ok(Value::Text(s.name.clone().into())))
 }
 
 fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
-    let (blob, enc) = with_file(r, |s| {
+    let (blob, enc, stream_gen) = with_file(r, |s| {
         open_file_needed(s, "File.CreateOutStream")?;
         if !s.writable {
             return unsupported("File.CreateOutStream on a file opened without WriteMode (error text not pinned)");
         }
-        if s.blob.borrow().write_pos != 0 {
-            return unsupported("File.CreateOutStream after the file was written (where it writes is not pinned)");
+        let stream_gen = {
+            let mut buf = s.blob.borrow_mut();
+            let at = if s.seeked {
+                if s.file_pos != 0 {
+                    return unsupported(
+                        "File.CreateOutStream after the file was written (where it writes is not pinned)",
+                    );
+                }
+                s.file_pos
+            } else {
+                // Without a seek `main` refuses a stream once anything wrote at the shared position. Keep that guard: a
+                // second stream on a file a first stream wrote to is not measured.
+                if buf.write_pos != 0 {
+                    return unsupported(
+                        "File.CreateOutStream after the file was written (where it writes is not pinned)",
+                    );
+                }
+                0
+            };
+            buf.write_pos = at;
+            // Without a Seek both streams write in turn, as on main; after a Seek an older stream's place is not measured.
+            if s.seeked {
+                buf.file_streams.stream_gen = buf.file_streams.stream_gen.wrapping_add(1);
+            }
+            buf.file_streams.stream_gen
+        };
+        if s.seeked {
+            crate::assumptions::assume(crate::assumptions::Assumption::FileSeekWriteLands);
         }
         s.handle.out_streams += 1;
-        Ok((s.blob.clone(), s.enc))
+        Ok((s.blob.clone(), s.enc, stream_gen))
     })?;
     match &a[0] {
-        Value::Library(_, h) => *h.borrow_mut() = LibraryValue::out_stream(blob, enc),
+        Value::Library(_, h) => {
+            *h.borrow_mut() = LibraryValue::OutStream(blob, enc, None, Some(stream_gen), Default::default())
+        }
         other => return unsupported(format!("a stream variable was expected, got {}", other.describe())),
     }
     Ok(Value::Null)
@@ -376,6 +511,9 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
 fn create_in_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let (blob, enc) = with_file(r, |s| {
         open_file_needed(s, "File.CreateInStream")?;
+        if s.seeked {
+            crate::assumptions::assume(crate::assumptions::Assumption::FileSeekWriteLands);
+        }
         s.handle.in_streams += 1;
         Ok((s.blob.clone(), s.enc))
     })?;
@@ -529,6 +667,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         "Close" => close,
         "Write" => write,
         "Len" => len,
+        "Seek" => seek,
         "Name" => name,
         "CreateOutStream" => create_out_stream,
         "CreateInStream" => create_in_stream,

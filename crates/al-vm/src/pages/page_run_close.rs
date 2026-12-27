@@ -131,6 +131,11 @@ impl PageRunCall {
 }
 
 impl PageRun {
+    /// How AL code ran the page.
+    pub(crate) fn call(&self) -> PageRunCall {
+        self.call
+    }
+
     /// The run is AL code's static `Page.Run(Id, Rec)` ([`PageRunCall::StaticWithRecord`]).
     pub(crate) fn is_static_with_record(&self) -> bool {
         self.call == PageRunCall::StaticWithRecord
@@ -140,9 +145,12 @@ impl PageRun {
     /// and `trapped_run` keeps how AL code ran it.
     pub(crate) fn catch_by_trap(trap: &St, from: &St) {
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
+        let alone = Session::given_by_set_record(from).is_some();
+        let given = from.borrow().set_record.clone().map(|record| (record, alone));
         let mut t = trap.borrow_mut();
         t.caught_by_trap = true;
         t.trapped_run = run;
+        t.trapped_set_record = given;
     }
 }
 
@@ -425,8 +433,7 @@ impl Session {
         let table = self.table(&rec)?;
         // The record of every pinned run: sorted by a primary key of one Code field, with one filter, on that field
         // (corpus:table:"CEM Row"; corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError `Row.Get('R1'); Row.SetRange("Code", 'R1')`).
-        let view = {
-            let r = rec.borrow();
+        let one_key_filter = |r: &RecordState| {
             r.key == 0
                 && r.adhoc.is_none()
                 && r.ascending
@@ -434,6 +441,12 @@ impl Session {
                 && !r.marked_only
                 && matches!((table.keys[0].as_slice(), r.filters.as_slice()), ([k], [f])
                     if f.group == 0 && f.field == *k && matches!(table.fields[*k].ty, RtType::Code(_)))
+        };
+        // SetRecord hands the Card no view of its record (`record_without_its_view`): the filter is on the record as handed.
+        let given = st.borrow().set_record.clone();
+        let view = match given.filter(|_| pinned == PinnedRun::CardVariable && Self::took_no_view(&rec)) {
+            Some(given) => Self::has_no_view(&rec.borrow()) && one_key_filter(&given.borrow()),
+            None => one_key_filter(&rec.borrow()),
         };
         if !view {
             return Ok(None);
@@ -852,14 +865,14 @@ impl Session {
         e: &Signal,
         modal: bool,
         caught_before: u64,
-    ) -> Result<(), Signal> {
+    ) -> Result<Option<AlError>, Signal> {
         if modal {
             return self.close_modal_after_handler_error(st, e, caught_before);
         }
         let end = match e {
             Signal::Error(e) if error_with_text(e) => HandlerEnd::Error,
             Signal::Error(e) if e.code == "TestActionNotFound" => HandlerEnd::Cancel,
-            _ => return Ok(()),
+            _ => return Ok(None),
         };
         if let Some(run) = st.borrow_mut().page_run.as_mut() {
             run.phase = PageRunPhase::HandlerFailed(end);
@@ -867,10 +880,10 @@ impl Session {
         let a = self.unattended_action(st);
         let c = self.page_run_close(st, a, false, false)?;
         if self.page_run_cell(st, c, None).is_none() {
-            return Ok(());
+            return Ok(None);
         }
         match self.close_with(st, a, false, false) {
-            Ok(_) if !st.borrow().open && self.page_run_cell(st, c, None).is_some() => Ok(()),
+            Ok(_) if !st.borrow().open && self.page_run_cell(st, c, None).is_some() => Ok(None),
             Ok(_) | Err(Signal::Error(_)) => unsupported(HANDLER_ERROR_CLOSE),
             Err(other) => Err(other),
         }

@@ -2,7 +2,9 @@
 //!
 //! Entry points: `scalar_of` and one `as_*` function per getter.
 
-use super::{Handle, JsonNode, NAV_JSON_VALUE, Scalar, conversion, error, new_handle, text_number, with_node, write};
+use super::{
+    Handle, JsonNode, NAV_JSON_VALUE, Scalar, conversion, double, error, new_handle, text_number, with_node, write,
+};
 use crate::describe::Describe;
 use crate::native::{Signal, unsupported};
 use crate::value::Value;
@@ -23,7 +25,7 @@ pub(super) fn as_i64(s: &Scalar) -> Result<i64, Signal> {
         Scalar::Val(Value::Byte(n)) => Ok(i64::from(*n)),
         Scalar::Val(Value::Option(n, _)) => Ok(i64::from(*n)),
         Scalar::Val(Value::Duration(n)) => Ok(*n),
-        Scalar::Val(Value::Decimal(d)) if d.fract().is_zero() => {
+        Scalar::Val(Value::Decimal(d)) | Scalar::Double(d) if d.fract().is_zero() => {
             i64::try_from(d.trunc().mantissa() / 10i128.pow(d.trunc().scale()))
                 .or_else(|_| unsupported("number out of range"))
         }
@@ -106,7 +108,7 @@ pub(super) fn as_integer(s: &Scalar) -> Result<Value, Signal> {
     // A number with a fraction rounds to the nearest whole number, a tie to the even one (corpus master, corpus PR 871:
     // corpus:"LT NP4 Format Json" NP4_JsonValue_AsInteger_SetValueDecimal, _FromText: 1324.55 1325, 2.5 2, 1.5 2,
     // 0.5 0, -0.5 0, -1.5 -2, -2.5 -2, 3.4999 3).
-    if let Scalar::Val(Value::Decimal(d)) = s
+    if let Scalar::Val(Value::Decimal(d)) | Scalar::Double(d) = s
         && !d.fract().is_zero()
     {
         return i32::try_from(whole_nearest_even(*d))
@@ -151,7 +153,7 @@ pub(super) fn as_biginteger(s: &Scalar) -> Result<Value, Signal> {
     // A number with a fraction: 1.5 reads 2 (corpus:"LT JsT Value Getters"/NumberGetters#'dec_asbiginteger' `dec_asbiginteger`). Taken only where every rounding
     // that gives 2 for 1.5 (to the nearest with a tie to even, away from zero or up, and rounding up) agrees: a positive number
     // whose nearest-even rounding is its ceiling. 2.5, 1.3 and negative numbers are not pinned.
-    if let Scalar::Val(Value::Decimal(d)) = s
+    if let Scalar::Val(Value::Decimal(d)) | Scalar::Double(d) = s
         && !d.fract().is_zero()
     {
         let r = whole_nearest_even(*d);
@@ -233,6 +235,11 @@ pub(super) fn decimal_from_text(t: &str) -> Result<Value, Signal> {
 }
 
 pub(super) fn as_decimal(s: &Scalar) -> Result<Value, Signal> {
+    if let Some(number) = double::held(s) {
+        return double::as_decimal(s, number)
+            .map(Value::Decimal)
+            .ok_or_else(|| conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.Decimal18"));
+    }
     match s {
         Scalar::Val(Value::Decimal(d)) => Ok(Value::Decimal(*d)),
         Scalar::Val(Value::Integer(n)) => Ok(Value::Decimal(Decimal::from(*n))),
@@ -240,9 +247,7 @@ pub(super) fn as_decimal(s: &Scalar) -> Result<Value, Signal> {
         Scalar::Val(Value::Byte(n)) => Ok(Value::Decimal(Decimal::from(*n))),
         // corpus:"LT JsonTyped Char Read"/P192_ArrayAdd_Char_Get0#'dec' `dec` 65.
         Scalar::Val(Value::Char(n)) => Ok(Value::Decimal(Decimal::from(*n))),
-        Scalar::Raw(t) if t.parse::<Decimal>().is_ok() && t.bytes().all(|b| b.is_ascii_digit() || b == b'-') => {
-            Ok(Value::Decimal(t.parse::<Decimal>().expect("checked")))
-        }
+        Scalar::Raw(t) if t.parse::<Decimal>().is_ok() => Ok(Value::Decimal(t.parse::<Decimal>().expect("checked"))),
         // A whole number beyond the 96 bits of a .NET decimal raises the conversion error (corpus:"LT JsT Value Getters"/NumberRanges
         // `huge_asdecimal`, 30 digits).
         Scalar::Raw(t) if all_digits(t) && t.parse::<Decimal>().is_err() => {
@@ -270,10 +275,10 @@ pub(super) fn as_text(s: &Scalar) -> Result<Value, Signal> {
         Scalar::Val(Value::BigInteger(n)) => Ok(Value::Text(n.to_string().into())),
         // A whole number read as a double keeps the one decimal place only in the written JSON, not in its text
         // (corpus:"LT P88 Value ReadFrom"/ReadFrom_Scalars `exp`: text 1000, json 1000.0).
-        Scalar::Val(Value::Decimal(d)) if d.scale() == 1 && d.fract().is_zero() => {
+        Scalar::Val(Value::Decimal(d)) | Scalar::Double(d) if d.scale() == 1 && d.fract().is_zero() => {
             Ok(Value::Text(d.trunc().to_string().into()))
         }
-        Scalar::Val(Value::Decimal(d)) => Ok(Value::Text(d.to_string().into())),
+        Scalar::Val(Value::Decimal(d)) | Scalar::Double(d) => Ok(Value::Text(d.to_string().into())),
         Scalar::Val(Value::Boolean(b)) => Ok(Value::Text(if *b { "True" } else { "False" }.into())),
         Scalar::Raw(t) => Ok(Value::Text(t.clone().into())),
         // A Byte, an Option, a Duration, a Date, a Time and a DateTime read as the text they are written as, without the quotes
@@ -353,7 +358,8 @@ pub(super) fn as_date(s: &Scalar) -> Result<Value, Signal> {
             | Value::Time(_)
             | Value::DateTime(_)
             | Value::Boolean(false),
-        ) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDate")),
+        )
+        | Scalar::Double(_) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDate")),
         other => unsupported(format!(
             "reading {} as Date (conversion not pinned yet)",
             other.describe()
@@ -374,7 +380,8 @@ pub(super) fn as_datetime(s: &Scalar) -> Result<Value, Signal> {
         // A Date or Time held reads as no DateTime (corpus:"LT P88 DateTime Readback"/Date_Readback, corpus:"LT P88 DateTime Readback"/Time_Readback, Date_Readback and Time_Readback `_asdatetime`).
         Scalar::Val(
             Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Date(..) | Value::Time(_),
-        ) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDateTime")),
+        )
+        | Scalar::Double(_) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDateTime")),
         other => unsupported(format!(
             "reading {} as DateTime (conversion not pinned yet)",
             other.describe()
@@ -395,7 +402,8 @@ pub(super) fn as_time(s: &Scalar) -> Result<Value, Signal> {
         // A Date or DateTime held reads as no Time (corpus:"LT P88 DateTime Readback"/Date_Readback, corpus:"LT P88 DateTime Readback"/DateTime_Readback, `_astime`).
         Scalar::Val(
             Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Date(..) | Value::DateTime(_),
-        ) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavTime")),
+        )
+        | Scalar::Double(_) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavTime")),
         other => unsupported(format!(
             "reading {} as Time (conversion not pinned yet)",
             other.describe()

@@ -136,11 +136,7 @@ pub(crate) enum RunArg {
 impl RunArg {
     /// The argument of a run whose record argument is `v`; `field_facts` are the facts of each table's fields, `tables` the
     /// schema of each table.
-    pub(crate) fn of(
-        v: Option<&Value>,
-        field_facts: &[Vec<FieldFacts>],
-        tables: &[Option<std::sync::Arc<al_data::TableDef>>],
-    ) -> RunArg {
+    pub(crate) fn of(v: Option<&Value>, field_facts: &[Vec<FieldFacts>], tables: &crate::tables::Tables) -> RunArg {
         match v {
             None => RunArg::None,
             Some(Value::Record(r)) => {
@@ -725,7 +721,7 @@ impl Session {
     /// GuardedRunId_InnerMarksCaptioned_Succeeds); a caption a tableextension or a translation sets is refused.
     pub(crate) fn inconsistent_error(&self, table: usize) -> Signal {
         let t = &self.engine.program.objects[table];
-        if self.caption_refused(table).is_some() || t.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
+        if self.error_caption_refused(table) || t.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
             return Signal::unsupported(format!(
                 "the inconsistency error of table {}, whose caption a tableextension or a translation sets (not measured)",
                 t.name

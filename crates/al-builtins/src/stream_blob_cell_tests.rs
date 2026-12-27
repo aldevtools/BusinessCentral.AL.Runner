@@ -91,8 +91,11 @@ fn the_default_encoding_is_code_page_437() {
 fn the_call_stack_mark_round_trips_through_the_default_encoding() {
     let t = "\"C\"(CodeUnit 50100).Collect line 3\r\n\u{FDD0}";
     let bytes = Encoding::MsDos.encode(t);
-    assert!(Encoding::MsDos.decode_pinned(&bytes));
-    assert_eq!(Encoding::MsDos.decode(&bytes), t);
+    let blob = new_blob();
+    write_bytes(&blob, &bytes);
+    let stream = InState::live(blob, Encoding::MsDos);
+    assert!(stream.decode_pinned(&bytes));
+    assert_eq!(stream.decode(&bytes), t);
 }
 
 /// U+0301 through `OutStream.WriteText`: D6 on the default and MS-DOS stream, B4 on Windows (assumption

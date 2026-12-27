@@ -276,7 +276,7 @@ fn offset_of(clock: i64, offset: i64) -> Option<Local> {
 
 type Reply = Result<DotNetReply, DotNetFailure>;
 
-fn net_type(name: &str) -> DotNetType {
+pub(crate) fn net_type(name: &str) -> DotNetType {
     DotNetType {
         assembly: "netstandard".into(),
         culture: Some("neutral".into()),
@@ -307,7 +307,7 @@ fn newline() -> &'static str {
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-fn to_base64(b: &[u8]) -> String {
+pub(crate) fn to_base64(b: &[u8]) -> String {
     let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
         let n =
@@ -894,6 +894,18 @@ impl DotNetSession for InprocSession {
         self.inner.stream_read(h, max)
     }
 
+    fn array_write(&mut self, handle: DotNetHandle, at: usize, bytes: &[u8]) -> Result<(), DotNetFailure> {
+        if let Some(cell) = self.local(handle)
+            && let Local::Bytes(array) = &mut *cell.borrow_mut()
+            && let Some(slot) = at.checked_add(bytes.len()).and_then(|end| array.get_mut(at..end))
+        {
+            slot.copy_from_slice(bytes);
+            return Ok(());
+        }
+        let h = self.remote_of(handle)?;
+        self.inner.array_write(h, at, bytes)
+    }
+
     /// No stand-in changes the culture: the sidecar's answer.
     fn formatting_at_start(&mut self) -> bool {
         self.inner.formatting_at_start()
@@ -1298,6 +1310,26 @@ mod tests {
             ],
             "{seen:?}"
         );
+    }
+
+    /// `array_write` reaches the array itself: every handle on it sees the bytes.
+    #[test]
+    fn array_write_changes_an_array_made_here_without_the_sidecar() {
+        let (mut s, seen) = answering();
+        let four = vec![arg(DotNetValue::Str(to_base64(&[1, 2, 3, 4])))];
+        let made = s.invoke(
+            DotNetTarget::Static(net_type("System.Convert")),
+            "FromBase64String",
+            four,
+        );
+        let array = handle_of(made);
+        s.array_write(array, 1, &[8, 9]).unwrap();
+        let value = DotNetValue::Handle {
+            handle: array,
+            ty: "System.Byte[]".into(),
+        };
+        assert_eq!(s.local_bytes(&value), Some(vec![1, 8, 9, 4]));
+        assert!(seen.lock().unwrap().is_empty(), "forwarded: {:?}", seen.lock().unwrap());
     }
 
     fn answering() -> (InprocSession, Arc<Mutex<Vec<String>>>) {

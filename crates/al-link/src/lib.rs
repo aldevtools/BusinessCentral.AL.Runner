@@ -1608,6 +1608,7 @@ mod tests {
             has_with: false,
             local: false,
             internal: false,
+            signature: Default::default(),
         }
     }
 
@@ -1836,6 +1837,7 @@ mod tests {
                     removed_key_declared_in: vec![],
                     removed_keys: vec![],
                     key_order_assumed: false,
+                    removed_row_order_assumed: false,
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],
@@ -1966,6 +1968,7 @@ mod tests {
                     big_integer_expressions: vec![],
                     restricted_refusals: vec![],
                     dropped_parts: 0,
+                    user_controls: 0,
                 }),
                 ..Default::default()
             },

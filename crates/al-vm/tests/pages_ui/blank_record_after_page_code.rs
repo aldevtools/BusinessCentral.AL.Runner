@@ -25,6 +25,7 @@ page 51532 "BL Ws"
             field(Hdr; Hdr) { trigger OnValidate() begin L.Fill(Rec); if Rec.FindFirst() then; end; }
             field(Nop; Nop) { trigger OnValidate() begin end; }
             field(Pln; Pln) { }
+            field(Bad; Bad) { trigger OnValidate() begin L.Fill(Rec); Error('bad'); end; }
             repeater(Lines) { field(Id; Rec.Id) { } }
         }
     }
@@ -36,7 +37,7 @@ page 51532 "BL Ws"
             action(Clear) { trigger OnAction() begin Rec.DeleteAll(); end; }
         }
     }
-    var L: Codeunit "BL Log"; Hdr: Text[10]; Nop: Text[10]; Pln: Text[10];
+    var L: Codeunit "BL Log"; Hdr: Text[10]; Nop: Text[10]; Pln: Text[10]; Bad: Text[10];
 }
 page 51534 "BL List"
 {
@@ -114,6 +115,14 @@ codeunit 51533 C
         P.Hdr.SetValue('x');
         exit(Format(P.First()) + '|' + P.Id.Value());
     end;
+    procedure FailedValidate(): Text
+    var L: Codeunit "BL Log"; Ws: TestPage "BL Ws";
+    begin
+        L.Start(3);
+        Ws.OpenEdit();
+        asserterror Ws.Bad.SetValue('x');
+        exit(Shown(Ws));
+    end;
     procedure TestInserts(): Text
     var R: Record "BL Row"; L: Codeunit "BL Log"; Ws: TestPage "BL Ws";
     begin
@@ -189,6 +198,12 @@ fn a_list_page_finds_the_rows_too() {
 #[test]
 fn a_page_with_on_find_record_finds_the_rows_through_its_trigger() {
     assert_eq!(run("Find3"), found());
+}
+
+/// The failed call is rolled back and the view is empty when it ends (matrix cell E of the small-rule app: First No).
+#[test]
+fn a_field_whose_on_validate_fills_and_fails_keeps_the_blank_record() {
+    assert_eq!(run("FailedValidate"), blank());
 }
 
 #[test]

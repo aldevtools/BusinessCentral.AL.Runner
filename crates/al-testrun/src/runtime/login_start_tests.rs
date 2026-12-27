@@ -192,6 +192,48 @@ fn a_set_clock_start_replays_into_a_session_of_the_same_clock_only() {
     assert_eq!(starts(&engine).kept(), 2);
 }
 
+// Al-runner issue 11268: real BC ran the corpus codeunits one after another, so each has a time of its own in the oracle.
+// Codeunits of one day start at one instant, so the second takes the start of the first, and it holds after the open what
+// its own login leaves, every stamp included. A codeunit of another day runs its own login.
+#[test]
+fn test_codeunits_the_oracle_ran_at_other_times_of_one_day_share_a_start() {
+    const DAY: i64 = 86_400_000;
+    let (engine, l) = compiled();
+    // 2026-12-10T12:47:12Z.
+    let ran_at = 1_796_906_832_000;
+    let session = |engine: &Arc<Engine>, l: &Lowered, name: &str, at: i64, replay: bool| {
+        let id = l
+            .program
+            .objects
+            .iter()
+            .find(|o| o.name == name)
+            .and_then(|o| o.id)
+            .unwrap();
+        let opts = RunOptions {
+            login_replay: replay,
+            clock_starts: Some(Arc::new([(id, at)].into())),
+            ..Default::default()
+        };
+        let clock = opts.codeunit_clock(id, crate::host::RunClock::begin());
+        let tweak = move |s: &mut Scratch| s.clock = clock;
+        let setup = Setup {
+            tweak: Some(&tweak),
+            ..Default::default()
+        };
+        sessions_with(engine, l, name, 1, &opts, &setup)
+    };
+    session(&engine, &l, "RPL Tests A", ran_at, true);
+    let replayed = session(&engine, &l, "RPL Tests B", ran_at + 61_000, true);
+    assert_eq!(starts(&engine).replayed(), 1, "B takes the start of A");
+    let (off_engine, off_l) = compiled();
+    let own = session(&off_engine, &off_l, "RPL Tests B", ran_at + 61_000, false);
+    assert_eq!(starts(&off_engine).replayed(), 0);
+    assert_eq!(first_difference(&own.states[0], &replayed.states[0]), None);
+    assert_eq!(own.outcomes, replayed.outcomes);
+    session(&engine, &l, "RPL Tests B", ran_at + DAY, true);
+    assert_eq!(starts(&engine).replayed(), 1, "another day is another key");
+}
+
 // The note of a read of the test codeunit decides which codeunits find a start: entering clears it, a read sets it, and the
 // start keeps the codeunit only when it was set.
 #[test]
@@ -289,6 +331,56 @@ fn the_check_counts_the_sessions_of_a_known_key_whose_start_was_dropped() {
     let report = crate::login_replay::report(&engine).expect("a report");
     assert!(
         report.ends_with("replay vs run: 2 checked, 0 differ; no kept start: 2"),
+        "{report}"
+    );
+}
+
+/// A session of `engine` through the check, of the one key [`numbered_key`] 1, traced when `traced` (`fault_trace`: the
+/// session is no target of a start, `Session::thaw_target_why`).
+fn checked_session(engine: &Arc<Engine>, traced: bool) {
+    let mut session = target(engine);
+    session.trace_faults(traced);
+    let (base, key) = (session.login_base(), numbered_key(engine, 1));
+    let twin = || target(engine);
+    crate::login_replay::checked(
+        engine,
+        &mut session,
+        key,
+        &base,
+        &Default::default(),
+        HitBits::EMPTY,
+        None,
+        twin,
+    );
+}
+
+// A session that is no target runs its login under the replay too, so the check has nothing to compare: it is counted
+// as refused by the gate, not as one with no kept start (the nightly of 2026-12-24 on BC 27: 209 such sessions). Two
+// changes made them: codeunits of one oracle day start at one clock, so more sessions share a key (issue 11268); and
+// the number sequence marks (`later_codeunit_sequences`) make sessions "unmeasured" before the login (read in the code,
+// not measured per codeunit). A target whose key has no start is still counted: it is left uncompared.
+#[test]
+fn the_check_counts_a_session_that_is_no_target_as_refused_by_the_gate() {
+    let (engine, _) = compiled();
+    checked_session(&engine, true);
+    checked_session(&engine, true);
+    let report = crate::login_replay::report(&engine).expect("a report");
+    assert!(
+        report.contains("2 refused by the gate (2: target: fault_trace)"),
+        "{report}"
+    );
+    assert!(
+        report.ends_with("replay vs run: 0 checked, 0 differ; no kept start: 0"),
+        "{report}"
+    );
+    checked_session(&engine, false);
+    let report = crate::login_replay::report(&engine).expect("a report");
+    assert!(
+        report.contains("login replay check: 3 sessions over 1 keys"),
+        "GUARD: {report}"
+    );
+    assert!(
+        report.ends_with("replay vs run: 0 checked, 0 differ; no kept start: 1"),
         "{report}"
     );
 }
@@ -1600,7 +1692,7 @@ fn a_row_with_no_byte_form_gives_no_key_and_the_session_runs_its_login() {
         ty: SqlType::BigInteger,
         assumed: Default::default(),
     });
-    let size = Value::PlaceholderSize("mark".into(), SqlType::Integer);
+    let size = al_builtins::placeholder_output::size(&"mark".into());
     for (what, v) in [("SqlCount", count), ("PlaceholderSize", size)] {
         let (engine, l) = compiled();
         let baseline = baseline_with_value(&engine, 99, v);

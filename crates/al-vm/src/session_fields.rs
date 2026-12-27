@@ -55,7 +55,7 @@
 //! - `crates/al-builtins/src/filter.rs` `static FILTER_LANGUAGE`, `crates/al-builtins/src/ops.rs` `static TURKIC_CODE`:
 //!   follows, `Session::restore_carried`.
 //! - `crates/al-builtins/src/value.rs` `static BORN_RESTRICTED`: follows, each instance's `born`.
-//! - `crates/al-builtins/src/value.rs` `static NEXT` (`FilterGeneration::bump`): run (an id counter: a write of a record's filters
+//! - `crates/al-builtins/src/value.rs` `static NEXT` (`FilterGeneration::next`): run (an id counter: a write of a record's filters
 //!   takes the next value, and a value is only compared with the one a page reading recorded; the text of a record state
 //!   shows none).
 //! - `crates/al-builtins/src/instance_cycles.rs` `static MADE`, `static PRUNE_AT`, `static GUARDS`, `static LIVE`:
@@ -66,6 +66,8 @@
 //! - `crates/al-builtins/src/xml/emptied.rs` `static EMPTIED`, `static PRUNE_AT`: run, weak handles of the empty XmlNode
 //!   cells that Clear, ClearAll or a SelectSingleNode that found nothing left, and the length at which dead ones are dropped.
 //! - `crates/al-data/src/memory.rs` `static STORE_OPS`: follows, `SqlCounters::restore_left` reads it again.
+//! - `crates/al-data/src/memory/row_marks.rs` `static HELD`: transient (scoped by `hold_row_marks` to the code that opens
+//!   the company; what nobody took is raised into `HITS` when it ends, also after a panic).
 //! - `crates/al-builtins/src/filter.rs` `static DATE_CONTEXT`, `crates/al-builtins/src/placeholder_output.rs`
 //!   `static UNANSWERED`, `crates/al-builtins/src/stream.rs` `static OBSERVED`, `static OBSERVED_ANY`,
 //!   `crates/al-builtins/src/text.rs` `static UNAUDITED`: transient (scoped by `with_date_context`; taken by the builtin
@@ -156,6 +158,7 @@ macro_rules! session_fields {
                 // A record's own read is current against it (state_render.rs `own_read`).
                 commits: u64,
                 blob_sources: crate::blob_transfer::Sources,
+                marks: crate::tables::SessionMarks,
                 application_areas: String,
                 company_unknown: HashMap<(String, u32), String>,
                 full_copies: BTreeSet<String>,
@@ -190,6 +193,8 @@ macro_rules! session_fields {
                 held_logins,
                 // The session's data is what a test codeunit left (`Baseline::codeunit_left`): set by the baseline.
                 codeunit_left,
+                // The sequences a later codeunit gets from the number sequence rule (`Baseline::later_codeunit_sequences`).
+                later_codeunit_sequences,
             }
             counter {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,
@@ -231,14 +236,17 @@ macro_rules! session_fields {
             fresh {
                 spare_vecs,
                 // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
-                background_unmeasured,
                 background_measured_at,
+                background_notes,
                 // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
                 // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
+                // Weak handles of this session's own arrays (`returned_array.rs`).
+                array_origins,
                 ret_used,
+                receiver,
                 exited_with_value,
                 constants,
                 initial_cache,
@@ -272,7 +280,7 @@ macro_rules! session_fields {
                     stop => |_| Stop::Value(|s| s.tasks.stop_form()),
                 sessions_started => |s: &Session| s.sessions_started == 0;
                     stop => |_| Stop::Value(|s| crate::state_render::content(&s.sessions_started)),
-                crm_stores => |s: &Session| s.crm_stores.is_empty();
+                crm_stores => |s: &Session| s.crm_stores.as_new();
                     stop => |_| Stop::Value(|s| s.crm_stop_form()),
                 // Set by al-testrun after install code ran (`start_singles`), not held of it.
                 si_track [image_only] => |s: &Session| s.si_track.is_none(),
@@ -320,7 +328,7 @@ macro_rules! session_fields {
                 relation_field_no_refs [image_only] => |s: &Session| s.relation_field_no_refs.as_new(),
                 // The marks of the stored rows of temporary Field tables live beside those tables: an image takes a login
                 // that left none. Not held of install code, whose temporary tables end with it.
-                relation_field_no_stored [image_only] => |s: &Session| s.relation_field_no_stored.is_empty(),
+                assumed_values_stored [image_only] => |s: &Session| s.assumed_values_stored.is_empty(),
                 // Set only by a test page call (`pages/part_update_left_view.rs`), which install code never makes.
                 test_filter_steps [image_only] => |s: &Session| s.test_filter_steps.is_none(),
                 pages => |s: &Session| crate::install_left::clients::pages_as_new(&s.pages, crate::install_left::reads::Weaks::All);
@@ -342,6 +350,7 @@ macro_rules! session_fields {
             rest {
                 depth => |s: &Session| s.depth == 0,
                 xp_pass_views => |s: &Session| s.xp_pass_views.is_empty(),
+                xp_last_starts => |s: &Session| s.xp_last_starts.iter().all(|(w, _)| w.strong_count() == 0),
                 frames => |s: &Session| s.frames.is_empty(),
                 runner_steps => |s: &Session| s.runner_steps == 0,
                 // Set and cleared around one interface call (`run_iface`): false whenever no call runs.
@@ -404,8 +413,7 @@ macro_rules! session_fields {
                 permission_opening_source => |s: &Session| s.permission_opening_source.is_none(),
                 permission_caller => |s: &Session| s.permission_caller.is_none(),
                 permission_run_object => |s: &Session| s.permission_run_object.is_none(),
-                query_receiver => |s: &Session| s.query_receiver.is_none(),
-                keyref_receiver_local => |s: &Session| !s.keyref_receiver_local,
+                ref_receiver_local => |s: &Session| !s.ref_receiver_local,
                 bulk_modify => |s: &Session| !s.bulk_modify,
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),

@@ -781,6 +781,7 @@ pub(super) fn run_apps_on_target(
     target: Option<&al_version::Target>,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -801,7 +802,7 @@ pub(super) fn run_apps_on_target(
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     let manifests: Vec<Manifest> = apps

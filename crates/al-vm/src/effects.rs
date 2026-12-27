@@ -15,6 +15,7 @@
 //! transient instance, and a fresh instance of a codeunit an event subscriber runs on.
 
 use crate::Engine;
+use al_builtins::record_op::RecordOp;
 use al_ir::{Arg, Expr, ObjKind, Place, SetElem, Stmt};
 use std::collections::HashSet;
 
@@ -557,6 +558,10 @@ impl Walk<'_> {
                 self.expr(a, at, inst)?;
                 self.expr(b, at, inst)
             }
+            Expr::IndexOf(a, _, idx) => {
+                self.expr(a, at, inst)?;
+                idx.iter().try_for_each(|x| self.expr(x, at, inst))
+            }
             Expr::In(a, set) => {
                 self.expr(a, at, inst)?;
                 self.set(set, at, inst)
@@ -813,6 +818,33 @@ pub(crate) fn passes_by_var(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> 
             found |= receiver.as_deref().is_some_and(by_var) || args.iter().any(by_var);
         }
         _ => {}
+    });
+    found
+}
+
+/// Whether a call in `body` may change the marks, MarkedOnly or the filters of the record in the place `is_rec` names: a method
+/// that writes them or that can run code of the table, a procedure of the table on that record, or a call that gets the record
+/// by `var`. A method that only reads (`Rec.Mark()`, `Rec.MarkedOnly()`) does not count.
+pub(crate) fn call_may_change_view(body: &[Stmt], is_rec: &dyn Fn(&Place) -> bool) -> bool {
+    let by_var = |a: &Arg| matches!(a, Arg::Ref(p) if is_rec(p));
+    let on_rec = |a: &Arg| by_var(a) || matches!(a, Arg::Value(Expr::Load(p)) if is_rec(p));
+    let mut found = calls_clear_all(body);
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        found |= match e {
+            Expr::Builtin { id, receiver, args, .. } => {
+                let writes = || match RecordOp::from_name(id.method()) {
+                    Some(RecordOp::Mark | RecordOp::MarkedOnly) => !args.is_empty(),
+                    Some(RecordOp::ClearMarks | RecordOp::Validate) | None => true,
+                    Some(op) => op.writes_filters() || op.writes(),
+                };
+                receiver.as_deref().is_some_and(on_rec) && writes() || args.iter().any(by_var)
+            }
+            Expr::Call { instance, args, .. } => {
+                matches!(instance.as_deref(), Some(Expr::Load(p)) if is_rec(p)) || args.iter().any(by_var)
+            }
+            Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => args.iter().any(by_var),
+            _ => false,
+        };
     });
     found
 }

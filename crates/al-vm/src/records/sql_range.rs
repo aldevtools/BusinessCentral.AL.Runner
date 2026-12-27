@@ -21,7 +21,7 @@ use super::Rec;
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::sqltime::{BadKind, BadValue, InsertEvidence};
-use crate::state::WriteOfAl;
+use crate::state::{ImmediateErrors, WriteOfAl};
 
 /// What a failed Insert and a failed Modify put back on the buffer: its row version and the stamped fields.
 pub(super) type Stamps = (Option<(usize, Value)>, crate::hostvalues::Replaced);
@@ -43,14 +43,16 @@ pub(super) enum ModifyCaller {
     Statement,
     /// ModifyAll(.., true) of AL code on a Record variable, for one row.
     ModifyAllRow,
-    /// RecordRef.Modify, a page save, ModifyAll(.., false) row by row, the platform's own Modify.
+    /// The Modify statement of AL code on a RecordRef.
+    RecordRefStatement,
+    /// A page save, ModifyAll(.., false) row by row, the platform's own Modify.
     Other,
 }
 
 impl ModifyCaller {
-    /// The Modify statement of AL code without the trigger: the form the unique check of a disabled key measures (`key_enabled.rs`).
-    pub(super) fn direct(self, run: bool) -> bool {
-        self == ModifyCaller::Statement && !run
+    /// Whether a Modify statement of AL code runs this write, on a Record variable or a RecordRef.
+    pub(super) fn is_al_statement(self) -> bool {
+        matches!(self, ModifyCaller::Statement | ModifyCaller::RecordRefStatement)
     }
 }
 
@@ -148,6 +150,8 @@ impl Session {
             ModifyCaller::Statement
         } else if self.take_write_of_al(WriteOfAl::ModifyAllRow) {
             ModifyCaller::ModifyAllRow
+        } else if self.take_write_of_al(WriteOfAl::RecordRefModify) {
+            ModifyCaller::RecordRefStatement
         } else {
             ModifyCaller::Other
         }
@@ -197,7 +201,10 @@ impl Session {
     /// The facts every measured write shares: a database record that is not a CRM table's, outside the page client.
     fn sql_range_write_measured(&self, rec: &Rec) -> bool {
         let r = rec.borrow();
-        matches!((r.temporary, r.crm, self.tx.immediate_errors), (false, false, false))
+        matches!(
+            (r.temporary, r.crm, self.tx.immediate_errors),
+            (false, false, ImmediateErrors::No)
+        )
     }
 
     /// An Insert of a value its SQL column cannot hold.
