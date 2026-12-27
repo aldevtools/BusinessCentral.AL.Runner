@@ -36,8 +36,11 @@ codeunit 75992 "LKN Tests"
     local procedure Initialize()
     var
         L: Record "LKN Line";
+        S: Record "LKN Setup";
         I: Integer;
     begin
+        S.DeleteAll();
+        L.DeleteAll();
         AddSetup('S1', 'A_1');
         AddSetup('S2', 'AB');
         for I := 1 to 3 do begin
