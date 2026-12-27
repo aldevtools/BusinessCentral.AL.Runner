@@ -218,7 +218,7 @@ fn a_group_0_filter_of_onopenpage_stays_on_a_host_that_opens_with_rows() {
         let filter = format!("Rec.SetRange(\"Entry No.\", {entry});");
         let changes = [(CODE, filter.as_str()), (fill, ""), ("}\ncodeunit 51536", stored)];
         let b = format!("{entry},0,i;");
-        // The open itself is left out: BC runs OnAfterGetCurrRecord on a blank record there, the runner nothing (#FOLLOWUP).
+        // The open itself is left out: BC runs OnAfterGetCurrRecord on a blank record there, the runner nothing (al-runner issue 12261).
         let ran = steps(&changes);
         let after_open = ran.split_once('/').map(|(_, rest)| rest);
         assert_eq!(
