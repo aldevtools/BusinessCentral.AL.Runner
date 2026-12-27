@@ -162,11 +162,13 @@ pub(super) struct DisabledLeft {
 /// commits, and the next codeunit's first `Next` returns the seed (corpus:"SQFI F CM C A"/A_DrawThenCommitKind, the value
 /// asserted by its Z_Report as `a:seedoff=S+0`). With both in one test method body: corpus-pr2492:"SQDN R W2", assumed. An
 /// Insert and a Commit at two sites, an Insert without that Commit, numbers taken (from an older sequence or an inserted
-/// one), a Restart and a Delete stay as they are.
+/// one), a Restart and a Delete stay as they are. `isolated`: isolated storage keys are followed too (`onrun.rs`
+/// `one_run_carries`).
 pub(super) fn disabled_unpinned(
     session: &al_vm::Session,
     start: &al_vm::Baseline,
     followed: bool,
+    isolated: bool,
     changed: &al_vm::StorageSet,
 ) -> DisabledLeft {
     let mut unpinned = changed.clone();
@@ -179,7 +181,10 @@ pub(super) fn disabled_unpinned(
     // Isolated storage keys with one followed change are followed by key. Set by a test, the next codeunit finds them
     // with no Commit (corpus-pr2364:"CCK Hub Dis B"/B1_Read) and with one (corpus-pr2492:"SQDN X Contains"/X_KeyIsThere);
     // OnRun's sets and deletes reach it too (corpus-pr2941:"LT ISC Hub Reader").
-    let followed_keys = session.isolated_keys_followed(start);
+    let followed_keys = match isolated {
+        true => session.isolated_keys_followed(start),
+        false => SequenceKeys::new(),
+    };
     if let al_vm::SeqScope::Keys(slots) = &mut unpinned.iso {
         let before = slots.len();
         slots.retain(|k| !followed_keys.contains(k));

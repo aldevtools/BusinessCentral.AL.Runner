@@ -899,7 +899,7 @@ fn run_codeunit_inner(
                     break 'on_run Some(why);
                 }
                 // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps, counted as the codeunit's own.
-                let ran = super::onrun::call_test_onrun(session, scratch, lowered, object, on_run, instance.clone());
+                let ran = super::onrun::call_test_onrun(session, scratch, object, on_run, instance.clone());
                 if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
@@ -1579,7 +1579,7 @@ fn run_codeunit_inner(
             (engine, lowered),
             object,
             (&tests, &data_driven),
-            !codeunit_steps.is_empty() || on_run_refused.is_some(),
+            !codeunit_steps.is_empty() || on_run_refused.is_some() || super::onrun::runs_twice(lowered, object),
             changes_from,
             &skipped_installs,
             &scratch.after_refused,
@@ -1683,7 +1683,7 @@ fn carry_disabled(
     (engine, lowered): (&Arc<Engine>, &Lowered),
     object: usize,
     (tests, data_driven): (&[usize], &[usize]),
-    // The OnRun trigger did not run to its end, or the whole codeunit ran after a refused step.
+    // The OnRun trigger did not run to its end, or BC runs it a second time, or the whole codeunit ran after a refused step.
     from_start: bool,
     changes_from: u64,
     skipped_installs: &[al_vm::SkippedInstall],
@@ -1791,7 +1791,8 @@ fn carry_disabled(
     }
     let storage = super::carry_after::widen_changed(changeable, storage);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
-    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
+    let isolated = super::onrun::one_run_carries(engine, lowered, object);
+    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, isolated, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, {verb} isolated storage or a number sequence, which every \

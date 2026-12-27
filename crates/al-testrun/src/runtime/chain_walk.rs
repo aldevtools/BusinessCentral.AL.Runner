@@ -179,6 +179,8 @@ impl ChainWalk<'_> {
             // A run link that ran to a result and read nothing a link before it left unknown (`After::refusal`): what it
             // wrote is known (`Carried::unknown`).
             let mut known_run = false;
+            // It is not, but what it did to isolated storage is (`After::onrun_known`).
+            let mut onrun_known = false;
             // Whether it read what a link before it left after a refused step: it ran flagged (`After::mark`).
             let mut read_flagged = false;
             let link_oi = match &link {
@@ -261,11 +263,13 @@ impl ChainWalk<'_> {
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
                         let whole = after.login_only(&r).or(unpinned.as_ref());
-                        let of_carry = super::carry_after::Refused::with_whole(after.refused(&r), whole);
-                        // BC's second OnRun refuses the codeunit's own tests only: the later codeunits find what one run
-                        // did, so it does not make this a run that is not known.
-                        known_run = r.result.is_ok() && of_carry.is_none();
-                        let refused = super::carry_after::Refused::with_whole(of_carry, after.second_onrun(&r));
+                        let refused = super::carry_after::Refused::with_whole(after.refused(&r), whole);
+                        known_run = r.result.is_ok() && refused.is_none();
+                        // Its tests are refused for what BC's second OnRun may do; what its one OnRun did is known.
+                        onrun_known = units[k].isolation == TestIsolation::Disabled
+                            && super::onrun::runs_twice(lowered, units[k].oi)
+                            && super::onrun::one_run_carries(engine, lowered, units[k].oi)
+                            && after.onrun_known(&r);
                         called_sequences = (r.result.as_ref())
                             .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::Sequences));
                         if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
@@ -322,6 +326,10 @@ impl ChainWalk<'_> {
                     true => al_vm::StorageKinds::NONE,
                     false if discovery || self.runner_code(si) => al_vm::StorageKinds::ALL,
                     false => left.storage.kinds | super::not_run_link::changeable_storage(engine, lowered, link_oi),
+                };
+                let can_change = match onrun_known && !read_flagged && !self.runner_code(si) {
+                    true => can_change.without(al_vm::StorageKind::IsolatedStorage),
+                    false => can_change,
                 };
                 if left.partial() || b.partial() {
                     left.changeable |= can_change;

@@ -25,7 +25,6 @@ impl Session {
     /// since the baseline is one that is followed.
     pub(crate) fn note_isolated_change(&mut self, slot: &Slot, method: &str) {
         let notes = &mut self.access_notes;
-        notes.isolated_changes += 1;
         let change = match (method, notes.site) {
             ("Set", Some(SequenceSite::TestBody)) => Some(OneChange::TestSet),
             ("Set", Some(SequenceSite::OnRun)) => Some(OneChange::OnRunSet),
@@ -37,11 +36,6 @@ impl Session {
             .entry(crate::storage_kind::iso_slot(&slot.0, &slot.1)))
         .and_modify(|only| *only = None)
         .or_insert(change);
-    }
-
-    /// How many calls changed the isolated storage in this session so far, at any call site. A rollback takes none off.
-    pub fn isolated_changes_made(&self) -> u64 {
-        self.access_notes.isolated_changes
     }
 
     /// The baseline a codeunit starts from, for [`Session::isolated_keys_followed`]: the changes it counts begin here,

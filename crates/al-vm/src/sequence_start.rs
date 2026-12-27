@@ -150,8 +150,6 @@ pub(crate) struct Notes {
     isolated_calls: crate::IsoScope,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
-    /// See [`Session::isolated_changes_made`].
-    pub(crate) isolated_changes: u64,
 }
 
 /// Calls of the RecordRef methods the helper of corpus PR 1572 makes beside the measured ones ([`DataAccess::ref_loads`]).
