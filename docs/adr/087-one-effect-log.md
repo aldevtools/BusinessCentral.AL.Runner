@@ -211,7 +211,8 @@ An `Opaque` entry, an overflow of the entry cap, or a `Write` whose counters do 
 - Memory: entries are capped per window. Over the cap the window becomes unknown. The cap is one constant. Step 1
   sets it above the largest window of every case today's gates serve in the corpus and in the partner suites,
   measured in the differential run. A test fails when a served case reaches the cap. The size of a window decides no
-  verdict in those suites.
+  verdict in those suites. When a window of another project reaches the cap and keeps today's answer, the runner says
+  so in its output: one line that names the test and the cap. A Rust test covers that line.
 
 ### 4. What it deletes
 
