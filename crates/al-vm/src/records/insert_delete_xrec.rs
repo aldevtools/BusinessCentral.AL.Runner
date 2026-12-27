@@ -1298,7 +1298,7 @@ impl Session {
             Some(RowLayout::FromAppUnderTest) if self.declares_as_dr(t) => ExtRowCopy::Triggers,
             _ => ExtRowCopy::No,
         };
-        CallScope::Row(RowCopy {
+        CallScope::Row(Box::new(RowCopy {
             cells_table: !self.microsoft_table(table),
             under_test: matches!(layout, Some(RowLayout::UnderTest)),
             declares_triggers: declares_any_trigger,
@@ -1314,7 +1314,7 @@ impl Session {
                 acts: subscriber_acts,
                 key: t.keys[0].clone(),
             },
-        })
+        }))
     }
 
     /// Whether a subscriber outside Microsoft's apps gets the `OnBeforeDeleteEvent` of table object `table` now (static, or

@@ -334,7 +334,7 @@ pub(crate) enum CallScope {
     /// One `Insert`, `Delete`, `Modify` or `Rename` statement: its xRecs follow Rec's view on a normal record.
     Statement,
     /// A row of a `DeleteAll`, with the places where the copy holds the caller's filters ([`RowCopy`]).
-    Row(RowCopy),
+    Row(Box<RowCopy>),
 }
 
 /// The caller's filters of a row of a `DeleteAll` and where the copy a procedure called on Rec or an OnValidate gets holds
