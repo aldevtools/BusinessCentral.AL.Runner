@@ -97,8 +97,8 @@ impl Session {
             return Ok(());
         }
         let mut key = self.row_key(&rec)?;
-        self.ret_used = true;
-        self.page_go_to_key(st, &mut key)?;
+        // The runner's own move, not a statement of the test: a miss answers false.
+        self.with_page_result_used(true, |s| s.page_go_to_key(st, &mut key))?;
         Ok(())
     }
 }

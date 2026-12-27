@@ -46,7 +46,11 @@ impl Session {
                 Asked::CalcFields | Asked::CalcFieldsWider => Reader::Shown,
                 Asked::AutoGet => Reader::Got,
                 Asked::RowRead => Reader::Compared,
-                Asked::SourceRow | Asked::RecordFilter | Asked::Other => Reader::Other,
+                Asked::SourceRow
+                | Asked::RecordFilter
+                | Asked::TemporaryHolder
+                | Asked::TemporaryCall
+                | Asked::Other => Reader::Other,
             },
             None => Reader::Other,
         }

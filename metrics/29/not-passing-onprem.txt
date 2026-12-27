@@ -214,7 +214,6 @@
 98550 PY_BaseAddress_Joins_2
 98550 PY_NoBaseAddress_Paths_1
 98550 PY_NoBaseAddress_Paths_2
-98550 PY_ReasonPhrase_1
 98603 Instance_SaveAsExcel
 98603 Instance_SaveAsWord
 98603 RecordFilter_RowsTheDatasetReads
@@ -253,7 +252,6 @@
 98795 HttpContentCodeunit_CreateSecret_StatementRead_Unwrapped
 98890 Y76_Patch_Delete_RelativePaths
 98890 Y76_Post_Put_RelativePaths
-98940 Handler_StatusCodes
 98957 DisabledRead_AfterDisabledSet
 98959 CodeunitRead_AfterDisabledSet
 98961 DisabledReadB_AfterCodeunitSet

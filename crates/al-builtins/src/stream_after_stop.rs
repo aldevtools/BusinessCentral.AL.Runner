@@ -28,6 +28,8 @@ pub struct AfterStop {
     pub shared: Option<u32>,
     /// A [`measured`] writer went on from the stop.
     pub went_on: bool,
+    /// The stop was at half of a surrogate pair: main never got there, and no cell writes on, so every writer refuses.
+    pub at_half: bool,
     /// [`BlobBuf::content_edits`] this belongs to: any other edit of the Blob ends it.
     pub edits: u32,
 }
@@ -63,6 +65,28 @@ pub(crate) fn note(buf: &mut BlobBuf, whole: &[u8], shares: bool) {
     put_back(buf, s);
 }
 
+/// The mark (`BlobBuf::render_pending`) of a Blob after a stop at half of a surrogate pair where no cell looked into it.
+pub(crate) const HALF_BYTES_UNKNOWN: &str = "XML WriteTo stopped at half of a surrogate pair";
+
+/// The refusal of a look into a Blob with the mark [`HALF_BYTES_UNKNOWN`].
+pub(crate) fn half_bytes_unknown() -> Signal {
+    Signal::Unsupported(
+        "what the Blob holds after WriteTo stopped at half of a surrogate pair here (not pinned)".into(),
+    )
+}
+
+/// A `WriteTo` stopped at half of a surrogate pair and `buf` holds what it kept; `measured`: a cell looked into the Blob.
+pub(crate) fn note_half(buf: &mut BlobBuf, measured: bool) {
+    if !measured {
+        buf.put_mark(HALF_BYTES_UNKNOWN.into());
+    }
+    let stop = AfterStop {
+        at_half: true,
+        ..Default::default()
+    };
+    put_back(buf, Box::new(stop));
+}
+
 /// Runs `write`, a writer 2704 measured through an OutStream of the default encoding: it goes on from the stop. `on_main`: what the same call writes on main, and whether it carries the shared position; `None` ends the
 /// state, for a call main refuses or that leaves a Blob like any other. Through another encoding, or after an older OutStream was
 /// used, main's state comes back first.
@@ -76,6 +100,10 @@ pub(crate) fn measured<T>(
         return write();
     }
     if !measured_stream(&b.borrow(), enc) {
+        put_main_back(&mut b.borrow_mut());
+        return write();
+    }
+    if b.borrow().line_breaks.after_stop.as_ref().is_some_and(|s| s.at_half) {
         put_main_back(&mut b.borrow_mut());
         return write();
     }
@@ -117,6 +145,9 @@ pub(crate) fn write_text(
 /// Before a writer that is not [`measured`] looks at the position: main's state.
 pub(crate) fn put_main_back(buf: &mut BlobBuf) {
     if let Some(s) = take(buf) {
+        if s.at_half {
+            crate::text::refuse_half();
+        }
         buf.write_pos = s.pos as usize;
         crate::stream_self_copy::put_bytes(buf, s.bytes, s.shared.map(|p| p as usize));
     }
@@ -163,7 +194,7 @@ pub(crate) fn goes_on(buf: &BlobBuf, enc: Encoding) -> bool {
         .line_breaks
         .after_stop
         .as_ref()
-        .is_some_and(|s| s.edits == buf.content_edits);
+        .is_some_and(|s| s.edits == buf.content_edits && !s.at_half);
     live && measured_stream(buf, enc)
 }
 
@@ -210,11 +241,13 @@ pub(crate) fn put(s: Option<&AfterStop>, out: &mut Vec<u8>) {
         pos,
         shared,
         went_on,
+        at_half,
         edits,
     } = s.cloned().unwrap_or_default();
     put_u8(out, u8::from(s.is_some()));
     put_u8(out, u8::from(shared.is_some()));
     put_u8(out, u8::from(went_on));
+    put_u8(out, u8::from(at_half));
     put_bytes(out, &bytes);
     for n in [pos, shared.unwrap_or(0), edits] {
         put_u32(out, n);
@@ -223,7 +256,7 @@ pub(crate) fn put(s: Option<&AfterStop>, out: &mut Vec<u8>) {
 
 /// What [`put`] wrote; the outer `None` for bytes it did not write.
 pub(crate) fn read(r: &mut Reader) -> Option<Option<Box<AfterStop>>> {
-    let (on, shares, went_on) = (r.u8()? == 1, r.u8()? == 1, r.u8()? == 1);
+    let (on, shares, went_on, at_half) = (r.u8()? == 1, r.u8()? == 1, r.u8()? == 1, r.u8()? == 1);
     let bytes = r.bytes()?.to_vec();
     let (pos, shared, edits) = (r.u32()?, r.u32()?, r.u32()?);
     let state = AfterStop {
@@ -231,6 +264,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<Option<Box<AfterStop>>> {
         pos,
         shared: shares.then_some(shared),
         went_on,
+        at_half,
         edits,
     };
     Some(on.then(|| Box::new(state)))

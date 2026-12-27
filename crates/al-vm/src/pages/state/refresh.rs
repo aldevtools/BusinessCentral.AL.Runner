@@ -166,7 +166,8 @@ impl RefreshRequest {
 
     /// The refresh that runs now made the reads `note_reads_done` noted itself: the note is spent and does not end the next
     /// refresh (`code_inserted_coded.rs` `coded_refresh`, the page with code only; `validate_view_refresh.rs`
-    /// `validate_view_refresh`, the pages of ListValidateFilterRefresh.al only).
+    /// `validate_view_refresh`, the pages of ListValidateFilterRefresh.al only; `refresh_new_line.rs`
+    /// `reread_view_after_filter`, the page of `get_record_only_next_refresh_reads` only).
     pub fn spend_reads_done(&mut self) {
         self.next.reads_done = false;
     }
@@ -194,6 +195,11 @@ impl RefreshRequest {
     /// The action changed the shown row of a list: it is saved after the first read of the refresh.
     pub fn note_save_after_first_read(&mut self) {
         self.save_after_first_read = true;
+    }
+
+    /// Whether `note_save_after_first_read` is set. Leaves it.
+    pub fn saves_after_first_read(&self) -> bool {
+        self.save_after_first_read
     }
 
     /// Takes `note_save_after_first_read`.

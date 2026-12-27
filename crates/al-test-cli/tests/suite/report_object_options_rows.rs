@@ -955,7 +955,9 @@ fn issue_8250_saves_outside_the_measured_shapes_keep_mains_result() {
 }
 
 /// Review of PR 8511 round 2, A: the probe saves through `Report.RunModal(Id)` only (:111). A save through another overload of
-/// the static RunModal keeps main's result: no row, and the next run shows the stored value.
+/// the static RunModal keeps main's result: no row (BC writes one; open gap). A DeleteAll over the report's rows takes the
+/// values, so the next run is blank (corpus:"OBO Object Options Tests"/DeleteRows_NextRunShowsBlank; this shape measured on a
+/// local BC with the 28 series, minor 5).
 #[test]
 fn issue_8250_other_run_modal_overloads_keep_mains_result() {
     let o = run_tests(
@@ -971,7 +973,7 @@ fn issue_8250_other_run_modal_overloads_keep_mains_result() {
         Report.RunModal(Report::"Repro Saved Values", true);
         Expect('rows', Format(RowCount(Report::"Repro Saved Values")), '0');
         ClearRows(Report::"Repro Saved Values");
-        Expect('next run', RunRead(Report::"Repro Saved Values"), 'OBO-N01');
+        Expect('next run', RunRead(Report::"Repro Saved Values"), '');
     end;
 
     [Test]
@@ -985,7 +987,7 @@ fn issue_8250_other_run_modal_overloads_keep_mains_result() {
         Report.RunModal(Report::"Repro Saved Values", true, false);
         Expect('rows', Format(RowCount(Report::"Repro Saved Values")), '0');
         ClearRows(Report::"Repro Saved Values");
-        Expect('next run', RunRead(Report::"Repro Saved Values"), 'OBO-N02');
+        Expect('next run', RunRead(Report::"Repro Saved Values"), '');
     end;
 "#,
     );
@@ -1095,7 +1097,8 @@ fn issue_8250_edit_of_another_column_refuses() {
     assert_refused(&o, &["N09_PublicVisible"]);
 }
 
-/// Review of PR 8511 round 2, L1: the probe report has one global (:37-38). A report with a second global keeps main's result.
+/// Review of PR 8511 round 2, L1: the probe report has one global (:37-38). A report with a second global keeps main's result:
+/// no row (BC writes one; open gap). The next run after a DeleteAll is blank, measured as above.
 #[test]
 fn issue_8250_report_with_another_global_keeps_mains_result() {
     let o = run_tests(
@@ -1108,7 +1111,7 @@ fn issue_8250_report_with_another_global_keeps_mains_result() {
         RunSet(Report::"Repro Extra Global", 'OBO-N07');
         Expect('rows', Format(RowCount(Report::"Repro Extra Global")), '0');
         ClearRows(Report::"Repro Extra Global");
-        Expect('next run', RunRead(Report::"Repro Extra Global"), 'OBO-N07');
+        Expect('next run', RunRead(Report::"Repro Extra Global"), '');
     end;
 "#,
     );
