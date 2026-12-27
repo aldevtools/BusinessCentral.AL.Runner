@@ -32,10 +32,8 @@ codeunit 70178 "Inst PlatformTable"
 
     local procedure After()
     var
-        Rows: Record "Record Link";
         Ref: RecordRef;
     begin
-        if Rows.IsEmpty() then;
         Ref.Open(Database::"Record Link"); if Ref.IsEmpty() then;
     end;
 }
