@@ -731,7 +731,7 @@ impl Session {
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }
-        Self::refuse_missed_forward_move(st, name, &r)?;
+        self.refuse_missed_forward_move(st, name, &r)?;
         Self::end_host_move_refills(st);
         Ok(r)
     }
@@ -756,6 +756,7 @@ impl Session {
     }
 
     fn save_from_update(&mut self, method: PageOp, st: &St) -> Result<Value, Signal> {
+        self.save_blank_line_update_true(st, method);
         if method == PageOp::PageSaveRecord {
             st.borrow_mut().save_record_called = true;
             self.save_record_on_code_inserted_line(st)?;

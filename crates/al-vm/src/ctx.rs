@@ -771,6 +771,15 @@ impl al_builtins::native::Ctx for Session {
     fn install_without_client(&self) -> bool {
         self.install_without_client
     }
+    fn application_identifier(&self) -> String {
+        match (
+            self.host.identity.environment(),
+            &self.host.measured_application_identifier,
+        ) {
+            (al_host::Environment::Saas, Some(measured)) => measured.clone(),
+            _ => al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER.to_string(),
+        }
+    }
     fn in_test_run(&self) -> bool {
         self.in_test_codeunit
     }

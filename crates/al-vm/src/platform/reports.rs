@@ -41,13 +41,9 @@ fn extension_rows_measured(c: &Catalog, id: u32) -> bool {
         return false;
     };
     let property = |o: usize, name: &str| prop(&c.full[o], name).map(|v| v.to_string());
-    let extensions: Vec<_> = c
-        .objects
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| e.kind == al_ir::ObjKind::ReportExtension && e.extends_id == Some(id))
-        .map(|(i, e)| al_ir::report_layouts::LayoutExtension {
-            same_app: e.app == c.objects[base].app,
+    let extensions: Vec<_> = (c.full.extensions(al_ir::ObjKind::Report, Some(id)).iter())
+        .map(|&i| al_ir::report_layouts::LayoutExtension {
+            same_app: c.objects[i].app == c.objects[base].app,
             rendering: !c.full[i].layouts.is_empty(),
             files: al_ir::report_layouts::layout_property_files(|n| property(i, n)),
         })
