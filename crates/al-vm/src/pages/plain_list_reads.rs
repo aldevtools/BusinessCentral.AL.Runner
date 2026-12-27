@@ -123,7 +123,8 @@ impl Session {
     /// Whether a GoToKey came back to the row the page read last: the action then reads it once and Close reads nothing for
     /// that GoToKey (TestPageListReads_GoToCGoToA `step3`, `close`), also when the action failed or modified a row, or the test
     /// modified a row after it (corpus PR 2954, `TestPageCloseAfterGoToKey_<cell>_CloseReadsNoRow` for the cells Fail, PeekFail,
-    /// ModifyOwn, ModifyOther, PeekWriteOwn and PeekWriteOther, on BC 27.5, 28.5 and 29.0).
+    /// ModifyOwn, ModifyOther, PeekWriteOwn and PeekWriteOther; corpus PR 2969 for UpdateTrue, SaveRecord, AssignUpdateTrue,
+    /// AssignSaveRecord and AssignUpdateFalse).
     pub(super) fn back_on_read_row(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row || !self.is_plain_list(st) {
             return Ok(false);
@@ -154,9 +155,9 @@ impl Session {
     }
 
     /// Close after that action reads nothing while the list still stands on the row read last, in the primary key
-    /// ascending, with the three rows it held then (the cells have three, in that order, and their actions and test writes
-    /// only modify). A row inserted, deleted or renamed, another row count or order, a moved Rec or another view reads as on
-    /// main.
+    /// ascending, with the rows it held then, at any count below a load (corpus PR 2969, `TestPageCloseAfterGoToKey_<cell>`
+    /// for the cells Rows2, Rows4, Rows19 and Rows25 `close`; their actions and test writes only modify). A row inserted,
+    /// deleted or renamed, another row count or order, a moved Rec or another view reads as on main.
     pub(super) fn close_reads_nothing(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(then) = st.borrow().close_quiet_rows.clone() else {
             return Ok(false);
@@ -168,7 +169,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        if then.order != (0, true) || then.count != 3 || !Self::same_key(&read, &self.row_key(&rec)?) {
+        if then.order != (0, true) || !Self::same_key(&read, &self.row_key(&rec)?) {
             return Ok(false);
         }
         let now = self.held_rows(st)?;

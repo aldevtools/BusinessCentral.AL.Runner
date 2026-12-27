@@ -103,6 +103,40 @@ page 77302 "NB LR Plain"
                     
                 end;
             }
+            action(Assign)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                    Rec.Name := 'u';
+                end;
+            }
+            action(UpdateFalse)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                    CurrPage.Update(false);
+                end;
+            }
+            action(UpdateTrue)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                    Rec.Name := 'u';
+                    CurrPage.Update(true);
+                end;
+            }
+            action(SaveRec)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                    Rec.Name := 'u';
+                    CurrPage.SaveRecord();
+                end;
+            }
         }
     }
 
@@ -1787,6 +1821,86 @@ codeunit 77340 "NB LR Tests"
         P.GoToKey('B');
         P.GoToKey('A');
         P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackFourRowsClose()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(4);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackAssignClose()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.Assign.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackUpdateFalseClose()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.UpdateFalse.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackUpdateTrueClose()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.UpdateTrue.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackSaveRecordClose()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.SaveRec.Invoke();
         P.Close();
         Error(Log.Take());
     end;
