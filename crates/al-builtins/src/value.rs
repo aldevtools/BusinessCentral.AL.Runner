@@ -794,6 +794,9 @@ pub struct RecordState {
     /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`); a read of one field only when the mark names it. Clones
     /// of the state keep it; an assignment into the record ends it.
     pub buffer_assumption: Option<BufferAssumption>,
+    /// An xRec whose buffer rests on assumption `xrec-innermost-operation` too (al-vm `records/innermost_operation.rs`), beside
+    /// `buffer_assumption`: a read marks both. Clones of the state keep it; an assignment into the record ends it.
+    pub innermost_xrec_assumed: bool,
     /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
     /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
     /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
@@ -1203,8 +1206,7 @@ pub struct RowOrigin {
     /// company of corpus PR 2325 (al-vm `records/stale_rule.rs` `open_tx_contact`).
     pub read_by: ReadBy,
     /// Where the open transaction's write log ended when a Get or Find gave the buffer its version (al-vm `load_origin`);
-    /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
-    /// (al-vm `records/xrec_buffer_cells.rs`).
+    /// `None` for an origin no read gave.
     pub read_at: Option<WriteLogMark>,
 }
 
