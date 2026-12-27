@@ -28,11 +28,12 @@ fn why_not(o: &OutsideApp, build: Option<(u32, u32)>) -> Option<String> {
     let path = o.path.display();
     let why = if !o.also_at.is_empty() {
         format!(
-            "the name is found in the artifact and in a search folder ({}), and the run does not choose between them",
+            "the name is found in the artifact and in a search folder ({}), and the run does not choose between them. \
+             To run, remove the package from the search folder",
             o.also_at.join("; ")
         )
     } else if !o.from_artifact {
-        "it is not read from the artifact of the run's build".to_string()
+        "it is not read from the artifact of the run's build. To run, remove the package from its folder".to_string()
     } else {
         match build {
             Some((major, minor)) if (o.version.0, o.version.1) == (major, minor) => return None,

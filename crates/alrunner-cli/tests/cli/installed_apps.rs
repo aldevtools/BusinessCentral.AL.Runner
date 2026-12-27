@@ -128,7 +128,11 @@ fn an_app_found_only_in_a_search_folder_is_not_admitted() {
         };
         assert_not_admitted(
             &machine,
-            &[folders[0].0, "not read from the artifact of the run's build"],
+            &[
+                folders[0].0,
+                "not read from the artifact of the run's build",
+                "To run, remove the package from its folder",
+            ],
         );
     }
 }
@@ -161,6 +165,7 @@ fn a_name_in_the_artifact_and_in_a_search_folder_stops_and_names_both_places() {
                 folders[0].0,
                 "Fake Installed.Source.zip",
                 "the run does not choose between them",
+                "To run, remove the package from the search folder",
             ],
         );
     }

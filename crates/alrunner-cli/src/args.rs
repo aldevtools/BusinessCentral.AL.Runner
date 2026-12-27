@@ -629,6 +629,8 @@ DEPENDENCIES
                          apps depends on it, for example Tests-TestLibraries. Your code still cannot
                          name its objects; a call by id finds them. Repeatable. The app comes from the
                          artifact of the run's build; one that is not there stops the run (exit 2).
+                         So does a package of that name with AL source in --dep, --package-cache
+                         or an .alpackages folder: remove it from that folder to run.
     Microsoft's apps, and the platform's System.app, come from the artifact feed. Without
     --bc-version they come from the build of the tests when the tests are Microsoft's (a
     Tests-*.Source.zip or .app in a folder named for its build, or with the build as its

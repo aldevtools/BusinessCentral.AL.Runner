@@ -42,6 +42,31 @@ feed. A build named exactly (four numbers) that is in `~/.bcartifacts.cache/sand
 is read from there without the feed, and any matching build there is the fallback
 when the feed has none or is offline.
 
+### An installed app (`--installed-app`)
+
+Your tests can use an app that none of your apps depends on, because it is installed on
+your server. A common case is a test that runs a test library codeunit by its number.
+Name the app:
+
+```
+al-runner test ./app ./test --installed-app Tests-TestLibraries
+```
+
+A call by number then finds the app's objects. Your code still cannot name them, because
+your app has no dependency on it.
+
+The run takes the app from the Business Central build it uses. It does not choose between
+that app and another package of the same name. So it stops with exit code 2 when a package
+of that name with AL source is in `--dep`, `--package-cache` or an `.alpackages` folder.
+An example is a `Tests-TestLibraries` package that was downloaded into `.alpackages`.
+The message names both places.
+
+To run, remove the package from the folder that the message names. The next run then uses
+the app of the build. A package without AL source (symbols only) does not stop the run.
+
+The run also stops when it would take an app that the named app depends on from one of
+those folders. Remove that package from its folder in the same way.
+
 ## The compile cache
 
 Microsoft's apps and the other dependency apps are compiled once and kept in
