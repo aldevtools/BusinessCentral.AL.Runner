@@ -216,6 +216,67 @@ codeunit 70032 "WB7 Rename Cascade Tests"
         Observer.Finish();
     end;
 
+    // These eight run first: main refuses the next test, and every test after it would differ only by that taint.
+    [Test]
+    procedure SharedParent_Plain_ChildrenHome()
+    begin
+        SharedParent('plain', 'home');
+    end;
+
+    [Test]
+    procedure Error_OnBeforeEvent_ChangeCompany()
+    begin
+        Failing('cc', 'ERRB');
+    end;
+
+    [Test]
+    procedure Error_OnRename_ChangeCompany()
+    begin
+        Failing('cc', 'ERRT');
+    end;
+
+    [Test]
+    procedure TargetExists_ChangeCompany()
+    begin
+        Blocked('cc', true);
+    end;
+
+    [Test]
+    procedure TargetExists_RecordRefOpen()
+    begin
+        Blocked('rr', true);
+    end;
+
+    [Test]
+    procedure TargetExists_OwnCompany()
+    begin
+        Blocked('own', true);
+    end;
+
+    [Test]
+    procedure NoRowInOther_ChangeCompany()
+    var
+        P: Record "WB7 Parent";
+    begin
+        Initialize();
+        Parent(CompanyName(), 'A', '');
+        Fill('both');
+        Commit();
+        P.Get('A');
+        P.ChangeCompany(LogMgt.OtherCompany());
+        asserterror P.Rename('B');
+        Observer.Observe('error', GetLastErrorText());
+        Observer.Observe('code', GetLastErrorCode());
+        Snapshot();
+        Observer.Finish();
+    end;
+
+    [Test]
+    procedure ExtOnAfterRename_Stored_OwnCompany()
+    begin
+        ExtAfter('own');
+    end;
+
     [Test]
     procedure Cascade_ChangeCompany_ChildrenOther()
     begin
@@ -372,12 +433,6 @@ codeunit 70032 "WB7 Rename Cascade Tests"
     end;
 
     [Test]
-    procedure SharedParent_Plain_ChildrenHome()
-    begin
-        SharedParent('plain', 'home');
-    end;
-
-    [Test]
     procedure SharedParent_RecordRefOpen_ChildrenBoth()
     begin
         SharedParent('rr', 'both');
@@ -464,18 +519,6 @@ codeunit 70032 "WB7 Rename Cascade Tests"
     end;
 
     [Test]
-    procedure Error_OnBeforeEvent_ChangeCompany()
-    begin
-        Failing('cc', 'ERRB');
-    end;
-
-    [Test]
-    procedure Error_OnRename_ChangeCompany()
-    begin
-        Failing('cc', 'ERRT');
-    end;
-
-    [Test]
     procedure Error_ExtOnAfterRename_ChangeCompany()
     begin
         Failing('cc', 'ERRX');
@@ -515,42 +558,6 @@ codeunit 70032 "WB7 Rename Cascade Tests"
         Fill('both');
         Commit();
         asserterror Done := DoRename(Route, 'B');
-        Observer.Observe('error', GetLastErrorText());
-        Observer.Observe('code', GetLastErrorCode());
-        Snapshot();
-        Observer.Finish();
-    end;
-
-    [Test]
-    procedure TargetExists_ChangeCompany()
-    begin
-        Blocked('cc', true);
-    end;
-
-    [Test]
-    procedure TargetExists_RecordRefOpen()
-    begin
-        Blocked('rr', true);
-    end;
-
-    [Test]
-    procedure TargetExists_OwnCompany()
-    begin
-        Blocked('own', true);
-    end;
-
-    [Test]
-    procedure NoRowInOther_ChangeCompany()
-    var
-        P: Record "WB7 Parent";
-    begin
-        Initialize();
-        Parent(CompanyName(), 'A', '');
-        Fill('both');
-        Commit();
-        P.Get('A');
-        P.ChangeCompany(LogMgt.OtherCompany());
-        asserterror P.Rename('B');
         Observer.Observe('error', GetLastErrorText());
         Observer.Observe('code', GetLastErrorCode());
         Snapshot();
@@ -772,25 +779,5 @@ codeunit 70032 "WB7 Rename Cascade Tests"
     procedure ExtOnAfterRename_Stored_ChangeCompany()
     begin
         ExtAfter('cc');
-    end;
-
-    [Test]
-    procedure ExtOnAfterRename_Stored_OwnCompany()
-    begin
-        ExtAfter('own');
-    end;
-
-    [Test]
-    procedure Zz_DeleteTheOtherCompany()
-    var
-        Company: Record Company;
-    begin
-        Clear_(CompanyName());
-        Clear_(LogMgt.OtherCompany());
-        if Company.Get(LogMgt.OtherCompany()) then
-            Company.Delete();
-        Commit();
-        Observer.Observe('company left', Format(Company.Get(LogMgt.OtherCompany()), 0, 9));
-        Observer.Finish();
     end;
 }
