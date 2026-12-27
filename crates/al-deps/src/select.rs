@@ -39,6 +39,18 @@ pub struct DepDecl {
     pub optional: bool,
 }
 
+impl DepDecl {
+    /// Whether an installed app declared this way is the app `id`, `name`: the id decides when there is one, else the
+    /// name without case (ADR-076 section 4).
+    pub fn names_app(&self, id: &str, name: &str) -> bool {
+        if self.id.is_empty() {
+            same(name, &self.name)
+        } else {
+            same(id, &self.id)
+        }
+    }
+}
+
 /// An app package that could satisfy a dependency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
@@ -184,11 +196,9 @@ impl fmt::Display for SelectError {
                 found.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", ")
             ),
             SelectError::Cycle(path) => write!(f, "dependency cycle: {}", path.join(" -> ")),
-            SelectError::TwoIds { name, found } => write!(
-                f,
-                "more than one app is named `{name}`: {}; name the installed app by its id",
-                found.join(", ")
-            ),
+            SelectError::TwoIds { name, found } => {
+                write!(f, "more than one app is named `{name}`: {}", found.join(", "))
+            }
             SelectError::NeedsProject { app, needs } => write!(
                 f,
                 "installed app `{app}` depends on `{needs}`, an app under test; pass `{app}` as an app under test instead"
@@ -450,14 +460,7 @@ impl Resolver<'_> {
     /// one, else by name without case from any publisher. What it adds to the plan is outside the closure.
     fn install(&mut self, dep: &DepDecl, n: usize) -> Result<(), SelectError> {
         let found: Vec<usize> = (0..self.pool.len())
-            .filter(|&i| {
-                let c = &self.pool[i];
-                if dep.id.is_empty() {
-                    same(&c.name, &dep.name)
-                } else {
-                    same(&c.id, &dep.id)
-                }
-            })
+            .filter(|&i| dep.names_app(&self.pool[i].id, &self.pool[i].name))
             .collect();
         let mut apps: Vec<usize> = Vec::new();
         for &i in &found {

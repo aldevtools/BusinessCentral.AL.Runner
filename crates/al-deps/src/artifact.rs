@@ -17,8 +17,9 @@ use crate::build::{BuildId, BuildQuery, Origin, Selection, parse_index, select_b
 use crate::cache::{
     BuildDir, Store, local_builds_for, local_country_extensions, local_country_files, local_platform_files,
 };
+use crate::installed::{BuildPackages, has_unidentified, named_elsewhere, not_loaded};
 use crate::load::{Found, Loaded, Planned, Request, ScanCache, plan_dependencies_labeled, read_planned};
-use crate::package::{Vars, read_info_with};
+use crate::package::{Manifest, Vars, read_info_with};
 use crate::remote::{HttpSource, RangeSource, RemoteError, RemoteZip, fetch_all, http_agent};
 use crate::select::{DepDecl, MICROSOFT_PLATFORM_APP_IDS, MissingPolicy, SelectError};
 use crate::zip::Entry;
@@ -188,7 +189,7 @@ pub fn find_entries<'a>(entries: &'a [Entry], dep: &DepDecl) -> Vec<&'a Entry> {
 
 /// [`find_entries`] over anything with an entry name: the archive's entries, or the files of an
 /// extracted artifact.
-fn rank_by_name<'a, T>(items: &'a [T], name_of: impl Fn(&T) -> &str, dep: &DepDecl) -> Vec<&'a T> {
+pub(crate) fn rank_by_name<'a, T>(items: &'a [T], name_of: impl Fn(&T) -> &str, dep: &DepDecl) -> Vec<&'a T> {
     if !dep.publisher.is_empty() && !dep.publisher.eq_ignore_ascii_case("Microsoft") {
         return Vec::new();
     }
@@ -217,7 +218,7 @@ fn rank_by_name<'a, T>(items: &'a [T], name_of: impl Fn(&T) -> &str, dep: &DepDe
 /// `Microsoft_<name>_<version>.app` (or without the version). Some of a country's apps are only there, such as the
 /// German "ELSTER VAT Localization for Germany" (al-runner issue 6167); each is a Ready-to-Run wrapper around the
 /// app with its AL source, which the package reader unwraps.
-fn rank_extensions<'a, T>(items: &'a [T], name_of: impl Fn(&T) -> &str, dep: &DepDecl) -> Vec<&'a T> {
+pub(crate) fn rank_extensions<'a, T>(items: &'a [T], name_of: impl Fn(&T) -> &str, dep: &DepDecl) -> Vec<&'a T> {
     if !dep.publisher.is_empty() && !dep.publisher.eq_ignore_ascii_case("Microsoft") {
         return Vec::new();
     }
@@ -309,23 +310,34 @@ fn dep_key(d: &DepDecl) -> String {
     }
 }
 
+/// The manifest of the package in an entry of `build`, and whether it has AL source. `None`, with a line in `log`, when it
+/// is no package.
+pub(crate) fn read_manifest(
+    bytes: &[u8],
+    name: &str,
+    build: &BuildId,
+    log: &mut Vec<String>,
+) -> Option<(Manifest, bool)> {
+    read_info_with(bytes, &Vars::for_build(build.as_str()).unwrap_or_default())
+        .map_err(|e| log.push(format!("artifact: `{name}` is not a readable package: {e}; not used")))
+        .ok()
+}
+
 /// Whether the app inside an entry is the one `dep` names (the file name is a hint, the manifest
-/// decides). Says why not in `log`.
+/// decides). Says why not in `log`. A dependency declared without an id takes the first entry with its file name; an
+/// installed app has its id here ([`crate::installed`]).
 fn entry_is(bytes: &[u8], name: &str, dep: &DepDecl, build: &BuildId, log: &mut Vec<String>) -> bool {
-    match read_info_with(bytes, &Vars::for_build(build.as_str()).unwrap_or_default()) {
-        Ok((m, _)) if dep.id.is_empty() || m.id.eq_ignore_ascii_case(&dep.id) => true,
-        Ok((m, _)) => {
-            log.push(format!(
-                "artifact: `{name}` holds {} ({}), not {} ({}); not used",
-                m.name, m.id, dep.name, dep.id
-            ));
-            false
-        }
-        Err(e) => {
-            log.push(format!("artifact: `{name}` is not a readable package: {e}; not used"));
-            false
-        }
+    let Some((m, _)) = read_manifest(bytes, name, build, log) else {
+        return false;
+    };
+    let is = dep.id.is_empty() || m.id.eq_ignore_ascii_case(&dep.id);
+    if !is {
+        log.push(format!(
+            "artifact: `{name}` holds {} ({}), not {} ({}); not used",
+            m.name, m.id, dep.name, dep.id
+        ));
     }
+    is
 }
 
 /// The first of `candidates` (entry name and where it is) that holds `dep`, with its bytes: the one way an entry of
@@ -356,7 +368,10 @@ fn fetch_entry<'e, S: RangeSource>(
     scans: &mut ScanCache,
     log: &mut Vec<String>,
 ) -> Result<Option<String>, String> {
-    let read = |e: &&Entry| zip.read(e).map_err(|err| format!("{url}: entry `{}`: {err}", e.name));
+    let read = |e: &&Entry| match crate::installed::cached_for_name(into, e) {
+        Some(bytes) => Ok(bytes),
+        None => zip.read(e).map_err(|err| format!("{url}: entry `{}`: {err}", e.name)),
+    };
     let candidates = entries.into_iter().map(|e| (e.name.as_str(), e));
     let Some((entry, bytes)) = entry_for(candidates, read, dep, build, log)? else {
         return Ok(None);
@@ -373,11 +388,11 @@ fn fetch_entry<'e, S: RangeSource>(
 }
 
 /// A build of the local artifacts that the query names, with its files.
-struct LocalPlatform {
-    files: Vec<(String, PathBuf)>,
+pub(crate) struct LocalPlatform {
+    pub(crate) files: Vec<(String, PathBuf)>,
     /// The compiled packages of the country artifact's `Extensions/` folder: asked only for an app that no file
     /// of `files` holds.
-    extensions: Vec<(String, PathBuf)>,
+    pub(crate) extensions: Vec<(String, PathBuf)>,
 }
 
 /// The build of `root` that the query picks. With `exact_only`, only a query that names one whole
@@ -402,6 +417,32 @@ pub fn newest_published<C: Cdn>(cdn: &C, query: &BuildQuery) -> Result<Selection
 pub(crate) fn published_builds<C: Cdn>(cdn: &C, country: &str) -> Result<Vec<BuildId>, String> {
     let bytes = cdn.index_for(country).map_err(|e| format!("artifact index: {e}"))?;
     parse_index(&String::from_utf8_lossy(&bytes))
+}
+
+/// Opens the platform artifact of `build`: the central directory from the saved copy in `bd`, else by range from the feed
+/// (and saved). Returns its URL too.
+fn open_platform<C: Cdn>(
+    cdn: &C,
+    download: bool,
+    bd: &BuildDir,
+    build: &BuildId,
+) -> Result<(String, RemoteZip<C::Src>), String> {
+    let (url, src) = cdn.platform(build);
+    let zip = match bd.load_tail() {
+        Some((total, tail)) => RemoteZip::from_tail(src, total, tail).map_err(|e| format!("{url}: {e}"))?,
+        None if !download => {
+            return Err(format!(
+                "the list of the apps of BC build {build} is not cached; downloading is off (--no-download); it would come from {url}"
+            ));
+        }
+        None => {
+            let zip = RemoteZip::open(src).map_err(|e| format!("{url}: {e}"))?;
+            let (total, tail) = zip.tail();
+            bd.save_tail(&url, total, tail)?;
+            zip
+        }
+    };
+    Ok((url, zip))
 }
 
 /// The country artifact of a build, open for ranged reads, as far as the Microsoft apps go.
@@ -588,6 +629,8 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
     // Microsoft packages of a project's `.alpackages` held back for the feed's copy (see below), by folder.
     let mut held: Vec<(PathBuf, Found)> = Vec::new();
     let mut last_dirs: Vec<PathBuf> = Vec::new();
+    // `req.installed`, each with its id once a build is chosen ([`crate::installed`]).
+    let mut installed: Vec<DepDecl> = req.installed.to_vec();
     let cache_root = store.dir().to_path_buf();
     let label = |p: &Path| {
         if p.starts_with(&cache_root) {
@@ -631,6 +674,30 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
             }
         }
         dirs.extend(local_files.iter().cloned());
+        // ADR-076 section 4: before the build's packages are searched, so that what the cache holds decides nothing.
+        if let Some((bd, sel)) = &chosen
+            && has_unidentified(&installed)
+        {
+            if local.is_none() && remote.is_none() {
+                remote = Some(open_platform(cdn, fetch.download, bd, &sel.build).map_err(|e| not_loaded(&[e]))?);
+            }
+            let packages = match (&local, &remote) {
+                (Some(l), _) => BuildPackages::Local(l),
+                (None, platform) => BuildPackages::Feed {
+                    platform: (platform.as_ref().expect("the archive is open"), bd),
+                    country: country_remote
+                        .as_ref()
+                        .map(|cz| (cz, store.country_build(&sel.build, &fetch.country))),
+                    download: fetch.download,
+                },
+            };
+            for dep in installed.iter_mut().filter(|d| d.id.is_empty()) {
+                let elsewhere = named_elsewhere(dep, req, &mut scans, &held);
+                *dep = packages
+                    .identify(dep, elsewhere, &sel.build, &mut log)
+                    .map_err(|e| not_loaded(&[e]))?;
+            }
+        }
         // Once a build is chosen, Microsoft's per-build apps of another major in the search directories (the corpus's
         // `.alpackages` holds the BC 27.5 ones) do not stand in for the chosen build's: a run for another major
         // loads that major's Base Application, System Application and so on from the build, so that what the apps
@@ -677,13 +744,10 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
         // Only the choice is made here; the sources are read once, after the last round.
         let round = plan_dependencies_labeled(
             &Request {
-                project: req.project,
-                workspace_apps: req.workspace_apps,
+                installed: &installed,
                 search_dirs: &dirs,
                 missing: MissingPolicy::Skip,
-                source_build: req.source_build,
-                application_implies_dependencies: req.application_implies_dependencies,
-                lazy_sources: req.lazy_sources,
+                ..*req
             },
             &mut scans,
             &label,
@@ -742,6 +806,9 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
                     }
                 }
                 None => {}
+            }
+            if chosen.is_some() && has_unidentified(&installed) {
+                continue; // the next round knows which apps of the build are meant
             }
         }
         if local.is_none() && !fetch.download {
@@ -804,17 +871,7 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
             continue;
         }
         if remote.is_none() {
-            let (url, src) = cdn.platform(&sel.build);
-            let zip = match bd.load_tail() {
-                Some((total, tail)) => RemoteZip::from_tail(src, total, tail).map_err(|e| format!("{url}: {e}"))?,
-                None => {
-                    let zip = RemoteZip::open(src).map_err(|e| format!("{url}: {e}"))?;
-                    let (total, tail) = zip.tail();
-                    bd.save_tail(&url, total, tail)?;
-                    zip
-                }
-            };
-            remote = Some((url, zip));
+            remote = Some(open_platform(cdn, fetch.download, bd, &sel.build)?);
         }
         let (url, zip) = remote.as_ref().expect("the archive is open");
         let mut progress = !from_country.is_empty();
@@ -873,13 +930,10 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
             planned = Some(
                 plan_dependencies_labeled(
                     &Request {
-                        project: req.project,
-                        workspace_apps: req.workspace_apps,
+                        installed: &installed,
                         search_dirs: &last_dirs,
                         missing: MissingPolicy::Skip,
-                        source_build: req.source_build,
-                        application_implies_dependencies: req.application_implies_dependencies,
-                        lazy_sources: req.lazy_sources,
+                        ..*req
                     },
                     &mut scans,
                     &label,
@@ -889,15 +943,20 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
         }
     }
     let final_req = Request {
-        project: req.project,
-        workspace_apps: req.workspace_apps,
+        installed: &installed,
         search_dirs: &[],
         missing: MissingPolicy::Skip,
-        source_build: req.source_build,
-        application_implies_dependencies: req.application_implies_dependencies,
-        lazy_sources: req.lazy_sources,
+        ..*req
     };
-    let loaded = read_planned(planned.expect("at least one round ran"), &final_req)?;
+    let mut loaded = read_planned(planned.expect("at least one round ran"), &final_req)?;
+    if let Some((bd, sel)) = &chosen {
+        let country = localized.then(|| store.country_build(&sel.build, &fetch.country).apps_dir());
+        for o in &mut loaded.outside {
+            o.from_artifact = o.path.starts_with(bd.apps_dir())
+                || country.as_ref().is_some_and(|c| o.path.starts_with(c))
+                || local_files.contains(&o.path);
+        }
+    }
     let used = chosen.map(|(_, sel)| {
         let how = match sel.origin {
             Origin::Cache => "cache",
@@ -931,17 +990,15 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
                 cdn.base_url()
             ),
         };
-        let missing: Vec<String> = loaded
-            .skipped
-            .iter()
-            .map(|e| {
-                if fetch.download {
-                    e.to_string()
-                } else {
-                    format!("{e}; downloading is off (--no-download); Microsoft's apps would come from {from}")
-                }
-            })
-            .collect();
+        let describe = |e: &SelectError| {
+            if fetch.download {
+                e.to_string()
+            } else {
+                format!("{e}; downloading is off (--no-download); Microsoft's apps would come from {from}")
+            }
+        };
+        loaded.require_installed(describe)?;
+        let missing: Vec<String> = loaded.skipped.iter().map(describe).collect();
         if req.missing == MissingPolicy::Error {
             return Err(missing.join("\n"));
         }
@@ -966,6 +1023,8 @@ mod tests {
     use std::cell::Cell;
     use std::collections::HashMap;
     use std::path::Path;
+
+    mod installed;
 
     const SA: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
     const SATL: &str = "9856ae4f-d1a7-46ef-89bb-6ef056398228";
@@ -1306,9 +1365,21 @@ mod tests {
         missing: MissingPolicy,
         project: &AppJson,
     ) -> Result<Provisioned, String> {
+        run_installing(alpkg, f, cdn, missing, project, &[])
+    }
+
+    fn run_installing<C: Cdn>(
+        alpkg: &Path,
+        f: &Fetch,
+        cdn: &C,
+        missing: MissingPolicy,
+        project: &AppJson,
+        installed: &[DepDecl],
+    ) -> Result<Provisioned, String> {
         load_with_artifacts(
             &Request {
                 project,
+                installed,
                 workspace_apps: &[],
                 search_dirs: &[alpkg.to_path_buf()],
                 missing,
