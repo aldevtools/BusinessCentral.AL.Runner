@@ -25,7 +25,7 @@ impl Session {
     /// The platform table Webhook Subscription (2000000199): an Insert stores a blank "Application ID" (field 7) as the
     /// server's application identifier (`Ctx::application_identifier`, registry.rs): 'NAV' on the pinned server
     /// (corpus:"LT Y35 Stored Tables"/C303_Webhook_RowsAndWrites, the rows read back), 'FIN' on a newer one
-    /// (corpus-pr2655: Y35StoredTables.al C303_Webhook_RowsAndWrites, the same cell).
+    /// (the same cell of corpus commit 52dce0aaac, not in the pin).
     /// Another value AL set is not pinned: refused. What the variable holds afterwards is not pinned either: only the stored row changes.
     pub(super) fn webhook_application_id(&self, t: &TableDef, rec: &Rec, stored: &mut [Value]) -> Result<(), Signal> {
         if rec.borrow().temporary || self.engine.program.objects[t.object as usize].id != Some(2000000199) {
