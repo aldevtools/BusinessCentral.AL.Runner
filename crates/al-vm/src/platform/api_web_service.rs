@@ -94,7 +94,7 @@ fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row) -> Vec<Entry
         }
     };
     let why = format!(
-        "Api Web Service: the rows of API {:?} '{}' are not measured: {why}",
+        "the rows of API {:?} '{}' are not measured: {why}",
         o.kind, o.name
     );
     vec![Entry::poisoned_prefix(row, 2, why).with_known_cols(columns(t, &known))]
