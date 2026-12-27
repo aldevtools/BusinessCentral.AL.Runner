@@ -304,12 +304,12 @@ impl Session {
             Self::end_landings(st);
         }
         Self::selection_before_call(st, call, Self::invokes_close(st));
+        if call == TestCall::Other(PageMethod::Invoke) && self.on_new_line_after_only_row(st) {
+            return self.read_row(st);
+        }
         let landed = self.landed_parts(st);
         if landed.is_empty() {
             return Ok(());
-        }
-        if call == TestCall::Other(PageMethod::Invoke) && self.on_new_line_after_only_row(st) {
-            return self.read_row(st);
         }
         // An action of a part with OnFindRecord on its new line has no rule: it ends the landing.
         let on_new_line = self.follows_lookup_rule(st) && !Self::on_stored_row(st);
@@ -345,8 +345,9 @@ impl Session {
             if invoke.part.is_none() && matches!(button.call, TestCall::Page(PageMethod::OK | PageMethod::Cancel)))
     }
 
-    /// Whether `call` is none of the matrix. On a full load without its end Caption, `GoToKey`, a `Next()` off the load and, where the
-    /// view holds more than the load, `Last()` read at the call in ways the runner does not follow (P3R/F_PC_OK_20, F_GTK_OK_20).
+    /// Whether `call` is none of the matrix. On a full load without its end Caption, `GoToKey`, a `Next()` that reaches its end and,
+    /// where the view holds more than the load, `Last()` read at the call in ways the runner does not follow (P3R/F_PC_OK_20,
+    /// F_GTK_OK_20, OQAP1E/NX19_OK_45).
     fn ends_landing(&mut self, st: &St, landed: &[St], call: TestCall) -> Result<bool, Signal> {
         use PageMethod as M;
         let full = landed.iter().any(|p| self.load_without_end(p));
@@ -357,11 +358,27 @@ impl Session {
             TestCall::Other(M::Caption) => full,
             TestCall::Other(m) => !Self::field_read(m),
             TestCall::Page(M::First | M::Previous) => !own,
-            TestCall::Page(M::Next) => !own || (full && self.stands_on(st, st.borrow().window.last())?),
+            TestCall::Page(M::Next) => !own || self.next_reaches_load_end(st)?,
             TestCall::Page(M::GoToKey) => !own || full,
             TestCall::Page(M::Last) => !own || (full && self.view_row_count(st)? as usize != st.borrow().window.len()),
             TestCall::Page(_) => true,
         })
+    }
+
+    /// Whether a `Next()` of `st` goes to or off the last row it holds, with a load after it: BC reads that load at the move
+    /// (OQAP1E/NX19_CA_45 `NX19=1[R19 R20 R21 ...]`, OQAP3E/NX19_CA_20 `NX19=1[R19 R20 N1=0:20]`).
+    fn next_reaches_load_end(&mut self, st: &St) -> Result<bool, Signal> {
+        let held = st.borrow().window.len();
+        let load_after = fills_a_load(held) && !st.borrow().window.eof;
+        if !load_after || !(self.declares(st, "onfindrecord") || self.view_row_count(st)? as usize > held) {
+            return Ok(false);
+        }
+        let stands_on = self.row_key(&self.page_rec(st))?;
+        let p = st.borrow();
+        Ok(p.window
+            .iter()
+            .skip(held - 2)
+            .any(|w| Self::same_key(&w.key, &stands_on)))
     }
 
     /// Whether `st` stands on `held`, a row of its window.
@@ -384,14 +401,36 @@ impl Session {
         Ok(first)
     }
 
-    /// Whether the part `part` follows the rule and read again from the row it stands on: the pending read, OnFindRecord(`=>`, in a descending view `=<`), the rows
-    /// from there on, then the rows above it, which leaves the read of its own row pending again (QP3R/F_NEXT_HACT_OK_3). After an
-    /// action of the host and after an Update of the host or the part (UHP3R/F_M2_OK_3, ULP3R/F_M2_OK_3).
+    /// An Update in the OnValidate of a page variable of the host reached the part `part`. It reads again on a part sorted by its primary
+    /// key, and on another one that stands on the first row it holds of an ascending view (UHP3R/F_M2_OK_3, OKAP1E/O3_SLNK_M2_SEL_OK_2).
+    /// From any other row of such a part BC leaves out the pending read at some row counts (OKAP3E/LAST_M2_SEL_OK_2 `M2[hVal R2 F=>:12
+    /// ...]`, OKDP1E/O3_SLNK_M2_SEL_OK_21): the rule ends there.
+    fn landed_part_after_update(&mut self, part: &St) -> Result<bool, Signal> {
+        if !self.is_landed_part(part) {
+            return Ok(false);
+        }
+        let (primary, ascending) = {
+            let rec = self.page_rec(part);
+            let r = rec.borrow();
+            (r.key == 0, r.ascending)
+        };
+        if !primary && !(ascending && self.stands_on(part, part.borrow().window.first())?) {
+            Self::end_landings(part);
+            return Ok(false);
+        }
+        self.landed_part_reads_again(part)
+    }
+
+    /// Whether the part `part` follows the rule and read again from the row it stands on: the pending read, OnFindRecord(`=>`, in a
+    /// descending view `=<`), the rows from there on, then the rows above it, which leaves the read of its own row pending again
+    /// (QP3R/F_NEXT_HACT_OK_3), and the other loads it held (OQAP1E/O3_SLNK_HACT_SEL_OK_21 `HACT[... R70 R51 R70 R71]`). After an
+    /// action of the host or the part and after an Update of the host or the part (UHP3R/F_M2_OK_3, ULP3R/F_M2_OK_3).
     pub(super) fn landed_part_reads_again(&mut self, part: &St) -> Result<bool, Signal> {
         if part.borrow().dirty || !self.is_landed_part(part) {
             return Ok(false);
         }
         assume(Assumption::LinkedPartFilterLanding);
+        let loads = Self::loads_held(part);
         self.read_pending_row(part)?;
         let which = if self.page_rec(part).borrow().ascending {
             "=>"
@@ -399,9 +438,12 @@ impl Session {
             "=<"
         };
         self.read_part_from_its_row(part, which)?;
-        let mut p = part.borrow_mut();
-        p.find_window_at_view_start = true;
-        p.refresh.cancel();
+        {
+            let mut p = part.borrow_mut();
+            p.find_window_at_view_start = true;
+            p.refresh.cancel();
+        }
+        self.landed_part_reads_held_loads(part, loads)?;
         Ok(true)
     }
 
@@ -429,12 +471,7 @@ impl Session {
         if !read_by_action {
             self.read_row(st)?;
         }
-        let loads = Self::loads_held(st);
-        let again = self.landed_part_reads_again(st)?;
-        if again {
-            self.landed_part_reads_held_loads(st, loads)?;
-        }
-        Ok(again)
+        self.landed_part_reads_again(st)
     }
 
     /// Whether `st` is a part without OnFindRecord that a `Next()` took from its only row to the new line.
@@ -468,7 +505,7 @@ impl Session {
         }
         for part in self.landed_parts(st) {
             if part.borrow().refresh.asked_by_update() {
-                self.landed_part_reads_again(&part)?;
+                self.landed_part_after_update(&part)?;
             }
         }
         Ok(())
@@ -489,10 +526,12 @@ impl Session {
         let updated = on_host
             && matches!(call, Some(TestCall::Write(i))
                 if matches!(page_of(&self.engine(), host).controls[i].binding, ir::Binding::Var(_)));
-        let reads = match call {
-            Some(TestCall::Write(_)) => updated,
-            _ => host.borrow().running_action.is_some() && !host.borrow().action_saves_first,
-        };
-        Ok(!reads || self.landed_part_reads_again(part)?)
+        let acted = host.borrow().running_action.is_some() && !host.borrow().action_saves_first;
+        match call {
+            Some(TestCall::Write(_)) if updated => self.landed_part_after_update(part),
+            Some(TestCall::Write(_)) => Ok(true),
+            _ if acted => self.landed_part_reads_again(part),
+            _ => Ok(true),
+        }
     }
 }

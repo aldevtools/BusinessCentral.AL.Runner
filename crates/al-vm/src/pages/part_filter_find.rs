@@ -180,10 +180,7 @@ impl Session {
             return Ok(false);
         };
         let rec = self.page_rec(st);
-        let served = self.lookup_part_reads(&host, st, control)
-            // An editable part is measured with rows only (ALook and AEdit cells of runner PR 12109, `AEdit_Zok`).
-            && (flag_denied(&self.engine(), st.borrow().object as usize, "Editable")?
-                || self.first_view_row_key(st)?.is_some());
+        let served = self.lookup_part_reads(&host, st, control);
         if served && self.landing_unseen(st, &rec)? {
             return Ok(false);
         }
