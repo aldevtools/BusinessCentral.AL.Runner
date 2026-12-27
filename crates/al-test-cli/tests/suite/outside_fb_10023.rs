@@ -16,15 +16,13 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe of corpus pull request 1846, whole, as the neighbor app holds it.
-const PROBE: &str =
-    include_str!("../../../../tests/neighbors/10023-sorted-relation-editable/src/ProbeSortedRelationEditable.al");
+const PROBE: &str = include_str!("../fixtures/10023-sorted-relation-editable/ProbeSortedRelationEditable.al");
 
 /// The probe of corpus pull request 1898 (open), whole.
-const SETS: &str =
-    include_str!("../../../../tests/neighbors/10023-sorted-relation-editable/src/ProbeSortedRelationSets.al");
+const SETS: &str = include_str!("../fixtures/10023-sorted-relation-editable/ProbeSortedRelationSets.al");
 
 /// The neighbor with a property no field of the shape takes, with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10023-sorted-relation-editable/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/10023-sorted-relation-editable/Neighbors.al");
 
 /// Each cell passes, flagged with the sorted-view entry, and on the three field and three const half with the
 /// conditions entry too.

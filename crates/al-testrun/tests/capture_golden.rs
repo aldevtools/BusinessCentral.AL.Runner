@@ -82,7 +82,7 @@ fn run(code: &str) -> String {
         Default::default(),
         &[SuiteRun {
             name: String::new(),
-            app: Some(0),
+            apps: Some(vec![0]),
             runner: None,
             driver: None,
         }],
@@ -91,6 +91,7 @@ fn run(code: &str) -> String {
             capture: CaptureConfig {
                 values: true,
                 loops: true,
+                events: false,
             },
             ..Default::default()
         },

@@ -75,6 +75,28 @@ pub struct TakenRefresh {
 }
 
 impl RefreshRequest {
+    /// Nothing was noted: the state a page starts with. The pattern has no `..`, so a new field does not compile without a line.
+    pub(crate) fn is_new(&self) -> bool {
+        let RefreshRequest {
+            asked,
+            next,
+            update_false,
+            update_left_view,
+            view_left,
+            save_after_first_read,
+            pinned,
+            keeps_xrec,
+        } = self;
+        !*asked
+            && *next == NextRefresh::default()
+            && !*update_false
+            && update_left_view.is_none()
+            && !*view_left
+            && !*save_after_first_read
+            && !*pinned
+            && !*keeps_xrec
+    }
+
     /// `CurrPage.Update(save)` asked for the refresh.
     pub fn ask_by_update(&mut self, save: bool) {
         self.asked = true;
@@ -172,6 +194,11 @@ impl RefreshRequest {
     /// The action changed the shown row of a list: it is saved after the first read of the refresh.
     pub fn note_save_after_first_read(&mut self) {
         self.save_after_first_read = true;
+    }
+
+    /// Whether `note_save_after_first_read` is set. Leaves it.
+    pub fn saves_after_first_read(&self) -> bool {
+        self.save_after_first_read
     }
 
     /// Takes `note_save_after_first_read`.

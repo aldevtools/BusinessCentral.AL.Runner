@@ -69,10 +69,14 @@ pub(super) fn client_clear(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
 /// call that keeps a default (validation `true`, cookies `false`) on a client never rebuilt, and every call after the
 /// rebuild, change nothing (http/client/Y6HttpSettingChanges.al:30-132, :165-207, corpus master;
 /// corpus:"LT CZ Http No Network"/DefaultRequestHeaders_ReferenceLost_AfterValidationOff, corpus:"LT CZ Http No Network"/DefaultRequestHeaders_Reference_ValidationTrueOnFreshClient for the headers reference, corpus:"LT SC HttpClient Prop Assign"/PropertyAssign_ValueFromTableField for the
-/// timeout). After a `Clear` of a rebuilt client whether a call rebuilds it again is not pinned: refused.
-pub(super) fn client_settings_change(s: &mut HttpClientState, leaves_default: bool, what: &str) -> Result<(), Signal> {
+/// timeout). Answers whether this call rebuilt the client. After a `Clear` of a rebuilt client whether a call rebuilds it again is not pinned: refused.
+pub(super) fn client_settings_change(
+    s: &mut HttpClientState,
+    leaves_default: bool,
+    what: &str,
+) -> Result<bool, Signal> {
     if !leaves_default || s.rebuilt {
-        return Ok(());
+        return Ok(false);
     }
     if s.cleared_after_rebuild {
         return unsupported(format!(
@@ -80,11 +84,10 @@ pub(super) fn client_settings_change(s: &mut HttpClientState, leaves_default: bo
         ));
     }
     s.default_headers = crate::value::new_header_list(crate::value::HeaderKind::Default);
-    s.default_headers.borrow_mut().edited = true;
     s.timeout_ms = HttpClientState::default().timeout_ms;
     s.base_address.clear();
     s.rebuilt = true;
-    Ok(())
+    Ok(true)
 }
 
 /// `UseServerCertificateValidation` rebuilds the client as [`client_settings_change`] says. The call answers its argument
@@ -126,7 +129,12 @@ pub(super) fn client_use_cookies(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     if c.ret_used() {
         return unsupported("the result of HttpClient.UseResponseCookies (not pinned)");
     }
-    with_client(r, |s| client_settings_change(s, on, "UseResponseCookies"))?.map(|()| Value::Null)
+    with_client(r, |s| {
+        if client_settings_change(s, on, "UseResponseCookies")? {
+            note_step(&mut s.default_headers.borrow_mut(), Step::CookiesRebuild);
+        }
+        Ok(Value::Null)
+    })?
 }
 
 /// `HttpClient.AddCertificate(Certificate[, Password])`, Text or SecretText, reads the certificate when it is called
@@ -191,41 +199,21 @@ pub(super) fn send(
     let Some(Value::Library(_, cell)) = response else {
         return unsupported("HttpClient call without a response variable");
     };
-    // A request that failed before any connection (`failure_without_connection`) leaves a response with status 0 and the
-    // reason `NavHttpClient Request Failed`, not successful, not blocked, an empty body and no headers, also over a response
-    // a handler filled before (corpus:"LT DA Send Failure"/Get_UnresolvableHost_ReturnsFalse, corpus:"LT DA Send Failure"/Send_UnresolvableHost_ReturnsFalse; al-language-onprem/http/
-    // corpus:"LT AY Http Handler"/PY_FailedCall_IntoFilledResponse). With its result used the call answers false and
-    // the error is the last error; as a statement it raises the error (corpus:"LT DA Send Failure"/Get_UnusedReturnValue_RaisesError, corpus:"LT DA Send Failure"/Send_UnusedReturnValue_RaisesError).
-    if state.request_failed {
-        let mut failed = fresh_response();
-        failed.status = 0;
-        failed.reason = "NavHttpClient Request Failed".into();
-        *cell.borrow_mut() = LibraryValue::HttpResponse(failed);
-        let Some((message, code)) = state.failure else {
-            return unsupported("a failed HttpClient call without an error");
-        };
-        if !c.ret_used() {
-            return raise(message, &code);
-        }
-        c.set_last_error(crate::native::AlError {
-            message,
-            code,
-            ..Default::default()
-        });
-        return Ok(Value::Boolean(false));
+    // A request no handler answered that failed or was blocked (`outbound`).
+    if let Some(failed) = state.failed {
+        return answer_failed(c, cell, failed);
     }
     // A handler that set IsSuccessfulRequest to false makes the call answer false with the response it filled; as a statement
     // the call raises nothing (corpus:"LT DA Http Handler Odd"/Handler_UnsuccessfulRequest, corpus:"LT DA Http Handler Odd"/Handler_BlockedAndUnsuccessful).
     let success = state.success;
-    // The response a handler filled is not the response variable of the probe: `Contains('')` on its headers and on its
-    // content is not measured (assumption http-contains-empty-name), nor a stream write on its content (assumption
-    // http-stream-write-keeps-removed-content-type).
-    state.headers.borrow_mut().edited = true;
-    let mut handed = state.content.clone();
-    with_content(Some(&mut handed), |s| {
-        s.headers.borrow_mut().edited = true;
-        s.handler_filled = true;
-    })?;
+    if !c.http_handler_response_measured() {
+        // What the handler leaves is asserted on some majors alone: `Contains('')` and a stream write refuse on the others.
+        state.headers.borrow_mut().contains_empty_unmeasured = true;
+        with_content(Some(&mut state.content.clone()), |s| {
+            s.headers.borrow_mut().contains_empty_unmeasured = true;
+            s.handler_unmeasured = true;
+        })?;
+    }
     *cell.borrow_mut() = LibraryValue::HttpResponse(HttpResponseState {
         status: state.status,
         reason: state.reason,

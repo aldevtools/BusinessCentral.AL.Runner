@@ -1,7 +1,7 @@
 //! A company copy's untouched tables read the rows of its source's backing. When the copy is made again from another
 //! source (after a rollback, or after Company.Delete), the stamps the caches key on must change with the rows
-//! (al-runner issue 8597; a copy holds its source's rows, session-system/company/Y22CopyCompany.al:65, and a rollback
-//! takes the copy back, :262-288).
+//! (al-runner issue 8597; a copy holds its source's rows, corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows, and a rollback
+//! takes the copy back, corpus:"LT Y22 Copy Transaction Tests"/Y22_CopyCompany_InWriteTransaction).
 
 use super::*;
 use crate::contract::{cx, row, table};

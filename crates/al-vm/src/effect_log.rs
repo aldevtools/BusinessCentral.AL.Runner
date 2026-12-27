@@ -25,9 +25,8 @@
 
 use crate::state::TxWriteKind;
 
-/// The entries one window may hold. Over it the log stops recording and every open window is unknown. Measured with the
-/// differential mode (`AL_EFFECT_LOG_CHECK=1`, al-testrun `effect_check.rs`): see the pull request of step 1 for the
-/// longest window of a corpus run.
+/// The entries one window may hold. Over it the log stops recording and every open window is unknown, so a reader keeps
+/// main's answer. The number only bounds memory.
 pub(crate) const MAX_ENTRIES: usize = 1 << 20;
 
 /// What started a run. Never a call depth: a plain procedure call has no role and writes no entry.
@@ -228,6 +227,24 @@ impl EffectLog {
             before,
             after,
         });
+    }
+
+    /// A bulk write (ModifyAll, DeleteAll, Truncate, Rename) is noted before the store changes: at the end of the call
+    /// its entry gets the counter then. Nothing changes when another write or a transaction end was logged after it: the
+    /// chain of those entries decides whether the window is known.
+    pub(crate) fn bulk_ended(&mut self, table: u32, kind: TxWriteKind, counter: u64) {
+        let last = (self.entries.iter_mut().rev()).find(|e| matches!(e, Entry::Write { .. } | Entry::TxEnd { .. }));
+        if let Some(Entry::Write {
+            table: t,
+            kind: k,
+            after,
+            ..
+        }) = last
+            && *t == table
+            && *k == kind
+        {
+            *after = counter;
+        }
     }
 
     pub(crate) fn tx_end(&mut self, commit: bool, before: u64, after: u64) {

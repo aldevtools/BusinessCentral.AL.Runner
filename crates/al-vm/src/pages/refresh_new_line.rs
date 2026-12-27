@@ -191,7 +191,7 @@ impl Session {
     ) -> Result<(), Signal> {
         {
             let mut s = st.borrow_mut();
-            s.window = Vec::new();
+            s.window.clear();
             s.focus = None;
             s.focus_in_row = false;
         }
@@ -245,7 +245,7 @@ impl Session {
         read_row_again: bool,
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        st.borrow_mut().window_from_start = true;
+        st.borrow_mut().window.from_start = true;
         let key = self.row_key(&rec)?;
         self.read_list_again_from_row_as(st, &rec, &key, false)?;
         let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);
@@ -375,9 +375,21 @@ impl Session {
 
     /// Page code called `CurrPage.SaveRecord()` (`save_record`) or `CurrPage.Update(save)` on `st`: the running control
     /// OnValidate records it (`ControlOnValidate::saves`, read by `found_row_cell`).
-    pub(super) fn note_currpage_save(st: &St, save_record: bool, save: bool) {
+    pub(super) fn note_currpage_save(&self, st: &St, save_record: bool, save: bool) {
         use crate::pages::state::CurrPageSave;
+        // A close after a save is not measured (`close_in_action.rs`).
+        if save && let Some(shown) = &mut st.borrow_mut().action_shown_row {
+            shown.saved = true;
+        }
+        // A page without a source table has no Rec and no filters.
+        let has_rec = self.engine.program.objects[st.borrow().object as usize]
+            .rec_slot
+            .is_some();
+        let filtered = has_rec && !self.page_rec(st).borrow().filters.is_empty();
         if let Some(v) = st.borrow_mut().control_onvalidate.as_mut() {
+            if !save_record {
+                v.update_on_filtered_view.get_or_insert(filtered);
+            }
             v.saves.push(if save_record {
                 CurrPageSave::SaveRecord
             } else {
@@ -465,7 +477,7 @@ impl Session {
     /// The test's calls on page `st` since the open are value reads and one SetValue of a control bound to a page variable, the
     /// running one, and none of them failed; with `after_one_failed`, one earlier SetValue of a control bound to a page variable
     /// failed too, and it is the call that marked the failed step of `failed_step_blank.rs` (`failed_step_call`).
-    fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
+    pub(super) fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
         let engine = self.engine();
         let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         let s = st.borrow();

@@ -129,7 +129,7 @@ fn a_written_mark_goes_with_every_copy_of_the_store() {
 }
 
 // A rollback undoes the writes since the last commit, and with them their mark and its change stamp (al-runner issue 9277;
-// corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit QU_C07_AssertErrorAroundCommit, body corpus:"LT QU Probe"/ObserveAssertErrorCommit). A mark committed before stays.
+// corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit, body corpus:"LT QU Probe"/ObserveAssertErrorCommit). A mark committed before stays.
 #[test]
 fn a_rollback_undoes_a_written_mark_set_since_the_last_commit() {
     let mut s = store();

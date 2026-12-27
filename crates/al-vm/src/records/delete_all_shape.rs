@@ -21,6 +21,9 @@ pub(super) struct RowByRow {
     pub(super) events: bool,
     /// The Global Triggers' OnDatabaseDelete or the User table, which no cell measures.
     pub(super) unmeasured: bool,
+    /// The statement has a Media rule (`delete_all_media.rs` `set_rule`): its cells measure a caller with a load list (the
+    /// rows deleted are the rows of the view the body leaves, as without one).
+    pub(super) media_rule: bool,
 }
 
 /// The measured shape a statement runs through the cursor in ([`Session::cursor_shape`]).
@@ -47,7 +50,7 @@ impl Session {
     ///   with the table's own OnDelete as the only row code, on an ascending caller without MarkedOnly.
     pub(super) fn cursor_shape(&self, t: &TableDef, rec: &Rec, rows: &RowByRow) -> Option<CursorShape> {
         let r = rec.borrow();
-        if rows.unmeasured || r.load.list.request().is_some() {
+        if rows.unmeasured || (r.load.list.request().is_some() && !rows.media_rule) {
             return None;
         }
         let ascending_unmarked = !r.marked_only && !sorted_descending(&r);

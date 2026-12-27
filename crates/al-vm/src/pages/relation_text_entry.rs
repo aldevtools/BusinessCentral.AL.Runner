@@ -79,7 +79,7 @@ struct Related {
 /// A text filter on field `field`.
 fn field_filter(field: usize, expr: FilterExpr) -> FieldFilter {
     FieldFilter {
-        typed_equal_ends: false,
+        equal_ends: None,
         lang: al_builtins::filter::filter_language(),
         field,
         expr,

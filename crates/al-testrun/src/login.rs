@@ -93,16 +93,17 @@ pub(crate) fn watched(session: &al_vm::Session, disabled: bool) -> Option<&'stat
 
 /// Whether the login of test codeunit `test` is raised through Microsoft's code in a session `watched` like this, on a
 /// first run or on the run again after a refusal (`after_refusal`): [`decide`] answers [`Login::Raise`] and the session has
-/// a client. The only login a session can replay (`login_start.rs`). Once per engine, codeunit, watch and run. A codeunit
+/// a client. `Some(fallback)` is its answer, the only login a session can replay (`login_start.rs`); the login key holds
+/// it, so two codeunits with another answer never share a start. Once per engine, codeunit, watch and run. A codeunit
 /// that becomes `Raise` only because the checklist is set up (`install::open_test_session_company`) runs its login.
-pub(crate) fn raises(
+pub(crate) fn raised(
     engine: &Engine,
     lowered: &Lowered,
     test: usize,
     watched: Option<&'static str>,
     after_refusal: bool,
-) -> bool {
-    type Raises = std::sync::Mutex<std::collections::HashMap<(usize, Option<&'static str>, bool), bool>>;
+) -> Option<bool> {
+    type Raises = std::sync::Mutex<std::collections::HashMap<(usize, Option<&'static str>, bool), Option<bool>>>;
     #[derive(Default)]
     struct Memo(Raises);
     let memo = engine.derived(Memo::default);
@@ -114,11 +115,10 @@ pub(crate) fn raises(
     {
         return known;
     }
-    let raised = watched != Some(NO_CLIENT)
-        && matches!(
-            decide(engine, lowered, test, watched, after_refusal),
-            Login::Raise { .. }
-        );
+    let raised = match (watched != Some(NO_CLIENT)).then(|| decide(engine, lowered, test, watched, after_refusal)) {
+        Some(Login::Raise { fallback }) => Some(fallback),
+        _ => None,
+    };
     memo.0
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -163,6 +163,10 @@ pub(crate) struct OwnEvent {
 }
 
 use al_ir::LOGIN_EVENTS;
+
+/// The event System Application's Company Triggers `OnCompanyOpen` subscriber raises, before the apps' own `OnCompanyOpen`
+/// subscribers ([`LOGIN_RAISER`]); the others of [`LOGIN_EVENTS`] follow it in `OnCompanyOpenCompleted`.
+pub(crate) const INITIALIZATION: &str = "onafterinitialization";
 
 /// The login events whose raise at login no corpus test pins (review of al-runner issue 7717, round four, probes p12,
 /// p12b): a subscriber of an app under test to one of them gets the login raised through Microsoft's code, which
@@ -215,7 +219,7 @@ struct LoginLeaves {
 
 /// The login events an app under test subscribes to automatically, in the order the login raises them, each with its
 /// publisher routine and its subscribers in apps under test in the order the session runs them.
-fn own_events(lowered: &Lowered, events: &Registry) -> Vec<OwnEvent> {
+pub(crate) fn own_events(lowered: &Lowered, events: &Registry) -> Vec<OwnEvent> {
     let objects = &lowered.program.objects;
     let mut out = Vec::new();
     for &(id, name, event) in LOGIN_EVENTS {
@@ -264,16 +268,14 @@ pub(crate) fn after_login_subscribers(lowered: &Lowered, events: &Registry) -> s
     automatic_subscribers(lowered, events, event).collect()
 }
 
-/// "System Initialization".`OnAfterInitialization`, which System Application's Company Triggers subscriber raises in an
-/// install session before OnCompanyOpen (corpus PR 1589, install-upgrade/IsInstallSessionTests.al:65, subscriber at
-/// IsInstallSession.al:95).
-const AFTER_INITIALIZATION: (u32, &str, &str) = (150, "System Initialization", "onafterinitialization");
-
-/// The automatic subscribers, of any app, to the events System Application's Company Triggers subscribers raise in an
-/// install session (corpus PR 1589, IsInstallSessionTests.al:65): `OnAfterInitialization` and the [`LOGIN_EVENTS`].
-pub(crate) fn install_login_subscribers(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
-    (std::iter::once(&AFTER_INITIALIZATION).chain(LOGIN_EVENTS))
+/// The automatic subscribers of any dependency app to the events System Application's Company Triggers subscribers
+/// raise in an install session ([`LOGIN_EVENTS`]; corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode):
+/// they do not run in a company where the dependency apps' Company Triggers subscribers do not.
+pub(crate) fn dependency_login_subscribers(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
+    LOGIN_EVENTS
+        .iter()
         .flat_map(|&event| automatic_subscribers(lowered, events, event))
+        .filter(|&(o, _)| lowered.dependency[o])
         .collect()
 }
 
@@ -455,6 +457,7 @@ pub(crate) fn single_instance(lowered: &Lowered, o: usize) -> bool {
 /// The automatic subscribers of the dependency apps (Microsoft's and any other) to the login events (object, routine).
 fn own_events_of_microsoft(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
     (LOGIN_EVENTS.iter())
+        .filter(|e| e.2 != INITIALIZATION)
         .flat_map(|&event| automatic_subscribers(lowered, events, event))
         .filter(|&(o, _)| lowered.dependency[o])
         .collect()
@@ -615,6 +618,15 @@ fn by_test_reach(
         watched,
         memo_alone: false,
     }
+}
+
+/// The apps under test's subscribers of `OnAfterInitialization` as an event to raise to them ([`INITIALIZATION`]), if any.
+pub(crate) fn initialization_event(engine: &Engine, lowered: &Lowered) -> Vec<OwnEvent> {
+    let login = login_subscribers(engine, lowered);
+    (login.own_events.iter())
+        .filter(|e| e.event == INITIALIZATION)
+        .cloned()
+        .collect()
 }
 
 /// The apps under test's login subscribers and their events ([`LoginSubscribers`]), made once per engine.

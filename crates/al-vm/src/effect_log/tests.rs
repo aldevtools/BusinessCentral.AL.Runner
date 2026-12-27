@@ -15,6 +15,13 @@ codeunit 50104 C {
     procedure Nothing() begin Plain(); end;
     local procedure Plain() var I: Integer; begin I := 1; end;
     procedure Write() var R: Record Row; begin R.Id := 1; R.Insert(); R.V := 2; R.Modify(); R.Delete(); end;
+    procedure ModifyMany() var R: Record Row; begin Two(); R.ModifyAll(V, 3); end;
+    procedure ModifyManyRun() var R: Record Row; begin Two(); R.ModifyAll(V, 3, true); end;
+    procedure DeleteMany() var R: Record Row; begin Two(); R.DeleteAll(); end;
+    procedure DeleteManyRun() var R: Record Row; begin Two(); R.DeleteAll(true); end;
+    procedure TruncateAll() var R: Record Row; begin Two(); Commit(); R.Truncate(); end;
+    procedure RenameOne() var R: Record Row; begin R.Id := 1; R.Insert(); R.Rename(2); end;
+    local procedure Two() var R: Record Row; begin R.Id := 1; R.Insert(); R.Id := 2; R.Insert(); end;
     procedure DoCommit() var R: Record Row; begin R.Id := 2; R.Insert(); Commit(); end;
     procedure Caught() begin asserterror Error('x'); end;
     procedure UsedTry() begin if Failing() then; end;
@@ -130,6 +137,23 @@ fn record_writes_are_entries_whose_counters_chain() {
     }
     assert_eq!(at, Some(s.store.change_counter()));
     assert_eq!(unknown, None);
+}
+
+/// A bulk write and a Rename are noted before the store changes: the end of the call closes the entry's counters.
+#[test]
+fn a_bulk_write_and_a_rename_leave_the_window_known() {
+    for routine in [
+        "ModifyMany",
+        "ModifyManyRun",
+        "DeleteMany",
+        "DeleteManyRun",
+        "TruncateAll",
+        "RenameOne",
+    ] {
+        let (mut s, find) = session();
+        let (entries, unknown) = window_of(&mut s, find(routine));
+        assert_eq!(unknown, None, "{routine}: {entries:?}");
+    }
 }
 
 #[test]

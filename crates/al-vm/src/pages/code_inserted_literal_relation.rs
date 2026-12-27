@@ -1,6 +1,6 @@
 //! The sorted page of the page-with-code shape with a TableRelation and the literal pair beside it (`literal_relation_page`,
 //! al-runner issue 10024): which pages of that shape the cells measure, by their difference from the four base pages of
-//! ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned yet): LT
+//! ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab): LT
 //! NT8 Lines (:1676, the landing control Name carries the TableRelation), LT NT9 Lines (:2427, the later control Value
 //! carries it), and the same two with the page properties, LT NH7 Lines (:298) and LT NH8 Lines (:1059).
 //! Entry point: `Session::sorted_literal_relation_page_served`, which `coded_extra_shape` asks after main's gate
@@ -9,36 +9,37 @@
 //! it. Every difference it does not list is refused here, and keeps main's gate's result.
 //!
 //! The changes (`Change`) are measured one at a time on each of the four pages, in its six cells:
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al (corpus pull request 1923, merged at 8a836467, not pinned
-//!   yet; "1923" below): LT RF0 (:8840) on LT NT8, LT RG0 (:11153) on LT NT9, LT RM0 (:12897) on LT NH7, LT RN0 (:13567) on
-//!   LT NH8, the table fields LT RH0 to LT RL0 (:14275-:16548);
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al (corpus pull request 1967, open; "1967"), LT WF0
-//!   (:14004) to LT WL0 and LT WF0 B (:19501) on LT NT8;
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al (corpus pull request 1964, open; "1964"), LT TF0
-//!   (:7990) to LT TJ0 and LT TF0 B (:12691) on LT NT9;
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationWideShapes.al (corpus pull request 1965, open; "1965"), LT UF0
-//!   (:15981) to LT UL0 and LT UF0 B (:22754) on LT NH7;
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationWideLaterShapes.al (corpus pull request 1966, open; "1966"), LT VF0
-//!   (:8405) to LT VL0 and LT VF0 B (:13744) on LT NH8.
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al (corpus pull request 1923, merged at 8a836467; "1923"
+//!   below): LT RF0 (:8840) on LT NT8, LT RG0 (:11153) on LT NT9, LT RM0 (:12897) on LT NH7, LT RN0 (:13567) on LT NH8,
+//!   the table fields LT RH0 to LT RL0 (:14275-:16548);
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al (corpus pull request 1967, merged at
+//!   da194f0c28; "1967"), LT WF0 (:14004) to LT WL0 and LT WF0 B (:19501) on LT NT8;
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al (corpus pull request 1964, merged at 3c3398caf4;
+//!   "1964"), LT TF0 (:7990) to LT TJ0 and LT TF0 B (:12691) on LT NT9;
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationWideShapes.al (corpus pull request 1965, merged at f29c390e43;
+//!   "1965"), LT UF0 (:15981) to LT UL0 and LT UF0 B (:22754) on LT NH7;
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationWideLaterShapes.al (corpus pull request 1966, merged at
+//!   575e992973; "1966"), LT VF0 (:8405) to LT VL0 and LT VF0 B (:13744) on LT NH8.
 //!
-//! 1964 to 1967 are green on a local Business Central 29.1 container, 3 runs of 3, and run under the assumption
-//! `list-new-line-extra-code-coded-literal-properties`. BC shows and saves each cell as its base cell of 1901; where a change
+//! All of them are in the pinned corpus; their pages run clean (`literal_relation_page_pinned`), and every other page
+//! main's gate serves here under the assumption `list-new-line-extra-code-coded-literal-properties`
+//! (`code_inserted_literal_slots.rs`). BC shows and saves each cell as its base cell of 1901; where a change
 //! binds a control to another field, the readings follow that field.
 //!
 //! Two or more changes on one page are not measured (1923 :39, 1964 :30, 1965 :38, 1966 :31, 1967 :35) and are refused here
 //! (`measured_together`), except the pairs 1923 measures on LT NT8: beside a Caption on Note (LT RF0, :2286-:3298) and its
 //! Sort No. control beside the Info Caption (:2141). The single facts of 1901 on LT NT8 (a Caption on a plain control, the
 //! Caption on the Info part page, the ToolTip on Name) and their sets in
-//! ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) and
-//! ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) are main's gate's
-//! (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe); the walk answers false for those sets.
-//! A single change alone the walk takes on LT NT8 too: main's gate serves 1901's single facts there first, and the walk
-//! alone serves the single facts of 1923 (LT RF0, LT RH0 to LT RK0) and 1967 (LT WF0, LT WF0 B, LT WH0 to LT WJ0,
-//! LT WL0), which main's gate refuses. With the walk refusing every single change on LT NT8, 306 of the 2127 neighbor
-//! tests turn from a pass to not run, 58 of them 1923's and 248 1967's (the copies in
+//! ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, merged at a83f4fd71d) and
+//! ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, merged at 20db7fae4d) are
+//! main's gate's (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe); the walk answers false
+//! for those sets. A single change alone the walk takes on LT NT8 too: main's gate serves 1901's single facts there
+//! first, and the walk alone serves the single facts of 1923 (LT RF0, LT RH0 to LT RK0) and 1967 (LT WF0, LT WF0 B, LT
+//! WH0 to LT WJ0, LT WL0), which main's gate refuses. With the walk refusing every single change on LT NT8, 306 of the
+//! 2127 neighbor tests turn from a pass to not run, 58 of them 1923's and 248 1967's (the copies in
 //! ProbeSortedLiteralRelationShapes.al and ProbeSortedLiteralRelationLandingShapes.al of
-//! tests/neighbors/10024-sorted-literal). The neighbor
-//! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
+//! 10024-sorted-literal of runner PR 10040). The neighbor
+//! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (10024-sorted-literal of runner PR 10040) puts
 //! two measured changes on one page.
 
 use super::code_inserted_coded::{
@@ -297,7 +298,8 @@ enum Change {
     Caption(&'static str),
     /// A literal ToolTip on Note (1923 :1562, 1967 :1254, 1964 :847, 1965 :1309, 1966 :873), Kind (:8408, :11102, :5659,
     /// :12093, :6256) or Value where it has none (1923 :8119, 1967 :10524, 1965 :11495, 1923 LT RG0). The one on the landing
-    /// Name of LT NT8 (1901 LT NG9 :4522) is main's gate's, alone and in the sets of 1909 and 1915.
+    /// Name of LT NT8 (1901 LT NG9 :4522) is main's gate's, alone and in the sets of 1909 and 1915: the walk records it
+    /// for `nt8_fact_set` only.
     ToolTip(&'static str),
     /// No ApplicationArea on a control of `AREA_FREE`.
     NoArea(&'static str),
@@ -436,15 +438,42 @@ impl Session {
     /// `later_relation_exact_as` as `KeyLinks`). The literal pair on Remark and its table field without a relation of its
     /// own are `control_changes`' and `table_changes`'.
     pub(super) fn sorted_literal_relation_page_served(&self, st: &St) -> Result<bool, Signal> {
+        Ok(self
+            .literal_relation_changes(st)?
+            .is_some_and(|(changes, base)| measured_together(changes, base)))
+    }
+
+    /// Whether host `st`, a sorted page with a TableRelation and the literal pair, is a page a pinned cell measures, so
+    /// its literal controls run clean (`literal_layout_pinned`): a page `sorted_literal_relation_page_served` takes,
+    /// whose cells (1901, 1923 and 1964 to 1967) are all in the pinned corpus, or LT NT8 with a set of the six facts of
+    /// 1901 (`nt8_fact_set`), which main's gate serves (`sorted_bare_extras_measured`). Every other page main's gate
+    /// serves there differs from these by a fact the walk compares and main's gate does not (a Remark of another
+    /// length, the Info part without ApplicationArea, ApplicationArea = Basic, a table field the page does not show, an
+    /// InitValue on a table field, a StyleExpr on another field of Rec, MainParityNeighbors.al and corpus pull request
+    /// 1981), and keeps the assumption.
+    pub(super) fn literal_relation_page_pinned(&self, st: &St) -> Result<bool, Signal> {
+        let table = self.table(&self.page_rec(st))?;
+        if !(table_as_plain(&self.engine(), &table) && self.relation_frame_as_cells(st)?) {
+            return Ok(false);
+        }
+        Ok(self
+            .literal_relation_changes(st)?
+            .is_some_and(|(changes, base)| nt8_fact_set(&changes, base) || measured_together(changes, base)))
+    }
+
+    /// The changes host `st` carries from the base page of 1901 it is, with that base, when it is a
+    /// `literal_relation_page` in the frame of `sorted_literal_relation_page_served` whose every difference is a
+    /// `Change`; `None` otherwise.
+    fn literal_relation_changes(&self, st: &St) -> Result<Option<(Vec<Change>, Base)>, Signal> {
         let object = st.borrow().object as usize;
         if self.has_bound_subscriber(object) || !(self.is_list_page(st) && self.no_save_trigger(st)) {
-            return Ok(false);
+            return Ok(None);
         }
         let table = self.table(&self.page_rec(st))?;
         let engine = self.engine();
         let page = page_of(&engine, st);
         if !(Self::literal_relation_page(&engine, st, &table) && page.extensions.is_empty()) {
-            return Ok(false);
+            return Ok(None);
         }
         let declared = Self::declared_table(&engine, &table);
         let properties = &engine.program.objects[object].properties;
@@ -476,13 +505,13 @@ impl Session {
             {
                 false
             }
-            _ => return Ok(false),
+            _ => return Ok(None),
         };
         let beside = Self::coded_beside_unmeasured(&engine, st)
             || Self::coded_task_error_part(&engine, st)
             || Self::coded_joined_visible_page(&engine, st);
         if !(pinned && split && triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"] && own) || beside {
-            return Ok(false);
+            return Ok(None);
         }
         let base = Base {
             landing,
@@ -494,7 +523,7 @@ impl Session {
             && action_changes(page, &mut changes)
             && controls_in_base_order(page);
         if !(shaped && self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::PageCaption)?) {
-            return Ok(false);
+            return Ok(None);
         }
         let parts = st.borrow().parts.clone();
         for (i, (idx, part)) in parts.iter().enumerate() {
@@ -507,10 +536,10 @@ impl Session {
             if page.controls[*idx].prop("applicationarea").is_none()
                 || !part_controls_as_base(&engine, part_object, &part_table, i)
             {
-                return Ok(false);
+                return Ok(None);
             }
         }
-        Ok(measured_together(changes, base))
+        Ok(Some((changes, base)))
     }
 }
 
@@ -554,7 +583,12 @@ const PART_CONTROLS: [&[(ir::ControlKind, &str)]; 3] = [
 /// Whether the page of part `i` (object `part_object`, over `table`) has the controls of `PART_CONTROLS`, in their order,
 /// each field control bound to the field of Rec or the unbounded Text variable of its name. Their properties and
 /// triggers are `coded_extra_parts`'.
-fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_data::TableDef, i: usize) -> bool {
+pub(super) fn part_controls_as_base(
+    engine: &crate::Engine,
+    part_object: usize,
+    table: &al_data::TableDef,
+    i: usize,
+) -> bool {
     let object = &engine.program.objects[part_object];
     let Some(page) = object.page.as_ref() else {
         return false;
@@ -587,6 +621,11 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
 fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
+    // The ToolTip on the landing Name of LT NT8 is main's gate's alone and in its sets (`nt8_fact_set`); the walk never
+    // takes it.
+    if changes.contains(&Change::ToolTip("Name")) {
+        return false;
+    }
     match changes.as_slice() {
         [] => true,
         [Change::NoArea("Note") | Change::SortBare] => false,
@@ -599,8 +638,37 @@ fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     }
 }
 
+/// The six facts of 1901 (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al) on LT NT8: a Caption on Note (LT NM9
+/// Lines :5266), Mark (LT NP9 Lines :6008), Shown (LT NQ9 Lines :6750) or Status (LT NR9 Lines :7492), the ToolTip on
+/// the landing control Name (LT NG9 Lines :4522) and a Caption on the Info part page (LT NF9 Lines :3780).
+const NT8_FACTS: [Change; 6] = [
+    Change::Caption("Note"),
+    Change::Caption("Mark"),
+    Change::Caption("Shown"),
+    Change::Caption("Status"),
+    Change::ToolTip("Name"),
+    Change::PartCaption(0),
+];
+
+/// Whether `changes` are a set of `NT8_FACTS` on LT NT8: one fact alone (1901), every Caption (1901 LT NE9 Lines
+/// :3038), and every other set (ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al, corpus pull request
+/// 1909, merged at a83f4fd71d, LT NK9 to LT NO9 Lines :288-:2517;
+/// ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al, corpus pull request 1915, merged at 20db7fae4d, LT QB0
+/// Tests :2655, LT QC0 Tests :7810, LT QD0 Tests :13933, LT QE0 Tests :20203). Main's gate serves them
+/// (`sorted_bare_extras_measured`).
+fn nt8_fact_set(changes: &[Change], base: Base) -> bool {
+    let mut set = changes.to_vec();
+    set.sort_unstable();
+    set.dedup();
+    base.landing
+        && !base.wide
+        && !changes.is_empty()
+        && set.len() == changes.len()
+        && changes.iter().all(|c| NT8_FACTS.contains(c))
+}
+
 /// Whether the name of a control or a field, quotes trimmed, is `want` in any case.
-fn name_is(name: &str, want: &str) -> bool {
+pub(super) fn name_is(name: &str, want: &str) -> bool {
     name.trim().trim_matches('"').eq_ignore_ascii_case(want)
 }
 
@@ -623,9 +691,6 @@ fn table_changes(
     landing: bool,
     changes: &mut Vec<Change>,
 ) -> bool {
-    let Some(table_ir) = engine.program.objects[table.object as usize].table.as_ref() else {
-        return false;
-    };
     let expected: Vec<&str> = [
         "Group Code",
         "Entry No.",
@@ -641,46 +706,118 @@ fn table_changes(
     .filter(|n| !(landing && *n == "Checked"))
     .chain(["Sort No.", "Remark"])
     .collect();
+    let Some(fields) = line_fields(engine, table, declared, &expected) else {
+        return false;
+    };
+    fields.into_iter().all(|(name, d, field)| {
+        let typed = base_type(name, &d.ty)
+            || (matches!((name, &d.ty), ("Name" | "Value" | "Remark", RtType::Code(Some(30))))
+                && push(changes, Change::CodeField(name)));
+        let validate = match (name, field.on_validate.is_some()) {
+            ("Name", own) => own,
+            ("Value", own) if !landing => own,
+            ("Value" | "Remark", true) => push(changes, Change::FieldValidate(name)),
+            (_, own) => !own,
+        };
+        typed && validate
+    })
+}
+
+/// Whether `table` declares, beside its fields and key columns, what the line tables of the literal cells declare (LT NT8
+/// Line :1422-:1447): DataClassification = CustomerContent, data per company, a clustered
+/// primary key and no other key property, such as Unique, and the OnInsert that numbers "Sort No." on the tables that
+/// have the field, no other table trigger, no OnLookup on a field and no extension. Asked for the literal mark alone, so
+/// a check belongs here and not in `line_fields`, which the walk serves by.
+pub(super) fn table_as_plain(engine: &crate::Engine, table: &al_data::TableDef) -> bool {
+    let object = &engine.program.objects[table.object as usize];
+    let Some(declared) = object.table.as_ref() else {
+        return false;
+    };
+    let classified = matches!(object.properties.as_slice(), [(k, v)]
+        if k.eq_ignore_ascii_case("DataClassification") && v.trim().eq_ignore_ascii_case("CustomerContent"));
+    let triggers: Vec<String> = object
+        .routines
+        .iter()
+        .filter(|r| r.is_trigger && r.field.is_none())
+        .map(|r| r.name.to_ascii_lowercase())
+        .collect();
+    // The line tables with "Sort No." number it in OnInsert.
+    let numbered = table.fields.iter().any(|d| name_is(&d.name, "Sort No."));
+    let expected: &[&str] = if numbered { &["oninsert"] } else { &[] };
+    let keys = declared
+        .key_props
+        .iter()
+        .enumerate()
+        .all(|(i, props)| match props.as_slice() {
+            [] => i > 0,
+            [(k, v)] => i == 0 && k.eq_ignore_ascii_case("Clustered") && v.trim().eq_ignore_ascii_case("true"),
+            _ => false,
+        });
+    classified
+        && declared.fields.iter().all(|f| f.on_lookup.is_none())
+        && triggers == expected
+        && keys
+        && declared.unique_keys.iter().skip(1).all(|unique| !unique)
+        && declared.per_company
+        && declared.extensions.is_empty()
+}
+
+/// The fields of `table` as the line tables of the literal cells have them, each with its definition: the fields `names`
+/// in that order and no other, "Entry No." with AutoIncrement and no other field property, no TableRelation and no
+/// extension trigger on any field, and as declared (`declared`) the key ("Group Code", "Entry No."), with ("Group Code",
+/// "Sort No.") when `names` has that field (LT NT8 Line :1422-:1445). `None` for any other table. The types
+/// (`base_type`) and the OnValidate triggers are the caller's.
+pub(super) fn line_fields<'a>(
+    engine: &'a crate::Engine,
+    table: &'a al_data::TableDef,
+    declared: &al_data::TableDef,
+    names: &[&'static str],
+) -> Option<Vec<(&'static str, &'a al_data::FieldDef, &'a ir::Field)>> {
+    let table_ir = engine.program.objects[table.object as usize].table.as_ref()?;
     let fields: Vec<(usize, &al_data::FieldDef)> = table
         .fields
         .iter()
         .enumerate()
         .filter(|(_, d)| d.id < SYSTEM_FIELD)
         .collect();
-    if fields.len() != expected.len() {
-        return false;
+    if fields.len() != names.len() {
+        return None;
     }
-    let at = |i: usize| fields[i].0;
-    let keyed = declared.keys.len() == 2
-        && declared.keys[0] == [at(0), at(1)]
-        && declared.keys[1] == [at(0), at(expected.len() - 2)];
-    keyed
-        && fields.into_iter().zip(expected).all(|((f, d), name)| {
-            let Some(field) = table_ir.fields.get(f) else {
-                return false;
-            };
-            let typed = match (name, &d.ty) {
-                ("Group Code", RtType::Code(Some(10))) => true,
-                ("Entry No." | "Sort No.", RtType::Integer) => true,
-                ("Status" | "Checked", RtType::Text(Some(10))) => true,
-                ("Name" | "Note" | "Mark" | "Value" | "Shown" | "Remark", RtType::Text(Some(30))) => true,
-                ("Name" | "Value" | "Remark", RtType::Code(Some(30))) => push(changes, Change::CodeField(name)),
-                _ => false,
-            };
-            let validate = match (name, field.on_validate.is_some()) {
-                ("Name", own) => own,
-                ("Value", own) if !landing => own,
-                ("Value" | "Remark", true) => push(changes, Change::FieldValidate(name)),
-                (_, own) => !own,
-            };
-            name_is(&d.name, name)
-                && typed
-                && validate
+    let mut keys = vec![vec![fields.first()?.0, fields.get(1)?.0]];
+    if let Some(sort) = names.iter().position(|n| *n == "Sort No.") {
+        keys.push(vec![fields[0].0, fields[sort].0]);
+    }
+    if declared.keys != keys {
+        return None;
+    }
+    fields
+        .into_iter()
+        .zip(names)
+        .map(|((f, d), &name)| {
+            let field = table_ir.fields.get(f)?;
+            let plain = name_is(&d.name, name)
                 && field_properties_as_base(field, name)
                 && !field.relation
                 && field.ext_before_validate.is_empty()
-                && field.ext_after_validate.is_empty()
+                && field.ext_after_validate.is_empty();
+            plain.then_some((name, d, field))
         })
+        .collect()
+}
+
+/// Whether `ty` is the type the line tables of the literal cells give their field `name` (LT NT8 Line :1422-:1439, LT
+/// NH8 Line :819).
+pub(super) fn base_type(name: &str, ty: &RtType) -> bool {
+    matches!(
+        (name, ty),
+        ("Group Code", RtType::Code(Some(10)))
+            | ("Entry No." | "Sort No.", RtType::Integer)
+            | ("Status" | "Checked", RtType::Text(Some(10)))
+            | (
+                "Name" | "Note" | "Mark" | "Value" | "Shown" | "Style Text" | "Remark" | "Hint",
+                RtType::Text(Some(30))
+            )
+    )
 }
 
 /// Whether table field `field`, named `name`, declares the properties of its field in 1901: AutoIncrement = true on
@@ -790,7 +927,8 @@ fn control_changes(
         }
         "tooltip" if styled || later_wide => matches!(v, ir::PropVal::Lit(_)),
         "tooltip" => {
-            let measured = matches!(col, "Note" | "Kind" | "Value");
+            // On LT NT8 the ToolTip on Name is a fact of 1901 (`NT8_FACTS`), which `measured_together` never takes.
+            let measured = matches!(col, "Note" | "Kind" | "Value") || (col == "Name" && base.landing && !base.wide);
             matches!(v, ir::PropVal::Lit(_)) && measured && push(changes, Change::ToolTip(col))
         }
         "editable" => match col {
@@ -855,12 +993,12 @@ fn push(changes: &mut Vec<Change>, change: Change) -> bool {
 /// whose only write in the page's code is `:= true` at the top level of OnOpenPage with no `exit` before it, and that no
 /// routine of the page clears with ClearAll or passes by `var`: the Value control's `Editable = ValueEditable` of LT NH8
 /// (1901 :1095 and :1170) as a change of its own on the other three pages (corpus pull requests 1964, LT TF0 Lines VL :6387; 1965,
-/// LT UF0 Lines VL :13587; 1967, LT WF0 Lines VL :12548; all open). On LT NT9
+/// LT UF0 Lines VL :13587; 1967, LT WF0 Lines VL :12548; all merged). On LT NT9
 /// the variable set false (LT XY0), set true and then false again inside an if (LT XZ0), set true after an `exit`
 /// (LT YA0), cleared by a ClearAll in another trigger (LT YB0) and passed by `var` to a procedure that sets it false
 /// (LT YC0) keep main's refusal (EditableNeighbors.al). A page extension, which could clear or write the variable, never
 /// reaches here: `coded_extra_shape_as` takes only a page without one.
-fn variable_set_true_on_open(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
+pub(super) fn variable_set_true_on_open(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
     let Some(o) = engine.program.objects.get(object) else {
         return false;
     };

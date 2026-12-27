@@ -64,8 +64,9 @@ fn run(cache: &Path) -> Outcome {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
+        unsourced: Default::default(),
     };
     let rt = CorpusRuntime::try_run_suites_with(
         vec![app("main", &["base"], SOURCE_MAIN), app("base", &[], SOURCE_BASE)],

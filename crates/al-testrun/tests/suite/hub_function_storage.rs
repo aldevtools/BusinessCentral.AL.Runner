@@ -1,7 +1,7 @@
 //! BC's TestRunnerHub with RequiredTestIsolation = Function: what the end of a test leaves of an isolated storage key that
 //! was there before the codeunit (al-vm `storage_checkpoint/hub_rollback.rs`, assumption `hub-function-storage`, cells K4
 //! and K5 of corpus PR 1749, al-runner issue 9815). The neighbors of every flipped fact are in
-//! tests/neighbors/9815-hub-function-storage.
+//! 9815-hub-function-storage of runner PR 9830.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;

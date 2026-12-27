@@ -51,6 +51,8 @@ pub(super) struct ValidationFrame<'c> {
 /// front, built from the caption, stays English, as it does alone (corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_UntouchedAndModified_Dutch,
 /// corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_AddedControls_Dutch, a Boolean and an Enum table-field entry on a PageType List page, al-runner issue 7327). Those cases show no
 /// Refresh hint; any other text under 1043, or one with the hint, is not pinned and is refused.
+///
+/// Under 1031 a refused DateTime entry is German (`german_datetime_refusal`); every other text stays English.
 pub(super) fn validation_signal(
     engine: &Engine,
     st: &St,
@@ -70,6 +72,11 @@ pub(super) fn validation_signal(
             ));
         };
         let text = format!("Validatiefout voor veld: {name}, bericht = '{stored}'");
+        (stored, text)
+    } else if frame.language == 1031
+        && let Some(stored) = al_builtins::pagefmt::german_datetime_refusal(&msg, suffix)
+    {
+        let text = format!("Überprüfungsfehler für das Feld '{name}'. Fehlermeldung: {stored}");
         (stored, text)
     } else {
         let stored = format!("{msg}{suffix}");

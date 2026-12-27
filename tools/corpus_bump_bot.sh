@@ -9,19 +9,19 @@
 #       stderr how to start one; it never starts one (owner, 2026-12-02, "Cron plus a run per bump").
 #   tools/corpus_bump_bot.sh bump RUN OUT
 #       In the checkout this script belongs to: the corpus outcomes on the old pin, then tools/corpus_bump.sh RUN
-#       without the not-passing lists (pin, oracle, harness counts, citations, and the tables derived from corpus files,
+#       without the not-passing lists (pin, oracle, citations, and the tables derived from corpus files,
 #       tools/corpus_tables.sh, so the diff run measures with the new pin's tables), then one run on the new pin that writes the two
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
 #       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081;
 #       after the awaiting check, whose BLOCK verdicts the table reads), the awaiting assumptions (rewriting
-#       metrics/awaiting-pending.txt, removing the entries whose removal is automatic; the workflow opens and updates
+#       metrics/awaiting-pending.txt (serving ids and pending-removal rows), removing the entries whose removal is automatic; the workflow opens and updates
 #       one runner issue per area of tests not run yet once the pull request is open), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
 #       (tools/corpus_bump_report.py) and commits with `commit`. What needs judgment does not stop it: the
 #       body lists it. It exits nonzero only when the bump itself or the commit is refused,
 #       and the commit is refused on any blocking pass loss of the diff run (after the report is written).
 #   tools/corpus_bump_bot.sh commit REPO SHA RUN
-#       Commits the bump in REPO: only the corpus submodule (at SHA), oracle/, the harness counts and the not-passing
+#       Commits the bump in REPO: only the corpus submodule (at SHA), oracle/ and the not-passing
 #       lists metrics/*/not-passing*.txt (and the strict-order lists, whose renamed lines a bump moves), and files of
 #       crates/, docs/ and metrics/strict-order-codeunits.txt whose every changed line holds a citation token (the
 #       citations the bump rewrote to the new pin, ADR-065 amendment 2), and the files of an assumption the awaiting
@@ -154,7 +154,8 @@ commit_bump() { # repository, commit, run
     esac
     case "$path" in
       metrics/*/not-passing*.txt) ;;
-      # ADR-081: the serving-pending list; --update-awaiting-pending adds an id only at a new pin.
+      # ADR-081: the serving-pending ids and the pending-removal rows (decision 3, owner 2026-12-13: the landed
+      # assumptions the tool cannot remove); --update-awaiting-pending adds an id or row only at a new pin.
       metrics/awaiting-pending.txt) ;;
       # A strict-list line of a case the corpus rename map renamed moves to the new key (ADR-065 amendment 1); a line
       # added to that list makes --list-changes below exit 3.
@@ -235,7 +236,7 @@ commit_bump() { # repository, commit, run
   git -C "$r" -c user.name="${CORPUS_BUMP_BOT_NAME:-github-actions[bot]}" \
     -c user.email="${CORPUS_BUMP_BOT_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}" \
     commit -q -m "Corpus bump to master ${sha:0:12} (bump bot)" \
-    -m "Pin, oracle, harness counts and not-passing lists from corpus run $run, made by tools/corpus_bump_bot.sh. The lists gained lines only for cases new in the oracle and lost the lines of stale cases (ADR-065)."
+    -m "Pin, oracle and not-passing lists from corpus run $run, made by tools/corpus_bump_bot.sh. The lists gained lines only for cases new in the oracle and lost the lines of stale cases (ADR-065)."
   echo "committed $(git -C "$r" rev-parse --short HEAD)"
 }
 

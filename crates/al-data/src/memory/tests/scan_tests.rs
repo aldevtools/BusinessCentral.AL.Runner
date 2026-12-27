@@ -41,7 +41,7 @@ fn random_filters(rnd: &mut impl FnMut(u64) -> u64) -> Vec<FieldFilter> {
             }
             3 => range(0, Some(Value::Integer(lo)), None),
             4 => FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field: 1,
                 expr: FilterExpr::Ne(Value::Integer(7)),

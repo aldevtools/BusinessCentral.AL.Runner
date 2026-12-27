@@ -103,8 +103,11 @@ pub fn check_server_url(url: &str) -> Result<String, String> {
 /// (`--environment`, ADR-014 amendment 2026-10-15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Environment {
-    /// The probed oracle tier: a SaaS-like sandbox (`IsSaaS` and `IsSandbox` Yes, `IsProduction` No). `IsOnPrem` is
-    /// Yes as well: it reads `Session.ApplicationIdentifier()` ('NAV'), not this setting (al-builtins `native/registry.rs`).
+    /// The probed oracle tier: a SaaS-like sandbox (`IsSaaS` and `IsSandbox` Yes, `IsProduction` No). `IsOnPrem` reads
+    /// `Session.ApplicationIdentifier()`, not this setting: 'NAV' and Yes, except in a corpus run whose measured server
+    /// answered otherwise. After the next corpus update corpus runs and user runs answer it differently until al-runner
+    /// issue 12168 is closed: on the measured container the tenant id is 'common', so code that expects a Guid there
+    /// fails when `IsOnPrem` is No; an online sandbox is not measured (al-builtins `native/registry.rs`).
     #[default]
     Saas,
     /// An on-prem server, which Microsoft's own test suites run on: `IsSaaS`, `IsSandbox` No until
@@ -925,6 +928,28 @@ pub struct Host {
     /// How far each read of the clock by AL code moves it, in milliseconds (ADR-045: 1; ADR-058 `clock.stepMs`).
     /// Always positive: two reads must differ.
     pub clock_step_ms: i64,
+    /// The public base addresses of a service tier that sets them (the corpus job "BC HttpsUrls",
+    /// `SuiteEntry::server_settings`). `None`: the tier sets none and [`Identity::server_base_url`] answers.
+    pub public_base_urls: Option<PublicBaseUrls>,
+    /// What `Session.ApplicationIdentifier()` answered on the sandbox server a run is compared with
+    /// (`al-test-cli`'s line beside the corpus pin). `None`: none named, so 'NAV'.
+    pub measured_application_identifier: Option<String>,
+}
+
+/// The settings PublicWebBaseUrl, PublicWinBaseUrl, PublicSOAPBaseUrl and PublicODataBaseUrl of a service tier, as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicBaseUrls {
+    pub web: String,
+    pub win: String,
+    pub soap: String,
+    pub odata: String,
+}
+
+impl PublicBaseUrls {
+    /// The four values as one text, for a key that must differ when any of them does.
+    pub fn key_text(&self) -> String {
+        format!("{} {} {} {}", self.web, self.win, self.soap, self.odata)
+    }
 }
 
 /// The seed a session's `Random` starts from on the default host.
@@ -940,7 +965,21 @@ impl Host {
             guid_seed: None,
             run_seed: seed::FIXED_RUN_SEED,
             clock_step_ms: 1,
+            public_base_urls: None,
+            measured_application_identifier: None,
         }
+    }
+
+    /// The same host compared with a sandbox server that answered this application identifier.
+    pub fn with_measured_application_identifier(mut self, identifier: Option<String>) -> Host {
+        self.measured_application_identifier = identifier;
+        self
+    }
+
+    /// The same host on a service tier with these public base addresses (`None`: none set).
+    pub fn with_public_base_urls(mut self, urls: Option<PublicBaseUrls>) -> Host {
+        self.public_base_urls = urls;
+        self
     }
 
     /// The same host, running in the company `company` (`CompanyName()` answers it). Test data

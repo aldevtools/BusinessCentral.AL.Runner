@@ -221,7 +221,7 @@ impl Session {
         }
         // The rows of Rec's own view (its filters in every group), as OnOpenPage left them.
         let own_filters = rec.borrow().filters.clone();
-        let rows = self.stored_rows_passing(&rec, own_filters)?;
+        let rows = self.stored_rows_passing(&rec, own_filters.to_vec())?;
         let three = rows == 3 && plain_rec && self.probe_rows_are_three(&rec)?;
         let view_empty = view && rows == 0;
         if probe_page && plain_rec && (three || rows == 0) && (caption || view_empty) {

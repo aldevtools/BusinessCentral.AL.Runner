@@ -163,3 +163,28 @@ impl Session {
         Some(result)
     }
 }
+
+/// The TestPermissions the platform passes for a test method: the method's `[TestPermissions]` attribute unless it is
+/// InheritFromTestCodeunit, else the codeunit's property. With neither, BC passes Restrictive (AL Runner v2,
+/// AlRunner/TestRunnerMgtEvents.cs:164-169, read from the platform's NavTestExecution.BeforeTestRunAsync; not pinned by
+/// the corpus). Only "Disabled or not" matters to the callers. The one owner: the runner's reset step and the report gates ask it.
+pub fn effective_test_permissions(obj: &al_ir::Object, routine: &al_ir::Routine) -> String {
+    routine
+        .attributes
+        .iter()
+        .filter(|a| a.name.eq_ignore_ascii_case("TestPermissions"))
+        .filter_map(|a| {
+            a.text
+                .split_once("::")
+                .map(|(_, v)| v.trim_end_matches([')', ']', ' ']).trim().to_string())
+        })
+        .find(|v| !v.eq_ignore_ascii_case("InheritFromTestCodeunit"))
+        .unwrap_or_else(|| codeunit_test_permissions(&obj.properties).into())
+}
+
+/// The TestPermissions of a test codeunit with these properties (`effective_test_permissions`).
+pub(crate) fn codeunit_test_permissions(properties: &[(String, String)]) -> &str {
+    (properties.iter())
+        .find(|(k, _)| k.eq_ignore_ascii_case("TestPermissions"))
+        .map_or("Restrictive", |(_, v)| v.trim())
+}

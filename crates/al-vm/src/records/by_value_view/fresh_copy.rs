@@ -1,0 +1,163 @@
+//! The view Business Central gives a by-value copy that keeps nothing of the caller's view (`fresh_copy`, the one table of
+//! what such a copy holds), and the copy that moves into the session company after ChangeCompany
+//! (`Session::by_value_session_company`).
+
+use super::{Rec, default_read_isolation, normal_field, primary_view};
+use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::Signal;
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::{RecordState, RtType, Value};
+use al_ir::ObjKind;
+
+/// What the copy drops and keeps of `st`: no filters outside filter group 1, filter group 0, the primary key ascending, no
+/// marks, MarkedOnly off, ReadIsolation Default, no SetAutoCalcFields and no SetLoadFields request. Filters in group 1
+/// stay. Cells of corpus PR 2591 (aldevtools/BusinessCentral.AL.Language.Tests, open), record/filters/ByValueCompanyState.al,
+/// for a caller in another company and in the session company (`Group1`: `g0={} g1={Id: 2..4}`; `AutoCalc`: `auto=0`), and
+/// ByValueCompanyRoutes.al (a field the caller did not load is loaded).
+pub(crate) fn fresh_copy(st: &mut RecordState) {
+    let kept = st.filters.iter().filter(|f| f.group == 1).cloned().collect();
+    primary_view(st);
+    st.filters = kept;
+    default_read_isolation(st);
+    if !st.auto_calc.is_empty() {
+        st.auto_calc.clear();
+        st.auto_calc_dropped = true;
+    }
+    st.load.list.replace(None);
+}
+
+impl Session {
+    /// A by-value parameter copy stands in the session company, also where the caller's record stands in another one
+    /// after ChangeCompany (assumption `by-value-session-company`): `bound` is what `call_inner` bound to a by-value
+    /// parameter, `param` its declared type: a record or an array of records. It has the view of [`fresh_copy`], and in a
+    /// table of one company a field the caller did not load is loaded with the default of its type; a table with
+    /// DataPerCompany = false keeps the caller's buffer. Exceptions (`not_moved`): a `var` parameter holds the
+    /// caller's record and a subscriber's copy has its own rule, `subscriber_view`. `Codeunit.Run` hands the record itself
+    /// and no parameter, and a CRM table keeps main's answer. A copy of a caller in the session company is not touched, and neither is a record that stands elsewhere
+    /// without an AL `ChangeCompany`.
+    /// A `Variant` parameter is not touched either: what was measured of it (`RecordRef.GetTable`) drops the company anyway.
+    /// The assumption is recorded where the move can be seen ([`Session::note_session_company_use`],
+    /// [`Session::note_session_company_handed`]), not at the call: field reads answer the same in either company. A partial
+    /// buffer is the exception, its unloaded fields read other values from here on.
+    pub(crate) fn by_value_session_company(
+        &mut self,
+        bound: &Value,
+        param: &RtType,
+        not_moved: bool,
+    ) -> Result<(), Signal> {
+        if not_moved {
+            return Ok(());
+        }
+        match (bound, param) {
+            (Value::Record(rc), RtType::Record(..)) => self.copy_into_session_company(rc),
+            (Value::Array(a), RtType::Array(_, e)) if matches!(**e, RtType::Record(..)) => {
+                a.borrow().iter().try_for_each(|v| match v {
+                    Value::Record(rc) => self.copy_into_session_company(rc),
+                    _ => Ok(()),
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn copy_into_session_company(&mut self, copy: &Rec) -> Result<(), Signal> {
+        // Only AL's ChangeCompany was measured. A record the platform itself puts in another company (company copy) keeps it.
+        let changed = {
+            let c = copy.borrow();
+            c.company.is_some() && c.change_company_called && !c.crm
+        };
+        if !changed {
+            return Ok(());
+        }
+        let table = self.table(copy)?;
+        let defaulted = copy.borrow().load.partial && table.per_company;
+        let mut st = copy.borrow_mut();
+        if defaulted {
+            crate::partial::default_unloaded_fields(&table, &mut st);
+            assume(Assumption::ByValueSessionCompany);
+        }
+        st.company = None;
+        st.change_company_called = false;
+        fresh_copy(&mut st);
+        st.moved_to_session_company = true;
+        Ok(())
+    }
+
+    /// Records `by-value-session-company` when the record method `method` on `rec` can see that a copy moved into the
+    /// session company: every method but those that answer from the field values and the table's names alone, on such a
+    /// copy, and one that takes the view or the links of such a copy given as its argument.
+    pub(crate) fn note_session_company_use(&self, method: RecordOp, rec: &Rec, args: &[Value]) {
+        use RecordOp::*;
+        let own = !matches!(
+            method,
+            FieldNo
+                | FieldName
+                | FieldCaption
+                | FieldActive
+                | FieldError
+                | TestField
+                | TableName
+                | TableCaption
+                | IsTemporary
+                | RecordId
+                | Init
+                | TransferFields
+        );
+        if own {
+            self.note_session_company_handed(rec);
+        }
+        if matches!(method, Copy | CopyFilters | CopyLinks)
+            && let Some(Value::Record(source)) = args.first()
+        {
+            self.note_session_company_handed(source);
+        }
+    }
+
+    /// Records `by-value-session-company` when `rec`, a copy that moved into the session company, is handed to code that
+    /// reads its view or its company: `by_value_view_into_ref` (RecordRef.GetTable and every hand-off of
+    /// `by_value_view_handed`) and GetUrl with a Record.
+    pub(crate) fn note_session_company_handed(&self, rec: &Rec) {
+        if rec.borrow().moved_to_session_company {
+            assume(Assumption::ByValueSessionCompany);
+        }
+    }
+
+    /// Whether `call` hands a record of the session company (`s`) from a codeunit to a codeunit's procedure called by name,
+    /// with a view the S cells of corpus PR 2591 measure, each fact by equality: every filter on a Normal field in filter
+    /// group 0, 1, 2 or 10, the caller standing in group 0, 2 or 10, no ad hoc key, no SetLoadFields, no SetAutoCalcFields
+    /// outside the measured shape (`measured_auto_calc`), and ascending, or with no filter Ascending(false) as well
+    /// (`S_NF_AscLevel`). Any declared key, field sorted descending by SetAscending, mark, MarkedOnly or ReadIsolation. BC
+    /// gives the parameter [`fresh_copy`] (assumption `by-value-session-company`).
+    pub(super) fn session_caller_fresh(&self, callee: usize, direct: bool, s: &RecordState) -> bool {
+        let objects = &self.engine.program.objects;
+        let table = objects[s.table as usize].table.as_ref();
+        direct
+            && objects[callee].kind == ObjKind::Codeunit
+            && self
+                .frames
+                .last()
+                .is_some_and(|&o| objects[o].kind == ObjKind::Codeunit)
+            && s.filters
+                .iter()
+                .all(|f| matches!(f.group, 0 | 1 | 2 | 10) && normal_field(table, f.field))
+            && matches!(s.filter_group, 0 | 2 | 10)
+            && s.adhoc.is_none()
+            && (s.ascending || s.filters.is_empty())
+            && s.load.list.request().is_none()
+            && (s.auto_calc.is_empty() || self.measured_auto_calc(s))
+    }
+
+    /// Whether `st`, the copy of a temporary record for a stored parameter, holds the view of the measured cell
+    /// (`S_Temp_ToStored` of corpus PR 2591): the facts of [`Session::session_caller_fresh`] with filters, marks and
+    /// MarkedOnly on and a field sorted descending, in the session company with no page link.
+    pub(super) fn temporary_marked_fresh(&self, callee: usize, direct: bool, st: &RecordState) -> bool {
+        !st.filters.is_empty()
+            && st.marked_only
+            && !st.marks.is_empty()
+            && st.field_descending != 0
+            && st.company.is_none()
+            && st.run_page_link.is_none()
+            && self.session_caller_fresh(callee, direct, st)
+    }
+}

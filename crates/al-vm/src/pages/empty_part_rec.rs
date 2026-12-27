@@ -201,7 +201,7 @@ impl Session {
     }
 
     /// The part's OnAfterGetCurrRecord and its subscribers.
-    fn curr_record_trigger(&mut self, st: &St) -> Result<(), Signal> {
+    pub(in crate::pages) fn curr_record_trigger(&mut self, st: &St) -> Result<(), Signal> {
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None).map(|_| ())
     }
@@ -223,12 +223,7 @@ impl Session {
         if call.is_none() {
             return;
         }
-        let mut top = st.clone();
-        loop {
-            let host = top.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-            let Some(host) = host else { break };
-            top = host;
-        }
+        let top = Self::root_page(st);
         let reading: Vec<St> = top
             .borrow()
             .parts

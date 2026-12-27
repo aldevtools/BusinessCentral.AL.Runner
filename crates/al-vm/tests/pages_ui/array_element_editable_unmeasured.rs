@@ -1,6 +1,5 @@
 //! Editable() of a control bound to an element of a page array refuses in a state probe corpus PR 2144 did not measure
-//! (al-vm pages/array_element_editable.rs, al-runner issue 10710): a Worksheet, an element of a Time array, a part of a
-//! Card that says `Editable = false` (measured there, but the plain-variable path answers otherwise), a page whose code set
+//! (al-vm pages/array_element_editable.rs, al-runner issue 10710): a Worksheet, an element of a Time array, a page whose code set
 //! `CurrPage.Editable` other than in OnOpenPage (OnInit, a part's OnInit, OnAfterGetCurrRecord, an action), a page or a
 //! part's host that a page extension extends, a part whose part control says `Visible = true` (only a Visible expression
 //! is measured), a new line reached by `Next()` or left by a filter rather than started by `New()`, OpenNew of a Card that
@@ -35,11 +34,6 @@ page 69963 "AE Cells"
     PageType = ListPart; SourceTable = "AE Row"; ApplicationArea = All; UsageCategory = None;
     layout { area(Content) { repeater(R) { field(Cell; CellData[1]) { } } } }
     var CellData: array[3] of Decimal;
-}
-page 69964 "AE RO Host"
-{
-    PageType = Card; Editable = false; ApplicationArea = All; UsageCategory = None;
-    layout { area(Content) { part(Cells; "AE Cells") { } } }
 }
 page 69966 "AE Init Card"
 {
@@ -337,13 +331,6 @@ codeunit 69965 C
         P.OpenEdit();
         exit(Format(P.Cell.Editable()));
     end;
-    procedure ReadOnlyHost(): Text
-    var R: Record "AE Row"; P: TestPage "AE RO Host";
-    begin
-        R.Code := 'A'; R.Insert();
-        P.OpenEdit();
-        exit(Format(P.Cells.Cell.Editable()));
-    end;
 }
 "#;
 
@@ -367,11 +354,6 @@ fn an_element_of_an_unmeasured_type_is_refused() {
 #[test]
 fn an_element_on_a_worksheet_is_refused() {
     assert!(refusal("Sheet").contains("element of a page array"));
-}
-
-#[test]
-fn an_element_in_a_part_of_a_read_only_card_is_refused() {
-    assert!(refusal("ReadOnlyHost").contains("element of a page array"));
 }
 
 #[test]

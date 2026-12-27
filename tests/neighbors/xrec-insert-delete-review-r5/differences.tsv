@@ -1,3 +1,0 @@
-# key	entry
-NR5 Tests::DeleteAll_ViewRead_Filtered	ASSUMED xrec-insert-delete-call (corpus PR 1812 DepBI_DeleteAll_True: the row xRec has the caller's filters; OnDelete reads xRec.GetFilters, main's row xRec has none)
-NR5 Tests::SubProc_ReadsXRec	ASSUMED xrec-insert-delete-call (corpus PR 1802 Multi4_*_Subscribers: a subscriber's table procedure reads xRec, the fields at the call; main gave a blank xRec)

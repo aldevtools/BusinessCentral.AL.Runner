@@ -1,13 +1,13 @@
 //! The refusals of the query cache's Truncate gate (al-runner issue 9097; `al-vm` query_cache.rs `calc_fields_truncate_reader` and
 //! the commit tuple in `note_commit_for_query_cache`). The AL is the neighbor app's
-//! (tests/neighbors/1555-cache-row-commits-review-r2), one copy: each test runs one shape the Truncate cells of
+//! (1555-cache-row-commits-review-r2 of runner PR 8932), one copy: each test runs one shape the Truncate cells of
 //! BgTaskCacheEdges.al (:958, :1178, :1184, :1190) do not measure and checks that the runner refuses it. Delete this file when
 //! the pin is in the corpus.
 
 use crate::outside_fb_8637::outcomes;
 use al_test_cli::report::Outcome;
 
-const SRC: &str = include_str!("../../../../tests/neighbors/1555-cache-row-commits-review-r2/src/TruncateNeighbors.al");
+const SRC: &str = include_str!("../fixtures/1555-cache-row-commits-review-r2/TruncateNeighbors.al");
 const REASON: &str = "a CalcFields of a page background task after a commit of a Truncate of its row's table";
 
 fn refused(test: &str) {
