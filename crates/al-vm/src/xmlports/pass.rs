@@ -132,8 +132,9 @@ impl Session {
         Ok(())
     }
 
-    /// After OnPreXmlItem of a pass of table element `node` (`xp_unlinked_pass_start`). The cells of corpus-pr2583:"REC FG1 R10
-    /// Element Row Tests" set a key there in one pass only: set again after an earlier pass's key was taken back, it is not measured.
+    /// After OnPreXmlItem of a pass of table element `node` (`xp_unlinked_pass_start`). The cells of
+    /// corpus-pr2583:"REC FG1 R10 Element Row Tests" set a key there in one pass only: set again after an earlier pass's key was
+    /// taken back, it is not measured.
     fn xp_unlinked_pre_trigger_end(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<(), Signal> {
         let n = schema.node(node);
         let rec = self.xp_record(inst, n)?;
