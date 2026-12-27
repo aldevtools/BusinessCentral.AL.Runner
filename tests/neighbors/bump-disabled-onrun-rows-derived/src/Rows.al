@@ -1,6 +1,6 @@
-// A writer on runner 130450 whose tests write a key and a row from what OnRun set, and a later codeunit that reads them.
-// BC rolls back what a test changes in isolated storage, so the key is not there. The row is what the writer's test wrote
-// from the value of the second run of OnRun on BC; main's answer for it is not changed here (runner issue 12196).
+// A writer on runner 130450 whose tests read a key that OnRun set and write a key and a row from it, and a later codeunit
+// that reads them. Our tests find what the first run of OnRun set, BC's what the second did (runner issue 12196), and the
+// row stays. So the later codeunit keeps main's answer: not run.
 table 78660 "OK Mark"
 {
     fields
