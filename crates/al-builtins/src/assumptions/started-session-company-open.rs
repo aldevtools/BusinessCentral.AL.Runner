@@ -7,6 +7,7 @@ StartedSessionCompanyOpen => {
         issues: &[11570],
         cases: &[
             r#"corpus-pr2655:"LT COS Tests""#,
+            r#"corpus-pr2924:"LT SCH Tests""#,
             r#"corpus-pr2935:"LT CO App Order Ses Tests""#,
         ],
         since: "2026-12-26",

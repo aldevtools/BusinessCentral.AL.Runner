@@ -114,6 +114,9 @@ pub(crate) fn ends_chain(e: &AlError) -> bool {
 pub(crate) struct Chain {
     /// The test session is 0, a session it starts 1, and so on.
     depth: u32,
+    /// The id of the session that started the first of them (`None`: the running session is that one): the ids of all of them
+    /// count from it ([`Session::next_background_session_id`]).
+    first: Option<i32>,
     /// The AL calls its starters have open (`Session::depth` at its start): a session has the call depth `MAX_CALL_DEPTH` of its
     /// own (corpus-pr2924:"LT SCH Tests"/StartSession_SessionTwelve_Recurses900).
     pub(crate) calls_before: usize,
@@ -276,12 +279,14 @@ impl Session {
             }
         };
         let id = self.next_background_session_id();
+        let first = self.first_session_id();
         let starter_step_open = self.sequence_step_open();
         let parked = self.park_session(Some(id));
         let starter_in_background = std::mem::replace(&mut self.background_session, true);
         let starter_chain = self.started_open.chain;
         self.started_open.chain = Chain {
             depth: starter_chain.depth + 1,
+            first: Some(first),
             calls_before: self.depth,
         };
         let starter_notes = std::mem::take(&mut self.background_notes);
@@ -437,7 +442,7 @@ impl Session {
     fn refuse_deeper_session(&mut self, value_used: bool) -> Result<i32, Signal> {
         assume(Assumption::StartedSessionChain);
         let id = self.next_background_session_id();
-        let first = self.host.identity.session_id();
+        let first = self.first_session_id();
         let e = AlError {
             message: format!(
                 "Excessive recursive session creation detected, original session ID: {first}, current session ID: {id}.\r\n\r\nThis can occur, for example, if a session creates a new session inside the 'OnBeforeCompanyOpen' trigger."
@@ -699,10 +704,15 @@ impl Session {
         }
     }
 
-    /// The id of the next session this session starts (`StartSession`, a page background task's worker): its own id plus
-    /// a count of the sessions it started. What the probes measure is only that the id is positive and not the starting
-    /// session's (corpus:"LT RQ Probe"/ObserveStartSession; corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_RunsInOtherSessionThanTest); the
-    /// numbering is the runner's. In the session runner 130450 runs its codeunits in after the held login, each codeunit
+    /// The id of the session that started the first session of the chain the running session is in: its own outside a chain.
+    fn first_session_id(&self) -> i32 {
+        self.started_open.chain.first.unwrap_or_else(|| self.session_id())
+    }
+
+    /// The id of the next session this session starts (`StartSession`, a page background task's worker): the id of the session
+    /// that started the first of its chain plus a count of all sessions started so far, so no two share an id. What the probes
+    /// measure is only that the id is positive and not the starting session's (corpus:"LT RQ Probe"/ObserveStartSession;
+    /// corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_RunsInOtherSessionThanTest); the numbering is the runner's. In the session runner 130450 runs its codeunits in after the held login, each codeunit
     /// is a new `Session` with the same id (`OwnLogin`), so the count is that session's, kept on the held login all of
     /// them start from (`HeldLogin::own_session_starts`): no two of its started sessions share an id.
     pub(crate) fn next_background_session_id(&mut self) -> i32 {
@@ -716,7 +726,7 @@ impl Session {
             _ => self.sessions_started,
         };
         self.identity_read();
-        self.session_id().saturating_add(count)
+        self.first_session_id().saturating_add(count)
     }
 
     /// The answer of a session `StartSession` started for a value it has of its own, `None` for any other. It has no client.

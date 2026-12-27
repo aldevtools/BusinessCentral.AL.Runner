@@ -323,6 +323,54 @@ codeunit 50120 "NB Tests"
         Check('area', 'true:[];run;');
     end;
 
+    // Two starts of the test session: every session has an id of its own, the one StartSession returned.
+    [Test]
+    procedure Ids_Of_Two_Sessions()
+    begin
+        CheckIds('', Codeunit::"NB Noted", 2);
+    end;
+
+    [Test]
+    procedure Ids_With_A_Session_Started_In_OnRun_Between()
+    begin
+        CheckIds('', Codeunit::"NB Noted Nests", 3);
+    end;
+
+    [Test]
+    procedure Ids_With_A_Session_Started_In_The_Open_Between()
+    begin
+        CheckIds('ids-open', Codeunit::"NB Noted", 3);
+    end;
+
+    local procedure CheckIds(Mode: Text[30]; First: Integer; Sessions: Integer)
+    var
+        Seen: Record "NB Seen";
+        Chain: Codeunit "NB Chain";
+        Own: List of [Text];
+        Returned: List of [Text];
+        Id: Text;
+        All: Text;
+    begin
+        Arm(Mode);
+        Chain.NotedStart(First);
+        Chain.NotedStart(Codeunit::"NB Noted");
+        if Seen.FindSet() then
+            repeat
+                All += Seen.E + ';';
+                if Seen.E.StartsWith('in') then begin
+                    if Own.Contains(Seen.E.Substring(3)) then
+                        Error('Two sessions with one id: %1', All);
+                    Own.Add(Seen.E.Substring(3));
+                end else
+                    Returned.Add(Seen.E.Substring(4));
+            until Seen.Next() = 0;
+        foreach Id in Own do
+            if not Returned.Contains(Id) then
+                Error('%1 was not returned: %2', Id, All);
+        if (Own.Count() <> Sessions) or (Returned.Count() <> Sessions) or Own.Contains(Format(SessionId(), 0, 9)) then
+            Error('%1 sessions expected: %2', Sessions, All);
+    end;
+
     // The answer the open asked for ends with the session: the test session asks again.
     [Test]
     procedure Trigger_Setup_Asked_In_The_Open()

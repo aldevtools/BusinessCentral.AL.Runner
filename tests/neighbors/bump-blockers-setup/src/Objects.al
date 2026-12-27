@@ -181,6 +181,11 @@ codeunit 50110 "NB Open"
                     Note.Add(StrSubstNo('imported %1', Other.Count()))
                 else
                     Note.Add('not imported');
+            'ids-open':
+                begin
+                    Done();
+                    Chain.NotedStart(Codeunit::"NB Noted");
+                end;
             'depth1':
                 Chain.Statement(1);
             'depth2':
