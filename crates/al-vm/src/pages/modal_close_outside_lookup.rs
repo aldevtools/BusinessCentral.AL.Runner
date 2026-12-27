@@ -28,7 +28,7 @@ pub(in crate::pages) const PAGE_TYPES: [&str; 5] = ["card", "document", "list", 
 /// `LookupMode(false)`) or in it (`LookupMode(true)`); the static `Page.RunModal(Id)` or `Page.RunModal(Id, Rec)` (a record
 /// and no field) as a statement, or with its result used (a lookup the platform opens). The table's lookup page
 /// (`Page.RunModal(0)`) and a field argument keep the earlier answer.
-fn run_form_measured(s: &PageState) -> bool {
+pub(super) fn run_form_measured(s: &PageState) -> bool {
     match (s.modal_run, s.lookup, s.lookup_kind) {
         (ModalRun::Variable, false, LookupKind::None | LookupKind::Variable)
         | (ModalRun::Variable, true, LookupKind::Variable) => true,
@@ -118,7 +118,7 @@ impl Session {
 
     /// Whether the earlier path closes `parts` in another order than last first: two or more of them run close code and
     /// `no_source_host_part_close_order` leaves them declared first or refuses.
-    fn main_close_order_not_last_first(&self, st: &St, parts: &[St]) -> bool {
+    pub(super) fn main_close_order_not_last_first(&self, st: &St, parts: &[St]) -> bool {
         if parts.iter().filter(|p| self.runs_close_code(p)).count() < 2 {
             return false;
         }

@@ -97,13 +97,29 @@ pub struct CloseOutcome {
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).
     test_closed_in_handler: bool,
+    /// The last close was the OK of a ModalPageHandler on a page whose part order is measured. With `refused` it says that the
+    /// platform's close that follows is measured too.
+    measured_ok: bool,
 }
 
 impl CloseOutcome {
-    /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.
-    pub fn close_started(&mut self) {
+    /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again. Answers
+    /// whether the close before it was a measured OK that a false answer refused (`measured_ok_asks`).
+    pub fn close_started(&mut self) -> bool {
+        let after_refused_ok = std::mem::take(&mut self.measured_ok) && self.refused();
         self.vetoed = false;
         self.vetoed_by_subscriber = false;
+        after_refused_ok
+    }
+
+    /// The OK of a ModalPageHandler asks a page whose part order is measured (`pages/part_close_order.rs`).
+    pub fn measured_ok_asks(&mut self) {
+        self.measured_ok = true;
+    }
+
+    /// AL code closes the page: its close is no answer to a refused OK of the handler.
+    pub fn page_code_closes(&mut self) {
+        self.measured_ok = false;
     }
 
     /// A subscriber to OnQueryClosePageEvent answered false. `vetoed` stays: it is the page's own answer.
@@ -202,6 +218,7 @@ impl CloseOutcome {
     pub fn handler_started(&mut self) {
         self.test_vetoed_in_handler = false;
         self.test_closed_in_handler = false;
+        self.measured_ok = false;
     }
 
     /// Whether a `TestPage.Close()` in the handler was vetoed; reading it clears it.
