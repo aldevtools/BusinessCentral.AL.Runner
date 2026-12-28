@@ -104,10 +104,7 @@ impl Session {
             return None;
         }
         let calc = self.calc_of(t);
-        let mut lookups = t.keys[rec.borrow().key]
-            .iter()
-            .copied()
-            .filter(|&p| calc(p).is_some());
+        let mut lookups = t.keys[rec.borrow().key].iter().copied().filter(|&p| calc(p).is_some());
         match (lookups.next(), lookups.next()) {
             (Some(p), None) if self.declaring_extension(t, p).is_none() => Some(t.fields[p].ty.clone()),
             _ => None,
