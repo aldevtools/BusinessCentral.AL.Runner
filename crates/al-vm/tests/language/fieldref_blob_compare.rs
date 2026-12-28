@@ -88,6 +88,15 @@ codeunit 50771 C {
         B.Get(4);
         exit(Cmp(A, B, 2));
     end;
+    procedure CalcFieldsOnAnEmptyRow(): Text
+    var Calc: Record BRow; Plain: Record BRow; Init: Record BRow; Text: Record BRow;
+    begin
+        Seed();
+        Calc.Get(4); Calc.CalcFields(Bin);
+        Plain.Get(4); Text.Get(1);
+        exit(Cmp(Calc, Plain, 2) + Cmp(Plain, Calc, 2) + Cmp(Calc, Init, 2) + Cmp(Init, Calc, 2)
+            + Cmp(Calc, Text, 2) + Cmp(Text, Calc, 2));
+    end;
     local procedure Save(var Rec: Record BRow)
     var OutS: OutStream;
     begin
@@ -142,6 +151,18 @@ fn fresh_records_compare_the_bytes_written() {
 #[test]
 fn an_empty_loaded_blob_equals_an_empty_row_not_loaded() {
     assert_eq!(run("EmptyLoadedAgainstNotLoaded"), "No|Yes;");
+}
+
+/// The loaded side comes from CalcFields on an empty row, `<>` and `=` in both directions
+/// (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_GetEmpty_AgainstItselfAndLaterStates_BothDirections,
+/// BlobCmp_FieldRef_Init_AgainstItselfAndLaterStates_BothDirections and
+/// BlobCmp_FieldRef_GetEmptyCalc_AgainstItselfAndLaterStates_BothDirections).
+#[test]
+fn a_blob_calcfields_loaded_from_an_empty_row_equals_empty_sides_and_differs_from_content() {
+    assert_eq!(
+        run("CalcFieldsOnAnEmptyRow"),
+        "No|Yes;No|Yes;No|Yes;No|Yes;Yes|No;Yes|No;"
+    );
 }
 
 /// corpus-pr2448:"LT Y49 Blob Compare"/BlobCmp_FieldRef_InsertText_AgainstItselfAndLaterStates_BothDirections and
