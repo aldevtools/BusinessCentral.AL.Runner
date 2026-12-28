@@ -201,6 +201,52 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         Vetoed('clear');
     end;
 
+    [Test]
+    procedure NamedNegatedInsertVetoes()
+    var
+        P: TestPage "Neighbors BE Named";
+    begin
+        Start('not');
+        P.OpenNew();
+        P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b');
+        NotInserted();
+    end;
+
+    [Test]
+    procedure NamedNegatedInExtensionVetoes()
+    var
+        P: TestPage "Neighbors BE ReadBase";
+    begin
+        Start('not');
+        Seed();
+        P.OpenEdit();
+        P.Name.SetValue('b');
+        P.Close();
+        Saved('a');
+    end;
+
+    [Test]
+    procedure NamedNegatedInExtensionInsertVetoes()
+    var
+        P: TestPage "Neighbors BE ReadBase";
+    begin
+        Start('not');
+        P.OpenNew();
+        P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b');
+        NotInserted();
+    end;
+
+    local procedure NotInserted()
+    var
+        Row: Record "Neighbors BE Row";
+    begin
+        if StrPos(GetLastErrorText(), 'The view is filtered') = 0 then
+            Error('got <%1>', GetLastErrorText());
+        Check(Format(Row.Count()), '0');
+    end;
+
     local procedure Vetoed(Mode: Text)
     var
         P: TestPage "Neighbors BE Named";

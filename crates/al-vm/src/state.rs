@@ -741,8 +741,9 @@ pub(crate) struct PageClients {
     /// The page's own trigger (lower case) whose AL error ended the last page trigger call that failed, with the page's
     /// object; `None` after an extension's trigger failed. Read where the client turns a trigger's error into its own.
     pub(crate) failed_trigger: Option<(u32, String)>,
-    /// The answers the page extensions' triggers of the last page trigger call stated (`exit(Value)`), in the order they ran.
-    pub(crate) ext_answers: Vec<bool>,
+    /// The answers of the page extensions' triggers of the last page trigger call, in the order they ran: `Some` as stated
+    /// by `exit(Value)`, `None` a veto by a named return value (`Session::note_ext_trigger_answer`).
+    pub(crate) ext_answers: Vec<Option<bool>>,
     /// The last `page_trigger_answer` was a veto by a page extension's trigger.
     pub(crate) ext_vetoed: bool,
     /// The page's own trigger of the last `page_trigger` call ended by running `exit(value)`.

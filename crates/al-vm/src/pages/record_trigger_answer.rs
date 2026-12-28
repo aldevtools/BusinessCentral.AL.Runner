@@ -25,6 +25,7 @@
 
 use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, text_log_routine, without_pos};
 use super::*;
+use al_builtins::assumptions::Assumption;
 use al_builtins::page_op::PageMethod;
 
 /// The probe's cards (corpus:page:"PG6 RT Cond Card" "PG6 RT Cond Card", corpus:page:"PG6 RT False Card" "PG6 RT False Card"): the three record triggers,
@@ -76,6 +77,10 @@ impl Session {
         // A named return value answers with the value it ends with, as before, also next to an `exit(value)` that did not run.
         if b || !assigns(&routine.body, local) {
             return Ok(None);
+        }
+        if self.named_read_vetoes(st, name, &routine.body) {
+            self.pages.named_false_insert = name == "oninsertrecord";
+            return Ok(Some(false));
         }
         // corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext,
         // corpus:"PG6 RT Trigger Return"/False_Modify_SetValueClose _Close: `Ok := false;` vetoes.
@@ -214,6 +219,43 @@ impl Session {
             return false;
         };
         routines == 1 && mod_mode_form(program, object, *r)
+    }
+
+    /// Whether a record trigger that reads or passes its named return value, and ends with it false, vetoes (`Result :=
+    /// not Result`, `Clear(Result)`; corpus PR TBD). Its body starts with the mark of al-sema lower/trigger_answer.rs.
+    /// Measured on a card the test opened, the page's trigger and an extension's: a modify keeps the row, and the insert
+    /// of a SetValue after the key's raises the filtered-view error and stores nothing.
+    fn named_read_vetoes(&self, st: &St, name: &str, body: &[ir::Stmt]) -> bool {
+        let reads_preset = matches!(body.first(), Some(ir::Stmt::Assume(Assumption::PageTriggerAnswerStartsYes)));
+        if !reads_preset || !self.top_card_of_test(st) {
+            return false;
+        }
+        match name {
+            "onmodifyrecord" => true,
+            "oninsertrecord" => {
+                st.borrow().mode == PageMode::New
+                    && matches!(
+                        Self::test_calls_all_succeeded(st).as_deref(),
+                        Some([TestCall::Write(k), TestCall::Write(o)])
+                            if !self.control_outside_key(st, *k) && self.control_outside_key(st, *o)
+                    )
+            }
+            _ => false,
+        }
+    }
+
+    /// Notes what a page extension's trigger `(object, routine)` answered with `v` (`PageClients::ext_answers`).
+    pub(super) fn note_ext_trigger_answer(&mut self, st: &St, name: &str, (object, routine): (usize, usize), v: Value) {
+        let Value::Boolean(b) = v else {
+            return;
+        };
+        let engine = self.engine();
+        let body = &engine.program.objects[object].routines[routine].body;
+        if super::has_value_exit(body) {
+            self.pages.ext_answers.push(Some(b));
+        } else if !b && self.named_read_vetoes(st, name, body) {
+            self.pages.ext_answers.push(None);
+        }
     }
 
     /// A Card over a stored table at the top level, without parts, opened by the test, not modal, not a lookup.

@@ -240,6 +240,16 @@ pageextension 78648 "Neighbors BE ExtRead" extends "Neighbors BE ReadBase"
         S: Codeunit "Neighbors BE State";
     begin
         S.Log(Format(Result));
+        if S.Mode() = 'not' then
+            Result := not Result;
+    end;
+
+    trigger OnModifyRecord() Result: Boolean
+    var
+        S: Codeunit "Neighbors BE State";
+    begin
+        if S.Mode() = 'not' then
+            Result := not Result;
     end;
 }
 

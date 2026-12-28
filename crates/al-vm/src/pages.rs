@@ -753,10 +753,7 @@ impl Session {
                 if n == name {
                     let inst = self.owner_instance(st, Some(*e));
                     match self.page_call(st, *e, *r, inst, args.clone()) {
-                        Ok((Value::Boolean(b), _)) if has_value_exit(&engine.program.objects[*e].routines[*r].body) => {
-                            self.pages.ext_answers.push(b)
-                        }
-                        Ok(_) => {}
+                        Ok((v, _)) => self.note_ext_trigger_answer(st, name, (*e, *r), v),
                         Err(err) => {
                             self.pages.failed_trigger = None;
                             result = Err(err);
@@ -1026,8 +1023,13 @@ impl Session {
             return Ok(own);
         }
         // Pinned by corpus:"LT UE Trigger Tests" (was assumption `pageext-record-trigger-answers`).
-        if exts.contains(&false) {
+        if exts.contains(&Some(false)) {
             self.pages.ext_vetoed = true;
+            return Ok(Some(false));
+        }
+        // A veto by a named return value is the page's own kind: an insert raises the filtered-view error.
+        if exts.contains(&None) {
+            self.pages.named_false_insert = name == "oninsertrecord";
             return Ok(Some(false));
         }
         // The page's own false with every extension answering true is not pinned with extensions present.
