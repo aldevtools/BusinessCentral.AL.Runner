@@ -187,7 +187,12 @@ impl Session {
     /// setup the runner refuses hides none of them.
     pub(crate) fn bulk_goes_by_row(&mut self, rec: &Rec, method: RecordOp, args: &[Value]) -> Result<bool, Signal> {
         let media = method == RecordOp::DeleteAll && media_fields(&*self.table(rec)?) != (vec![], vec![]);
-        Ok(media || self.bulk_row_code_declared(rec, method, args)? || self.bulk_database_event(rec, method, args)?)
+        Ok(media || self.bulk_runs_row_code(rec, method, args)?)
+    }
+
+    /// Whether bulk write `method` runs code for each row: a trigger, a subscriber or a database trigger.
+    pub(crate) fn bulk_runs_row_code(&mut self, rec: &Rec, method: RecordOp, args: &[Value]) -> Result<bool, Signal> {
+        Ok(self.bulk_row_code_declared(rec, method, args)? || self.bulk_database_event(rec, method, args)?)
     }
 
     /// Whether an event of `t` that bulk write `method` raises has a subscriber, also an unbound manual one.

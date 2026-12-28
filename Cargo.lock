@@ -67,6 +67,7 @@ name = "al-data"
 version = "3.0.0-alpha.18"
 dependencies = [
  "al-builtins",
+ "rust_decimal",
 ]
 
 [[package]]

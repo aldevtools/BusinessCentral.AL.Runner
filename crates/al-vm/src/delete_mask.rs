@@ -165,7 +165,7 @@ impl Session {
             return Ok(false);
         }
         let cx = self.cx_for(rec, t)?;
-        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+        let pk = self.sql_key(rec, t, &rec.borrow().fields);
         let stored = al_data::Store::get(&*self.store_for(rec)?, &cx, t, &pk)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         let Some(row) = stored else {

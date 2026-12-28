@@ -1,50 +1,19 @@
-//! What the SQL `decimal(38,20)` column behind a Decimal field of a database table does to its values: it holds 20
-//! decimals and cuts the rest toward zero. Not pinned yet: every cut runs through the assumption entry
-//! `decimal-column-cuts-twenty-places` (measured in open corpus pull request 1427, RcAGetFind.al:749-842 there), and only for the field
-//! shape, writers and readers that probe measures. A temporary table, and every other field shape, keep the values as they are.
+//! What AL statements see of the Decimal columns of a database table. The database store cuts every stored value and every compared value to
+//! 20 decimals (`al_data::decimal_column`, the one owner of that rule). This module owns the rest: the scan position and the primary key a
+//! statement looks for ([`stored_position`], [`stored_key`]), the lookup by a secondary key ([`secondary_lookup_misses`]), the one-value filter
+//! on the whole primary key that fetches nothing ([`fetch_filters`]) and the filter a page is handed (`Session::page_filters`). Not pinned by the
+//! corpus submodule yet: the assumption entry `decimal-column-cuts-twenty-places` lists the measured shapes.
 
+use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::filter_set::FilterSet;
 use al_builtins::native::Signal;
-use al_builtins::value::{RtType, Value};
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::{RecordState, Value};
 use al_data::TableDef;
-use rust_decimal::{Decimal, RoundingStrategy};
-
-/// `d` as the column holds it, when that differs from `d`: cut toward zero after the 20th decimal (RcAGetFind.al:749-778 in open corpus PR 1427,
-/// 1000 / 3600000 reads back as 0.00027777777777777777, 0.000000000000000000019 as 0.00000000000000000001). A value with at
-/// most 20 decimals costs one compare.
-fn cut(d: &Decimal) -> Option<Decimal> {
-    if d.scale() <= 20 {
-        return None;
-    }
-    let c = d.round_dp_with_strategy(20, RoundingStrategy::ToZero);
-    (c != *d).then_some(c)
-}
-
-/// Whether the column changes `v`.
-fn cuts(v: &Value) -> bool {
-    matches!(v, Value::Decimal(d) if cut(d).is_some())
-}
-
-/// Whether field `i` of database table `t` has the shape the probe measures (corpus:table:"LT RcA Main" `Amt`, corpus:table:"LT RcA Main"
-/// `key(ByAmt; Amt)`): a Normal Decimal field the table itself declares, outside the primary key, held by exactly one key,
-/// a secondary key of its own (the field alone) that the table itself declares with no properties.
-pub(crate) fn measured_field(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
-    let f = &t.fields[i];
-    let holding: Vec<usize> = schema
-        .keys
-        .iter()
-        .enumerate()
-        .filter(|(_, key)| key.contains(&i))
-        .map(|(k, _)| k)
-        .collect();
-    f.ty == RtType::Decimal
-        && f.stored
-        && f.id < 2_000_000_000
-        && schema.fields.get(i).is_some_and(|s| s.declared_in == Some(t.object))
-        && holding.len() == 1
-        && plain_secondary_key_on(t, schema, holding[0], i)
-}
+use al_data::decimal_column::{column, column_value, cuts, each_value, long_filter};
+use rust_decimal::RoundingStrategy;
 
 /// Whether key `k` of database table `t` is a [`plain_secondary_key`] that holds field `i` alone.
 pub(crate) fn plain_secondary_key_on(t: &TableDef, schema: &al_ir::Table, k: usize, i: usize) -> bool {
@@ -59,172 +28,189 @@ pub(crate) fn plain_secondary_key(t: &TableDef, schema: &al_ir::Table, k: usize)
         && schema.key_props.get(k).is_some_and(Vec::is_empty)
 }
 
-/// Which write hands a row to the columns.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Write {
-    /// An Insert, and whether it runs the trigger.
-    Insert {
-        run: bool,
-    },
-    /// A Modify, and whether it runs the trigger.
-    Modify {
-        run: bool,
-    },
-    Rename,
-}
-
-/// Cuts the Decimal values of `row` (a database table's) as the columns hold them, for the measured field shape only. The
-/// probe measures an `Insert()` and a `Modify()` that AL code calls on a Record variable (`by_al`), without the trigger
-/// (RcAGetFind.al:749-778, :780-799 in open corpus PR 1427); any other write of a value the column cuts into such a field is refused.
-pub(crate) fn store(
-    t: &TableDef,
-    schema: &al_ir::Table,
-    row: &mut [Value],
-    write: Write,
-    by_al: bool,
-) -> Result<(), Signal> {
-    for i in 0..t.fields.len().min(row.len()) {
-        let Value::Decimal(d) = &row[i] else { continue };
-        let Some(c) = cut(d) else { continue };
-        if !measured_field(t, schema, i) {
-            continue;
-        }
-        let measured = by_al && matches!(write, Write::Insert { run: false } | Write::Modify { run: false });
-        if !measured {
-            return Err(Signal::unsupported(format!(
-                "a write other than Record.Insert() or Record.Modify() called by AL of a Decimal value with more than 20 decimals into field {} of table {} (what the column holds is not measured for it)",
-                t.fields[i].name, t.name
-            )));
-        }
-        assume(Assumption::DecimalColumnCutsTwentyPlaces);
-        row[i] = Value::Decimal(c);
-    }
-    Ok(())
-}
-
-/// Whether a filter expression holds a value the column cuts.
-fn expr_cuts(e: &FilterExpr) -> bool {
-    use FilterExpr as F;
-    match e {
-        F::Range(a, b) => a.as_ref().is_some_and(cuts) || b.as_ref().is_some_and(cuts),
-        F::Eq(v) | F::RangeSame(v) | F::Ne(v) | F::Lt(v) | F::Le(v) | F::Gt(v) | F::Ge(v) => cuts(v),
-        F::Or(es) | F::And(es) => es.iter().any(expr_cuts),
-        F::UnpinnedText(inner) | F::NumCode(inner) | F::UnpinnedMatch(inner, _) => expr_cuts(inner),
-        F::Like(..)
-        | F::NotLike(..)
-        | F::AtSignAlone(_)
-        | F::AtSignAloneCode(_)
-        | F::EmptyViewValue
-        | F::TrimmedIn(_) => false,
-    }
-}
-
-/// The measured filter forms with their values cut: `Range` (SetRange with one or two values), `Lt` and `Gt`
-/// (SetFilter('<%1') and SetFilter('>%1')); `None` for any other form.
-fn cut_expr(e: &FilterExpr) -> Option<FilterExpr> {
-    use FilterExpr as F;
-    let one = |v: &Value| match v {
-        Value::Decimal(d) => Value::Decimal(cut(d).unwrap_or(*d)),
-        other => other.clone(),
+/// The properties of the one key that holds the Decimal column `i` of table `t`, when that is a secondary key of `i` alone and the table
+/// itself declares both the field and the key.
+fn alone_in_one_key<'a>(t: &TableDef, schema: &'a al_ir::Table, i: usize) -> Option<&'a [(String, String)]> {
+    let mut holding = schema.keys.iter().enumerate().filter(|(_, key)| key.contains(&i));
+    let (Some((key, fields)), None) = (holding.next(), holding.next()) else {
+        return None;
     };
-    match e {
-        F::Range(a, b) => Some(F::Range(a.as_ref().map(one), b.as_ref().map(one))),
-        F::Lt(v) => Some(F::Lt(one(v))),
-        F::Gt(v) => Some(F::Gt(one(v))),
-        _ => None,
-    }
+    let declared = key != 0
+        && column(t, i)
+        && fields.as_slice() == [i]
+        && schema.fields.get(i).is_some_and(|s| s.declared_in == Some(t.object))
+        && schema.key_declared_in.get(key) == Some(&Some(t.object));
+    schema.key_props.get(key).filter(|_| declared).map(Vec::as_slice)
 }
 
-/// Whether a filter just set is one the probe measures (RcAGetFind.al:801-842 in open corpus PR 1427): a database table's measured field, set by
-/// AL code on the Record variable (`by_al`) with `SetRange` (`text` is `None`) and one or two Decimal values, or with
-/// `SetFilter` of the text `<%1` or `>%1` and one Decimal value, holding a value the column cuts. `values` are the arguments
-/// after the field (SetRange) or after the text (SetFilter).
-pub(crate) fn measured_setter(
+/// Whether field `i` is alone in exactly one key, a secondary key the table declares whose one property is `Unique = true`
+/// (corpus:table:"REC Decimal Unique" `key(UniqueAmount; Amount) { Unique = true; }`): the shape the temporary-table lookup is pinned for.
+fn unique_alone(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
+    matches!(alone_in_one_key(t, schema, i),
+        Some([(n, v)]) if n.eq_ignore_ascii_case("Unique") && v.trim().eq_ignore_ascii_case("true"))
+}
+
+/// The primary key `pk` of a stored table as the column holds it: `Get`, `Find('=')`, `Modify`, `Rename` and `Delete` look for the cut value
+/// (corpus-pr2547:"Dec Key PK Tests"/AfterInsert_MarkPositionModifyDelete, corpus-pr2547:"Dec Key PK Tests"/AfterRename_NextAndFind).
+pub(crate) fn stored_key(t: &TableDef, pk: Vec<Value>) -> Vec<Value> {
+    stored_position(t, 0, pk)
+}
+
+/// Whether a key holds a Decimal value the column cuts (one compare per value).
+pub(crate) fn key_cuts(pk: &[Value]) -> bool {
+    pk.iter().any(cuts)
+}
+
+/// The scan position `pos` (the values of key `key` of a stored table, then the primary key) as the column compares it: `Next`, `Find('>')`,
+/// `Find('<')` and the neighbour steps of a Find with several characters start from the cut value, so a variable that kept the long value after
+/// a write never steps to its own row (corpus-pr2547:"Dec Key PK Tests"/AfterInsert_NextAndFind,
+/// corpus-pr2547:"Dec Key Unique Tests"/AfterModify_NextAndFind).
+pub(crate) fn stored_position(t: &TableDef, key: usize, mut pos: Vec<Value>) -> Vec<Value> {
+    let fields = t.keys[key]
+        .iter()
+        .chain(t.keys[0].iter().filter(|f| !t.keys[key].contains(f)));
+    for (slot, &field) in fields.enumerate() {
+        if let Some(c) = pos.get(slot).and_then(|v| column_value(t, field, v)) {
+            pos[slot] = c;
+        }
+    }
+    pos
+}
+
+/// Whether `Find('=')` of a record whose current key is the secondary key `key` finds no row because a Decimal value of that key in the lookup
+/// (`fields`) is not the value `row` holds. A stored table: any secondary key that holds the field, unique or not, compares the value as given,
+/// so a lookup of more than 20 decimals finds nothing against the row stored cut, while the primary key finds the row by its cut value
+/// (corpus-pr2547:"Dec Key Unique Tests"/AfterInsert_NextAndFind, corpus-pr2547:"Dec Key PK Tests"/AfterInsert_NextAndFind). A temporary
+/// table, which holds every decimal: the unique key alone (corpus-pr2401:"DKC Ref Tests"/TmpUq_S28_L20,
+/// corpus-pr2401:"DKC Ref Tests"/TmpUq_S28_L28). A Find with several characters does not ask this.
+pub(crate) fn secondary_lookup_misses(
     t: &TableDef,
     schema: &al_ir::Table,
-    filter: &FieldFilter,
-    by_al: bool,
-    text: Option<&str>,
-    values: &[Value],
+    key: usize,
+    temporary: bool,
+    fields: &[Value],
+    row: &[Value],
 ) -> bool {
-    let decimals = values.iter().all(|v| matches!(v, Value::Decimal(_)));
-    let form = match text {
-        None => matches!(values.len(), 1 | 2) && matches!(filter.expr, FilterExpr::Range(..)),
-        Some("<%1") => values.len() == 1 && matches!(filter.expr, FilterExpr::Lt(_)),
-        Some(">%1") => values.len() == 1 && matches!(filter.expr, FilterExpr::Gt(_)),
-        Some(_) => false,
-    };
-    by_al && filter.group == 0 && form && decimals && measured_field(t, schema, filter.field) && expr_cuts(&filter.expr)
+    let Some(held) = t.keys.get(key) else { return false };
+    let miss = held.iter().any(|&field| {
+        // Measured: a value of more than 20 decimals on either side (the lookup, or the row of a temporary table).
+        matches!((fields.get(field), row.get(field)),
+            (Some(a @ Value::Decimal(x)), Some(b @ Value::Decimal(y))) if x != y && (cuts(a) || cuts(b)))
+            && if temporary {
+                unique_alone(t, schema, field)
+            } else {
+                column(t, field)
+            }
+    });
+    if miss {
+        assume(Assumption::DecimalColumnCutsTwentyPlaces);
+    }
+    miss
 }
 
-/// The filters a database table's read compares, for the measured field shape: a filter value the column cuts is compared
-/// cut when the read is a `Count()` AL code called on the Record variable (`count_by_al`) and a measured setter set exactly
-/// this filter (`marks`, [`measured_setter`]); any other read or setter of such a filter value is refused
-/// (RcAGetFind.al:801-842 measures only these).
-pub(crate) fn read_filters(
-    t: &TableDef,
-    schema: &al_ir::Table,
-    filters: &mut [FieldFilter],
-    marks: &[FieldFilter],
-    count_by_al: bool,
-) -> Result<(), Signal> {
-    for f in filters {
-        if !measured_field(t, schema, f.field) || !expr_cuts(&f.expr) {
-            continue;
-        }
-        let marked = marks
-            .iter()
-            .any(|m| m.field == f.field && m.group == f.group && m.expr.identical(&f.expr));
-        match cut_expr(&f.expr) {
-            Some(cut) if count_by_al && marked => {
-                assume(Assumption::DecimalColumnCutsTwentyPlaces);
-                f.expr = cut;
-            }
-            _ => {
-                return Err(Signal::unsupported(format!(
-                    "a read other than Record.Count() through a filter on field {} of table {} with a Decimal value of more than 20 decimals, or such a filter set other than by Record.SetRange or Record.SetFilter('<%1' or '>%1') (how the column compares it is not measured)",
-                    t.fields[f.field].name, t.name
-                )));
-            }
-        }
+/// Whether `e` is one value (SetRange of one value, SetFilter('%1')).
+fn one_value(e: &FilterExpr) -> bool {
+    use FilterExpr as F;
+    match e {
+        F::Range(Some(a), Some(b)) => a.identical(b),
+        F::Eq(_) | F::RangeSame(_) => true,
+        _ => false,
     }
-    Ok(())
+}
+
+/// Whether `f` is one value of more than 20 decimals on the Decimal column that is the whole primary key ([`fetch_filters`]).
+fn whole_key_value(t: &TableDef, f: &FieldFilter) -> bool {
+    t.keys[0].as_slice() == [f.field] && one_value(&f.expr) && long_filter(t, f)
+}
+
+/// The filters of a read that fetches rows of the database (the Find methods, `Next`, a report, an XmlPort, a Lookup FlowField): a one-value
+/// filter with more than 20 decimals on the field that is the whole primary key finds no row (corpus-pr2547:"Dec Key PK Tests"/Read_SetRange_28Decimals,
+/// corpus-pr2655:"DKR FlowField Tests"/FlowFieldLookup_WholePrimaryKeyFindsNothing). A read of the rows as a set finds the row by the cut value.
+/// Report, request page and XmlPort fetches, and query, TableRelation, CalcFormula, CalcSum, CountApprox and Truncate set reads are in open
+/// corpus PR 2981; the assumption entry names them. DataTransfer reads its filtered rows as a set (the entry: measured, no corpus case).
+pub(crate) fn fetch_filters(t: &TableDef, filters: &mut [FieldFilter]) {
+    for f in filters.iter_mut().filter(|f| whole_key_value(t, f)) {
+        assume(Assumption::DecimalColumnCutsTwentyPlaces);
+        // No value: no row passes.
+        f.expr = FilterExpr::Or(Vec::new());
+    }
+}
+
+/// The record methods that read the rows of a filter as a set, also when the runtime walks them one by one (MarkedOnly, a FlowField filter;
+/// corpus-pr2547:"Dec Key PK Tests"/Read_SetRange_28Decimals for Count, IsEmpty, CalcSums, ModifyAll and DeleteAll; CountApprox and
+/// Truncate: the assumption entry).
+pub(crate) fn set_statement(op: RecordOp) -> bool {
+    use RecordOp as Op;
+    matches!(
+        op,
+        Op::Count | Op::CountApprox | Op::IsEmpty | Op::CalcSums | Op::ModifyAll | Op::DeleteAll | Op::Truncate
+    )
 }
 
 impl crate::Session {
-    /// Marks the filter `set` (the record op that set it and the filter) on `r` when it is a measured setter
-    /// ([`measured_setter`]; `args` are the arguments of the record op): the mark [`read_filters`] reads. A temporary table keeps no mark.
-    pub(crate) fn mark_decimal_cut_filter(
-        &self,
-        rec: &crate::records::Rec,
-        r: &mut al_builtins::value::RecordState,
-        t: &TableDef,
-        set: (al_builtins::record_op::RecordOp, &FieldFilter),
-        text: Option<&str>,
-        args: &[Value],
-    ) {
-        let (op, filter) = set;
-        // The values after the field (SetRange) or after the text (SetFilter).
-        let values = args.get(if text.is_none() { 1 } else { 2 }..).unwrap_or_default();
-        let by_al = self.is_al_record_call(op, rec);
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        if !r.temporary && schema.is_some_and(|s| measured_setter(t, s, filter, by_al, text, values)) {
-            r.decimal_cut_filters.push(filter.clone());
-        }
+    /// Notes the record whose rows a statement reads as a set (`None`: no such statement), until the returned value is put back.
+    pub(crate) fn begin_set_read(&mut self, rec: Option<&Rec>) -> Option<usize> {
+        std::mem::replace(&mut self.decimal_set_read, rec.map(|r| std::rc::Rc::as_ptr(r) as usize))
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::str::FromStr;
+    /// [`Session::split_filters`] of `rec` on table `t` for a walk over its rows or the check of one row. Such a read of the database fetches
+    /// ([`fetch_filters`]), but for the walk of a set statement on `rec`.
+    pub(crate) fn row_read_filters(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+    ) -> Result<(Vec<FieldFilter>, Vec<FieldFilter>), Signal> {
+        let (mut stored, flow_fields) = self.split_filters(rec)?;
+        if !rec.borrow().temporary && self.decimal_set_read != Some(std::rc::Rc::as_ptr(rec) as usize) {
+            fetch_filters(t, &mut stored);
+        }
+        Ok((stored, flow_fields))
+    }
 
-    #[test]
-    fn cuts_toward_zero_after_twenty_decimals() {
-        let d = |s: &str| Decimal::from_str(s).unwrap();
-        assert_eq!(cut(&(d("1000") / d("3600000"))), Some(d("0.00027777777777777777")));
-        assert_eq!(cut(&d("-0.000000000000000000019")), Some(d("-0.00000000000000000001")));
-        assert_eq!(cut(&d("0.1")), None);
-        assert_eq!(cut(&d("0.00000000000000000001")), None);
+    /// The filters of `given` as a page with source record `own` takes them from the record it is handed: each value of a Decimal column
+    /// rounded to 18 decimals (corpus-pr2981:"DKV Page Report Tests"/Page_FilteredRecord_FirstOfTwoKeyFields). No case measures an exact
+    /// half at 18 decimals: such a value stays as given. The rows of a temporary record, handed or the page's own (SourceTableTemporary),
+    /// keep every decimal, and so do the filters over them.
+    pub(crate) fn page_filters(&self, given: &RecordState, own: &RecordState) -> FilterSet {
+        let mut filters = given.filters.clone();
+        let Some(t) = self.engine.tables[given.table as usize].as_ref() else {
+            return filters;
+        };
+        if given.temporary || own.temporary || !filters.iter().any(|f| column(t, f.field)) {
+            return filters;
+        }
+        for f in filters.iter_mut().filter(|f| column(t, f.field)) {
+            each_value(&mut f.expr, &mut |d| {
+                let rounded = d.round_dp_with_strategy(18, RoundingStrategy::MidpointAwayFromZero);
+                let exact_half = rounded != d.round_dp_with_strategy(18, RoundingStrategy::MidpointTowardZero);
+                if rounded != *d && !exact_half {
+                    assume(Assumption::DecimalColumnCutsTwentyPlaces);
+                    *d = rounded;
+                }
+            });
+        }
+        filters
+    }
+
+    /// Whether bulk write `method` on `rec` finds nothing: the exception of [`fetch_filters`] for a ModifyAll or DeleteAll that runs code
+    /// for each row ([`Session::bulk_runs_row_code`]: a trigger of the table or of an extension with RunTrigger, a subscriber, a database
+    /// trigger; corpus-pr2655:"DKR ModifyAll Tests", corpus-pr2655:"DKR DeleteAll Tests"). A DeleteAll that goes row by row for a Media
+    /// field alone has no measurement: it finds the row, as before.
+    pub(crate) fn decimal_fetch_finds_nothing(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        method: RecordOp,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
+        let whole = {
+            let r = rec.borrow();
+            !r.temporary && r.filters.iter().any(|f| whole_key_value(t, f))
+        };
+        let nothing = whole && self.bulk_runs_row_code(rec, method, args)?;
+        if nothing {
+            assume(Assumption::DecimalColumnCutsTwentyPlaces);
+        }
+        Ok(nothing)
     }
 }

@@ -201,7 +201,6 @@ impl Session {
             r.filters.is_empty()
         };
         filtered_as_the_route
-            && r.decimal_cut_filters.is_empty()
             && !r.marked_only
             && r.key == 0
             && r.adhoc.is_none()

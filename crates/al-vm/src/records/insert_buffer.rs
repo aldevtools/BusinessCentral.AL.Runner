@@ -494,7 +494,9 @@ impl Session {
             _ => None,
         };
         let al_read = self.mark_al_record_read(method, false);
+        let set_before = self.begin_set_read(crate::decimal_column::set_statement(method).then_some(rec));
         let r = self.record_op(method, rec, args);
+        self.decimal_set_read = set_before;
         super::row_source::after_method(&mut rec.borrow_mut(), method, args, &r);
         self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);

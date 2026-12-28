@@ -221,7 +221,10 @@ impl Session {
         }
         // The reads answer as when their result is used: an empty table answers false, it does not raise.
         let used = std::mem::replace(&mut self.ret_used, true);
+        // DataTransfer copies the rows of its filters as one set (`decimal_column::fetch_filters`).
+        let set_before = self.begin_set_read(Some(&rec));
         let rows = self.dt_scan(&rec);
+        self.decimal_set_read = set_before;
         self.ret_used = used;
         Ok((t, rows?, rec))
     }
@@ -288,12 +291,11 @@ impl Session {
         for source in rows {
             let mut row = fresh.clone();
             Self::dt_apply(plan, &st, &source, &dt, &mut row)?;
-            let pk: Vec<Value> = dt.keys[0].iter().map(|&p| row[p].clone()).collect();
-            if matches!(Store::get(&self.store, &cx, &dt, &pk), Ok(Some(_))) {
+            let done = Store::insert(&mut self.store, &cx, &dt, row.into_vec())
+                .map_err(|e| Signal::unsupported(format!("DataTransfer.CopyRows: {e}")))?;
+            if !matches!(done, al_data::InsertOutcome::Inserted) {
                 return refuse("DataTransfer.CopyRows onto a row that already exists (not pinned)");
             }
-            Store::insert(&mut self.store, &cx, &dt, row.into_vec())
-                .map_err(|e| Signal::unsupported(format!("DataTransfer.CopyRows: {e}")))?;
         }
         Ok(())
     }

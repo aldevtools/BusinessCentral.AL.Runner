@@ -299,7 +299,9 @@ impl Session {
         for w in r.arm.wheres.iter().flatten() {
             if let ir::RelationWhere::Field { related, own } = w {
                 let want = ops::convert(row[*own].clone(), &t.fields[*related].ty)?;
-                linked &= rename_equal(&new[*related], &want)?;
+                // The child row holds its Decimal value cut, so the renamed row's value is compared as its column holds it.
+                let stored = al_data::decimal_column::column_value(t, *related, &new[*related]);
+                linked &= rename_equal(stored.as_ref().unwrap_or(&new[*related]), &want)?;
             }
         }
         Ok(linked)

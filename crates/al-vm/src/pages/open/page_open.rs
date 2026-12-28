@@ -170,7 +170,7 @@ impl Session {
         let given = given.borrow();
         let mut rec = rec.borrow_mut();
         if view {
-            rec.filters = given.filters.clone();
+            rec.filters = self.page_filters(&given, &rec);
         } else {
             rec.take_buffer(&given);
         }
@@ -603,7 +603,7 @@ impl Session {
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
             dst.take_buffer(&src);
-            dst.filters = src.filters.clone();
+            dst.filters = self.page_filters(&src, &dst);
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();
             // The marks and MarkedOnly come along: the page shows the marked rows only, of a real and of a temporary record

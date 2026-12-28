@@ -112,6 +112,7 @@ pub(crate) use locking_reads::{LockingReadNote, StaleWrite};
 mod blob_in_hand;
 use blob_in_hand::InHand;
 mod read_only_writes;
+mod stored_key;
 mod uncreated_import;
 mod write_notes;
 pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
@@ -1159,7 +1160,7 @@ impl Session {
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
         if !rec.borrow().temporary && t.fields.iter().any(|f| f.id == 2_000_000_005) {
-            let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+            let pk = self.sql_key(rec, t, &rec.borrow().fields);
             let stored = self
                 .store_for(rec)?
                 .get(&cx, t, &pk)
@@ -1256,7 +1257,7 @@ impl Session {
         }
         let row = rec.borrow().fields.clone();
         // A key value the column rounds finds the rounded row (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete, `delete unrounded`).
-        let pk = Self::sql_key(rec, t, &row);
+        let pk = self.sql_key(rec, t, &row);
         let company = if self.is_company_table(t) && !rec.borrow().temporary {
             let name = al_builtins::native::text_of(&row[0]).unwrap_or_default();
             self.before_company_row_delete(&name, run)?;
@@ -1356,8 +1357,10 @@ impl Session {
             return Ok(None);
         }
         let cx = self.cx_for(rec, t)?;
+        // The unique keys of a database table compare the values the columns hold (al-data `MemStore::compared_filters`): a Decimal value of more
+        // than 20 decimals cut (RcAGetFind.al Record_Insert_UniqueDecimalCollision_ReturnsFalse, Record_Modify_UniqueDecimalCollision_ReturnsFalse, Record_Rename_UniqueDecimalCollision_ThrowsRecordExists).
         if own.is_none() {
-            let pk = Self::sql_key(rec, t, row);
+            let pk = self.sql_key(rec, t, row);
             if self
                 .store_for(rec)?
                 .get(&cx, t, &pk)
@@ -1385,15 +1388,15 @@ impl Session {
                     group: 0,
                 })
                 .collect();
-            // Two rows decide it: the row being rewritten matches itself when its key values do not change.
+            // Two rows decide it: the row being rewritten matches itself when its key values, as the columns hold them, do not change.
             let mut n = self
                 .store_for(rec)?
                 .count_up_to(&cx, t, &filters, 2)
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
             if let Some(old) = &current {
-                if t.keys[k].iter().try_fold(true, |all, &f| {
-                    Ok::<_, Signal>(all && ops::compare_keys(&[old[f].clone()], &[row[f].clone()])?)
-                })? {
+                let was: Vec<Value> = t.keys[k].iter().map(|&f| old[f].clone()).collect();
+                let new = t.keys[k].iter().map(|&f| row[f].clone()).collect();
+                if ops::compare_keys(&was, &self.stored_position(rec, t, k, new))? {
                     n = n.saturating_sub(1);
                 }
             }
@@ -1768,7 +1771,7 @@ impl Session {
         self.coverage_read(t, temporary)?;
         let key = rec.borrow().key;
         // Filters on FlowFilter fields drop out; those on FlowFields are checked per row.
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        let (filters, flow_field_filters) = self.row_read_filters(rec, t)?;
         let marked_only = rec.borrow().marked_only;
         let cx = self.cx_for(rec, t)?;
         let mut after = after;
@@ -1788,7 +1791,7 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             match row {
                 // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
-                Some(row) if marked_only && !Self::is_marked(rec, t, &row)? => after = Some(position(t, key, &row)),
+                Some(row) if marked_only && !self.is_marked(rec, t, &row)? => after = Some(position(t, key, &row)),
                 Some(row) if !flow_field_filters.is_empty() => {
                     if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                         return Ok(Some(row));
@@ -1803,16 +1806,16 @@ impl Session {
     /// Whether `row` passes the record's filters (every group), its FlowField filters and
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
     pub(crate) fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        let (filters, flow_field_filters) = self.row_read_filters(rec, t)?;
         let store = self.store_of(rec).0;
         let normal_record = store.holds_normal_records();
         // `@` alone as BC checks a row it found against the filters (al-data `MemStore::at_sign_alone_read`; Find('='),
         // AtSignAloneReads.al:314, :698).
-        let filters = store.at_sign_alone_read(t, &filters, true);
+        let filters = store.compared_filters(t, &filters, true);
         if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
             return Ok(false);
         }
-        if rec.borrow().marked_only && !Self::is_marked(rec, t, row)? {
+        if rec.borrow().marked_only && !self.is_marked(rec, t, row)? {
             return Ok(false);
         }
         if flow_field_filters.is_empty() {
@@ -1827,17 +1830,6 @@ impl Session {
             Some(p) => ops::compare_keys(p, pk),
             None => Ok(false),
         }
-    }
-
-    /// Whether `row` is marked. A mark whose key does not compare with the row's refuses (al-runner issue 7644).
-    fn is_marked(rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        let pk = t.primary_key(row);
-        for m in &rec.borrow().marks {
-            if ops::compare_keys(m, &pk)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     /// Reads a row into the record, then calculates its `SetAutoCalcFields` fields. A database
@@ -1928,14 +1920,13 @@ impl Session {
         self.auto_calculate(rec)
     }
 
-    /// The Date, Time and DateTime values of a database table's row as its SQL columns hold them (`sqltime`), and its Decimal
-    /// values (`decimal_column`): `Some` error for a value the column cannot hold. A temporary table keeps the values as they are.
+    /// The Date, Time and DateTime values of a database table's row as its SQL columns hold them (`sqltime`): `Some` error for a value the
+    /// column cannot hold. A temporary table keeps the values as they are. The store cuts the Decimal values (al-data `decimal_column`).
     fn sql_columns(
         &self,
         rec: &Rec,
         t: &TableDef,
         row: &mut [Value],
-        write: crate::decimal_column::Write,
     ) -> Result<Option<crate::sqltime::BadValue>, Signal> {
         if rec.borrow().temporary {
             return Ok(None);
@@ -1944,39 +1935,27 @@ impl Session {
         let engine = self.engine.clone();
         let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
         match crate::sqltime::store(t, schema, &|i| self.field_caption(t, i), &caption, row)? {
-            crate::sqltime::Stored::Fits => {
-                let op = match write {
-                    crate::decimal_column::Write::Insert { .. } => RecordOp::Insert,
-                    crate::decimal_column::Write::Modify { .. } => RecordOp::Modify,
-                    crate::decimal_column::Write::Rename => RecordOp::Rename,
-                };
-                crate::decimal_column::store(t, schema, row, write, self.is_al_record_call(op, rec))?;
-                Ok(None)
-            }
+            crate::sqltime::Stored::Fits => Ok(None),
             crate::sqltime::Stored::Bad(bad) => Ok(Some(*bad)),
         }
     }
 
     /// The primary key the row of `fields` stands under in the record's store: for a database table with its Time and DateTime
-    /// values rounded as the SQL columns hold them (`sqltime::rounded_key`).
-    pub(crate) fn sql_key(rec: &Rec, t: &TableDef, fields: &[Value]) -> Vec<Value> {
-        let pk = t.primary_key(fields);
-        if rec.borrow().temporary {
-            pk
-        } else {
-            crate::sqltime::rounded_key(&pk)
-        }
+    /// values rounded as the SQL columns hold them (`sqltime::rounded_key`) and its Decimal key value cut as the column holds it
+    /// (`decimal_column::stored_key`).
+    pub(crate) fn sql_key(&self, rec: &Rec, t: &TableDef, fields: &[Value]) -> Vec<Value> {
+        self.stored_key(rec, t, t.primary_key(fields))
     }
 
     /// The primary key of `fields` where a key value the SQL column rounds is not pinned (`what` names the operation).
-    fn exact_key(rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
+    fn exact_key(&self, rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
         let pk = t.primary_key(fields);
         if !rec.borrow().temporary && crate::sqltime::key_rounds(&pk) {
             return Err(Signal::unsupported(format!(
                 "{what} of a record whose Time or DateTime primary key value the SQL column rounds (not pinned)"
             )));
         }
-        Ok(pk)
+        Ok(self.stored_key(rec, t, pk))
     }
 
     /// The row to hand to the store: a database table keeps its own copy of every Blob.
@@ -2022,7 +2001,7 @@ impl Session {
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
                 let fields = rec.borrow().fields.clone();
-                let pk = Self::exact_key(rec, &t, &fields, "a Blob read")?;
+                let pk = self.exact_key(rec, &t, &fields, "a Blob read")?;
                 self.refuse_blob_of_replayed(rec, &t, &pk)?;
                 stored = self
                     .store_for(rec)?

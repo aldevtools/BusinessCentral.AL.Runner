@@ -42,6 +42,11 @@ impl Session {
         if !temporary {
             self.global_setup_asked(t)?;
         }
+        // As without the FlowField filter: a long value on the whole primary key (`Session::decimal_fetch_finds_nothing`).
+        let by_row = [Value::Boolean(run)];
+        if self.decimal_fetch_finds_nothing(rec, t, al_builtins::record_op::RecordOp::DeleteAll, &by_row)? {
+            return Ok(Value::Null);
+        }
         // The rows go in the order of the current key and direction (DeleteAll_ExistTrue_RunTrigger_Descending: 3, then 1).
         let (key, ascending) = (rec.borrow().key, rec.borrow().ascending);
         // One fresh set of table globals for all rows (ADR-021 decision 6), as the other row-by-row DeleteAll.

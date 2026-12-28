@@ -116,7 +116,7 @@ impl Session {
         let moved = !Self::same_key(&table.primary_key(&rec.borrow().fields), &key);
         {
             let mut r = rec.borrow_mut();
-            put_back_shown_filters(&mut r, &shown.filters, &shown.decimal_cut_filters);
+            put_back_shown_filters(&mut r, &shown.filters);
             r.key = shown.key;
             r.adhoc.clone_from(&shown.adhoc);
             r.ascending = shown.ascending;
@@ -234,7 +234,6 @@ impl Session {
     fn unfiltered_in_key_order(rec: &Rec) -> bool {
         let r = rec.borrow();
         r.filters.is_empty()
-            && r.decimal_cut_filters.is_empty()
             && !r.marked_only
             && r.key == 0
             && r.adhoc.is_none()

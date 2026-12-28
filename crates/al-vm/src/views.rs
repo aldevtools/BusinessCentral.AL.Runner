@@ -533,12 +533,12 @@ impl Session {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
         };
         let itself = Rc::ptr_eq(src, rec);
-        let (group, mut filters, mut cut_filters) = {
+        let (group, mut filters) = {
             let s = src.borrow();
             if itself {
-                (s.filter_group, Default::default(), Vec::new())
+                (s.filter_group, Default::default())
             } else {
-                (s.filter_group, s.filters.clone(), s.decimal_cut_filters.clone())
+                (s.filter_group, s.filters.clone())
             }
         };
         let mut r = rec.borrow_mut();
@@ -555,16 +555,9 @@ impl Session {
             for f in r.filters.iter().filter(|f| f.group == GLOBAL_GROUP) {
                 filters.push(f.clone());
             }
-            cut_filters.extend(
-                r.decimal_cut_filters
-                    .iter()
-                    .filter(|f| f.group == GLOBAL_GROUP)
-                    .cloned(),
-            );
         }
         r.filter_group = group;
         r.filters.assign(filters);
-        r.decimal_cut_filters = cut_filters;
         if !itself {
             r.position = None;
         }

@@ -100,7 +100,7 @@ impl Session {
             cr.ran.push(t.primary_key(&row));
             crate::sqltime::read_back(&mut row);
             self.cursor_reads(&cr, row, &load)?;
-            let pk = Self::sql_key(&cr.cursor, t, &cr.cursor.borrow().fields);
+            let pk = self.sql_key(&cr.cursor, t, &cr.cursor.borrow().fields);
             let mark = self.tx.write_log_mark();
             let entered = (shape.other_company && cr.ran.len() > 1).then(|| cr.cursor.borrow().clone());
             if in_scan_order {

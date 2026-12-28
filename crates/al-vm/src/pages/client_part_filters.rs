@@ -29,7 +29,6 @@ pub(super) struct HeldPart {
     test_filters: Vec<(usize, String)>,
     updates_asked: u32,
     saves_asked: u32,
-    decimal_cut: Vec<FieldFilter>,
     /// `Rec` then: the client stays there, wherever the action leaves `Rec`.
     row: al_builtins::record_fields::Fields,
     /// The client is on the stored row `row`, not on the line past the last one.
@@ -125,7 +124,6 @@ impl Session {
                 test_filters: typed_texts(&p),
                 updates_asked: p.updates_asked,
                 saves_asked: p.saves_asked,
-                decimal_cut: r.decimal_cut_filters.clone(),
                 row: r.fields.clone(),
                 on_row: true,
                 before: Vec::new(),
@@ -207,7 +205,7 @@ impl Session {
                 }
                 r.clone()
             };
-            put_back_shown_filters(&mut shown, &h.filters, &h.decimal_cut);
+            put_back_shown_filters(&mut shown, &h.filters);
             let row = if h.on_row {
                 self.client_row(shown, &h.row, &h.before)?
             } else {
@@ -217,7 +215,7 @@ impl Session {
                 continue;
             };
             assume(Assumption::HostActionPartTestFilter);
-            put_back_shown_filters(&mut rec.borrow_mut(), &h.filters, &h.decimal_cut);
+            put_back_shown_filters(&mut rec.borrow_mut(), &h.filters);
             if let Some(fields) = row {
                 rec.borrow_mut().fields = fields;
                 if h.on_row {
@@ -324,14 +322,7 @@ fn typed_texts(p: &PageState) -> Vec<(usize, String)> {
 }
 
 /// The group 0 filters `r` holds are replaced by those of `filters`, the ones the page showed.
-pub(super) fn put_back_shown_filters(
-    r: &mut al_builtins::value::RecordState,
-    filters: &[FieldFilter],
-    decimal_cut: &[FieldFilter],
-) {
+pub(super) fn put_back_shown_filters(r: &mut al_builtins::value::RecordState, filters: &[FieldFilter]) {
     r.filters.retain(|f| f.group != 0);
     r.filters.extend(filters.iter().filter(|f| f.group == 0).cloned());
-    r.decimal_cut_filters.retain(|f| f.group != 0);
-    r.decimal_cut_filters
-        .extend(decimal_cut.iter().filter(|f| f.group == 0).cloned());
 }

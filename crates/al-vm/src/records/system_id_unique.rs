@@ -36,7 +36,7 @@ impl Session {
         if !self.system_id_taken(rec, t)? {
             return Ok(());
         }
-        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+        let pk = self.sql_key(rec, t, &rec.borrow().fields);
         let cx = self.cx_for(rec, t)?;
         let at_key = (self.store_for(rec)?.get(&cx, t, &pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
         if rec.borrow().temporary || at_key.is_some() {

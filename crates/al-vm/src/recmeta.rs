@@ -2184,6 +2184,9 @@ impl Session {
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
+        if !bulk && self.decimal_fetch_finds_nothing(rec, t, al_builtins::record_op::RecordOp::ModifyAll, args)? {
+            rows.clear();
+        }
         // Over no row the cell has a stored record and no RunTrigger; the other two forms keep main's answer.
         if let Value::Decimal(d) = &value
             && (!rows.is_empty() || !(run_trigger || rec.borrow().temporary))

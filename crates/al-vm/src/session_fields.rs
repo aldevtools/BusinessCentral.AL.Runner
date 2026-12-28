@@ -414,6 +414,7 @@ macro_rules! session_fields {
                 permission_page_calc => |s: &Session| !s.permission_page_calc,
                 find_first_read => |s: &Session| !s.find_first_read,
                 al_record_call => |s: &Session| s.al_record_call.is_none(),
+                decimal_set_read => |s: &Session| s.decimal_set_read.is_none(),
                 permission_opening_source => |s: &Session| s.permission_opening_source.is_none(),
                 permission_caller => |s: &Session| s.permission_caller.is_none(),
                 permission_run_object => |s: &Session| s.permission_run_object.is_none(),

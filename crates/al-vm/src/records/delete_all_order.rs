@@ -207,7 +207,7 @@ impl Session {
         delete_all: Option<RowOf>,
         set_rule: Option<&StatementMedia>,
     ) -> Result<(), Signal> {
-        let pk = Self::sql_key(row, t, &row.borrow().fields);
+        let pk = self.sql_key(row, t, &row.borrow().fields);
         let mark = self.tx.write_log_mark();
         let temp_writes = self.temp_table_writes(rec)?;
         let probed_reads = self.probed_reads_of(t, rec);
