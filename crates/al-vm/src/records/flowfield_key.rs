@@ -278,6 +278,14 @@ impl Session {
     /// with a filter on the lookup: they read the variable, or read or write rows, and the key stays
     /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_Writes and its five siblings).
     fn runs_on_code_lookup_key(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<bool, Signal> {
+        // A read by the SystemId is measured under every lookup key (`read_lookup_key_values`), not only a Code one.
+        if method == RecordOp::GetBySystemId {
+            let measured = self.measured_lookup_key(rec, &self.table(rec)?);
+            if measured {
+                assume(Assumption::FlowfieldLookupKeyOrder);
+            }
+            return Ok(measured);
+        }
         let measured = match method {
             RecordOp::FieldCaption
             | RecordOp::FieldName
