@@ -157,9 +157,29 @@ enum Lead<'a> {
 /// U+007F (corpus PR 1856, XmlWriteToErrors.al:365 DocumentType_PublicId_WriteTo).
 const PUBLIC_ID_MEASURED: &[char] = &['\t', '\u{7F}'];
 
+/// Which value of an element [`element_values`] yields.
+#[derive(Clone, Copy)]
+enum Slot {
+    Namespace,
+    AttributeNamespace,
+    /// The value of the attribute at this position. A namespace declaration is an attribute, so its URI is one.
+    Attribute(usize),
+}
+
+/// The values an element holds itself, in the order `WriteTo` checks them: its namespace, then the namespace and value of
+/// each of `attrs`.
+fn element_values<'a>(
+    ns: &'a str,
+    attrs: impl Iterator<Item = (&'a str, &'a Txt)> + 'a,
+) -> impl Iterator<Item = (Slot, Txt)> + 'a {
+    let of_attrs = attrs
+        .enumerate()
+        .flat_map(|(i, (ans, av))| [(Slot::AttributeNamespace, ans.into()), (Slot::Attribute(i), av.clone())]);
+    std::iter::once((Slot::Namespace, ns.into())).chain(of_attrs)
+}
+
 /// The values of `d` that `WriteTo` checks: whether each is a text node's value, the characters it refuses beyond those XML
-/// 1.0 does not allow, and whether [`Lead::Node`] names its place. An element's names, namespaces and attributes are checked
-/// in `Writer::element`.
+/// 1.0 does not allow, and whether [`Lead::Node`] names its place. An element's values are [`element_values`].
 fn checked_values(d: &XData) -> Vec<(Txt, bool, &'static [char], bool)> {
     match d {
         XData::Text(t) => vec![(t.clone(), true, &[], true)],
@@ -442,6 +462,44 @@ impl Writer {
         Ok(())
     }
 
+    /// [`Self::guard`] on each of [`element_values`]; `items` are the attributes as (prefix, local, namespace, value).
+    fn guard_element(
+        &mut self,
+        prefix: &str,
+        local: &str,
+        ns: &str,
+        own_namespace: bool,
+        items: &[(String, String, String, Txt)],
+    ) -> Result<(), Signal> {
+        let alone = (self.level, self.out.is_empty()) == (0, true);
+        // The start tag up to the value, for the first attribute of an element without a namespace or prefix, when neither
+        // has one (77583 `element attr`: `<c x="`), and for the second of the element written on its own when both are
+        // plain (77586 `own attr second`: `<a x="1" y="`).
+        let plain = |j: usize| {
+            let (p, l, n, _) = &items[j];
+            (prefix, ns, p.as_str(), n.as_str()) == ("", "", "", "") && l != "xmlns"
+        };
+        let attrs = items.iter().map(|(_, _, ans, av)| (ans.as_str(), av));
+        for (slot, value) in element_values(ns, attrs) {
+            let lead = match slot {
+                Slot::Namespace => own_namespace.then_some(Lead::Namespace { local }),
+                Slot::Attribute(0) if plain(0) => Some(Lead::Attribute {
+                    local,
+                    name: &items[0].1,
+                    earlier: None,
+                }),
+                Slot::Attribute(1) if plain(0) && plain(1) && alone => Some(Lead::Attribute {
+                    local,
+                    name: &items[1].1,
+                    earlier: Some((items[0].1.as_str(), items[0].3.as_str())),
+                }),
+                _ => None,
+            };
+            self.guard_value(&value, false, &[], lead)?;
+        }
+        Ok(())
+    }
+
     fn element(
         &mut self,
         prefix: &str,
@@ -479,32 +537,9 @@ impl Writer {
                 })
             })
             .collect();
-        let own_namespace = (self.level, prefix, attrs.len(), children.len()) == (0, "", 0, 0);
-        self.guard(ns, false, &[], own_namespace.then_some(Lead::Namespace { local }))?;
-        let alone = (self.level, self.out.is_empty()) == (0, true);
-        for (i, (_, al, ans, av)) in items.iter().enumerate() {
-            self.guard(ans, false, &[], None)?;
-            // The start tag up to the value, for the first attribute of an element without a namespace or prefix, when neither
-            // has one (77583 `element attr`: `<c x="`), and for the second of the element written on its own when both are
-            // plain (77586 `own attr second`: `<a x="1" y="`).
-            let plain = |j: usize| {
-                let (p, l, n, _) = &items[j];
-                (prefix, ns, p.as_str(), n.as_str()) == ("", "", "", "") && l != "xmlns"
-            };
-            let lead = match i {
-                0 if plain(0) => Some(Lead::Attribute {
-                    local,
-                    name: al,
-                    earlier: None,
-                }),
-                1 if plain(0) && plain(1) && alone => Some(Lead::Attribute {
-                    local,
-                    name: al,
-                    earlier: Some((items[0].1.as_str(), items[0].3.as_str())),
-                }),
-                _ => None,
-            };
-            self.guard_value(av, false, &[], lead)?;
+        if self.check {
+            let own_namespace = (self.level, prefix, attrs.len(), children.len()) == (0, "", 0, 0);
+            self.guard_element(prefix, local, ns, own_namespace, &items)?;
         }
         // Every declaration of the element is known before the first name is written, whatever the order they were added in
         // (Decl7208_AttributeInNamespace `attrbefore`).
@@ -835,9 +870,22 @@ fn end_declaration_line(w: &mut Writer, doc: &Handle, own_decl: Option<bool>, te
 
 /// Whether a value of `h` or of a node below it holds a character XML 1.0 does not allow, or half of a surrogate pair.
 fn holds_disallowed(h: &Handle) -> bool {
-    let own = with(h, |d| checked_values(d))
-        .iter()
-        .any(|(value, ..)| value.has_lone() || value.chars().any(parse::is_invalid_xml_char));
+    let bad = |value: &Txt| value.has_lone() || value.chars().any(parse::is_invalid_xml_char);
+    let own = with(h, |d| match d {
+        XData::Element { ns, attrs, .. } => {
+            let attrs: Vec<(String, Txt)> = attrs
+                .iter()
+                .map(|a| {
+                    with(a, |x| match x {
+                        XData::Attribute { ns, value, .. } => (ns.clone(), value.clone()),
+                        _ => unreachable!("attributes hold attributes"),
+                    })
+                })
+                .collect();
+            element_values(ns, attrs.iter().map(|(n, v)| (n.as_str(), v))).any(|(_, v)| bad(&v))
+        }
+        _ => checked_values(d).iter().any(|(value, ..)| bad(value)),
+    });
     own || children_of(h).iter().any(holds_disallowed)
 }
 
