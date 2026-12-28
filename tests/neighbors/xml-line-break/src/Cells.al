@@ -304,6 +304,88 @@ codeunit 69860 "Line Break Cells"
         Eq('W=@||<a />;K=@|<a />;', Changed('#^<a/>', 'utf-8'));
     end;
 
+    // A leading line feed that AL wrote itself.
+    [Test]
+    procedure AddedLf_TextValueSet()
+    var
+        Doc: XmlDocument;
+    begin
+        XmlDocument.ReadFrom(Source('@ <a/>'), Doc);
+        SetFirstText(Doc, Char(10));
+        Eq('W=@||<a />;K=@|<a />;', TwoForms(Doc));
+        XmlDocument.ReadFrom(Source('@|<a/>'), Doc);
+        SetFirstText(Doc, Char(10));
+        Eq('W=@||<a />;K=@|<a />;', TwoForms(Doc));
+    end;
+
+    [Test]
+    procedure AddedLf_ThenEncodingChanged()
+    var
+        Doc: XmlDocument;
+        Declaration: XmlDeclaration;
+    begin
+        XmlDocument.ReadFrom(Source('@ <a/>'), Doc);
+        SetFirstText(Doc, Char(10));
+        Doc.GetDeclaration(Declaration);
+        Declaration.Encoding('utf-16');
+        Eq('W=$||<a />;K=$|<a />;', TwoForms(Doc));
+    end;
+
+    [Test]
+    procedure AddedLf_AfterRootRemoved()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@<a/>', Doc, Root);
+        Root.Remove();
+        Doc.Add(XmlText.Create(Char(10)));
+        Doc.Add(XmlElement.Create('a'));
+        Eq('W=@||<a />;K=@|<a />;', TwoForms(Doc));
+    end;
+
+    [Test]
+    procedure AddedLf_NewDocumentReadDeclaration()
+    var
+        Doc: XmlDocument;
+        Other: XmlDocument;
+        Declaration: XmlDeclaration;
+    begin
+        XmlDocument.ReadFrom(Source('@<b/>'), Other);
+        Other.GetDeclaration(Declaration);
+        Doc := XmlDocument.Create();
+        Doc.SetDeclaration(Declaration);
+        Doc.Add(XmlText.Create(Char(10)));
+        Doc.Add(XmlElement.Create('a'));
+        Eq('W=@||<a />;K=@|<a />;', TwoForms(Doc));
+    end;
+
+    [Test]
+    procedure AddedLf_CommentBeforeItRemoved()
+    var
+        Doc: XmlDocument;
+        Nodes: XmlNodeList;
+        Node: XmlNode;
+    begin
+        XmlDocument.ReadFrom(Source('@<!--c-->^<a/>'), Doc);
+        Nodes := Doc.GetChildNodes();
+        Nodes.Get(1, Node);
+        Node.Remove();
+        Eq('W=@||<a />;K=@|<a />;', TwoForms(Doc));
+    end;
+
+    local procedure SetFirstText(var Doc: XmlDocument; NewValue: Text)
+    var
+        Nodes: XmlNodeList;
+        Node: XmlNode;
+        First: XmlText;
+    begin
+        Nodes := Doc.GetChildNodes();
+        Nodes.Get(1, Node);
+        First := Node.AsXmlText();
+        First.Value(NewValue);
+    end;
+
     // BC writes `encoding=""` for an Encoding that AL set to ''; the runner does not, as on main.
     [Test]
     procedure Changed_EmptyEncoding_Lf()
@@ -326,6 +408,71 @@ codeunit 69860 "Line Break Cells"
         Keep.PreserveWhitespace(true);
         Doc.WriteTo(Keep, Written);
         Eq('@||<a></a>', Show(Written).Replace(Char(1), ''));
+    end;
+
+    // The same character in a value an element holds: an attribute, a namespace declaration, the element's namespace.
+    // Each write is what main writes.
+    [Test]
+    procedure Disallowed_Attribute_KeptWhitespace_Lf()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@^<a/>', Doc, Root);
+        Root.SetAttribute('x', Char(1));
+        Eq('@||<a x="" />', Stripped(Doc, true));
+    end;
+
+    [Test]
+    procedure Disallowed_Attribute_Indented_Space()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@ <a/>', Doc, Root);
+        Root.SetAttribute('x', Char(1));
+        Eq('@ <a x="" />', Stripped(Doc, false));
+    end;
+
+    [Test]
+    procedure Disallowed_NamespaceDeclaration_KeptWhitespace_Lf()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@^<a/>', Doc, Root);
+        Root.Add(XmlAttribute.CreateNamespaceDeclaration('p', Char(1)));
+        Eq('@||<a xmlns:p="" />', Stripped(Doc, true));
+    end;
+
+    [Test]
+    procedure Disallowed_ElementNamespace_KeptWhitespace_Lf()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@^<a/>', Doc, Root);
+        Root.Add(XmlElement.Create('c', Char(1)));
+        Eq('@||<a><c xmlns="" /></a>', Stripped(Doc, true));
+    end;
+
+    local procedure LoadRoot(Code: Text; var Doc: XmlDocument; var Root: XmlElement)
+    begin
+        XmlDocument.ReadFrom(Source(Code), Doc);
+        Doc.GetRoot(Root);
+    end;
+
+    // Written with PreserveWhitespace(true), or indented with true and then false, without the disallowed character.
+    local procedure Stripped(Doc: XmlDocument; KeepWhitespace: Boolean): Text
+    var
+        Options: XmlWriteOptions;
+        Written: Text;
+    begin
+        Options.PreserveWhitespace(true);
+        if not KeepWhitespace then
+            Options.PreserveWhitespace(false);
+        Doc.WriteTo(Options, Written);
+        exit(Show(Written).Replace(Char(1), ''));
     end;
 
     local procedure Moved(Target: Text; Origin: Text): Text
