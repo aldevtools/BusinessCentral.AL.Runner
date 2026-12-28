@@ -20,12 +20,12 @@ pub fn xor_client_error(value: &str, page_id: u32, globals: &[String]) -> Option
     let variable = |w: &str| {
         // As declared, quotes aside; a quoted name must be written quoted.
         let quoted = w.strip_prefix('"').and_then(|w| w.strip_suffix('"'));
-        if !globals.iter().any(|g| g.trim_matches('"') == quoted.unwrap_or(w)) {
+        if !globals.iter().any(|g| g == quoted.unwrap_or(w)) {
             return None;
         }
         // A quoted name keeps its quotes around the rewritten one (XorCount_Quoted_, a name with a space).
         if let Some(name) = quoted {
-            let plain = name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ');
+            let plain = name.contains(' ') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ');
             return plain.then(|| format!("\"p{page_id}p{page_id}{name}\""));
         }
         // One character, long and underscore names: XorCount_Short_, XorCount_Long_, XorCount_Underscore_.

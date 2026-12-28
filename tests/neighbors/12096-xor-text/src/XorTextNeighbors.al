@@ -1234,7 +1234,50 @@ page 60128 "XT QuotedDot"
         VarText: Text[30];
 }
 
-page 60129 "XT SecondReversed"
+page 60129 "XT QuotedNoSpace"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = Basic; Editable = "VarA" xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
+        VarText: Text[30];
+}
+
+page 60130 "XT SecondReversed"
 {
     PageType = Card;
 
@@ -2345,6 +2388,17 @@ codeunit 60199 "XT Tests"
     var
         Row: Record "XT Row";
         P: TestPage "XT QuotedDot";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure QuotedNoSpace()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT QuotedNoSpace";
     begin
         Row.DeleteAll();
         P.OpenEdit();

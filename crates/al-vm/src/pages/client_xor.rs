@@ -50,8 +50,8 @@ impl Session {
     /// Measured for every property (pages 89780-89782, `base`): a TestPage's OpenEdit of a Card with no source table,
     /// one field directly in the content area with `ApplicationArea = All`, one action with OnAction, and OnOpenPage
     /// `A := true` for the expression `A xor B`. Measured for Editable alone, each fact varied by itself (pages
-    /// 89920-89935): `ApplicationArea = Basic`; no action or two; OpenView and OpenNew; a source table (0, 1, 2 and 5 rows, ControlExpressionXorCounts.al, corpus pull
-    /// request 3026); a Document; a field in a group; a List repeater; the other forms of the expression; OnOpenPage absent or
+    /// 89920-89935): `ApplicationArea = Basic`; no action or two; OpenView and OpenNew; a source table (0, 1, 2 and 5 rows,
+    /// ControlExpressionXorCounts.al, corpus pull request 3026); a Document; a field in a group; a List repeater; the other forms of the expression; OnOpenPage absent or
     /// assigning `true` to two variables; a second expression, `Enabled = A or B`.
     fn client_xor_property(&self, st: &St, mode: PageMode, test_open: bool) -> Option<(bool, Option<String>)> {
         use al_ir::PageType::{Card, Document, List};
