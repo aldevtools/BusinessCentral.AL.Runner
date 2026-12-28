@@ -642,7 +642,7 @@ pub struct WarmCtx {
     /// The apps under test of the last request, read again only where a file changed (al-runner issue 8205).
     pub apps: crate::kept_apps::KeptApps,
     /// The dependency apps of the last request, for the next one that would read the same (al-runner issue 5856).
-    pub dependencies: Option<KeptDependencies>,
+    pub dependencies: Option<crate::kept_apps::KeptDependencies>,
     /// The license of the BC artifacts a request used, by build, held in memory only (ADR-060: never written anywhere).
     pub license: Option<(String, al_testrun::license::LicenseUse)>,
     /// The emit version of the build a request used, by build (`run_emit_version`).
@@ -650,15 +650,6 @@ pub struct WarmCtx {
     /// The login replay's settings, read once when the server started ([`LoginReplay::read`], al-runner issue 9174).
     /// `None`: each run reads them from the environment when it starts (a recipe's lanes).
     pub login_replay: Option<LoginReplay>,
-}
-
-/// The dependency apps a warm server read for a request ([`WarmCtx::dependencies`]).
-pub struct KeptDependencies {
-    /// The request's apps and options that chose them.
-    key: String,
-    /// The files they were chosen from and read from, as they were then (`kept_apps::stamps`).
-    stamps: crate::kept_apps::Stamps,
-    deps: Arc<deps::Dependencies>,
 }
 
 /// One entry of a server request (`WarmCtx::entries`).
@@ -1387,8 +1378,8 @@ fn test_inner(
     // ALRUNNER_EAGER_SOURCES=1 reads it at once, as before (the other side of the differential check).
     let lazy_sources = std::env::var_os("ALRUNNER_EAGER_SOURCES").is_none();
     // A warm server reads the dependency apps once and uses them while what chose them is the same: the request's
-    // apps and options, the files of the search folders and the packages read (al-runner issue 5856).
-    let deps_key = warm.is_some().then(|| {
+    // apps and options, the files of the search folders and of the apps read (al-runner issue 5856).
+    let deps_key = || {
         format!(
             "{project:?} {workspace:?} {search:?} {:?} {} {:?} {:?} {:?} {:?} {lazy_sources}",
             provision.cache_dir,
@@ -1398,34 +1389,14 @@ fn test_inner(
             provision.country,
             a.bc_version,
         )
-    });
-    let kept_deps = warm
-        .as_deref()
-        .and_then(|w| w.dependencies.as_ref())
-        .filter(|k| Some(&k.key) == deps_key.as_ref() && k.stamps == crate::kept_apps::stamps(&search, &k.deps.paths))
-        .map(|k| k.deps.clone());
-    let dependencies: Arc<deps::Dependencies> = match kept_deps {
-        Some(d) => d,
-        None => {
-            let d = Arc::new(deps::load_project_with(
-                &project,
-                &workspace,
-                &search,
-                Some(&provision),
-                a.bc_version.as_deref(),
-                true,
-                lazy_sources,
-            )?);
-            if let (Some(w), Some(key)) = (warm.as_deref_mut(), deps_key) {
-                w.dependencies = Some(KeptDependencies {
-                    key,
-                    stamps: crate::kept_apps::stamps(&search, &d.paths),
-                    deps: d.clone(),
-                });
-            }
-            d
-        }
     };
+    let load = || {
+        let (provision, build) = (Some(&provision), a.bc_version.as_deref());
+        deps::load_project_with(&project, &workspace, &search, provision, build, true, lazy_sources)
+    };
+    let kept = warm.as_deref_mut().map(|w| &mut w.dependencies);
+    let loaded = crate::kept_apps::dependencies(kept, deps_key, &search, load)?;
+    let (dependencies, dependency_digest) = (loaded.deps, loaded.digest);
     after_dependencies_load(a, &debug, &inputs, &dependencies)?;
     laps.lap(Part::Dependencies);
     let mut bc_build = None;
@@ -1864,7 +1835,7 @@ fn test_inner(
             }
         }
         Some(w) => {
-            let key = crate::workspace_layer::warm_key(a, &inputs, &dependencies, &symbols, &chosen.target);
+            let key = crate::workspace_layer::warm_key(a, &inputs, dependency_digest, &symbols, &chosen.target);
             let files: Vec<al_testrun::runtime::FileChange> = inputs
                 .iter()
                 .enumerate()

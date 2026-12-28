@@ -24,8 +24,10 @@
 //! `stamps`.
 
 use crate::apps::{self, AppInput};
+use al_testrun::deps::Dependencies;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 /// A file whose modification or change time is less than this before the moment it is stamped is not trusted
@@ -84,10 +86,100 @@ fn stamp(p: &Path, now: SystemTime) -> Option<Stamp> {
     })
 }
 
-/// Each folder of `search` and its entries, and each file of `read`: another package in a folder, or a package changed,
-/// changes them (the dependency apps a warm server keeps, `run.rs` `KeptDependencies`).
-pub fn stamps(search: &[PathBuf], read: &[PathBuf]) -> Stamps {
-    stamps_at(search, read, SystemTime::now())
+/// The dependency apps of a run and, for a warm server, the digest of what they give the compile
+/// ([`dependency_digest`]), made once per read: the key of the kept compile holds it (`workspace_layer::warm_key`).
+#[derive(Clone)]
+pub struct LoadedDependencies {
+    pub deps: Arc<Dependencies>,
+    pub digest: [u8; 32],
+}
+
+/// The dependency apps a warm server read for a request (`WarmCtx::dependencies`).
+pub struct KeptDependencies {
+    /// The request's apps and options that chose them.
+    key: String,
+    /// The files they were chosen from and read from, as they were before they were read ([`dependency_stamps`]).
+    stamps: Stamps,
+    loaded: LoadedDependencies,
+}
+
+/// The dependency apps `load` reads: those `kept` holds when the same `key` chose them and no file they were chosen
+/// from or read from changed (issue 10572), else read again and kept. Without `kept` (a one-shot run) they are read, and
+/// the digest is zeros: nothing is keyed by it.
+pub fn dependencies(
+    kept: Option<&mut Option<KeptDependencies>>,
+    key: impl FnOnce() -> String,
+    search: &[PathBuf],
+    load: impl FnOnce() -> Result<Dependencies, String>,
+) -> Result<LoadedDependencies, String> {
+    let Some(kept) = kept else {
+        return Ok(LoadedDependencies {
+            deps: Arc::new(load()?),
+            digest: [0; 32],
+        });
+    };
+    let key = key();
+    // The moment before the read: a file that changes while it is read has a racy stamp and is read again.
+    let now = SystemTime::now();
+    if let Some(k) = kept
+        .as_ref()
+        .filter(|k| k.key == key && k.stamps == dependency_stamps(search, &k.loaded.deps.paths, now))
+    {
+        return Ok(k.loaded.clone());
+    }
+    let deps = Arc::new(load()?);
+    let loaded = LoadedDependencies {
+        digest: dependency_digest(&deps),
+        deps,
+    };
+    *kept = Some(KeptDependencies {
+        key,
+        stamps: dependency_stamps(search, &loaded.deps.paths, now),
+        loaded: loaded.clone(),
+    });
+    Ok(loaded)
+}
+
+/// Each folder of `search` and its entries (another package there may be chosen), and everything under each app of
+/// `read` ([`app_stamps`]).
+fn dependency_stamps(search: &[PathBuf], read: &[PathBuf], now: SystemTime) -> Stamps {
+    let mut out = stamps_at(search, &[], now);
+    for p in read {
+        out.extend(app_stamps(p, &[], now));
+    }
+    out
+}
+
+/// What the dependency apps give the compile, by content: each app's dependencies, manifest and source. The source of a
+/// lazily read package is its identity, of another package the bytes of its file, of a folder its AL and translation
+/// files. So apps read again with the same content keep the compile.
+fn dependency_digest(d: &Dependencies) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    let mut add = |bytes: &[u8]| al_cache::digest::put(&mut h, bytes);
+    for (i, app) in d.apps.iter().enumerate() {
+        let manifest = &d.manifests[i];
+        add(app.id.as_bytes());
+        add(app.dependencies.join(",").as_bytes());
+        add(&al_testrun::workspace_cache::manifest_digest(manifest));
+        if let Some(l) = &d.lazy[i] {
+            add(&l.identity);
+        } else if d.paths[i].is_dir() {
+            add(&al_testrun::compile_cache::source_hash(app));
+            let translations = manifest.translation_source.as_ref().and_then(|t| t.0.identity());
+            add(&translations.unwrap_or_default());
+        } else {
+            match std::fs::read(&d.paths[i]) {
+                Ok(bytes) => add(&bytes),
+                Err(e) => add(e.to_string().as_bytes()),
+            }
+        }
+    }
+    add(d.summary.join("\n").as_bytes());
+    add(al_testrun::deps::unsourced_digest(&d.unsourced)
+        .unwrap_or_default()
+        .as_bytes());
+    h.finalize().into()
 }
 
 fn stamps_at(search: &[PathBuf], read: &[PathBuf], now: SystemTime) -> Stamps {
@@ -461,22 +553,9 @@ mod tests {
     /// Unix only, as its one user: an app is kept only with stamps that carry a change time.
     #[cfg(unix)]
     fn warm_key(inputs: &[AppInput]) -> String {
-        let none = al_testrun::deps::Dependencies {
-            unsourced: Default::default(),
-            apps: Vec::new(),
-            manifests: Vec::new(),
-            summary: Vec::new(),
-            log: Vec::new(),
-            build: None,
-            application_aggregate: Vec::new(),
-            lazy: Vec::new(),
-            paths: Vec::new(),
-            skipped: Vec::new(),
-            skipped_details: Vec::new(),
-        };
         let target = al_version::Target::for_bc(al_version::BcVersion::new(29, 0));
         let a = crate::args::TestArgs::default();
-        crate::workspace_layer::warm_key(&a, inputs, &none, &BTreeSet::new(), &target)
+        crate::workspace_layer::warm_key(&a, inputs, [0; 32], &BTreeSet::new(), &target)
     }
 
     // The key of serve's kept compile holds each app's manifest digest, which formats and hashes every translation unit.
