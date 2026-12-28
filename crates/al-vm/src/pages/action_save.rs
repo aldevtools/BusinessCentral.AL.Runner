@@ -18,7 +18,7 @@
 
 use super::pinned_shape::TestCall;
 use super::*;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_ir::PageType;
 
