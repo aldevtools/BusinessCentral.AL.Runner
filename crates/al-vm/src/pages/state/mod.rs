@@ -18,6 +18,7 @@
 mod after_go_to_key;
 mod calls_after_open;
 mod caption_set;
+pub mod client_arrival;
 mod close;
 mod closed;
 mod control_onvalidate;
@@ -554,6 +555,8 @@ pub struct PageState {
     /// The test moved on this page or called New() since it opened: a filter after that is unmeasured there
     /// (`listpart_own_caption.rs` `note_new_line_call`).
     pub moved_since_open: bool,
+    /// How the client came to its row (`pages/client_row.rs`).
+    pub client_arrival: client_arrival::ClientArrival,
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,
@@ -708,6 +711,8 @@ pub struct PageState {
     /// A lookup page handed the related row a field holds opens on it as a list opens on a row its OnOpenPage left Rec on
     /// (`lookup_start.rs`).
     pub lookup_held_row: bool,
+    /// The filters a variable control's lookup page has to hold after each of its triggers (`relation_lookup_variable.rs`).
+    pub lookup_filters: Option<(String, Option<String>)>,
     /// Set by the opener for the page's next open: while OnOpenPage runs, Rec's buffer is not pinned and a use that reads it
     /// refuses with this reason (`RecordState::unpinned_buffer`; a page an action opens through `RunPageLink`).
     pub open_rec_unpinned: Option<&'static str>,
@@ -1905,6 +1910,7 @@ impl PageState {
         self.test_calls_overflow = false;
         self.unmeasured_new_line_call = false;
         self.moved_since_open = false;
+        self.client_arrival = Default::default();
         self.first_last_stay = false;
         self.hand_on_move = Default::default();
         self.hand_on_invokes = 0;
