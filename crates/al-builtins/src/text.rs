@@ -145,6 +145,17 @@ impl Txt {
         }))
     }
 
+    /// The bytes `range` of a text the caller found to be ASCII: ASCII too, and so without a marker.
+    pub fn ascii_part(&self, range: std::ops::Range<usize>) -> Txt {
+        debug_assert!(self.is_ascii());
+        Txt(Arc::new(Inner {
+            s: self.0.s[range].to_string(),
+            ascii: AtomicU8::new(1),
+            marked: AtomicU8::new(2),
+            lone: None,
+        }))
+    }
+
     /// The text of these UTF-16 units, exactly: a high and a low half next to each other are one character, a half that
     /// stands alone is kept (ADR-068).
     pub fn from_units(units: &[u16]) -> Txt {
