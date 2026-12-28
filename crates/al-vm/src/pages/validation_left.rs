@@ -62,10 +62,12 @@ impl Session {
             return code(self);
         }
         let before = self.page_rec(st).borrow().clone();
-        let stored = self.stored_as(&before);
+        let found = self
+            .stored_as(&before)
+            .and_then(|stored| Ok((stored, self.keys_held(st)?)));
         let result = code(self);
-        let left = match stored {
-            Ok(stored) => self.left_by_trigger(st, before, stored),
+        let left = match found {
+            Ok((stored, keys)) => self.left_by_trigger(st, before, stored, keys),
             Err(e) => Err(e),
         }
         .unwrap_or(ValidationLeft::Unserved);
@@ -75,12 +77,15 @@ impl Session {
         result
     }
 
-    /// What a trigger left that found Rec as `before`, whose row in the table was `stored`.
+    /// What a trigger left that found Rec as `before`, whose row in the table was `stored`, the table holding the rows of
+    /// `keys`. `OtherRow` only with the same rows: after a trigger that inserted one before the first and moved to it,
+    /// Business Central's First lands elsewhere (cell E_InsertFront_Land of the matrix).
     fn left_by_trigger(
         &mut self,
         st: &St,
         before: RecordState,
         stored: Option<Vec<Value>>,
+        keys: Vec<Vec<Value>>,
     ) -> Result<ValidationLeft, Signal> {
         let identical = |a: &[Value], b: &[Value]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y));
         let rec = self.page_rec(st);
@@ -97,12 +102,26 @@ impl Session {
             (Some(_), Some(row)) if unchanged || identical(&now.fields, &row) => {
                 match self.on_saved_row(&rec, &before)? {
                     true => ValidationLeft::AsBefore,
-                    false if self.stored_as(&before)?.is_some() => ValidationLeft::OtherRow,
-                    false => ValidationLeft::Unserved,
+                    false => {
+                        let now_keys = self.keys_held(st)?;
+                        match now_keys.len() == keys.len() && now_keys.iter().zip(&keys).all(|(a, b)| identical(a, b)) {
+                            true => ValidationLeft::OtherRow,
+                            false => ValidationLeft::Unserved,
+                        }
+                    }
                 }
             }
             _ => ValidationLeft::Unserved,
         })
+    }
+
+    /// The primary keys of the rows the temporary table of the page's Rec holds, in key order, read as no store access.
+    fn keys_held(&mut self, st: &St) -> Result<Vec<Vec<Value>>, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let cx = self.cx.clone();
+        let rows = self.store_for(&rec)?.read_silently(|s| s.stored_rows(&cx, &table));
+        Ok(rows.iter().map(|row| table.primary_key(row)).collect())
     }
 
     /// The stored row with the primary key of `rec`. The trigger around it sees nothing of the lookup.

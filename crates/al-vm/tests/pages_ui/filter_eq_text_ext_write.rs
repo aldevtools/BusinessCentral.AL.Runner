@@ -1,7 +1,7 @@
 //! `Filter.SetFilter` with an `=` text on a temporary Worksheet after the test wrote a control that a page extension adds
-//! (corpus PR 2919 "XA HXW Tests", assumption `testfilter-eq-text-extended-worksheet`). A write whose OnValidate moved
-//! Rec to another row is not served: Business Central keeps the row the test page shows (its `Move_Bool` and `Move_Enum`
-//! read row 3 after `Rec.FindLast`), the runner shows Rec's row.
+//! (corpus PR 2919 "XA HXW Tests", assumption `testfilter-eq-text-extended-worksheet`). What the write's OnValidate left of
+//! Rec decides (`pages/validation_left.rs`). The BC values are those of the matrix app
+//! tests/neighbors/filter-ext-events-review-r2, cell named at each test.
 
 use al_testkit::refusal;
 
@@ -60,10 +60,14 @@ pageextension 51562 "XW Ext" extends "XW Host"
             field(NoneCtl; NoneText) { }
             field(MoveCtl; MoveText) { trigger OnValidate() begin Rec.FindLast(); end; }
             field(RaiseCtl; RaiseText) { trigger OnValidate() begin OnExtCriterion(Rec); end; }
+            field(FrontCtl; FrontText) { trigger OnValidate() begin Rec.Id := 0; Rec.IsHist := true; Rec.Insert(); Rec.FindFirst(); end; }
+            field(RangeCtl; RangeText) { trigger OnValidate() begin Rec.SetRange(Id, 2, 5); end; }
+            field(AssignCtl; AssignText) { trigger OnValidate() begin Rec.IsHist := true; end; }
+            field(DeleteCtl; DeleteText) { trigger OnValidate() begin Rec.Delete(); end; }
         }
         modify(PickCtl) { trigger OnAfterValidate() begin Rec.FindLast(); end; }
     }
-    var NoneText: Text; MoveText: Text; RaiseText: Text;
+    var NoneText: Text; MoveText: Text; RaiseText: Text; FrontText: Text; RangeText: Text; AssignText: Text; DeleteText: Text;
     [IntegrationEvent(false, false)]
     local procedure OnExtCriterion(var Line: Record "XW Line") begin end;
 }
@@ -74,58 +78,122 @@ codeunit 51563 "XW Subscribers"
 }
 codeunit 51564 C
 {
+    local procedure Start(var P: TestPage "XW Host")
+    begin
+        P.OpenEdit(); P.Fill.Invoke(); P.GoToKey(3);
+    end;
+    local procedure Filtered(var P: TestPage "XW Host"): Text
+    begin
+        P.Filter.SetFilter(IsHist, '=1');
+        exit(P.IdCtl.Value());
+    end;
     procedure Stays(): Text
     var P: TestPage "XW Host";
     begin
-        P.OpenEdit(); P.Fill.Invoke(); P.GoToKey(3); P.NoneCtl.SetValue('abc');
-        P.Filter.SetFilter(IsHist, '=1');
-        exit(P.IdCtl.Value());
+        Start(P); P.NoneCtl.SetValue('abc');
+        exit(Filtered(P));
     end;
     procedure Moves(): Text
     var P: TestPage "XW Host";
     begin
-        P.OpenEdit(); P.Fill.Invoke(); P.GoToKey(3); P.MoveCtl.SetValue('abc');
-        P.Filter.SetFilter(IsHist, '=1');
-        exit(P.IdCtl.Value());
+        Start(P); P.MoveCtl.SetValue('abc');
+        exit(Filtered(P));
     end;
     procedure MovesAfterValidate(): Text
     var P: TestPage "XW Host";
     begin
         P.OpenEdit(); P.PickCtl.SetValue('B'); P.Fill.Invoke();
-        P.Filter.SetFilter(IsHist, '=1');
-        exit(P.IdCtl.Value());
+        exit(Filtered(P));
     end;
     procedure MovesEnum(): Text
     var P: TestPage "XW Host";
     begin
-        P.OpenEdit(); P.Fill.Invoke(); P.GoToKey(3); P.MoveCtl.SetValue('abc');
+        Start(P); P.MoveCtl.SetValue('abc');
         P.Filter.SetFilter(Kind, '=B');
         exit(P.IdCtl.Value());
+    end;
+    procedure MovesThenRead(): Text
+    var P: TestPage "XW Host"; Shown: Text;
+    begin
+        Start(P); P.MoveCtl.SetValue('abc');
+        Shown := P.IdCtl.Value();
+        exit(Shown + Filtered(P));
+    end;
+    procedure InsertsInFront(): Text
+    var P: TestPage "XW Host";
+    begin
+        Start(P); P.FrontCtl.SetValue('abc'); P.First();
+        exit(Filtered(P));
+    end;
+    procedure Narrows(): Text
+    var P: TestPage "XW Host";
+    begin
+        Start(P); P.RangeCtl.SetValue('abc'); P.First();
+        exit(Filtered(P));
+    end;
+    procedure Assigns(): Text
+    var P: TestPage "XW Host";
+    begin
+        Start(P); P.AssignCtl.SetValue('abc');
+        exit(Filtered(P));
+    end;
+    procedure Deletes(): Text
+    var P: TestPage "XW Host";
+    begin
+        Start(P); P.DeleteCtl.SetValue('abc');
+        exit(Filtered(P));
     end;
 }
 "#;
 
-// The page's event is served only while no OnValidate moved Rec, for an Enum text too.
-#[test]
-fn an_enum_text_after_a_write_that_moved_rec_is_not_served() {
-    let why = refusal(al_testkit::run_in(SRC, "C", "MovesEnum"));
-    assert!(why.contains("SetFilter"), "{why}");
+fn shows(procedure: &str) -> String {
+    al_testkit::text(al_testkit::run_in(SRC, "C", procedure))
+}
+
+fn not_served(procedure: &str) {
+    let why = refusal(al_testkit::run_in(SRC, "C", procedure));
+    assert!(why.contains("SetFilter"), "{procedure}: {why}");
 }
 
 #[test]
 fn a_write_that_keeps_the_row_is_served() {
-    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "Stays")), "1");
+    assert_eq!(shows("Stays"), "1");
 }
 
-// The same when the trigger that moved Rec is an OnAfterValidate an extension adds (no cell measures it).
+// Cell E_FindLast_Stay: BC keeps the row the test page shows and ignores the text; the filter then shows row 1.
 #[test]
-fn an_extension_after_validate_that_moved_rec_is_not_served() {
-    let why = refusal(al_testkit::run_in(SRC, "C", "MovesAfterValidate"));
-    assert!(why.contains("SetFilter"), "{why}");
+fn a_write_that_moved_rec_to_another_stored_row_is_served_without_a_read() {
+    assert_eq!(shows("Moves"), "1");
 }
 
+// The same cell, its Enum form.
 #[test]
-fn a_write_that_moved_rec_is_not_served() {
-    let why = refusal(al_testkit::run_in(SRC, "C", "Moves"));
-    assert!(why.contains("SetFilter"), "{why}");
+fn an_enum_text_after_a_write_that_moved_rec_is_served() {
+    assert_eq!(shows("MovesEnum"), "1");
+}
+
+// Cell A_FindLast_Stay: an OnAfterValidate an extension adds, then an action.
+#[test]
+fn an_extension_after_validate_that_moved_rec_is_served_after_an_action() {
+    assert_eq!(shows("MovesAfterValidate"), "1");
+}
+
+// BC reads row 3 there and Rec stands on row 6 (cell E_FindLast_Stay).
+#[test]
+fn a_value_read_after_a_write_that_moved_rec_is_not_served() {
+    not_served("MovesThenRead");
+}
+
+// Cell E_InsertFront_Land: BC's First lands elsewhere than the runner's.
+#[test]
+fn a_write_that_inserted_a_row_and_moved_to_it_is_not_served() {
+    not_served("InsertsInFront");
+}
+
+// Cells E_RangeIn_Land, E_Assign_Land and E_Delete_Stay: a changed view, an unsaved value, a deleted row.
+#[test]
+fn a_write_that_left_rec_in_another_state_is_not_served() {
+    not_served("Narrows");
+    not_served("Assigns");
+    not_served("Deletes");
 }
