@@ -2117,7 +2117,7 @@ mod ranged_tests {
                         after: after.as_deref(),
                     };
                     let what = format!("A {known_a:?}, key {key}, ascending {ascending}, after {at:?}, {f:?}");
-                    let truths = || real.iter().map(|m| m.next(&t, &scan).ok().expect("no unknown row"));
+                    let truths = || real.iter().map(|m| m.next(&t, &scan).expect("no unknown row"));
                     match ranged.next(&t, &scan) {
                         Ok(got) => {
                             answered += 1;
