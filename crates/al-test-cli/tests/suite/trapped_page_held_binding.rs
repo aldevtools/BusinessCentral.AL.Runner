@@ -134,6 +134,61 @@ codeunit 99721 U
         end;
     end;
 }
+codeunit 99722 H
+{
+    Subtype = Test;
+    var Pub: Codeunit "TB Pub"; Log: Codeunit "TB Log";
+
+    [Test]
+    procedure EventAfterTheHelperReturned()
+    begin
+        Log.Reset();
+        OpenAndClose();
+        Pub.Raise();
+        if Log.Hits() <> 0 then Error('hits %1', Log.Hits());
+    end;
+
+    [Test]
+    procedure EventInALaterTest()
+    begin
+        Log.Reset();
+        Pub.Raise();
+        if Log.Hits() <> 0 then Error('hits %1', Log.Hits());
+    end;
+
+    local procedure OpenAndClose()
+    var Row: Record "TB Row"; P: TestPage "TB Card";
+    begin
+        P.Trap();
+        Page.Run(Page::"TB Card", Row);
+        P.Close();
+    end;
+}
+page 99723 "TB Part"
+{
+    PageType = CardPart; SourceTable = "TB Row";
+    layout { area(Content) { field(IdF; Rec.Id) { } } }
+    var Holder: Codeunit "TB Holder";
+    trigger OnOpenPage() begin Holder.Hold(); end;
+}
+codeunit 99724 K
+{
+    Subtype = Test;
+    var Pub: Codeunit "TB Pub"; Log: Codeunit "TB Log";
+
+    [Test]
+    procedure PageTypeNoCellMeasured()
+    var Row: Record "TB Row"; P: TestPage "TB Part";
+    begin
+        Log.Reset();
+        P.Trap();
+        Page.Run(Page::"TB Part", Row);
+        Pub.Raise();
+        P.Close();
+        Pub.Raise();
+        if Log.Hits() <> 2 then Error('hits %1', Log.Hits());
+    end;
+}
 "#;
 
 fn ids(marks: &[al_builtins::assumptions::Assumption]) -> Vec<&'static str> {
@@ -148,6 +203,26 @@ fn a_trapped_page_ends_what_it_holds_at_the_testpage_close() {
     for (name, outcome, marks) in outcomes {
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
         assert_eq!(ids(&marks), ["page-binding-trap-close"], "{name}");
+    }
+}
+
+/// The mark outlives the page: an event after the TestPage variable is gone, also in a later test of the codeunit.
+#[test]
+fn an_event_after_the_page_is_gone_is_still_flagged() {
+    let outcomes = outcomes_and_marks_in(SRC, "H");
+    assert_eq!(outcomes.len(), 2);
+    for (name, outcome, marks) in outcomes {
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        assert_eq!(ids(&marks), ["page-binding-trap-close"], "{name}");
+    }
+}
+
+/// A page type no cell measured keeps the binding after the close, with no mark.
+#[test]
+fn a_trapped_page_of_an_unmeasured_type_keeps_the_binding() {
+    for (name, outcome, marks) in outcomes_and_marks_in(SRC, "K") {
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
 

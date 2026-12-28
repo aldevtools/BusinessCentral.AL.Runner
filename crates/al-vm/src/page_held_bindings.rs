@@ -67,9 +67,18 @@ enum Holder {
     /// becomes of the variable (P7_*_r, P7_*_r_next; a RunObject action RO_*_r, a TestPage TP_*_r, a handler error ERR_*_r). Business Central ends it with the test codeunit, but for a
     /// Run the platform closed, whose binding the next test codeunit of the session still sees (P8B_SeesTheFirst).
     Session(#[expect(dead_code, reason = "keeps the bound instance, and with it the binding, alive")] Inst),
-    /// Nothing: a Page variable's Run ended it with its form (P7_*_r_var_*_a), or `by_trap` the page's close did. Kept while
-    /// the variable lives, for the mark of an event that does not reach it.
+    /// Nothing: a Page variable's Run ended it with its form (P7_*_r_var_*_a), or `by_trap` the page's close did. Kept for
+    /// the mark of an event that does not reach it: while the variable lives, or `by_trap` as long as the session
+    /// ([`PageHeld::trap_ended`]).
     Ended,
+}
+
+impl PageHeld {
+    /// The mark a trapped page's close leaves: it refers to no page and no instance, one per subscriber, and stays for the
+    /// test codeunit's session, so a later event of the subscriber is flagged.
+    fn trap_ended(&self) -> bool {
+        self.by_trap && matches!(self.holder, Holder::Ended)
+    }
 }
 
 /// No entry of `held` can be read: every reader matches an entry by its bound instance (`page_bindings_asked`,
@@ -77,6 +86,7 @@ enum Holder {
 /// an ended one is as none once its page is gone.
 pub(crate) fn no_live_page_held(held: &[PageHeld]) -> bool {
     held.iter().all(|h| match h.holder {
+        Holder::Ended if h.by_trap => false,
         Holder::Ended => h.page.strong_count() == 0,
         _ => h.instance.strong_count() == 0,
     })
@@ -159,6 +169,9 @@ impl Session {
     /// codeunit bound before the trapped `Run` ends it at the TestPage's close (assumption `page-binding-trap-close`). One
     /// whose holder is unknown stays where it is, and so does its refusal.
     pub(crate) fn move_page_held(&mut self, from: &St, to: &St) {
+        if !self.trap_end_measured(to) {
+            return;
+        }
         for h in &mut self.events.page_held {
             if matches!(h.holder, Holder::Page) && h.page.as_ptr() == Rc::as_ptr(from) {
                 h.page = Rc::downgrade(to);
@@ -261,8 +274,8 @@ impl Session {
         let mut holder = None;
         for st in self.page_states_with_instance() {
             let root = root_page(&st);
-            if Graph::from_page(&root).index(inst).is_some() {
-                let made_here = (self.events.pages_with_instance.iter()).any(|p| p.as_ptr() == Rc::as_ptr(&st));
+            let made_here = (self.events.pages_with_instance.iter()).any(|p| p.as_ptr() == Rc::as_ptr(&st));
+            if (made_here || self.trap_end_measured(&root)) && Graph::from_page(&root).index(inst).is_some() {
                 holder = Some((Rc::downgrade(&root), !made_here));
                 break;
             }
@@ -283,7 +296,7 @@ impl Session {
     pub(crate) fn forget_page_held(&mut self, inst: &Inst) {
         self.events
             .page_held
-            .retain(|h| h.instance.strong_count() > 0 && h.instance.as_ptr() != Rc::as_ptr(inst));
+            .retain(|h| h.trap_ended() || (h.instance.strong_count() > 0 && h.instance.as_ptr() != Rc::as_ptr(inst)));
     }
 
     /// Hands the page of AL code's Run or RunModal to its handler and closes it (`answer_page`). The run holds the page's
@@ -314,7 +327,7 @@ impl Session {
         let mut keep = Vec::new();
         let mut ended = Vec::new();
         for mut h in entries {
-            if let Holder::Session(_) = h.holder {
+            if matches!(h.holder, Holder::Session(_)) || h.trap_ended() {
                 keep.push(h);
                 continue;
             }
@@ -356,7 +369,12 @@ impl Session {
                     drop(st);
                     if graph.held_only_by_page(&h.instance) {
                         ended.push(h.instance.as_ptr());
-                        if fate == Fate::Released || h.by_trap {
+                        if h.by_trap {
+                            (h.holder, h.instance, h.page) = (Holder::Ended, Weak::new(), Weak::new());
+                            if !keep.iter().any(|k: &PageHeld| k.trap_ended() && k.subscriber == h.subscriber) {
+                                keep.push(h);
+                            }
+                        } else if fate == Fate::Released {
                             h.holder = Holder::Ended;
                             keep.push(h);
                         }
@@ -380,6 +398,12 @@ impl Session {
             self.page_type(st),
             Some(Card | List | StandardDialog | ConfirmationDialog | Document | Worksheet | ListPlus)
         )
+    }
+
+    /// The page types whose end at the TestPage's close is measured for a holder only a `Trap()` leads to (assumption
+    /// `page-binding-trap-close`). Another type keeps the binding as before.
+    fn trap_end_measured(&self, st: &St) -> bool {
+        self.binding_end_measured(st) || matches!(self.page_type(st), Some(al_ir::PageType::NavigatePage))
     }
 
     /// What became of the root page `st` (see the module comment for the pins).
@@ -424,7 +448,7 @@ impl Session {
     pub(crate) fn page_bindings_asked(&self, subscriber: usize) -> Result<(), Signal> {
         let mut unknown = None;
         for h in self.events.page_held.iter().filter(|h| h.subscriber == subscriber) {
-            if h.by_trap && matches!(h.holder, Holder::Ended) {
+            if h.trap_ended() {
                 assume(Assumption::PageBindingTrapClose);
                 continue;
             }
