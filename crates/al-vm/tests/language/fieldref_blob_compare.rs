@@ -154,7 +154,7 @@ fn an_empty_loaded_blob_equals_an_empty_row_not_loaded() {
 }
 
 /// The loaded side comes from CalcFields on an empty row, `<>` and `=` in both directions
-/// (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_GetEmpty_AgainstItselfAndLaterStates_BothDirections,
+/// (corpus-pr2448:"LT Y49 Blob Compare"/BlobCmp_FieldRef_GetEmpty_AgainstItselfAndLaterStates_BothDirections,
 /// BlobCmp_FieldRef_Init_AgainstItselfAndLaterStates_BothDirections and
 /// BlobCmp_FieldRef_GetEmptyCalc_AgainstItselfAndLaterStates_BothDirections).
 #[test]
