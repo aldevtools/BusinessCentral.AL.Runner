@@ -76,6 +76,16 @@ page 50151 "LT R8 Ro H"
                             CurrPage.Lines.Page.Upd();
                     end;
                 }
+                field(FldCtl; Rec.Note)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('hVal');
+                        CurrPage.Lines.Page.Upd();
+                    end;
+                }
             }
             part(Lines; "LT R8 Ro P")
             {
@@ -130,6 +140,8 @@ codeunit 50152 "LT R8 Ro Tests"
                     Host.MenuCtl.SetValue(2);
                 'M3':
                     Host.MenuCtl.SetValue(3);
+                'F3':
+                    Host.FldCtl.SetValue(3);
                 'HACT':
                     Host.HostAct.Invoke();
                 'LAST':
@@ -296,5 +308,35 @@ codeunit 50152 "LT R8 Ro Tests"
     procedure U_LAST_M3_OK_3()
     begin
         Run('U', 3, 'LAST,M3,OK');
+    end;
+
+    // Review round 10: the part's own Update asked for by a control bound to a table field (F3). Served on the first row,
+    // as for a page variable; on another row the Update ends the rule, so the head answers as main.
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure PK_F3_OK_2()
+    begin
+        Run('', 2, 'F3,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure PK_LAST_F3_OK_2()
+    begin
+        Run('', 2, 'LAST,F3,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure K_F3_OK_2()
+    begin
+        Run('K', 2, 'F3,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure K_LAST_F3_OK_21()
+    begin
+        Run('K', 21, 'LAST,F3,OK');
     end;
 }
