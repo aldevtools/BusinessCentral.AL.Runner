@@ -110,3 +110,90 @@ REC GBS Tests::GetBySystemId_RefBySetView_DateTimeLookup	ASSUMED flowfield-looku
 REC GBS Tests::GetBySystemId_RefBySetView_DecimalLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
 REC GBS Tests::GetBySystemId_RefBySetView_IntegerLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
 REC GBS Tests::GetBySystemId_RefBySetView_TextLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBM Perm Tests::GetBySystemId_SourceNotReadable_LoadsTheRowAndRaises	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId with a readable or unreadable source
+REC GBM Perm Tests::GetBySystemId_SourceReadableIndirectly_FillsTheLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId with a readable or unreadable source
+REC GBM Perm Tests::GetBySystemId_SourceReadable_FillsTheLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId with a readable or unreadable source
+REC GBM Tests::GetBySystemId_BooleanLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_CodeLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_DateLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_DateTimeLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_DecimalLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_IntegerLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_LookupAfterStoredField_FillsIt	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_OneTextLookup_FillsIt	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_TextLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_ThreeLookups_FillsAll	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_TwoLookups_FillsBoth	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Walk Tests::SourceNotReadable_FilteredWalk_SelectsAndFills	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_FindMinus_ReadsTheFirstRow	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_FindSetBeforeAndFindLast_FillTheLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_GetAndFindEquals_RaiseAndNextGoesOn	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_OtherTypesWalk_FillsTheLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_SeveralAndStoredFirstWalk_FillsTheLookups	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_TextAndCodeWalk_FillsTheLookups	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC KLC Count Neighbors::Count_Code_Code	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Count_Code_No	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Count_Code_Text	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Count_NoCode_Code	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Empty_Code_Code	REFUSED Record.IsEmpty(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Empty_Code_No	REFUSED Record.IsEmpty(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Empty_Code_Text	REFUSED Record.IsEmpty(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Empty_NoCode_Code	REFUSED Record.IsEmpty(): after SetCurrentKey on a FlowField
+REC KLC Tests::Denied_KeyFilter_Inside	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Tests::Denied_KeyFilter_Outside	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Tests::Denied_NoFilter	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Denied_OtherFilter	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Tests::Equal_Rec	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Equal_Rec_AfterModify	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Equal_Rec_AfterOneKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Equal_Ref_GetTable	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Equal_Ref_GetTable_Blank	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+REC KLC Tests::Equal_Ref_View	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Equal_Ref_View_Blank	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+REC KLC Tests::Find_GetTable_Code_EqualGreater	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Find_Rec_EqualGreater	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Find_Ref_Code_All	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+REC KLC Tests::Find_Ref_Code_EqualGreater	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Find_Ref_Code_EqualLess	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+REC KLC Tests::Find_Ref_No_EqualGreater	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+REC KLC Tests::Find_Ref_No_EqualLess	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+REC KLC Tests::Moved_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Moved_Text	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_FindFirst_FilterKept	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_GetTable_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_GetTable_FindAgain_Equal	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_GetTable_FindAgain_EqualGreater	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_GetTable_FindAgain_Greater	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_GetTable_FindAgain_Less	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_GetTable_No	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_GetTable_Text	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_View_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_View_FindAgain_Equal	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_View_FindAgain_EqualGreater	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_View_FindAgain_Greater	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_View_FindAgain_Less	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_View_No	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_View_Text	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Replace_GetTable	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
+REC KLC Tests::Replace_PrimaryKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Replace_View	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Single_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Single_Code_FilterRemoved	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Single_No_FilterRemoved	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Single_Others	REFUSED Record.FilterGroup(): after SetCurrentKey on a FlowField
+REC KLC Tests::Single_Text_FilterRemoved	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Code_Second	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Code_Stored	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Directions	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Flag_Amount_Text	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_No_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_No_Code_Time	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_No_Second_Stored_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_No_Stored_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Second_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Stored_Time	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Text_Second	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Write_Code_Modify	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Write_Code_Validate	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Write_Time_Modify	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Write_Time_Validate	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
