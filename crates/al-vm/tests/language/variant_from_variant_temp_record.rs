@@ -717,6 +717,21 @@ codeunit 69898 Keep
         Ins(W);
     end;
 
+    procedure OnlyInsertThroughMove()
+    begin
+        OnlyInsertMoved(Temp);
+    end;
+
+    local procedure OnlyInsertMoved(P: Variant)
+    var
+        R: RecordRef;
+    begin
+        W := P;
+        R.GetTable(W);
+        R.Field(1).Value := 5;
+        R.Insert();
+    end;
+
     procedure ReadThroughMove()
     begin
         ReadMoved(Temp);
@@ -888,6 +903,7 @@ fn an_assigned_variant_is_flagged_when_a_row_shows_it() {
 #[test]
 fn rows_written_on_the_assumption_flag_a_later_test() {
     assert_eq!(last(&["InsertThroughMove", "RowsTemp"]), ("1".into(), true));
+    assert_eq!(last(&["OnlyInsertThroughMove", "RowsTemp"]), ("1".into(), true));
     assert_eq!(
         last(&["InsertThroughMove", "InsertTemp", "RowsTemp"]),
         ("2".into(), true)
