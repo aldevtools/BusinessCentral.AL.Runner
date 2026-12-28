@@ -459,7 +459,7 @@ impl Session {
                 .get(scan)
                 .is_some_and(|c| c.trigger("onvalidate").is_some())
             || self.declares(host, "onaftergetrecord")
-            || !literal_props(&page)
+            || !literal_props(page)
             || !host.borrow().hidden_parts.is_empty()
         {
             return false;
@@ -512,7 +512,7 @@ impl Session {
     fn quiet_part(&self, part: &St) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, part);
-        self.unextended_unsubscribed(part) && page.triggers.is_empty() && literal_props(&page)
+        self.unextended_unsubscribed(part) && page.triggers.is_empty() && literal_props(page)
     }
 
     /// A ListPart whose refill runs no code either: no control trigger, and a source table without code, extension or
