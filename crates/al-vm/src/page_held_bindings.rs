@@ -371,7 +371,10 @@ impl Session {
                         ended.push(h.instance.as_ptr());
                         if h.by_trap {
                             (h.holder, h.instance, h.page) = (Holder::Ended, Weak::new(), Weak::new());
-                            if !keep.iter().any(|k: &PageHeld| k.trap_ended() && k.subscriber == h.subscriber) {
+                            if !keep
+                                .iter()
+                                .any(|k: &PageHeld| k.trap_ended() && k.subscriber == h.subscriber)
+                            {
                                 keep.push(h);
                             }
                         } else if fate == Fate::Released {
