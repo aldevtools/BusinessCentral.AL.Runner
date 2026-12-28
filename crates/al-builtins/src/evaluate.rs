@@ -2237,6 +2237,15 @@ fn pinned_number(number: i64, target: &Value, variable_option: bool) -> Option<i
     pinned.then_some(number)
 }
 
+/// `false` from an `Evaluate` with a used result that leaves a last error of `code` whose text is not measured.
+fn false_with_unpinned_text(c: &mut dyn Ctx, code: &'static str) -> Result<Value, Signal> {
+    c.set_last_error(crate::native::unpinned_text_error(
+        code,
+        "the last error text of a rejected Evaluate (corpus PR 1503)",
+    ));
+    Ok(Value::Boolean(false))
+}
+
 /// `place`: the target the lowering chose the id for.
 fn evaluate_with_max(
     c: &mut dyn Ctx,
@@ -2416,13 +2425,7 @@ fn evaluate_with_max(
             Ok(Value::Boolean(false))
         }
         Parsed::RejectedStatementRefused(why) => unsupported(why),
-        Parsed::RejectedUsedCode(code) if c.ret_used() => {
-            c.set_last_error(crate::native::unpinned_text_error(
-                code,
-                "the last error text of a rejected Evaluate (corpus PR 1503)",
-            ));
-            Ok(Value::Boolean(false))
-        }
+        Parsed::RejectedUsedCode(code) if c.ret_used() => false_with_unpinned_text(c, code),
         Parsed::RejectedWith(message, code) => crate::native::raise(message, code),
         Parsed::RejectedLastError(message, code) => match crate::native::raise::<Value>(&message, code) {
             Err(Signal::Error(e)) if c.ret_used() => {
