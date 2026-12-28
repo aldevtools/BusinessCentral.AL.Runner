@@ -175,6 +175,59 @@ codeunit 78662 "Neighbors BE Answer Tests"
     end;
 
     [Test]
+    procedure Modify_NList_ExtNo_BackOnTheRow()
+    var
+        P: TestPage "Neighbors BE NList";
+    begin
+        Start('X:no');
+        Seed(1);
+        Seed(2);
+        P.OpenEdit();
+        P.First();
+        P.Name.SetValue('b');
+        P.Next();
+        P.Previous();
+        Check(P.Name.Value(), 'b');
+        P.Name.SetValue('c');
+        P.Close();
+        Check(Stored(1), 'a');
+    end;
+
+    // No cell: how the client comes back by First. Main refused the named No and the head refuses it here.
+    [Test]
+    procedure Modify_NList_BackByFirst()
+    var
+        P: TestPage "Neighbors BE NList";
+    begin
+        Start('O:no');
+        Seed(1);
+        Seed(2);
+        P.OpenEdit();
+        P.First();
+        P.Name.SetValue('b');
+        P.Next();
+        P.First();
+        S.Log(P.Name.Value());
+    end;
+
+    // No cell: an exit(false) keeps the answer main gives.
+    [Test]
+    procedure Modify_UList_BackByFirst()
+    var
+        P: TestPage "Neighbors BE UList";
+    begin
+        Start('O:no');
+        Seed(1);
+        Seed(2);
+        P.OpenEdit();
+        P.First();
+        P.Name.SetValue('b');
+        P.Next();
+        P.First();
+        Check(P.Name.Value(), 'a');
+    end;
+
+    [Test]
     procedure InsertByWrite_NCard_OwnNo()
     begin
         InsertByWriteNCard('O:no', true);

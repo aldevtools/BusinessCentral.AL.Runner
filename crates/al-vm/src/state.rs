@@ -748,6 +748,8 @@ pub(crate) struct PageClients {
     pub(crate) ext_vetoed: bool,
     /// The page's own trigger of the last `page_trigger` call ended by running `exit(value)`.
     pub(crate) own_exited: bool,
+    /// A trigger of the last `page_trigger_answer`, the page's or an extension's, vetoed by its named return value.
+    pub(crate) named_vetoed: bool,
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,

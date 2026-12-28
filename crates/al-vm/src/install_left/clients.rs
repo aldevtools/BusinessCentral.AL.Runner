@@ -77,6 +77,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         ext_answers,
         ext_vetoed,
         own_exited,
+        named_vetoed,
         insert_keeps_parts,
         parts_read_past_insert,
         early_stored_hosts,
@@ -132,6 +133,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && ext_answers.is_empty()
         && !ext_vetoed
         && !own_exited
+        && !named_vetoed
         && !insert_keeps_parts
         && parts_read_past_insert.is_none()
         && early_stored_hosts.is_empty()

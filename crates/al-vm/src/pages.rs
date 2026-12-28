@@ -469,6 +469,7 @@ mod typed_handler_temp;
 mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
+mod vetoed_row;
 mod walk_parts;
 pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
@@ -1012,6 +1013,7 @@ impl Session {
             .map(|(_, r)| *r);
         self.pages.ext_vetoed = false;
         self.pages.own_exited = false;
+        self.pages.named_vetoed = false;
         let v = self.page_trigger(st, name, args)?;
         let own = self.own_record_trigger_answer(st, name, routine, v)?;
         // OnInsertRecord and OnModifyRecord of the page extensions: all of them run, the page's first, whatever the others

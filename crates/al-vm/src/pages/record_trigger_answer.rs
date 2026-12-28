@@ -74,6 +74,7 @@ impl Session {
         if !self.probe_cell(st, name, ProbeForm::False)? {
             assume(Assumption::PageTriggerAnswerStartsYes);
         }
+        self.pages.named_vetoed = true;
         Ok(Some(false))
     }
 
@@ -220,6 +221,7 @@ impl Session {
         let vetoes = routine.ret_local.is_some_and(|l| !b && assigns(&routine.body, l));
         if vetoes {
             self.pages.ext_answers.push(None);
+            self.pages.named_vetoed = true;
         }
         // An unnamed return value beside an `exit(value)` that did not run, in the body: Yes, where the default value was read.
         if vetoes || (routine.ret_local.is_none() && super::has_value_exit(&routine.body)) {

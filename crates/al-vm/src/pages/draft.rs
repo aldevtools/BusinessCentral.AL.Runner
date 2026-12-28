@@ -869,9 +869,11 @@ impl Session {
             return Err(error_code("Page cannot be saved.", "SaveAbort"));
         }
         // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
+        let typed = rec.borrow().fields.to_vec();
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]))?;
         let answered_true = keep == Some(true);
         if keep == Some(false) {
+            self.note_vetoed_modify(st, typed)?;
             return Ok(None);
         }
         // An OnModifyRecordEvent subscriber that vetoes the save: the same edit is not saved again, neither after the action that
@@ -944,6 +946,8 @@ impl Session {
         }
         modified?;
         st.borrow_mut().dirty = false;
+        let key = self.row_key(&rec)?;
+        self.forget_vetoed_row(st, &key);
         self.set_xrec(st);
         self.marked_row_saved(st, &rec)?;
         Ok(Some(PageModify {
