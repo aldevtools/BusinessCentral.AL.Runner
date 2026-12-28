@@ -1,4 +1,4 @@
-# Measured by corpus PR 3014 (PGR Provider Tests, PGR Provider Allowed Tests). Every test ends with Error(log), so the log is compared.
+# Measured by corpus PR 3014 (codeunits "PGR Provider Tests", "PGR Provider Allowed Tests", "PGR Provider Link Tests", "PGR Provider Read Tests"). Every test ends with Error(log), so the log is compared.
 NPR Tests::ReadsFilter_EmptyProviderRow	ASSUMED provider-no-row-part-runs-no-find (corpus PR 3014)
 NPR Tests::ReadsFilter_FirstAfterEmpty	ASSUMED provider-no-row-part-runs-no-find (corpus PR 3014)
 NPR Tests::Blind_FirstAfterEmpty	ASSUMED provider-no-row-part-runs-no-find (corpus PR 3014)
