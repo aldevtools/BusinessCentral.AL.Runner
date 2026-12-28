@@ -312,7 +312,7 @@ fn every_plain_field_the_login_may_change_comes_back() {
         .insert(("a".into(), "k".into()), ("v".into(), true, false));
     s.isolated_committed
         .insert(("a".into(), "k".into()), ("v".into(), true, false));
-    s.autoinc.insert(("t".into(), 3), 17);
+    s.autoinc.insert(("t".into(), 3), crate::autoinc::Counter::new(17, 0));
     s.next_guid = 5;
     s.commits += 7;
     s.application_areas = "#All".into();

@@ -476,7 +476,9 @@ impl Session {
             }
             // A measured unlinked part over an empty stored table runs OnNewRecord there too, after its OnFindRecord found no
             // row (corpus PR 2107 NoRowHostNeighbors.al:511 CardHostNoRow_OpenView_StoredPartEmpty `F:=><=No;W;`).
+            // A part whose Provider passes no row runs both there in every mode, a CardPart too.
             if view_part
+                || (self.has_source(st) && self.link_without_provider_row(st).is_some())
                 || ((host_shows_no_row || unlinked_reads) && self.has_source(st) && st.borrow().mode == PageMode::View)
             {
                 let rec = self.page_rec(st);
