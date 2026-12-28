@@ -487,9 +487,11 @@ fn over_old_bytes(buf: &crate::stream::BlobBuf, mark: &[u8], body: &[u8], lead: 
     };
     let (declaration, root) = body.split_at(lead);
     let end = buf.write_pos + mark.len() + lead;
-    let held: &[u8] = if buf.loaded || buf.file { &buf.bytes } else { &[] };
+    let pending = buf.render_pending.as_deref();
+    let stored = (!buf.loaded && !buf.file) || pending.is_some_and(crate::stream::is_unloaded_write_mark);
+    let held: &[u8] = if stored { &[] } else { &buf.bytes };
     let old = held.get(end..).unwrap_or_default();
-    ([mark,declaration, old, root].concat(), end + old.len())
+    ([mark, declaration, old, root].concat(), end + old.len())
 }
 
 /// The bytes of the declaration `text` begins with, in `enc`, and of the line end the writer puts behind it when it indents. A
