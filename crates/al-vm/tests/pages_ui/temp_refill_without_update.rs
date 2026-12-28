@@ -22,6 +22,7 @@ page 51505 "NU Ws"
     begin
         for I := 1 to L.Rows() do begin Rec."Entry No." := I; Rec.Name := StrSubstNo('R%1', I); Rec.Insert(); end;
         if Rec.FindFirst() then;
+        MARK
     end;
 }
 table 51504 "NU Row" { fields { field(1; "Entry No."; Integer) { } field(2; Name; Text[50]) { } } keys { key(PK; "Entry No.") { } } }
@@ -53,8 +54,16 @@ codeunit 51507 C
 "#;
 
 fn run(inserts: bool, routine: &str) -> String {
+    page(inserts, "", routine)
+}
+
+fn page(inserts: bool, mark: &str, routine: &str) -> String {
     let inserts = if inserts { "" } else { "InsertAllowed = false;" };
-    al_testkit::text(al_testkit::run_in(&PAGE.replace("INSERTS", inserts), "C", routine))
+    al_testkit::text(al_testkit::run_in(
+        &PAGE.replace("INSERTS", inserts).replace("MARK", mark),
+        "C",
+        routine,
+    ))
 }
 
 #[test]
@@ -66,4 +75,9 @@ fn the_filled_rows_are_read_and_the_first_is_shown() {
 fn more_rows_than_a_load_or_a_page_with_inserts_keep_the_empty_page() {
     assert_eq!(run(false, "Many"), "|");
     assert_eq!(run(true, "Two"), "|");
+}
+
+#[test]
+fn rows_left_under_marked_only_keep_the_empty_page() {
+    assert_eq!(page(false, "Rec.Mark(true); Rec.MarkedOnly(true);", "Two"), "|");
 }
