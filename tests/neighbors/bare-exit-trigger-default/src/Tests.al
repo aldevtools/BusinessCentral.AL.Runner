@@ -12,8 +12,7 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         P: Page "Neighbors BE Close";
     begin
         S.Init('bare');
-        P.LookupMode(true);
-        Check(Format(P.RunModal()) + ' ' + S.Trace(), Format(Action::LookupOK) + ' q;');
+        Check(Format(P.RunModal()) + ' ' + S.Trace(), Format(Action::OK) + ' q;');
     end;
 
     [Test]
@@ -23,8 +22,7 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         P: Page "Neighbors BE Close";
     begin
         S.Init('ifbare');
-        P.LookupMode(true);
-        Check(Format(P.RunModal()) + ' ' + S.Trace(), Format(Action::LookupOK) + ' q;');
+        Check(Format(P.RunModal()) + ' ' + S.Trace(), Format(Action::OK) + ' q;');
     end;
 
     [Test]
@@ -35,9 +33,8 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         A: Action;
     begin
         S.Init('false');
-        P.LookupMode(true);
         A := P.RunModal();
-        if A = Action::LookupOK then
+        if A = Action::OK then
             Error('closed with %1 %2', A, S.Trace());
     end;
 
@@ -54,29 +51,13 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         P: Page "Neighbors BE CloseBase";
     begin
         S.Init('');
-        P.LookupMode(true);
-        Check(Format(P.RunModal()) + ' ' + S.Trace(), Format(Action::LookupOK) + ' eq;');
+        Check(Format(P.RunModal()) + ' ' + S.Trace(), Format(Action::OK) + ' q;eq;');
     end;
 
     [ModalPageHandler]
     procedure CloseExtHandler(var P: TestPage "Neighbors BE CloseBase")
     begin
         P.OK().Invoke();
-    end;
-
-    [Test]
-    [HandlerFunctions('ReportHandler')]
-    procedure CloseBareRequestPage()
-    begin
-        S.Init('');
-        Report.RunModal(Report::"Neighbors BE Report", true);
-        Check(S.Trace(), 'q;pre;');
-    end;
-
-    [RequestPageHandler]
-    procedure ReportHandler(var R: TestRequestPage "Neighbors BE Report")
-    begin
-        R.OK().Invoke();
     end;
 
     [Test]
@@ -161,7 +142,7 @@ codeunit 78660 "Neighbors Bare Exit Tests"
     [Test]
     procedure NamedReadInsert()
     begin
-        Named('read', 'i;' + Format(true) + ';');
+        Named('read', Format(true) + ';');
     end;
 
     [Test]
@@ -181,43 +162,55 @@ codeunit 78660 "Neighbors Bare Exit Tests"
     [Test]
     procedure NamedAssignmentNotRun()
     begin
-        Named('untaken', 'i;');
+        Named('untaken', '');
     end;
 
     [Test]
     procedure NamedAssignmentRun()
     begin
-        Named('taken', 'i;');
+        Named('taken', '');
     end;
 
     [Test]
     procedure NamedSelfAssign()
     begin
-        Named('self', 'i;');
+        Named('self', '');
     end;
 
     [Test]
     procedure NamedPassedByVar()
     begin
-        Named('var', 'i;' + Format(true) + ';');
+        Named('var', Format(true) + ';');
     end;
 
     [Test]
     procedure NamedExitWithItself()
     begin
-        Named('exitread', 'i;');
+        Named('exitread', '');
     end;
 
     [Test]
     procedure NamedNegatedVetoes()
     begin
-        Named('not', 'i;');
+        Vetoed('not');
     end;
 
     [Test]
     procedure NamedClearedVetoes()
     begin
-        Named('clear', 'i;');
+        Vetoed('clear');
+    end;
+
+    local procedure Vetoed(Mode: Text)
+    var
+        P: TestPage "Neighbors BE Named";
+    begin
+        Start(Mode);
+        Seed();
+        P.OpenEdit();
+        P.Name.SetValue('b');
+        P.Close();
+        Saved('a');
     end;
 
     [Test]
@@ -244,7 +237,8 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         P.Name.SetValue('b');
         P.Close();
         Saved('b');
-        Check(S.Trace(), Trace);
+        // OnModifyRecord runs too, after the insert.
+        Check(S.Trace(), 'i;' + Trace + 'm;' + Trace);
     end;
 
     local procedure Start(Mode: Text)

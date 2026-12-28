@@ -75,6 +75,14 @@ page 78643 "Neighbors BE CloseBase"
 {
     PageType = Card;
     SourceTable = "Neighbors BE Row";
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        S: Codeunit "Neighbors BE State";
+    begin
+        S.Log('q');
+        exit;
+    end;
 }
 
 pageextension 78643 "Neighbors BE CloseExt" extends "Neighbors BE CloseBase"
@@ -186,6 +194,16 @@ page 78647 "Neighbors BE ExtBase"
             field(Name; Rec.Name) { ApplicationArea = All; }
         }
     }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    var
+        S: Codeunit "Neighbors BE State";
+    begin
+        S.Log('i');
+        if S.Mode() = 'bare' then
+            exit;
+        exit(true);
+    end;
 }
 
 pageextension 78647 "Neighbors BE ExtBare" extends "Neighbors BE ExtBase"
@@ -270,8 +288,16 @@ page 78649 "Neighbors BE Named"
         S: Codeunit "Neighbors BE State";
     begin
         S.Log('m');
-        if S.Mode() = 'read' then
-            S.Log(Format(Result));
+        case S.Mode() of
+            'read':
+                S.Log(Format(Result));
+            'var':
+                S.LogVar(Result);
+            'not':
+                Result := not Result;
+            'clear':
+                Clear(Result);
+        end;
     end;
 }
 
