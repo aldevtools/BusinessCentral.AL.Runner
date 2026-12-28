@@ -226,18 +226,10 @@ impl Session {
                     // q_NRC_45_R9*_FNN cells).
                     let dropped = len - list.items.len();
                     let none_left = how == PageMethod::First && dropped > 0 && st.borrow().window.eof;
-                    // A First that drops every row of the view shows the line once more than it dropped rows on BC 28.5
-                    // (corpus-pr3016:"NLS Store Then Drop All Tests", 1, 2, 3 and 10 rows). On the series where Next does not go
-                    // back only three rows are measured, with three shows (corpus-pr2937:"NLA Leaving Rows Tests", v_TM_3_3S). No
-                    // cell has a page with OnNewRecord.
-                    let none_left_shows = match (none_left, self.stays_on_left_row()) {
-                        (false, _) => None,
-                        (true, true) => Some(dropped + 1),
-                        (true, false) => (dropped == 3).then_some(3),
+                    let none_left_shows = match none_left {
+                        true => Some(self.shows_when_none_left(st, &rec, list, dropped)?),
+                        false => None,
                     };
-                    if none_left && (none_left_shows.is_none() || self.runs_row_trigger(st, "onnewrecord")) {
-                        return unsupported(UPDATE_ON_NO_ROW);
-                    }
                     let unmeasured = how == PageMethod::Next && dropped_before && dropped == 0
                         || how == PageMethod::First && dropped > 0 && !none_left;
                     if unmeasured && !self.stays_on_left_row() {
@@ -287,8 +279,15 @@ impl Session {
             }
             let Some(left) = self.row_by_key(&rec, &key)? else {
                 // Where Next does not go back, a move onto a row that is gone reads other rows (the Z3_D, K3_RN and K3_D cells
-                // of corpus-pr3016:"NLS Store Then Write Tests" and "NLS Store Then Step Tests"): no rule.
-                if list.items.len() < len || !self.stays_on_left_row() {
+                // of corpus-pr3016:"NLS Store Then Write Tests" and "NLS Store Then Step Tests"): no rule. Behind a dropped row
+                // only a First from the line that drops every row is measured (the D3_D, D3_yM and D3_zM cells of
+                // corpus-pr3016:"NLS Store Then Drop All Tests").
+                let behind_a_drop = list.items.len() < len;
+                let drops_all = how == PageMethod::First
+                    && line.cursor.is_none()
+                    && list.stored.is_none()
+                    && self.only_row_of_the_view(st, list, to)?;
+                if behind_a_drop && !drops_all || !self.stays_on_left_row() {
                     return unsupported(UPDATE_ON_NO_ROW);
                 }
                 self.read_current_again(st, line)?;
@@ -321,6 +320,24 @@ impl Session {
                 return unsupported(UPDATE_ON_NO_ROW);
             }
         }
+    }
+
+    /// How often the line shows after a First that dropped every row of the list, `dropped` rows. On BC 28.5 once more than it
+    /// dropped rows, for any number of them, deleted ones too, and also when the view has a row that came into it after the
+    /// store: the page does not read that row (corpus-pr3016:"NLS Store Then Drop All Tests", 1 to 45 rows). On the series where
+    /// Next does not go back one cell is measured, three shows (corpus-pr2937:"NLA Leaving Rows Tests", v_TM_3_3S): three rows,
+    /// the first move after the store, no row in the view. No cell has a page with OnNewRecord.
+    fn shows_when_none_left(&mut self, st: &St, rec: &Rec, list: &ClientList, dropped: usize) -> Result<usize, Signal> {
+        if self.runs_row_trigger(st, "onnewrecord") {
+            return unsupported(UPDATE_ON_NO_ROW);
+        }
+        if self.stays_on_left_row() {
+            return Ok(dropped + 1);
+        }
+        if dropped != 3 || list.moved || self.nearest_row(rec)?.is_some() {
+            return unsupported(UPDATE_ON_NO_ROW);
+        }
+        Ok(3)
     }
 
     /// A move found the row of its place deleted or renamed: the page reads the row it stands on again (the K3_D*, K3_RN* and
