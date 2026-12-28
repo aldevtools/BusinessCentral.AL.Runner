@@ -334,9 +334,24 @@ fn an_action_that_inserts_not_all_the_rows_the_part_shows_keeps_its_one_read() {
 fn an_action_that_deletes_and_inserts_a_shown_row_again_keeps_its_one_read() {
     let again = "Line.\"Entry No.\" := I; Line.Grp := I; Line.V := 7; Line.Other := 'row'; Line.Insert();";
     for (name, before, delete, reads) in [
-        ("Delete", "if true then", "if Line.Get(I, 7) then Line.Delete();", "fill=1,7,r;"),
-        ("DeleteAll", "if true then", "Line.SetRange(Grp, I); Line.DeleteAll(); Line.Reset();", "fill=1,7,r;"),
-        ("DeleteAll of nothing", "if false then", "Line.SetRange(Grp, I); Line.DeleteAll(); Line.Reset();", "fill=1,7,r;1,7,r;"),
+        (
+            "Delete",
+            "if true then",
+            "if Line.Get(I, 7) then Line.Delete();",
+            "fill=1,7,r;",
+        ),
+        (
+            "DeleteAll",
+            "if true then",
+            "Line.SetRange(Grp, I); Line.DeleteAll(); Line.Reset();",
+            "fill=1,7,r;",
+        ),
+        (
+            "DeleteAll of nothing",
+            "if false then",
+            "Line.SetRange(Grp, I); Line.DeleteAll(); Line.Reset();",
+            "fill=1,7,r;1,7,r;",
+        ),
     ] {
         let stores = format!("begin Rec.Id := I; Rec.Insert(); {delete} {again} end;");
         let ran = steps(&[
@@ -355,9 +370,11 @@ fn an_action_that_deletes_and_inserts_a_shown_row_again_keeps_its_one_read() {
 /// A part over a temporary table shows its own rows: database rows the action inserts with the same keys are not those rows.
 #[test]
 fn an_action_that_inserts_database_rows_under_the_keys_of_a_temporary_part_keeps_its_one_read() {
-    let row = |n: i32| format!("Rec.\"Entry No.\" := {n}; Rec.Grp := {n}; Rec.V := 7; Rec.Other := 'row'; Rec.Insert();");
+    let row =
+        |n: i32| format!("Rec.\"Entry No.\" := {n}; Rec.Grp := {n}; Rec.V := 7; Rec.Other := 'row'; Rec.Insert();");
     let own_rows = format!("{} {} {} Rec.FindFirst();", row(1), row(2), row(3));
-    let stores = "begin Rec.Id := I; Rec.Insert(); Line.\"Entry No.\" := I; Line.Grp := I; Line.V := 7; Line.Insert(); end;";
+    let stores =
+        "begin Rec.Id := I; Rec.Insert(); Line.\"Entry No.\" := I; Line.Grp := I; Line.V := 7; Line.Insert(); end;";
     let ran = steps(&[
         (VIEW, "SourceTableTemporary = true;"),
         (CODE, &own_rows),
