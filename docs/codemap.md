@@ -158,6 +158,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `cache_gc.rs`: Cleanup of the compile cache folder. Entry: `prune`.
 - `workspace_cache.rs`: Compile cache's workspace layer. Entry: `WorkspaceKey`.
 - `crash.rs`: Names the test a crashed process was running. Entry: `install`.
+- `effect_check.rs`: Effect log check. Entry: `checked`.
 - `deps.rs`: Dependency apps for a corpus run (ADR-013). Entry: `Dependencies`.
 - `discover.rs`: Finds test codeunits. Entry: `test_codeunits`.
 - `discover/objects.rs`: Objects of an AL text, members.
@@ -178,7 +179,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
-- `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_dependencies`.
+- `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_apps`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
@@ -194,6 +195,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `reach.rs`: The reach report. Entry: `report`.
 - `refusals.rs`: Ranks not-run reasons, names and numbers folded. Entry: `normalise_reason`.
 - `stability.rs`: Stability mode: the config (`parse_config`. Entry: `parse_config`.
+- `started_open.rs`: Company-open subscribers of a `StartSession` session. Entry: `plan`.
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
 - `test_suites.rs`: `--test-suites` file.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
@@ -214,6 +216,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caption_in_force.rs`: The caption every reader gets under GlobalLanguage 1031.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
+- `effect_log.rs`: Effect log (ADR-087). Entry: `EffectLog`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable.
 - `clear_shared_codeunit/` (5 files): by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
@@ -232,7 +235,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
 - `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`, `Session::forget_refusal`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
-- `flowfields.rs`: FlowFields, FlowFilters, `CalcFields`.
+- `flowfield_validate.rs`: FlowField `Validate`.
+- `flowfields.rs`: FlowFields, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
 - `group1_sessions/key_entry.rs`: Another record's read of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
@@ -257,7 +261,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `table_keys.rs`: which keys a table has, and their numbers. Entry: `TableKeys::of`.
 - `tables.rs`: Table definitions by object index, with the mark of an assumed table. Entry: `Tables`.
 - `table_filter_captions.rs`: CaptionML captions `Evaluate` into a TableFilter reads. Entries: `table`, `field`.
-- `isolated_commit.rs`: What an isolated subscriber's error undoes. Entry: `isolated_subscriber_restore`.
+- `isolated_commit.rs`: What an isolated subscriber's error undoes. Entry: `isolated_subscriber_failed`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
@@ -299,7 +303,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (68 files): `blob_in_hand.rs`: whether CalcFields keeps an unsaved Blob. `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId. `no_company.rs`. `handed_back.rs`: the mark of a record a closed page handed back.
+- `records/` (68 files): `blob_in_hand.rs`: whether CalcFields keeps an unsaved Blob. `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId. `no_company.rs`. `handed_back.rs`: the mark of a record a closed page handed back. `read_only_writes.rs`: writes of a read-only platform table.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
@@ -333,6 +337,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_stamp.rs`: Session language, WorkDate.
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
+- `sleep_budget.rs`: Time the `Sleep` calls of one test asked for, and its limit. Entry: `Session::start_sleep_budget`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
@@ -340,6 +345,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `login_image/json.rs`: JSON tree in the login image, node by node. Entry: `Walker::json`, `Maker::json`.
 - `resource_reads.rs`: Resource files a session read; changed texts. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
+- `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.
 - `sqlcount.rs`: Model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `task_scheduler_op`.
 - `temp_blob_impl_field.rs`: Blob fields of a temp record streamed. Entry: `note_temp_blob_impl_field`.

@@ -200,6 +200,13 @@ impl View {
         }
     }
 
+    /// Whether [`follow_out`] of an OutStream on `buf` changes nothing: no buffer took the place of this one, the stream
+    /// never moved, it saw every reload, and no record left the buffer.
+    pub(crate) fn rests_on(&self, buf: &BlobBuf) -> bool {
+        let live = &buf.live_view;
+        !self.moved && self.seen_reloads == live.reloads && !live.has_replacement() && live.left_for.is_none()
+    }
+
     /// Moves the stream's view of `buf` to the buffer that replaced it; notes a reload of the content in place.
     fn settle(&mut self, buf: &BlobRef) -> Option<BlobRef> {
         let reloads = buf.borrow().live_view.reloads;

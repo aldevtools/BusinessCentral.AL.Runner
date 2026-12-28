@@ -78,6 +78,7 @@ impl Session {
         let engine = self.engine.clone();
         let object = target.0.borrow().object as usize;
         let fresh = self.cleared_slot_defaults(&engine.program.objects[object].globals);
+        self.note_request_page_source(object, &fresh);
         let mut inst = target.0.borrow_mut();
         for (i, v) in fresh.into_iter().enumerate() {
             if keep.contains(&i) {

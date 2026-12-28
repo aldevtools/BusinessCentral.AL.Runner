@@ -579,7 +579,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 if is_iso {
                     let before = r.read_isolation.assigned();
-                    r.read_isolation = ReadIsolation::level(*i);
+                    r.read_isolation = ReadIsolation::level(*i, self.tx.ended);
                     // The ASSIGNMENT of UpdLock or RepeatableRead on a database table opens the write transaction, the
                     // read under it does not (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState `updlock_set`,
                     // corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockRead, corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockSetWithoutRead; corpus PR 896 corpus:"LT NP4 Misc Tests" Y9_UpdLock_SetAfterCommit_FirstRead,
@@ -607,7 +607,7 @@ impl Session {
                             self.tx.open.locks.note_isolation_lock(key.0, key.1);
                         }
                         // In the company open it starts nothing: no write transaction, and a set of the transaction
-                        // type takes effect (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+                        // type takes effect (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).
                         (ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK, true) if self.opening_company => {
                             al_builtins::assumptions::assume(
                                 al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction,

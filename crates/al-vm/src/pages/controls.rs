@@ -21,6 +21,12 @@ impl Session {
         // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
         // (`relation_text_entry.rs`).
         self.relation_text_entry(st, idx, args)?;
+        self.control_write_value(st, idx, args)
+    }
+
+    /// The write of `control_set_value` after the typed text is read: also the write of a variable control lookup's pick,
+    /// which is a stored key, not typed text (`relation_lookup_variable.rs`).
+    pub(super) fn control_write_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         if st.borrow().lookup_setting_value {
             st.borrow_mut().lookup_left.value_written();
         }
@@ -1076,24 +1082,22 @@ impl Session {
                 self.page_validate_event(st, "onbeforevalidateevent", &element)
                     .inspect_err(|_| from_validation.set(true))?;
             }
-            for (e, r) in &ext_before {
-                self.owner_routine(st, Some(*e), *r)
-                    .inspect_err(|_| from_validation.set(true))?;
-            }
+            let held = self.request_ext_held_value(st, idx)?;
+            self.run_ext_validate(st, &ext_before, &from_validation)?;
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
                     let start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
                     st.borrow_mut().filters_before_validate = Some(start);
                 }
+                self.note_saved_scan_validating(st);
                 if let Err(e) = self.run_control_onvalidate(st, idx, r) {
                     from_page_trigger.set(true);
                     return Err(e);
                 }
             }
-            for (e, r) in &ext_after {
-                self.owner_routine(st, Some(*e), *r)
-                    .inspect_err(|_| from_validation.set(true))?;
-            }
+            self.refuse_request_ext_rewrite(st, idx, held.as_ref())?;
+            self.run_ext_validate(st, &ext_after, &from_validation)?;
+            self.refuse_request_ext_rewrite(st, idx, held.as_ref())?;
             if rec_bound {
                 self.page_validate_event(st, "onaftervalidateevent", &element)
                     .inspect_err(|_| from_validation.set(true))?;
@@ -1387,6 +1391,10 @@ impl Session {
             return Ok(v);
         }
         let field_read = m == PageMethod::Value && args.is_empty();
+        let action = matches!(&c.target, ControlTarget::Control(i) if page_of(&self.engine(), st).controls[*i].kind == ir::ControlKind::Action);
+        let only_reads =
+            field_read || matches!(m, PageMethod::AssertEquals | PageMethod::Caption | PageMethod::Visible);
+        Self::note_client_control_call(st, m, only_reads, action);
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
         // After a GoToKey that moved a list without OnAfterGetCurrRecord a Value read and SetValue read nothing, and the action
@@ -1908,8 +1916,8 @@ pub(super) fn note_refusal(st: &St, idx: usize, text: String) -> Result<(), Sign
 impl Session {
     /// Whether the `modify` triggers `before` (OnBeforeValidate) and `after` (OnAfterValidate) of a control bound to a variable
     /// on the TestPage `st` are a shape nothing pins: OnBeforeValidate outside the request page
-    /// `ir::Report::request_page_ext_triggers` marks (its trigger order is assumption `ext-request-trigger-order`, marked when
-    /// the page opens), and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
+    /// `ir::Report::request_page_ext_triggers` marks (a request page with run-changing extension triggers; their order is
+    /// assumption `ext-request-trigger-order`, marked when the page opens), and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
     /// al-runtime-rs-staging-y64 85d86e7b, reports/extensions/Y64LocalProcNames.al:445 `ext rp MyProc<-ext aftervalidate`
     /// after `base MyProc<-base validate`).
     fn unpinned_ext_validate(&self, st: &St, before: &[(usize, usize)], after: &[(usize, usize)]) -> bool {
@@ -1917,7 +1925,21 @@ impl Session {
         (!before.is_empty() && !ext_triggers_page) || (!after.is_empty() && !self.is_request_page(st))
     }
 
-    /// The validate site of a control written on the TestPage `st`.
+    /// The OnBeforeValidate or OnAfterValidate triggers `triggers` of `modify` blocks (extension, routine), in extension order. An
+    /// error of one is the validation's, not the control's own (`from_validation`).
+    fn run_ext_validate(
+        &mut self,
+        st: &St,
+        triggers: &[(usize, usize)],
+        from_validation: &std::cell::Cell<bool>,
+    ) -> Result<(), Signal> {
+        for (e, r) in triggers {
+            self.owner_routine(st, Some(*e), *r)
+                .inspect_err(|_| from_validation.set(true))?;
+        }
+        Ok(())
+    }
+
     /// The table's validation of field `pos` of the page's record `rec` with `value`, as a TestPage SetValue runs it.
     pub(super) fn validate_table_field(&mut self, st: &St, rec: &Rec, pos: usize, value: Value) -> Result<(), Signal> {
         // The field's OnValidate sees its own number as CurrFieldNo

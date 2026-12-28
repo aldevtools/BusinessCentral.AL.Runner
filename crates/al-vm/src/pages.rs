@@ -267,6 +267,7 @@ mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
 mod relation_lookup_close_only;
+mod relation_lookup_variable;
 pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;
@@ -394,6 +395,8 @@ pub(crate) use open::{ExtClose, Saved, SavedRow, Taken, TestEndValues, written_b
 pub use open::{FunctionRunner, PageValuesCheckpoint};
 mod action_body;
 mod card_part_new_host;
+mod client_row;
+mod empty_open_refill;
 mod empty_part_rec;
 mod empty_part_rec_list;
 mod empty_part_rec_list_triggers;
@@ -460,6 +463,7 @@ pub(crate) mod state;
 mod table_values_allowed;
 mod temp_list_gone_row;
 mod temp_list_refill;
+mod temp_sheet_parts;
 mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
@@ -646,6 +650,8 @@ impl Session {
             // `lookup_refresh.rs` `lookup_move_stopped` reads it.
             st.borrow_mut().lookup_left.curr_record_raised();
         }
+        // Asked before the trigger's own error goes out: an `asserterror` can go on with the filter the trigger left.
+        self.refuse_filtered_variable_lookup(st, name)?;
         let r = r?;
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;
@@ -745,7 +751,7 @@ impl Session {
         self.pages.ext_answers.clear();
         if result.is_ok() {
             for (n, e, r) in &page.ext_triggers {
-                if n == name {
+                if n == name && self.request_ext_trigger_runs(st, name) {
                     let inst = self.owner_instance(st, Some(*e));
                     match self.page_call(st, *e, *r, inst, args.clone()) {
                         Ok((Value::Boolean(b), _)) if has_value_exit(&engine.program.objects[*e].routines[*r].body) => {
@@ -1329,7 +1335,7 @@ impl Session {
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);
         }
-        let result = self.with_released_row(st, |s| s.call(object, r, inst, args));
+        let result = self.with_released_row(st, |s| s.call_as(crate::EffectRole::Trigger, object, r, inst, args));
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {

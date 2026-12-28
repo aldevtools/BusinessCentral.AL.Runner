@@ -34,6 +34,9 @@ pub fn convert_plain(v: Value, t: &RtType) -> Result<Value, Signal> {
         (Value::Integer(_), RtType::Integer)
         | (Value::BigInteger(_), RtType::BigInteger)
         | (Value::Boolean(_), RtType::Boolean) => Ok(v),
+        (Value::Integer(n), RtType::BigInteger) => Ok(Value::BigInteger(i64::from(*n))),
+        // A number beyond Integer takes `convert`'s path, which raises.
+        (Value::BigInteger(n), RtType::Integer) if let Ok(n) = i32::try_from(*n) => Ok(Value::Integer(n)),
         (Value::Decimal(d), RtType::Decimal) if d.mantissa().unsigned_abs() <= 999_999_999_999_999_999 => Ok(v),
         _ => convert(v, t),
     }
@@ -1862,6 +1865,10 @@ pub fn truthy(v: &Value) -> Result<bool, Signal> {
 #[cfg(test)]
 #[path = "ops_marked_text_tests.rs"]
 mod marked_text_tests;
+
+#[cfg(test)]
+#[path = "ops_convert_plain_tests.rs"]
+mod convert_plain_tests;
 
 #[cfg(test)]
 mod tests {

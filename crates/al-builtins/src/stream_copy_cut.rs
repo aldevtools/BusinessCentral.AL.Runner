@@ -84,16 +84,24 @@ pub fn loaded(buf: &mut BlobBuf) {
 /// AL or .NET uses an OutStream on `b`. `stamp` is its stamp, `None` for a stream that is not known to be the newest: a copy, or
 /// one that moved here from a replaced buffer, whose stamp counts the edits of that one ([`stamp_here`]).
 pub fn used(b: &BlobRef, stamp: Option<u32>) {
-    let (older, other) = {
-        let outs = &b.borrow().live_view.outs;
-        (outs.newest != stamp && !outs.older_used, outs.current != stamp)
-    };
+    let (older, other) = changed_by_use(&b.borrow(), stamp);
     if older {
         b.borrow_mut().live_view.outs.older_used = true;
     }
     if other {
         turn_to(&mut b.borrow_mut(), stamp);
     }
+}
+
+/// What a use of the stream stamped `stamp` changes: an older one is noted for the first time, and another one than last wrote.
+fn changed_by_use(buf: &BlobBuf, stamp: Option<u32>) -> (bool, bool) {
+    let outs = &buf.live_view.outs;
+    (outs.newest != stamp && !outs.older_used, outs.current != stamp)
+}
+
+/// Whether [`used`] changes nothing.
+pub(crate) fn use_is_known(buf: &BlobBuf, stamp: Option<u32>) -> bool {
+    changed_by_use(buf, stamp) == (false, false)
 }
 
 /// [`used`] for a writer that takes the Blob out of the stream itself (reports, queries, XMLports, media, .NET).
