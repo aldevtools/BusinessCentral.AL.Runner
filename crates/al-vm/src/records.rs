@@ -561,11 +561,11 @@ impl Session {
     }
 
     /// The store that holds the rows of `rec`'s table: every read of its rows and every write comes here, so a record that
-    /// shares its table on an assumption notes it here (`TempId::rows_flagged`, set in `variant_copy.rs`). It never fails.
+    /// uses rows on an assumption notes it here (`TempId::use_rows`, see `variant_copy.rs`). It never fails.
     pub(crate) fn store_for(&mut self, rec: &Rec) -> Result<&mut MemStore, crate::variant_copy::Never> {
         self.mark_key_order(rec.borrow().table, false);
-        let (store, flagged) = self.store_of(rec);
-        if flagged {
+        let (store, watched) = self.store_of(rec);
+        if watched && (rec.borrow().temp_id.as_ref()).is_some_and(|t| t.use_rows(store.change_counter())) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VariantMoveKeepsTable);
         }
         Ok(store)
@@ -576,24 +576,24 @@ impl Session {
         self.store_of(rec).0.change_counter()
     }
 
-    /// The store of `rec`'s table, and whether `rec`'s handle of a temporary table is flagged (read with the table's id, so a
-    /// record of no temporary table pays nothing for the flag).
+    /// The store of `rec`'s table, and whether the rows of a temporary table are watched (`TempId::rows_watched`, read with the
+    /// table's id, so a record of no temporary table pays nothing for it).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
         // A CRM table's rows are those of a table connection (crm.rs).
         if let Some(id) = self.crm_registration_of(rec) {
             let store = self.crm_stores.store_mut(id);
             return (store.expect("a registration a record holds has a store"), false);
         }
-        let id = rec.borrow().temp_id.as_ref().map(|t| (t.id(), t.rows_flagged()));
+        let id = rec.borrow().temp_id.as_ref().map(|t| (t.id(), t.rows_watched()));
         match id {
-            Some((id, flagged)) => {
+            Some((id, watched)) => {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
                         self.assumed_values_stored.free(&mut self.temps, dead);
                     }
                 }
-                (self.temps.entry(id).or_default(), flagged)
+                (self.temps.entry(id).or_default(), watched)
             }
             None => (&mut self.store, false),
         }

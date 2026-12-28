@@ -319,10 +319,13 @@ impl<'a> Render<'a> {
         }
         let mut temp = None;
         let table = match (&r.temp_id, r.temporary) {
-            (Some(t), true) if !t.rows_flagged() => {
+            (Some(t), true) if !t.rows_watched() => {
                 let n = self.temp_table(t.id());
                 temp = Some(n);
-                format!("temp table {n}{}", if t.assigned() { " of an assigned Variant" } else { "" })
+                format!(
+                    "temp table {n}{}",
+                    if t.assigned() { " of an assigned Variant" } else { "" }
+                )
             }
             (Some(_), true) => return Err("temporary Record whose rows rest on an assumption".into()),
             (None, false) => format!(

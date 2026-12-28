@@ -7,7 +7,7 @@ pub use crate::buffer_assumption::BufferAssumption;
 pub use crate::collections::ListVec;
 use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// The members of the system option `Action`, in docs order (none of the corpus reads an
@@ -374,14 +374,26 @@ pub struct TempId(Rc<TempToken>, HandleMarks);
 struct HandleMarks {
     /// The record's reads and writes of the rows rest on an assumption (al-vm `Session::store_for` notes it).
     rows: bool,
-    /// An Insert through the record rests on it, a read does not.
-    inserts: bool,
     /// The record is the content of a Variant that was assigned a record variable.
     assigned: bool,
 }
 
+/// What al-vm `variant_copy.rs` notes at a temporary table whose rows may rest on an assumption. The tables of the "assigned"
+/// Variants that were moved into each other while empty share one.
+#[derive(Default)]
+struct AssumedRows {
+    /// An Insert shows whether these Variants have a table each, a read of the empty tables does not.
+    by_insert: Cell<bool>,
+    /// A write on the assumption has run: from here on every use of the rows rests on it, through whichever record.
+    written: Cell<bool>,
+}
+
 struct TempToken {
     id: u64,
+    assumed: Rc<AssumedRows>,
+    /// The store's change counter at the last use of the rows through a flagged handle. A counter that went on by the next use
+    /// of the rows tells that this one wrote ([`TempId::use_rows`]).
+    flagged_use: Cell<Option<u64>>,
     release: Rc<RefCell<Vec<u64>>>,
     /// The table was made for a record handed by value (al-vm `record_by_value`): the record it was copied from. The copy's Blob
     /// fields may still share their buffers with that record and its rows.
@@ -434,6 +446,8 @@ impl TempId {
     fn of(id: u64, release: Rc<RefCell<Vec<u64>>>, by_value_of: Option<std::rc::Weak<RefCell<RecordState>>>) -> TempId {
         let token = TempToken {
             id,
+            assumed: Rc::default(),
+            flagged_use: Cell::new(None),
             release,
             by_value_of,
             empty_blob_insert_key: RefCell::new(None),
@@ -462,14 +476,38 @@ impl TempId {
         self.1.rows = true;
     }
 
-    /// Flags this handle: an Insert of its record rests on an assumption.
-    pub fn flag_inserts(&mut self) {
-        self.1.inserts = true;
+    /// Notes that an Insert into this new table or into `source`'s shows that each has rows of its own, on an assumption.
+    pub fn flag_inserts_with(&mut self, source: &TempId) {
+        source.0.assumed.by_insert.set(true);
+        if let Some(token) = Rc::get_mut(&mut self.0) {
+            token.assumed = source.0.assumed.clone();
+        }
     }
 
-    /// Whether [`TempId::flag_inserts`] flagged this handle.
-    pub fn inserts_flagged(&self) -> bool {
-        self.1.inserts
+    /// An Insert into the table: whether it rests on what [`TempId::flag_inserts_with`] noted.
+    pub fn insert_is_assumed(&self) -> bool {
+        let assumed = &self.0.assumed;
+        assumed.written.set(assumed.written.get() || assumed.by_insert.get());
+        assumed.by_insert.get()
+    }
+
+    /// Whether [`TempId::use_rows`] has something to answer or to note.
+    pub fn rows_watched(&self) -> bool {
+        self.rows_flagged() || self.0.flagged_use.get().is_some()
+    }
+
+    /// A use of the rows through this handle while the table's store counts `changes`: whether it rests on an assumption.
+    pub fn use_rows(&self, changes: u64) -> bool {
+        let TempToken {
+            assumed, flagged_use, ..
+        } = &*self.0;
+        if flagged_use.take().is_some_and(|at| at != changes) {
+            assumed.written.set(true);
+        }
+        if self.1.rows {
+            flagged_use.set(Some(changes));
+        }
+        self.rows_flagged()
     }
 
     /// Notes at this handle whether its record is the content of a Variant that was assigned a record variable.
@@ -492,9 +530,9 @@ impl TempId {
             .and_then(std::rc::Weak::upgrade)
     }
 
-    /// Whether [`TempId::flag_rows`] flagged this handle.
+    /// Whether the rows rest on an assumption for this handle: [`TempId::flag_rows`] flagged it, or a write that rests on one ran.
     pub fn rows_flagged(&self) -> bool {
-        self.1.rows
+        self.1.rows || self.0.assumed.written.get()
     }
 
     /// Whether the table was made for a record handed by value ([`TempId::new_by_value_copy`]).
@@ -591,6 +629,9 @@ impl TempId {
     pub fn image_parts(&self) -> TempTokenParts {
         let TempToken {
             id,
+            // No image is taken of a record whose rows are watched ([`TempId::rows_watched`]).
+            assumed: _,
+            flagged_use: _,
             // The session's release queue: the thaw makes the table in the thawn session, with that session's queue.
             release: _,
             by_value_of,

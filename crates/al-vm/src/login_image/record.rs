@@ -311,7 +311,7 @@ impl Walker<'_> {
         }
         let temp = match temp_id.as_ref().map(|t| (t, t.image_parts())) {
             Some((_, p)) if p.by_value_copy => return Err(refuse("temporary Record of a by-value copy's table")),
-            Some((t, _)) if t.rows_flagged() => {
+            Some((t, _)) if t.rows_watched() => {
                 return Err(refuse("temporary Record whose rows rest on an assumption"));
             }
             Some((t, _)) => Some(self.handle(Holder::TempTable(t.clone()), 1, format!("{path} temporary table"))),

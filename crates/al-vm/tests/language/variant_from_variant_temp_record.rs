@@ -636,6 +636,140 @@ codeunit 69893 T
         exit(Format(L.CountRows(V)));
     end;
 }
+interface "VVT Reader"
+{
+    procedure Rows(P: Variant): Integer;
+}
+codeunit 69897 "VVT Reader Impl" implements "VVT Reader"
+{
+    procedure Rows(P: Variant): Integer
+    var
+        R: RecordRef;
+    begin
+        R.GetTable(P);
+        exit(R.Count());
+    end;
+}
+codeunit 69898 Keep
+{
+    SingleInstance = true;
+
+    var
+        Temp: Record "VVT Line" temporary;
+        V: Variant;
+        W: Variant;
+
+    // V is "assigned", so W gets a table of its own.
+    procedure Assign()
+    begin
+        Clear(V);
+        Clear(W);
+        V := Temp;
+        W := V;
+    end;
+
+    procedure InsertV()
+    begin
+        Ins(V);
+    end;
+
+    procedure InsertW()
+    begin
+        Ins(W);
+    end;
+
+    procedure AssignAfterInsert()
+    begin
+        V := Temp;
+        Ins(V);
+        W := V;
+    end;
+
+    procedure RowsV(): Text
+    begin
+        exit(Format(N(V)));
+    end;
+
+    procedure RowsW(): Text
+    begin
+        exit(Format(N(W)));
+    end;
+
+    procedure RowsTemp(): Text
+    begin
+        exit(Format(Temp.Count()));
+    end;
+
+    procedure InsertTemp()
+    begin
+        Temp."Entry No." += 100;
+        Temp.Insert();
+    end;
+
+    procedure InsertThroughMove()
+    begin
+        InsertMoved(Temp);
+    end;
+
+    local procedure InsertMoved(P: Variant)
+    begin
+        W := P;
+        Ins(W);
+    end;
+
+    procedure ReadThroughMove()
+    begin
+        ReadMoved(Temp);
+    end;
+
+    local procedure ReadMoved(P: Variant)
+    begin
+        W := P;
+        N(W);
+    end;
+
+    procedure RecordParameterIntoInterface(): Text
+    begin
+        exit(InterfaceRows(V));
+    end;
+
+    local procedure InterfaceRows(var T: Record "VVT Line" temporary): Text
+    var
+        Impl: Codeunit "VVT Reader Impl";
+        Reader: Interface "VVT Reader";
+    begin
+        Reader := Impl;
+        exit(Format(Reader.Rows(T)));
+    end;
+
+    procedure RecordParameterAsResult(): Text
+    begin
+        W := Wrap(V);
+        exit(Format(N(W)));
+    end;
+
+    local procedure Wrap(var T: Record "VVT Line" temporary): Variant
+    begin
+        exit(T);
+    end;
+
+    local procedure Ins(var P: Variant)
+    var
+        R: RecordRef;
+    begin
+        R.GetTable(P);
+        R.Field(1).Value := R.Count() + 1;
+        R.Insert();
+    end;
+
+    local procedure N(var P: Variant): Integer
+    var
+        R: RecordRef;
+    begin
+        R.GetTable(P);
+        exit(R.Count());
+    end;
+}
 "#;
 
 /// Runs `routine` of codeunit `T` and returns its text and whether it marked any assumption.
@@ -719,6 +853,59 @@ fn the_other_moves_keep_the_rows_on_the_assumption() {
     ] {
         assert_eq!(run(routine), (rows.into(), true), "{routine}");
     }
+}
+
+/// Runs the routines on one instance of codeunit `Keep`, as tests that follow each other use a single instance codeunit: the
+/// text of the last one (empty when it returns none) and whether it alone marked an assumption.
+fn last(routines: &[&str]) -> (String, bool) {
+    let mut built = al_testkit::Built::from_source(SRC);
+    let instance = built.session.instance(built.routine_in("Keep", routines[0]).0);
+    let mut end = (String::new(), false);
+    for routine in routines {
+        al_builtins::assumptions::clear_hits();
+        let (object, index) = built.routine_in("Keep", routine);
+        let (value, _) = (built.session.call(object, index, instance.clone(), vec![]))
+            .unwrap_or_else(|e| panic!("{routine} of {routines:?}: {e:?}"));
+        let returns_text = matches!(value, al_builtins::value::Value::Text(..));
+        end = (if returns_text { text(Ok(value)) } else { String::new() }, marked());
+    }
+    end
+}
+
+/// An "assigned" Variant (cells E01-E07 of the neighbor app): two empty tables look like one, so only an Insert, or rows from
+/// before the move, show the assumption.
+#[test]
+fn an_assigned_variant_is_flagged_when_a_row_shows_it() {
+    assert_eq!(last(&["Assign", "RowsW"]), ("0".into(), false));
+    assert!(last(&["Assign", "InsertW"]).1);
+    assert!(last(&["Assign", "InsertV"]).1);
+    assert_eq!(last(&["AssignAfterInsert", "RowsW"]), ("0".into(), true));
+    assert_eq!(last(&["AssignAfterInsert", "RowsV"]), ("1".into(), false));
+}
+
+/// Rows written on the assumption keep it: a later test that reads them through a record no move flagged is a flagged pass
+/// too. A read on the assumption leaves no mark at the rows.
+#[test]
+fn rows_written_on_the_assumption_flag_a_later_test() {
+    assert_eq!(last(&["InsertThroughMove", "RowsTemp"]), ("1".into(), true));
+    assert_eq!(
+        last(&["InsertThroughMove", "InsertTemp", "RowsTemp"]),
+        ("2".into(), true)
+    );
+    assert_eq!(last(&["Assign", "InsertW", "RowsV"]), ("0".into(), true));
+    assert_eq!(last(&["Assign", "InsertV", "RowsW"]), ("0".into(), true));
+    assert_eq!(
+        last(&["ReadThroughMove", "InsertTemp", "RowsTemp"]),
+        ("1".into(), false)
+    );
+}
+
+/// A `var` Record parameter bound to an "assigned" Variant is a record variable: a Variant parameter of an interface method
+/// (cell F06, there a procedure) and a Variant result (cells F06 and H17) share its table.
+#[test]
+fn a_record_parameter_over_an_assigned_variant_shares_its_table() {
+    assert_eq!(last(&["AssignAfterInsert", "RecordParameterIntoInterface"]).0, "1");
+    assert_eq!(last(&["AssignAfterInsert", "RecordParameterAsResult"]).0, "1");
 }
 
 /// The move alone notes nothing: a read of the moved record's field values (the source's current row) stays clean, also after

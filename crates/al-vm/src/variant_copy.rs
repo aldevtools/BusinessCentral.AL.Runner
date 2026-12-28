@@ -22,8 +22,9 @@
 //!
 //! The cells C1-C7 and C9 of corpus:"LT VFV Tests" (codeunit 96471; [`Session::pinned_move`]) pin the third row for their shapes.
 //! Every other shape rests on assumption `variant-move-keeps-table`: the new record's handle of the table is flagged
-//! (`TempId::flag_rows`, `TempId::flag_inserts`), and a use of the rows through it notes the assumption (`Session::store_for`,
-//! [`note_insert`]). The move alone notes nothing.
+//! (`TempId::flag_rows`, `TempId::flag_inserts_with`), and a use of the rows through it notes the assumption
+//! (`Session::store_for`, [`note_insert`]). The move alone notes nothing. Once such a use wrote a row, every later use of the
+//! table notes it, through whichever record and in a later test too (`TempId::use_rows`).
 
 use crate::var_option::Store;
 use crate::{Frame, Session};
@@ -193,12 +194,11 @@ impl Session {
         let mut table = self.new_by_value_temp_id(rc);
         table.set_assigned(true);
         let written = self.store_changes(rc) > 0;
-        if let Some(source) = &mut rc.borrow_mut().temp_id {
+        if let Some(source) = &rc.borrow().temp_id {
             if written || source.rows_flagged() {
                 table.flag_rows();
             } else {
-                table.flag_inserts();
-                source.flag_inserts();
+                table.flag_inserts_with(source);
             }
         }
         let mut taken = rc.borrow().copy_as_unmeasured_variable();
@@ -339,7 +339,7 @@ fn sole_holder(rec: &RecordState) -> bool {
 /// An Insert through `rec`: from here on it shows whether an "assigned" Variant and the target of its move have a table each
 /// ([`Session::out_of_variant`]).
 pub(crate) fn note_insert(rec: &Rc<RefCell<RecordState>>) {
-    if rec.borrow().temp_id.as_ref().is_some_and(|t| t.inserts_flagged()) {
+    if rec.borrow().temp_id.as_ref().is_some_and(|t| t.insert_is_assumed()) {
         assume(Assumption::VariantMoveKeepsTable);
     }
 }
