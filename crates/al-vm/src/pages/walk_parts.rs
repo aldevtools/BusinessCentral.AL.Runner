@@ -8,7 +8,7 @@
 //! and the FactBoxes of a temporary Worksheet at a GoToKey (`temp_sheet_parts.rs`)
 //! (`WalkParts`, the passed row as `HostMove::passing`). Entry points: `walk_reads_parts`,
 //! `sync_parts_passed` (by `part_held_row.rs` `pass_host_row`), `stepped_walk_reads_parts` (by `gotokey_find.rs`
-//! `go_to_key_current_only` and `rows_client.rs` `go_to_key_in_client_rows`).
+//! `go_to_key_current_only`).
 
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -89,8 +89,8 @@ impl Session {
         Ok(())
     }
 
-    /// A list with OnAfterGetCurrRecord steps from its first row to the key one row at a time (`go_to_key_current_only`,
-    /// `go_to_key_in_client_rows`): the shape in which its parts read at each row it passes (`sync_parts_passed`). Every other
+    /// A list with OnAfterGetCurrRecord alone among its row triggers steps from its first row to the key one row at a time
+    /// (`go_to_key_current_only`): the shape in which its parts read at each row it passes (`sync_parts_passed`). Every other
     /// host's parts read nothing there, as before.
     pub(super) fn stepped_walk_reads_parts(
         &mut self,

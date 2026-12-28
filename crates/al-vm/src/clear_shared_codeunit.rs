@@ -964,7 +964,7 @@ impl Session {
             .is_some_and(|o| measured(o, store, holding, hold))
             && (holding != Holding::SharedUncalled
                 || !five_stores(store)
-                || !lists_interface(&self.engine.program, rc.borrow().object as usize))
+                || self.implements_no_interface(rc.borrow().object as usize))
     }
 
     /// The cells of `ClearAll()` in owner kind `o` that open corpus PR 2867 measures beside [`measured`]'s, for
