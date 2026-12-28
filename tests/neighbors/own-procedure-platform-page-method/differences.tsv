@@ -24,3 +24,8 @@ NB12339 Tests::NoParentheses_Update	ASSUMED own-procedure-beside-page-method
 NB12339 Tests::ProtectedBase_CurrPage_Close	ASSUMED own-procedure-beside-page-method
 NB12339 Tests::ProtectedBase_CurrPage_SaveRecord	ASSUMED own-procedure-beside-page-method
 NB12339 Tests::ProtectedBase_CurrPage_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_AttributedProcedure	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_ExtensionCallsInternalBase	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_ExtensionCallsPublicBase	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_ExtensionOwnPublic	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_TwoProcedures	ASSUMED own-procedure-beside-page-method
