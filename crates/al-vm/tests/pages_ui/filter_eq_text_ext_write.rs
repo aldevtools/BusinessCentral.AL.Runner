@@ -6,7 +6,8 @@
 use al_testkit::refusal;
 
 const SRC: &str = r#"
-table 51560 "XW Line" { fields { field(1; Id; Integer) { } field(2; IsHist; Boolean) { } } keys { key(PK; Id) { } } }
+enum 51565 "XW Kind" { value(0; A) { } value(1; B) { } }
+table 51560 "XW Line" { fields { field(1; Id; Integer) { } field(2; IsHist; Boolean) { } field(3; Kind; Enum "XW Kind") { } } keys { key(PK; Id) { } } }
 page 51561 "XW Host"
 {
     PageType = Worksheet;
@@ -14,7 +15,7 @@ page 51561 "XW Host"
     SourceTableTemporary = true;
     InsertAllowed = false;
     DeleteAllowed = false;
-    layout { area(Content) { repeater(R) { field(IdCtl; Rec.Id) { } field(HistCtl; Rec.IsHist) { } } } }
+    layout { area(Content) { repeater(R) { field(IdCtl; Rec.Id) { } field(HistCtl; Rec.IsHist) { } field(KindCtl; Rec.Kind) { } } } }
     actions
     {
         area(Processing)
@@ -70,8 +71,22 @@ codeunit 51564 C
         P.Filter.SetFilter(IsHist, '=1');
         exit(P.IdCtl.Value());
     end;
+    procedure MovesEnum(): Text
+    var P: TestPage "XW Host";
+    begin
+        P.OpenEdit(); P.Fill.Invoke(); P.GoToKey(3); P.MoveCtl.SetValue('abc');
+        P.Filter.SetFilter(Kind, '=B');
+        exit(P.IdCtl.Value());
+    end;
 }
 "#;
+
+// The page's event is served only while no OnValidate moved Rec, for an Enum text too.
+#[test]
+fn an_enum_text_after_a_write_that_moved_rec_is_not_served() {
+    let why = refusal(al_testkit::run_in(SRC, "C", "MovesEnum"));
+    assert!(why.contains("SetFilter"), "{why}");
+}
 
 #[test]
 fn a_write_that_keeps_the_row_is_served() {

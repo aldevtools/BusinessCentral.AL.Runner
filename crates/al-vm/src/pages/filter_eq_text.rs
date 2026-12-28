@@ -449,7 +449,8 @@ impl Session {
     ///   `TestFilter_SetFilter_PartOpen*`; on a FactBox without a read trigger: corpus PR 2919 `Quiet_*`);
     /// - an event subscriber of the page, static or `Manual`, on a host with InsertAllowed = false, listens to an event of
     ///   `events_outside_filters` (`SetFilter` raises none of them: corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919
-    ///   "XA HXS Tests", corpus PR 2923 "XA HXE Tests"); no event subscriber of a FactBox.
+    ///   "XA HXS Tests", corpus PR 2923 "XA HXE Tests"); no event subscriber of a FactBox. Such a page is served only while no
+    ///   OnValidate moved Rec to another row (corpus PR 2919 "XA HXW Tests" `Move_*`).
     pub(super) fn extended_reads_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let within =
@@ -460,6 +461,7 @@ impl Session {
             true => &["onaftergetcurrrecord", "onopenpage"],
             false => &["onaftergetcurrrecord"],
         };
+        let row_kept = !st.borrow().onvalidate_moved_row;
         let events_no_filter_raises = || {
             let names = super::event_raise_sites::events_outside_filters(&engine, object);
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -468,7 +470,7 @@ impl Session {
         let host = page_of(&engine, st);
         let mut parts = host.controls.iter().filter_map(|c| c.part_page);
         within(host, &["onopenpage"])
-            && (!engine.events.any_subscriber_of(object) || (no_insert && events_no_filter_raises()))
+            && (!engine.events.any_subscriber_of(object) || (no_insert && row_kept && events_no_filter_raises()))
             && parts.all(|p| {
                 let page = engine.program.objects[p].page.as_ref();
                 !engine.events.any_subscriber_of(p)
