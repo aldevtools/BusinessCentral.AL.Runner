@@ -23,3 +23,9 @@ Neutral Rule Tests::List_WriteCopy_Edit	ASSUMED document-part-action-calculated-
 Neutral Rule Tests::List_WriteSelf_View	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
 Neutral Rule Tests::SavingCard_Calculate_Edit	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
 Neutral Rule Tests::Worksheet_Calculate_Edit	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Rule Tests::CurrentDocument_TypedView_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Rule Tests::GuardedDocument_Typed_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Rule Tests::ServedDocument_Typed_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Rule Tests::SoloDocument_Typed_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Rule Tests::SoloServedDocument_Typed_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Kept Rule Tests::Kept_ServedDocument_Typed_Update	REFUSED reading a row after CurrPage.Update on a page with OnFindRecord

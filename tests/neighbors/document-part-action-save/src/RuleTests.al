@@ -256,92 +256,73 @@ codeunit 55240 "Neutral Rule Tests"
         Check('G1', 'Original', 'Old', 0);
     end;
 
-    // Keeps the earlier answer.
+    // A typed value on the other measured pages. The action sees the value in the stored row.
 
     [Test]
-    procedure Kept_Card_Assign_Edit()
+    [HandlerFunctions('StoredTitleIsTyped')]
+    procedure GuardedDocument_Typed_Calculate()
     var
         Row: Record "Neutral Rule Row";
-        Card: TestPage "Neutral Rule Card";
+        Document: TestPage "Neutral Rule Guarded Document";
     begin
-        Initialize(Row, 'K1');
-        Card.OpenEdit();
-        Card.GoToRecord(Row);
-        Card.Assign.Invoke();
-        Card.Close();
-        Check('K1', 'Original', 'Assigned', 1);
-    end;
-
-    [Test]
-    procedure Kept_Document_Typed_Assign()
-    var
-        Row: Record "Neutral Rule Row";
-        Document: TestPage "Neutral Rule Document";
-    begin
-        Initialize(Row, 'K2');
+        Initialize(Row, 'H1');
         Document.OpenEdit();
         Document.GoToRecord(Row);
         Document.Title.SetValue('Typed');
-        Document.Assign.Invoke();
+        Document.Calculate.Invoke();
+        Document.Title.AssertEquals('Typed');
         Document.Close();
-        Check('K2', 'Typed', 'Assigned', 2);
+        Check('H1', 'Typed', 'Old', 1);
     end;
 
     [Test]
-    procedure Kept_Card_Typed_Calculate()
+    [HandlerFunctions('StoredTitleIsTyped')]
+    procedure SoloDocument_Typed_Calculate()
     var
         Row: Record "Neutral Rule Row";
-        Card: TestPage "Neutral Rule Card";
+        Document: TestPage "Neutral Rule Solo Document";
     begin
-        Initialize(Row, 'K3');
-        Card.OpenEdit();
-        Card.GoToRecord(Row);
-        Card.Title.SetValue('Typed');
-        Card.Calculate.Invoke();
-        Card.Close();
-        Check('K3', 'Typed', 'Old', 2);
+        Initialize(Row, 'H2');
+        Document.OpenEdit();
+        Document.GoToRecord(Row);
+        Document.Title.SetValue('Typed');
+        Document.Calculate.Invoke();
+        Document.Title.AssertEquals('Typed');
+        Document.Close();
+        Check('H2', 'Typed', 'Old', 1);
     end;
 
     [Test]
-    procedure Kept_CurrentCard_Calculate_Edit()
+    [HandlerFunctions('StoredTitleIsTyped')]
+    procedure SoloServedDocument_Typed_Calculate()
     var
         Row: Record "Neutral Rule Row";
-        Card: TestPage "Neutral Rule Current Card";
+        Document: TestPage "Neutral Rule Solo Served Doc";
     begin
-        Initialize(Row, 'K4');
-        Card.OpenEdit();
-        Card.GoToRecord(Row);
-        Card.Calculate.Invoke();
-        Card.Close();
-        Check('K4', 'Original', 'Old', 1);
+        Initialize(Row, 'H3');
+        Document.OpenEdit();
+        Document.GoToRecord(Row);
+        Document.Title.SetValue('Typed');
+        Document.Calculate.Invoke();
+        Document.Close();
+        Check('H3', 'Typed', 'Old', 1);
     end;
 
     [Test]
-    procedure Kept_Worksheet_WriteSelf_Edit()
+    [HandlerFunctions('StoredTitleIsTyped')]
+    procedure CurrentDocument_TypedView_Calculate()
     var
         Row: Record "Neutral Rule Row";
-        Worksheet: TestPage "Neutral Rule Worksheet";
+        Document: TestPage "Neutral Rule Current Document";
     begin
-        Initialize(Row, 'K5');
-        Worksheet.OpenEdit();
-        Worksheet.GoToRecord(Row);
-        Worksheet.WriteSelf.Invoke();
-        Worksheet.Close();
-        Check('K5', 'Original', 'By the row', 2);
-    end;
-
-    [Test]
-    procedure Kept_SavingCard_WriteCopyOpen_Edit()
-    var
-        Row: Record "Neutral Rule Row";
-        Card: TestPage "Neutral Rule Saving Card";
-    begin
-        Initialize(Row, 'K6');
-        Card.OpenEdit();
-        Card.GoToRecord(Row);
-        Card.WriteCopyOpen.Invoke();
-        Card.Close();
-        Check('K6', 'Original', 'Old', 1);
+        Initialize(Row, 'H4');
+        Document.OpenView();
+        Document.GoToRecord(Row);
+        Document.Title.SetValue('Typed');
+        Document.Calculate.Invoke();
+        Document.Title.AssertEquals('Typed');
+        Document.Close();
+        Check('H4', 'Typed', 'Old', 1);
     end;
 
     [MessageHandler]

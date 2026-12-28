@@ -278,6 +278,7 @@ page 55232 "Neutral Rule Served Document"
         {
             action(Calculate) { trigger OnAction() begin RowAction.Calculate(Rec); end; }
             action(WriteSelf) { trigger OnAction() begin RowAction.WriteSelf(Rec); end; }
+            action(Stay) { trigger OnAction() begin CurrPage.Update(false); end; }
         }
     }
 
