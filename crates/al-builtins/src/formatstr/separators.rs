@@ -23,6 +23,11 @@ use rust_decimal::Decimal;
 /// FormatLengthNumberRegion.al, not yet pinned); the named character groups the digits, as on `<Integer>`.
 const THOUSAND_AND_CHARACTER: &str = "<Integer Thousand><1000Character,,>";
 
+/// The one string measured with a `<1000Character>` before `<Integer Thousand>`: the character changes nothing, the comma stays
+/// (`1,234.5678`; assumption `decimal-field-format-string`, on a Decimal variable and on a field). Not measured under a report
+/// format region.
+const CHARACTER_BEFORE_THOUSAND: &str = "<1000Character,.><Integer Thousand><Decimals>";
+
 /// One code of a template of this family.
 enum Code {
     Sign,
@@ -81,6 +86,10 @@ pub(super) fn format(
     }
     if thousand.is_none() && comma.is_none() {
         return None;
+    }
+    if template == CHARACTER_BEFORE_THOUSAND && !whole_number_type && crate::format::region_in_force(ctx).is_none() {
+        assume(Assumption::DecimalFieldFormatString);
+        thousand = None;
     }
     let integers = codes
         .iter()

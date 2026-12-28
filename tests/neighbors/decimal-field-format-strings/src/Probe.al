@@ -187,6 +187,72 @@ codeunit 59810 "DFFS Tests"
     end;
 
     [Test]
+    procedure SeparatorOnVariable()
+    var
+        Qty: Decimal;
+    begin
+        Qty := 1234.5678;
+        Check('1,234.5678', Format(Qty, 0, '<1000Character,.><Integer Thousand><Decimals>'));
+    end;
+
+    [Test]
+    procedure SeparatorUnitAmount()
+    var
+        Qty: Record "DFFS Qty";
+    begin
+        Qty.AF2 := 12;
+        Check('12.00', Format(Qty.AF2, 0, '<1000Character,.><Integer Thousand><Decimals>'));
+    end;
+
+    [Test]
+    procedure SeparatorOtherCombination()
+    var
+        Qty: Record "DFFS Qty";
+    begin
+        Qty.D22 := 1234.5;
+        Check('', Format(Qty.D22, 0, '<1000Character,.><Integer Thousand>'));
+    end;
+
+    [Test]
+    procedure FieldRefPlainString()
+    var
+        Qty: Record "DFFS Qty";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        Qty.D02 := 0.005;
+        RecRef.GetTable(Qty);
+        FRef := RecRef.Field(2);
+        Check('0.005', Format(FRef, 0, Sid));
+    end;
+
+    [Test]
+    procedure FieldRefPrecisionString()
+    var
+        Qty: Record "DFFS Qty";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        Qty.D02 := 12;
+        RecRef.GetTable(Qty);
+        FRef := RecRef.Field(2);
+        Check('12.00', Format(FRef, 0, '<Precision,2:2><Integer><Decimals>'));
+    end;
+
+    [Test]
+    procedure FieldRefIntegerField()
+    var
+        Qty: Record "DFFS Qty";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        Qty.PK := 12;
+        RecRef.GetTable(Qty);
+        FRef := RecRef.Field(1);
+        Check('12', Format(FRef, 0, '<Integer>'));
+    end;
+
+    [Test]
     procedure StandardThreeMinPlaces()
     var
         Qty: Record "DFFS Qty";

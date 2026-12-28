@@ -108,6 +108,14 @@ pub(super) fn format_decimal_field(
             if t.contains("<Precision,") {
                 return plain(ctx, r, args);
             }
+            // The unit amount (mode 2) follows the field's rule beyond the pinned strings on BC 28 and later only: the 27 series
+            // is not measured.
+            if mode == 2
+                && !FIELD_FORMAT_STRINGS.contains(&t)
+                && !ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28)
+            {
+                return plain(ctx, r, args);
+            }
             if t != "<Standard Format,2>" {
                 if let (Value::Decimal(d), Some(places), true) = (&args[0], places, t.contains('<')) {
                     return format_field_string(ctx, *d, len, t, places, mode == 2);
@@ -207,6 +215,13 @@ fn format_field_string(
         crate::formatstr::format_with_field_places(&Value::Decimal(rounded), len, template, (min, negative_zero), ctx),
         language,
     );
+    // A Decimal variable raises the invalid-format error for every unmeasured `<1000Character,x>` with `<Integer Thousand>`
+    // (`formatstr::separators`), also where BC takes the string. The field does not repeat that error.
+    if !unit_amount && template.contains("<1000Character,") && matches!(out, Err(Signal::Error(_))) {
+        return Err(Signal::unsupported(format!(
+            "Format of a Decimal field with DecimalPlaces or an AutoFormat with the format string `{template}` (not pinned)"
+        )));
+    }
     let pinned = !lone_standard
         && if unit_amount {
             FIELD_FORMAT_STRINGS.contains(&template) || formats_like_a_variable(ctx, d, len, template, &out)
@@ -532,10 +547,35 @@ pub(super) fn format_2(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
     let len = int_arg(args, 1).unwrap_or(0) as i32;
     let template = text_arg(args, 2)?;
     let language = ctx.language();
+    let of_field = decimal_of_fieldref(ctx, &args[0], &template);
+    let value = of_field.as_ref().unwrap_or(&args[0]);
     format_string_out(
-        crate::formatstr::format_with_string(&args[0], len, &template, ctx),
+        crate::formatstr::format_with_string(value, len, &template, ctx),
         language,
     )
+}
+
+/// The value that `Format(FieldRef, Length, FormatString)` of a Decimal field formats: the stored one, as a Decimal variable,
+/// without the field's places (assumption `decimal-field-format-string`). `None` for every other value, and for a string with
+/// a `<Precision,..>` code or without any code, which is not measured on a FieldRef.
+fn decimal_of_fieldref(ctx: &mut dyn Ctx, value: &Value, template: &str) -> Option<Value> {
+    let Value::Library(_, l) = value else {
+        return None;
+    };
+    if !matches!(&*l.borrow(), crate::value::LibraryValue::FieldRef(..))
+        || !template.contains('<')
+        || template.contains("<Precision,")
+    {
+        return None;
+    }
+    // A FieldRef that cannot be read keeps the refusal of its own path.
+    ctx.format_fieldref_read(value).ok()?;
+    let stored = plain_fieldref_value(ctx, &mut value.clone()).ok()?;
+    if !matches!(stored, Value::Decimal(_)) {
+        return None;
+    }
+    assume(Assumption::DecimalFieldFormatString);
+    Some(stored)
 }
 
 /// The result of a format string: the text, or the error or refusal `formatstr` marks in its `Err`.

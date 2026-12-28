@@ -169,15 +169,25 @@ codeunit 87391 C
         Row.DP22 := 5;
         case Which of
             1:
-                exit(Format(Row.DP22, 0, '<Integer><Comma,.><Decimals>'));
+                exit(Format(Row.DP22, 0, '<Standard Format,1><Comma,.>'));
             2:
-                begin
-                    Row.DP22 := -0.001;
-                    exit(Format(Row.DP22, 0, '<Standard Format,0>'));
-                end;
+                exit(Format(Row.DP22, 0, '<1000Character,.><Integer Thousand>'));
             3:
                 exit(Format(Row.DP22, 0, '<Year4>'));
         end;
+    end;
+
+    // One value: the field with DecimalPlaces 2:2, a Decimal variable, and a FieldRef to the field.
+    procedure Issue12400(D: Decimal; Spec: Text): Text
+    var
+        Row: Record "FS Ro Row";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        Row.DP22 := D;
+        RecRef.GetTable(Row);
+        FRef := RecRef.Field(2);
+        exit(Format(Row.DP22, 0, Spec) + '|' + Format(D, 0, Spec) + '|' + Format(FRef, 0, Spec));
     end;
 }
 "#;
@@ -351,8 +361,35 @@ fn format_strings_on_decimal_places_fields() {
     }
 }
 
-/// A code the probes did not measure on a field (`<Comma,..>`, a date code), and a standard format of a negative value that rounds to
-/// zero, stay refused.
+/// Corpus PR 3028, codeunit "LT Dec Field Fmt Strings" (assumption `decimal-field-format-string`): the 2:2 field, a Decimal
+/// variable and a FieldRef.
+#[test]
+fn field_variable_and_fieldref_strings() {
+    let cases = [
+        ("12", "<Integer><Comma,.><Decimals>", "12.00|12|12"),
+        (
+            "1234.5678",
+            "<Integer><Comma,.><Decimals>",
+            "1234.57|1234.5678|1234.5678",
+        ),
+        ("-0.001", "<Standard Format,0>", "-0.00|-0.001|-0.001"),
+        ("-0.5", "<1000Character,.><Integer Thousand><Decimals>", "0.50|0.5|0.5"),
+        (
+            "1234.5678",
+            "<1000Character,.><Integer Thousand><Decimals>",
+            "1,234.57|1,234.5678|1,234.5678",
+        ),
+    ];
+    for (d, spec, want) in cases {
+        let args = vec![Value::Decimal(d.parse().unwrap()), Value::Text(spec.into())];
+        match call("29.0", "Issue12400", args) {
+            Ok(Value::Text(t)) => assert_eq!(t.as_str(), want, "{d} {spec}"),
+            other => panic!("{d} {spec}: {other:?}"),
+        }
+    }
+}
+
+/// Strings that the runner refuses on a Decimal variable or reads wrongly there, and a date code, stay refused on a field.
 #[test]
 fn unpinned_field_format_strings_are_refused() {
     for which in [1, 2, 3] {
