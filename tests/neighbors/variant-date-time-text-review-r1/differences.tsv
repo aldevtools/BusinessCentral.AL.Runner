@@ -1,0 +1,9 @@
+# key	entry
+VDR DateTime 13 PM::DateTimeStatement13PM	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDR DateTime Point::DateTimePointClock	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDR DateTime Trailing::DateTimeTrailingPoint	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDR Digits::DigitSplits	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDR Language::GermanSessionPointClock	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDR PM::PmHours	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDR Option::OptionIsNoTime	ASSUMED variant-to-date-time-contents (corpus PR 2963)
+VDR RecordRef::RecordRefIsNoDate	ASSUMED variant-to-date-time-contents (corpus PR 2963)

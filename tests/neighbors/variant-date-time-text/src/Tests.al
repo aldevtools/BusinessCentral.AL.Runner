@@ -63,10 +63,17 @@ codeunit 78621 "VDT Neighbors"
     end;
 }
 
-// Its own codeunit: a refused test flags the tests after it in the same codeunit.
-codeunit 78622 "VDT Unmeasured"
+// Time texts beside the reported ones, and format number 1.
+codeunit 78622 "VDT Time Forms"
 {
     Subtype = Test;
+
+    // main reads this one itself: first, so that no refused test of main's run stands before it.
+    [Test]
+    procedure PointSecondsPM()
+    begin
+        Read('12.34.56 PM');
+    end;
 
     [Test]
     procedure BlankSeparatedSeconds()
@@ -96,12 +103,6 @@ codeunit 78622 "VDT Unmeasured"
     procedure DashPM()
     begin
         Read('12-34 PM');
-    end;
-
-    [Test]
-    procedure PointSecondsPM()
-    begin
-        Read('12.34.56 PM');
     end;
 
     [Test]
