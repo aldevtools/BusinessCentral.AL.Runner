@@ -252,9 +252,17 @@ impl Session {
                     return unsupported("a part's OnQueryClosePage that refuses the close (not pinned)");
                 }
                 Ok(_) if test_ok && !modal => return Err(Signal::Error(unshown)),
-                Ok(_) => return Ok(false),
-                // At the OK of a test-opened page the code is wrapped (corpus PR 2985: SubscriberRaises_Ok_NoHandler).
-                Err(Signal::Error(mut shown)) if test_ok && !modal && shown.code == "MissingUIHandler" => {
+                Ok(_) => {
+                    // The platform's close after a modal OK refused by the raise asks in the same order, and raises
+                    // again (corpus PR 2985: RefusedCardPart_Raises_ModalOk).
+                    if modal {
+                        st.borrow_mut().close.part_raise_shown();
+                    }
+                    return Ok(false);
+                }
+                // At a test's OK the code is wrapped (corpus PR 2985: SubscriberRaises_Ok_NoHandler,
+                // RefusedCardPart_Raises_ModalOk_NoHandler).
+                Err(Signal::Error(mut shown)) if test_ok && shown.code == "MissingUIHandler" => {
                     shown.code = "TestWrapped:MissingUIHandler".into();
                     shown
                 }

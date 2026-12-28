@@ -118,9 +118,16 @@ pub struct CloseOutcome {
     measured_ok: bool,
     /// A part's error reached the modal page's handler, and the close that follows asks nothing again.
     part_raised: bool,
+    /// A part's error was shown as a message at a modal close: with `measured_ok`, the platform's close that follows is
+    /// measured as after a false answer.
+    part_raise_shown: bool,
 }
 
 impl CloseOutcome {
+    pub fn part_raise_shown(&mut self) {
+        self.part_raise_shown = true;
+    }
+
     pub fn part_raised_to_handler(&mut self) {
         self.part_raised = true;
     }
@@ -142,7 +149,8 @@ impl CloseOutcome {
     /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again. Answers
     /// whether the close before it was a measured OK that a false answer refused (`measured_ok_asks`).
     pub fn close_started(&mut self) -> bool {
-        let after_refused_ok = std::mem::take(&mut self.measured_ok) && self.refused();
+        let raise_shown = std::mem::take(&mut self.part_raise_shown);
+        let after_refused_ok = std::mem::take(&mut self.measured_ok) && (self.refused() || raise_shown);
         self.vetoed = false;
         self.vetoed_by_subscriber = false;
         after_refused_ok
