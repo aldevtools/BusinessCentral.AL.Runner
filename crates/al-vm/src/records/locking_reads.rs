@@ -39,7 +39,7 @@ pub(crate) enum LockingRead {
 }
 
 /// A database `FindSet(true)` without a locking ReadIsolation since the last Commit or rollback (`TxLocks::find_for_updates`).
-/// It changes nothing beside the locking reads (corpus PR 3018 StaleFindSetTrueLockingReads.Codeunit.al; corpus PR @PR@
+/// It changes nothing beside the locking reads (corpus PR 3018 StaleFindSetTrueLockingReads.Codeunit.al; corpus PR 3019
 /// StaleFindSetForms.Codeunit.al: on the buffer's table or another, with or without a row found, also with Wait).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ForUpdateRead {
@@ -167,7 +167,7 @@ impl Session {
             unfiltered: r.filters.is_empty() && !r.marked_only,
             marked_only: r.marked_only,
             found,
-            for_update: form == LockingRead::FindSet && args == [Value::Boolean(true)],
+            for_update: form == LockingRead::FindSet && matches!(args, [Value::Boolean(true)]),
             counter: self.store.change_counter(),
             in_open_tx: self.tx.open.locks.lock_tx && r.read_isolation.assigned_in(self.tx.ended),
         };
@@ -311,7 +311,7 @@ fn measured_step(r: &LockingReadNote, own: bool, pk: &[Value]) -> bool {
         (LockingRead::FindFirst, false) => true,
         // `kn`, and corpus:"LT WB P4 Stale Buffer" for Find.
         (LockingRead::FindLast | LockingRead::Find, false) => updlock,
-        // Find('-') (corpus PR @PR@ StaleFindSetForms.Codeunit.al `dm`), and FindSet(true) (`ds`).
+        // Find('-') (corpus PR 3019 StaleFindSetForms.Codeunit.al `dm`), and FindSet(true) (`ds`).
         (LockingRead::FindDash, false) => updlock,
         (LockingRead::FindSet, false) => updlock && r.for_update,
         // The own table, filtered to another row by its key: FindSet (the pinned cell) and Find('-') (`rdm`).
