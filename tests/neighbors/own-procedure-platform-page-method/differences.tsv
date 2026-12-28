@@ -1,0 +1,26 @@
+# key	entry
+# Measured by a corpus pull request, codeunit "OPM Own Method Tests": BC runs the platform method. main ran the page's own procedure, or refused.
+NB12339 Run Tests::Extension_07_CurrPage_Run	REFUSED running a page that is already open
+NB12339 Run Tests::Local_06_CurrPage_Run	REFUSED running a page that is already open
+NB12339 Run Tests::Local_07_CurrPage_RunModal	REFUSED running a page that is already open
+NB12339 Tests::Access_Internal_CurrPage_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Access_Protected_CurrPage_SetSelectionFilter	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Access_Public_CurrPage_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_01_CurrPage_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_02_CurrPage_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_03_CurrPage_UpdateFalse	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_04_CurrPage_Close	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_05_CurrPage_SetSelectionFilter	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_06_CurrPage_ObjectId	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_01_CurrPage_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_02_CurrPage_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_03_CurrPage_UpdateFalse	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_04_CurrPage_SetSelectionFilter	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_05_CurrPage_ObjectId	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_14_Bare_UpdateFalse	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::NoParentheses_ObjectId	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::NoParentheses_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::NoParentheses_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::ProtectedBase_CurrPage_Close	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::ProtectedBase_CurrPage_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::ProtectedBase_CurrPage_Update	ASSUMED own-procedure-beside-page-method
