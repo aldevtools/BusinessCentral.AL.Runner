@@ -1002,13 +1002,31 @@ fn unsourced_objects(
     chosen.sort_unstable();
     chosen.dedup();
     let mut out = al_ir::UnsourcedObjects::default();
+    let unlisted = |name: &str, publisher: &str| format!("`{name}` by {publisher}");
+    // A missing app with no package at all: nothing says what it declares.
+    for s in skipped {
+        if let SelectError::Missing { dep, .. } = s
+            && !dep.id.eq_ignore_ascii_case(APPLICATION_APP_ID)
+            && wanted
+                .get(&dep.id.to_ascii_lowercase())
+                .is_some_and(|&min| best(&dep.id, min).is_none())
+        {
+            out.unlisted.push(unlisted(&dep.name, &dep.publisher));
+        }
+    }
+    out.unlisted.sort();
+    out.unlisted.dedup();
     for i in chosen {
         let Some(path) = paths[i].as_ref().filter(|p| p.is_file()) else {
+            out.unlisted.push(unlisted(&pool[i].name, &pool[i].publisher));
             continue;
         };
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let listed = match crate::package::read_symbol_file(&bytes, &vars_for(path, hint)) {
-            Ok(None) => continue,
+            Ok(None) => {
+                out.unlisted.push(unlisted(&pool[i].name, &pool[i].publisher));
+                continue;
+            }
             Ok(Some(symbols)) => crate::symbols::listed_objects(&symbols).ok_or("it is not a symbol file".into()),
             Err(e) => Err(e.to_string()),
         };
@@ -1019,10 +1037,13 @@ fn unsourced_objects(
                 publisher: pool[i].publisher.clone(),
                 objects,
             }),
-            Err(why) => notes.push(format!(
-                "{}: its SymbolReference.json cannot be read, so its object names are not known: {why}",
-                path.display()
-            )),
+            Err(why) => {
+                out.unlisted.push(unlisted(&pool[i].name, &pool[i].publisher));
+                notes.push(format!(
+                    "{}: its SymbolReference.json cannot be read, so its object names are not known: {why}",
+                    path.display()
+                ));
+            }
         }
     }
     Ok(out)
@@ -1649,7 +1670,11 @@ mod tests {
             .finish();
         std::fs::write(dir.path().join("other.app"), navx(&other)).unwrap();
         let loaded = load_dependencies(&Request {
-            project: &project(&[("damaged", "damaged", "1.0.0.0"), ("other", "other", "1.0.0.0")]),
+            project: &project(&[
+                ("damaged", "damaged", "1.0.0.0"),
+                ("other", "other", "1.0.0.0"),
+                ("gone", "gone", "1.0.0.0"),
+            ]),
             workspace_apps: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Skip,
@@ -1658,7 +1683,12 @@ mod tests {
             lazy_sources: false,
         })
         .unwrap();
-        assert!(loaded.unsourced.is_empty(), "{:?}", loaded.unsourced);
+        assert!(loaded.unsourced.packages.is_empty(), "{:?}", loaded.unsourced);
+        // Their objects are not known, which is not the same as none; so are those of a dependency with no package.
+        assert_eq!(
+            loaded.unsourced.unlisted,
+            ["`gone` by P", "`damaged` by Test", "`other` by Test"]
+        );
         for file in ["damaged.app", "other.app"] {
             assert!(
                 loaded
