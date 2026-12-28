@@ -180,7 +180,7 @@ impl Session {
             self.note_part_open_row(&child);
             self.note_part_left_a_row(&child)?;
         }
-        Ok(())
+        self.sheet_drop_open_filters(st)
     }
 
     /// Sets the mode of the pages `st` shows as parts, and of theirs.
@@ -475,10 +475,15 @@ impl Session {
         name: PageMethod,
         left_row: bool,
     ) -> Result<(), Signal> {
-        if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
-            return self.sync_parts_with(st, Sync::GoToKeyMoved);
+        let how = if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
+            Sync::GoToKeyMoved
+        } else {
+            Sync::HostRows
+        };
+        if name == PageMethod::GoToKey {
+            return self.walk_part_read(st, |s| s.sync_parts_with(st, how));
         }
-        self.sync_parts_of_host_rows(st)
+        self.sync_parts_with(st, how)
     }
 
     /// [`Self::sync_parts`] after a GoToKey or GoToRecord of the host that stayed on its row (`Sync::Stayed`).
@@ -1332,6 +1337,35 @@ impl Session {
         loaded
     }
 
+    /// A link filter on part field `field`.
+    pub(in crate::pages) fn link_filter(field: usize, expr: FilterExpr) -> FieldFilter {
+        FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field,
+            expr,
+            group: LINK_GROUP,
+        }
+    }
+
+    /// The link filter of a `const(..)` or `filter(..)` entry on part field `field` of type `ty`.
+    /// An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
+    /// SubPageLink).
+    pub(in crate::pages) fn link_term_filter(
+        &mut self,
+        field: usize,
+        text: &str,
+        ty: &al_builtins::value::RtType,
+    ) -> Result<FieldFilter, Signal> {
+        let expr = match blank_record_id_link(text, ty) {
+            Some(expr) => expr,
+            None => self
+                .parse_filter_text(text, ty)
+                .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
+        };
+        Ok(Self::link_filter(field, expr))
+    }
+
     /// The link filters (filter group 4) part `child` (control `control` of `host`) takes from the host's current row, and the
     /// part fields they set: one per SubPageLink entry, read through a Provider where the link names one.
     pub(in crate::pages) fn link_filters(
@@ -1402,13 +1436,10 @@ impl Session {
                         self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };
                     let value = ops::convert(value, &ty)?;
-                    fresh.push(FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: *pf,
-                        expr: FilterExpr::Range(Some(value.clone()), Some(value)),
-                        group: LINK_GROUP,
-                    });
+                    fresh.push(Self::link_filter(
+                        *pf,
+                        FilterExpr::Range(Some(value.clone()), Some(value)),
+                    ));
                 }
                 ir::LinkEntry::FieldFilter(pf, hf) => {
                     fields.push(*pf);
@@ -1427,13 +1458,7 @@ impl Session {
                     let ty = table.fields[*pf].ty.clone();
                     let src_rec = self.page_rec(src_page);
                     if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
-                        fresh.push(FieldFilter {
-                            equal_ends: None,
-                            lang: al_builtins::filter::filter_language(),
-                            field: *pf,
-                            expr,
-                            group: LINK_GROUP,
-                        });
+                        fresh.push(Self::link_filter(*pf, expr));
                     }
                 }
                 ir::LinkEntry::Filter(pf, text) => {
@@ -1441,23 +1466,8 @@ impl Session {
                     if link.not_blank.contains(&at) {
                         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LinkFilterNotBlank);
                     }
-                    // An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
-                    // SubPageLink).
                     fields.push(*pf);
-                    let ty = table.fields[*pf].ty.clone();
-                    let expr = match blank_record_id_link(text, &ty) {
-                        Some(expr) => expr,
-                        None => self
-                            .parse_filter_text(text, &ty)
-                            .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
-                    };
-                    fresh.push(FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: *pf,
-                        expr,
-                        group: LINK_GROUP,
-                    });
+                    fresh.push(self.link_term_filter(*pf, text, &table.fields[*pf].ty)?);
                 }
             }
         }
@@ -1855,15 +1865,27 @@ impl Session {
             // A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for
             // main (main reads it from row 1): it takes main's path, no refusal and no keep (review of runner PR 10543,
             // round 10; as round 8c for the host's Update, `part_on_later_row`).
+            let refind = self.part_refind_measured(host, c, st)?;
             if !self.moved_rec_validate_update(st)?
                 && !self.moved_rec_part_on_opened_row(st)?
-                && !self.part_keeps_later_row(st)?
+                && !self.part_keeps_later_row(st, refind)?
             {
-                self.sync_part(host, c, st)?;
+                if refind {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+                    self.refinding(st, |s| s.sync_part(host, c, st))?;
+                } else {
+                    self.sync_part(host, c, st)?;
+                }
             }
             return Ok(true);
         }
-        self.refresh_host_after_part(st, host, false, later, kept)?;
+        // With Both the part is read with its host, on its first row here (a later row asks `=>` already).
+        if later.is_none() && kept.is_none() && self.part_refind_measured(host, c, st)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+            self.refinding(st, |s| s.refresh_host_after_part(st, host, false, None, None))?;
+        } else {
+            self.refresh_host_after_part(st, host, false, later, kept)?;
+        }
         Ok(true)
     }
 
@@ -1957,7 +1979,7 @@ impl Session {
     /// xrec-ext-triggers-part-caller, after `Update(true)` and `Update(false)`, when its row held no unsaved edit before the
     /// control was typed. Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
-    fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
+    fn part_keeps_later_row(&mut self, st: &St, refind: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
@@ -1971,9 +1993,25 @@ impl Session {
         if on_card {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecExtTriggersPartCaller);
         }
+        // The last row of a part measured with OnFindRecord (`part_refind_measured`): an existing last row of 2, 3
+        // and 5 lines gives `find =>`, the row, the rows above it, the row, `find =` (28 series, corpus PR 2999
+        // `V0_Last*`; the new-line cells `*_NewLine_UpdateTrue_*` of corpus PR 2931 read the same walk). Without
+        // OnAfterGetCurrRecord BC asks no `find =` there (`OpenFind_*_NewLine_UpdateTrue_*`): that walk is not
+        // built, so such a part keeps the refusal. BC runs a page extension's trigger like the part's own (`XG*`, `XC*`,
+        // `XA*` against `OG*`, `OC*`, `OA*`). With an OnAfterGetRecord the walk equals BC only when the part declares it
+        // and OnAfterGetCurrRecord itself (`OA_Last`, `OA_New`): with either one only in an extension OnAfterGetRecord
+        // gets another xRec than BC (`XA_Last`, `XA_New`, `YC_Last`, `YC_New`), so such a part keeps the refusal too.
+        let refind_last = refind
+            && at == rows.len().checked_sub(1)
+            && self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            && (!self.declares_or_ext_declares(st, "onaftergetrecord")
+                || (self.declares(st, "onaftergetrecord") && self.declares(st, "onaftergetcurrrecord")));
+        if refind_last {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+        }
         if !self.is_list(st)
             || !(self.list_part_on_document_host(st) || on_card)
-            || self.declares(st, "onfindrecord")
+            || (self.declares(st, "onfindrecord") && !refind_last)
             || self.declares(st, "onnextrecord")
         {
             return unsupported(
