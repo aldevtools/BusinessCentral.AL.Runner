@@ -536,6 +536,36 @@ codeunit 50165 "HR Above Tests"
         P.First();
     end;
 
+    // One row: the series where Next does not go back has no cell, so it refuses; the other one shows the line twice.
+    [Test]
+    procedure FirstDropsTheOnlyRowAndTheLineShows()
+    var
+        P: TestPage "HR Ranked";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(1);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepLast.Invoke();
+        Row.SetFilter("No.", 'K*');
+        Row.ModifyAll(Batch, 2);
+        P.First();
+    end;
+
+    // Next onto a held row that is gone: refused where Next does not go back.
+    [Test]
+    procedure NextOntoADeletedHeldRow()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Store(P, 3);
+        Row.Get('K002');
+        Row.Delete();
+        P.First();
+        P.Next();
+    end;
+
     [Test]
     procedure NewStoresOutsideTheViewAtAPlaceNotHeld()
     var
