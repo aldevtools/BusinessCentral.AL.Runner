@@ -1301,7 +1301,6 @@
 71826 P104_Text_InDoc
 71827 P104_Create_WriteTo_Overloads
 71828 P104_Create_Name_Only_And_Invalid
-71828 P104_WriteTo_AllOverloads
 71870 P112_Modify_AfterAfterLookup
 71870 P112_Modify_DrillDown
 71877 P192_IndexOf_DateTime_Stored
@@ -1752,7 +1751,6 @@
 74806 Remove_Twice
 74806 Remove_Variants
 74806 Uninitialised_Document
-74808 WriteTo_OutStreamOptions_Variants
 74808 WriteTo_OutStream_Variants
 74811 Secret_Content_Basics
 74811 Secret_Content_OnRequest
