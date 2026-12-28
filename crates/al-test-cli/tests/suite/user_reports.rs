@@ -3409,11 +3409,7 @@ fn currpage_close_in_extension_code_beside_an_own_close_runs_the_platform_method
 }
 
 /// Runs the one test of a source with a table, a second table and a Card over the first.
-fn own_method_outcome(
-    action: &str,
-    own: &str,
-    test: &str,
-) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
+fn own_method_outcome(action: &str, own: &str, test: &str) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
     let source = format!(
         r#"
 table 50995 "Own Src" {{ fields {{ field(1; PK; Integer) {{ }} }} keys {{ key(PK; PK) {{ }} }} }}

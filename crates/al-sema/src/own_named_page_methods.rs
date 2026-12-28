@@ -157,8 +157,8 @@ fn measured_beside_own(
         });
     // `SetTableView`, `SetRecord` and `GetRecord` were measured with the page's table only, not temporary, in the own
     // declaration and in the argument.
-    let page_records = !matches!(name, "settableview" | "setrecord" | "getrecord")
-        || of_page_table(ws, page, node, &one_param);
+    let page_records =
+        !matches!(name, "settableview" | "setrecord" | "getrecord") || of_page_table(ws, page, node, &one_param);
     (currpage && platform_form && records && page_records).then_some(BesideOwn::Platform)
 }
 
