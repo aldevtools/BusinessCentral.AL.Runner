@@ -30,6 +30,8 @@ N10580 Caught Query Refusals::CancelCaught_ThenSameMessage	REFUSED a request pag
 N10580 Caught Query Refusals::CancelCaught_ThenOtherMessage	REFUSED a request page handler error with an error in OnQueryClosePage
 N10580 Caught Query Refusals::OkCaughtByTryFunction_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage
 N10580 Caught Query Refusals::OkCaught_ThenSecondOk	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenVetoedOk_ThenOk	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenVetoedOk_ThenHandlerError	REFUSED a request page handler error with an error in OnQueryClosePage
 N10580 Caught Query Refusals::OkCaught_ThenHandlerReturns	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises, on a page an extension adds close triggers to
 N10580 Caught Query Refusals::Ok_MessageHandlerRunsAnUnhandledPage	REFUSED a request page handler error with an error in OnQueryClosePage
 N10580 Query Code Cells::Plain_Error_LeftOpen_Msg	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)

@@ -76,9 +76,6 @@ struct FailedQuery {
     code: String,
     /// The delivery of the query's own message, where no handler took it (`RaisedBy::query_message` of the error it raised).
     unhandled: Option<NonZeroU64>,
-    /// The page's query failed before, and AL code caught the error of that unhandled message: what a later close does then is
-    /// not measured.
-    after_caught: bool,
 }
 
 /// What the last close of a page left. Every field starts false (`Default`).
@@ -88,6 +85,9 @@ pub struct CloseOutcome {
     left_open: bool,
     /// The last close was refused because OnQueryClosePage raised an error (shown as a message).
     failed_query: Option<FailedQuery>,
+    /// The first delivery of a failed query's own message from this page. Nothing clears it, an answered query or a later
+    /// close included: an AL run that goes on after it has caught that error.
+    first_unhandled: Option<NonZeroU64>,
     /// The last close was refused because the page's own OnQueryClosePage (or a part's, of a modal page) answered false.
     vetoed: bool,
     /// The last close was refused because a subscriber to OnQueryClosePageEvent answered false.
@@ -150,14 +150,9 @@ impl CloseOutcome {
     /// OnQueryClosePage raised an error with `code`, shown as a message (or a Confirm no handler took): the close is refused.
     /// `vetoed` keeps what `close_started` or the last answer left.
     pub fn refused_by_error(&mut self, code: &str) {
-        let after_caught = self
-            .failed_query
-            .as_ref()
-            .is_some_and(|q| q.after_caught || q.unhandled.is_some());
         self.failed_query = Some(FailedQuery {
             code: code.into(),
             unhandled: None,
-            after_caught,
         });
     }
 
@@ -171,6 +166,7 @@ impl CloseOutcome {
         {
             *deliveries += 1;
             q.unhandled = NonZeroU64::new(*deliveries);
+            self.first_unhandled = self.first_unhandled.or(q.unhandled);
             delivery.raised_by.query_message = q.unhandled;
         }
     }
@@ -180,12 +176,17 @@ impl CloseOutcome {
         self.failed_query.as_ref().map(|q| q.code.as_str())
     }
 
-    /// Whether `raised` is the very error the unhandled message of the page's one failed query raised: delivering it ended the
-    /// handler. An error with the same text that AL code raised after it caught that one is another error.
+    /// Whether a failed query of this page ever delivered its own unhandled message.
+    pub fn query_message_delivered(&self) -> bool {
+        self.first_unhandled.is_some()
+    }
+
+    /// Whether `raised` is the very error the unhandled message of the page's first such delivery raised, at the query that
+    /// refused the last close: delivering it ended the handler. After AL code caught it, every later error is another one.
     pub fn query_message_raised(&self, raised: &al_builtins::native::AlError) -> bool {
-        self.failed_query
-            .as_ref()
-            .is_some_and(|q| !q.after_caught && q.unhandled.is_some() && q.unhandled == raised.raised_by.query_message)
+        self.failed_query.as_ref().is_some_and(|q| {
+            q.unhandled.is_some() && q.unhandled == self.first_unhandled && q.unhandled == raised.raised_by.query_message
+        })
     }
 
     /// OnQueryClosePage of the page answered: `vetoed` when it answered false.
@@ -383,6 +384,14 @@ mod tests {
         let mut second = unhandled();
         c.query_message_failed(&mut second, &mut deliveries);
         assert!(!c.query_message_raised(&second));
+
+        c.query_answered(true);
+        c.test_close_started();
+        assert!(c.query_message_delivered(), "an answered query does not undo the delivery");
+        c.refused_by_error("Dialog");
+        let mut third = unhandled();
+        c.query_message_failed(&mut third, &mut deliveries);
+        assert!(!c.query_message_raised(&third));
     }
 
     #[test]

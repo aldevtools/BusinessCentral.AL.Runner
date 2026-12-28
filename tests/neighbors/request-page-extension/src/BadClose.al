@@ -9,6 +9,7 @@ codeunit 72250 "N10580 Bad Mode"
         Close: Text;
         Handler: Text;
         Entries: Text;
+        Queries: Integer;
 
     procedure Set(NewQuery: Text; NewClose: Text; NewHandler: Text)
     begin
@@ -16,6 +17,14 @@ codeunit 72250 "N10580 Bad Mode"
         Close := NewClose;
         Handler := NewHandler;
         Entries := '';
+        Queries := 0;
+    end;
+
+    // The second query of an 'ok-veto' handler answers false instead of raising.
+    procedure VetoesNow(): Boolean
+    begin
+        Queries += 1;
+        exit((Queries = 2) and (CopyStr(Handler, 1, 7) = 'ok-veto'));
     end;
 
     procedure Add(Entry: Text)
@@ -120,6 +129,8 @@ reportextension 72253 "N10580 Bad Ext" extends "N10580 Bad Ext Base"
     {
         trigger OnQueryClosePage(CloseAction: Action): Boolean
         begin
+            if Mode.VetoesNow() then
+                exit(false);
             Mode.QueryTrigger();
             exit(true);
         end;
@@ -572,6 +583,21 @@ codeunit 72256 "N10580 Caught Query Refusals"
         Run('ok-return');
     end;
 
+    // The second query answers false, so the page stays open: the error caught before it still counts.
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure OkCaught_ThenVetoedOk_ThenOk()
+    begin
+        Run('ok-veto-ok');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure OkCaught_ThenVetoedOk_ThenHandlerError()
+    begin
+        Run('ok-veto-error');
+    end;
+
     [Test]
     [HandlerFunctions('ExtHandler,PageRunningMessageHandler')]
     procedure Ok_MessageHandlerRunsAnUnhandledPage()
@@ -617,6 +643,18 @@ codeunit 72256 "N10580 Caught Query Refusals"
                 end;
             'ok-return':
                 asserterror RP.OK().Invoke();
+            'ok-veto-ok':
+                begin
+                    asserterror RP.OK().Invoke();
+                    RP.OK().Invoke();
+                    RP.OK().Invoke();
+                end;
+            'ok-veto-error':
+                begin
+                    asserterror RP.OK().Invoke();
+                    RP.OK().Invoke();
+                    Error('own boom');
+                end;
         end;
     end;
 
