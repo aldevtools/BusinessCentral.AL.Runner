@@ -44,6 +44,7 @@ mod filter_error;
 mod flowfield_key;
 mod followed_target;
 mod insert_buffer;
+mod lookup_walk;
 mod measured_setfilter;
 mod non_member_filter;
 pub(crate) mod option_caption_filter;

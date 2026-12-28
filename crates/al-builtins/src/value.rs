@@ -784,6 +784,8 @@ pub struct RecordState {
     /// This RecordRef got its key through `GetTable` from a record with a measured lookup FlowField key, and was given no
     /// other key since: `SetTable` then carries that key's mark (al-vm `records/flowfield_key.rs`).
     pub get_table_lookup_key: bool,
+    /// Where the variable stands in its rows under a sort key with a lookup FlowField.
+    pub key_walk: crate::key_walk::KeyWalk,
     /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
     pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
@@ -1390,8 +1392,10 @@ impl RecordState {
         self.take_buffer_marks(src);
     }
 
-    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`). The own walk does not
+    /// go on from another variable's row (`key_walk`).
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
+        self.key_walk = self.key_walk.turned();
         self.holds_own_insert = src.holds_own_insert;
         self.row_id = src.row_id;
     }

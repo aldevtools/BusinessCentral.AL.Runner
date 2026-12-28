@@ -184,9 +184,11 @@ impl Session {
         let start = self.tx_call_begins();
         let row_read = self.row_code_read_starts(method, rec, &t, args);
         let table = t.clone();
+        let walk = self.lookup_walk_before(method, rec, &t, args)?;
         let done = self.as_database_write(method, &table, rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        self.lookup_walk_after(method, rec, &table, args, (walk, &done));
         self.row_code_read_ends(row_read, rec, &table, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {

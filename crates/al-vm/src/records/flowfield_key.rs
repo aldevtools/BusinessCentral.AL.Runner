@@ -303,7 +303,7 @@ impl Session {
     /// Whether `rec` is served under assumption `flowfield-lookup-key-order`: its key is a
     /// [`Session::lookup_key_of_measured_types`], and the filters leave more than one primary key. Everything else runs or
     /// refuses as it did before that assumption.
-    fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
+    pub(super) fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
         self.lookup_key_of_measured_types(rec, t) && !Self::filters_one_primary_key(rec, t)
     }
 
@@ -384,25 +384,56 @@ impl Session {
         };
         let calc = self.calc_of(t);
         let calcs: Vec<usize> = fields.iter().copied().filter(|&p| calc(p).is_some()).collect();
-        let Some(&at) = calcs.first() else {
-            return Ok(calcs);
-        };
-        if self.pinned_first_flowfield(rec, t, fields) {
+        if calcs.is_empty() || self.pinned_first_flowfield(rec, t, fields) {
             return Ok(calcs);
         }
         if self.measured_lookup_key(rec, t) {
             assume(Assumption::FlowfieldLookupKeyOrder);
             return Ok(calcs);
         }
-        unsupported(format!(
+        Err(self.refused_key_order(rec, t))
+    }
+
+    /// The refusal of a key of `rec` that holds a FlowField.
+    pub(super) fn refused_key_order(&self, rec: &Rec, t: &TableDef) -> Signal {
+        let calc = self.calc_of(t);
+        let fields = &t.keys[rec.borrow().key];
+        let name = |p: &usize| t.fields[*p].name.as_str();
+        Signal::Unsupported(format!(
             "the order of the rows by the FlowField {} of key {}: only a sum, count, exist, Decimal average, min or max first, then stored fields, or a lookup of a Text, Code, Decimal, Boolean, Integer, Date or DateTime field with stored fields, the looked up field stored as text (issue 12277), is pinned",
-            t.fields[at].name,
-            fields
-                .iter()
-                .map(|&p| t.fields[p].name.as_str())
-                .collect::<Vec<_>>()
-                .join(",")
-        ))
+            fields.iter().find(|&&p| calc(p).is_some()).map_or("", name),
+            fields.iter().map(name).collect::<Vec<_>>().join(",")
+        ).into())
+    }
+
+    /// Whether the key of `rec` ran before assumption `flowfield-lookup-key-order`.
+    pub(super) fn key_ran_before_assumption(&self, rec: &Rec, t: &TableDef) -> bool {
+        (t.keys.get(rec.borrow().key)).is_some_and(|fields| self.pinned_first_flowfield(rec, t, fields))
+    }
+
+    /// The formulas of the lookups in the key of `rec`.
+    fn key_lookups<'a>(&'a self, rec: &Rec, t: &TableDef) -> Vec<&'a al_ir::CalcFormula> {
+        let calc = self.calc_of(t);
+        let key = t.keys.get(rec.borrow().key);
+        key.into_iter().flatten().filter_map(|&p| calc(p)).collect()
+    }
+
+    /// The tables that the lookups in the key of `rec` read.
+    pub(super) fn key_lookup_tables(&self, rec: &Rec, t: &TableDef) -> Vec<u32> {
+        self.key_lookups(rec, t).iter().map(|c| c.table as u32).collect()
+    }
+
+    /// The fields of `rec` that the conditions of the lookups in its key read.
+    pub(super) fn key_condition_fields(&self, rec: &Rec, t: &TableDef) -> Vec<usize> {
+        use al_ir::CalcValue as V;
+        let lookups = self.key_lookups(rec, t);
+        let conds = lookups.iter().flat_map(|c| &c.conds);
+        conds
+            .filter_map(|c| match c.value {
+                V::Field(p) | V::UpperLimit(p) | V::FieldFilter(p) => Some(p),
+                V::Const(_) | V::Filter(_) => None,
+            })
+            .collect()
     }
 
     /// The mark a `Copy` or a `RecordRef.GetTable` of `src` carries over when its key is a measured lookup key
@@ -431,6 +462,7 @@ impl Session {
         if d.unpinned_buffer == Some(FLOWFIELD_KEY) {
             d.unpinned_buffer = None;
         }
+        d.key_walk = s.key_walk.turned();
         // Whatever the filters are: without the mark, every method would run on the key.
         if s.get_table_lookup_key
             && !d.temporary
@@ -669,6 +701,9 @@ impl Session {
         // (corpus:"LT Y82 Pk Tests", record/keys-sorting/KeyPunctuationOrder.al:194-251; lookup values: corpus PR 2964).
         // Any other FlowField key keeps the plain order.
         let measured = self.measured_lookup_key(rec, t);
+        if measured {
+            self.start_lookup_walk(rec, t);
+        }
         while let Some(stored) = self.scan_plain(rec, t, true, cursor.take())? {
             cursor = Some(position(t, key, &stored));
             let row = self.fill_key(rec, t, stored, None)?;
