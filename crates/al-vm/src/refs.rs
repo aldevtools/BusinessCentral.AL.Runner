@@ -1732,6 +1732,14 @@ impl Session {
             d.ascending = s.ascending;
             d.position = s.position.clone();
             d.take_buffer_marks(&s);
+            // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced.
+            if d.marked_only != s.marked_only
+                || d.marks.len() != s.marks.len()
+                || !d.marks.iter().zip(&s.marks).all(|(a, b)| Self::same_values(a, b))
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesMarks);
+            }
+            d.take_mark_set(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;
