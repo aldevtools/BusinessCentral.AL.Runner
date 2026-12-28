@@ -288,14 +288,8 @@ fn a_port_drops_its_mark_only_behind_a_measured_write() {
     let marked: &[u8] = &[0xFF, 0xFE, b'<', 0];
     let b = blob(b"ab");
     b.borrow_mut().write_pos = 2;
-    assert_eq!(
-        unmarked_behind_bytes(&b, marked),
-        marked,
-        "behind another port's bytes"
-    );
-    b.borrow_mut()
-        .line_breaks
-        .note_text_write(Encoding::MsDos);
+    assert_eq!(unmarked_behind_bytes(&b, marked), marked, "behind another port's bytes");
+    b.borrow_mut().line_breaks.note_text_write(Encoding::MsDos);
     assert_eq!(unmarked_behind_bytes(&b, marked), &marked[2..]);
     let xml = blob(b"ab");
     xml.borrow_mut().write_pos = 2;
