@@ -62,7 +62,7 @@ pageextension 51562 "XW Ext" extends "XW Host"
             field(RaiseCtl; RaiseText) { trigger OnValidate() begin OnExtCriterion(Rec); end; }
             field(FrontCtl; FrontText) { trigger OnValidate() begin Rec.Id := 0; Rec.IsHist := true; Rec.Insert(); Rec.FindFirst(); end; }
             field(RangeCtl; RangeText) { trigger OnValidate() begin Rec.SetRange(Id, 2, 5); end; }
-            field(AssignCtl; AssignText) { trigger OnValidate() begin Rec.IsHist := true; end; }
+            field(AssignCtl; AssignText) { trigger OnValidate() begin Rec.IsHist := not Rec.IsHist; end; }
             field(DeleteCtl; DeleteText) { trigger OnValidate() begin Rec.Delete(); end; }
         }
         modify(PickCtl) { trigger OnAfterValidate() begin Rec.FindLast(); end; }
