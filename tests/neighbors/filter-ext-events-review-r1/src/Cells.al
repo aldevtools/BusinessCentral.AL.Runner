@@ -275,18 +275,6 @@ codeunit 80150 "XA HXW Tests"
     end;
 
     [Test]
-    procedure Move_Bool()
-    begin
-        Run('Move', false, Row3Lbl);
-    end;
-
-    [Test]
-    procedure Move_Enum()
-    begin
-        Run('Move', true, Row3Lbl);
-    end;
-
-    [Test]
     procedure Modify_Bool()
     begin
         Run('Modify', false, Row3Lbl);
@@ -452,5 +440,18 @@ codeunit 80150 "XA HXW Tests"
     procedure Array_Enum()
     begin
         Run('Array', true, Row3Lbl);
+    end;
+
+    // Last: the head refuses them, and a refused test marks every later one of the codeunit.
+    [Test]
+    procedure Move_Bool()
+    begin
+        Run('Move', false, Row3Lbl);
+    end;
+
+    [Test]
+    procedure Move_Enum()
+    begin
+        Run('Move', true, Row3Lbl);
     end;
 }

@@ -19,8 +19,6 @@ XA HXW Tests::Integer_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus 
 XA HXW Tests::Integer_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
 XA HXW Tests::Modify_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
 XA HXW Tests::Modify_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
-XA HXW Tests::Move_Bool	ASSUMED testfilter-eq-text-extended-worksheet fails: the row before the filter is 6, BC has 3; main shows the same row (MoveOnly)
-XA HXW Tests::Move_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet fails: the row before the filter is 6, BC has 3; main shows the same row (MoveOnly)
 XA HXW Tests::NoneAfterFirst_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
 XA HXW Tests::NoneAfterFirst_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
 XA HXW Tests::NoneBeforeKey_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
