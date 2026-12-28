@@ -472,6 +472,7 @@ table 69964 "NK Line"
         field(5; FromVariant; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".AsVariant where("Code" = field("Setup Code"))); }
         field(6; FromInteger; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".AsInteger where("Code" = field("Setup Code"))); }
         field(7; Total; Integer) { FieldClass = FlowField; CalcFormula = sum("NK Setup".Amount where("Code" = field("Setup Code"))); }
+        field(8; Known; Code[10]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup"."Code" where("Code" = field("Setup Code"))); }
     }
     keys { key(PK; "No.") { } }
 }
@@ -556,6 +557,49 @@ codeunit 69965 "NK Probe"
         R2.FindFirst();
         R2.Delete();
     end;
+
+    // A row whose lookup is blank and one whose lookup holds a value, each found by its primary key alone.
+    local procedure AfterOneKey(No: Code[20]; var Ref: RecordRef)
+    var S: Record "NK Setup"; R: Record "NK Line";
+    begin
+        S."Code" := 'X'; S.Insert();
+        R."No." := '1'; R.Insert();
+        R."No." := '2'; R."Setup Code" := 'X'; R.Insert();
+        R.SetCurrentKey(Known);
+        Ref.GetTable(R);
+        Ref.Field(1).SetRange(No);
+        Ref.FindFirst();
+        Ref.Field(1).SetRange();
+    end;
+
+    procedure RefFindEqualOnABlankRow(): Boolean
+    var Ref: RecordRef;
+    begin
+        AfterOneKey('1', Ref);
+        exit(Ref.Find('='));
+    end;
+
+    procedure RefFindOnABlankRow(): Boolean
+    var Ref: RecordRef;
+    begin
+        AfterOneKey('1', Ref);
+        exit(Ref.Find());
+    end;
+
+    procedure RefFindEqualOnAFilledRow(): Boolean
+    var Ref: RecordRef;
+    begin
+        AfterOneKey('2', Ref);
+        exit(Ref.Find('='));
+    end;
+
+    procedure RefFindEqualAfterAWalk(): Text
+    var Ref: RecordRef;
+    begin
+        AfterOneKey('2', Ref);
+        Ref.FindLast();
+        exit(Format(Ref.Field(8).Value()) + ' ' + Format(Ref.Find('='), 0, 2));
+    end;
 }
 "#;
 
@@ -591,4 +635,20 @@ fn set_table_carries_the_lookup_key_mark() {
     assert_eq!(text(numbered("WalkAfterSetTable")), "9 10 ");
     let r = numbered("DeleteAfterSetTable");
     assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}
+
+#[test]
+fn find_equal_of_a_recordref_with_blank_lookups_in_the_buffer_stays_refused() {
+    for routine in [
+        "RefFindEqualOnABlankRow",
+        "RefFindOnABlankRow",
+        "RefFindEqualOnAFilledRow",
+    ] {
+        let r = numbered(routine);
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{routine}: {r:?}"
+        );
+    }
+    assert_eq!(text(numbered("RefFindEqualAfterAWalk")), "X 1");
 }
