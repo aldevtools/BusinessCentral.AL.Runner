@@ -184,6 +184,8 @@ impl MemStore {
             counter: _,
             written_stamps: _,
             committed_written_stamps: _,
+            // What the rows rest on: a baseline carries it beside the rows (al-vm `Baseline::marked_tables`).
+            row_marks: _,
             // The hidden mark of the next write (`row_writes.rs`): `None` at rest.
             next_row_write: _,
             // A DeleteAll without filters is a write of its table: the callers read the marks (`committed_marks`,

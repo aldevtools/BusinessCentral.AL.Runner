@@ -41,15 +41,18 @@ mod drilldown_marked_only_part;
 mod drilldown_marked_only_update;
 mod drilldown_marked_rec_left;
 mod drilldown_marked_refill_other_key;
+mod early_stored_host;
 mod empty_list_action;
 mod empty_to_empty_batch_switch;
 mod empty_tree_part_landing_shape;
 mod ext_caption_refusals;
 mod ext_column_visible;
 mod ext_record_method_source;
+mod ext_validate_chart_part_reads;
 mod ext_validate_load_part_reads;
 mod ext_validate_part_reads;
 mod ext_validate_variable;
+mod filter_enum_text;
 mod filter_eq_text;
 mod filter_eq_text_open_edit;
 mod filterpage;
@@ -74,18 +77,23 @@ mod gotokey_walk_parts;
 mod gotorecord_action_insert;
 mod group_enabled_field;
 mod handed_record_boolean_filter;
+mod handed_record_integer_filter;
 mod held_above_close_code;
 mod hidden_part_journal_shape;
 mod host_save_record_parts;
+mod linked_part_saves_host_edit;
 mod list_caption_expression;
 mod list_caption_filter;
 mod list_caption_relation_where;
 mod list_mode_reopen;
+mod page_close_unwritten_blob;
 mod page_events_counter;
 mod part_find_again_at_open;
 mod relation_text_entry;
 mod secondary_key_marked_refill;
 mod selection_new_line;
+mod temp_sheet_blank;
+mod temp_sheet_parts;
 
 mod dirty_save;
 mod dutch_validation_text;
@@ -102,7 +110,9 @@ mod gone_row_key_filter_relation;
 mod gone_row_rec_on_unheld_key;
 mod journal_batch_switch;
 mod listpart_table_validate_empty_error;
+mod load_lines_first_read;
 mod lookup_empty_error;
+mod marked_only_action_save;
 mod marked_view_changed_by_page_code;
 mod masked_short_text;
 mod modify_denied_code_modify;
@@ -110,6 +120,7 @@ mod modify_event_veto_resave;
 mod moved_onto_deleted_y80;
 mod new_card_descr_then_key;
 mod new_line_move_unpinned_mode;
+mod new_one_row_page_focus;
 mod new_record_key_xrec;
 mod next_rereads_held_row;
 mod no_source_card;
@@ -127,13 +138,17 @@ mod pageext_event_sender;
 mod pageext_leads;
 mod pages;
 mod part_both_later_row;
+mod part_call_new_host;
+mod part_call_store_refusals;
 mod part_field_gate;
 mod part_find_record_both_later_row;
 mod part_host_move;
 mod part_host_state;
 mod part_keeps_row_after_update;
 mod part_kept_view;
+mod part_new_row_update;
 mod part_next_read_only;
+mod part_onopenpage_row;
 mod part_refill_error_ends_refill;
 mod part_refill_extension_effects;
 mod part_refill_extension_gates;
@@ -147,6 +162,7 @@ mod part_visible_new_host_insert_fails;
 mod parts;
 mod procedure_bound_action;
 mod property_view_quoted_filter;
+mod provider_factbox_lifecycle;
 mod qh_new_host_part_access;
 mod qi_host_save_parts;
 mod qi_row_page_var;
@@ -203,3 +219,31 @@ mod view_boolean_filter_text;
 mod view_filters_unprobed;
 mod widen_view_from_last;
 mod worksheet_save_before_validate;
+
+/// `src` with `ApplicationArea = All` on every field control without properties and on every part, as on the pages of corpus PR
+/// 2805's New_* cells (BC shows no control without it).
+fn with_control_application_area(src: &str) -> String {
+    let mut fields = src.split("; Rec.");
+    let mut out = fields.next().unwrap_or_default().to_string();
+    for field in fields {
+        out = out + "; Rec." + &field.replacen(") { }", ") { ApplicationArea = All; }", 1);
+    }
+    let mut parts = out.split("part(Lines; ");
+    let mut with = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        with = with + "part(Lines; " + &part.replacen('{', "{ ApplicationArea = All;", 1);
+    }
+    with
+}
+
+/// `src` with a page-level `ApplicationArea = All` on every page that has a source table, as the BC runs of these pages had
+/// it: BC does not show the controls of a page without one.
+fn with_application_area(src: &str) -> String {
+    let mut parts = src.split("SourceTable = \"");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (table, rest) = part.split_once(';').expect("a SourceTable ends with a semicolon");
+        out = out + "SourceTable = \"" + table + "; ApplicationArea = All;" + rest;
+    }
+    out
+}

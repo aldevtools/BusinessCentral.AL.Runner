@@ -117,12 +117,12 @@ impl Session {
                 one_action: true,
                 first_ends: true,
                 part_visible: false,
-                part_moves: false,
                 no_writes: false,
                 next: NextEnd::Refused,
                 close: true,
                 ok: false,
                 walk: false,
+                set_filter: false,
                 part_steps: &[],
                 reopen: false,
                 steps_assumption: None,
@@ -140,11 +140,12 @@ impl Session {
         idx: usize,
         empty_view: bool,
         update_asked: bool,
+        new_line: Option<super::part_new_row_update::NewLineStart>,
     ) -> Result<(), Signal> {
         if empty_view && self.update_on_empty_list_view(st, EmptyViewMove::ControlValidate(idx))? {
             return Ok(());
         }
-        if !(update_asked && self.host_after_part_update(st)?) {
+        if !(update_asked && self.host_after_part_update(st, new_line)?) {
             self.run_refresh(st)?;
         }
         Ok(())

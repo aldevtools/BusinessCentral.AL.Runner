@@ -1414,7 +1414,7 @@ impl CorpusRuntime {
             for (si, suite) in suites.iter().enumerate() {
                 if opts.execute {
                     // A scratch run: the `OnRun` trigger of one codeunit of the suite's app.
-                    if let Some(oi) = on_run_target(lowered, suite.app) {
+                    if let Some(oi) = on_run_target(lowered, suite.apps.as_deref()) {
                         units.push(scratch_unit(lowered, si, oi, opts, &order_arc, &pass.hooks, clock));
                     }
                     continue;
@@ -1911,6 +1911,7 @@ fn set_run_options(e: &mut Engine, opts: &RunOptions) {
     e.write_in_try_allowed = opts.allow_write_in_try_functions;
     e.dependencies_published_global = opts.dependencies_published_global;
     e.skipped_apps = opts.skipped_dependencies.clone();
+    e.unsourced_objects = opts.unsourced_objects.clone();
     crate::login_start::starts(e).set_limits(opts.login_replay_limits);
 }
 

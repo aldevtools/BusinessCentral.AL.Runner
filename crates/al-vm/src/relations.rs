@@ -87,6 +87,10 @@ impl Session {
             return false;
         };
         let field = &schema.fields[pos];
+        // A relation that mixes arms with and without conditions has two arms or more.
+        if !field.relation_mixed.is_empty() {
+            return true;
+        }
         let arms = || field.relation_arms.iter().chain(field.relation_runtime.iter());
         arms().count() > 1 || arms().any(|arm| !arm.conditions.is_empty())
     }
@@ -113,6 +117,45 @@ impl Session {
                 t.name, field.name
             ));
         }
+        self.first_arm_that_applies(rec, t, &field.name, arms)
+    }
+
+    /// The arm that a Validate of field `pos` checks its value against. A relation whose arms `modify(..)` blocks mix
+    /// (`ir::Field::relation_mixed`) is measured for the Validate of AL code (corpus:"Test TableExt Field Relation"/PydTryValidate
+    /// calls FieldRef.Validate; Record.Validate makes the same check with the same error,
+    /// corpus:"Test TableExt Field Relation"/TableExt_CaptionOfRelatedTable_InValidateErrorText). A page control, an XmlPort and a
+    /// part link keep the refusal of `relation_arm`.
+    fn validated_arm(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        pos: usize,
+        site: Option<ValidateSite>,
+    ) -> Result<Option<ir::RelationArm>, Signal> {
+        let field = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .map(|s| &s.fields[pos]);
+        let from_al = matches!(
+            site,
+            Some(ValidateSite::AlRecordValidate | ValidateSite::AlRecordValidateVariant | ValidateSite::FieldRef)
+        );
+        match field {
+            Some(f) if from_al && !f.relation_mixed.is_empty() => {
+                self.first_arm_that_applies(rec, t, &f.name, &f.relation_mixed)
+            }
+            _ => self.relation_arm(rec, t, pos),
+        }
+    }
+
+    /// The first of `arms`, the relation of the field `field_name`, whose conditions all hold for the buffer.
+    fn first_arm_that_applies(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        field_name: &str,
+        arms: &[ir::RelationArm],
+    ) -> Result<Option<ir::RelationArm>, Signal> {
         let r = rec.borrow();
         for arm in arms {
             let mut holds = true;
@@ -122,7 +165,7 @@ impl Session {
                 if self.is_flow_filter(t.object, c.field) {
                     continue;
                 }
-                let ok = self.relation_cond_holds(t, &field.name, c, &r.fields[c.field])?;
+                let ok = self.relation_cond_holds(t, field_name, c, &r.fields[c.field])?;
                 if !ok {
                     holds = false;
                     break;
@@ -287,7 +330,7 @@ impl Session {
         if !flow_conds.is_empty() {
             self.calc_fields(rec, &flow_conds)?;
         }
-        let Some(arm) = self.relation_arm(rec, t, pos)? else {
+        let Some(arm) = self.validated_arm(rec, t, pos, site)? else {
             return Ok(());
         };
         if crate::recmeta::is_blank(&value)? {
@@ -311,7 +354,7 @@ impl Session {
         let rel_pos = arm.field.unwrap_or(related.keys[0][0]);
         let mut flow_field_filters: Vec<FieldFilter> = Vec::new();
         let mut filters = vec![FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: rel_pos,
             expr: FilterExpr::Eq(ops::convert(value.clone(), &related.fields[rel_pos].ty)?),
@@ -345,7 +388,7 @@ impl Session {
                 used_source_flowfilter = true;
                 if let Some(value) = exact {
                     target.push(FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: related_pos,
                         expr: FilterExpr::Eq(ops::convert(value, &related.fields[related_pos].ty)?),
@@ -356,7 +399,7 @@ impl Session {
             }
             target.push(match w {
                 ir::RelationWhere::Value { related: p, text, .. } => FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: *p,
                     expr: self
@@ -365,7 +408,7 @@ impl Session {
                     group: 0,
                 },
                 ir::RelationWhere::Field { related: p, own } => FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: *p,
                     expr: FilterExpr::Eq({

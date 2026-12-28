@@ -46,6 +46,8 @@ pub enum Virtual {
     NavAppExtra,
     InstalledApplication,
     PublishedApplication,
+    /// The rows of API pages and API queries (al-vm `platform/api_web_service.rs`).
+    ApiWebService,
     /// Known to exist, not pinned: lowers, and every read is refused.
     ApiWebhookEntity,
     /// Media live in the session's media store (ADR-017); the table is not a view of it yet.
@@ -252,6 +254,11 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
         Provider::Virtual(Virtual::QueryMetadata),
     ),
     (
+        2_000_000_193,
+        "Api Web Service",
+        Provider::Virtual(Virtual::ApiWebService),
+    ),
+    (
         2_000_000_140,
         "Event Subscription",
         Provider::Virtual(Virtual::EventSubscription),
@@ -330,7 +337,7 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     // Empty on the corpus containers, and ordinary stored tables (corpus master metadata/platform-tables/
     // corpus:"LT Y35 Webhook Tables" and corpus:"LT Y35 MCP Tool Table", onprem): Webhook Subscription and Webhook Notification take Insert, a duplicate Insert (false),
     // filters, Delete(true) and DeleteAll, and keep the rows as written, except that the platform fills a blank
-    // "Application ID" of a subscription with 'NAV' (al-vm records.rs `webhook_application_id`). MCP Configuration Tool
+    // "Application ID" of a subscription with the application identifier (al-vm records/platform_rows.rs `webhook_application_id`). MCP Configuration Tool
     // takes Insert, Get, GetBySystemId, Modify, ModifyAll and Delete without a parent or object check; a Delete of an MCP
     // Configuration with tools differs by major and is refused (al-vm records.rs `stored_platform_check`).
     // Privacy Notice Approval (Cloud, main suite:
@@ -492,6 +499,11 @@ pub const ROW_KINDS: &[(u32, Rows)] = &[
     // Device: an Insert asks whether a subscriber of its insert events exists, before any event is raised (`al-vm`
     // `records.rs`, `device_write`). Only codeunits hold subscribers.
     (2_000_000_130, Rows::Kinds(&[("codeunit", Shown::Object)])),
+    // Api Web Service: the API pages and API queries (`platform/api_web_service.rs`).
+    (
+        2_000_000_193,
+        Rows::Kinds(&[("page", Shown::Object), ("query", Shown::Object)]),
+    ),
     // Host facts and generated rows (`platform/host_tables.rs`, `identity.rs`, `integer.rs`, `date.rs`): Integer,
     // Date, Session, Active Session, Feature Key, Printer, Table Synch. Setup, Server Instance, Time Zone, Windows
     // Language, Language Selection.
@@ -569,6 +581,118 @@ pub fn row_kinds(id: u32) -> Option<Rows> {
     }
 }
 
+impl Virtual {
+    /// Whether BC computes the rows of this table too: `Query.Open` over it raises (al-vm `query_opening.rs`). The
+    /// others are tables of the database in BC, and a query opens over them.
+    const fn computed_by_bc(self) -> bool {
+        match self {
+            Virtual::Integer
+            | Virtual::Date
+            | Virtual::Session
+            | Virtual::AllObj
+            | Virtual::AllObjWithCaption
+            | Virtual::CodeunitMetadata
+            | Virtual::TableMetadata
+            | Virtual::Field
+            | Virtual::FeatureKey
+            | Virtual::Key
+            | Virtual::PageMetadata
+            | Virtual::PageControlField
+            | Virtual::Printer
+            | Virtual::TableSynchSetup
+            | Virtual::TimeZone
+            | Virtual::WindowsLanguage
+            | Virtual::LanguageSelection
+            | Virtual::LicensePermission
+            | Virtual::NavAppExtra
+            | Virtual::ApiWebhookEntity
+            | Virtual::ApiWebService
+            | Virtual::MetadataPermissionSet
+            | Virtual::PermissionSet
+            | Virtual::AggregatePermissionSet
+            | Virtual::MetadataPermissionSetRel
+            | Virtual::MetadataPermission
+            | Virtual::ExpandedPermission
+            | Virtual::Permission
+            | Virtual::ReportLayoutList
+            | Virtual::ReportMetadata
+            | Virtual::ReportDataItems
+            | Virtual::XmlPortMetadata
+            | Virtual::QueryMetadata
+            | Virtual::EventSubscription
+            | Virtual::PageAction
+            | Virtual::TableRelations => true,
+            Virtual::ActiveSession
+            | Virtual::ServerInstance
+            | Virtual::NavAppInstalledApp
+            | Virtual::InstalledApplication
+            | Virtual::PublishedApplication
+            | Virtual::ApplicationObjectMetadata
+            | Virtual::TenantMedia
+            | Virtual::TenantMediaSet
+            | Virtual::Media => false,
+            // Not a table, and a table [`COMPUTED_BY_BC`] answers for.
+            Virtual::PermissionSetAssignable | Virtual::Unprovided => false,
+        }
+    }
+}
+
+/// The tables BC computes that have no computed-table provider above: the ones the runtime stores, then the ones it does
+/// not provide.
+const COMPUTED_BY_BC: &[u32] = &[
+    2_000_000_049,
+    2_000_000_178,
+    2_000_000_288,
+    2_000_000_289,
+    2_000_000_020,
+    2_000_000_022,
+    2_000_000_028,
+    2_000_000_029,
+    2_000_000_040,
+    2_000_000_044,
+    2_000_000_048,
+    2_000_000_055,
+    2_000_000_085,
+    2_000_000_103,
+    2_000_000_154,
+    2_000_000_171,
+    2_000_000_172,
+    2_000_000_202,
+    2_000_000_204,
+    2_000_000_223,
+    2_000_000_225,
+    2_000_000_227,
+    2_000_000_229,
+    2_000_000_235,
+    2_000_000_236,
+    2_000_000_243,
+    2_000_000_244,
+    2_000_000_246,
+    2_000_000_247,
+    2_000_000_260,
+    2_000_000_261,
+    2_000_000_262,
+    2_000_000_263,
+    2_000_000_264,
+    2_000_000_274,
+    2_000_000_275,
+    2_000_000_276,
+    2_000_000_277,
+    2_000_000_278,
+    2_000_000_282,
+    2_000_000_299,
+    2_000_000_300,
+];
+
+/// Whether platform table `id` is a virtual table of BC, measured by `Query.Open` over it (assumption
+/// `query-over-virtual-table`). A table that was not measured is not one.
+pub fn computed_by_bc(id: u32) -> bool {
+    match provider(id) {
+        Some(Provider::Virtual(v)) => v.computed_by_bc(),
+        Some(Provider::Stored) | None => COMPUTED_BY_BC.contains(&id),
+    }
+}
+
 /// The computed-table provider of platform table `id`, if it is one.
 pub fn virtual_table(id: u32) -> Option<Virtual> {
     match provider(id)? {
@@ -630,6 +754,18 @@ pub const PINNED_TABLES: &[u32] = &[
 /// gives, as file:line under `corpus/tests/`). Where the provider answers only some rows (a declared property
 /// that no test pins), the other rows hold `Value::Unknown`, and the comment says so.
 pub const PINNED_ELSEWHERE: &[(u32, &str, &str)] = &[
+    // AllObj and AllObjWithCaption. Name, a column of BC 29 that the corpus names only under `BC29PLUS` (the list is generated
+    // with the symbols of BC 27); unknown for the object types no test measures (al-vm objects.rs `name_value`).
+    (
+        2_000_000_038,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:302",
+    ),
+    (
+        2_000_000_058,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:304",
+    ),
     // Application Object Metadata. Metadata of a query: present, and what QueryMetadataReader.FromStream reads from it
     // (System Application through Base Application's ODataUtility.GetTenantWebServiceMetadata). Its bytes stay opaque.
     (
@@ -921,7 +1057,18 @@ pub const PINNED_ELSEWHERE: &[(u32, &str, &str)] = &[
 /// before its pin lands, docs/agents/brief.md): they read as pinned ones, and a read lowered from AL code marks the
 /// assumption (`assumption_of_column`). When the bump lands, each moves to `PINNED_ELSEWHERE` (or the generated list) and
 /// its assumption is deleted. As (table id, field id, assumption).
-pub const AWAITING_COLUMNS: &[(u32, u32, crate::assumptions::Assumption)] = &[];
+pub const AWAITING_COLUMNS: &[(u32, u32, crate::assumptions::Assumption)] = &[
+    (
+        2000000063,
+        6,
+        crate::assumptions::Assumption::KeyTableDeclaredKeyProperties,
+    ),
+    (
+        2000000063,
+        8,
+        crate::assumptions::Assumption::KeyTableDeclaredKeyProperties,
+    ),
+];
 
 /// The assumption a read of column `field` of platform table `table` rests on (`AWAITING_COLUMNS`).
 pub fn assumption_of_column(table: u32, field: u32) -> Option<crate::assumptions::Assumption> {

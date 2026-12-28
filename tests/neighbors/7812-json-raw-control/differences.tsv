@@ -1,7 +1,0 @@
-# key	entry
-Neighbors Json Raw Control::ObjectElementOfMemberArray	PINNED corpus:"LT JsT ReadFrom CtlChars"/Object_ReadFromText_NestedArrayElement_Codes1To31
-Neighbors Json Raw Control::ObjectMemberOfElementObject	PINNED corpus:"LT JsT ReadFrom CtlChars"/Object_ReadFromText_NestedArrayElement_Codes1To31
-Neighbors Json Raw Control::ObjectNestedAfterArrayOfArrays	PINNED corpus:"LT JsT ReadFrom CtlChars"/Object_ReadFromText_NestedMemberValue_Codes1To31
-Neighbors Json Raw Control::ObjectNestedMember	PINNED corpus:"LT JsT ReadFrom CtlChars"/Object_ReadFromText_NestedMemberValue_Codes1To31
-Neighbors Json Raw Control::ObjectNestedStatementForm	PINNED corpus:"LT JsT ReadFrom CtlChars"/Object_ReadFromText_NestedMemberValue_Codes1To31
-Neighbors Json Raw Control::ObjectStreamNulInValue	PINNED corpus:"LT JsT ReadFrom CtlChars"/Object_ReadFromStream_DoubleQuotedValue_Codes0To15

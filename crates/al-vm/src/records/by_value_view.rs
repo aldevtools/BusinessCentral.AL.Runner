@@ -321,7 +321,7 @@ impl<'a> ByValueCall<'a> {
 /// Whether record method `method` reads neither the view (filters, key, order) nor the marks of the record it is called on: it
 /// reads or writes the record's own fields or its row by primary key, reads the table's metadata, or names the fields to load.
 /// The one list [`Session::by_value_view_read`] and [`Session::by_value_view_runs`] take.
-fn reads_no_view(method: RecordOp) -> bool {
+pub(super) fn reads_no_view(method: RecordOp) -> bool {
     matches!(
         method,
         RecordOp::Get
@@ -869,6 +869,12 @@ impl Session {
     /// what Record.IsDirty compares with (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies `by_value_dirty` Yes, `by_value_clean` No)
     /// and has the view [`Session::by_value_view`] gives it. `index`: the parameter's position.
     pub(crate) fn record_param_copy(&mut self, rc: &Rec, param: &RtType, call: &ByValueCall, index: usize) -> Value {
+        // A read of a copy that holds the SourceTableView refuses. Where only an export's pass start put it back (the pass
+        // before had taken it off), the copy is of the record that pass left: main's answer, BC's is another and not served
+        // (al-runner issue 11575; `xmlport_linked_pass_view`).
+        let left = al_builtins::xport_view::left_without_group(&rc.borrow(), ITEM_VIEW_GROUP);
+        let left = left.map(|state| Rc::new(RefCell::new(state)));
+        let rc = left.as_ref().unwrap_or(rc);
         let v = self.record_by_value_into(rc, param);
         if let Value::Record(copy) = &v {
             copy.borrow_mut().is_dirty_base = rc.borrow().is_dirty_base.copy();
@@ -1164,7 +1170,7 @@ impl Session {
                 if !own_table
                     && call.origin(index) == ArgOrigin::OwnLocal
                     && self.hand_on_routines_plain(call)
-                    && self.hand_on_view(&source.borrow(), HandOn::OtherRec(kind)) =>
+                    && self.hand_on_view(&source.borrow(), HandOn::OtherRec(kind), false) =>
             {
                 Some(Evidence::Assumed(Assumption::ByValueHandOnView))
             }
@@ -1594,6 +1600,9 @@ impl Session {
             && from_codeunit
             && measured_state(&s)
             && matches!(callee_kind, ObjKind::Codeunit | ObjKind::Report);
+        // The `where()` of the data item whose record a Validate statement hands on ([`Session::own_rec_hand_on`]).
+        let where_held = measured == Some(Evidence::Assumed(Assumption::ByValueValidateHandOn))
+            && self.holds_item_view_filters(source);
         let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s);
         let mut c = copy.borrow_mut();
         if auto_calc_dropped {
@@ -1634,7 +1643,9 @@ impl Session {
                 c.load.list.replace(None);
                 c.view_assumptions = [Assumption::ByValueReportProcedure].into();
             }
-            None if measured.is_some() && measured_view(&s, auto_calc_dropped || load_read, item_view) => {
+            None if measured.is_some()
+                && measured_view(&s, auto_calc_dropped || load_read, item_view || where_held) =>
+            {
                 fresh_copy(&mut c);
                 // Every step of the chain: the view's and, with a load request, the loaded state's.
                 c.view_assumptions = load_read
@@ -1875,10 +1886,38 @@ impl Session {
 
     /// A record method `method` on `rec`, which holds `RecordState::view_assumptions` `assumed`: a method that reads the view
     /// marks `assumed` (every method but [`reads_no_view`]); `Reset`, `SetView` and `Clear` give it a view of its own, which
-    /// ends the mark.
-    fn by_value_view_read(&self, method: RecordOp, rec: &Rec, assumed: &BTreeSet<Assumption>) {
+    /// ends the mark. A data item that took a stored request page view (`pages/open/item_start.rs` `item_takes_stored`) shows
+    /// nothing of it to a method that only sets a part of the view or works on the marks, which the stored view leaves alone:
+    /// it keeps the mark for the next read. The same for one that reads the filters alone, where the stored view changed none of them
+    /// (Proc_G_V_P). `SetAscending`, which the stored sorting can make fail, is marked by
+    /// `field_direction`.
+    fn by_value_view_read(&self, method: RecordOp, rec: &Rec, args: &[Value], assumed: &BTreeSet<Assumption>) {
         if matches!(method, RecordOp::Reset | RecordOp::SetView | RecordOp::Clear) {
             rec.borrow_mut().view_assumptions.clear();
+            return;
+        }
+        let writes = matches!(
+            method,
+            RecordOp::SetRange
+                | RecordOp::SetFilter
+                | RecordOp::SetRecFilter
+                | RecordOp::FilterGroup
+                | RecordOp::SetCurrentKey
+                | RecordOp::SetAscending
+                | RecordOp::Mark
+                | RecordOp::MarkedOnly
+                | RecordOp::ClearMarks
+        ) || (method == RecordOp::Ascending && !args.is_empty());
+        let reads_filters = matches!(
+            method,
+            RecordOp::GetFilters
+                | RecordOp::GetFilter
+                | RecordOp::HasFilter
+                | RecordOp::GetRangeMin
+                | RecordOp::GetRangeMax
+        );
+        let of_item = assumed.iter().eq([&Assumption::ReportExtSaveValues]);
+        if of_item && (writes || (reads_filters && !self.stored_filters_show(rec))) {
             return;
         }
         if !reads_no_view(method) {
@@ -1916,7 +1955,7 @@ impl Session {
         }
         let assumed = rec.borrow().view_assumptions.clone();
         if !assumed.is_empty() {
-            self.by_value_view_read(method, rec, &assumed);
+            self.by_value_view_read(method, rec, args, &assumed);
         }
         Ok(())
     }

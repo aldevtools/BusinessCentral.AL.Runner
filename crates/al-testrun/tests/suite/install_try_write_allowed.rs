@@ -78,6 +78,7 @@ codeunit 50150 "Repro Try Install Test"
 
 fn manifest() -> Manifest {
     Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

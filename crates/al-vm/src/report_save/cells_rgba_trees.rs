@@ -19,8 +19,9 @@
 use super::Format;
 use super::cell::K::Is;
 use super::cell::*;
-use super::cells::{cell, pin};
+use super::cells::{GRID_WRITES, cell, pin};
 use super::facts::*;
+use al_builtins::assumptions::Assumption;
 
 const TREES: &str = "reports/html-email-body/RxTenantLayoutBodyTests.al";
 
@@ -80,6 +81,50 @@ pub(super) fn tree_rgba_rows(t: &mut Vec<Cell>) {
                         Answer::Placeholder(Renders::Default),
                         Events::NotRaised(&[]),
                         Evidence::Pinned(pins),
+                    )
+                });
+            }
+        }
+    }
+}
+
+/// The rows of a tree whose items, columns, report and request page state the properties and triggers corpus pull requests 2653
+/// and 2616 measure (`fact_report::stated_tree`; "RX Rvw Shape Tests", 30 reports declared with `DefaultLayout = Word`, and the five
+/// reports of OnInitReport and OnPreReport that insert a row, `PrintOnlyIfDetail`, `CalcFields` and `OnOpenPage`, each in both forms:
+/// BC replaces the body of every one). `data_items` and the trigger facts tell only which row main answered with: a tree on
+/// `OneTopTree` or `ParentAndChild` with no trigger and no request page code keeps its row of `tree_rgba_rows`, without the
+/// assumption.
+///
+/// `GRID_WRITES` pins the save itself (a Word layout report to Html with no selection). The rgba column of these rows has no pin:
+/// it rests on the open probes through `rgba_awaits` alone.
+pub(super) fn stated_rgba_rows(t: &mut Vec<Cell>) {
+    for data_items in [DataItems::Other, DataItems::OneTopTree, DataItems::ParentAndChild] {
+        for (triggers, on_init) in [
+            (Triggers::None, false),
+            (Triggers::None, true),
+            (Triggers::WithoutOnPost, false),
+            (Triggers::WithoutOnPost, true),
+        ] {
+            if data_items != DataItems::Other && (triggers, on_init) == (Triggers::None, false) {
+                continue;
+            }
+            for (answer, call) in [
+                (AnswerForm::Used, Call::StaticPlain),
+                (AnswerForm::Statement, Call::StaticRecordRef),
+            ] {
+                t.push(Cell {
+                    rgba: true,
+                    rgba_awaits: Some(Assumption::EmailBodyRgbaStatedProperties),
+                    ..cell(
+                        Key {
+                            triggers: Is(triggers),
+                            init_triggers: Is(on_init),
+                            stated_tree: Is(true),
+                            ..key(answer, call, Decl::Legacy, data_items)
+                        },
+                        Answer::Placeholder(Renders::Default),
+                        Events::NotRaised(&[]),
+                        Evidence::Pinned(GRID_WRITES),
                     )
                 });
             }

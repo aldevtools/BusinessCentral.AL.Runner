@@ -58,12 +58,12 @@ pub fn own_unloaded_blobs(copy: &mut RecordState) {
     }
     for v in &mut copy.fields {
         if let Value::Blob(b) = v {
-            let unloaded = {
+            let (unloaded, uncompressed) = {
                 let b = b.borrow();
-                b.db_row && !b.loaded
+                (b.db_row && !b.loaded, b.uncompressed)
             };
             *b = match unloaded {
-                true => crate::stream::copy_blob_db_row(b),
+                true => crate::stream::copy_blob_db_row_of(b, uncompressed),
                 false => crate::blob_copies::proven_own_content(b),
             };
         }

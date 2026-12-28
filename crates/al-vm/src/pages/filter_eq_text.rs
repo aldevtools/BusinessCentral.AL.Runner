@@ -2,21 +2,20 @@
 //! filter reads back as it was (empty, or the test's earlier filter on the field) and the rows stay, whether the field has a control
 //! on the page or not (corpus:"TP TmpFilter Tests"; al-runner issue 6924). Only the measured shapes take
 //! this path (`eq_text_sets_no_filter`). Another text that starts with `=` (also after blanks) on a Boolean, Enum or Option field
-//! of a List or Worksheet refuses; a text on another page type or field type keeps the filter `filter.rs` parses.
+//! of a List or Worksheet refuses; a text on another page type or field type keeps the filter `filter.rs` parses. The atoms of an
+//! Enum text beyond these cells are `filter_enum_text.rs`'s, which runs first and leaves these cells to this module.
 //!
-//! A `TestPage.Filter.SetFilter` text that starts with `=` sets no filter and keeps an earlier one,
-//! only in the measured cells (a List or Worksheet the test opened with OpenView, or a temporary
-//! Worksheet it opened with OpenEdit with `=0` or `=1` on a Boolean field,
-//! corpus:"WOE Tests", `eq_text_open_edit_cell`; a Boolean word, an Enum or
-//! Option member or a measured ordinal after the `=`; al-runner issue 6924, corpus
-//! corpus:"TP TmpFilter Tests" and corpus:"WEQ Tests"); the cells are
-//! `eq_text_cell`; an earlier filter counts only when the test typed it
-//! (`PageState::test_typed_filter`); another `=` text on a Boolean, Enum or Option field of a List or
-//! Worksheet refuses (`eq_text_measured` names the missed fact); other page and field types keep the
-//! parsed filter. Entry points: `eq_text_sets_no_filter` (by `filter.rs`).
+//! The measured cells: a List or Worksheet the test opened with OpenView, or a temporary Worksheet it opened with OpenEdit with
+//! `=0` or `=1` on a Boolean field after the calls of one measured scenario (`eq_text_open_edit_cell`, corpus:"WOE Tests"); a
+//! Boolean word, an Enum or Option member or a measured ordinal after the `=` (corpus:"TP TmpFilter Tests" and
+//! corpus:"WEQ Tests"); the cells are `eq_text_cell`; an earlier filter counts only when the test typed it
+//! (`PageState::test_typed_filter`). `eq_text_measured` names the missed fact. Entry point: `eq_text_sets_no_filter` (by
+//! `filter.rs`).
 
+use super::filter_enum_text::new_row_of_the_test;
 use super::pinned_shape::{NextEnd, PinnedEnd, Reads, TestCall};
 use super::*;
+use al_builtins::assumptions::Assumption;
 use al_builtins::page_op::PageMethod;
 use al_builtins::value::RtType;
 use al_data::TableDef;
@@ -34,16 +33,62 @@ const OPEN_EDIT_END: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: false,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Refused,
     close: true,
     ok: false,
     walk: true,
+    set_filter: false,
     part_steps: &[],
     reopen: false,
     steps_assumption: None,
 };
+
+const HIST_END_REASON: &str = "a call of the test on a temporary Worksheet it opened with OpenEdit, after the '=0' or '=1' \
+                               filter, other than GetFilter, First, Next, GoToKey, a control's value read, Close or SetFilter \
+                               with a measured text on an Enum field (not measured; al-runner issue 6924)";
+
+/// The calls after the filter in the `Hist*` walks of corpus:"WOE Tests" (WorksheetOpenEditTemp.al:881-915): those of
+/// `OPEN_EDIT_END` without the action, and the next `SetFilter` (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit).
+const OPEN_EDIT_HIST_END: PinnedEnd = PinnedEnd {
+    reason: HIST_END_REASON,
+    set_filter: true,
+    ..OPEN_EDIT_END
+};
+
+/// The calls after the filter in the cells of corpus PR 2822 and 2669: those of `OPEN_EDIT_HIST_END` and a value read of a
+/// FactBox control (`PartExt_*`; `CellCc`).
+const EXTENDED_WORKSHEET_END: PinnedEnd = PinnedEnd {
+    part_reads: true,
+    ..OPEN_EDIT_HIST_END
+};
+
+/// The properties of the `Hist*` pages of corpus:"WOE Tests" next to the plain ones, with their values.
+const HIST_PROPERTIES: [(&str, &str); 5] = [
+    ("sourcetabletemporary", "true"),
+    ("insertallowed", "false"),
+    ("modifyallowed", "true"),
+    ("deleteallowed", "false"),
+    ("savevalues", "true"),
+];
+
+/// The triggers the cells of corpus PR 2669 have on a FactBox (codeunit "WGP Tests").
+const FACTBOX_TRIGGERS: [&str; 6] = [
+    "onopenpage",
+    "onfindrecord",
+    "onaftergetrecord",
+    "onaftergetcurrrecord",
+    "onpagebackgroundtaskcompleted",
+    "onpagebackgroundtaskerror",
+];
+
+/// The record-read triggers of a page.
+const READS: [&str; 4] = [
+    "onfindrecord",
+    "onnextrecord",
+    "onaftergetrecord",
+    "onaftergetcurrrecord",
+];
 
 /// The Boolean words after the `=` the corpus measured on a List, as written: corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts
 /// (Hidden, no control), corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithControl_BooleanTexts (Shown, a control), corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithoutControl_BooleanTexts (database list), corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithControl_BooleanTexts.
@@ -98,7 +143,7 @@ enum EqText<'a> {
 
 /// What a shape of the rule does on its page (`Session::eq_text_cell`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum EqCell {
+pub(super) enum EqCell {
     /// Measured: the text sets no filter. corpus:"TP TmpFilter Tests"; tests/al-language/testpage/filters/
     /// corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts, corpus:"WEQ Tests"/TempWorksheet_EnumWithoutControl_Texts, corpus:"WEQ Tests"/TempWorksheet_Option_Texts, corpus:"WEQ Tests"/TempWorksheet_BooleanWithoutControl_Texts, corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_FirstValue, corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue, corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter, corpus:"WEQ Tests"/TempList_Enum_Texts, corpus:"WEQ Tests"/TempList_Option_OtherValues, corpus:"WEQ Tests"/PhysWorksheet_Texts; on a page the test opened with
     /// OpenEdit, corpus:"WOE Tests"/AfterFill_Eq_OpenEdit, corpus:"WOE Tests"/BeforeFill_Eq_OpenEdit, corpus:"WOE Tests"/GoToKey_Eq_OpenEdit, corpus:"WOE Tests"/AfterFill_Act_OpenEdit, corpus:"WOE Tests"/BeforeFill_Act_OpenEdit, corpus:"WOE Tests"/GoToKey_Act_OpenEdit, corpus:"WOE Tests"/AfterFill_Shown_OpenEdit, corpus:"WOE Tests"/BeforeFill_Shown_OpenEdit,
@@ -168,7 +213,15 @@ impl Session {
     /// - no filter of group 0 on the field yet; or, on the temporary Worksheet with an Enum member's name, the test's own filter
     ///   typed as a member's name (corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter: `Order`, then `=Quote` and `=Invoice` keep `Order`), which
     ///   stays.
-    fn eq_text_measured(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize, rest: &str, list: bool) -> EqCell {
+    pub(super) fn eq_text_measured(
+        &self,
+        st: &St,
+        rec: &Rec,
+        table: &TableDef,
+        pos: usize,
+        rest: &str,
+        list: bool,
+    ) -> EqCell {
         let (open_view, open_edit) = {
             let s = st.borrow();
             (s.test_open_view(), s.test_open_edit())
@@ -206,15 +259,14 @@ impl Session {
         )
     }
 
-    /// The one cell corpus:"WOE Tests" measured on a page the test opened with its own `OpenEdit`, every
-    /// fact required as the probe has it:
-    /// - a Worksheet (corpus:page:"WOE Temp WS Act", corpus:page:"WOE Temp WS Open", corpus:page:"WOE Temp WS Shown"; WEQ Temp Worksheet of WorksheetEnumEqFilter.al) over a temporary table (:24, :65, :94), the
-    ///   Boolean field IsHist with or without a control (:106; :35-37), no earlier filter on the field, and the text `=0` or `=1`
-    ///   (:499-504, :516-519, :529-536 and the same steps at :593, :606, :619, :687, :700, :713, :781, :794);
-    /// - the page (`eq_text_open_edit_page`) and the test's calls on it before the SetFilter (`eq_text_open_edit_calls`).
-    ///
-    /// The text sets no filter and every row shows, as under OpenView; then only the calls of the measured walks follow
-    /// (`OPEN_EDIT_END`). Every other text, page, source or call sequence opened with OpenEdit is not measured.
+    /// The cell corpus:"WOE Tests" measured on a page the test opened with its own `OpenEdit`: a Worksheet over a temporary
+    /// table, the Boolean field IsHist, no earlier filter on the field, the text `=0` or `=1`, and one of three scenarios, tried
+    /// in this order, whose later calls are the only ones let through:
+    /// - the walks: no call before the filter or one action Invoke, on a page of `eq_text_open_edit_page` (`OPEN_EDIT_END`);
+    /// - the `Hist*` sequence, not on a new row of the test: the calls of `eq_text_hist_calls` on a page of `eq_text_hist_page`
+    ///   (`OPEN_EDIT_HIST_END`);
+    /// - not on a new row of the test: the calls of `eq_text_extended_calls` on a page of `eq_text_extended_page`
+    ///   (`EXTENDED_WORKSHEET_END`, an assumption).
     fn eq_text_open_edit_cell(
         &self,
         st: &St,
@@ -231,23 +283,230 @@ impl Session {
                  filter on the field, are measured there)",
             );
         }
-        let Some(action) = self.eq_text_open_edit_page(st, rec) else {
-            return EqCell::Unmeasured(
+        // Main's cell goes first: its pages and calls also fit the extended Worksheet path, whose pass is a flagged one.
+        let page = self.eq_text_open_edit_page(st, rec);
+        if let Some(action) = page
+            && let Some(action_before) = Self::eq_text_open_edit_calls(st, action)
+        {
+            st.borrow_mut().pinned_end = Some(PinnedEnd {
+                one_action: action && !action_before,
+                ..OPEN_EDIT_END
+            });
+            return EqCell::Pinned;
+        }
+        let new_row = new_row_of_the_test(st);
+        if !new_row && self.eq_text_hist_calls(st) && self.eq_text_hist_page(st, rec) {
+            st.borrow_mut().pinned_end = Some(OPEN_EDIT_HIST_END);
+            return EqCell::Pinned;
+        }
+        if !new_row && self.eq_text_extended_calls(st) && self.eq_text_extended_page(st, rec) {
+            al_builtins::assumptions::assume(Assumption::TestfilterEqTextExtendedWorksheet);
+            st.borrow_mut().pinned_end = Some(EXTENDED_WORKSHEET_END);
+            return EqCell::Pinned;
+        }
+        EqCell::Unmeasured(match page {
+            None => {
                 "that the test opened with OpenEdit, on a page whose triggers, properties, controls or source table no cell of \
-                 WorksheetOpenEditTemp.al has",
-            );
-        };
-        let Some(action_before) = Self::eq_text_open_edit_calls(st, action) else {
-            return EqCell::Unmeasured(
+                 WorksheetOpenEditTemp.al has"
+            }
+            Some(_) => {
                 "that the test opened with OpenEdit, after test calls on the page no cell of WorksheetOpenEditTemp.al makes \
-                 before the filter (only none, or one action Invoke)",
-            );
+                 before the filter (only none, or one action Invoke)"
+            }
+        })
+    }
+
+    /// The next `SetFilter` of a `Hist*` walk is one of the measured ones (`enum_text_after_hist`;
+    /// corpus:"WOE Tests"/HistPlain_EqText_OpenEdit sends `=C`, then `<>C`): every other one refuses.
+    pub(super) fn eq_text_hist_next_filter(&self, st: &St, ty: &RtType, text: &str) -> Result<(), Signal> {
+        let end = st.borrow().pinned_end.filter(|e| e.set_filter);
+        match end {
+            Some(end) if !self.enum_text_after_hist(ty, text) => Err(Signal::unsupported(format!(
+                "TestPage.Filter.SetFilter: {}",
+                end.reason
+            ))),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether the test's calls before the filter are those of the `Hist*` tests (WorksheetOpenEditTemp.al:881-915,
+    /// :1104-1141): values set on controls bound to page variables, one action Invoke, First, then reads of values only.
+    fn eq_text_hist_calls(&self, st: &St) -> bool {
+        let Some(calls) = Self::test_calls_all_succeeded(st) else {
+            return false;
         };
-        st.borrow_mut().pinned_end = Some(PinnedEnd {
-            one_action: action && !action_before,
-            ..OPEN_EDIT_END
-        });
-        EqCell::Pinned
+        let [
+            before @ ..,
+            TestCall::Page(PageMethod::Filter),
+            TestCall::Other(PageMethod::SetFilter),
+        ] = calls.as_slice()
+        else {
+            return false;
+        };
+        let writes = before.iter().take_while(|c| self.writes_page_variable(st, **c)).count();
+        matches!(&before[writes..], [TestCall::Other(PageMethod::Invoke), TestCall::Page(PageMethod::First), reads @ ..]
+            if reads.iter().all(|c| *c == TestCall::Read))
+    }
+
+    /// Whether `call` sets the value of a control of `st` bound to a page variable, or to an element of a page array
+    /// (`DocFilter[2]`, WorksheetOpenEditTemp.al:1565), which lowers to an expression.
+    fn writes_page_variable(&self, st: &St, call: TestCall) -> bool {
+        let TestCall::Write(i) = call else { return false };
+        let engine = self.engine();
+        let binding = page_of(&engine, st).controls.get(i).map(|c| &c.binding);
+        matches!(binding, Some(ir::Binding::Var(_) | ir::Binding::Expr(_)))
+    }
+
+    /// Whether the test's calls before the filter are steps of the cells of corpus PR 2822, 2669 and of the `Hist*` tests:
+    /// values set on controls bound to page variables, one action Invoke, then First, GoToKey and reads of the filter; value
+    /// reads of the page and of its FactBoxes anywhere. Each call succeeded. No cell sets another filter before the Boolean one.
+    fn eq_text_extended_calls(&self, st: &St) -> bool {
+        let calls: Vec<TestCall> = {
+            let s = st.borrow();
+            let read = |c: &TestCall| *c == TestCall::Read;
+            let Some((_, earlier)) = s.tree_calls.split_last() else {
+                return false;
+            };
+            if s.host.is_some()
+                || s.tree_calls_unknown
+                || earlier
+                    .iter()
+                    .any(|c| c.no || c.failed || (c.part.is_some() && !read(&c.call)))
+            {
+                return false;
+            }
+            earlier.iter().map(|c| c.call).filter(|c| !read(c)).collect()
+        };
+        let writes = calls.iter().take_while(|c| self.writes_page_variable(st, **c)).count();
+        let step = |c: &TestCall| {
+            matches!(
+                c,
+                TestCall::Page(PageMethod::First | PageMethod::GoToKey | PageMethod::Filter)
+                    | TestCall::Other(PageMethod::GetFilter)
+            )
+        };
+        matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..] if steps.iter().all(step))
+    }
+
+    /// Whether page `st` with Rec `rec` is as the Worksheets of corpus PR 2822 (`HxfXaObjects.al`, extended by
+    /// `HxfXbExtensions.al`) and 2669 (`WorksheetFactBoxAfterFilterFixtures.al`):
+    /// - no page trigger of its own but OnOpenPage, and the properties of the `Hist*` pages (`hist_properties`);
+    /// - extensions, subscribers and FactBoxes as `extended_reads_measured` lists them; no TestPage rule ran before (no
+    ///   `pinned_end`);
+    /// - every control property a literal, or on a page with InsertAllowed = false a Visible of `shown_by_extension_variable`;
+    /// - a normal source table, with its own table triggers and table extensions or without, no field trigger, no subscriber.
+    fn eq_text_extended_page(&self, st: &St, rec: &Rec) -> bool {
+        if st.borrow().pinned_end.is_some() || !self.hist_properties(st) || !self.extended_reads_measured(st) {
+            return false;
+        }
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let table = rec.borrow().table as usize;
+        let no_insert = insert_denied(&engine, st.borrow().object as usize);
+        let measured = |c: &ir::Control, (n, v): &(String, ir::PropVal)| {
+            matches!(v, ir::PropVal::Lit(_))
+                || (no_insert && n == "visible" && shown_by_extension_variable(&engine.program, c, v))
+        };
+        // Corpus PR 2919 "XA HXS Tests" `ValModify_EqZero_Once`.
+        let validated_after = |c: &ir::Control| {
+            c.ext_triggers.is_empty() || (no_insert && c.ext_triggers.iter().all(|(n, ..)| n == "onaftervalidate"))
+        };
+        page.triggers.iter().all(|(n, _)| n == "onopenpage")
+            && page
+                .controls
+                .iter()
+                .all(|c| validated_after(c) && c.props.iter().all(|p| measured(c, p)))
+            && matches!(
+                engine.object_facts[table].table_type,
+                None | Some(al_ir::TableType::Normal)
+            )
+            && engine.program.objects[table]
+                .routines
+                .iter()
+                .all(|r| !r.is_trigger || r.field.is_none())
+            && !engine.events.any_subscriber_of(table)
+    }
+
+    /// Whether the reads of page `st` after a dropped text are those of a measured page:
+    /// - an extension of the page declares no trigger but OnOpenPage (corpus PR 2822 `CtlExt_*`; `TrigExt_*` also has
+    ///   OnAfterGetRecord and OnAfterGetCurrRecord, whose number of runs after a filter is wrong here: al-runner issue 8230);
+    /// - a FactBox declares no trigger outside `FACTBOX_TRIGGERS` (corpus PR 2669), an extension of it none but
+    ///   OnAfterGetCurrRecord (corpus PR 2822 `PartExt_*`) and, on a host with InsertAllowed = false, OnOpenPage (corpus PR 2870
+    ///   `TestFilter_SetFilter_PartOpen*`; on a FactBox without a read trigger: corpus PR 2919 `Quiet_*`);
+    /// - an event subscriber of the page, on a host with InsertAllowed = false, listens to an event of `own_events_measured`
+    ///   (`SetFilter` raises none of them: corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919 "XA HXS Tests"); no event subscriber of a FactBox.
+    pub(super) fn extended_reads_measured(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let within =
+            |page: &ir::Page, names: &[&str]| page.ext_triggers.iter().all(|(n, ..)| names.contains(&n.as_str()));
+        let object = st.borrow().object as usize;
+        let no_insert = insert_denied(&engine, object);
+        let part_ext_triggers: &[&str] = match no_insert {
+            true => &["onaftergetcurrrecord", "onopenpage"],
+            false => &["onaftergetcurrrecord"],
+        };
+        let own_events_only = || {
+            engine
+                .events
+                .only_subscribed_to(object, &own_events_measured(&engine, object), |s| !s.manual)
+        };
+        let host = page_of(&engine, st);
+        let mut parts = host.controls.iter().filter_map(|c| c.part_page);
+        within(host, &["onopenpage"])
+            && (!engine.events.any_subscriber_of(object) || (no_insert && own_events_only()))
+            && parts.all(|p| {
+                let page = engine.program.objects[p].page.as_ref();
+                !engine.events.any_subscriber_of(p)
+                    && page.is_some_and(|page| {
+                        within(page, part_ext_triggers)
+                            && page
+                                .triggers
+                                .iter()
+                                .all(|(n, _)| FACTBOX_TRIGGERS.contains(&n.as_str()))
+                    })
+            })
+    }
+
+    /// Whether page `st` declares no property but the plain ones, SourceTableTemporary = true, and of InsertAllowed,
+    /// ModifyAllowed, DeleteAllowed and SaveValues only the values of the `Hist*` pages (WorksheetOpenEditTemp.al:1467-1900).
+    fn hist_properties(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = &engine.program.objects[st.borrow().object as usize];
+        let names = HIST_PROPERTIES.map(|(n, _)| n);
+        let value = |name: &str| {
+            let found = object.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case(name));
+            found.map(|(_, v)| v.trim().to_ascii_lowercase())
+        };
+        super::pinned_shape::properties_within(&engine, st.borrow().object as usize, &names)
+            && value("sourcetabletemporary").is_some()
+            && HIST_PROPERTIES
+                .iter()
+                .all(|(n, v)| value(n).is_none_or(|set| set == *v))
+    }
+
+    /// Whether page `st` with Rec `rec` is as the five `Hist*` pages of corpus:"WOE Tests" (WorksheetOpenEditTemp.al:1467-1900),
+    /// which vary properties, controls, parts, actions and OnOpenPage:
+    /// - no page trigger but OnOpenPage; no property but the plain ones, SourceTableTemporary = true, and of InsertAllowed,
+    ///   ModifyAllowed, DeleteAllowed and SaveValues only the values of those pages; no extension, no subscriber;
+    /// - nothing sees the reads after the filter (`rereads_unseen`), and no TestPage rule ran before (no `pinned_end`);
+    /// - the source table a normal table without triggers, extensions or subscribers.
+    fn eq_text_hist_page(&self, st: &St, rec: &Rec) -> bool {
+        let names = HIST_PROPERTIES.map(|(n, _)| n);
+        if st.borrow().pinned_end.is_some()
+            || !self.hist_properties(st)
+            || !self.page_declares_within(st, &["onopenpage"], &names)
+            || !self.rereads_unseen(st)
+        {
+            return false;
+        }
+        let engine = self.engine();
+        let table = rec.borrow().table as usize;
+        let normal = matches!(
+            engine.object_facts[table].table_type,
+            None | Some(al_ir::TableType::Normal)
+        );
+        drop(engine);
+        normal && self.table_runs_no_trigger(table)
     }
 
     /// Whether page `st` with Rec `rec` is a page of corpus:"WOE Tests", and `Some(true)` when it has the Fill action:
@@ -311,6 +570,31 @@ impl Session {
             [TestCall::Other(PageMethod::Invoke), filter, set] if action && filter_set(filter, set) => Some(true),
             _ => None,
         }
+    }
+
+    /// Whether nothing sees the reads of page `st` after a filter: neither the page nor a part of it declares a record-read
+    /// trigger, and none has an extension or an event subscriber (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit; with a FactBox
+    /// without a trigger, corpus:"WOE Tests"/HistCtls_EqText_OpenEdit).
+    pub(super) fn rereads_unseen(&self, st: &St) -> bool {
+        Self::reads_no_trigger(page_of(&self.engine(), st)) && self.only_page_triggers_see_reads(st)
+    }
+
+    /// Whether the only triggers that see the reads of page `st` after a filter are the page's own: no extension and no
+    /// event subscriber on the page or a part of it, and no part declares a record-read trigger (corpus PR 2713 `G4_*`).
+    pub(super) fn only_page_triggers_see_reads(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let mut parts = page_of(&engine, st).controls.iter().filter_map(|c| c.part_page);
+        self.unextended_unsubscribed(st)
+            && parts.all(|p| {
+                let page = engine.program.objects[p].page.as_ref();
+                !engine.events.any_subscriber_of(p)
+                    && page.is_some_and(|page| page.extensions.is_empty() && Self::reads_no_trigger(page))
+            })
+    }
+
+    /// Whether `page` declares no record-read trigger of its own.
+    pub(super) fn reads_no_trigger(page: &ir::Page) -> bool {
+        page.triggers.iter().all(|(n, _)| !READS.contains(&n.as_str()))
     }
 
     /// The measured cells of a text `kind` on a List (`list`) or Worksheet over a temporary or database table, with no earlier
@@ -410,4 +694,113 @@ impl Session {
             _ => None,
         }
     }
+}
+
+/// Whether `value`, the Visible of control `c`, is a Boolean variable of a page extension or its negation, on a control that
+/// the extension adds or modifies (`Visible = IsShown` and `not IsShown`: corpus PR 2870 `TestFilter_SetFilter_VisExt*`).
+fn shown_by_extension_variable(program: &ir::Program, c: &ir::Control, value: &ir::PropVal) -> bool {
+    let (object, routine) = match (value, c.owner) {
+        (&ir::PropVal::Ext(object, routine), _) | (&ir::PropVal::Routine(routine), Some(object)) => (object, routine),
+        _ => return false,
+    };
+    matches!(super::pinned_shape::code_stmts(program, object, routine).as_slice(), [ir::Stmt::Exit(Some(shown))] if {
+        let variable = match shown {
+            ir::Expr::Unary(ir::UnOp::Not, inner) => inner,
+            _ => shown,
+        };
+        super::hidden_part_journal_code::boolean_global(program, object, variable).is_some()
+    })
+}
+
+/// Whether page `object` has InsertAllowed = false (the hosts of corpus PR 2870 and 2919 `Sender*`, `Quiet_*`).
+fn insert_denied(engine: &Engine, object: usize) -> bool {
+    matches!(flag_denied(engine, object, "InsertAllowed"), Ok(true))
+}
+
+/// The events that page `object` declares itself (lower case) as the measured ones: an `IntegrationEvent` without
+/// GlobalVarAccess that is not isolated, raised only in code that no filter runs (`raised_outside_filters`; corpus PR 2870
+/// `TestFilter_SetFilter_SubEvent*`, corpus PR 2919 "XA HXS Tests"; with IncludeSender and a subscriber: corpus PR 2919 `Sender*`).
+fn own_events_measured(engine: &Engine, object: usize) -> Vec<&str> {
+    let callers = callers_on_page(&engine.program, object);
+    let routines = 0..engine.program.objects[object].routines.len();
+    routines
+        .filter_map(|r| Some((r, engine.events.publishers.get(&(object, r))?)))
+        .filter(|(_, e)| e.kind == crate::events::EventKind::Integration && !e.global_var_access && !e.isolated)
+        .filter(|(r, _)| raised_outside_filters(&engine.program, object, &callers, (object, *r)))
+        .map(|(_, e)| e.event.as_str())
+        .collect()
+}
+
+/// A routine: its object and its index there.
+type RoutineAt = (usize, usize);
+
+/// Every call in the code of page `object` and of its extensions: (caller, routine called).
+fn callers_on_page(program: &ir::Program, object: usize) -> Vec<(RoutineAt, RoutineAt)> {
+    let extensions = program.objects[object]
+        .page
+        .iter()
+        .flat_map(|p| p.extensions.iter().copied());
+    let mut calls = Vec::new();
+    for o in std::iter::once(object).chain(extensions) {
+        for (r, routine) in program.objects[o].routines.iter().enumerate() {
+            ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
+                if let ir::Expr::Call {
+                    object: called,
+                    routine: target,
+                    ..
+                } = e
+                {
+                    calls.push(((o, r), (*called, *target)));
+                }
+            });
+        }
+    }
+    calls
+}
+
+/// Whether the page and its extensions raise the event `event` of page `object`, themselves or through their procedures, only in
+/// triggers that a filter does not run on a page with InsertAllowed = false: OnOpenPage, OnNewRecord, the OnAction of an
+/// action, the OnValidate of a control and the OnAfterValidate that an extension adds to one (corpus PR 2919 "XA HXS Tests"
+/// `Open*`, `New_*`, `Act*`, `Val*`, `ProcVal*` and `ExtVal*`: no `Ev` entry at a filter). A page that raises it in a row trigger
+/// raises it again for every row a filter reads (`Row_*`, `Curr_*`), and an event that nothing here raises has no cell.
+fn raised_outside_filters(
+    program: &ir::Program,
+    object: usize,
+    callers: &[(RoutineAt, RoutineAt)],
+    event: RoutineAt,
+) -> bool {
+    let Some(page) = program.objects[object].page.as_ref() else {
+        return false;
+    };
+    const PAGE_TRIGGERS: [&str; 2] = ["onopenpage", "onnewrecord"];
+    const CONTROL_TRIGGERS: [&str; 2] = ["onaction", "onvalidate"];
+    let named = |triggers: &[(String, usize)], names: &[&str], owner: usize| -> Vec<RoutineAt> {
+        let named = triggers.iter().filter(|(n, _)| names.contains(&n.as_str()));
+        named.map(|(_, r)| (owner, *r)).collect()
+    };
+    let added = |triggers: &[(String, usize, usize)], name: &str| -> Vec<RoutineAt> {
+        let named = triggers.iter().filter(|(n, ..)| n == name);
+        named.map(|(_, o, r)| (*o, *r)).collect()
+    };
+    let mut entries = named(&page.triggers, &PAGE_TRIGGERS, object);
+    entries.extend(added(&page.ext_triggers, "onopenpage"));
+    for c in &page.controls {
+        entries.extend(named(&c.triggers, &CONTROL_TRIGGERS, c.owner.unwrap_or(object)));
+        entries.extend(added(&c.ext_triggers, "onaftervalidate"));
+    }
+    let mut reached = vec![event];
+    let mut next = 0;
+    while let Some(&routine) = reached.get(next) {
+        next += 1;
+        let mut from = callers.iter().filter(|(_, r)| *r == routine).peekable();
+        if from.peek().is_none() {
+            return false;
+        }
+        for (caller, _) in from {
+            if !entries.contains(caller) && !reached.contains(caller) {
+                reached.push(*caller);
+            }
+        }
+    }
+    true
 }

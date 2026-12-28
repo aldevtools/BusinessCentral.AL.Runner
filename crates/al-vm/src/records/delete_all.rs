@@ -55,6 +55,7 @@ impl Session {
         // A stored Tenant Permission Set row takes its permission rows with it (tenant_set_delete.rs).
         let cascade = self.tenant_set_delete_all(cx, t, rec)?;
         let deleted = self.delete_all_selected(t, rec, cx, run, rows_of_al)?;
+        self.saved_rows_deleted(t, rec)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
@@ -73,7 +74,11 @@ impl Session {
     ) -> Result<Value, Signal> {
         self.tenant_set_truncate(cx, t, rec)?;
         self.note_truncate_write(rec, t, argument);
-        self.truncate(t, rec, reset)
+        let out = self.truncate(t, rec, reset);
+        let counter = self.store.change_counter();
+        self.effect_log
+            .bulk_ended(t.object, crate::state::TxWriteKind::Truncate, counter);
+        out
     }
 
     /// The rows of `delete_all_selected` one by one, each a `Delete` of `run` with its triggers and events, on one fresh set of
@@ -327,7 +332,7 @@ pub(super) fn sorted_descending(r: &RecordState) -> bool {
 
 /// The record a row-by-row DeleteAll deletes `row` through: `rec`'s state without its filters, holding `row` as the column
 /// reads it back, on the one set of table globals `shared` of all rows.
-pub(super) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_builtins::value::TableGlobals) -> Rec {
+pub(crate) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_builtins::value::TableGlobals) -> Rec {
     let mut row = row;
     crate::sqltime::read_back(&mut row);
     let row_id = crate::version_entry::held_row(t, &row);

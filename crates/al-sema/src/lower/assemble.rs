@@ -584,31 +584,29 @@ pub(crate) fn build_shared<'a>(
         let obj = ws.object_ast(oi);
         let timer_trigger = super::with_events::timer_elapsed_trigger(ws, oi);
         let mut l = crate::reports::layout(&obj, timer_trigger.as_deref());
-        // The layouts a reportextension adds refuse a run that renders output, as the report's own do.
-        for &e in changing.get(&oi).into_iter().flatten() {
-            if let Some(el) = ext_layouts[e].as_ref() {
-                l.extension_layouts.extend(el.layouts.iter().cloned());
-                l.output.extend(
-                    el.output
-                        .iter()
-                        .map(|w| format!("reportextension \"{}\": {w}", ws.objects[e].name)),
-                );
-            }
-        }
+        let property_assumes = super::report_properties::apply(
+            ws,
+            (oi, &obj, &mut l),
+            changing.get(&oi).map_or(&[], Vec::as_slice),
+            &mut ext_layouts,
+            &|e| !prov(e) && ws.usable(e) && (active(e) || active(oi)),
+        );
         let mut slots = HashMap::default();
         for i in &l.items {
             let next = slots.len();
             slots.entry(i.name.to_lowercase()).or_insert(next);
         }
-        // The request page: its controls and the data items a handler can filter. Why the test
-        // client cannot drive it yet becomes a reason on the page, not on the report: a run
-        // that never opens the page (UseRequestPage = false) does not need it.
+        // The request page: its controls and the data items a handler can filter. Why the test client cannot drive it yet
+        // becomes a reason on the page, not on the report: a run with UseRequestPage = false does not need it.
         // The request page's extensions apply in the order of `page_extensions`; for the one shape with triggers on the
         // extensions' request pages that the corpus pins, `ext_request_page` gives that order.
         let changing_here = changing.get(&oi).cloned().unwrap_or_default();
         let request_exts = page_extensions.get(&oi).cloned().unwrap_or_default();
         let pinned = super::ext_request_page::pinned_request_page(ws, oi, &request_exts, &changing_here);
-        if let Some(order) = &pinned {
+        let order = pinned
+            .clone()
+            .or_else(|| super::ext_request_page::cross_app_request_order(ws, oi, &request_exts, &changing_here));
+        if let Some(order) = &order {
             page_extensions.insert(oi, order.clone());
             request_page_order.insert(oi, order.clone());
         }
@@ -618,8 +616,7 @@ pub(crate) fn build_shared<'a>(
             .unwrap_or_default();
         let (request, request_section) = crate::reports::request_layout(&obj, &l.items, &exts);
         page_reasons[oi].extend(request.reasons.iter().cloned());
-        // A request page that declares `SourceTable` has a `Rec` of that table (corpus
-        // corpus:"Probe RPS Source Table").
+        // A request page that declares `SourceTable` has a `Rec` of that table (corpus:"Probe RPS Source Table").
         request_source_table(
             ws,
             o.file,
@@ -628,22 +625,19 @@ pub(crate) fn build_shared<'a>(
             &mut page_reasons[oi],
         );
         page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
-        // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
-        let ext_triggers = super::ext_request_triggers::admitted(
-            ws,
-            (oi, &obj, request_section.as_ref()),
-            (&exts, &changing_here),
-            pinned.is_none(),
-        );
+        // Triggers on the run-changing extensions' request pages run as ordinary code (`ext_request_page`, issue 10580).
+        let ext_triggers = super::ext_request_page::request_page_triggers_run(&exts, &changing_here, pinned.is_some())
+            .then(|| super::ext_request_page::request_trigger_assumes(ws, (oi, request_section.as_ref()), &exts));
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
             (&obj, &l.items),
             &exts,
             &changing_here,
-            pinned.is_some() || ext_triggers.is_some(),
+            pinned.is_some(),
         ));
         layouts[oi] = Some(request);
+        let ext_silent = super::ext_request_page::silent(&exts);
         let (order, extension_reasons) =
             super::ext_order::report_extension_order_or_sorted(ws, oi, changing.get(&oi).cloned().unwrap_or_default());
         let exts = order.exts;
@@ -658,10 +652,12 @@ pub(crate) fn build_shared<'a>(
             routine_at: &routine_at,
             extension_reasons,
             extensions_independent: order.independent_apps,
-            extension_assumes: order.assumes,
+            extension_assumes: order.assumes.into_iter().chain(property_assumes).collect(),
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
+            request_page_trace_tables: super::ext_request_trace::trace_tables(ws, ext_triggers.is_some(), oi, &exts),
             request_page_ext: ext_triggers,
+            request_page_ext_silent: ext_silent,
         };
         let over = super::shared::over_max_length_with(ws, oi, &exts);
         report_irs[oi] = Some(crate::reports::build(&cx, &obj, over));
@@ -942,13 +938,24 @@ fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
         .collect()
 }
 
-/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
-/// (`alcodes::duplicate_ids`, al-runner issue 7914) in a shape the pinned corpus does not measure.
-fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
-    ws.has_moved_table_stub_beyond_pin()
-        .then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency)
-        .into_iter()
-        .collect()
+/// `Program::assumed_objects`: the tables of a moved-stub pair the pinned corpus does not measure, and the Moved tables a
+/// name binds over a table its app does not see. The program compiles only through the assumption
+/// (`alcodes::duplicate_ids`, al-runner issue 7914), but only a test that uses the table can see what it assumes.
+fn assumed_objects(ws: &Workspace) -> Vec<(u32, al_builtins::assumptions::Assumption)> {
+    use al_builtins::assumptions::Assumption;
+    let ids = |tables: Vec<usize>, a: Assumption| tables.into_iter().map(move |t| (t as u32, a));
+    let mut out: Vec<_> = ids(
+        ws.moved_table_stubs_beyond_pin(),
+        Assumption::MovedTableStubOfDependency,
+    )
+    .chain(ids(
+        ws.moved_tables_bound_over_unseen(),
+        Assumption::MovedTableWithoutLiveApp,
+    ))
+    .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 pub(crate) fn lower_core(
@@ -993,7 +1000,7 @@ pub(crate) fn lower_core(
         enum_value_order: super::ext_order::enum_value_order(ws),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
-        assumes: program_assumes(ws),
+        assumed_objects: assumed_objects(ws),
         table_extension_order: super::ext_order::table_extension_order(ws),
         ..Default::default()
     };
@@ -1480,21 +1487,14 @@ fn compact_bodies(objects: &mut [Option<ir::Object>]) {
 }
 
 /// Works out what the `TableRelation` of each field gives the runtime, from the properties the table and its
-/// extensions leave (a `modify` block can change `TableRelation`): the arms, the arms of a relation with filter
-/// conditions, and the metadata of a relation the runtime does not understand.
+/// extensions leave (a `modify` block can change `TableRelation`): see `FieldRelations`.
 fn derive_relations(
     objects: &mut [Option<ir::Object>],
     shared: &Shared<'_>,
     provided: &(dyn Fn(usize) -> bool + Sync),
     workers: usize,
 ) {
-    type Relations = Vec<(
-        Vec<ir::RelationArm>,
-        Vec<ir::RelationArm>,
-        Vec<ir::MetaRelationArm>,
-        Vec<String>,
-        ir::RelationSetBy,
-    )>;
+    type Relations = Vec<(super::tables::FieldRelations, Vec<String>, ir::RelationSetBy)>;
     let ws = shared.ws;
     let tables: Vec<usize> = (0..objects.len())
         .filter(|&oi| !provided(oi) && objects[oi].as_ref().is_some_and(|o| !o.uncompiled && o.table.is_some()))
@@ -1511,9 +1511,8 @@ fn derive_relations(
                     .fields
                     .iter()
                     .map(|f| {
-                        let (arms, runtime, meta) = lw.field_relations(oi, f);
                         let (texts, set_by) = f.modified_relation();
-                        (arms, runtime, meta, texts, set_by)
+                        (lw.field_relations(oi, f), texts, set_by)
                     })
                     .collect();
                 (oi, relations)
@@ -1527,10 +1526,12 @@ fn derive_relations(
         let Some(table) = objects[oi].as_mut().and_then(|o| o.table.as_mut()) else {
             continue;
         };
-        for (f, (arms, runtime, meta, texts, set_by)) in table.fields.iter_mut().zip(relations) {
-            f.relation_arms = arms;
-            f.relation_runtime = runtime;
-            f.relation_meta = meta;
+        for (f, (relations, texts, set_by)) in table.fields.iter_mut().zip(relations) {
+            f.relation_arms = relations.arms;
+            f.relation_runtime = relations.runtime;
+            f.relation_mixed = relations.mixed;
+            f.relation_by_text = relations.by_text;
+            f.relation_meta = relations.meta;
             f.relation_texts = texts;
             f.relation_set_by = set_by;
         }
@@ -1659,6 +1660,8 @@ fn split_tables(
             if !keep_relations {
                 f.relation_arms.clear();
                 f.relation_runtime.clear();
+                f.relation_mixed.clear();
+                f.relation_by_text.clear();
                 f.relation_meta.clear();
             }
             for (is_before, list) in [
@@ -2638,15 +2641,30 @@ fn lower_report_extensions(
             routine_at,
         };
         let (ir, reasons) = crate::reports::build_ext(&cx, &ws.object_ast(ei));
-        let uses_foreign = ir
+        let foreign: Vec<_> = ir
             .modifies
             .iter()
-            .any(|m| matches!(m.item, al_ir::ItemAnchor::Foreign(_)));
+            .map(|m| m.item)
+            .chain(ir.adds.iter().map(|a| a.item))
+            .filter_map(|item| match item {
+                al_ir::ItemAnchor::Foreign(f) => Some(f),
+                _ => None,
+            })
+            .collect();
+        let uses_foreign = !foreign.is_empty();
+        let uses_sibling = foreign.iter().any(|f| {
+            let owner = ext_irs[f.extension].as_ref();
+            owner.is_some_and(|x| x.added[f.item].place.is_beside_base_item())
+        });
         ext_irs[ei] = Some(ir);
         // The extension's reasons stop the report it changes.
         let name = &ws.objects[ei].name;
         if let Some(r) = report_irs[base].as_mut() {
             r.dependency_items |= uses_foreign;
+            let sibling_items = al_builtins::assumptions::Assumption::ReportDependencySiblingItems;
+            if uses_sibling && !r.assumes.contains(&sibling_items) {
+                r.assumes.push(sibling_items);
+            }
             r.unsupported.extend(
                 reasons
                     .into_iter()

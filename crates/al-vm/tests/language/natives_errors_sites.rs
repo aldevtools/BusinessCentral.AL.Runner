@@ -358,12 +358,13 @@ fn select_token_leaves_the_text_only_for_the_measured_path() {
 }
 
 #[test]
-fn a_form_feed_reads_as_a_blank_only_after_a_colon() {
+fn a_form_feed_reads_as_a_blank() {
     // json/JsonReadFrom.al:553 `tok_12_between`; text after the value is ignored as before.
     assert_eq!(text(run("FfAfterColon")), "Yes");
     assert_eq!(text(run("FfAfterValue")), "Yes");
+    // The other places: corpus PR 2797, ReadFrom_WhiteSpace_* (assumption json-read-from-alike).
     for routine in ["FfInArray", "FfLeading", "FfBeforeKey", "FfBeforeColon", "StreamFf"] {
-        refused(routine);
+        assert_eq!(text(run(routine)), "Yes", "{routine}");
     }
 }
 

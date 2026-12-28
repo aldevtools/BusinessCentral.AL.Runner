@@ -23,7 +23,14 @@ impl Session {
         args: &[Value],
         written: Option<WrittenArg>,
     ) -> Result<Value, Signal> {
-        let mut a = self.variant_validate_args(t, pos, args, written)?;
+        let boolean = args
+            .first()
+            .and_then(|v| self.typed_boolean_write(rec, t, pos, v, written))
+            .transpose()?;
+        let mut a = match boolean {
+            Some(v) => vec![Value::Integer(pos as i32), v],
+            None => self.variant_validate_args(t, pos, args, written)?,
+        };
         crate::blob_transfer::validated_through_fieldref(&mut rec.borrow_mut());
         // A Blob is validated as a copy (`blob_transfer::moved`).
         if let Some(v @ Value::Blob(_)) = a.get_mut(1) {

@@ -81,6 +81,20 @@ pub fn encode(v: &Value, out: &mut Vec<u8>) -> bool {
     ok
 }
 
+/// Whether two values of a stored row are the same stored value, whatever their type: a Blob by its bytes, else equal
+/// forms as written here. Two forms of one value (a Decimal's scale) are what `ops::compare` answers; a pair with unequal
+/// forms that it gives no answer for differs.
+pub fn same_stored(a: &Value, b: &Value) -> bool {
+    if let (Value::Blob(p), Value::Blob(q)) = (a, b) {
+        return p.borrow().bytes == q.borrow().bytes;
+    }
+    let form = |v: &Value| {
+        let mut out = Vec::new();
+        encode(v, &mut out).then_some(out)
+    };
+    matches!((form(a), form(b)), (Some(x), Some(y)) if x == y) || crate::ops::compare(a, b).is_ok_and(|o| o.is_eq())
+}
+
 fn encode_in(v: &Value, out: &mut Vec<u8>) -> bool {
     match v {
         Value::Null => put_u8(out, 0),

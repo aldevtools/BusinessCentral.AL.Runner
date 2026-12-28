@@ -166,6 +166,7 @@ pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
         fetched: loaded,
         render_pending: b.render_pending.clone(),
         replaced_longer: b.replaced_longer,
+        saved_output: b.saved_output.clone(),
         call_stack_text: b.call_stack_text,
         inserted: b.inserted,
         utf16_binary: b.utf16_binary,
@@ -186,6 +187,7 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.shared_before = None;
     copy.assigned_unsaved = false;
     copy.never_loaded_insert = false;
+    copy.replaced = crate::stream::Replaced::No;
     copy.temp_read = false;
     copy.own_temp_read = false;
     copy.shared_pos = None;
@@ -193,12 +195,8 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     BlobRef::of(BlobCell::new(copy))
 }
 
-/// The unloaded copy a read of a database row hands out (`BlobBuf::db_row`).
-pub fn copy_blob_db_row(b: &BlobRef) -> BlobRef {
-    copy_blob_db_row_of(b, false)
-}
-
-/// [`copy_blob_db_row`] of a field whose `Compressed` property is false when `uncompressed`.
+/// The unloaded copy a read of a database row hands out (`BlobBuf::db_row`), of a field whose `Compressed` property is
+/// false when `uncompressed`.
 pub fn copy_blob_db_row_of(b: &BlobRef, uncompressed: bool) -> BlobRef {
     let c = copy_blob(b, false);
     {
