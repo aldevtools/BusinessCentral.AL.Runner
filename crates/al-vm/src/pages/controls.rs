@@ -21,6 +21,12 @@ impl Session {
         // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
         // (`relation_text_entry.rs`).
         self.relation_text_entry(st, idx, args)?;
+        self.control_write_value(st, idx, args)
+    }
+
+    /// The write of `control_set_value` after the typed text is read: also the write of a variable control lookup's pick,
+    /// which is a stored key, not typed text (`relation_lookup_variable.rs`).
+    pub(super) fn control_write_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         if st.borrow().lookup_setting_value {
             st.borrow_mut().lookup_left.value_written();
         }
@@ -1384,6 +1390,10 @@ impl Session {
             return Ok(v);
         }
         let field_read = m == PageMethod::Value && args.is_empty();
+        let action = matches!(&c.target, ControlTarget::Control(i) if page_of(&self.engine(), st).controls[*i].kind == ir::ControlKind::Action);
+        let only_reads =
+            field_read || matches!(m, PageMethod::AssertEquals | PageMethod::Caption | PageMethod::Visible);
+        Self::note_client_control_call(st, m, only_reads, action);
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
         // After a GoToKey that moved a list without OnAfterGetCurrRecord a Value read and SetValue read nothing, and the action
