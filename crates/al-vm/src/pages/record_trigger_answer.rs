@@ -431,7 +431,11 @@ fn exits_one_global(program: &ir::Program, callee: usize, routine: usize) -> boo
 /// Whether the AL code of a trigger assigns local `local`: the preset the lowering puts in front of the body does not count.
 fn assigned_by_code(body: &[ir::Stmt], local: usize) -> bool {
     match body {
-        [ir::Stmt::Assume(Assumption::PageTriggerAnswerStartsYes), _, code @ ..] => assigns(code, local),
+        // The stored preset (al-sema lower/trigger_answer.rs): an assignment alone in an `if true`.
+        [
+            ir::Stmt::If(ir::Expr::Const(ir::Const::Boolean(true)), then, _),
+            code @ ..,
+        ] if matches!(then.as_slice(), [ir::Stmt::Assign(..)]) => assigns(code, local),
         code => assigns(code, local),
     }
 }

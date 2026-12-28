@@ -471,6 +471,37 @@ page 75382 "RT Named Set Card"
         Ok := true;
     end;
 }
+page 75383 "RT Named Modes Card"
+{
+    PageType = Card; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(General) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+    trigger OnModifyRecord() Ok: Boolean
+    var Log: Codeunit "RT Log"; Mode: Codeunit "RT Mode";
+    begin
+        case Mode.GetMode() of
+            1: Log.Add(Format(Ok, 0, 9));
+            2: Ok := not Ok;
+            3: Ok := true;
+            4: begin Ok := true; Log.Add(Format(Ok, 0, 9)); end;
+        end;
+    end;
+}
+page 75384 "RT Named Modes Base"
+{
+    PageType = Card; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(General) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+}
+pageextension 75385 "RT Named Modes Ext" extends "RT Named Modes Base"
+{
+    trigger OnModifyRecord() Ok: Boolean
+    var Log: Codeunit "RT Log"; Mode: Codeunit "RT Mode";
+    begin
+        if Mode.GetMode() = 1 then
+            Log.Add(Format(Ok, 0, 9));
+        if Mode.GetMode() = 2 then
+            Ok := not Ok;
+    end;
+}
 codeunit 75374 "RT Mode"
 {
     SingleInstance = true;
@@ -516,6 +547,26 @@ codeunit 75355 T
         Result += '(' + Format(Row.Count()) + ' rows)';
     end;
     local procedure Done(): Text begin exit(Log.Take() + '| ' + Names()); end;
+    local procedure NamedModes(NewMode: Integer) Result: Text
+    var P: TestPage "RT Named Modes Card"; Mode: Codeunit "RT Mode";
+    begin
+        Setup(); Mode.SetMode(NewMode);
+        P.OpenEdit(); P.GoToKey('R1'); P.Name.SetValue('edited'); P.Close(); exit(Done());
+    end;
+    procedure ModeNoneRuns(): Text begin exit(NamedModes(0)); end;
+    procedure ModeRead(): Text begin exit(NamedModes(1)); end;
+    procedure ModeNot(): Text begin exit(NamedModes(2)); end;
+    procedure ModeAssign(): Text begin exit(NamedModes(3)); end;
+    procedure ModeAssignThenRead(): Text begin exit(NamedModes(4)); end;
+    local procedure ExtModes(NewMode: Integer) Result: Text
+    var P: TestPage "RT Named Modes Base"; Mode: Codeunit "RT Mode";
+    begin
+        Setup(); Mode.SetMode(NewMode);
+        P.OpenEdit(); P.GoToKey('R1'); P.Name.SetValue('edited'); P.Close(); exit(Done());
+    end;
+    procedure ExtModeNoneRuns(): Text begin exit(ExtModes(0)); end;
+    procedure ExtModeRead(): Text begin exit(ExtModes(1)); end;
+    procedure ExtModeNot(): Text begin exit(ExtModes(2)); end;
     procedure CondInsertClose(): Text
     var P: TestPage "RT Cond Card";
     begin
@@ -1066,6 +1117,33 @@ fn a_preset_named_yes_is_refused_where_the_unnamed_one_is() {
     for proc in ["NamedSelfNew", "NamedUnsetRaisedEdit", "NamedUnsetStoredChangedEdit"] {
         refused(proc, "ended with its named return value set to false");
     }
+}
+
+/// A named return value reads Yes on the path that runs, whatever another branch of the body does with it (corpus PR 3020,
+/// cells Modify_NamedReadFirst_ReadsYes and Insert_NamedAssignmentNotRun_Saves; the body has a `not Ok` branch there too).
+#[test]
+fn a_named_value_reads_yes_beside_a_branch_that_negates_it() {
+    let saved = "T-mod R1 edited; | R1=edited R2=second (2 rows)";
+    served("ModeRead", &format!("true; {saved}"));
+    served("ModeNoneRuns", saved);
+    served("ExtModeRead", &format!("true; {saved}"));
+}
+
+/// Where the preset is not read, the pass stays clean, as on main.
+#[test]
+fn a_named_value_whose_preset_is_not_read_stays_clean() {
+    let saved = "T-mod R1 edited; | R1=edited R2=second (2 rows)";
+    clean("ModeAssign", saved);
+    clean("ModeAssignThenRead", &format!("true; {saved}"));
+    clean("ExtModeNoneRuns", saved);
+}
+
+/// `Ok := not Ok;` that runs gives No: BC vetoes (corpus PR 3020, cell Modify_NamedNegated_Vetoes), main saved the row. The
+/// page refuses as for every named No outside the pinned cells; a page extension's named No is not read, as on main.
+#[test]
+fn a_negated_preset_is_a_named_no() {
+    refused("ModeNot", "ended with its named return value set to false");
+    served("ExtModeNot", "T-mod R1 edited; | R1=edited R2=second (2 rows)");
 }
 
 /// The controls of the test above: `Ok := true` ran, so the value is the trigger's own and the answer is main's.

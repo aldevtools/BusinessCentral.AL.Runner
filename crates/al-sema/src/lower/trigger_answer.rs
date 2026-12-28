@@ -19,8 +19,7 @@ const RECORD: [&str; 2] = ["oninsertrecord", "onmodifyrecord"];
 #[derive(Default, Clone, Copy, PartialEq)]
 pub(super) enum NamedUse {
     /// Not named at all, or assigned by a `:=` of the trigger's own statement list before any other use: the preset
-    /// cannot be seen. Also a value computed from itself (`Ok := not Ok;`), which the preset turns into a veto: it keeps
-    /// the default No it read before, until vetoes are served outside their pinned cells.
+    /// cannot be seen.
     #[default]
     Unused,
     /// Read before such an assignment: the preset is what it reads.
@@ -33,8 +32,8 @@ pub(super) enum NamedUse {
 #[derive(Clone, Copy)]
 pub(super) struct PresetRet {
     pub(super) local: usize,
-    /// The local that notes an assignment to it (`ir::UNASSIGNED_RETURN`).
-    pub(super) flag: usize,
+    /// The local that notes an assignment to it (`ir::UNASSIGNED_RETURN`); `None` when the body has no assignment to it.
+    pub(super) flag: Option<usize>,
     /// The body starts by storing the preset (`NamedUse::Read`), so a read needs no look at the flag.
     pub(super) filled: bool,
 }
@@ -43,19 +42,19 @@ fn yes() -> ir::Expr {
     ir::Expr::Const(ir::Const::Boolean(true))
 }
 
-/// The preset of an unassigned named return value, behind the `flag` that notes an assignment.
-fn unless_assigned(flag: usize, local: usize, mark: Option<Assumption>) -> Vec<ir::Stmt> {
-    let mut preset: Vec<ir::Stmt> = mark.map(ir::Stmt::Assume).into_iter().collect();
-    preset.push(ir::Stmt::Assign(ir::Place::Local(local), yes()));
-    vec![ir::Stmt::If(
-        ir::Expr::Unary(ir::UnOp::Not, Box::new(ir::Expr::Load(ir::Place::Local(flag)))),
-        preset,
-        Vec::new(),
-    )]
+/// `then` behind the `flag` that notes an assignment to a named return value: it runs while the value is unassigned.
+fn while_unassigned(flag: usize, then: Vec<ir::Stmt>) -> ir::Stmt {
+    let unassigned = ir::Expr::Unary(ir::UnOp::Not, Box::new(ir::Expr::Load(ir::Place::Local(flag))));
+    ir::Stmt::If(unassigned, then, Vec::new())
 }
 
-/// Every mention of `name` in `n` as (`n` node, whether it is only the target of a `:=`).
-fn mentions(n: &SyntaxNode, name: &str) -> impl Iterator<Item = bool> {
+/// The preset stored in the named return value `local`.
+fn store_preset(local: usize) -> ir::Stmt {
+    ir::Stmt::Assign(ir::Place::Local(local), yes())
+}
+
+/// Every mention of `name` in `n`, and whether it is only the target of a `:=`.
+fn mentions(n: &SyntaxNode, name: &str) -> impl Iterator<Item = (SyntaxNode, bool)> {
     n.descendants()
         .filter(move |d| {
             // The member of `Rec.<name>` is not the return value.
@@ -67,36 +66,30 @@ fn mentions(n: &SyntaxNode, name: &str) -> impl Iterator<Item = bool> {
                 && ast::unquote_ident(&d.text_string()).eq_ignore_ascii_case(name)
         })
         .map(|d| {
-            d.parent().is_some_and(|p| {
+            let target = d.parent().is_some_and(|p| {
                 p.kind() == SyntaxKind::AssignStmt && !is_compound_assign(&p) && p.children().next() == Some(d.clone())
-            })
+            });
+            (d, target)
         })
 }
 
-/// Whether a `:=` gives `name` a value computed from itself, as `Ok := not Ok;` (`Ok := Ok;` is no such value).
-fn computed_from_itself(body: &SyntaxNode, name: &str) -> bool {
-    body.descendants()
-        .filter(|s| s.kind() == SyntaxKind::AssignStmt)
-        .any(|s| {
-            let sides: Vec<SyntaxNode> = s.children().collect();
-            let [target, value] = sides.as_slice() else {
-                return false;
-            };
-            target.kind() == SyntaxKind::NameRef
-                && mentions(target, name).next().is_some()
-                && value.kind() != SyntaxKind::NameRef
-                && mentions(value, name).next().is_some()
-        })
+/// Whether statement `s` itself, not a statement nested in it, uses `name` other than as the target of a `:=`.
+fn reads(s: &SyntaxNode, name: &str) -> bool {
+    mentions(s, name).any(|(d, target)| !target && d.ancestors().find(|a| is_stmt(a.kind())).as_ref() == Some(s))
+}
+
+/// `body` with `guard` before every bare `exit;` and at its end.
+fn guard_ends(body: Vec<ir::Stmt>, guard: ir::Stmt) -> Vec<ir::Stmt> {
+    let mut body = guard_exits(body, std::slice::from_ref(&guard));
+    body.push(guard);
+    body
 }
 
 fn named_use(body: &SyntaxNode, name: &str) -> NamedUse {
     let mut found = NamedUse::Unused;
     let mut exits = false;
-    if computed_from_itself(body, name) {
-        return NamedUse::Unused;
-    }
     for statement in body.children() {
-        let uses: Vec<bool> = mentions(&statement, name).collect();
+        let uses: Vec<bool> = mentions(&statement, name).map(|(_, target)| target).collect();
         if uses.iter().any(|target| !target) {
             return NamedUse::Read;
         }
@@ -137,19 +130,34 @@ impl Lowerer<'_> {
         };
         let noted = match used {
             NamedUse::Unused => trigger == CLOSE,
-            NamedUse::Read => body.is_some_and(|b| mentions(b, &name).any(|target| target)),
+            NamedUse::Read => body.is_some_and(|b| mentions(b, &name).any(|(_, target)| target)),
             NamedUse::AssignedInBranch => true,
         };
-        if noted {
-            let flag = locals.len();
-            locals.push(ir::Slot::new(ir::UNASSIGNED_RETURN, RtType::Boolean));
-            self.preset_ret = Some(PresetRet {
-                local,
-                flag,
-                filled: used == NamedUse::Read,
+        let filled = used == NamedUse::Read;
+        if noted || filled {
+            let flag = noted.then(|| {
+                locals.push(ir::Slot::new(ir::UNASSIGNED_RETURN, RtType::Boolean));
+                locals.len() - 1
             });
+            self.preset_ret = Some(PresetRet { local, flag, filled });
+            self.preset_name = filled.then_some(name);
         }
         used
+    }
+
+    /// Statement `s` of a trigger that stores the preset (`NamedUse::Read`): the mark that goes in front of it when it
+    /// reads the named return value, for the runs in which no assignment gave the value yet.
+    pub(super) fn preset_read_mark(&self, s: &SyntaxNode) -> Option<ir::Stmt> {
+        let preset = self.preset_ret.filter(|_| {
+            self.preset_name
+                .as_deref()
+                .is_some_and(|name| s.kind() != SyntaxKind::Block && reads(s, name))
+        })?;
+        let mark = ir::Stmt::Assume(Assumption::PageTriggerAnswerStartsYes);
+        Some(match preset.flag {
+            Some(flag) => while_unassigned(flag, vec![mark]),
+            None => mark,
+        })
     }
 
     /// The body of the Boolean trigger `trigger` with the client's preset answer where nothing states one.
@@ -166,11 +174,13 @@ impl Lowerer<'_> {
         if name == CLOSE {
             // A Boolean OnQueryClosePage that reaches its end without a value lets the page close
             // (corpus:"LT QCR Branch Tests"/OnQueryClosePage_NamedTrueIfFlagFlagFalseHandlerOk_Observed and its siblings).
-            if let Some(p) = self.preset_ret.take() {
-                let guard = unless_assigned(p.flag, p.local, None);
-                body = guard_exits(body, &guard);
-                body.extend(guard);
-                return body;
+            if let Some(PresetRet {
+                local,
+                flag: Some(flag),
+                ..
+            }) = self.preset_ret.take()
+            {
+                return guard_ends(body, while_unassigned(flag, vec![store_preset(local)]));
             }
             body = guard_exits(body, &[ir::Stmt::Assume(mark), ir::Stmt::Exit(Some(yes()))]);
             body.push(ir::Stmt::Exit(Some(yes())));
@@ -178,22 +188,21 @@ impl Lowerer<'_> {
         if let Some(local) = self.named_ret {
             // The client reads the value the named return value ends with (al-vm pages/record_trigger_answer.rs).
             // A trigger that only assigns it in its own statement list keeps its body as it is (`NamedUse::Unused`).
-            let noted = self.preset_ret.take();
-            match used {
-                NamedUse::Unused => {}
-                NamedUse::Read => {
-                    let preset = [ir::Stmt::Assume(mark), ir::Stmt::Assign(ir::Place::Local(local), yes())];
-                    body.splice(0..0, preset);
-                }
-                NamedUse::AssignedInBranch => {
-                    if let Some(p) = noted {
-                        // An extension's trigger that assigned nothing always saved the row: no new answer, no mark.
-                        let own = self.ws.objects[self.oi].kind != ObjKind::PageExtension;
-                        let guard = unless_assigned(p.flag, p.local, own.then_some(mark));
-                        body = guard_exits(body, &guard);
-                        body.extend(guard);
-                    }
-                }
+            let flag = self.preset_ret.take().and_then(|p| p.flag);
+            self.preset_name = None;
+            // An extension's trigger that assigned nothing always saved the row: no new answer, no mark.
+            let own = self.ws.objects[self.oi].kind != ObjKind::PageExtension;
+            let mut at_end: Vec<ir::Stmt> = own.then_some(ir::Stmt::Assume(mark)).into_iter().collect();
+            if used == NamedUse::AssignedInBranch {
+                at_end.push(store_preset(local));
+            }
+            if let Some(flag) = flag.filter(|_| !at_end.is_empty()) {
+                body = guard_ends(body, while_unassigned(flag, at_end));
+            }
+            if used == NamedUse::Read {
+                // In a branch of its own, so that al-vm `assigned_by_code` can tell it from an assignment of the AL code.
+                let stored = ir::Stmt::If(yes(), vec![store_preset(local)], Vec::new());
+                body.insert(0, stored);
             }
         }
         // An unnamed return value: the client reads whether an `exit(value)` ran (al-vm pages/record_trigger_answer.rs).

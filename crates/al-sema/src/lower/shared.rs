@@ -244,6 +244,7 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         memo: &tl.memo,
         ret_ty: None,
         preset_ret: None,
+        preset_name: None,
         hidden_locals: Vec::new(),
         hidden_base: 0,
         curr_field_args: None,

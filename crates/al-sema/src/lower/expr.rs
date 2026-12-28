@@ -1429,7 +1429,12 @@ impl Lowerer<'_> {
                 }
                 _ => {
                     let place = self.place(n)?;
-                    if let Some(trigger_answer::PresetRet { local, flag, .. }) = self.preset_ret.filter(|p| !p.filled) {
+                    if let Some(trigger_answer::PresetRet {
+                        local,
+                        flag: Some(flag),
+                        filled: false,
+                    }) = self.preset_ret
+                    {
                         if place == ir::Place::Local(local) {
                             // The named return value of an OnQueryClosePage read before it has one reads as Yes, in a Format
                             // and as a condition (corpus:page:"LT QCR Named ReadFirst"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed `read=Yes;branch=true`).

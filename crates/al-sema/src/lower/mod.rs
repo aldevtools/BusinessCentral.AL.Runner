@@ -342,6 +342,8 @@ pub(crate) struct Lowerer<'a> {
     ret_ty: Option<RtType>,
     /// Set by lower/trigger_answer.rs for a page trigger whose named return value needs to know whether it was assigned.
     preset_ret: Option<trigger_answer::PresetRet>,
+    /// The name of that return value while the trigger's body reads the preset (`preset_read_mark`).
+    preset_name: Option<String>,
     /// Locals the lowering adds to the routine being lowered (after its declared ones, from `hidden_base`).
     hidden_locals: Vec<ir::Slot>,
     hidden_base: usize,

@@ -994,6 +994,9 @@ impl Lowerer<'_> {
         self.assumed.borrow_mut().push(Vec::new());
         let mark = self.tys.len();
         let mut out = self.stmt_plain(n);
+        if let Some(read) = self.preset_read_mark(n) {
+            out.insert(usize::from(matches!(out.first(), Some(ir::Stmt::Pos(_)))), read);
+        }
         if n.kind() == SyntaxKind::ExprStmt && !self.stream_scope.is_empty() {
             out = self.stream_scope_stmt(n, out);
         }
@@ -1819,7 +1822,12 @@ impl Lowerer<'_> {
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
-        if let Some(trigger_answer::PresetRet { local, flag, .. }) = self.preset_ret {
+        if let Some(trigger_answer::PresetRet {
+            local,
+            flag: Some(flag),
+            ..
+        }) = self.preset_ret
+        {
             // `Ok := Ok;` leaves the value where it was.
             let itself = matches!(&value, ir::Expr::Load(v) if *v == place);
             if place == ir::Place::Local(local) && !itself {
