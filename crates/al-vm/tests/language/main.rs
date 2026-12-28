@@ -329,6 +329,7 @@ mod xml_name_table;
 mod xml_nametable_assign;
 mod xml_node_list_clear;
 mod xml_ns_scopes;
+mod xml_declaration_line_break;
 mod xml_options_assign;
 mod xml_prefix_of_undeclared_namespace;
 mod xml_reserved_prefix;

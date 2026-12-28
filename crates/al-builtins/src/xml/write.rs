@@ -749,11 +749,12 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
         // A read declaration that names an encoding is written as its own node; one without an encoding is replaced by the
         // writer's (corpus:"LT XmT Entities Misc"/Declaration_Roundtrip#'with_nl' `with_nl`, corpus:"LT PnA Xml WriteTo"/Layout_Declarations: a line end after
         // `<?xml version="1.0"?>` is written once).
-        let has_decl = decl.as_ref().is_some_and(|d| {
-            with(
-                d,
-                |x| matches!(x, XData::Declaration { encoding, explicit: false, .. } if !encoding.is_empty()),
-            )
+        // `Some(explicit)`: the declaration written is the document's own, read with an encoding (`false`) or set by AL.
+        let own_decl = decl.as_ref().and_then(|d| {
+            with(d, |x| match x {
+                XData::Declaration { encoding, explicit, .. } if *explicit || !encoding.is_empty() => Some(*explicit),
+                _ => None,
+            })
         });
         let text = match decl {
             Some(d) => with(&d, |x| match x {
@@ -793,11 +794,8 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
                 _ => None,
             }) {
                 Some(s) => {
-                    // A line end read right after the document's own declaration (one that names an encoding) is written on a
-                    // line of its own: the declaration ends its line first (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`).
-                    // Other white space there is written as before.
-                    if i == 0 && has_decl && s == "\n" {
-                        w.push_text("\n");
+                    if i == 0 {
+                        end_declaration_line(w, own_decl, &s);
                     }
                     let mut esc = String::new();
                     escape_dom_text(&s, &mut esc);
@@ -810,6 +808,21 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
         w.node(h)?;
     }
     Ok(())
+}
+
+/// The line end between the declaration and a first child that is a text. The indented form writes one after the
+/// document's own declaration, before any such text; the unindented form and the writer's own declaration get none.
+/// A single line end read after a read declaration with an encoding, written indented, is pinned
+/// (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`). Every result that differs from "one line
+/// end there, in both forms, and none elsewhere" is assumed (`xml-declaration-line-break`, corpus PR 3025).
+fn end_declaration_line(w: &mut Writer, own_decl: Option<bool>, text: &str) {
+    let ends = w.indent && own_decl.is_some();
+    if ends != (own_decl == Some(false) && text == "\n") {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlDeclarationLineBreak);
+    }
+    if ends {
+        w.push_text("\n");
+    }
 }
 
 /// The content of `h` without indentation (`InnerXml`).

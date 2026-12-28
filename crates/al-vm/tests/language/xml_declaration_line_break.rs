@@ -1,0 +1,65 @@
+//! The line end between an XML declaration and a document whose first child is a text (al-runner issue 12359), with the
+//! cells measured for corpus PR 3025: the indented form ends the declaration's line after the document's own declaration,
+//! the unindented form never does. Assumed `xml-declaration-line-break`; one single line end read after a read declaration
+//! and written indented is pinned (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`).
+
+use al_builtins::assumptions::{Assumption, take_hits};
+use al_testkit::text;
+
+const UTF8: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
+const WRITER: &str = "<?xml version=\"1.0\" encoding=\"utf-16\"?>";
+
+/// Reads `declaration`, the characters `codes` and `<a/>` as a document and writes it, without options or keeping
+/// whitespace. Returns the text and whether the write was flagged.
+fn write(declaration: &str, codes: &[u8], keep_whitespace: bool) -> (String, bool) {
+    let mut chars = String::new();
+    for (i, code) in codes.iter().enumerate() {
+        chars.push_str(&format!("C[{}] := {code}; ", i + 1));
+    }
+    let options = if keep_whitespace { "W, " } else { "" };
+    let src = format!(
+        "codeunit 50100 C {{ procedure F(): Text var W: XmlWriteOptions; Doc: XmlDocument; C: Text[2]; T: Text;
+            begin
+                {chars}
+                W.PreserveWhitespace(true);
+                XmlDocument.ReadFrom('{declaration}' + C + '<a/>', Doc);
+                Doc.WriteTo({options}T);
+                exit(T);
+            end; }}"
+    );
+    take_hits();
+    let written = text(al_testkit::run_with(&src, "C", "F", vec![]).map(|(v, _)| v));
+    (written, take_hits().contains(&Assumption::XmlDeclarationLineBreak))
+}
+
+#[test]
+fn the_indented_form_ends_the_declaration_line_before_any_leading_text() {
+    for (codes, kept) in [
+        (&[13u8, 10][..], "\r\n\r\n"),
+        (&[10, 10], "\r\n\r\n\r\n"),
+        (&[32], "\r\n "),
+        (&[9], "\r\n\t"),
+    ] {
+        let (written, _) = write(UTF8, codes, false);
+        assert_eq!(written, format!("{UTF8}{kept}<a />"), "{codes:?}");
+    }
+    assert!(!write(UTF8, &[10], false).1, "one line end is pinned");
+    assert!(write(UTF8, &[32], false).1);
+}
+
+#[test]
+fn the_unindented_form_writes_no_added_line_end() {
+    assert_eq!(write(UTF8, &[13, 10], true), (format!("{UTF8}\r\n<a />"), true));
+    assert_eq!(write(UTF8, &[32], true), (format!("{UTF8} <a />"), false));
+}
+
+#[test]
+fn without_a_read_encoding_nothing_is_added() {
+    for declaration in ["", "<?xml version=\"1.0\"?>", "<?xml version=\"1.0\" encoding=\"\"?>"] {
+        assert_eq!(
+            write(declaration, &[13, 10], false),
+            (format!("{WRITER}\r\n<a />"), false),
+            "{declaration:?}"
+        );
+    }
+}
