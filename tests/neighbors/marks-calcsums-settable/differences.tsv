@@ -1,4 +1,5 @@
 # key	entry
+MK Marks Tests::RecordRef_Truncate_MarkedOnTheRef	ASSUMED marked-only-truncate (corpus PR 3011)
 MK Marks Tests::SetTable_MarkedOnly_FromRecord	ASSUMED set-table-carries-marks (corpus PR 3011)
 MK Marks Tests::SetTable_UnmarkedSource_MarkedTarget	ASSUMED set-table-carries-marks (corpus PR 3011)
 MK Marks Tests::Sum_FieldRef_MarkedOnly	ASSUMED marked-only-calc-sums (corpus PR 3011)

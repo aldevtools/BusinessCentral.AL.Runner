@@ -9,10 +9,15 @@ calcsums call	rule
 truncate MarkedOnly	cells	Yes
 truncate marked row count	rule	0|1|2
 truncate filter	rule
-truncate argument	cells	omitted
-truncate result	cells	not used
-truncate database delete event	cells	off
+truncate argument	rule
+truncate result	rule
+truncate database delete event	rule
 truncate record kind	cells	database
+truncate call route	rule
+# gate: al-vm/src/autoinc.rs, restart_truncated
+counter Truncate argument	rule
+counter MarkedOnly without any mark	rule
+counter mark outside the filters	rule
 # gate: al-vm/src/refs.rs, rr_set_table_into
 settable marks set on	rule
 settable source MarkedOnly	rule

@@ -42,3 +42,17 @@ settable record kinds	database to database	corpus-pr3011:"LT Marks SetTable"/Set
 settable record kinds	temporary to temporary	corpus-pr3011:"LT Marks SetTable"/SetTable_TemporaryToTemporary
 settable record kinds	temporary to database	corpus-pr3011:"LT Marks SetTable"/SetTable_TemporaryToPermanent
 settable record kinds	database to temporary	corpus-pr3011:"LT Marks SetTable"/SetTable_PermanentToTemporary
+truncate argument	true	corpus-pr3011:"LT Marks Trunc Result"/ResetTrue_Some
+truncate argument	false	corpus-pr3011:"LT Marks Trunc Result"/ResetFalse_Some
+truncate result	used	corpus-pr3011:"LT Marks Trunc Result"/Assigned_Some
+truncate database delete event	on	corpus-pr3011:"LT Marks Trunc Global"/Global_Some
+truncate call route	Record	corpus-pr3011:"LT Marks Trunc Result"/ResetTrue_Some
+truncate call route	RecordRef	corpus-pr3011:"LT Trunc Ref Cells"/RR_Some_Plain
+truncate call route	GetTable	corpus-pr3011:"LT Trunc Ref Cells"/GT_Some_Plain
+counter Truncate argument	omitted	corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Off
+counter Truncate argument	true	corpus-pr3011:"LT Marks Trunc Counter"/Counter_ResetTrue_Off
+counter Truncate argument	false	corpus-pr3011:"LT Marks Trunc Counter"/Counter_ResetFalse_Off
+counter MarkedOnly without any mark	Yes	corpus-pr3011:"LT Trunc Gap Counter"/Gap_MarkedNone
+counter MarkedOnly without any mark	No	corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Off
+counter mark outside the filters	Yes	corpus-pr3011:"LT Trunc Ref Cells"/Rec_Outside_Plain
+counter mark outside the filters	No	corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Some
