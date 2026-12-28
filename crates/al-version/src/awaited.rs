@@ -73,11 +73,36 @@ pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolve
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether `NavUserAccountHelper.GetPermissionSetRelations` ignores an App ID argument that is not the app of a Metadata
+/// permission set and answers its relations (the root items echo the argument): `true` on 27 and 28, `false` on 29, which
+/// answers none. Open corpus PR 2029, permission-set-relations/LtPsPermSetRelations.al M_AppMismatch (27.5, 28.5, 29.0);
+/// assumption `permission-set-relations`, al-vm `dotnet/permission_set_relations.rs`.
+pub fn permission_set_relations_ignore_app_id(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether a text that names a member, into an Option or Enum field through `FieldRef.Validate` (and `FieldRef.Value :=` of an
 /// Enum field), raises the Evaluate error `The value "<text>" can't be evaluated into type Option.` (code Evaluate:Format):
 /// `true` on 28 and 29; on 27 it raises `The type NavOption is unknown.` (code NotSupportedType). Open corpus PR 1861,
 /// format-evaluate/OptionEnumTextConversion.al:563-860, the `#if BC28PLUS` guards (al-vm `fieldref_option_text`).
 pub fn member_text_into_option_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
+/// Whether the OnAfterGetCurrRecord a reportextension declares on its request page runs, on a report whose request page has no
+/// source table and does not declare it: `true` on 28 and 29, `false` on 27. Corpus PR 2391 (merged, not pinned yet),
+/// reports/extensions/ErqRequestPageMatrix.al, the `#if BC28PLUS` guards (al-vm `pages/request_ext_triggers.rs`).
+pub fn request_page_extension_current_record(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), true),
@@ -580,6 +605,13 @@ mod tests {
         assert_eq!(at("30.0"), (true, true));
         let none = control_expr_arithmetic_visible_reads(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_current_record_trigger_of_a_request_page_extension_runs_from_28() {
+        let at = |v: &str| request_page_extension_current_record(Some(&target(v))).value;
+        assert_eq!((at("27.5"), at("28.5"), at("29.0")), (false, true, true));
+        assert!(request_page_extension_current_record(None).value);
     }
 
     #[test]
