@@ -760,7 +760,7 @@ impl Session {
             }
             st.borrow_mut().new_line = new_line;
             self.freeze_visible(st)?;
-            self.client_xor_open(st, mode, test_open)?;
+            self.client_xor_open(st, mode, test_open, false)?;
             // The parts open right after the host's own OnOpenPage, before its first row is read
             // (corpus:"Test Page Part Agcr Tests"/PartFiresOnHostOpen_NoTouch).
             self.open_parts(st)?;
@@ -775,6 +775,7 @@ impl Session {
             st.borrow_mut().field_captions_settled = true;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
             self.client_arithmetic_open_error(st)?;
+            self.client_xor_open(st, mode, test_open, true)?;
             // A card over a table with no row to show stands on a blank Rec that was never stored: an action cannot have deleted it.
             if has_source && !self.is_list(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
                 let rec = self.page_rec(st);

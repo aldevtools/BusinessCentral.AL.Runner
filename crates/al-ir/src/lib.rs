@@ -1604,6 +1604,10 @@ pub struct Control {
     /// form the corpus pins: (lower-case property name, text). An expression property without an entry reports nothing.
     #[serde(default)]
     pub prop_texts: Vec<(String, String)>,
+    /// BC's message for a `visible`, `enabled` or `editable` written with `xor` in a form the corpus pins, by the
+    /// lower-case property name (al-sema `xor_client_error`).
+    #[serde(default)]
+    pub client_xor: Vec<(String, String)>,
     /// For a control whose source is a field of a record variable of the page (`Settings."Avail. Filter"`): the table's
     /// object index and the field's position in it.
     #[serde(default)]

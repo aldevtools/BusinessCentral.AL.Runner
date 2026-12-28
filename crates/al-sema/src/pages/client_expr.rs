@@ -2,8 +2,52 @@
 //! the client when the page opens, with a grammar of its own. [`client_expression`] names what that compile does that the
 //! runtime cannot follow, [`binary_arithmetic`] whether the expression has an operator that grammar lacks; the lowering
 //! (`lower/page_client_expr.rs`) decides what each case does.
-//! Entry points: `client_expression`, `binary_arithmetic`.
+//! [`xor_client_error`] writes BC's message for an expression with `xor`, which that grammar lacks too.
+//! Entry points: `client_expression`, `binary_arithmetic`, `xor_client_error`.
 use al_ir::ArithOp;
+
+/// BC's message for a page control expression with `xor`, which the client compile quotes as it rewrites it: a page
+/// variable as `p<id>p<id><Name>`, parentheses spaced, and the position of `xor` in that text (al-runner issue 12096).
+/// Only the written forms a cell has, over `globals` (the page's variables as declared, written the same way):
+/// `A xor B` and `A xor true` (ControlExpressionXor.al XorExpr_Editable_OpenEdit_RaisesExpressionParse, corpus pull
+/// request 2921; ControlExpressionXorShapes.al XorShape_Reversed_OpenEdit_RaisesExpressionParse, XorShape_Literal_OpenEdit_RaisesExpressionParse, corpus pull request
+/// 2933), and `(A xor B) and A` (XorShape_Nested_OpenEdit_RaisesExpressionParse). `None`: any other form.
+pub fn xor_client_error(value: &str, page_id: u32, globals: &[String]) -> Option<String> {
+    let variable = |w: &str| {
+        let plain = w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        (plain && globals.iter().any(|g| g == w)).then(|| format!("p{page_id}p{page_id}{w}"))
+    };
+    let pair = |t: &str| {
+        let (a, b) = t.split_once(" xor ")?;
+        let right = match b {
+            "true" => b.to_string(),
+            _ if a != b => variable(b)?,
+            _ => return None,
+        };
+        Some((variable(a)?, right))
+    };
+    let (text, tail) = match value.strip_prefix('(') {
+        Some(rest) => {
+            let (inner, c) = rest.split_once(") and ")?;
+            let (a, b) = pair(inner)?;
+            if b == "true" || inner.split_once(" xor ")?.0 != c {
+                return None;
+            }
+            (
+                format!("( {a} xor {b} ) and {a}"),
+                "Expected the following character: ).",
+            )
+        }
+        None => {
+            let (a, b) = pair(value)?;
+            (format!("{a} xor {b}"), "End of expression expected..")
+        }
+    };
+    let index = text.find(" xor ")? + 1;
+    Some(format!(
+        "Error compiling dynamic control expression: '{text}' at index '{index}'. The error is: {tail}"
+    ))
+}
 
 /// Why BC cannot run a Boolean control expression (`Visible`, `Editable`, `Enabled`, `HideValue`) the way the runtime
 /// would: BC compiles these on the client when the page opens ("dynamic control expression"), with a grammar of its own.
