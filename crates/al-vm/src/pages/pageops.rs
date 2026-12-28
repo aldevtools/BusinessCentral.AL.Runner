@@ -1132,7 +1132,9 @@ impl Session {
                     return unsupported("Page.SetSelectionFilter: the page's Rec is no record");
                 };
                 if src.borrow().table != dst.borrow().table {
-                    return unsupported("Page.SetSelectionFilter into a record of another table (not pinned)");
+                    // Measured beside an own `SetSelectionFilter`, where BC runs this method (corpus PR 3022).
+                    assume(Assumption::OwnProcedureBesidePageMethod);
+                    return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
                 }
                 crate::records::write_call_xrec::note_buffer_read(&src, None);
                 // A part on no row whose Rec holds the values its SubPageLink set selects that record: a filter on its key and a

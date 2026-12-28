@@ -11,10 +11,30 @@ use crate::workspace::{ObjKind, Workspace};
 
 // ---- Other methods ----
 //
-// A procedure with the signature of a platform method does not hide it from `CurrPage` in the code of the page or of a
-// page extension. Bare calls and page variables run the procedure, as does any `CurrPage` form not listed here
-// (`Close`, `SetTableView`, `SetRecord`, `GetRecord` in page code). The cells are those of assumption
+// A procedure named like a platform method does not hide it from `CurrPage` in the code of the page or of a page
+// extension, whatever its access modifier, attributes, return value or the number of procedures of the name. In page
+// code `Close`, `SetTableView`, `SetRecord`, `GetRecord` and `Activate` run the own procedure. Bare calls and page
+// variables run the procedure (bare `Update(false)` apart). The cells are those of assumption
 // own-procedure-beside-page-method; the page type never changed an answer.
+
+/// The methods `CurrPage` runs beside an own procedure of the name, each with its platform form's argument count.
+const PLATFORM_IN_ALL_CODE: [(&str, usize); 6] = [
+    ("saverecord", 0),
+    ("update", 0),
+    ("setselectionfilter", 1),
+    ("objectid", 0),
+    ("run", 0),
+    ("runmodal", 0),
+];
+
+/// Those `CurrPage` runs so in page extension code only; page code runs the own procedure.
+const PLATFORM_IN_EXTENSION_CODE: [(&str, usize); 5] = [
+    ("close", 0),
+    ("settableview", 1),
+    ("setrecord", 1),
+    ("getrecord", 1),
+    ("activate", 0),
+];
 
 /// How a site beside an own procedure of the same name reaches the platform method.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,31 +42,15 @@ pub(crate) enum BesideOwn {
     /// `CurrPage.SaveRecord()` on a ListPart beside an internal procedure (corpus:"PAG CurrPageSaveRecor Tests"/SaveRecordPublishesAutoSplitKeyToBoundSubscriber, page
     /// corpus:page:"Probe Auto Split Lines", corpus:page:"Probe Auto Split Lines"/SaveRecord).
     Pinned,
-    /// The own procedure has the platform method's signature and BC runs the platform method.
+    /// BC runs the platform method.
     Platform,
-    /// `Update` with one argument beside an own `Update(Integer)`: the argument type picks between the two.
+    /// `Update` with one argument beside an own `Update` of another type: the argument type picks between the two.
     Overload,
-    /// `CurrPage.SaveRecord()` beside an internal procedure in a form nothing measured, on another page type than
-    /// ListPart: the lowering refuses it.
-    Unmeasured,
 }
 
-/// Where the own procedure is declared, seen from the calling code.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum OwnPlace {
-    Page,
-    /// Declared `local` in the calling page extension.
-    Extension,
-    /// Declared `protected` in the page the calling extension extends.
-    ProtectedBase,
-}
-
-/// Whether `member` named in the code of `code_obj` (a page or page extension) beside exactly one own procedure of that
-/// name reaches the platform method. `args` is the call's argument count, None without parentheses; `currpage` whether
-/// the receiver is `CurrPage` (else the name is bare). None keeps the procedure lookup.
-///
-/// `CurrPage.SaveRecord()` in page code beside an internal parameterless `SaveRecord` names the platform method whatever
-/// else the page declares: pinned on a ListPart, and outside the measured cells refused on other page types.
+/// Whether `member` named in the code of `code_obj` (a page or page extension) beside own procedures of that name
+/// reaches the platform method. `args` is the call's argument count, None without parentheses; `currpage` whether the
+/// receiver is `CurrPage` (else the name is bare). None keeps the procedure lookup.
 pub(crate) fn platform_beside_own(
     ws: &Workspace,
     code_obj: usize,
@@ -54,7 +58,7 @@ pub(crate) fn platform_beside_own(
     args: Option<usize>,
     currpage: bool,
 ) -> Option<BesideOwn> {
-    let internal = currpage
+    let pinned = currpage
         && args == Some(0)
         && ws.objects[code_obj].kind == ObjKind::Page
         && member.eq_ignore_ascii_case("SaveRecord")
@@ -63,11 +67,12 @@ pub(crate) fn platform_beside_own(
                 && r.name().eq_ignore_ascii_case("SaveRecord")
                 && r.is_internal()
                 && r.params().next().is_none()
-        });
-    if internal && page_type(ws, code_obj).eq_ignore_ascii_case("ListPart") {
+        })
+        && page_type(ws, code_obj).eq_ignore_ascii_case("ListPart");
+    if pinned {
         return Some(BesideOwn::Pinned);
     }
-    measured_beside_own(ws, code_obj, member, args, currpage).or_else(|| internal.then_some(BesideOwn::Unmeasured))
+    measured_beside_own(ws, code_obj, member, args, currpage)
 }
 
 /// The measured cells of [`platform_beside_own`].
@@ -84,18 +89,11 @@ fn measured_beside_own(
         _ => return None,
     };
     // Every bare call of a page asks: a name no cell measured skips the routine scan.
-    const MEASURED: [&str; 7] = [
-        "saverecord",
-        "update",
-        "setselectionfilter",
-        "objectid",
-        "run",
-        "runmodal",
-        "close",
-    ];
-    if !MEASURED.iter().any(|m| member.eq_ignore_ascii_case(m)) {
-        return None;
-    }
+    let &(name, arity) = PLATFORM_IN_ALL_CODE
+        .iter()
+        .chain(PLATFORM_IN_EXTENSION_CODE.iter().filter(|_| extension))
+        .find(|(m, _)| member.eq_ignore_ascii_case(m))?;
+    // The procedures of the name the code sees.
     let own: Vec<(usize, ast::Routine)> = std::iter::once(code_obj)
         .chain(extension.then_some(page))
         .flat_map(|o| {
@@ -107,67 +105,52 @@ fn measured_beside_own(
                 .collect::<Vec<_>>()
         })
         .collect();
-    let [(declared_in, r)] = &own[..] else {
-        return None;
-    };
-    let declared_in = *declared_in;
-    if r.attributes().next().is_some() || r.return_name().is_some() {
+    if own.is_empty() {
         return None;
     }
-    let place = if !extension {
-        OwnPlace::Page
-    } else if declared_in == code_obj && r.is_local() {
-        OwnPlace::Extension
-    } else if declared_in == page && r.is_protected() {
-        OwnPlace::ProtectedBase
-    } else {
-        return None;
-    };
-    let name = member.to_ascii_lowercase();
-    let params: Vec<ast::Param> = r.params().collect();
-    let ret = r.return_type().map(|t| t.text().to_string());
-    let param_is = |var: bool, ty: fn(&str) -> bool| matches!(&params[..], [p] if p.is_var() == var && p.type_ref().is_some_and(|t| ty(&t.text())));
-    if name == "update" && args == Some(1) && ret.is_none() && param_is(false, |t| t.eq_ignore_ascii_case("Integer")) {
-        let measured = place == OwnPlace::Page && (r.is_local() || !(r.is_protected() || r.is_internal()));
-        return measured.then_some(BesideOwn::Overload);
+    let one_param: Vec<&(usize, ast::Routine)> = own.iter().filter(|(_, r)| r.params().count() == 1).collect();
+    let param_type = |r: &ast::Routine| r.params().next().and_then(|p| p.type_ref()).map(|t| t.text().to_string());
+    if name == "update" && args == Some(1) {
+        if !currpage {
+            // Bare `Update(false)`: one own `local` `Update()` of the page, nothing else of the name.
+            let [(_, r)] = &own[..] else {
+                return None;
+            };
+            let plain = r.params().next().is_none()
+                && r.return_type().is_none()
+                && r.return_name().is_none()
+                && r.attributes().next().is_none();
+            return (!extension && r.is_local() && plain).then_some(BesideOwn::Platform);
+        }
+        // Only the platform method takes one argument.
+        if one_param.is_empty() {
+            return Some(BesideOwn::Platform);
+        }
+        // The argument's type picks between `Update(Boolean)` and an own `Update(Integer)` or `Update(Text)`.
+        let typed = one_param.iter().all(|(o, r)| {
+            r.return_type().is_none()
+                && r.params().all(|p| !p.is_var())
+                && param_type(r).is_some_and(|t| t.eq_ignore_ascii_case("Integer") || t.eq_ignore_ascii_case("Text"))
+                && if extension {
+                    *o == code_obj && r.is_local()
+                } else {
+                    !(r.is_protected() || r.is_internal())
+                }
+        });
+        return typed.then_some(BesideOwn::Overload);
     }
-    // `Update(false)` beside an own parameterless `Update`: the argument count alone leaves the platform method.
-    if name == "update" && args == Some(1) && ret.is_none() && params.is_empty() {
-        let measured = if currpage {
-            matches!(place, OwnPlace::Page | OwnPlace::Extension)
-        } else {
-            place == OwnPlace::Page && r.is_local()
-        };
-        return measured.then_some(BesideOwn::Platform);
-    }
-    if !currpage {
-        return None;
-    }
-    let same_signature = match name.as_str() {
-        "objectid" => params.is_empty() && ret.as_deref().is_some_and(|t| t.eq_ignore_ascii_case("Text")),
-        "setselectionfilter" => ret.is_none() && param_is(true, |t| t.to_ascii_lowercase().starts_with("record ")),
-        _ => params.is_empty() && ret.is_none(),
+    let platform_form = match args {
+        Some(n) => n == arity,
+        // Without parentheses: the argumentless methods a cell writes that way.
+        None => arity == 0 && name != "activate",
     };
-    let arity = match args {
-        Some(n) => n == params.len(),
-        None => place == OwnPlace::Page && matches!(name.as_str(), "saverecord" | "update" | "objectid"),
-    };
-    let listed: &[&str] = match place {
-        OwnPlace::Page => &[
-            "saverecord",
-            "update",
-            "setselectionfilter",
-            "objectid",
-            "run",
-            "runmodal",
-        ],
-        OwnPlace::Extension => &["saverecord", "update", "close", "setselectionfilter", "objectid", "run"],
-        OwnPlace::ProtectedBase => &["saverecord", "update", "close"],
-    };
-    if !(same_signature && arity && listed.contains(&name.as_str())) {
-        return None;
-    }
-    Some(BesideOwn::Platform)
+    // An own one-parameter procedure of another type than `var Record` was not measured.
+    let records = arity == 0
+        || one_param.iter().all(|(_, r)| {
+            r.params().all(|p| p.is_var())
+                && param_type(r).is_some_and(|t| t.to_ascii_lowercase().starts_with("record "))
+        });
+    (currpage && platform_form && records).then_some(BesideOwn::Platform)
 }
 
 // ---- Caption ----
@@ -249,26 +232,18 @@ fn sees(ws: &Workspace, receiver: CaptionReceiver, code_obj: usize, o: &OwnCapti
 }
 
 /// The lowering's gate for builtin `id` called from `code_obj`: the assumption it marks where a platform page method is
-/// reached beside an own procedure of the name, or the refusal of [`BesideOwn::Unmeasured`].
+/// reached beside an own procedure of the name.
 pub(crate) fn beside_own_gate(
     ws: &Workspace,
     code_obj: usize,
     id: &str,
     currpage: bool,
     args: Option<usize>,
-) -> Result<Option<Assumption>, String> {
-    let found = id
-        .strip_prefix("Page.")
-        .and_then(|rest| rest.split('#').next())
-        .and_then(|member| platform_beside_own(ws, code_obj, member, args, currpage));
-    match found {
-        None | Some(BesideOwn::Pinned) => Ok(None),
-        Some(BesideOwn::Platform | BesideOwn::Overload) => Ok(Some(Assumption::OwnProcedureBesidePageMethod)),
-        Some(BesideOwn::Unmeasured) => Err(
-            "CurrPage.SaveRecord() on a page other than a ListPart that declares an internal SaveRecord \
-             procedure (which one BC calls is pinned on a ListPart only)"
-                .to_string(),
-        ),
+) -> Option<Assumption> {
+    let member = id.strip_prefix("Page.")?.split('#').next()?;
+    match platform_beside_own(ws, code_obj, member, args, currpage)? {
+        BesideOwn::Pinned => None,
+        BesideOwn::Platform | BesideOwn::Overload => Some(Assumption::OwnProcedureBesidePageMethod),
     }
 }
 
