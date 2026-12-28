@@ -629,6 +629,7 @@ impl Session {
     /// is the page's own.
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
         if name == "onfindrecord" && self.declares(st, name) && self.link_without_provider_row(st).is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderNoRowPartRunsNoFind);
             return Ok(Some(Value::Boolean(false)));
         }
         if name == "onaftergetrecord" {
@@ -1174,7 +1175,8 @@ impl Session {
         args: &mut [Value],
     ) -> Result<(), Signal> {
         self.pages.page_events_running += 1;
-        let link = self.hide_link_without_provider_row(st);
+        let heard = self.engine().events.is_subscribed(call.object, call.event);
+        let link = self.hide_link_without_provider_row(st, heard);
         let raised = self.with_released_row(st, |s| s.raise(call, args));
         self.restore_link_without_provider_row(st, link);
         self.pages.page_events_running -= 1;
@@ -1337,7 +1339,7 @@ impl Session {
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);
         }
-        let link = self.hide_link_without_provider_row(st);
+        let link = self.hide_link_without_provider_row(st, true);
         let result = self.with_released_row(st, |s| s.call_as(crate::EffectRole::Trigger, object, r, inst, args));
         self.restore_link_without_provider_row(st, link);
         if let Some(saved) = hidden

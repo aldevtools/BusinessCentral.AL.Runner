@@ -690,11 +690,19 @@ impl Session {
     /// The AL code of a part whose Provider passes no row sees no link filter: `GetFilter`, `GetRangeMax`, `Count` and every
     /// other reader answer as without a link. The link goes off Rec while the code runs (`page_call`), as a tree page's cut
     /// does, and comes back with `restore_link_without_provider_row`.
-    pub(super) fn hide_link_without_provider_row(&self, st: &St) -> Option<(Vec<usize>, Vec<FieldFilter>)> {
+    /// `runs_al` says whether AL code runs while the link is off; only then does the test pass through the assumption.
+    pub(super) fn hide_link_without_provider_row(
+        &self,
+        st: &St,
+        runs_al: bool,
+    ) -> Option<(Vec<usize>, Vec<FieldFilter>)> {
         if !self.has_source(st) {
             return None;
         }
         let fields = self.link_without_provider_row(st)?;
+        if runs_al {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderNoRowPartRunsNoFind);
+        }
         let rec = self.page_rec(st);
         let link = rec
             .borrow()
