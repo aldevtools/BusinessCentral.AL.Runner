@@ -473,6 +473,7 @@ table 69964 "NK Line"
         field(6; FromInteger; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".AsInteger where("Code" = field("Setup Code"))); }
         field(7; Total; Integer) { FieldClass = FlowField; CalcFormula = sum("NK Setup".Amount where("Code" = field("Setup Code"))); }
         field(8; Known; Code[10]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup"."Code" where("Code" = field("Setup Code"))); }
+        field(9; Nr; Integer) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".Amount where("Code" = field("Setup Code"))); }
     }
     keys { key(PK; "No.") { } }
 }
@@ -600,8 +601,69 @@ codeunit 69965 "NK Probe"
         Ref.FindLast();
         exit(Format(Ref.Field(8).Value()) + ' ' + Format(Ref.Find('='), 0, 2));
     end;
+
+    // Row 2 found by its primary key alone, the filter kept, then Between, then Next.
+    local procedure KeptFilter(CodeKey: Boolean; Which: Text; Between: Text): Text
+    var S: Record "NK Setup"; R: Record "NK Line"; Moved: Record "NK Line"; Steps: Integer;
+    begin
+        S."Code" := 'X'; S.Amount := 5; S.Insert();
+        R."No." := '2'; R."Setup Code" := 'X'; R.Insert();
+        Clear(R);
+        if CodeKey then R.SetCurrentKey(Known) else R.SetCurrentKey(Nr);
+        R.SetRange("No.", '2');
+        if Which = 'FindFirst' then R.FindFirst() else R.FindSet();
+        case Between of
+            'Assign':
+                begin
+                    Moved := R;
+                    Moved.SetRange("No.", '2');
+                    Steps := Moved.Next();
+                    exit(Format(Steps) + ' ' + Moved.Known + ' ' + Format(Moved.Nr));
+                end;
+            'Modify': R.Modify();
+            'Filter': R.SetRange("No.", '2');
+            'Next': R.Next();
+        end;
+        Steps := R.Next();
+        exit(Format(Steps) + ' ' + R.Known + ' ' + Format(R.Nr));
+    end;
+
+    procedure CodeFindFirst(): Text begin exit(KeptFilter(true, 'FindFirst', '')); end;
+    procedure CodeFindSet(): Text begin exit(KeptFilter(true, 'FindSet', '')); end;
+    procedure CodeModify(): Text begin exit(KeptFilter(true, 'FindFirst', 'Modify')); end;
+    procedure CodeFilter(): Text begin exit(KeptFilter(true, 'FindFirst', 'Filter')); end;
+    procedure CodeNext(): Text begin exit(KeptFilter(true, 'FindFirst', 'Next')); end;
+    procedure NumberFindFirst(): Text begin exit(KeptFilter(false, 'FindFirst', '')); end;
+    procedure NumberFindSet(): Text begin exit(KeptFilter(false, 'FindSet', '')); end;
+    procedure NumberModify(): Text begin exit(KeptFilter(false, 'FindFirst', 'Modify')); end;
+    procedure NumberFilter(): Text begin exit(KeptFilter(false, 'FindFirst', 'Filter')); end;
+    procedure NumberNext(): Text begin exit(KeptFilter(false, 'FindFirst', 'Next')); end;
+    procedure NumberAssign(): Text begin exit(KeptFilter(false, 'FindFirst', 'Assign')); end;
 }
 "#;
+
+#[test]
+fn next_after_a_find_of_one_key_depends_on_the_find() {
+    assert_eq!(text(numbered("CodeFindFirst")), "1 X 0");
+    assert_eq!(text(numbered("CodeFindSet")), "0  0");
+    assert_eq!(text(numbered("NumberFindFirst")), "1  5");
+    assert_eq!(text(numbered("NumberFindSet")), "0  0");
+}
+
+/// No cell measures these: a Code key refuses, as before the key ran at all, any other key keeps the answer it had then.
+#[test]
+fn next_not_directly_after_a_find_of_one_key_is_not_guessed() {
+    for routine in ["CodeModify", "CodeFilter", "CodeNext"] {
+        let r = numbered(routine);
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{routine}: {r:?}"
+        );
+    }
+    for routine in ["NumberModify", "NumberFilter", "NumberNext", "NumberAssign"] {
+        assert_eq!(text(numbered(routine)), "0  5", "{routine}");
+    }
+}
 
 fn numbered(routine: &str) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
     al_testkit::run_in(NUMBERED, "NK Probe", routine)

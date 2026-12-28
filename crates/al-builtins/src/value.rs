@@ -784,6 +784,8 @@ pub struct RecordState {
     /// This RecordRef got its key through `GetTable` from a record with a measured lookup FlowField key, and was given no
     /// other key since: `SetTable` then carries that key's mark (al-vm `records/flowfield_key.rs`).
     pub get_table_lookup_key: bool,
+    /// What a find of one primary key under a lookup FlowField key left (see [`crate::one_key_find::OneKeyFind`]).
+    pub one_key_find: crate::one_key_find::OneKeyFind,
     /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
     pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
@@ -1394,6 +1396,7 @@ impl RecordState {
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
         self.holds_own_insert = src.holds_own_insert;
         self.row_id = src.row_id;
+        self.one_key_find = src.one_key_find.clone();
     }
 
     /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
@@ -1508,6 +1511,7 @@ impl RecordState {
     /// A field of the buffer is about to be written: a snapshot that is the buffer itself becomes a copy.
     #[inline]
     pub fn before_field_write(&mut self) {
+        self.one_key_find.forget();
         if matches!(self.is_dirty_base, DirtyBase::Synced) {
             let RecordState {
                 is_dirty_base, fields, ..

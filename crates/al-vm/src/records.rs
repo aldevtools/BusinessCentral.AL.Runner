@@ -89,6 +89,7 @@ pub(crate) use by_value_view::{
 };
 pub(crate) mod appended_key;
 mod no_company;
+mod one_key_next;
 mod op_inner;
 mod other_company_stale;
 mod own_rolled_back_modify;
@@ -2558,7 +2559,7 @@ impl Session {
         let r = if counted {
             self.record_op_counted(method, rec, args)
         } else {
-            self.record_op_tracked(method, rec, args)
+            self.record_op_after_one_key(method, rec, args)
         };
         // After the method: a `Copy` or `Clear` that replaced the state still counts on the variable.
         rec.borrow_mut().methods.note(method);
@@ -2598,7 +2599,7 @@ impl Session {
         let read = self.sql_read_shape(rec);
         let setup_key = self.table(rec).ok().map(|t| t.object as usize);
         let asked_before = setup_key.is_none_or(|k| self.events.global_setups.contains_key(&k));
-        let r = self.record_op_tracked(method, rec, args);
+        let r = self.record_op_after_one_key(method, rec, args);
         let first_write = match setup_key {
             Some(k) if !asked_before => self
                 .events

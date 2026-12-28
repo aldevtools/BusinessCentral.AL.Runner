@@ -105,6 +105,7 @@ pub mod media_orphans;
 mod media_word_package;
 pub mod moduleinfo;
 pub mod native;
+pub mod one_key_find;
 pub mod ops;
 pub mod option_members;
 pub mod page_handle;

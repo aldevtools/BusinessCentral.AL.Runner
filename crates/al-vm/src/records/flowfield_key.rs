@@ -90,7 +90,7 @@ impl Session {
     }
 
     /// A [`Session::measured_lookup_key`] whose lookups are all Code.
-    fn code_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
+    pub(super) fn code_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
         let calc = self.calc_of(t);
         self.measured_lookup_key(rec, t)
             && t.keys[rec.borrow().key]
@@ -230,7 +230,7 @@ impl Session {
     }
 
     /// Whether a filter of `rec` leaves one value of a primary key of one field.
-    fn filters_one_key(rec: &Rec, t: &TableDef) -> bool {
+    pub(super) fn filters_one_key(rec: &Rec, t: &TableDef) -> bool {
         matches!(t.keys[0][..], [pk]
             if rec.borrow().filters.iter().any(|f| f.field == pk && one_value(&f.expr).is_some()))
     }
@@ -661,12 +661,17 @@ impl Session {
         // Any other FlowField key keeps the plain order.
         let measured = self.measured_lookup_key(rec, t);
         let one_key = measured && self.finds_one_key(rec, t);
+        let after = match measured {
+            true => &self.position_after_one_key(rec, t, after),
+            false => after,
+        };
         while let Some(stored) = self.scan_plain(rec, t, true, cursor.take())? {
             let at = position(t, key, &stored);
             let row = self.fill_key(rec, t, stored.clone(), None)?;
             if one_key && after.is_none() {
                 if !Self::same_key_values(t, key, &row, &at) {
                     assume(Assumption::FlowfieldLookupKeyOrder);
+                    self.note_one_key_find(rec, t, &stored, &row);
                 }
                 return Ok(Some(Some(stored)));
             }
@@ -709,17 +714,11 @@ impl Session {
         if measured && hit != nearest(false) {
             assume(Assumption::FlowfieldLookupKeyOrder);
         }
-        let Some(hit) = hit else {
-            return Ok(Some(None));
-        };
-        let row = rows.swap_remove(hit).1;
-        // A buffer that a find of one key left with blank lookups stands on its row all the same (BC reads the row once
-        // more after `FindFirst`, not after the other finds; not built).
-        let on_it = measured
-            && after.is_some()
-            && Self::filters_one_key(rec, t)
-            && Self::same_key_values(t, 0, &row, &position(t, 0, &rec.borrow().fields));
-        Ok(Some((!on_it).then_some(row)))
+        let row = hit.map(|hit| rows.swap_remove(hit).1);
+        if measured && after.is_some() {
+            return self.next_after_one_key(rec, t, forward, row).map(Some);
+        }
+        Ok(Some(row))
     }
 }
 
@@ -736,7 +735,7 @@ fn selects_by_order(e: &FilterExpr) -> bool {
 }
 
 /// The one value `e` leaves: `3`, `3|3` or `3&3`. The text `3..3` counts as a range in BC.
-fn one_value(e: &FilterExpr) -> Option<&Value> {
+pub(super) fn one_value(e: &FilterExpr) -> Option<&Value> {
     let equal = |a: &Value, b: &Value| ops::compare(a, b).is_ok_and(|o| o == std::cmp::Ordering::Equal);
     match e {
         FilterExpr::Eq(v) => Some(v),
