@@ -193,6 +193,7 @@ pub fn walk_object<V: RefVisitor>(o: &mut Object, v: &mut V) {
         namespace: _,
         // The id of the extended object, not a position.
         extends_id: _,
+        extends_app: _,
         layouts: _,
         modified_fields: _,
     } = o;
@@ -1265,6 +1266,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         request_rec_routines: _,
         request_page_ok_only: _,
         request_page_ext_triggers: _,
+        request_page_ext_silent: _,
         request_page_trace_tables,
         request_page_assumes: _,
         bare_processing_only: _,
