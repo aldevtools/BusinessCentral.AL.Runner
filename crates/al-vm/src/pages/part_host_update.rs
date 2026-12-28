@@ -130,9 +130,7 @@ impl Session {
         let mut r = root.borrow_mut();
         // Corpus PR 2373, PAGONRefreshWorker.Codeunit.al: read-only host steps before
         // drilldown do not depend on the length or contents of the bounded call log.
-        if let Some(scan) = r.saved_scan {
-            r.saved_scan = Some(scan.before_call(part, call));
-        }
+        r.saved_scan = r.saved_scan.take().map(|scan| scan.before_call(part, call));
         if r.deferred_part_drilldown_refresh.is_none() {
             return;
         }
@@ -277,10 +275,10 @@ impl Session {
 
 /// An attempt stays spent on failure or on a second write. Only a completed Value assignment
 /// on the saved row can supply the control for the one pending drilldown.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) enum SavedScan {
-    /// The write is running; the end of the write log when its validation began.
-    Writing(WriteLogMark),
+    /// The write is running; the end of the write log and the key of `Rec`'s row when its validation began.
+    Writing(WriteLogMark, Rc<[Value]>),
     /// The write is running, and its validation's `Rec` modified its row before it asked for `CurrPage.Update`.
     Updated,
     Written(usize),
@@ -353,7 +351,7 @@ impl Session {
             && state.draft_from_open
             && !state.modal
         {
-            state.saved_scan = Some(SavedScan::Writing(mark));
+            state.saved_scan = Some(SavedScan::Writing(mark, Rc::from([])));
             Some(SavedScan::Written(idx))
         } else {
             None
@@ -362,8 +360,10 @@ impl Session {
 
     /// The scan's OnValidate starts: a save the page made before it is not the validation's.
     pub(super) fn note_saved_scan_validating(&self, st: &St) {
-        if matches!(st.borrow().saved_scan, Some(SavedScan::Writing(_))) {
-            st.borrow_mut().saved_scan = Some(SavedScan::Writing(self.tx.write_log_mark()));
+        if matches!(st.borrow().saved_scan, Some(SavedScan::Writing(..))) {
+            // A row without a readable key stays empty, which no key equals.
+            let row = self.row_key(&self.page_rec(st)).unwrap_or_default();
+            st.borrow_mut().saved_scan = Some(SavedScan::Writing(self.tx.write_log_mark(), row.into()));
         }
     }
 
@@ -390,10 +390,15 @@ impl Session {
     /// counts: the page's own save after the trigger is not the measured `Modify`, and an update that saves (`save`) is
     /// not measured.
     pub(super) fn note_saved_scan_update(&self, st: &St, save: bool) {
-        let scan = st.borrow().saved_scan;
+        let scan = st.borrow().saved_scan.clone();
         let next = match scan {
-            Some(SavedScan::Writing(_) | SavedScan::Updated) if save => SavedScan::Spent,
-            Some(SavedScan::Writing(mark)) if self.rec_modified_its_row(st, mark) => SavedScan::Updated,
+            Some(SavedScan::Writing(..) | SavedScan::Updated) if save => SavedScan::Spent,
+            Some(SavedScan::Writing(mark, row))
+                if self.row_key(&self.page_rec(st)).is_ok_and(|now| Self::same_key(&now, &row))
+                    && self.rec_modified_its_row(st, mark) =>
+            {
+                SavedScan::Updated
+            }
             _ => return,
         };
         st.borrow_mut().saved_scan = Some(next);
@@ -451,6 +456,7 @@ impl Session {
                 .get(scan)
                 .is_some_and(|c| c.trigger("onvalidate").is_some())
             || self.declares(host, "onaftergetrecord")
+            || !literal_props(&page)
             || !host.borrow().hidden_parts.is_empty()
         {
             return false;
@@ -494,24 +500,40 @@ impl Session {
                             && self.engine.object_facts[child.borrow().object as usize].page_type_lower() == "listpart"
                             && self.is_list(child)
                             && self.quiet_part(child)
+                            && self.quiet_list(child)
                     })
             })
     }
 
-    /// A part page the host's reread runs no code of: no page extension, no subscriber, and no trigger that opens,
-    /// finds, walks or reads its rows.
+    /// A part page the host's reread runs no code of: no page extension, subscriber, page trigger or computed property.
     fn quiet_part(&self, part: &St) -> bool {
-        self.unextended_unsubscribed(part)
-            && [
-                "onopenpage",
-                "onfindrecord",
-                "onnextrecord",
-                "onaftergetrecord",
-                "onaftergetcurrrecord",
-            ]
-            .iter()
-            .all(|trigger| !self.declares(part, trigger))
+        let engine = self.engine();
+        let page = page_of(&engine, part);
+        self.unextended_unsubscribed(part) && page.triggers.is_empty() && literal_props(&page)
     }
+
+    /// A ListPart whose refill runs no code either: no control trigger, and a source table without code, extension or
+    /// subscriber (the refill of an empty part validates the link field).
+    fn quiet_list(&self, part: &St) -> bool {
+        let engine = self.engine();
+        let Ok(table) = self.table(&self.page_rec(part)) else {
+            return false;
+        };
+        page_of(&engine, part)
+            .controls
+            .iter()
+            .all(|c| c.triggers.is_empty())
+            && engine.program.objects[table.object as usize].written_routines().next().is_none()
+            && engine.program.objects[table.object as usize].table.as_ref().is_some_and(|t| t.extensions.is_empty())
+            && !engine.events.any_subscriber_of(table.object as usize)
+    }
+}
+
+/// Every control property of the page is written as a literal: the reread evaluates computed ones.
+fn literal_props(page: &ir::Page) -> bool {
+    page.controls
+        .iter()
+        .all(|c| c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_))))
 }
 
 /// Whether the page's OnAfterGetCurrRecord has statements and each assigns a local or global variable from a field of
