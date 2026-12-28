@@ -292,9 +292,10 @@ impl Session {
             }
         }
         let mut rows = rows.into_iter();
-        let mut in_set = (n.max_unbounded != Some(false)).then(|| self.xp_rows_in_set(&rec));
+        let mut in_set = Some(self.xp_rows_in_set(&rec));
         loop {
-            if let Some(in_set) = &mut in_set
+            if n.max_unbounded != Some(false)
+                && let Some(in_set) = &mut in_set
                 && let Some(others) = self.xp_rows_in_new_set(&rec, in_set)?
             {
                 rows = others.into_iter();
@@ -343,7 +344,10 @@ impl Session {
                     flowed = true;
                     continue;
                 }
-                Ok(Some(Flow::Break)) => break,
+                Ok(Some(Flow::Break)) => {
+                    in_set = None;
+                    break;
+                }
                 Ok(Some(Flow::Skip)) => continue,
                 // XpRootTableOnceZeroRows.al ROR_Quit_FirstRow: a Quit leaves the declaration alone, no OnPostXmlPort, no error.
                 Err(Signal::Exit(None)) if Self::xp_quit(inst) => {
@@ -368,6 +372,13 @@ impl Session {
         }
         if read_ahead && rows_read > 0 {
             self.xp_step(&rec)?;
+        } else if let Some(in_set) = &mut in_set
+            && let Some(others) = self.xp_rows_in_new_set(&rec, in_set)?
+        {
+            // A MaxOccurs = Once element reads the row after its one row in the set as it is now, and keeps its own without one
+            // (corpus-pr2583:"REC FG1 RA Tests" Xml_Once_F_Back; "REC FG1 R7 Read Ahead Tests" ReadAfterChange_no_Xml_TMany_Once).
+            ends_on = others.into_iter().next();
+            (ends_unpinned, nested_after) = (false, false);
         }
         if let Some(row) = ends_on {
             self.load(&rec, row)?;
