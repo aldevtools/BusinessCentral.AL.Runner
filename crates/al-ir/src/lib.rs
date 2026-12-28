@@ -2031,6 +2031,10 @@ pub enum CalcValue {
     FieldFilter(usize),
 }
 
+/// The name of the Boolean local a page trigger gets when its named return value starts with the client's preset: false
+/// while no `:=` gave the value (al-sema lower/trigger_answer.rs, al-vm `RoutineEnd`).
+pub const UNASSIGNED_RETURN: &str = "__assigned";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Slot {
     pub name: String,

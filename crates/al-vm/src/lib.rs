@@ -1201,8 +1201,8 @@ pub struct Session {
     pub(crate) ret_used: bool,
     /// The handles of a Json object that are no name of it.
     pub(crate) receiver: json_vars::ReceiverHandles,
-    /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
-    pub(crate) exited_with_value: bool,
+    /// How the routine `call` returned from last ended (al-vm pages/record_trigger_answer.rs).
+    pub(crate) routine_end: state::RoutineEnd,
     /// The form of the text of the `FieldError` being called, for the text `GetLastErrorText(true)` answers
     /// (`Ctx::field_error_with_form`); `None` outside such a call.
     pub(crate) field_error_form: Option<al_builtins::native::ErrorTextForm>,
@@ -1677,7 +1677,7 @@ impl Session {
             seed_refusal: None,
             ret_used: true,
             receiver: Default::default(),
-            exited_with_value: false,
+            routine_end: Default::default(),
             field_error_form: None,
             error_finals: None,
             var_alias_watch: Vec::new(),
@@ -2846,7 +2846,7 @@ impl Session {
                 return Err(e);
             }
         };
-        self.exited_with_value = ret.is_some();
+        self.routine_end = state::RoutineEnd::of(r, ret.is_some(), &frame.locals);
         let value = match (&r.ret, ret, r.ret_local) {
             (Some(t), Some(v), _) => ops::convert_plain(v, t)?,
             (Some(_), None, Some(l)) => frame.locals[l].clone(),

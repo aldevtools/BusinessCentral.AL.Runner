@@ -1044,7 +1044,7 @@ impl Session {
         }
         host.borrow_mut().dirty = true;
         // The insert links the part to the stored row afresh (`insert_draft` syncs the parts).
-        self.insert_draft(&host, false)?;
+        self.insert_draft(&host)?;
         Ok(true)
     }
 
@@ -1083,7 +1083,7 @@ impl Session {
                 "a key field typed on the blank line a part's Last() ran on a view without rows, without DelayedInsert and AutoSplitKey (not pinned)",
             );
         }
-        self.insert_draft(st, false)
+        self.insert_draft(st)
     }
 
     /// A field typed on the current row of part `child`: the parts that take their link from it (`Provider`) and link on that

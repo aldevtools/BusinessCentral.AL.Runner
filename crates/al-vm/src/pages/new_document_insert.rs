@@ -59,7 +59,7 @@ impl Session {
                 "SetValue on a variable control of a new Document outside the measured OpenNew focus move (not pinned)",
             );
         }
-        match self.insert_draft(st, false) {
+        match self.insert_draft(st) {
             Err(Signal::Error(_)) => {
                 return unsupported(
                     "an insert error before validating a variable control of an OpenNew Document (not pinned)",

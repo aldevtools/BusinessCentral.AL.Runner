@@ -8,6 +8,32 @@
 use super::*;
 use al_builtins::value::TableWritten;
 
+/// How a routine ended, as the client asks it of a page trigger (`pages/record_trigger_answer.rs`).
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub(crate) enum RoutineEnd {
+    #[default]
+    Plain,
+    /// By running `exit(value)`.
+    Value,
+    /// Without a `:=` to its named return value, which holds the client's preset (`ir::UNASSIGNED_RETURN`).
+    Preset,
+}
+
+impl RoutineEnd {
+    pub(crate) fn of(r: &ir::Routine, exited_with_value: bool, locals: &[Value]) -> Self {
+        if exited_with_value {
+            return Self::Value;
+        }
+        let unassigned = r.is_trigger
+            && r.ret_local.is_some()
+            && r.locals
+                .iter()
+                .position(|l| l.name == ir::UNASSIGNED_RETURN)
+                .is_some_and(|i| matches!(locals.get(i), Some(Value::Boolean(false))));
+        if unassigned { Self::Preset } else { Self::Plain }
+    }
+}
+
 /// Which duplicate-key errors are raised at once (`TxState::immediate_errors`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ImmediateErrors {
@@ -741,19 +767,17 @@ pub(crate) struct PageClients {
     /// The page's own trigger (lower case) whose AL error ended the last page trigger call that failed, with the page's
     /// object; `None` after an extension's trigger failed. Read where the client turns a trigger's error into its own.
     pub(crate) failed_trigger: Option<(u32, String)>,
-    /// The answers of the page extensions' triggers of the last page trigger call, in the order they ran: `Some` as stated
-    /// by `exit(Value)`, `None` a veto by a named return value (`Session::note_ext_trigger_answer`).
-    pub(crate) ext_answers: Vec<Option<bool>>,
+    /// The answers the page extensions' triggers of the last page trigger call stated (`exit(Value)`), in the order they ran.
+    pub(crate) ext_answers: Vec<bool>,
     /// The last `page_trigger_answer` was a veto by a page extension's trigger.
     pub(crate) ext_vetoed: bool,
-    /// The page's own trigger of the last `page_trigger` call ended by running `exit(value)`.
-    pub(crate) own_exited: bool,
-    /// A trigger of the last `page_trigger_answer`, the page's or an extension's, vetoed by its named return value.
-    pub(crate) named_vetoed: bool,
-    /// The last save of the page's Rec was vetoed by its modify triggers (`pages/vetoed_row.rs`).
-    pub(crate) modify_answered_no: bool,
+    /// How the page's own trigger of the last `page_trigger` call ended.
+    pub(crate) own_end: RoutineEnd,
     /// Code changed the stored row after the page read it, seen before the modify triggers ran.
     pub(crate) row_changed_before_modify: bool,
+    /// The last `page_trigger_answer` was the page's own OnInsertRecord vetoing by its named return value
+    /// (pages/record_trigger_answer.rs); taken by `insert_draft`.
+    pub(crate) named_false_insert: bool,
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,

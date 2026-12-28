@@ -1819,8 +1819,10 @@ impl Lowerer<'_> {
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
-        if let Some((l, flag)) = self.preset_ret {
-            if place == ir::Place::Local(l) {
+        if let Some(trigger_answer::PresetRet { local, flag, .. }) = self.preset_ret {
+            // `Ok := Ok;` leaves the value where it was.
+            let itself = matches!(&value, ir::Expr::Load(v) if *v == place);
+            if place == ir::Place::Local(local) && !itself {
                 // An assignment to a named return value with a preset notes that it has one.
                 return Ok(ir::Stmt::If(
                     ir::Expr::Const(ir::Const::Boolean(true)),

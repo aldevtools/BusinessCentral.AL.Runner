@@ -470,7 +470,6 @@ mod typed_handler_temp;
 mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
-mod vetoed_row;
 mod walk_parts;
 pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
@@ -738,7 +737,7 @@ impl Session {
             let inst = st.borrow().instance.clone().expect("open page");
             match self.page_call(st, object, r, inst, args.clone()) {
                 Ok((v, _)) => {
-                    self.pages.own_exited = self.exited_with_value;
+                    self.pages.own_end = self.routine_end;
                     answer = Some(v)
                 }
                 Err(e) => {
@@ -1014,8 +1013,8 @@ impl Session {
             .find(|(n, _)| n == name)
             .map(|(_, r)| *r);
         self.pages.ext_vetoed = false;
-        self.pages.own_exited = false;
-        self.pages.named_vetoed = false;
+        self.pages.own_end = Default::default();
+        self.pages.named_false_insert = false;
         let v = self.page_trigger(st, name, args)?;
         let own = self.own_record_trigger_answer(st, name, routine, v)?;
         // OnInsertRecord and OnModifyRecord of the page extensions: all of them run, the page's first, whatever the others
@@ -1026,11 +1025,8 @@ impl Session {
             return Ok(own);
         }
         // Pinned by corpus:"LT UE Trigger Tests" (was assumption `pageext-record-trigger-answers`).
-        if exts.contains(&Some(false)) {
+        if exts.contains(&false) {
             self.pages.ext_vetoed = true;
-            return Ok(Some(false));
-        }
-        if exts.contains(&None) {
             return Ok(Some(false));
         }
         // The page's own false with every extension answering true is not pinned with extensions present.

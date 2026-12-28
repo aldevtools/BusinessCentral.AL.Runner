@@ -793,7 +793,7 @@ impl Session {
             return Ok(None);
         }
         if draft {
-            return self.insert_draft(st, false).map(|()| None);
+            return self.insert_draft(st).map(|()| None);
         }
         let rec = self.page_rec(st);
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
@@ -869,12 +869,10 @@ impl Session {
             return Err(error_code("Page cannot be saved.", "SaveAbort"));
         }
         // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
-        let typed = rec.borrow().fields.to_vec();
         self.note_row_changed_before_modify(st, &rec)?;
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]))?;
         let answered_true = keep == Some(true);
         if keep == Some(false) {
-            self.note_vetoed_modify(st, typed)?;
             return Ok(None);
         }
         // An OnModifyRecordEvent subscriber that vetoes the save: the same edit is not saved again, neither after the action that
@@ -947,8 +945,6 @@ impl Session {
         }
         modified?;
         st.borrow_mut().dirty = false;
-        let key = self.row_key(&rec)?;
-        self.forget_vetoed_row(st, &key);
         self.set_xrec(st);
         self.marked_row_saved(st, &rec)?;
         Ok(Some(PageModify {
@@ -1127,8 +1123,8 @@ impl Session {
 
     /// OnInsertRecord decides whether the typed record is inserted at all (corpus
     /// corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert).
-    /// `xrec_given`: `pages/part_insert_xrec.rs` set the xRec of this insert. `by_write`: see `insert_draft`.
-    pub(super) fn insert_draft_row(&mut self, st: &St, xrec_given: bool, by_write: bool) -> Result<(), Signal> {
+    /// `xrec_given`: `pages/part_insert_xrec.rs` set the xRec of this insert.
+    pub(super) fn insert_draft_row(&mut self, st: &St, xrec_given: bool) -> Result<(), Signal> {
         // The insert the first call on a part without a link makes: its parts read nothing again (`pages/new_host_part_access.rs`;
         // corpus PR 2048 NewHostUnlinkedPart_TracedListPlus_PartVisible `[P.OnInsertRecord:;H.OnInsert:/;]`, no part trigger).
         let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);
@@ -1201,13 +1197,17 @@ impl Session {
         // PartLineBeforeHostKey.al:612 `LP.OnInsertRecord:D2/20000 | L.OnInsert:D2/20000`, :551, :945; pages/
         // corpus:"LT BG Part Line All Versions"/BG_PartLine_EnteredBeforeHostKey_ThenKeyTyped_AllVersions).
         self.auto_split_key(st)?;
-        let measured = self.vetoed_insert_measured(st)?;
         let go = self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])?;
         // A page extension's false answer: the row is not stored, and the page goes on as if it were: the next edit runs
         // OnModifyRecord and its save fails with DB:RecordNotFound (corpus:"LT UE Trigger Tests"
         // NewRow_FirstExtensionAnswersFalse: `log` ends `base.OnModifyRecord id=5 amount=7;...`, `try|code` DB:RecordNotFound).
-        // Pinned for an `exit(false)` on a list; every other veto takes the branch below.
-        if go == Some(false) && self.pages.ext_vetoed && self.is_list(st) && st.borrow().host.is_none() {
+        // Pinned for a list; another page type is refused.
+        if go == Some(false) && self.pages.ext_vetoed {
+            if !self.is_list(st) || st.borrow().host.is_some() {
+                return unsupported(
+                    "a page extension's OnInsertRecord answered false on a page that is not a top-level list (not pinned)",
+                );
+            }
             let key = self.row_key(&rec)?;
             {
                 let mut s = st.borrow_mut();
@@ -1219,29 +1219,21 @@ impl Session {
             self.set_xrec(st);
             return Ok(());
         }
-        if go == Some(false) {
-            // Another new row: main served an `exit(false)` of the page and refused the other vetoes.
-            if !measured && (self.pages.ext_vetoed || self.pages.named_vetoed) {
-                return unsupported(
-                    "OnInsertRecord answered No by an extension or a named return value on a new row no cell measured",
-                );
-            }
-            let fails = measured && by_write && self.stored_row(&rec)?.is_none();
-            // An `exit(false)` of the page that raises nothing, and a named return value in its pinned cells, are clean.
-            if self.pages.ext_vetoed || (fails && self.pages.own_exited) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageTriggerAnswerStartsYes);
-            }
-            // The insert of a SetValue: the SetValue raises the filtered-view error and nothing is stored
-            // (corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose `end|text`, `log` `I N1 ; `; the other page
-            // types and forms of No corpus PR 3020). The save of a move or Close raises nothing.
-            // What the page does afterwards is not served: every later call on it, Close too, is refused.
-            if fails {
+        if go == Some(false) && std::mem::take(&mut self.pages.named_false_insert) {
+            // The page's own OnInsertRecord vetoed by its named return value, the insert of a SetValue: the SetValue raises
+            // the filtered-view error and nothing is stored (corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose
+            // False_Insert_OpenNewSetValueClose `end|text`, `log` `I N1 ; `).
+            // What the page holds afterwards is not measured: every later call on it, Close too, is refused.
+            {
                 let mut s = st.borrow_mut();
-                s.unpinned_state =
-                    Some("a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)".into());
+                s.unpinned_state = Some(
+                    "a card after its OnInsertRecord vetoed the insert by its named return value (not pinned)".into(),
+                );
                 s.unpinned_close = true;
-                return Err(view_filtered_error());
             }
+            return Err(view_filtered_error());
+        }
+        if go == Some(false) {
             // A trigger that inserted the row itself and answered false leaves the page on a stored row: its next edit is
             // a modify (as for a template step in `start_draft`). Pinned for a database table, in a card (OpenNew) and a list
             // (corpus:"LT OnInsertRecord False" Card_OpenNew_KeyThenField_OK, _Close, _KeyOnly_Close,
@@ -1394,7 +1386,7 @@ impl Session {
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
-            self.insert_draft(st, true)?;
+            self.insert_draft(st)?;
             self.inserted_outside_view(st, idx)?;
         }
         Ok(())

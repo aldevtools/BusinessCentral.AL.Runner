@@ -578,7 +578,6 @@ impl Session {
             return Ok(answer);
         }
         let r = self.test_page_op_inner(method, st, args)?;
-        self.show_vetoed_row(st, method.method(), &r)?;
         if let Value::Boolean(answer) = r {
             self.marked_view_moved(st, method.method(), answer)?;
         }

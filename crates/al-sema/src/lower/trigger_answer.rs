@@ -19,13 +19,24 @@ const RECORD: [&str; 2] = ["oninsertrecord", "onmodifyrecord"];
 #[derive(Default, Clone, Copy, PartialEq)]
 pub(super) enum NamedUse {
     /// Not named at all, or assigned by a `:=` of the trigger's own statement list before any other use: the preset
-    /// cannot be seen.
+    /// cannot be seen. Also a value computed from itself (`Ok := not Ok;`), which the preset turns into a veto: it keeps
+    /// the default No it read before, until vetoes are served outside their pinned cells.
     #[default]
     Unused,
     /// Read before such an assignment: the preset is what it reads.
     Read,
     /// Only assigned, inside a branch or loop: the preset is the answer when that assignment does not run.
     AssignedInBranch,
+}
+
+/// A named return value that starts with the client's preset, while its trigger is lowered.
+#[derive(Clone, Copy)]
+pub(super) struct PresetRet {
+    pub(super) local: usize,
+    /// The local that notes an assignment to it (`ir::UNASSIGNED_RETURN`).
+    pub(super) flag: usize,
+    /// The body starts by storing the preset (`NamedUse::Read`), so a read needs no look at the flag.
+    pub(super) filled: bool,
 }
 
 fn yes() -> ir::Expr {
@@ -62,9 +73,28 @@ fn mentions(n: &SyntaxNode, name: &str) -> impl Iterator<Item = bool> {
         })
 }
 
+/// Whether a `:=` gives `name` a value computed from itself, as `Ok := not Ok;` (`Ok := Ok;` is no such value).
+fn computed_from_itself(body: &SyntaxNode, name: &str) -> bool {
+    body.descendants()
+        .filter(|s| s.kind() == SyntaxKind::AssignStmt)
+        .any(|s| {
+            let sides: Vec<SyntaxNode> = s.children().collect();
+            let [target, value] = sides.as_slice() else {
+                return false;
+            };
+            target.kind() == SyntaxKind::NameRef
+                && mentions(target, name).next().is_some()
+                && value.kind() != SyntaxKind::NameRef
+                && mentions(value, name).next().is_some()
+        })
+}
+
 fn named_use(body: &SyntaxNode, name: &str) -> NamedUse {
     let mut found = NamedUse::Unused;
     let mut exits = false;
+    if computed_from_itself(body, name) {
+        return NamedUse::Unused;
+    }
     for statement in body.children() {
         let uses: Vec<bool> = mentions(&statement, name).collect();
         if uses.iter().any(|target| !target) {
@@ -105,10 +135,19 @@ impl Lowerer<'_> {
             Some(b) if RECORD.contains(&trigger) => named_use(b, &name),
             _ => NamedUse::Unused,
         };
-        if trigger == CLOSE || used == NamedUse::AssignedInBranch {
+        let noted = match used {
+            NamedUse::Unused => trigger == CLOSE,
+            NamedUse::Read => body.is_some_and(|b| mentions(b, &name).any(|target| target)),
+            NamedUse::AssignedInBranch => true,
+        };
+        if noted {
             let flag = locals.len();
-            locals.push(ir::Slot::new("__assigned", RtType::Boolean));
-            self.preset_ret = Some((local, flag));
+            locals.push(ir::Slot::new(ir::UNASSIGNED_RETURN, RtType::Boolean));
+            self.preset_ret = Some(PresetRet {
+                local,
+                flag,
+                filled: used == NamedUse::Read,
+            });
         }
         used
     }
@@ -127,8 +166,8 @@ impl Lowerer<'_> {
         if name == CLOSE {
             // A Boolean OnQueryClosePage that reaches its end without a value lets the page close
             // (corpus:"LT QCR Branch Tests"/OnQueryClosePage_NamedTrueIfFlagFlagFalseHandlerOk_Observed and its siblings).
-            if let Some((l, flag)) = self.preset_ret.take() {
-                let guard = unless_assigned(flag, l, None);
+            if let Some(p) = self.preset_ret.take() {
+                let guard = unless_assigned(p.flag, p.local, None);
                 body = guard_exits(body, &guard);
                 body.extend(guard);
                 return body;
@@ -139,6 +178,7 @@ impl Lowerer<'_> {
         if let Some(local) = self.named_ret {
             // The client reads the value the named return value ends with (al-vm pages/record_trigger_answer.rs).
             // A trigger that only assigns it in its own statement list keeps its body as it is (`NamedUse::Unused`).
+            let noted = self.preset_ret.take();
             match used {
                 NamedUse::Unused => {}
                 NamedUse::Read => {
@@ -146,10 +186,10 @@ impl Lowerer<'_> {
                     body.splice(0..0, preset);
                 }
                 NamedUse::AssignedInBranch => {
-                    if let Some((l, flag)) = self.preset_ret.take() {
+                    if let Some(p) = noted {
                         // An extension's trigger that assigned nothing always saved the row: no new answer, no mark.
                         let own = self.ws.objects[self.oi].kind != ObjKind::PageExtension;
-                        let guard = unless_assigned(flag, l, own.then_some(mark));
+                        let guard = unless_assigned(p.flag, p.local, own.then_some(mark));
                         body = guard_exits(body, &guard);
                         body.extend(guard);
                     }
