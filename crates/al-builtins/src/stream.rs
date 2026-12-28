@@ -458,6 +458,7 @@ impl BlobCell {
     }
 
     /// Shared access; panics while the buffer is borrowed mutably, as `RefCell::borrow` does.
+    #[inline]
     pub fn borrow(&self) -> std::sync::RwLockReadGuard<'_, BlobBuf> {
         match self.0.try_read() {
             Ok(g) => g,
@@ -467,6 +468,7 @@ impl BlobCell {
     }
 
     /// Exclusive access; panics while the buffer is borrowed, as `RefCell::borrow_mut` does.
+    #[inline]
     pub fn borrow_mut(&self) -> std::sync::RwLockWriteGuard<'_, BlobBuf> {
         match self.0.try_write() {
             Ok(g) => g,
@@ -2681,6 +2683,24 @@ fn decimal_bytes(d: &rust_decimal::Decimal) -> Result<Vec<u8>, Signal> {
     Ok(out)
 }
 
+/// The bytes `Write(Value)` writes for a value that is a whole number inside, and how many of the eight they are
+/// (corpus:"PA Stream Contracts", :OutStream_Write_BinaryFormsOfEachType, all little endian).
+fn whole_number_bytes(v: &Value) -> Option<([u8; 8], usize)> {
+    let (n, len) = match v {
+        Value::Integer(n) => (i64::from(*n), 4),
+        // An Option is its ordinal in 4 bytes (corpus:"LT Q Stream Len Oth"/Option_WriteReadLength_1 `nb_bytes`
+        // 4:01000000 for the second member).
+        Value::Option(n, _) => (i64::from(*n), 4),
+        Value::Boolean(v) => (i64::from(*v), 4),
+        Value::BigInteger(n) => (*n, 8),
+        // One byte: the probe's blob writer builds the streams BigText.Read decodes from `Write(Byte)` alone
+        // (corpus:"PE BigText Probe"/Blob, whose results fix the bytes on the 27 series).
+        Value::Byte(b) => (i64::from(*b), 1),
+        _ => return None,
+    };
+    Some((n.to_le_bytes(), len))
+}
+
 /// `Write(Value)`: Integer and Boolean take 4 bytes, BigInteger 8, a Time 4 (its value, which is the
 /// millisecond of the day plus one), a Text its characters and a zero byte
 /// (:OutStream_Write_BinaryFormsOfEachType, all little endian), a Date 4 and a Decimal 12 (see
@@ -2690,6 +2710,15 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         return answer;
     }
     let (b, enc) = out_buf(r.as_deref_mut())?;
+    if let [value] = &*a
+        && let Some((bytes, len)) = whole_number_bytes(value)
+    {
+        if enc == Encoding::Utf16 {
+            b.borrow_mut().utf16_binary = true;
+        }
+        write_bytes(&b, &bytes[..len]);
+        return Ok(Value::Integer(len as i32));
+    }
     // A Record or a RecordId cannot be written to a stream of a Blob or a Temp Blob, with a length or without one: the error
     // is raised and nothing is written (corpus:"LT P102 Write Record"/P102_RecordId, corpus:"LT P102 Write Record"/P102_Record, streams/instream-outstream/
     // corpus:"LT Q Stream Len Oth"/Record_RecordId_WriteLength, corpus:"LT AJ Misc"/OutStream_Write_RecordId_And_Label, corpus:"LT AJ Misc"/OutStream_Write_BigText_Record_JsonObject).
@@ -2768,15 +2797,6 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
             v[6..8].reverse();
             v
         }
-        // One byte: the probe's blob writer builds the streams BigText.Read decodes from `Write(Byte)` alone
-        // (corpus:"PE BigText Probe"/Blob, whose results fix the bytes on BC 27.5).
-        Value::Byte(b) => vec![*b],
-        Value::Integer(n) => n.to_le_bytes().to_vec(),
-        // An Option is its ordinal in 4 bytes (corpus:"LT Q Stream Len Oth"/Option_WriteReadLength_1 `nb_bytes`
-        // 4:01000000 for the second member).
-        Value::Option(n, _) => n.to_le_bytes().to_vec(),
-        Value::Boolean(v) => i32::from(*v).to_le_bytes().to_vec(),
-        Value::BigInteger(n) => n.to_le_bytes().to_vec(),
         Value::Time(t) => i32::try_from(*t)
             .map_err(|_| Signal::Unsupported("OutStream.Write of a Time outside 32 bits".into()))?
             .to_le_bytes()
