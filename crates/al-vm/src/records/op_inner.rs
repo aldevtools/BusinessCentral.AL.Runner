@@ -331,7 +331,9 @@ impl Session {
             // At a type that does not write (Snapshot, Browse, Report) the write raises.
             self.gate_read_only_type(method, &t, rec, args, &cx)?;
             self.gate_write(method)?;
-            if matches!(method, RecordOp::Insert | RecordOp::DeleteAll)
+            self.api_web_service_unmeasured_write(&cx, &t, rec, method, args)?;
+            // Modify and Delete ask further down, after they looked for the row.
+            if !matches!(method, RecordOp::Modify | RecordOp::Delete)
                 && let Some(e) = self.read_only_platform_table(&t, rec, method)
             {
                 return Err(Signal::Error(Box::new(e)));
@@ -572,6 +574,7 @@ impl Session {
                 if user_row {
                     self.user_before_insert(&t, rec)?;
                 }
+                self.refuse_system_relation_without_app(&t, rec)?;
                 // A SystemId that an OnBeforeInsertEvent subscriber, the table's OnInsert or a table extension's OnBeforeInsert or
                 // OnInsert sets is kept in the variable and the stored row, without InsertWithSystemId, also through
                 // RecordRef.Insert and on a temporary record (record/system-fields/QrSystemIdTests.al:56-78, :150-196;
@@ -2145,7 +2148,11 @@ impl Session {
                     }
                 }
             }
-            RecordOp::Truncate => self.truncate_all(&cx, &t, rec, arg_bool(args, 0)?, !args.is_empty()),
+            // No argument restarts the AutoIncrement counter as `true` does (corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Off).
+            RecordOp::Truncate => {
+                let reset = args.is_empty() || arg_bool(args, 0)?;
+                self.truncate_all(&cx, &t, rec, reset, !args.is_empty())
+            }
             // Only the AL call `Record.CalcFields` asks as `Asked::CalcFields` (permission_system_flowfield.rs).
             RecordOp::CalcFields | RecordOp::CalcSums | RecordOp::SetAutoCalcFields => self.flow_op(method, rec, args),
             RecordOp::LoadFields => self.load_fields_row(rec, &t, args),
