@@ -391,7 +391,7 @@ impl<'a> Render<'a> {
 
     /// Where a buffer's row version came from (`RecordState::row_origin`): its version by `version_of`, the commit count
     /// then as the Commits since (the stale-buffer rules read it only as equal to the count now or one less,
-    /// `stale_buffer_origin.rs`, `locking_read_cells.rs`), the write log position by `log_mark`, the rest as it is.
+    /// `stale_buffer_origin.rs`, `locking_reads.rs`), the write log position by `log_mark`, the rest as it is.
     fn origin(&self, o: &al_builtins::value::RowOrigin, temp: Option<usize>) -> String {
         let al_builtins::value::RowOrigin {
             own_write,
