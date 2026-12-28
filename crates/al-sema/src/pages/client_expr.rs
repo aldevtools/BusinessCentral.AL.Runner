@@ -13,7 +13,8 @@ use al_ir::ArithOp;
 /// request 2921; ControlExpressionXorShapes.al XorShape_Reversed_OpenEdit_RaisesExpressionParse, XorShape_Literal_OpenEdit_RaisesExpressionParse, corpus pull request
 /// 2933), and `(A xor B) and A` (XorShape_Nested_OpenEdit_RaisesExpressionParse). `None`: any other form.
 pub fn xor_client_error(value: &str, page_id: u32, globals: &[String]) -> Option<String> {
-    // Every page id a cell has is five digits long (the corpus's id ranges have no other).
+    // Every page id a cell has is five digits long (ControlExpressionXorCounts.al, pages 712xx,
+    // corpus pull request 3026); the corpus's id ranges have no other length.
     if !(10_000..100_000).contains(&page_id) {
         return None;
     }
