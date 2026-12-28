@@ -43,15 +43,16 @@ impl Session {
     }
 
     /// Whether an Update is measured on the part `st`, sorted by another key than the primary key, on the last row it holds: a part
-    /// without OnFindRecord sorted by its link field alone. With more rows than a load on a part that is not editable, in both orders
-    /// (HOKAP1R and HOKDP1R/LAST_M2_SEL_OK_21 and _45, LAST_M3_SEL_OK_21 and _45). With fewer only on the only part of the host, with
-    /// OnAfterGetRecord alone (`only_part`), after the host's Update that keeps it on its row or after its own: less than a load in both
-    /// orders (HOKAP1E, HOKAP1R, HOKDP1E and HOKDP1R/LAST_M2_SEL_OK_2, _3, _10 and _19, the M3 cells the same), one full load in
-    /// descending order (HOKDP1E/LAST_M2_SEL_OK_20 and LAST_M3_SEL_OK_20).
-    pub(super) fn update_measured_on_last_row(&self, st: &St, only_part: bool) -> Result<bool, Signal> {
+    /// without OnFindRecord sorted by its link field alone. With more rows than a load on a part that is not editable, in both orders,
+    /// after the host's Update or the part's own (HOKAP1R and HOKDP1R/LAST_M2_SEL_OK_21 and _45, LAST_M3_SEL_OK_21 and _45). With
+    /// fewer only where the host's Update keeps the part on its row (`host_keeps_row`, `host_update_keeps_part_row`): less than a
+    /// load in both orders (HOKAP1E, HOKAP1R, HOKDP1E and HOKDP1R/LAST_M2_SEL_OK_2, _3, _10 and _19), one full load in descending
+    /// order (HOKDP1E/LAST_M2_SEL_OK_20). After its own Update with fewer rows BC reads a row less than the rule
+    /// (HOKAP1R/LAST_M3_SEL_OK_2 `M3[hVal R2 R2 R1]`).
+    pub(super) fn update_measured_on_last_row(&self, st: &St, host_keeps_row: bool) -> Result<bool, Signal> {
         let measured = match st.borrow().window.len().cmp(&load_size()) {
-            Ordering::Less => only_part,
-            Ordering::Equal => only_part && !self.page_rec(st).borrow().ascending,
+            Ordering::Less => host_keeps_row,
+            Ordering::Equal => host_keeps_row && !self.page_rec(st).borrow().ascending,
             Ordering::Greater => !self.editable_part(st)?,
         };
         Ok(measured

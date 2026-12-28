@@ -417,16 +417,22 @@ impl Session {
     /// part sorted by its primary key (UHP3R/F_M2_OK_3), and on another one that holds one load of an ascending view and stands on its
     /// first row (OKAP1E/O3_SLNK_M2_SEL_OK_2) or stands on its last row (`update_measured_on_last_row`). In the other states of such a
     /// part BC leaves out the pending read at some row counts (OKAP3E/LAST_M2_SEL_OK_2 `M2[hVal R2 F=>:12 ...]`,
-    /// OKDP1E/O3_SLNK_M2_SEL_OK_21) or nobody measured it.
-    pub(super) fn update_ends_landing(&mut self, part: &St, kept: bool) -> Result<bool, Signal> {
+    /// OKDP1E/O3_SLNK_M2_SEL_OK_21) or nobody measured it. With one row the first row serves a part that is not editable alone
+    /// (HOKAP1R/LAST_M2_SEL_OK_1; on the editable HOKAP1E/LAST_M2_SEL_OK_1 BC reads something else). `host_keeps_row` is
+    /// `update_measured_on_last_row`'s.
+    pub(super) fn update_ends_landing(&mut self, part: &St, host_keeps_row: bool) -> Result<bool, Signal> {
         let (primary, ascending) = {
             let rec = self.page_rec(part);
             let r = rec.borrow();
             (r.key == 0, r.ascending)
         };
+        let lone_row_of_editable = part.borrow().window.len() == 1 && self.editable_part(part)?;
         let measured = primary
-            || (ascending && Self::loads_held(part) == 1 && self.stands_on(part, part.borrow().window.first())?)
-            || self.update_measured_on_last_row(part, kept)?;
+            || (ascending
+                && !lone_row_of_editable
+                && Self::loads_held(part) == 1
+                && self.stands_on(part, part.borrow().window.first())?)
+            || self.update_measured_on_last_row(part, host_keeps_row)?;
         if !measured {
             self.end_landings(part)?;
         }
@@ -517,31 +523,10 @@ impl Session {
         }
         for part in self.landed_parts(st) {
             if part.borrow().refresh.asked_by_update() {
-                self.landed_part_after_own_update(st, &part)?;
+                self.landed_part_after_update(&part)?;
             }
         }
         Ok(())
-    }
-
-    /// The part `part` of `host` asked for its own Update in that OnValidate. As the only part, with OnAfterGetRecord alone, it reads as
-    /// after the host's Update that keeps its row (HOKAP1E and HOKAP1R/LAST_M3_SEL_OK_3 read what LAST_M2_SEL_OK_3 reads): on its last
-    /// row, sorted by its link field, the read from its row stands for the pending one.
-    fn landed_part_after_own_update(&mut self, host: &St, part: &St) -> Result<bool, Signal> {
-        if !self.is_landed_part(part) {
-            return Ok(false);
-        }
-        let as_host = Self::only_open_part(host).is_some() && self.declares_only_after_get_record(part);
-        if self.update_ends_landing(part, as_host)? {
-            return Ok(false);
-        }
-        let sorted_by_another_key = self.page_rec(part).borrow().key != 0;
-        if as_host && sorted_by_another_key && !part.borrow().dirty && self.update_measured_on_last_row(part, true)? {
-            let stands_on = self.row_key(&self.page_rec(part))?;
-            let mut p = part.borrow_mut();
-            p.agr_row = Some(stands_on);
-            p.row_unread = false;
-        }
-        self.landed_part_reads_again(part)
     }
 
     /// The host hands its row to the part `part`, whose link stays the same: true when the part follows the rule, which then says

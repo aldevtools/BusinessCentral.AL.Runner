@@ -211,36 +211,34 @@ impl Session {
 
     /// The part's row triggers are OnAfterGetRecord alone (the only shape the corpus pins; a part with OnAfterGetCurrRecord,
     /// OnFindRecord or OnNextRecord reads differently or is not pinned).
-    pub(super) fn declares_only_after_get_record(&self, child: &St) -> bool {
+    fn declares_only_after_get_record(&self, child: &St) -> bool {
         self.declares(child, "onaftergetrecord")
             && !self.declares(child, "onaftergetcurrrecord")
             && !self.declares(child, "onfindrecord")
             && !self.declares(child, "onnextrecord")
     }
 
-    /// The one open part of `host`, where it has no hidden part beside it.
-    pub(super) fn only_open_part(host: &St) -> Option<St> {
-        let h = host.borrow();
-        let mut open = h.parts.iter().filter(|(_, c)| c.borrow().open);
-        match (open.next(), open.next()) {
-            (Some((_, part)), None) if h.hidden_parts.is_empty() => Some(part.clone()),
-            _ => None,
-        }
-    }
-
     /// The host's refresh after its own `CurrPage.Update` (not from an action) with one open ListPart on a later row: the part
     /// reads as pinned in the module comment. Returns whether it handled the parts; any other shape reads as before.
     pub(super) fn host_update_keeps_part_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let parts: Vec<St> = st
+            .borrow()
+            .parts
+            .iter()
+            .filter(|(_, c)| c.borrow().open)
+            .map(|(_, c)| c.clone())
+            .collect();
         let host_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
-        if !matches!(
-            host_type,
-            Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
-        ) {
+        if parts.len() != 1
+            || !st.borrow().hidden_parts.is_empty()
+            || !matches!(
+                host_type,
+                Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
+            )
+        {
             return Ok(false);
         }
-        let Some(child) = &Self::only_open_part(st) else {
-            return Ok(false);
-        };
+        let child = &parts[0];
         if !self.declares_only_after_get_record(child) {
             return Ok(false);
         }
