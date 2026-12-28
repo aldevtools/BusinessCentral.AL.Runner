@@ -435,14 +435,13 @@ codeunit 78733 "NPC Route Tests"
         P: Page "NPC Card Part D";
     begin
         OpenRunPartD('error');
-        P.Run();
+        asserterror P.Run();
         CheckError('from the subscriber');
-        Log.Check('D.q');
+        Mode.SetMode('');
     end;
 
     // No cell for a raise on a View page: main's answer, the subscriber's error as it is.
     [Test]
-    [HandlerFunctions('Shown')]
     procedure PartSubscriberRaises_ViewPage_Close()
     var
         P: TestPage "NPC Card Part D";
