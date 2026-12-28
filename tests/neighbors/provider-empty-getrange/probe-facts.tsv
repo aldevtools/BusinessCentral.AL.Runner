@@ -1,0 +1,35 @@
+# axis	value	cell
+link Provider passes	no row	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link Provider passes	a row	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find2_ViewToHeaderWithLine
+link Provider passes	its own new line	corpus-pr0000:"PGR Provider Tests"/ProviderPart_EditLines3_EditToHeaderWithoutLines
+link host page type	Document	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link host page type	Card	corpus-pr0000:"PGR Provider Tests"/ProviderPart_BothFactBoxes1_ViewToHeaderWithoutLines
+link host is a part	no	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link host is a part	yes	NOT MEASURED no cell of the probe has it
+link chain part added by a page extension	no	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link chain part added by a page extension	yes	NOT MEASURED no cell of the probe has it
+link part page type	ListPart	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link part page type	CardPart	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Card1_ViewToHeaderWithoutLines
+link ListPart edit properties	Editable false	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link ListPart edit properties	InsertAllowed ModifyAllowed DeleteAllowed false	corpus-pr0000:"PGR Provider Allowed Tests"/AllowedPart_None1_ViewToHeaderWithoutLines
+link ListPart edit properties	InsertAllowed false	corpus-pr0000:"PGR Provider Allowed Tests"/AllowedPart_NoInsert1_ViewToHeaderWithoutLines
+link ListPart edit properties	ModifyAllowed false	corpus-pr0000:"PGR Provider Allowed Tests"/AllowedPart_NoModify1_ViewToHeaderWithoutLines
+link ListPart edit properties	DeleteAllowed false	corpus-pr0000:"PGR Provider Allowed Tests"/AllowedPart_NoDelete1_ViewToHeaderWithoutLines
+link ListPart edit properties	none of them written	NOT MEASURED no cell of the probe has it
+link part action or control trigger	none	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link part action or control trigger	an action	corpus-pr0000:"PGR Provider Part Tests"/ProviderPart_DetEdit1_ViewToHeaderWithoutLines
+link part action or control trigger	a field trigger	NOT MEASURED no cell of the probe has it
+link part area and host state	FactBoxes stored host	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link part area and host state	FactBoxes new host	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find6_OpenNew
+link part area and host state	Content stored host	corpus-pr0000:"PGR Provider Tests"/ProviderPart_BothContent1_ViewToHeaderWithoutLines
+link part area and host state	Content new host	corpus-pr0000:"PGR Provider Tests"/ProviderPart_BothContent6_OpenNew
+link part source	stored	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link part source	temporary	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Temp1_ViewToHeaderWithoutLines
+link part OnFindRecord	declared	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Find1_ViewToHeaderWithoutLines
+link part OnFindRecord	not declared	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Plain1_ViewToHeaderWithoutLines
+first part OnFindRecord	declared	corpus-pr0000:"PGR Provider Tests"/ProviderPart_EditLines4_ViewLineNoLineAndBack
+first part OnFindRecord	not declared	corpus-pr0000:"PGR Provider Tests"/ProviderPart_Plain4_ViewLineNoLineAndBack
+first row the part stands on	the first	corpus-pr0000:"PGR Provider Tests"/ProviderPart_BothFactBoxes4_ViewLineNoLineAndBack
+first row the part stands on	a later one	NOT MEASURED no cell of the probe has it
+first unsaved edit on the part	none	corpus-pr0000:"PGR Provider Tests"/ProviderPart_BothContent4_ViewLineNoLineAndBack
+first unsaved edit on the part	an edit or a new line	NOT MEASURED no cell of the probe has it

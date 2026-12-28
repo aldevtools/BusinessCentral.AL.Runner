@@ -1,0 +1,9 @@
+# Measured by corpus PR 0000 (PGR Provider Tests, PGR Provider Allowed Tests). Every test ends with Error(log), so the log is compared.
+NPR Tests::ReadsFilter_EmptyProviderRow	ASSUMED provider-no-row-part-runs-no-find (corpus PR 0000)
+NPR Tests::ReadsFilter_FirstAfterEmpty	ASSUMED provider-no-row-part-runs-no-find (corpus PR 0000)
+NPR Tests::Blind_FirstAfterEmpty	ASSUMED provider-no-row-part-runs-no-find (corpus PR 0000)
+NPR Tests::Blind_FirstWhileEmpty	ASSUMED provider-no-row-part-runs-no-find (corpus PR 0000)
+NPR Tests::TwoAllowedOnly_Empty	ASSUMED provider-no-row-part-runs-no-find (corpus PR 0000)
+NPR Find Tests::FindReads_EmptyProviderRow	ASSUMED error-text-procedure-result,provider-no-row-part-runs-no-find (corpus PR 0000)
+NPR Find Tests::FindReads_FirstAfterEmpty	ASSUMED error-text-procedure-result,provider-no-row-part-runs-no-find (corpus PR 0000)
+NPR Find Tests::FindBlind_FirstAfterEmpty	ASSUMED provider-no-row-part-runs-no-find (corpus PR 0000)

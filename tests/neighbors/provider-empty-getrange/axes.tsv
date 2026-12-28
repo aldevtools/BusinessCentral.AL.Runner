@@ -1,0 +1,15 @@
+# gate: al-vm/src/pages/provider_hidden.rs, link_without_provider_row and measured_part_without_provider_row (axes "link");
+# al-vm/src/pages/end_move_no_read.rs, first_stays_after_no_provider_row (axes "first")
+link Provider passes	cells	no row
+link host page type	cells	Document|Card
+link host is a part	cells	no
+link chain part added by a page extension	cells	no
+link part page type	cells	ListPart|CardPart
+link ListPart edit properties	cells	Editable false|InsertAllowed ModifyAllowed DeleteAllowed false|InsertAllowed false|ModifyAllowed false|DeleteAllowed false
+link part action or control trigger	cells	none
+link part area and host state	cells	FactBoxes stored host|FactBoxes new host|Content stored host
+link part source	rule
+link part OnFindRecord	rule
+first part OnFindRecord	cells	declared
+first row the part stands on	cells	the first
+first unsaved edit on the part	cells	none
