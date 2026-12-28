@@ -1,0 +1,26 @@
+# axis	value	cell
+preset: trigger	onqueryclosepage	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExit_Closes
+preset: trigger	oninsertrecord	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_BareExitBesideValueExit_Saves
+preset: trigger	onmodifyrecord	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_BareExitBesideValueExit_Saves
+preset: trigger	ondeleterecord	NOT MEASURED no TestPage call deletes a row
+preset: object of the trigger	page	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExit_Closes
+preset: object of the trigger	page extension	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_BareExitOnPageAndExtension_Saves
+preset: object of the trigger	request page	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExitOnRequestPage_RunsTheReport
+preset: form of a bare exit	last statement	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExit_Closes
+preset: form of a bare exit	inside if	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExitInIf_Closes
+preset: value exit in the body	present	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_BareExitBesideValueExit_Saves
+preset: value exit in the body	absent	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_OnlyABareExit_Saves
+preset: use of the named return value	read	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedReadFirst_ReadsYes
+preset: use of the named return value	passed by var	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedPassedByVar_ReadsYes
+preset: use of the named return value	assigned in a branch not taken	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedAssignmentNotRun_Saves
+preset: use of the named return value	assigned itself	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedAssignedItself_Saves
+preset: use of the named return value	exit with itself	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedExitWithItself_Saves
+veto: use of the named return value	negated	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedNegated_Vetoes
+veto: use of the named return value	cleared	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedCleared_Vetoes
+veto: trigger	onmodifyrecord	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedNegated_Vetoes
+veto: trigger	oninsertrecord	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+veto: object of the trigger	page	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedNegated_Vetoes
+veto: object of the trigger	page extension	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedNegatedInExtension_Vetoes
+veto: page type	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedNegated_Vetoes
+veto: page type	List	NOT MEASURED the probe's named triggers are on cards
+veto: calls before the insert	key then another field	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes

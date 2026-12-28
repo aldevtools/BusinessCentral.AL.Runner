@@ -1,0 +1,11 @@
+# gate: al-sema/src/lower/trigger_answer.rs, answer_preset; al-vm/src/pages/record_trigger_answer.rs, named_read_vetoes
+preset: trigger	cells	onqueryclosepage|oninsertrecord|onmodifyrecord
+preset: object of the trigger	rule
+preset: form of a bare exit	rule
+preset: value exit in the body	rule
+preset: use of the named return value	rule
+veto: use of the named return value	rule
+veto: trigger	cells	onmodifyrecord|oninsertrecord
+veto: object of the trigger	rule
+veto: page type	cells	Card
+veto: calls before the insert	cells	key then another field

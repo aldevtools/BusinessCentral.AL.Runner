@@ -60,6 +60,47 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         P.OK().Invoke();
     end;
 
+    // The three clean passes come first: main flags every test after the first one it does not run.
+    [Test]
+    procedure InsertBareOnly()
+    var
+        P: TestPage "Neighbors BE Only";
+    begin
+        Start('');
+        P.OpenNew();
+        P.Id.SetValue(1);
+        P.Name.SetValue('b');
+        P.Close();
+        Saved('b');
+    end;
+
+    [Test]
+    procedure ModifyBareOnly()
+    var
+        P: TestPage "Neighbors BE Only";
+    begin
+        Start('');
+        Seed();
+        P.OpenEdit();
+        P.Name.SetValue('b');
+        P.Close();
+        Saved('b');
+    end;
+
+    [Test]
+    procedure NamedAssignedFirst()
+    var
+        P: TestPage "Neighbors BE TopAssign";
+    begin
+        Start('');
+        P.OpenNew();
+        P.Id.SetValue(1);
+        P.Name.SetValue('b');
+        P.Close();
+        Saved('b');
+        Check(S.Trace(), Format(true) + ';');
+    end;
+
     [Test]
     procedure InsertBareBesideValueExit()
     var
@@ -94,32 +135,6 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         Start('bare');
         P.OpenNew();
         P.Id.SetValue(1);
-        P.Name.SetValue('b');
-        P.Close();
-        Saved('b');
-    end;
-
-    [Test]
-    procedure InsertBareOnly()
-    var
-        P: TestPage "Neighbors BE Only";
-    begin
-        Start('');
-        P.OpenNew();
-        P.Id.SetValue(1);
-        P.Name.SetValue('b');
-        P.Close();
-        Saved('b');
-    end;
-
-    [Test]
-    procedure ModifyBareOnly()
-    var
-        P: TestPage "Neighbors BE Only";
-    begin
-        Start('');
-        Seed();
-        P.OpenEdit();
         P.Name.SetValue('b');
         P.Close();
         Saved('b');
@@ -207,6 +222,7 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         P: TestPage "Neighbors BE Named";
     begin
         Start('not');
+        Commit();
         P.OpenNew();
         P.Id.SetValue(1);
         asserterror P.Name.SetValue('b');
@@ -232,6 +248,7 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         P: TestPage "Neighbors BE ReadBase";
     begin
         Start('not');
+        Commit();
         P.OpenNew();
         P.Id.SetValue(1);
         asserterror P.Name.SetValue('b');
@@ -257,20 +274,6 @@ codeunit 78660 "Neighbors Bare Exit Tests"
         P.Name.SetValue('b');
         P.Close();
         Saved('a');
-    end;
-
-    [Test]
-    procedure NamedAssignedFirst()
-    var
-        P: TestPage "Neighbors BE TopAssign";
-    begin
-        Start('');
-        P.OpenNew();
-        P.Id.SetValue(1);
-        P.Name.SetValue('b');
-        P.Close();
-        Saved('b');
-        Check(S.Trace(), Format(true) + ';');
     end;
 
     local procedure Named(Mode: Text; Trace: Text)

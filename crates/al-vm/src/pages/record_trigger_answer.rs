@@ -222,7 +222,7 @@ impl Session {
     }
 
     /// Whether a record trigger that reads or passes its named return value, and ends with it false, vetoes (`Result :=
-    /// not Result`, `Clear(Result)`; corpus PR TBD). Its body starts with the mark of al-sema lower/trigger_answer.rs.
+    /// not Result`, `Clear(Result)`; corpus PR 3020). Its body starts with the mark of al-sema lower/trigger_answer.rs.
     /// Measured on a card the test opened, the page's trigger and an extension's: a modify keeps the row, and the insert
     /// of a SetValue after the key's raises the filtered-view error and stores nothing.
     fn named_read_vetoes(&self, st: &St, name: &str, body: &[ir::Stmt]) -> bool {

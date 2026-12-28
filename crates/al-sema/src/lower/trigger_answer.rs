@@ -2,8 +2,8 @@
 //! presets their return value to Yes, named or not. A bare `exit;`, the end of the trigger and a read of the named
 //! return value before an assignment all give that preset. The other Boolean triggers (OnFindRecord, a control's
 //! OnLookup) start as No, the type's default, and OnNextRecord as 0: the plain rule of a procedure, so they need
-//! nothing here (corpus PR TBD). OnDeleteRecord is not measured (no TestPage call deletes a row) and keeps the plain
-//! rule.
+//! nothing here (measured with a standalone app). The preset is pinned by corpus PR 3020. OnDeleteRecord is not measured
+//! (no TestPage call deletes a row) and keeps the plain rule.
 //!
 //! Entry points: `before_body` (before the body is lowered) and `answer_preset` (after).
 
