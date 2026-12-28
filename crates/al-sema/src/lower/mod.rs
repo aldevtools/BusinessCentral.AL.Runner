@@ -660,7 +660,7 @@ mod expr;
 mod ext_mirror;
 mod ext_order;
 mod ext_request_page;
-pub(crate) mod ext_request_triggers;
+mod ext_request_trace;
 mod extend;
 mod isolation_level;
 mod mixed_relation;
