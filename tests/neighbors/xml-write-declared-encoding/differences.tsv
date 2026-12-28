@@ -259,4 +259,7 @@ WDE Writers Behind::CsvPort_StreamGoesBehind	ASSUMED xml-write-declared-encoding
 WDE Writers Behind::FixedPort_StreamGoesBehind	ASSUMED xml-write-declared-encoding (corpus PR 2976)
 WDE Writers Behind::StoredContentWithoutCalcFields_IsNoOldContent	ASSUMED xml-write-declared-encoding (corpus PR 2976)
 WDE Writers Behind::TemporaryStoredContent_IsNoOldContent	ASSUMED xml-write-declared-encoding (corpus PR 2976)
-WDE Writers Behind::Base64BehindTwoQueries_Refused	REFUSED main appends the second query, BC writes it over the first (corpus PR 2976, Query_Query); no cell measures FromBase64 behind it
+WDE Writers Behind::Base64BehindTwoQueries_Refused	REFUSED a write into a stream behind an XML document or an export, by a writer whose place there is not measured
+WDE Writers Behind::Base64BehindWindows1252Document_Refused	REFUSED a write into a stream behind an XML document or an export, by a writer whose place there is not measured
+WDE Writers Behind::XmlCommentBehindWindows1252Document_Refused	REFUSED a write into a stream behind an XML document or an export, by a writer whose place there is not measured
+WDE Writers Behind::UnmeasuredWriter_BehindMainsBytes_MainsAnswer	ASSUMED ran-after-refused-step main's answer, kept
