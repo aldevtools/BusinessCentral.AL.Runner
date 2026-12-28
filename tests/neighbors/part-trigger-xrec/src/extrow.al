@@ -72,6 +72,44 @@ codeunit 79787 "NB Ext Row Last"
     end;
 }
 
+// OnAfterGetRecord on the part itself, OnAfterGetCurrRecord only in a page extension: on the last row the runner's xRec
+// differs from BC (28 series, corpus PR 2999 `YC_Last`, `YC_New`), so main's refusal stays.
+page 79789 "NB Own Row Lines"
+{
+    PageType = ListPart; SourceTable = "NB Line"; AutoSplitKey = true; DelayedInsert = true; ApplicationArea = All;
+    layout { area(Content) { repeater(R) { field(Qty; Rec.Qty) { ApplicationArea = All; trigger OnValidate() begin CurrPage.Update(true); end; } } } }
+    var Log: Codeunit "NB Log";
+    trigger OnInit() begin Log.Add('i'); end;
+    trigger OnOpenPage() begin Log.Add('o'); end;
+    trigger OnFindRecord(Which: Text): Boolean begin Log.Add('f' + Which); exit(Rec.Find(Which)); end;
+    trigger OnAfterGetRecord() begin Log.Add('g' + Format(Rec.Qty) + '<' + Format(xRec.Qty)); end;
+}
+
+pageextension 79790 "NB Own Row Lines Ext" extends "NB Own Row Lines"
+{
+    var Log: Codeunit "NB Log";
+    trigger OnAfterGetCurrRecord() begin Log.Add('c' + Format(Rec.Qty)); end;
+}
+
+page 79791 "NB Own Row Doc"
+{
+    PageType = Document; SourceTable = "NB Head"; ApplicationArea = All;
+    layout { area(Content) { part(Lines; "NB Own Row Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } } }
+}
+
+codeunit 79792 "NB Own Row Ext Curr"
+{
+    Subtype = Test; TestPermissions = Disabled;
+
+    [Test] procedure OwnRowExtensionCurrRecord_LastRow()
+    var Init: Codeunit "NB Init"; Log: Codeunit "NB Log"; Head: Record "NB Head"; P: TestPage "NB Own Row Doc";
+    begin
+        Init.ThreeLines(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.Last();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
+    end;
+}
+
 codeunit 79788 "NB Ext Row First"
 {
     Subtype = Test; TestPermissions = Disabled;
