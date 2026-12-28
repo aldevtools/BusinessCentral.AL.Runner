@@ -4,7 +4,12 @@ fields the extension adds	cells	1 field bound to a table field
 other parts beside the CardPart	cells	2
 place of the other parts	cells	one before, one after
 pages the other parts show	cells	the same ListPart
-host OnAfterGetCurrRecord	cells	declared
+host OnAfterGetCurrRecord	cells	assigns variables from fields of Rec
+who modifies the host row in the scan	cells	the Rec of the validation
+row the scan modifies	cells	the row Rec stands on at CurrPage.Update
+CardPart and ListPart page extensions	cells	absent
+CardPart and ListPart page subscribers	cells	absent
+CardPart and ListPart OnOpenPage, OnFindRecord, OnNextRecord, OnAfterGetRecord, OnAfterGetCurrRecord	cells	absent
 host OnAfterGetRecord	cells	absent
 CardPart UpdatePropagation	cells	Both
 host opened by	cells	OpenNew, saved
