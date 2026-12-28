@@ -344,6 +344,7 @@ pub(crate) mod tests {
             page_view: Default::default(),
             codeunit_read: Default::default(),
             row_source: Default::default(),
+            request_page_source: false,
             value_marks: Default::default(),
             methods: Default::default(),
             probed_source: Default::default(),
