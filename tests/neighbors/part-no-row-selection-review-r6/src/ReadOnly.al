@@ -310,8 +310,8 @@ codeunit 50152 "LT R8 Ro Tests"
         Run('U', 3, 'LAST,M3,OK');
     end;
 
-    // Review round 10: the part's own Update asked for by a control bound to a table field (F3). Served on the first row,
-    // as for a page variable; on another row the Update ends the rule, so the head answers as main.
+    // A control bound to a table field (F3) asks for the part's Update: the rule ends and the head answers as main, on a
+    // part sorted by its primary key and on one sorted by its link field.
     [Test]
     [HandlerFunctions('ModalHandler')]
     procedure PK_F3_OK_2()
@@ -321,22 +321,8 @@ codeunit 50152 "LT R8 Ro Tests"
 
     [Test]
     [HandlerFunctions('ModalHandler')]
-    procedure PK_LAST_F3_OK_2()
-    begin
-        Run('', 2, 'LAST,F3,OK');
-    end;
-
-    [Test]
-    [HandlerFunctions('ModalHandler')]
     procedure K_F3_OK_2()
     begin
         Run('K', 2, 'F3,OK');
-    end;
-
-    [Test]
-    [HandlerFunctions('ModalHandler')]
-    procedure K_LAST_F3_OK_21()
-    begin
-        Run('K', 21, 'LAST,F3,OK');
     end;
 }

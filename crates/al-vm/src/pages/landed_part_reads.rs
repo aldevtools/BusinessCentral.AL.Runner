@@ -32,6 +32,9 @@ pub enum LookupReads {
     Followed,
     /// The test's OK or Cancel ran the pending reads; the close saves the row the test typed next. The next call ends it.
     Closing,
+    /// The host's own `CurrPage.Update` was asked from the OnValidate of a control that is not bound to a page variable. No
+    /// cell measures that: the rule ends where the parts would read, or at the next call.
+    Ending,
     /// The page closed, or the test made a call the matrix does not hold.
     Ended,
 }
@@ -65,7 +68,8 @@ impl Session {
 
     /// The page facts of the rule, on a host whose test made no call that ends it.
     pub(super) fn lookup_part_reads(&self, host: &St, part: &St, control: usize) -> bool {
-        let follows = host.borrow().lookup_reads == LookupReads::Followed && !host.borrow().tree_calls_unknown;
+        let follows = matches!(host.borrow().lookup_reads, LookupReads::Followed | LookupReads::Ending)
+            && !host.borrow().tree_calls_unknown;
         follows && self.linked_part_of_lookup(host, part, control)
     }
 
@@ -309,7 +313,7 @@ impl Session {
     /// part its own alone (TP3R/F_G_PACT_OK_3).
     pub(super) fn landed_parts_before_call(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         let Some(call) = call else { return Ok(()) };
-        if Self::tree_root(st).0.borrow().lookup_reads == LookupReads::Closing {
+        if matches!(Self::tree_root(st).0.borrow().lookup_reads, LookupReads::Closing | LookupReads::Ending) {
             self.end_landings(st)?;
         }
         Self::selection_before_call(st, call, Self::invokes_close(st));
@@ -518,9 +522,7 @@ impl Session {
     /// The SetValue `call` of a control of the host `st` ran: each part its OnValidate asked for an Update reads again. The other
     /// parts keep their pending read (ULP3R/F_M2_OK_3, UOP3R/F_M2_OK_3 `M2[hVal 2F=>:11 2R1 ...] OK[R1]`).
     ///
-    /// A control bound to a table field is measured on a part standing on its first row (cells "LT R11 E Tests" and
-    /// "LT R11 R Tests" of tests/neighbors/part-no-row-selection-review-r6). On another row BC reads what it reads for a page
-    /// variable, but saves the host's row before the pending read at the close, which the runner does not: the rule ends.
+    /// A control bound to anything but a page variable ends the rule, for the part's own Update and for the host's.
     pub(super) fn landed_parts_after_write(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         let Some(TestCall::Write(control)) = call else {
             return Ok(());
@@ -528,13 +530,14 @@ impl Session {
         if st.borrow().host.is_some() {
             return Ok(());
         }
+        if st.borrow().lookup_reads == LookupReads::Ending {
+            return self.end_landings(st);
+        }
         for part in self.landed_parts(st) {
             if !part.borrow().refresh.asked_by_update() {
                 continue;
             }
-            let on_first_row = self.stands_on(&part, part.borrow().window.first())?;
-            let measured = self.update_measured_from(st, control, on_first_row);
-            match measured {
+            match self.update_measured_from(st, control) {
                 true => _ = self.landed_part_after_update(&part)?,
                 false => self.end_landings(&part)?,
             }
@@ -542,13 +545,23 @@ impl Session {
         Ok(())
     }
 
-    /// Whether an Update is measured from the OnValidate of the control `control` of the host `st`: bound to a page variable,
-    /// or to a table field where `field_measured`.
-    fn update_measured_from(&self, st: &St, control: usize, field_measured: bool) -> bool {
-        match page_of(&self.engine(), st).controls[control].binding {
-            ir::Binding::Var(_) => true,
-            ir::Binding::Field(_) => field_measured,
-            _ => false,
+    /// Whether an Update is measured from the OnValidate of the control `control` of the host `st`: bound to a page variable.
+    fn update_measured_from(&self, st: &St, control: usize) -> bool {
+        matches!(page_of(&self.engine(), st).controls[control].binding, ir::Binding::Var(_))
+    }
+
+    /// The host `st` asks its own `CurrPage.Update`: from the OnValidate of a control no Update is measured in, the rule ends
+    /// (`LookupReads::Ending`). The trigger still runs, so nothing is read here.
+    pub(super) fn note_landed_host_update(&self, st: &St) {
+        if st.borrow().host.is_some() || self.landed_parts(st).is_empty() {
+            return;
+        }
+        let call = st.borrow().tree_calls.last().copied();
+        // The index is one of the host's controls only when the call was made on the host.
+        if let Some(TestCall::Write(control)) = call.filter(|c| c.part.is_none()).map(|c| c.call)
+            && !self.update_measured_from(st, control)
+        {
+            st.borrow_mut().lookup_reads = LookupReads::Ending;
         }
     }
 
@@ -559,12 +572,16 @@ impl Session {
         if !self.is_landed_part(part) {
             return Ok(false);
         }
+        if Self::tree_root(part).0.borrow().lookup_reads == LookupReads::Ending {
+            self.end_landings(part)?;
+            return Ok(false);
+        }
         let (call, on_host) = match host.borrow().tree_calls.last() {
             Some(c) => (Some(c.call), c.part.is_none()),
             None => (None, false),
         };
         // The index is one of the host's controls only when the call was made on the host.
-        let updated = on_host && matches!(call, Some(TestCall::Write(i)) if self.update_measured_from(host, i, false));
+        let updated = on_host && matches!(call, Some(TestCall::Write(i)) if self.update_measured_from(host, i));
         let acted = host.borrow().running_action.is_some() && !host.borrow().action_saves_first;
         match call {
             Some(TestCall::Write(_)) if updated => self.landed_part_after_update(part),
