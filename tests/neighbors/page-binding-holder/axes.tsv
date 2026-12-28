@@ -1,0 +1,5 @@
+# gate: al-vm/src/page_held_bindings.rs, note_page_binding and move_page_held
+instance source	rule
+record handed to Run	rule
+binder	rule
+close	rule

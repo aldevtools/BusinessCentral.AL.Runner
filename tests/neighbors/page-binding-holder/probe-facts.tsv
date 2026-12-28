@@ -1,0 +1,10 @@
+# axis	value	cell
+instance source	static Run	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+instance source	Page variable	corpus-pr3012:"PTH Held Binding Tests"/VarBoundBeforeTrappedRun_CloseEndsBinding
+record handed to Run	without	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+record handed to Run	with	corpus-pr3012:"PTH Held Binding Tests"/RunWithRecordTrapped_PartBinding_CloseEndsBinding
+binder	page OnOpenPage	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+binder	part OnOpenPage	corpus-pr3012:"PTH Held Binding Tests"/RunWithRecordTrapped_PartBinding_CloseEndsBinding
+binder	page procedure before Run	corpus-pr3012:"PTH Held Binding Tests"/VarBoundBeforeTrappedRun_CloseEndsBinding
+close	allowed	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+close	refused	corpus-pr2655:"PVK P7"/TP_C_trapstatic_r
