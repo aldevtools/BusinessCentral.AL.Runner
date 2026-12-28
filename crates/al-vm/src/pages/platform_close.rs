@@ -514,6 +514,12 @@ impl Session {
             self.last_error = veto_error();
         } else if test_close && own && !run.modal {
             self.last_error = al_builtins::native::unpinned_error();
+        } else if via_action && own && self.request_ext_triggers(st.borrow().object as usize) {
+            // The OK or Cancel of a request page with triggers of an extension, also when the platform's Cancel then closes the
+            // page (corpus PR 2391 `N1_Query_*False*`, `N2_Query_*False*`). Another request page keeps the last error it had
+            // (`left_open_veto` sets it at the second veto).
+            assume(Assumption::RpextRequestPageSteps);
+            self.last_error = veto_error();
         }
     }
 
