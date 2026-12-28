@@ -92,14 +92,78 @@ codeunit 99719 R
     [TryFunction]
     local procedure TryClose(var P: TestPage "TB Stays") begin P.Close(); end;
 }
+codeunit 99720 Q
+{
+    Subtype = Test;
+
+    [Test]
+    procedure NoEventAfterClose()
+    var Row: Record "TB Row"; P: TestPage "TB Card"; Pub: Codeunit "TB Pub";
+    begin
+        P.Trap();
+        Page.Run(Page::"TB Card", Row);
+        Pub.Raise();
+        P.Close();
+    end;
+}
+codeunit 99721 U
+{
+    Subtype = Test;
+    var Fail: Boolean;
+
+    [Test]
+    [HandlerFunctions('PlainHandler')]
+    procedure HandlerErrorThenTrappedRun()
+    var P: TestPage "TB Plain"; V: Page "TB Plain"; Pub: Codeunit "TB Pub";
+    begin
+        V.Hold();
+        Commit();
+        Fail := true;
+        asserterror V.Run();
+        P.Trap();
+        V.Run();
+        Pub.Raise();
+    end;
+
+    [PageHandler]
+    procedure PlainHandler(var TP: TestPage "TB Plain")
+    begin
+        if Fail then begin
+            Fail := false;
+            Error('handler failed');
+        end;
+    end;
+}
 "#;
 
+fn ids(marks: &[al_builtins::assumptions::Assumption]) -> Vec<&'static str> {
+    marks.iter().map(|a| a.info().id).collect()
+}
+
+/// The event after the close reaches no subscriber, and the pass is flagged: it is the event the ended binding changes.
 #[test]
 fn a_trapped_page_ends_what_it_holds_at_the_testpage_close() {
-    let outcomes = outcomes_in(SRC, "T");
+    let outcomes = outcomes_and_marks_in(SRC, "T");
     assert_eq!(outcomes.len(), 2);
-    for (name, outcome) in outcomes {
+    for (name, outcome, marks) in outcomes {
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        assert_eq!(ids(&marks), ["page-binding-trap-close"], "{name}");
+    }
+}
+
+#[test]
+fn a_close_no_event_follows_is_not_flagged() {
+    for (name, outcome, marks) in outcomes_and_marks_in(SRC, "Q") {
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
+    }
+}
+
+/// A binding whose holder is unknown stays refused: the trap does not give it an answer.
+#[test]
+fn a_trapped_run_keeps_the_refusal_of_an_unknown_holder() {
+    for (name, outcome) in outcomes_in(SRC, "U") {
+        assert!(matches!(outcome, Outcome::NotRun(_)), "{name}: {outcome:?}");
     }
 }
 

@@ -18,6 +18,10 @@
 //! A run ends its page's bindings when it returns, not at a `TestPage.Close()` in its handler, and a page whose close
 //! OnQueryClosePage refused never ends them (`Holder`; assumption `dialog-close-refused`, cells P7_*).
 //!
+//! Where only a `Trap()` leads to the page instance (`PageHeld::by_trap`), the end at the TestPage's close is assumption
+//! `page-binding-trap-close`, and a refused close keeps the binding without any mark. An unknown holder does not move with
+//! the instance.
+//!
 //! The runtime's page values form a reference cycle (`CurrPage` in the page's globals holds the page), so a page never
 //! drops by itself: the binding is ended here, by one rule (`page_fate`). Refused when an event would reach the binding: a
 //! Page variable's non-modal `Run` of a page type no cell measured, while the variable is in scope. Entry points:
@@ -63,8 +67,8 @@ enum Holder {
     /// becomes of the variable (P7_*_r, P7_*_r_next; a RunObject action RO_*_r, a TestPage TP_*_r, a handler error ERR_*_r). Business Central ends it with the test codeunit, but for a
     /// Run the platform closed, whose binding the next test codeunit of the session still sees (P8B_SeesTheFirst).
     Session(#[expect(dead_code, reason = "keeps the bound instance, and with it the binding, alive")] Inst),
-    /// Nothing: a Page variable's Run ended it with its form (P7_*_r_var_*_a). Kept while the variable lives, for the mark of an
-    /// event that does not reach it.
+    /// Nothing: a Page variable's Run ended it with its form (P7_*_r_var_*_a), or `by_trap` the page's close did. Kept while
+    /// the variable lives, for the mark of an event that does not reach it.
     Ended,
 }
 
@@ -151,12 +155,12 @@ impl Session {
         (self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted)).filter_map(Weak::upgrade)
     }
 
-    /// The page instance of `from` moved to `to` (`adopt_instance`): so does every binding it still holds. A `Page` variable
-    /// whose codeunit bound before the trapped `Run` ends it at the TestPage's close, as one bound by the open page does
-    /// (codeunits/TestEventManualBinding.al:302 Test11c).
+    /// The page instance of `from` moved to `to` (`adopt_instance`): so does every binding it holds. A `Page` variable whose
+    /// codeunit bound before the trapped `Run` ends it at the TestPage's close (assumption `page-binding-trap-close`). One
+    /// whose holder is unknown stays where it is, and so does its refusal.
     pub(crate) fn move_page_held(&mut self, from: &St, to: &St) {
         for h in &mut self.events.page_held {
-            if matches!(h.holder, Holder::Page | Holder::Unknown) && h.page.as_ptr() == Rc::as_ptr(from) {
+            if matches!(h.holder, Holder::Page) && h.page.as_ptr() == Rc::as_ptr(from) {
                 h.page = Rc::downgrade(to);
                 h.by_trap = true;
             }
@@ -352,7 +356,7 @@ impl Session {
                     drop(st);
                     if graph.held_only_by_page(&h.instance) {
                         ended.push(h.instance.as_ptr());
-                        if fate == Fate::Released {
+                        if fate == Fate::Released || h.by_trap {
                             h.holder = Holder::Ended;
                             keep.push(h);
                         }
@@ -420,6 +424,10 @@ impl Session {
     pub(crate) fn page_bindings_asked(&self, subscriber: usize) -> Result<(), Signal> {
         let mut unknown = None;
         for h in self.events.page_held.iter().filter(|h| h.subscriber == subscriber) {
+            if h.by_trap && matches!(h.holder, Holder::Ended) {
+                assume(Assumption::PageBindingTrapClose);
+                continue;
+            }
             let assumed = match h.holder {
                 Holder::Session(_) | Holder::Ended => true,
                 Holder::Page => (h.page.upgrade()).is_some_and(|p| p.borrow().run_answering && !p.borrow().open),
