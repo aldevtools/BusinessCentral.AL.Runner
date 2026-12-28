@@ -753,7 +753,7 @@ impl Session {
                 if n == name && self.request_ext_trigger_runs(st, name) {
                     let inst = self.owner_instance(st, Some(*e));
                     match self.page_call(st, *e, *r, inst, args.clone()) {
-                        Ok((v, _)) => self.note_ext_trigger_answer(st, name, (*e, *r), v),
+                        Ok((v, _)) => self.note_ext_trigger_answer((*e, *r), v),
                         Err(err) => {
                             self.pages.failed_trigger = None;
                             result = Err(err);
@@ -1012,7 +1012,6 @@ impl Session {
             .map(|(_, r)| *r);
         self.pages.ext_vetoed = false;
         self.pages.own_exited = false;
-        self.pages.named_false_insert = false;
         let v = self.page_trigger(st, name, args)?;
         let own = self.own_record_trigger_answer(st, name, routine, v)?;
         // OnInsertRecord and OnModifyRecord of the page extensions: all of them run, the page's first, whatever the others
@@ -1027,9 +1026,7 @@ impl Session {
             self.pages.ext_vetoed = true;
             return Ok(Some(false));
         }
-        // A veto by a named return value is the page's own kind: an insert raises the filtered-view error.
         if exts.contains(&None) {
-            self.pages.named_false_insert = name == "oninsertrecord";
             return Ok(Some(false));
         }
         // The page's own false with every extension answering true is not pinned with extensions present.

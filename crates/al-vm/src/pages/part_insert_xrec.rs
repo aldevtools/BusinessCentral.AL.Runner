@@ -22,9 +22,10 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The insert of the new line, with the xRec of the module's rule. A line that stays new gets its xRec back.
-    pub(super) fn insert_draft(&mut self, st: &St) -> Result<(), Signal> {
+    /// `by_write`: the insert is the one a SetValue of a control outside the key makes, not the save of a move or Close.
+    pub(super) fn insert_draft(&mut self, st: &St, by_write: bool) -> Result<(), Signal> {
         let Some(mut xrec) = self.part_insert_xrec(st) else {
-            return self.insert_draft_row(st, false);
+            return self.insert_draft_row(st, false, by_write);
         };
         let before = self.page_xrec_fields(st);
         // Alone, `insert_draft_row` gives the row above to a line started above the last row.
@@ -41,7 +42,7 @@ impl Session {
         let x = self.page_xrec_record(st);
         let kept = x.as_ref().and_then(|x| x.borrow().buffer_assumption.clone());
         self.held_into_xrec(st, &xrec);
-        let inserted = self.insert_draft_row(st, true);
+        let inserted = self.insert_draft_row(st, true, by_write);
         if inserted.is_err() || st.borrow().draft {
             self.set_xrec_fields(st, before);
             if let Some(x) = x {

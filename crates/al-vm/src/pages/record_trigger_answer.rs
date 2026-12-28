@@ -7,25 +7,18 @@
 //! - A named return value that ends true saves (corpus:"PG6 RT Trigger Return"/True_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/True_Insert_OpenNewSetValueNext, corpus:"PG6 RT Trigger Return"/True_Modify_SetValueNext, corpus:"PG6 RT Trigger Return"/True_Modify_SetValueClose, the True cells; the rule
 //!   main had).
 //! - An `exit(value)` that did not run, without a named return value, saves (corpus:"PG6 RT Trigger Return", the Cond cells; corpus
-//!   corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord), and a named return value assigned false vetoes (the False cells). Both run only in the
-//!   pinned shapes (`probe_cell`, `mod_mode_cell`); every other shape of them is refused, because the
-//!   earlier rule (the default value of an unnamed return is a veto, a named one never vetoes) is the one the probe showed
-//!   wrong. A named return value with an `exit(value)` that did not run keeps the earlier answer, the value it ends with (not
-//!   measured with such an exit).
-//! - A named return value that is never assigned keeps the earlier answer (no veto): not measured either way.
+//!   corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord), and a named return value assigned false vetoes (the False cells).
+//!   Both are pinned in the shapes of `probe_cell` and `mod_mode_cell`; every other shape runs under the assumption
+//!   page-trigger-answer-starts-yes (corpus PR 3020).
+//! - A named return value that is never assigned saves.
 //!
-//! what the client reads from the page's own Boolean OnInsertRecord and OnModifyRecord (al-runner
-//! issue 7628): an `exit(value)` that ran (`Session::exited_with_value`, noted per page call in
-//! `PageClients::own_exited`), no exit at all, a named return value; an `exit(false)` that did not
-//! run saves and a named value assigned false vetoes only in the probe's Card cells, and the exit not
-//! run also in the cell of corpus:page:"LT CC Mod Mode" (corpus:"PG6 RT Trigger Return" G6,
-//! corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord); other shapes of those two refuse. Entry points: `own_record_trigger_answer`
-//! (from `page_trigger_answer`); `insert_draft` raises the filtered-view error for the insert veto
-//! (`named_false_insert`).
+//! The same rule holds for a page extension's trigger. Entry points: `own_record_trigger_answer` (from
+//! `page_trigger_answer`; `PageClients::own_exited` notes the `exit(value)` that ran) and `note_ext_trigger_answer`.
+//! What a veto of an insert does is `insert_draft_row` in pages/draft.rs.
 
 use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, text_log_routine, without_pos};
 use super::*;
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 /// The probe's cards (corpus:page:"PG6 RT Cond Card" "PG6 RT Cond Card", corpus:page:"PG6 RT False Card" "PG6 RT False Card"): the three record triggers,
@@ -67,30 +60,21 @@ impl Session {
             // corpus:"PG6 RT Trigger Return"/Cond_Modify_SetValueClose _Close: `if Blocked then exit(false);` with Blocked false saves.
             // corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord agrees: its `case` runs no exit and sets Rec to
             // row 2, and the save leaves both rows as they were (`row1` a, `row2` b).
-            if self.probe_cell(st, name, ProbeForm::Cond)? || self.mod_mode_cell(st, name)? {
-                return Ok(None);
+            if !self.probe_cell(st, name, ProbeForm::Cond)? && !self.mod_mode_cell(st, name)? {
+                assume(Assumption::PageTriggerAnswerStartsYes);
             }
-            return unsupported(format!(
-                "the page's {name} trigger ended without running its exit(value) (measured only for the probe's Card)"
-            ));
+            return Ok(None);
         };
-        // A named return value answers with the value it ends with, as before, also next to an `exit(value)` that did not run.
+        // A named return value answers with the value it ends with, also next to an `exit(value)` that did not run.
         if b || !assigns(&routine.body, local) {
             return Ok(None);
         }
-        if self.named_read_vetoes(st, name, &routine.body) {
-            self.pages.named_false_insert = name == "oninsertrecord";
-            return Ok(Some(false));
-        }
         // corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext,
         // corpus:"PG6 RT Trigger Return"/False_Modify_SetValueClose _Close: `Ok := false;` vetoes.
-        if self.probe_cell(st, name, ProbeForm::False)? {
-            self.pages.named_false_insert = name == "oninsertrecord";
-            return Ok(Some(false));
+        if !self.probe_cell(st, name, ProbeForm::False)? {
+            assume(Assumption::PageTriggerAnswerStartsYes);
         }
-        unsupported(format!(
-            "the page's {name} trigger ended with its named return value set to false (measured only for the probe's Card)"
-        ))
+        Ok(Some(false))
     }
 
     /// Whether the page, its code, its open and the test's calls are those of a cell of the probe:
@@ -221,43 +205,25 @@ impl Session {
         routines == 1 && mod_mode_form(program, object, *r)
     }
 
-    /// Whether a record trigger that reads or passes its named return value, and ends with it false, vetoes (`Result :=
-    /// not Result`, `Clear(Result)`; corpus PR 3020). Its body starts with the mark of al-sema lower/trigger_answer.rs.
-    /// Measured on a card the test opened, the page's trigger and an extension's: a modify keeps the row, and the insert
-    /// of a SetValue after the key's raises the filtered-view error and stores nothing.
-    fn named_read_vetoes(&self, st: &St, name: &str, body: &[ir::Stmt]) -> bool {
-        let reads_preset = matches!(
-            body.first(),
-            Some(ir::Stmt::Assume(Assumption::PageTriggerAnswerStartsYes))
-        );
-        if !reads_preset || !self.top_card_of_test(st) {
-            return false;
-        }
-        match name {
-            "onmodifyrecord" => true,
-            "oninsertrecord" => {
-                st.borrow().mode == PageMode::New
-                    && matches!(
-                        Self::test_calls_all_succeeded(st).as_deref(),
-                        Some([TestCall::Write(k), TestCall::Write(o)])
-                            if !self.control_outside_key(st, *k) && self.control_outside_key(st, *o)
-                    )
-            }
-            _ => false,
-        }
-    }
-
-    /// Notes what a page extension's trigger `(object, routine)` answered with `v` (`PageClients::ext_answers`).
-    pub(super) fn note_ext_trigger_answer(&mut self, st: &St, name: &str, (object, routine): (usize, usize), v: Value) {
+    /// Notes what a page extension's trigger `(object, routine)`, the call that just returned, answered with `v`
+    /// (`PageClients::ext_answers`): the rule of the page's own trigger (corpus PR 3020).
+    pub(super) fn note_ext_trigger_answer(&mut self, (object, routine): (usize, usize), v: Value) {
         let Value::Boolean(b) = v else {
             return;
         };
-        let engine = self.engine();
-        let body = &engine.program.objects[object].routines[routine].body;
-        if super::has_value_exit(body) {
+        if self.exited_with_value {
             self.pages.ext_answers.push(Some(b));
-        } else if !b && self.named_read_vetoes(st, name, body) {
+            return;
+        }
+        let engine = self.engine();
+        let routine = &engine.program.objects[object].routines[routine];
+        let vetoes = routine.ret_local.is_some_and(|l| !b && assigns(&routine.body, l));
+        if vetoes {
             self.pages.ext_answers.push(None);
+        }
+        // An unnamed return value beside an `exit(value)` that did not run, in the body: Yes, where the default value was read.
+        if vetoes || (routine.ret_local.is_none() && super::has_value_exit(&routine.body)) {
+            assume(Assumption::PageTriggerAnswerStartsYes);
         }
     }
 

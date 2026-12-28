@@ -47,7 +47,13 @@ fn unless_assigned(flag: usize, local: usize, mark: Option<Assumption>) -> Vec<i
 fn mentions(n: &SyntaxNode, name: &str) -> impl Iterator<Item = bool> {
     n.descendants()
         .filter(move |d| {
-            d.kind() == SyntaxKind::NameRef && ast::unquote_ident(&d.text_string()).eq_ignore_ascii_case(name)
+            // The member of `Rec.<name>` is not the return value.
+            let member = d
+                .parent()
+                .is_some_and(|p| p.kind() == SyntaxKind::MemberExpr && p.children().next().as_ref() != Some(d));
+            d.kind() == SyntaxKind::NameRef
+                && !member
+                && ast::unquote_ident(&d.text_string()).eq_ignore_ascii_case(name)
         })
         .map(|d| {
             d.parent().is_some_and(|p| {
@@ -58,16 +64,19 @@ fn mentions(n: &SyntaxNode, name: &str) -> impl Iterator<Item = bool> {
 
 fn named_use(body: &SyntaxNode, name: &str) -> NamedUse {
     let mut found = NamedUse::Unused;
+    let mut exits = false;
     for statement in body.children() {
         let uses: Vec<bool> = mentions(&statement, name).collect();
         if uses.iter().any(|target| !target) {
             return NamedUse::Read;
         }
         if uses.is_empty() {
+            exits |= statement.descendants().any(|d| d.kind() == SyntaxKind::ExitStmt);
             continue;
         }
         if statement.kind() == SyntaxKind::AssignStmt {
-            return found;
+            // An `exit;` that may run before the assignment answers with the preset.
+            return if exits { NamedUse::AssignedInBranch } else { found };
         }
         found = NamedUse::AssignedInBranch;
     }
@@ -137,19 +146,16 @@ impl Lowerer<'_> {
                 }
                 NamedUse::AssignedInBranch => {
                     if let Some((l, flag)) = self.preset_ret.take() {
-                        let guard = unless_assigned(flag, l, Some(mark));
+                        // An extension's trigger that assigned nothing always saved the row: no new answer, no mark.
+                        let own = self.ws.objects[self.oi].kind != ObjKind::PageExtension;
+                        let guard = unless_assigned(flag, l, own.then_some(mark));
                         body = guard_exits(body, &guard);
                         body.extend(guard);
                     }
                 }
             }
-        } else if ir::walk::any_exit(&body, true) {
-            // Without any `exit(value)` the client saves the row whatever the trigger returns (al-vm
-            // pages/record_trigger_answer.rs, a page extension's trigger in al-vm pages.rs), so a bare `exit;`
-            // needs the preset only beside one; without one it would only flag a pass.
-            let preset = [ir::Stmt::Assume(mark), ir::Stmt::Exit(Some(yes()))];
-            body = guard_exits(body, &preset);
         }
+        // An unnamed return value: the client reads whether an `exit(value)` ran (al-vm pages/record_trigger_answer.rs).
         body
     }
 }
