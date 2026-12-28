@@ -67,14 +67,10 @@ impl Session {
 
     /// Whether the client saves a typed edit before the action's trigger and reads nothing in between, on a Document that
     /// declares OnAfterGetCurrRecord alone, or OnFindRecord with OnNextRecord. The caller handles the other trigger sets.
-    /// Measured on a top-level Document with parts in Edit mode without OnModifyRecord
+    /// Measured with and without parts, and with OnModifyRecord on a page with parts and OnAfterGetCurrRecord
     /// (document-part-action-calculated-field-not-dirty).
     pub(super) fn saves_edit_before_action(&mut self, st: &St) -> bool {
-        let measured = self.edited_document_measured(st)
-            && matches!(
-                self.row_triggers(st),
-                [false, true, false, false] | [false, false, true, true]
-            );
+        let measured = self.edit_saved_first_measured(st);
         if measured {
             assume(Assumption::DocumentPartActionCalculatedFieldNotDirty);
         }
@@ -171,9 +167,13 @@ impl Session {
             return false;
         }
         if typed {
-            return self.edited_document_measured(st)
-                && self.row_triggers_measured(st)
-                && matches!(change, Nothing | OtherRecord { committed: true } | Written);
+            return match change {
+                Nothing => self.typed_action_without_change_measured(st),
+                OtherRecord { committed: true } | Written => {
+                    self.edited_document_measured(st) && self.row_triggers_measured(st)
+                }
+                _ => false,
+            };
         }
         let Some(edit) = Self::open_mode(st) else {
             return false;
@@ -238,18 +238,47 @@ impl Session {
         }
     }
 
-    /// The page of the cells with a typed edit: a top-level Document with parts, opened by the test in Edit mode, without
+    /// The page of the cells with a typed edit: a top-level Document the test opened in Edit mode, with no subscriber to
     /// OnModifyRecord.
-    fn edited_document_measured(&self, st: &St) -> bool {
+    fn edited_document(&self, st: &St) -> bool {
         let opened = {
             let s = st.borrow();
-            s.opened_by_test && !s.modal && !s.caught_by_trap && s.host.is_none() && !s.parts.is_empty()
+            s.opened_by_test && !s.modal && !s.caught_by_trap && s.host.is_none()
         };
         opened
             && Self::open_mode(st) == Some(true)
             && self.page_type(st) == Some(&PageType::Document)
-            && !self.declares_or_ext_declares(st, "onmodifyrecord")
             && !self.modify_record_subscribed(st)
+    }
+
+    /// The cells where an action writes after a typed edit: parts and no OnModifyRecord.
+    fn edited_document_measured(&self, st: &St) -> bool {
+        self.edited_document(st)
+            && !st.borrow().parts.is_empty()
+            && !self.declares_or_ext_declares(st, "onmodifyrecord")
+    }
+
+    fn edit_saved_first_measured(&self, st: &St) -> bool {
+        let modify = self.declares_or_ext_declares(st, "onmodifyrecord");
+        self.edited_document(st)
+            && match self.row_triggers(st) {
+                [false, true, false, false] => !modify || !st.borrow().parts.is_empty(),
+                [false, false, true, true] => !modify,
+                _ => false,
+            }
+    }
+
+    /// An action that changes no stored field after a typed edit: the pages of `edit_saved_first_measured`, and without
+    /// OnModifyRecord also a page with no row trigger, or with parts and OnAfterGetRecord.
+    fn typed_action_without_change_measured(&self, st: &St) -> bool {
+        self.edit_saved_first_measured(st)
+            || self.edited_document(st)
+                && !self.declares_or_ext_declares(st, "onmodifyrecord")
+                && match self.row_triggers(st) {
+                    [false, false, false, false] => true,
+                    [true, _, false, false] => !st.borrow().parts.is_empty(),
+                    _ => false,
+                }
     }
 
     /// A ListPart without OnModifyRecord on a Card the test opened.
