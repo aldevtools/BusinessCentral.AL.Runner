@@ -848,7 +848,10 @@ fn a_key_a_started_session_changes_keeps_mains_answer() {
             // OnRun names `K` of the earlier codeunit, so its tests take the second run's result, which a change that no
             // test made after the first run turns into main's answer (`served_end`).
             if change.contains("Delete") && !on_run.is_empty() && properties == RUN {
-                assert!(matches!(outcome(&o, "Starts"), Outcome::NotRun(_)), "{properties}: {o:?}");
+                assert!(
+                    matches!(outcome(&o, "Starts"), Outcome::NotRun(_)),
+                    "{properties}: {o:?}"
+                );
             } else {
                 assert_eq!(outcome(&o, "Starts"), &Outcome::Pass, "{change}{on_run}: {o:?}");
             }
