@@ -226,7 +226,10 @@ impl Session {
     /// Measured on a card the test opened, the page's trigger and an extension's: a modify keeps the row, and the insert
     /// of a SetValue after the key's raises the filtered-view error and stores nothing.
     fn named_read_vetoes(&self, st: &St, name: &str, body: &[ir::Stmt]) -> bool {
-        let reads_preset = matches!(body.first(), Some(ir::Stmt::Assume(Assumption::PageTriggerAnswerStartsYes)));
+        let reads_preset = matches!(
+            body.first(),
+            Some(ir::Stmt::Assume(Assumption::PageTriggerAnswerStartsYes))
+        );
         if !reads_preset || !self.top_card_of_test(st) {
             return false;
         }

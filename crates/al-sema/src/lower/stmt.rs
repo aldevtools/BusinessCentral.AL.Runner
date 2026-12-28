@@ -198,8 +198,7 @@ impl Lowerer<'_> {
                 self.stream_scope = scope;
             }
         }
-        let trigger =
-            (r.is_trigger() && matches!(ret, Some(RtType::Boolean))).then(|| r.name().to_ascii_lowercase());
+        let trigger = (r.is_trigger() && matches!(ret, Some(RtType::Boolean))).then(|| r.name().to_ascii_lowercase());
         let source = r.body();
         let named = ret_local.zip(r.return_name());
         let used = self.before_body(trigger.as_deref(), named, source.as_ref(), &mut locals);
