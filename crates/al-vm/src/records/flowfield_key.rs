@@ -16,6 +16,7 @@
 
 use super::*;
 use crate::flowfields::{Asked, CalcFrame};
+use crate::hostvalues::SYSTEM_ID;
 use crate::permissions::{Access, Verdict};
 use al_builtins::assumptions::{Assumption, assume};
 use al_data::CodeStorage;
@@ -218,14 +219,14 @@ impl Session {
         Ok(found)
     }
 
-    /// Whether a filter of `rec` leaves one value of a primary key field (`3`, `3|3` and `3&3`, not `3..3`). When that is
-    /// the whole primary key, BC sorts nothing and the lookups of the key stay blank in the row a find reads
-    /// (corpus-pr3024:"REC KLC Tests"/Single_Code), which is not built; a part of a composite one is not measured.
-    fn filters_primary_key_value(rec: &Rec, t: &TableDef) -> bool {
-        rec.borrow()
-            .filters
-            .iter()
-            .any(|f| t.keys[0].contains(&f.field) && one_value(&f.expr).is_some())
+    /// Whether the filters of `rec` leave one value (`3`, `3|3` and `3&3`, not `3..3`) of every primary key field, or of the
+    /// SystemId. BC then sorts nothing and the lookups of the key stay blank in the row a find reads
+    /// (corpus-pr3024:"REC KLC Tests"/Single_Code), which is not built. One value of only some of the primary key fields, as
+    /// document lines filtered by document number, is the normal walk, also where one row is left.
+    fn filters_one_primary_key(rec: &Rec, t: &TableDef) -> bool {
+        let r = rec.borrow();
+        let one = |p: usize| r.filters.iter().any(|f| f.field == p && one_value(&f.expr).is_some());
+        t.keys[0].iter().all(|&p| one(p)) || t.fields.iter().rposition(|f| f.id == SYSTEM_ID).is_some_and(one)
     }
 
     /// Whether the denied read of source table `source` (object id; `table` its index) for the FlowFields on `stack` goes
@@ -300,10 +301,10 @@ impl Session {
     }
 
     /// Whether `rec` is served under assumption `flowfield-lookup-key-order`: its key is a
-    /// [`Session::lookup_key_of_measured_types`], and no filter leaves one value of a primary key field. Everything else
-    /// runs or refuses as it did before that assumption.
+    /// [`Session::lookup_key_of_measured_types`], and the filters leave more than one primary key. Everything else runs or
+    /// refuses as it did before that assumption.
     fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
-        self.lookup_key_of_measured_types(rec, t) && !Self::filters_primary_key_value(rec, t)
+        self.lookup_key_of_measured_types(rec, t) && !Self::filters_one_primary_key(rec, t)
     }
 
     /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
