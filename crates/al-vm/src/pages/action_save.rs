@@ -208,7 +208,7 @@ impl Session {
                     (true, Nothing) | (false, OtherRecord { committed: true })
                 )
                     // OpenView, on a Document with parts and one of the measured row trigger sets
-                    // (corpus-pr3000:"APH Matrix Tests"/CM_View_Calc and the RM, RCM and FM cells of the same name).
+                    // (corpus-pr3000:"APH Host Trigger Save Tests"/CM_View_Calc and the RM, RCM and FM cells alike).
                     || (!edit && change == Nothing && self.row_triggered(st)));
         }
         match page_type {
@@ -277,7 +277,7 @@ impl Session {
         self.edited_document(st)
             && match self.row_triggers(st) {
                 // With OnModifyRecord and no part, measured on a temporary Rec only
-                // (corpus-pr3000:"APH Matrix Tests"/Temp_GuardSolo).
+                // (corpus-pr3000:"APH Host Trigger Save Tests"/Temp_GuardSolo).
                 [false, true, false, false] => {
                     !modify || !st.borrow().parts.is_empty() || self.page_rec(st).borrow().temporary
                 }

@@ -48,9 +48,9 @@ typed value, page type	Document	corpus-pr3000:"APH Host Trigger Save Tests"/None
 typed value, page parts	with parts	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
 typed value, open mode	OpenView	corpus-pr3000:"APH Host Trigger Save Tests"/Curr_OpenView_Idle_Description
 source table of Rec, typed value	real	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
-source table of Rec, typed value	temporary	corpus-pr3000:"APH Matrix Tests"/Temp_GuardSolo
+source table of Rec, typed value	temporary	corpus-pr3000:"APH Host Trigger Save Tests"/Temp_GuardSolo
 host record triggers, no typed value	none	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_Card_OpenEdit_NoSave
-host record triggers, no typed value	OnAfterGetCurrRecord	corpus-pr3000:"APH Matrix Tests"/CM_View_Calc
-host record triggers, no typed value	OnAfterGetRecord	corpus-pr3000:"APH Matrix Tests"/RM_View_Calc
-host record triggers, no typed value	both	corpus-pr3000:"APH Matrix Tests"/RCM_View_Calc
-host record triggers, no typed value	OnFindRecord and OnNextRecord	corpus-pr3000:"APH Matrix Tests"/FM_View_Calc
+host record triggers, no typed value	OnAfterGetCurrRecord	corpus-pr3000:"APH Host Trigger Save Tests"/CM_View_Calc
+host record triggers, no typed value	OnAfterGetRecord	corpus-pr3000:"APH Host Trigger Save Tests"/RM_View_Calc
+host record triggers, no typed value	both	corpus-pr3000:"APH Host Trigger Save Tests"/RCM_View_Calc
+host record triggers, no typed value	OnFindRecord and OnNextRecord	corpus-pr3000:"APH Host Trigger Save Tests"/FM_View_Calc

@@ -1,4 +1,4 @@
-// Cells of corpus PR 3000 "APH Matrix Tests": a page with OnModifyRecord opened with OpenView, and a temporary source.
+// Cells of corpus PR 3000 "APH Host Trigger Save Tests": a page with OnModifyRecord opened with OpenView, and a temporary source.
 table 55250 "Neutral Mx Row"
 {
     fields
