@@ -24,3 +24,5 @@ filter group of a filter	4	corpus:"BVV By Value View Tests"/ByValue_Group4Filter
 filter group of a filter	1	corpus:"BVV By Value View Tests"/ByValue_Group1Filter_OtherInstance
 group the caller stands in	0	corpus-pr3021:"BVRS Tests"/View_Plain
 group the caller stands in	2	corpus:"BVV By Value View Tests"/ByValue_CallerInGroup2_FilterInGroup2
+callee is the calling object	Yes	corpus-pr3021:"BVRS Tests"/View_Plain
+callee is the calling object	No	NOT MEASURED every cell of this probe hands to a procedure of the calling object

@@ -117,22 +117,6 @@ codeunit 50134 "STB Doc Tests"
         Check();
     end;
 
-    // A codeunit hands its own record, filter in group 3: served.
-    [Test]
-    procedure CodeunitGroupThree()
-    var
-        Doc: Record "STB Doc";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Doc.FilterGroup(3);
-        Doc.SetRange(Kind, 1);
-        Doc.FilterGroup(0);
-        Doc.Get('A');
-        Hand(Doc);
-        Check();
-    end;
-
     local procedure Hand(Doc: Record "STB Doc")
     var
         Reader: Codeunit "STB Reader";
@@ -184,6 +168,22 @@ codeunit 50134 "STB Doc Tests"
         Doc.SetLoadFields(Kind);
         Doc.SetAscending("No.", false);
         Doc.FindLast();
+        Hand(Doc);
+        Check();
+    end;
+
+    // A codeunit hands its own record, filter in group 3: no cell, the refusal stays.
+    [Test]
+    procedure CodeunitGroupThree()
+    var
+        Doc: Record "STB Doc";
+        RecRef: RecordRef;
+    begin
+        Seed(RecRef);
+        Doc.FilterGroup(3);
+        Doc.SetRange(Kind, 1);
+        Doc.FilterGroup(0);
+        Doc.Get('A');
         Hand(Doc);
         Check();
     end;

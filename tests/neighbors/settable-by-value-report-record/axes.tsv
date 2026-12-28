@@ -1,4 +1,4 @@
-# gate: al-vm/src/records/by_value_view/handed_state.rs, handed_state_fresh
+# gate: al-vm/src/records/by_value_view/handed_state.rs, handed_state_fresh (callee object Codeunit: SetAscending false only; filter group 3: Report only)
 # gate: al-vm/src/reports/item_view.rs, own_item_view_handed and item_view_handed_below (SaveAs run, procedure below the trigger)
 caller object	cells	Report|Codeunit
 callee object	cells	Report|Codeunit
@@ -11,3 +11,4 @@ SetAutoCalcFields	rule
 SetLoadFields and fetched row	rule
 marks with MarkedOnly	rule
 ReadIsolation UpdLock	no-shape	BC copies are at ReadIsolation Default whatever the caller holds (default_read_isolation, its own cells)
+callee is the calling object	cells	Yes
