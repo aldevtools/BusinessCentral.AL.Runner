@@ -18,6 +18,7 @@ codeunit 50300 "NWN Cfg"
         Entries: Text;
         NewRows: Integer;
         OnLast: Boolean;
+        Base: Integer;
         WithFilter: Boolean;
 
     procedure Setup(NewCount: Integer)
@@ -28,6 +29,8 @@ codeunit 50300 "NWN Cfg"
 
     procedure SetLast() begin OnLast := true; end;
     procedure SetFiltered() begin WithFilter := true; end;
+    procedure SetBase(Value: Integer) begin Base := Value; end;
+    procedure BaseKey(): Integer begin exit(Base); end;
     procedure After(): Integer begin exit(NewRows); end;
     procedure Last(): Boolean begin exit(OnLast); end;
     procedure Filtered(): Boolean begin exit(WithFilter); end;
@@ -80,7 +83,7 @@ page 50301 "NWN Sheet"
         Rec.Reset();
         Rec.DeleteAll();
         for I := 1 to Cfg.After() do begin
-            Rec."Key" := 100 + I;
+            Rec."Key" := 100 + Cfg.BaseKey() + I;
             Rec.Insert();
         end;
         if Rec.FindFirst() then;
@@ -135,7 +138,7 @@ page 50302 "NWN List"
         Rec.Reset();
         Rec.DeleteAll();
         for I := 1 to Cfg.After() do begin
-            Rec."Key" := 100 + I;
+            Rec."Key" := 100 + Cfg.BaseKey() + I;
             Rec.Insert();
         end;
         if Rec.FindFirst() then;
@@ -190,7 +193,7 @@ page 50303 "NWN Stored"
         Rec.Reset();
         Rec.DeleteAll();
         for I := 1 to Cfg.After() do begin
-            Rec."Key" := 100 + I;
+            Rec."Key" := 100 + Cfg.BaseKey() + I;
             Rec.Insert();
         end;
         if Rec.FindFirst() then;
@@ -245,7 +248,7 @@ page 50304 "NWN Insertable"
         Rec.Reset();
         Rec.DeleteAll();
         for I := 1 to Cfg.After() do begin
-            Rec."Key" := 100 + I;
+            Rec."Key" := 100 + Cfg.BaseKey() + I;
             Rec.Insert();
         end;
         if Rec.FindFirst() then;
@@ -305,7 +308,7 @@ page 50305 "NWN CurrTrigger"
         Rec.Reset();
         Rec.DeleteAll();
         for I := 1 to Cfg.After() do begin
-            Rec."Key" := 100 + I;
+            Rec."Key" := 100 + Cfg.BaseKey() + I;
             Rec.Insert();
         end;
         if Rec.FindFirst() then;
@@ -526,6 +529,36 @@ codeunit 50310 "NWN Tests"
         Ws.Zone.SetValue('Y');
         Cfg.Take();
         Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Served_ThenFirst()
+    var
+        Ws: TestPage "NWN Sheet";
+    begin
+        Cfg.Setup(2);
+        Ws.OpenEdit();
+        Ws.Zone.SetValue('X');
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Next();
+        Ws.RowKey.AssertEquals(102);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Served_SecondSetNewKeys()
+    var
+        Ws: TestPage "NWN Sheet";
+    begin
+        Cfg.Setup(2);
+        Ws.OpenEdit();
+        Ws.Zone.SetValue('X');
+        Cfg.SetBase(10);
+        Ws.Zone.SetValue('Y');
+        Ws.First();
+        Ws.RowKey.AssertEquals(111);
         Ws.Close();
     end;
 }
