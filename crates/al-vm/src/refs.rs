@@ -1443,8 +1443,6 @@ impl Session {
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
                 self.record_links(record_method(method), &rec, &t, args)
             }
-            // A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
-            // corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
             "Duplicate" => self.rr_duplicate(&rec),
             "SystemIdNo" | "SystemCreatedAtNo" | "SystemCreatedByNo" | "SystemModifiedAtNo" | "SystemModifiedByNo" => {
                 let field = method.trim_end_matches("No").replace("SystemIdNo", "SystemId");
