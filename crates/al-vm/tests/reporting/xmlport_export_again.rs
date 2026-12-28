@@ -403,6 +403,24 @@ codeunit 85 C
         R += ' # ' + ResetRow.View();
         exit(R + ' # ' + ExportView(ResetRow) + ' ' + ResetRow.View());
     end;
+
+    procedure ImportBetween(): Text
+    var
+        P: XmlPort "EA View";
+        B: Record "EA Blob" temporary;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        P.Setup();
+        ExportView(P);
+        B.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        OutS.WriteText('<rows><row no="5" code="E" /></rows>');
+        B.Data.CreateInStream(InS, TextEncoding::UTF8);
+        P.ResetRow();
+        P.SetSource(InS);
+        P.Import();
+        exit(ExportView(P));
+    end;
 }
 "#;
 
@@ -526,4 +544,11 @@ fn a_second_export_keeps_the_key_and_applies_the_filters_again() {
             "{abc} VERSION(1) SORTING(Field1) count=3 # {BAC} # {ac} VERSION(1) SORTING(Field4) WHERE(Field3=1(A|C|Z)) count=2 # {BAC} # VERSION(1) SORTING(Field1) count=4 # {abc} VERSION(1) SORTING(Field1) count=3"
         )
     );
+}
+
+// The same rule with an Import between the exports: what the import notes about its rows is not the mark of the first export.
+#[test]
+fn an_import_between_exports_does_not_make_the_next_one_the_first() {
+    let abc = "<rows>|<row no=\"1\" code=\"A\" />|<row no=\"2\" code=\"B\" />|<row no=\"3\" code=\"C\" />|</rows>|";
+    assert_eq!(run("ImportBetween"), abc);
 }
