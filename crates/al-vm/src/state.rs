@@ -17,6 +17,8 @@ pub(crate) enum RoutineEnd {
     Value,
     /// Without a `:=` to its named return value, which holds the client's preset (`ir::UNASSIGNED_RETURN`).
     Preset,
+    /// With such a `:=`, after a statement of a page extension read that preset (`ir::PRESET_WAS_READ`).
+    ReadThenAssigned,
 }
 
 impl RoutineEnd {
@@ -24,13 +26,23 @@ impl RoutineEnd {
         if exited_with_value {
             return Self::Value;
         }
-        let unassigned = r.is_trigger
-            && r.ret_local.is_some()
-            && r.locals
-                .iter()
-                .position(|l| l.name == ir::UNASSIGNED_RETURN)
-                .is_some_and(|i| matches!(locals.get(i), Some(Value::Boolean(false))));
-        if unassigned { Self::Preset } else { Self::Plain }
+        if !r.is_trigger || r.ret_local.is_none() {
+            return Self::Plain;
+        }
+        let noted = |name: &str| match r.locals.iter().position(|l| l.name == name) {
+            Some(i) => match locals.get(i) {
+                Some(Value::Boolean(b)) => Some(*b),
+                _ => None,
+            },
+            None => None,
+        };
+        if noted(ir::UNASSIGNED_RETURN) == Some(false) {
+            Self::Preset
+        } else if noted(ir::PRESET_WAS_READ) == Some(true) {
+            Self::ReadThenAssigned
+        } else {
+            Self::Plain
+        }
     }
 }
 

@@ -36,6 +36,9 @@ pub(super) struct PresetRet {
     pub(super) flag: Option<usize>,
     /// The body starts by storing the preset (`NamedUse::Read`), so a read needs no look at the flag.
     pub(super) filled: bool,
+    /// A page extension's local that notes a read of the preset (`ir::PRESET_WAS_READ`): the answer of an extension that
+    /// is No after such a read is not covered, so al-vm has to know it.
+    pub(super) read: Option<usize>,
 }
 
 fn yes() -> ir::Expr {
@@ -135,11 +138,19 @@ impl Lowerer<'_> {
         };
         let filled = used == NamedUse::Read;
         if noted || filled {
-            let flag = noted.then(|| {
-                locals.push(ir::Slot::new(ir::UNASSIGNED_RETURN, RtType::Boolean));
+            let mut noting = |name: &str| {
+                locals.push(ir::Slot::new(name, RtType::Boolean));
                 locals.len() - 1
+            };
+            let flag = noted.then(|| noting(ir::UNASSIGNED_RETURN));
+            let extension = self.ws.objects[self.oi].kind == ObjKind::PageExtension;
+            let read = (extension && filled && noted).then(|| noting(ir::PRESET_WAS_READ));
+            self.preset_ret = Some(PresetRet {
+                local,
+                flag,
+                filled,
+                read,
             });
-            self.preset_ret = Some(PresetRet { local, flag, filled });
             self.preset_name = filled.then_some(name);
         }
         used
@@ -154,10 +165,11 @@ impl Lowerer<'_> {
                 .is_some_and(|name| s.kind() != SyntaxKind::Block && reads(s, name))
         })?;
         let mark = ir::Stmt::Assume(Assumption::PageTriggerAnswerStartsYes);
-        Some(match preset.flag {
-            Some(flag) => while_unassigned(flag, vec![mark]),
-            None => mark,
-        })
+        let Some(flag) = preset.flag else {
+            return Some(mark);
+        };
+        let note = preset.read.map(|read| ir::Stmt::Assign(ir::Place::Local(read), yes()));
+        Some(while_unassigned(flag, std::iter::once(mark).chain(note).collect()))
     }
 
     /// The body of the Boolean trigger `trigger` with the client's preset answer where nothing states one.

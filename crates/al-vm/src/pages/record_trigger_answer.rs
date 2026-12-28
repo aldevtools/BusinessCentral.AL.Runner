@@ -14,7 +14,8 @@
 //!
 //! The same rule holds for a page extension's trigger. Entry points: `own_record_trigger_answer` (from
 //! `page_trigger_answer`; `PageClients::own_end` notes how the trigger ended) and `note_ext_trigger_answer`. A named No
-//! outside the pinned cells is refused for the page and not read for an extension without an `exit(value)`.
+//! outside the pinned cells is refused for the page. An extension without an `exit(value)` is refused only when the No
+//! follows a read of the preset, and not read otherwise.
 
 use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, text_log_routine, without_pos};
 use super::*;
@@ -118,9 +119,7 @@ impl Session {
             self.pages.named_false_insert = name == "oninsertrecord";
             return Ok(Some(false));
         }
-        unsupported(format!(
-            "the page's {name} trigger ended with its named return value set to false (measured only for the probe's Card)"
-        ))
+        refuse_named_no(name)
     }
 
     /// Whether the page, its code, its open and the test's calls are those of a cell of the probe:
@@ -266,10 +265,15 @@ impl Session {
         };
         let engine = self.engine();
         let routine = &engine.program.objects[object].routines[routine];
+        let end = self.routine_end;
         if !super::has_value_exit(&routine.body) {
+            // Not read, as on main, except a No that follows a read of the preset: BC vetoes it (corpus PR 3020, cells
+            // Modify_NamedNegatedInExtension_Vetoes and Insert_NamedNegatedInExtension_Vetoes).
+            if !b && end == RoutineEnd::ReadThenAssigned {
+                return refuse_named_no(name);
+            }
             return Ok(());
         }
-        let end = self.routine_end;
         let by_default = match routine.ret_local {
             Some(_) if b => end == RoutineEnd::Preset,
             // Never named in the body. A body that reads it starts with an assignment of the preset.
@@ -294,6 +298,13 @@ impl Session {
         };
         shape && self.is_card(st) && self.has_source(st) && !self.page_rec(st).borrow().temporary
     }
+}
+
+/// A record trigger's named No outside the pinned cells.
+fn refuse_named_no<T>(name: &str) -> Result<T, Signal> {
+    unsupported(format!(
+        "the page's {name} trigger ended with its named return value set to false (measured only for the probe's Card)"
+    ))
 }
 
 /// The body forms of the probe's record triggers.

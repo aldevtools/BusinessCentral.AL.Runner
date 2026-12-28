@@ -500,6 +500,11 @@ pageextension 75385 "RT Named Modes Ext" extends "RT Named Modes Base"
             Log.Add(Format(Ok, 0, 9));
         if Mode.GetMode() = 2 then
             Ok := not Ok;
+        if Mode.GetMode() = 3 then
+            if Ok then
+                Ok := false;
+        if Mode.GetMode() = 4 then
+            Ok := false;
     end;
 }
 codeunit 75374 "RT Mode"
@@ -567,6 +572,8 @@ codeunit 75355 T
     procedure ExtModeNoneRuns(): Text begin exit(ExtModes(0)); end;
     procedure ExtModeRead(): Text begin exit(ExtModes(1)); end;
     procedure ExtModeNot(): Text begin exit(ExtModes(2)); end;
+    procedure ExtModeReadThenFalse(): Text begin exit(ExtModes(3)); end;
+    procedure ExtModeFalse(): Text begin exit(ExtModes(4)); end;
     procedure CondInsertClose(): Text
     var P: TestPage "RT Cond Card";
     begin
@@ -1139,11 +1146,14 @@ fn a_named_value_whose_preset_is_not_read_stays_clean() {
 }
 
 /// `Ok := not Ok;` that runs gives No: BC vetoes (corpus PR 3020, cell Modify_NamedNegated_Vetoes), main saved the row. The
-/// page refuses as for every named No outside the pinned cells; a page extension's named No is not read, as on main.
+/// page refuses as for every named No outside the pinned cells, and so does a page extension whose No comes after a read
+/// of the preset (cell Modify_NamedNegatedInExtension_Vetoes). An extension's No that reads nothing is not read, as on main.
 #[test]
 fn a_negated_preset_is_a_named_no() {
-    refused("ModeNot", "ended with its named return value set to false");
-    served("ExtModeNot", "T-mod R1 edited; | R1=edited R2=second (2 rows)");
+    for proc in ["ModeNot", "ExtModeNot", "ExtModeReadThenFalse"] {
+        refused(proc, "ended with its named return value set to false");
+    }
+    clean("ExtModeFalse", "T-mod R1 edited; | R1=edited R2=second (2 rows)");
 }
 
 /// The controls of the test above: `Ok := true` ran, so the value is the trigger's own and the answer is main's.

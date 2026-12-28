@@ -1433,6 +1433,7 @@ impl Lowerer<'_> {
                         local,
                         flag: Some(flag),
                         filled: false,
+                        ..
                     }) = self.preset_ret
                     {
                         if place == ir::Place::Local(local) {

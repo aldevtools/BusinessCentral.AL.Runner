@@ -2034,6 +2034,8 @@ pub enum CalcValue {
 /// The name of the Boolean local a page trigger gets when its named return value starts with the client's preset: false
 /// while no `:=` gave the value (al-sema lower/trigger_answer.rs, al-vm `RoutineEnd`).
 pub const UNASSIGNED_RETURN: &str = "__assigned";
+/// The name of the Boolean local a page extension's record trigger gets to note that a statement read that preset.
+pub const PRESET_WAS_READ: &str = "__preset_read";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Slot {
