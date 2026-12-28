@@ -233,6 +233,36 @@ codeunit 98019 "G1L Tests"
     end;
 
     [Test]
+    procedure KeptAsMain_OrderNestedParentTriggerKey_OneParent()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Parent Sets Key";
+        OutS: OutStream;
+    begin
+        S.Fill(1);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob), 'none: a key set by the parent before the only pass was not measured');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderNestedParentTriggerFilter_OneParent()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Parent Sets Filter";
+        OutS: OutStream;
+    begin
+        S.Fill(1);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob), 'none: a filter set by the parent before the only pass was not measured');
+    end;
+
+    [Test]
     procedure KeptAsMain_OrderNestedParentTriggerKey()
     var
         Blob: Record "G1C Blob" temporary;
