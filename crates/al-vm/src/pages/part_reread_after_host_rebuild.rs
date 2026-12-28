@@ -131,9 +131,10 @@ impl Session {
     /// extension 68605 "PAG VR Ext Part Ext": an added field and a `modify` with a trigger).
     fn extensions_add_no_read_code(engine: &crate::Engine, page: &ir::Page) -> bool {
         page.ext_triggers.is_empty()
-            && page.extensions.iter().all(|ext| {
-                engine.program.objects[*ext].properties.is_empty() && !engine.events.any_subscriber_of(*ext)
-            })
+            && page
+                .extensions
+                .iter()
+                .all(|ext| engine.program.objects[*ext].properties.is_empty() && !engine.events.any_subscriber_of(*ext))
     }
 
     /// The part reads from the row it stands on as its open read does: below the view's first row it reads that row once
@@ -195,7 +196,7 @@ impl Session {
         self.populate_window(part)?;
         if below_first && self.nav_next(part, -1)? {
             let forward = part.borrow_mut().window.take();
-            self.read_rows_before_the_first(part, forward.into(), false)?;
+            self.read_rows_before_the_first(part, forward, false)?;
         }
         Ok(())
     }
