@@ -7,6 +7,7 @@ table 79605 "WDE Rec"
         field(1; PK; Integer) { }
         field(2; Data; Blob) { }
         field(3; Txt; Text[20]) { }
+        field(4; Pic; Media) { }
     }
     keys { key(PK; PK) { Clustered = true; } }
 }
