@@ -17,3 +17,9 @@ route	WriteTo(Text)	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
 route	WriteTo(OutStream)	corpus-pr3025:"LT Xml WriteTo Line Break"/OutStream_CrLf
 route	XmlNode.WriteTo	corpus-pr3025:"LT Xml WriteTo Line Break"/NodeWriteTo_Space
 route	XmlNodeList as content	corpus-pr3025:"LT Xml WriteTo Line Break"/DocumentAsContent_CrLfSpace
+declaration	moved from a read document with an encoding	corpus-pr3025:"LT Xml WriteTo Line Break"/Moved_Lf
+declaration	encoding added or changed by AL	corpus-pr3025:"LT Xml WriteTo Line Break"/Changed_Utf16
+declaration	moved without an encoding	corpus-pr3025:"LT Xml WriteTo Line Break"/Moved_WithoutEncoding
+declaration	encoding set to empty by AL	NOT MEASURED in the corpus, a local BC writes an empty encoding attribute and the runner does not
+characters	all allowed	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
+characters	a disallowed one	NOT MEASURED in the corpus, a local BC raises or stops the stream elsewhere
