@@ -1,0 +1,51 @@
+# key	entry
+N10580 Neighbors::CrossApp_VariableRunModal_ExtProcedureFirst	ASSUMED rpext-request-page-steps (corpus PR 1960 cell 19 RunModal_CrossAppBase_ExtProcedureBeforeRun_ReachesTriggers, the measured shape itself); the order of the page's close triggers: corpus:"LT OR RpExt Own Record"/RunModal_ExtProcedureBeforeRun_ReachesTriggers
+N10580 Neighbors::CrossApp_StaticRunModal	ASSUMED rpext-request-page-steps the static RunModal is pinned for a base in the extension's app (corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals), the boundary "base in another app" is cell 19
+N10580 Neighbors::CrossApp_RunRequestPage	ASSUMED rpext-request-page-steps the static RunRequestPage is pinned for a base in the extension's app (corpus:"W3 RpExt Probe"/RunRequestPage_ParametersText_ListsExtensionControls), the boundary is cell 19
+N10580 Neighbors::CrossApp_Execute_NoPage	ASSUMED rpext-request-page-steps Execute without a page is pinned for a base in the extension's app (corpus:"LT OR RpExt Own Record"/Execute_NoPage_RequestPageTriggersStillRun), the boundary is cell 19
+N10580 Neighbors::Partner_SubscriberSetsExtensionVariable_TestRequestPage	ASSUMED ext-request-trigger-order,rpext-request-page-steps (OnBeforeValidate of the extension's modify); the report variable passed by var to a subscriber is not a measured step (probe cell 29 not in a corpus PR yet)
+N10580 Neighbors::SameApp_BodyWritesVariable_StaticRunModal	PINNED corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals (one extension, order of open and close)
+N10580 Neighbors::SameApp_VariableRunModal_ExtProcedureFirst	PINNED corpus:"LT OR RpExt Own Record"/RunModal_ExtProcedureBeforeRun_ReachesTriggers
+N10580 Neighbors::SameApp_Execute_NoPage	PINNED corpus:"LT OR RpExt Own Record"/Execute_NoPage_RequestPageTriggersStillRun
+N10580 Neighbors::TwoExtensionApps_StaticRunModal_IdsRiseAlongThePath	ASSUMED rpext-request-page-steps (the order of the apps' extensions is pinned: corpus:"LT Y64 Xapp Run Order"/Y64_XappReportExtensions_RequestPageOk, Y64XappRunOrder.al:130-146)
+N10580 Refusals::CrossApp_VariableRun	ASSUMED rpext-request-page-steps Run on a report variable, base in another app than the extension (clauses 1 and 3 of the entry; corpus PR 2391, merged, not pinned yet)
+N10580 Refusals::SameApp_VariableRun	ASSUMED ran-after-refused-step,rpext-request-page-steps Run on a report variable (clause 3 of the entry; corpus PR 2391, merged, not pinned yet)
+N10580 Refusals::Kind_OnAfterGetCurrRecordOfExtensionRequestPage	ASSUMED ran-after-refused-step,rpext-request-page-steps OnAfterGetCurrRecord of the extension's request page (clause 6 of the entry; corpus PR 2391, merged, not pinned yet); the ran-after mark comes from the refused tests before it in this codeunit
+N10580 Refusals::SaveValues_ExtensionWithTrigger	ASSUMED ran-after-refused-step the mark comes from the refused tests before it in this codeunit; the shape itself is pinned: corpus:"LT Y42 Rx Request Page"/RXR_SaveValues_ExtField_FirstAndSecondRun (Y42ReportExtRequestPage.al:281), SaveValues with OnOpenPage of the extension; here the extension adds no control
+N10580 Rewrite::BaseOnValidateWritesTheSameValue	ASSUMED ran-after-refused-step the mark comes from the refused test before it; the log is what BC gave for the same value (measured shape cell 51)
+N10580 Rewrite::ExtensionOnBeforeValidateRewritesTheControl	REFUSED an OnValidate that leaves another value in its own control
+N10580 Rewrite::ExtensionOnAfterValidateRewritesTheControl	REFUSED an OnValidate that leaves another value in its own control
+N10580 Rewrite::NoExtensionOnValidateWritesAnotherValue	ASSUMED ran-after-refused-step the same result as main (al-runner issue 11532); only the text of the mark differs
+N10580 Close Neighbors::NoExt_OnClosePageError_LeftOpen	ASSUMED rpext-request-page-steps clause 9 of the entry: an OnClosePage error at a page left open, run by Report.RunModal with the id alone (corpus PR 2966 NoExt_OnClosePageError_RunModal_LeftOpen)
+N10580 Close Neighbors::NoExt_QueryCloseError_LeftOpen	ASSUMED rpext-request-page-steps clauses 8 and 9: an OnQueryClosePage error at a page left open shows the message and the report runs (corpus PR 2966 NoExt_QueryCloseError_*)
+N10580 Close Neighbors::NoExt_AssistEdit_ReportTrigger	ASSUMED rpext-request-page-steps clause 10: AssistEdit reruns the report OnAfterGetCurrRecord on a page without extensions (corpus PR 2966 AssistEdit_ReportTrigger_NoExt)
+N10580 Close Neighbors::ExtAddsControl_AssistEdit_ReportTrigger	ASSUMED rpext-request-page-steps clause 10: the same rerun under an extension that only adds a control (corpus PR 2966 AssistEdit_ReportTrigger_ExtAddsControlOnly)
+N10580 Close Neighbors::ExtLeavesRequestPage_AssistEdit_ReportTrigger	ASSUMED rpext-request-page-steps clause 10: the same rerun under an extension without a request page (corpus PR 2966 AssistEdit_ReportTrigger_ExtLeavesRequestPage)
+N10580 Bad Close Refusals::ExtOnClosePage_TestField	REFUSED a request page handler error with an error in OnClosePage (close not pinned)
+N10580 Bad Close Refusals::HandlerTestField_ExtOnClosePageError	REFUSED a request page handler error with an error in OnClosePage (close not pinned)
+N10580 Bad Close Refusals::ExtOnQueryClosePage_TestFieldAtHandlerOk	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises, on a page an extension adds close triggers to (not pinned)
+N10580 Caught Query Refusals::OkCaught_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenOtherMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::CancelCaught_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::CancelCaught_ThenOtherMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaughtByTryFunction_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenSecondOk	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenVetoedOk_ThenOk	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenVetoedOk_ThenHandlerError	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenHandlerReturns	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises, on a page an extension adds close triggers to
+N10580 Caught Query Refusals::Ok_MessageHandlerRunsAnUnhandledPage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Query Code Cells::Plain_Error_LeftOpen_Msg	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
+N10580 Query Code Cells::Plain_Error_LeftOpen_Clear	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
+N10580 Query Code Cells::Plain_Error_LeftOpen_Caught	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
+N10580 Query Code Cells::Plain_Error_Ok_Msg	ASSUMED ran-after-refused-step,rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
+N10580 Query Code Cells::Ext_Error_LeftOpen_Msg	ASSUMED ran-after-refused-step,rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
+N10580 Query Code Cells::Ext_Error_LeftOpen_Clear	ASSUMED ran-after-refused-step,rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
+N10580 Query Code Cells::Ext_Error_LeftOpen_Caught	ASSUMED ran-after-refused-step,rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
+N10580 Query Code Cells::Ext_Error_Ok_Msg	ASSUMED ran-after-refused-step,rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
+N10580 Query Code Cells::Ext_Error_Ok_NoMsg	ASSUMED ran-after-refused-step,rpext-request-page-steps corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK and _Cancel
+N10580 Query Code Cells::Ext_Error_Cancel_NoMsg	ASSUMED ran-after-refused-step,rpext-request-page-steps corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK and _Cancel
+N10580 Query Code Cells::Ext_TestField_LeftOpen_Caught	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises
+N10580 Query Code Cells::Ext_TestField_Ok_Msg	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises
+N10580 Query Code Cells::Ext_Error_Ok_Msg_ThenError	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Query Code Cells::Ext_TestField_Ok_Msg_ThenError	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Query Code Cells::Ext_TestField_Ok_NoMsg	REFUSED a request page handler error with an error in OnQueryClosePage
