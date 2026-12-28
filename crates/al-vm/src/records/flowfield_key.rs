@@ -99,20 +99,13 @@ impl Session {
     }
 
     /// [`Asked::KeyWalk`] when `field` is a lookup of the measured lookup key of `rec` and an AL call walks the rows
-    /// (`Find`, `FindSet`, `FindFirst`, `FindLast`, `Next` of a Record or a RecordRef): BC orders, filters and fills such
-    /// rows also when the lookup source may not be read (assumption `flowfield-lookup-key-order`).
+    /// ([`Session::al_walks`]): BC orders, filters and fills such rows also when the lookup source may not be read
+    /// (assumption `flowfield-lookup-key-order`).
     pub(crate) fn lookup_walk_asked(&self, rec: &Rec, t: &TableDef, field: usize) -> Option<Asked> {
-        let walks = [
-            RecordOp::Find,
-            RecordOp::FindSet,
-            RecordOp::FindFirst,
-            RecordOp::FindLast,
-            RecordOp::Next,
-        ];
-        let measured = self.measured_lookup_key(rec, t)
+        let measured = self.al_walks(rec.borrow().table as usize)
+            && self.measured_lookup_key(rec, t)
             && t.keys[rec.borrow().key].contains(&field)
-            && self.calc_of(t)(field).is_some()
-            && walks.into_iter().any(|m| self.is_al_record_call(m, rec));
+            && self.calc_of(t)(field).is_some();
         measured.then_some(Asked::KeyWalk)
     }
 

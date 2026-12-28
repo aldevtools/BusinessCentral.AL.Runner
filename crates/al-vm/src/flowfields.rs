@@ -1257,7 +1257,6 @@ impl Session {
         let asked = self.temporary_filter_asked(rec);
         for f in filters.iter() {
             self.check_calc_field(table, f.field)?;
-            let asked = self.lookup_walk_asked(rec, &def, f.field).unwrap_or(asked);
             let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), asked)?;
             if !f.expr.matches(&v)? {
                 return Ok(false);
