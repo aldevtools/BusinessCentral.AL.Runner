@@ -15,7 +15,7 @@ use super::super::{St, page_of};
 use crate::{Engine, Session};
 use al_builtins::builtin_id::ids;
 use al_builtins::value::RtType;
-use al_ir::{Arg, BinOp, Expr, ObjKind, Place, Routine, Stmt};
+use al_ir::{Arg, BinOp, Expr, ObjKind, Place, Routine, Stmt, UnOp};
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
@@ -102,6 +102,7 @@ impl<'a> Code<'a> {
             Stmt::Pos(_) | Stmt::Exit(None) => true,
             Stmt::Assign(place, value) => self.place(place) && self.expr(value),
             Stmt::Expr(e) | Stmt::Exit(Some(e)) => self.expr(e),
+            Stmt::If(condition, then, other) => self.expr(condition) && then.iter().chain(other).all(|s| self.stmt(s)),
             _ => false,
         }
     }
@@ -111,7 +112,10 @@ impl<'a> Code<'a> {
             Expr::Const(_) => true,
             Expr::Load(place) => self.place(place),
             Expr::Convert(ty, value) => plain(ty) && self.expr(value),
-            Expr::Binary(BinOp::Add, a, b) => self.expr(a) && self.expr(b),
+            Expr::Unary(UnOp::Not, value) => self.expr(value),
+            Expr::Binary(BinOp::Add | BinOp::And | BinOp::Or | BinOp::Eq | BinOp::Ne, a, b) => {
+                self.expr(a) && self.expr(b)
+            }
             Expr::Builtin {
                 id: ids::SYSTEM_FORMAT_1,
                 receiver: None,

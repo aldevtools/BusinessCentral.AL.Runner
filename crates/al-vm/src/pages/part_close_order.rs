@@ -165,9 +165,10 @@ impl Session {
             let list_part = self.declared_page_type(part) == "listpart";
             let in_factboxes = self.part_in_factboxes(st, part);
             let raise_measured = host_raise_measured && list_part && !in_factboxes;
+            let modal_list_part = route == Some(Route::ModalOk) && list_part && !in_factboxes;
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
                 Err(Signal::Error(e)) if raise_measured && !is_empty_error(&e) => {
-                    return self.part_close_raised(st, e, asked.page_run, asked.by_ok(), false);
+                    return self.part_close_raised(st, e, asked, false);
                 }
                 Err(Signal::Error(_)) => {
                     return unsupported("an error in a part's OnQueryClosePage (not pinned)");
@@ -193,7 +194,22 @@ impl Session {
                 match self.page_event(part, "onqueryclosepageevent", Some(true), None) {
                     Ok(allowed) => vetoed = !allowed,
                     Err(Signal::Error(e)) if (raise_measured || raises_after_refusal) && !is_empty_error(&e) => {
-                        return self.part_close_raised(st, e, asked.page_run, asked.by_ok(), refused);
+                        return self.part_close_raised(st, e, asked, refused);
+                    }
+                    // Error('') is shown to nobody and stays the last error (runner issue 11616, standalone app: modal Card
+                    // and List, TestPage.Close). The OK of a test-opened page asks once more, which this close cannot do.
+                    Err(Signal::Error(e))
+                        if is_empty_error(&e)
+                            && (modal || !asked.by_ok())
+                            && (raise_measured || raises_after_refusal || modal_list_part) =>
+                    {
+                        assume(Assumption::PartCloseOrderLastFirst);
+                        st.borrow_mut().close.refused_by_error(&e.code);
+                        self.hold_error(*e)?;
+                        if modal {
+                            st.borrow_mut().close.part_raise_shown();
+                        }
+                        return Ok(false);
                     }
                     // An unmeasured error after the refusal: the close answers as it does without the subscribers.
                     Err(Signal::Error(_)) if refused => serves = false,
@@ -232,11 +248,11 @@ impl Session {
         &mut self,
         st: &St,
         mut e: Box<AlError>,
-        run: Option<PageRunClose>,
-        test_ok: bool,
+        asked: &CloseAsked,
         refused: bool,
     ) -> Result<bool, Signal> {
         assume(Assumption::PartCloseOrderLastFirst);
+        let test_ok = asked.by_ok();
         let unshown = e.clone();
         let modal = st.borrow().modal;
         let raised = if self.unhandled_ui_is(&e, UiKind::Confirm) || self.unhandled_ui_is(&e, UiKind::Message) {
@@ -244,7 +260,7 @@ impl Session {
             e.code = "TestWrapped".into();
             e
         } else {
-            match self.show_query_close_error(st, e, run) {
+            match self.show_query_close_error(st, e, asked.page_run) {
                 // At the OK of a test-opened page BC fails the test with the error although a MessageHandler took the
                 // message (runner issue 11616), which this close cannot do: the earlier answer stays, not run after a
                 // refusal, else the error as it comes.
@@ -270,8 +286,12 @@ impl Session {
                 Err(other) => return Err(other),
             }
         };
-        if modal {
-            st.borrow_mut().close.part_raised_to_handler();
+        // The error reached the ModalPageHandler: its page is closed and nothing is asked again, whatever the handler does
+        // next. A handler that catches the error and returns gives RunModal the action of its OK (runner issue 11616,
+        // standalone app; corpus PR 2985, "LT MXR Close Routes", SubscriberConfirm_Modal_NoHandler).
+        if modal && test_ok {
+            self.mark_closed(st);
+            st.borrow_mut().result = Some(asked.action.to_string());
         }
         Err(Signal::Error(raised))
     }

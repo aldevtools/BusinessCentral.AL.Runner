@@ -120,6 +120,17 @@ fn close_code_that_cannot_tell_the_instances_apart_is_not_flagged() {
         ..PLAIN
     };
     assert!(!flagged(&extension), "an extension trigger that writes a fixed text");
+    // corpus:"W1 Parts Tests"/Part_Visible_And_Enabled closes five parts of such a page.
+    let answer = Part {
+        query: "SLog.Add('q'); exit(not SLog.Endless(false));",
+        ..PLAIN
+    };
+    assert!(!flagged(&answer), "an answer of a SingleInstance codeunit");
+    let condition = Part {
+        close: "if SLog.Endless(true) and (Format(true) <> '') then SLog.Add('c') else SLog.Add('d');",
+        ..PLAIN
+    };
+    assert!(!flagged(&condition), "a condition over a SingleInstance codeunit");
 }
 
 #[test]
@@ -153,7 +164,18 @@ fn close_code_that_uses_anything_else_is_flagged() {
         ("a filter of the page", closes("SLog.Add(Rec.GetFilters());")),
         ("a codeunit of the page", closes("Own.Add('c');")),
         ("a database read in a followed procedure", closes("SLog.CountRows();")),
-        ("a condition", closes("if SLog.Endless(true) then SLog.Add('c');")),
+        (
+            "a condition that reads Rec",
+            closes("if Rec.Id = 1 then SLog.Add('c');"),
+        ),
+        (
+            "Rec behind a condition",
+            closes("if SLog.Endless(false) then SLog.Add('c') else SLog.Add(Format(Rec.Id));"),
+        ),
+        (
+            "a page variable behind not",
+            closes("if not (Counter = 1) then SLog.Add('c');"),
+        ),
         ("a procedure that calls itself", closes("SLog.Again('c');")),
         (
             "a procedure of the page that reads Rec",

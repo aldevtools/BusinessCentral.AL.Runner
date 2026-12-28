@@ -116,8 +116,6 @@ pub struct CloseOutcome {
     /// The last close was the OK of a ModalPageHandler on a page whose part order is measured. With `refused` it says that the
     /// platform's close that follows is measured too.
     measured_ok: bool,
-    /// A part's error reached the modal page's handler, and the close that follows asks nothing again.
-    part_raised: bool,
     /// A part's error was shown as a message at a modal close: with `measured_ok`, the platform's close that follows is
     /// measured as after a false answer.
     part_raise_shown: bool,
@@ -126,14 +124,6 @@ pub struct CloseOutcome {
 impl CloseOutcome {
     pub fn part_raise_shown(&mut self) {
         self.part_raise_shown = true;
-    }
-
-    pub fn part_raised_to_handler(&mut self) {
-        self.part_raised = true;
-    }
-
-    pub fn take_part_raised(&mut self) -> bool {
-        std::mem::take(&mut self.part_raised)
     }
 
     /// The platform closes a request page whose handler left it open: not the handler's own OK or Cancel.
