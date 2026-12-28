@@ -719,9 +719,16 @@ impl Session {
         let start = Some(begun);
         let outer = std::mem::replace(&mut st.borrow_mut().control_onvalidate, start);
         self.pages.onvalidate_pages.push(st.clone());
+        let row = |s: &Self| {
+            let row = s.has_source(st).then(|| s.row_key(&s.page_rec(st)).ok());
+            row.flatten()
+        };
+        let row_before = row(self);
         let result = self.control_routine(st, idx, r);
         self.pages.onvalidate_pages.pop();
+        let moved = row_before.zip(row(self)).is_some_and(|(a, b)| !Self::same_key(&a, &b));
         let mut s = st.borrow_mut();
+        s.onvalidate_moved_row |= moved;
         let inner = std::mem::replace(&mut s.control_onvalidate, outer);
         s.control_failed_as_measured = matches!(result, Err(Signal::Error(_)))
             && inner.as_ref().is_some_and(|c| {

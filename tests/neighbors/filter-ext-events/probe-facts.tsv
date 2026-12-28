@@ -22,6 +22,8 @@ write OnValidate body	FindLast	corpus-pr2919:"XA HXW Tests"/Move_Bool
 write OnValidate body	Modify	corpus-pr2919:"XA HXW Tests"/Modify_Bool
 write OnValidate body	SetRange	corpus-pr2919:"XA HXW Tests"/Range_Bool
 write OnValidate body	CurrPage.Update	corpus-pr2919:"XA HXW Tests"/Update_Bool
+write left Rec on another row	no	corpus-pr2919:"XA HXW Tests"/Modify_Bool
+write left Rec on another row	yes	corpus-pr2919:"XA HXW Tests"/Move_Bool
 variable shows a control	yes	corpus-pr2919:"XA HXW Tests"/BoolTrue_Bool
 variable shows a control	no	corpus-pr2919:"XA HXW Tests"/NoneBeforeKey_Bool
 filtered field type	Boolean	corpus-pr2919:"XA HXW Tests"/Code_Bool

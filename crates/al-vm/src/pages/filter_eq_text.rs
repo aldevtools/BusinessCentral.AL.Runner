@@ -395,7 +395,11 @@ impl Session {
                     | TestCall::Other(PageMethod::GetFilter)
             ) || self.writes_extension_variable(st, *c)
         };
-        matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..] if steps.iter().all(step))
+        // Such a write whose OnValidate moved Rec to another row is not served: BC keeps the row the test page shows
+        // ("XA HXW Tests" `Move_Bool`, `Move_Enum` of corpus PR 2919), the runner shows Rec's.
+        let moved = st.borrow().onvalidate_moved_row;
+        matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..]
+            if steps.iter().all(step) && !(moved && steps.iter().any(|c| self.writes_extension_variable(st, *c))))
     }
 
     /// Whether page `st` with Rec `rec` is as the Worksheets of corpus PR 2822 (`HxfXaObjects.al`, extended by

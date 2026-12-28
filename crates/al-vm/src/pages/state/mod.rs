@@ -1492,6 +1492,8 @@ pub struct PageState {
     pub control_failed_as_measured: bool,
     /// The page control's own OnValidate while it runs (`code_inserted_new_line.rs` `run_control_onvalidate`).
     pub control_onvalidate: Option<ControlOnValidate>,
+    /// A control's own OnValidate left Rec on another row (primary key) since the page opened.
+    pub onvalidate_moved_row: bool,
     /// `CurrPage.SaveRecord()` saved the row page code found from the new-row line through assumption
     /// `new-line-saverecord-found-row` in the running test call; taken when that call ends (`refresh_new_line.rs`).
     pub found_row_save_assumed: bool,
@@ -1928,6 +1930,7 @@ impl PageState {
         self.tree_calls_eventful = false;
         self.calls_after_open = CallsAfterOpen::default();
         self.fields_typed_over = None;
+        self.onvalidate_moved_row = false;
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();
