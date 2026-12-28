@@ -30,7 +30,7 @@ call arguments beside a parameterless own Update	one Boolean	corpus-pr3022:"OPM 
 page type	Card	corpus-pr3022:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
 page type	List	corpus-pr3022:"OPM Own Method Tests"/OwnLocal_ListPageWithoutParentheses_Observed
 page type	CardPart	corpus-pr3022:"OPM Own Method Tests"/OwnByAccess_CurrPageAndPageVariable_Observed
-method	Activate	corpus-pr3022:"OPM2 Own Method Tests"/ExtensionLocal_Runs
+method	Activate	corpus-pr3022:"OPM2 Own Method Tests"/Extension_Activate
 page type, internal SaveRecord of page code	ListPart	corpus:"PAG CurrPageSaveRecor Tests"/SaveRecordPublishesAutoSplitKeyToBoundSubscriber
 page type, internal SaveRecord of page code	CardPart	corpus-pr3022:"OPM2 Own Method Tests"/PartInternalSaveRecord
 record a SetSelectionFilter takes	the page's table	corpus-pr3022:"OPM2 Own Method Tests"/Filter_PageCode_SourceTable
@@ -46,3 +46,6 @@ procedures of the name	1	corpus-pr3022:"OPM Own Method Tests"/OwnLocal_SameSigna
 procedures of the name	2	corpus-pr3022:"OPM2 Own Method Tests"/TwoProcedures
 procedures of the name	3	corpus-pr3022:"OPM3 Own Method Count Tests"/PageThree
 procedures of the name	5	corpus-pr3022:"OPM3 Own Method Count Tests"/PageFive
+own parameter of SetTableView, SetRecord or GetRecord	the page's table	corpus-pr3022:"OPM2 Own Method Tests"/ExtensionLocal
+argument of SetTableView, SetRecord or GetRecord	the page's table	corpus-pr3022:"OPM2 Own Method Tests"/ExtensionLocal
+kind of that argument	a local variable	corpus-pr3022:"OPM2 Own Method Tests"/ExtensionLocal

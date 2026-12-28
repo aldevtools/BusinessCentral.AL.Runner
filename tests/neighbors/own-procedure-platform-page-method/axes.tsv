@@ -6,7 +6,7 @@ caller	cells	page|page extension
 own declared in	cells	the page|the calling extension|the extended page
 own access	rule
 receiver	cells	CurrPage|bare
-method	cells	SaveRecord|Update|SetSelectionFilter|ObjectId|Run|RunModal|Close|SetTableView|SetRecord|GetRecord|Activate
+method	cells	SaveRecord|Update|SetSelectionFilter|ObjectId|Run|RunModal|Close|SetTableView|SetRecord|GetRecord
 parentheses	cells	yes|no
 own signature	cells	the platform method's|one Integer parameter more
 call arguments beside a parameterless own Update	cells	none|one Boolean
@@ -16,3 +16,6 @@ record a SetSelectionFilter takes	rule
 attributes on the own procedure	rule
 return value of the own procedure	rule
 procedures of the name	rule	0|1|2|3|5
+own parameter of SetTableView, SetRecord or GetRecord	cells	the page's table
+argument of SetTableView, SetRecord or GetRecord	cells	the page's table
+kind of that argument	cells	a local variable

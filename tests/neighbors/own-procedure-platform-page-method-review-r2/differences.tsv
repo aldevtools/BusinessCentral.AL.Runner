@@ -1,0 +1,9 @@
+# key	entry
+# Measured shapes (corpus PR 3022, codeunit "OPM2 Own Method Tests"): BC runs the platform method. main ran the own procedure.
+OPR2 Tests::SetTableView_Own0_Arg0	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetRecord_Own0_Arg0	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::GetRecord_Own0_Arg0	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::Selection_ZeroAndOneParameterOwn	ASSUMED own-procedure-beside-page-method
+OPR2 Mismatch Tests::Mismatch_CurrPage_Own_Empty	ASSUMED own-procedure-beside-page-method
+# A row on the page is not measured. main ran the own procedure, which BC does not reach here, so the head refuses.
+OPR2 Mismatch Tests::Mismatch_CurrPage_Own_Row	REFUSED Page.SetSelectionFilter into a record of another table

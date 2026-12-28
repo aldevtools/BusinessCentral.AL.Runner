@@ -1,6 +1,6 @@
 # key	entry
 # Cells of corpus PR 3022, codeunit "OPM2 Own Method Tests": BC runs the platform method. main ran the own procedure or did not run the test.
-# Run/RunModal: BC opens the page a second time, which the runner refuses. Activate from extension code: BC raises an unhandled page error, the runner refuses Page.Activate on a shown page.
+# Run/RunModal: BC opens the page a second time, which the runner refuses. Activate keeps main's answer (the own procedure runs; BC raises an unhandled page error).
 OPM2 Own Method Tests::AttributesA	ASSUMED own-procedure-beside-page-method
 OPM2 Own Method Tests::AttributesA_Runs	REFUSED running a page that is already open
 OPM2 Own Method Tests::AttributesB	ASSUMED own-procedure-beside-page-method
@@ -8,7 +8,6 @@ OPM2 Own Method Tests::AttributesB_Runs	REFUSED running a page that is already o
 OPM2 Own Method Tests::BasePageInternal	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
 OPM2 Own Method Tests::BasePageInternal_Runs	REFUSED running a page that is already open
 OPM2 Own Method Tests::BasePageProtected	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
-OPM2 Own Method Tests::BasePageProtected_Activate	REFUSED Page.Activate on a page the test client shows
 OPM2 Own Method Tests::BasePageProtected_Runs	REFUSED running a page that is already open
 OPM2 Own Method Tests::BasePagePublic	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
 OPM2 Own Method Tests::BasePagePublic_Runs	REFUSED running a page that is already open
@@ -27,7 +26,6 @@ OPM2 Own Method Tests::ExtensionReturn	ASSUMED own-procedure-beside-page-method
 OPM2 Own Method Tests::ExtensionReturn_Runs	REFUSED running a page that is already open
 OPM2 Own Method Tests::ExtensionTwoProcedures	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
 OPM2 Own Method Tests::ExtensionTwoProcedures_Runs	REFUSED running a page that is already open
-OPM2 Own Method Tests::Extension_Activate	REFUSED Page.Activate on a page the test client shows
 OPM2 Own Method Tests::Extension_RunModalNoParentheses	REFUSED running a page that is already open
 OPM2 Own Method Tests::Extension_RunNoParentheses	REFUSED running a page that is already open
 OPM2 Own Method Tests::Filter_Extension_OtherTable	ASSUMED own-procedure-beside-page-method
@@ -52,3 +50,6 @@ OPM2 Own Method Tests::ReturnB_Runs	REFUSED running a page that is already open
 OPM2 Own Method Tests::TwoProcedures	ASSUMED own-procedure-beside-page-method
 OPM2 Own Method Tests::TwoProcedures_Runs	REFUSED running a page that is already open
 OPM3 Own Method Count Tests::PageFive	ASSUMED own-procedure-beside-page-method
+# Activate keeps main's answer: the own procedure runs (BC raises an unhandled page error, so the case fails). main did not run these two because the same object calls Update(false) beside an own Update.
+OPM2 Own Method Tests::BasePageProtected_Activate	ASSUMED ran-after-refused-step
+OPM2 Own Method Tests::Extension_Activate	ASSUMED ran-after-refused-step
