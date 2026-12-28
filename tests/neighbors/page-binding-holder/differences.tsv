@@ -1,6 +1,7 @@
-NB Tests::Card_RunRec_Trap	PINNED corpus:"Test Event Manual Binding" (Contract 11: a TestPage's page drops it at the close); BC 28 minor 5: same
-NB Tests::List_RunRec_Trap	PINNED corpus:"Test Event Manual Binding" (Contract 11); BC 28 minor 5: same
-NB Tests::Card_RunRec_Trap_Twice	PINNED corpus:"Test Event Manual Binding" (Contract 11); flagged by the refused test before it
-NB Tests::Var_HoldBeforeTrappedRun	PINNED corpus:"Test Event Manual Binding" (Contract 11); BC 28 minor 5: same
-NB Tests::RunRec_Trap_ActionHolds	PINNED corpus:"Test Event Manual Binding" (Contract 11); BC 28 minor 5: same
-NB Tests::Var_PartHoldBeforeTrappedRun	PINNED corpus:"Test Event Manual Binding" (Contract 11); BC 28 minor 5: same
+# key	entry
+NB Tests::Card_RunRec_Trap	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB Tests::List_RunRec_Trap	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB Tests::Card_RunRec_Trap_Twice	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB Tests::Var_HoldBeforeTrappedRun	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB Tests::RunRec_Trap_ActionHolds	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB Tests::Var_PartHoldBeforeTrappedRun	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)

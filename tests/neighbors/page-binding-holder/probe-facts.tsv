@@ -8,3 +8,9 @@ binder	part OnOpenPage	corpus-pr3012:"PTH Held Binding Tests"/RunWithRecordTrapp
 binder	page procedure before Run	corpus-pr3012:"PTH Held Binding Tests"/VarBoundBeforeTrappedRun_CloseEndsBinding
 close	allowed	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
 close	refused	corpus-pr2655:"PVK P7"/TP_C_trapstatic_r
+binder	action after the Run	corpus-pr3012:"PTH Held Binding Tests"/CardActionBinds_RunWithRecordTrapped_CloseEndsBinding
+page type	Card	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+page type	List	corpus-pr3017:"PVK P8"/List_Record_Trap_Closed
+page type	NavigatePage	corpus-pr3012:"PTH Held Binding Tests"/WizardVarBoundBeforeTrappedRun_CloseEndsBinding
+holder before the trapped Run	Page	corpus-pr3012:"PTH Held Binding Tests"/VarRunModalHandledBeforeTrappedRun_CloseEndsBinding
+holder before the trapped Run	unknown	corpus-pr3012:"PTH Held Binding Tests"/VarRunHandlerErrorBeforeTrappedRun_BindingEndedByTheRun
