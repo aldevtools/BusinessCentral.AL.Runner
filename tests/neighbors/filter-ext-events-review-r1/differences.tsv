@@ -1,0 +1,41 @@
+# key	entry
+XA HXW Tests::BoolBack_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::BoolBack_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::BoolBeforeKey_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::BoolBeforeKey_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::BoolTrue_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::BoolTrue_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Code_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Code_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Date_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Date_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Decimal_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Decimal_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Empty_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Empty_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::EnumVar_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::EnumVar_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Integer_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Integer_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Modify_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Modify_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Move_Bool	ASSUMED testfilter-eq-text-extended-worksheet fails: the row before the filter is 6, BC has 3; main shows the same row (MoveOnly)
+XA HXW Tests::Move_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet fails: the row before the filter is 6, BC has 3; main shows the same row (MoveOnly)
+XA HXW Tests::NoneAfterFirst_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::NoneAfterFirst_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::NoneBeforeKey_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::NoneBeforeKey_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::NoneBetweenReads_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::NoneBetweenReads_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::NoneTwice_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::NoneTwice_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Option_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Option_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Raise_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Raise_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::RangeAfterFirst_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::RangeAfterFirst_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Range_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Range_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Update_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
+XA HXW Tests::Update_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919

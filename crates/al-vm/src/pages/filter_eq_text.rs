@@ -357,13 +357,14 @@ impl Session {
         matches!(binding, Some(ir::Binding::Var(_) | ir::Binding::Expr(_)))
     }
 
-    /// Whether `call` sets the value of a control that a page extension adds, bound to a page variable, on a page with
-    /// InsertAllowed = false (corpus PR 2923 `ExtVal_Edit_EqZero_Boolean`, `All_Edit_EqOne_Boolean`: after the Invoke).
+    /// Whether `call` sets the value of a control that a page extension adds, bound to a variable of the extension of a
+    /// measured type (`measured_extension_variable`), on a page with InsertAllowed = false.
     fn writes_extension_variable(&self, st: &St, call: TestCall) -> bool {
         let TestCall::Write(i) = call else { return false };
         let engine = self.engine();
-        let added = page_of(&engine, st).controls.get(i).is_some_and(|c| c.owner.is_some());
-        added && insert_denied(&engine, st.borrow().object as usize) && self.writes_page_variable(st, call)
+        let control = page_of(&engine, st).controls.get(i);
+        control.is_some_and(|c| measured_extension_variable(&engine.program, c))
+            && insert_denied(&engine, st.borrow().object as usize)
     }
 
     /// Whether the test's calls before the filter are steps of the cells of corpus PR 2822, 2669, 2923 and of the `Hist*` tests:
@@ -704,6 +705,28 @@ impl Session {
             _ => None,
         }
     }
+}
+
+/// Whether control `c`, added by a page extension, is bound to a variable of that extension whose type a cell writes after
+/// the Invoke: Boolean (corpus PR 2923 `ExtVal_Edit_EqZero_Boolean`, `All_Edit_EqOne_Boolean`), Text, Code, Integer, Decimal,
+/// Date, Option and Enum (corpus PR 2919 "XA HXW Tests"). Any other type or binding keeps the refusal.
+fn measured_extension_variable(program: &ir::Program, c: &ir::Control) -> bool {
+    let (Some(owner), &ir::Binding::Var(global)) = (c.owner, &c.binding) else {
+        return false;
+    };
+    program.objects[owner].globals.get(global).is_some_and(|slot| {
+        matches!(
+            slot.ty,
+            RtType::Boolean
+                | RtType::Text(_)
+                | RtType::Code(_)
+                | RtType::Integer
+                | RtType::Decimal
+                | RtType::Date
+                | RtType::Option(_)
+                | RtType::Enum(_)
+        )
+    })
 }
 
 /// Whether `value`, the Visible of control `c`, is a Boolean variable of a page extension or its negation, on a control that

@@ -59,6 +59,13 @@ pageextension 52440 "XB HXW Ext" extends "XA HXW Host"
                     CurrPage.Update(false);
                 end;
             }
+            field(CodeCtl; CodeVar) { ApplicationArea = All; }
+            field(IntCtl; IntVar) { ApplicationArea = All; }
+            field(DecCtl; DecVar) { ApplicationArea = All; }
+            field(DateCtl; DateVar) { ApplicationArea = All; }
+            field(OptCtl; OptVar) { ApplicationArea = All; }
+            field(EnumCtl; EnumVar) { ApplicationArea = All; }
+            field(ArrCtl; ArrVar[2]) { ApplicationArea = All; }
             field(ShowCtl; Shown) { ApplicationArea = All; }
             field(DepCtl; Rec.Id)
             {
@@ -76,6 +83,13 @@ pageextension 52440 "XB HXW Ext" extends "XA HXW Host"
         ModifyText: Text;
         RangeText: Text;
         UpdateText: Text;
+        CodeVar: Code[20];
+        IntVar: Integer;
+        DecVar: Decimal;
+        DateVar: Date;
+        OptVar: Option First,Second,Third;
+        EnumVar: Enum "XA HXW Doc";
+        ArrVar: array[2] of Text;
         Shown: Boolean;
 
     [IntegrationEvent(false, false)]
