@@ -23,8 +23,17 @@ modal run form	static RunModal(Id, Rec)	corpus-pr2401:"LT MX Close Events B"/LH2
 modal run form	TestField.Lookup	corpus-pr2401:"LT MX Close Events B"/LH2_Field_Ok_RPage
 part page type	ListPart	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_Ok_VarAct
 part page type	CardPart	corpus-pr2401:"LT MX Close Events A"/HTNN_KTNN_Ok_VarAct
-refusing part page type	ListPart	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct_R1LTNN
-refusing part page type	CardPart	NOT MEASURED no probe cell refuses the close from a CardPart
+refusing part kind	ListPart in content	corpus-pr2985:"LT MXR Close Routes"/VetoSubscriber1_Close
+refusing part kind	ListPart in FactBoxes	corpus-pr2985:"LT MXR Close Routes"/RefuseFactBox_Close
+refusing part kind	CardPart in content	corpus-pr2985:"LT MXR Close Routes"/VetoCardPart_Close
+refusing part kind	CardPart in FactBoxes	NOT MEASURED no probe cell
+raising part kind	ListPart in content	corpus-pr2985:"LT MXR Close Routes"/SubscriberRaises_Close_NoHandler
+raising part kind	CardPart in content	NOT MEASURED no probe cell
+raising part kind	ListPart in FactBoxes	NOT MEASURED no probe cell
+raising host	Card run modally	corpus-pr2985:"LT MXR Close Routes"/SubscriberConfirm_Modal_NoHandler
+raising host	Card opened with OpenEdit	corpus-pr2985:"LT MXR Close Routes"/SubscriberRaises_MessageHandler
+raise source	part trigger	corpus-pr2985:"LT MXR Close Routes"/TriggerRaises_Close_NoHandler
+raise source	part subscriber	corpus-pr2985:"LT MXR Close Routes"/SubscriberRaises_Close_NoHandler
 part count	0	corpus-pr2401:"LT MX Close Events B"/LH0_Var_Ok
 part count	1	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_Ok_VarAct
 part count	2	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct
@@ -39,7 +48,8 @@ refusal source	part subscriber	corpus-pr2985:"LT MXR Close Routes"/VetoSubscribe
 handler after refused OK	returns	corpus-pr2401:"LT MX Close Events B"/LH2_Var_Ok_RPage
 handler after refused OK	raises an error	NOT MEASURED no probe cell raises after a refused OK
 subscriber after a refusing trigger	logs and answers	corpus-pr2401:"LT MX Close Events A"/HTNN_LTBN_LTBN_Err_VarPlain_R1LTBN
-subscriber after a refusing trigger	raises or asks a dialog	NOT MEASURED no probe subscriber raises or opens a dialog
+subscriber after a refusing trigger	asks a Confirm	corpus-pr2985:"LT MXR Close Routes"/SubscriberConfirm_AfterRefusingTrigger
+subscriber after a refusing trigger	raises	NOT MEASURED no cell runs the refusal and the raise in one close; each step has its cell
 part with parts of its own	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 hidden part	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 host is itself a part or a request page	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close

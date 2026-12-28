@@ -1,5 +1,7 @@
 # key	entry
-NPC Refused Tests::FactBoxLast_FactBoxRefuses_Close	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
+NPC Kind Tests::CardPartInFactBoxes_SubscriberRefuses_Close	REFUSED a part's OnQueryClosePage that refuses the close (not pinned): a CardPart in the FactBoxes area has no cell
+NPC Refused Tests::CardPart_SubscriberRefuses_Ok	ASSUMED part-close-order-last-first (corpus PR 2985): cell VetoCardPart_ModalOk
+NPC Refused Tests::FactBoxLast_FactBoxRefuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefuseFactBox_Close
 NPC Refused Tests::PageRun_PartRefuses_Ok	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
 NPC Route Tests::Card_OkRefused_HandlerRaises	ASSUMED part-close-order-last-first (corpus PR 2401): the refused OK alone; the close after the handler's error keeps the declared order
 NPC Route Tests::Card_OpenView_Close	ASSUMED part-close-order-last-first (corpus PR 2985)
@@ -7,9 +9,20 @@ NPC Route Tests::FactBoxLast_OpenEdit_Close	ASSUMED part-close-order-last-first 
 NPC Route Tests::NoPageType_OpenEdit_Close	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Route Tests::PageRun_HandlerReturns	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Route Tests::PageRun_Ok	ASSUMED part-close-order-last-first (corpus PR 2985)
-NPC Route Tests::SubscriberAfterRefusal_Confirm	ASSUMED part-close-order-last-first (corpus PR 2401): the dialog is not measured, the close answers as without the subscriber
-NPC Route Tests::SubscriberAfterRefusal_Error	ASSUMED part-close-order-last-first (corpus PR 2401): the error is not measured, the close answers as without the subscriber
-NPC Route Tests::SubscriberAfterRefusal_Message	ASSUMED part-close-order-last-first (corpus PR 2401): the message is not measured, the close answers as without the subscriber
+NPC Route Tests::PageRun_PartSubscriberRaises_HandlerReturns	ASSUMED part-close-order-last-first (corpus PR 2985): main's answer; an earlier test of the codeunit runs now, so only the ran-after-refused-step flag goes
+NPC Route Tests::PartRefuses_Close_LastError	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefusedClose_LastError
+NPC Route Tests::PartRefuses_Ok_ThenClose	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefusedOk_LastError
+NPC Route Tests::PartRefuses_Ok_ThenTestEnds	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefusedOk_LastError; the page left open asks the part again
+NPC Route Tests::PartSubscriberConfirm_Close_NoHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberConfirm_NoHandler
+NPC Route Tests::PartSubscriberMessage_Ok_NoHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberConfirm_NoHandler, a Message statement is left as it is the same way
+NPC Route Tests::PartSubscriberRaises_Close	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_MessageHandler
+NPC Route Tests::PartSubscriberRaises_Close_NoMessageHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_Close_NoHandler
+NPC Route Tests::PartSubscriberRaises_Ok_NoMessageHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_Ok_NoHandler
+NPC Route Tests::PartSubscriberRaises_Ok_PageStaysOpen	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_MessageHandler
+NPC Route Tests::PartSubscriberRaises_ViewPage_Close	ASSUMED part-close-order-last-first (corpus PR 2985): a View page has no raise cell and keeps main's answer; flagged for the subscribers after the refusing trigger
+NPC Route Tests::SubscriberAfterRefusal_Confirm	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberConfirm_AfterRefusingTrigger
+NPC Route Tests::SubscriberAfterRefusal_Error	ASSUMED part-close-order-last-first (corpus PR 2985): the subscribers run after the refusing trigger and their error ends the close (cell SubscriberRaises_MessageHandler); the two steps are not in one cell
+NPC Route Tests::SubscriberAfterRefusal_Message	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberConfirm_AfterRefusingTrigger, a Message statement reaches its handler the same way
 NPC Route Tests::SubscriberPart_Refuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Tests::CardWithSource_Ok	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Tests::Card_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
@@ -18,3 +31,4 @@ NPC Tests::Card_Ok_PageRefuses	ASSUMED part-close-order-last-first (corpus PR 24
 NPC Tests::List_FactBoxPart_Ok	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Tests::OnePart_SubscriberRefuses_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
 NPC Tests::OnePart_TriggerRefuses_SubscriberRuns_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
+NPC Unseen Tests::TwoInstances_CloseCodeReadsRec	ASSUMED part-close-order-last-first (corpus PR 2985): cell SamePartTwice_ModalOk: the close code reads Rec, so the order is seen
