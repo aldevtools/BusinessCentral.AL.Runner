@@ -2614,6 +2614,7 @@ fn guarded(
     }
     session.clear_fault_site();
     session.note_raised_mark();
+    session.group1_part_ended();
     match session.mark_tables_written_by(call) {
         Ok(()) => Ok(true),
         // The reason names the routine and statement the refusal left from (al-runner issue 8142).

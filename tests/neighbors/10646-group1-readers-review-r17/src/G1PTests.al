@@ -61,6 +61,22 @@ codeunit 98016 "G1P Xml Late After Count" { Subtype = Test; [Test] procedure T()
 codeunit 98017 "G1P Text Late After Count" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-flag,other-count,hold-late', '', '', 97961, ''); end; }
 codeunit 98018 "G1P Xml Late Then Count" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.RowsThen('hold-late', '', 'hold-nolate,hold-flag,other-count', 97960, ''); end; }
 
+// The export of an earlier test or of OnRun kept main's rows and its text stays in a global; a later test makes only the call
+// main refuses and asserts on the text. No row is in the set of the export.
+codeunit 98019 "G1P Kept From Test" { Subtype = Test;
+    var S: Codeunit "G1P State";
+    [Test] procedure T1() var H: Codeunit "G1P Run"; begin H.Rows('hold-late', '', '', 97960, '12345'); end;
+    [Test] procedure T2() var None: Record "G1P Row"; begin S.Acts('hold-nolate,hold-flag,other-count', None); S.Saw(''); end; }
+codeunit 98020 "G1P Kept From OnRun" { Subtype = Test;
+    var S: Codeunit "G1P State";
+    trigger OnRun() var H: Codeunit "G1P Run"; begin H.Rows('hold-late', '', '', 97960, '12345'); end;
+    [Test] procedure T() var None: Record "G1P Row"; begin S.Acts('hold-nolate,hold-flag,other-count', None); S.Saw(''); end; }
+
+// The other way round: OnRun makes the call main refuses, the test only the export.
+codeunit 98021 "G1P Count In OnRun" { Subtype = Test;
+    trigger OnRun() var H: Codeunit "G1P Run"; begin H.Earlier('hold-flag,other-count,hold-none'); end;
+    [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-late', '', '', 97960, ''); end; }
+
 // Main runs all of this: the take-back of one Integer filter, then the set of a variable that got its record by assignment.
 codeunit 97998 "G1P Xml Stale Other Back" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-tag,copy,other-untag', 'copy-tag', '', 97960, '12345'); end; }
 

@@ -553,6 +553,7 @@ impl Session {
         // `unseeded_read` leaves out a temporary holder, whose FlowField reads the stored rows all the same.
         self.note_early_stored_access(src_t.object);
         self.unseeded_read(&src_t, rec.borrow().temporary, "a FlowField")?;
+        self.group1_table_read(src_t.object)?;
         // A CalcFields of the source table's own record raised a deferred Insert error before this (`record_op_inner`).
         self.refuse_read_while_deferred(calc.table, "a FlowField read")?;
         self.note_indirect_read_of_queue(calc.table, rec.borrow().company.as_deref(), true, "a FlowField read")?;

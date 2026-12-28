@@ -197,6 +197,7 @@ impl Session {
     /// leaves (`Session::marked_tables_now`): the runner takes its marks between two parts only through this and
     /// [`Session::take_marks_for_later`].
     pub fn take_kept_hit_bits(&mut self) -> HitBits {
+        self.group1_part_ended();
         self.keep_table_marks();
         take_hit_bits()
     }
@@ -205,6 +206,7 @@ impl Session {
     /// value it read can stay in a global, a single instance, isolated storage or a number sequence, and a read of that value
     /// looks no definition up.
     pub fn take_marks_for_later(&mut self) -> HitBits {
+        self.group1_part_ended();
         self.keep_table_marks();
         let hits = take_hit_bits();
         self.marks.later = self.marks.later | self.engine.tables.own(hits);

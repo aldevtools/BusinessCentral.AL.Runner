@@ -240,6 +240,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
 - `group1_sessions/forms.rs`: Group 1 forms of corpus PR 2446. Entry: `Session::forms_read`.
 - `group1_sessions/key_entry.rs`: Another record's read of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
+- `group1_sessions/main_rows.rs`: Rows read without the group 1 set, beside a refused call. Entry: `Session::keep_main_rows`.
 - `group1_sessions/running_export.rs`: The group 1 set changes while an XmlPort reads the table. Entry: `Session::group1_export_view`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for all client types. Entry: `Session::get_url`.

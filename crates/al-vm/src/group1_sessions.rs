@@ -22,7 +22,7 @@
 //!
 //! Modules: `forms` (the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
 //! second variable's SetFilter or SetRange changes; assumption `group-one-filter-forms-other-variable`), `key_entry` (an
-//! entry on a Code key field), `running_export` (the set changes while an XmlPort reads the table),
+//! entry on a Code key field), `main_rows` (rows read without the set, beside a call only the assumption runs), `running_export` (the set changes while an XmlPort reads the table),
 //! `worker` (a page background task's worker). `measured_read` here holds the calls corpus:"REC FG1 Other Variable"
 //! measured for the pinned one-Integer entry; a call that neither it nor a module allows is refused.
 //! Entry points: `Session::set_global_group_filter`, `group1_use`, `with_group1`, `end_group1_install_session`, `Group1Filters::enter_worker`, `leave_worker`, `worker_owns_group1` (the query
@@ -30,8 +30,11 @@
 
 mod forms;
 mod key_entry;
+mod main_rows;
 mod running_export;
 mod worker;
+
+pub(crate) use main_rows::MovedGroup1;
 
 use super::*;
 use crate::globaltriggers::GlobalOp;
@@ -90,7 +93,7 @@ enum MadeIn {
 
 /// The group 1 entries a session image of the login carries (`login_image/session_parts.rs`, [`Group1Filters::image`]),
 /// each filter as `F`: the image's own form, or a `FieldFilter` on the way in and out.
-/// The second field is [`Group1Filters`]'s `refused_call_ran`.
+/// The second field is fact B of `main_rows`.
 pub(crate) struct ImagedEntries<F>(Vec<(u32, ImagedEntry<F>)>, bool);
 
 /// One table's entry in [`ImagedEntries`]: an [`Entry`] with no reader and no pending clear.
@@ -199,8 +202,7 @@ pub(crate) struct Group1Filters {
     worker_parked: Option<Vec<u32>>,
     /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
     sharing: bool,
-    /// A call ran that is refused without the assumption ([`Self::serve_refused_call`]).
-    refused_call_ran: std::cell::Cell<bool>,
+    main_rows: main_rows::MainRows,
 }
 
 impl Entry {
@@ -233,9 +235,9 @@ impl Group1Filters {
             worker_ended,
             worker_parked,
             sharing,
-            refused_call_ran,
+            main_rows,
         } = self;
-        !refused_call_ran.get()
+        main_rows.as_new()
             && filters.by_table.is_empty()
             && filters.exports.is_empty()
             && worker_kept_aside.is_empty()
@@ -256,7 +258,7 @@ impl Group1Filters {
             worker_ended,
             worker_parked,
             sharing,
-            refused_call_ran,
+            main_rows,
         } = self;
         let alone = filters.exports.is_empty()
             && worker_kept_aside.is_empty()
@@ -289,7 +291,7 @@ impl Group1Filters {
             })
         };
         let entries = filters.by_table.iter().map(entry).collect::<Option<Vec<_>>>()?;
-        Some(ImagedEntries(entries, refused_call_ran.get()))
+        Some(ImagedEntries(entries, main_rows.kept()))
     }
 
     /// Gives a session that holds a new session's group 1 state (`Session::thaw_target_why`) the entries of `image`.
@@ -312,7 +314,7 @@ impl Group1Filters {
                 (*t, entry)
             })
             .collect();
-        self.refused_call_ran.set(image.1);
+        self.main_rows.take_over(image.1);
     }
 
     /// Some table holds a group 1 filter, or had one another record took back, or a worker runs without the test session's
@@ -558,6 +560,8 @@ pub(crate) enum Group1Op<'a> {
     Page,
     /// A row the runtime reads for a report's data item or an XmlPort's table element.
     RowRead,
+    /// Rows the runtime reads without the set of their table.
+    OwnRead,
 }
 
 impl Group1Op<'_> {
@@ -567,6 +571,7 @@ impl Group1Op<'_> {
             Group1Op::RecordRef(m) => format!("RecordRef.{m}"),
             Group1Op::Page => "A page reading its rows".to_string(),
             Group1Op::RowRead => "A report or XmlPort reading its next row".to_string(),
+            Group1Op::OwnRead => "A read of rows by the runtime itself".to_string(),
         }
     }
 
@@ -757,7 +762,7 @@ impl Session {
         let by_record = self.is_al_record_call(method, rec);
         let r = self.record_op(method, rec, args)?;
         if matches!(set, Group1Set::Field(_)) {
-            self.global_group1.serve_refused_call();
+            self.serve_refused_call(Group1Op::Record(method))?;
         }
         if matches!(set, Group1Set::TemporaryNotAtSet) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
@@ -850,7 +855,7 @@ impl Session {
         let entry = self.global_group1.filters.read(table);
         let in_export = self.global_group1.filters.export_runs(table);
         if let Some(e) = entry.filter(|e| e.taken_back() && !(in_export && e.cleared_by_another)) {
-            self.global_group1.drop_old_group1_for_call(rec, e);
+            self.drop_old_group1_for_call(rec, e, Group1Op::Record(method))?;
         }
         let (temporary, own) = {
             let r = rec.borrow();
@@ -1099,7 +1104,7 @@ impl Session {
             !shared && !taken_back && (step != LoopStep::Next || in_loop()) && self.forms_read(rec, entry, op, args);
         if shared || forms {
             if forms {
-                self.global_group1.serve_refused_call();
+                self.serve_refused_call(op)?;
             } else if matches!(op, Group1Op::RecordRef(m) if rr_probe_call(m, args.len())) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefMetadataGlobalFilter);
             }
@@ -1121,7 +1126,7 @@ impl Session {
             return Ok(Group1Use::Own);
         }
         if taken_back {
-            self.global_group1.drop_old_group1_for_call(rec, entry);
+            self.drop_old_group1_for_call(rec, entry, op)?;
             return Ok(Group1Use::Own);
         }
         self.group1_refusal(taken_back, op)
