@@ -153,12 +153,18 @@ impl Session {
         } else {
             self.no_source_host_part_close_order(st, parts)?;
         }
-        let raise_measured = route.is_some_and(|route| self.part_raise_measured(st, route));
+        let host_raise_measured = route.is_some_and(|route| self.part_raise_measured(st, route));
         let modal = st.borrow().modal;
         for part in parts.iter() {
             if !part.borrow().parts.is_empty() {
                 return unsupported("closing a host whose part page has parts of its own (close order not pinned)");
             }
+            // The part kinds with a cell: a raise and a refusal from a ListPart in the content area (corpus PR 2985:
+            // SubscriberRaises_MessageHandler, VetoSubscriber1_Close), a refusal also from a ListPart in the FactBoxes area
+            // (Box_Veto_Close) and from a CardPart in the content area (CardPart_Veto_Close).
+            let list_part = self.declared_page_type(part) == "listpart";
+            let in_factboxes = self.part_in_factboxes(st, part);
+            let raise_measured = host_raise_measured && list_part && !in_factboxes;
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
                 Err(Signal::Error(e)) if raise_measured && !is_empty_error(&e) => {
                     return self.part_close_raised(st, e, asked.page_run, asked.by_ok());
@@ -169,12 +175,10 @@ impl Session {
                 other => other? == Some(false),
             };
             // The measured rule applies to this part. A CardPart or a FactBox part whose subscriber refuses the test's own OK
-            // of a test-opened or Page.Run page has no cell.
+            // of a test-opened or Page.Run page has no cell, and neither has a refusing CardPart in the FactBoxes area.
             let mut serves = matches!(route, Some(Route::ModalOk | Route::TestOpened))
-                && (refused
-                    || route == Some(Route::ModalOk)
-                    || !asked.by_ok()
-                    || (self.declared_page_type(part) == "listpart" && !self.part_in_factboxes(st, part)));
+                && (list_part || !in_factboxes)
+                && (refused || route == Some(Route::ModalOk) || !asked.by_ok() || (list_part && !in_factboxes));
             // A part is asked as the page is: the subscribers run after a trigger that refused, too.
             let after_refusal = refused && serves && self.query_close_subscribed(part);
             if after_refusal {
