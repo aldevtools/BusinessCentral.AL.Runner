@@ -99,8 +99,8 @@ pub fn own_content(b: &BlobRef) -> BlobRef {
 
 /// [`own_content`] without the link, so no later look is flagged: for the hand-overs where the pinned corpus proves that the
 /// new holder has its own content. A by-value record parameter and a record put into a Variant:
-/// corpus:"LT BC4 ByValue Stored", corpus:"LT BC4 ByValue Temp", corpus:"LT BC4 Sequences". RecordRef.GetTable:
-/// corpus:"LT BC3 Temp Moves".
+/// corpus:"LT BC4 ByValue Stored", corpus:"LT BC4 ByValue Temp", corpus:"LT BC4 Sequences". RecordRef.GetTable of a Record,
+/// not of a Variant: corpus:"LT BC3 Temp Moves"/ShareMoveTemp, corpus:"LT BC4 RecordRef".
 pub fn proven_own_content(b: &BlobRef) -> BlobRef {
     let mut copy = b.borrow().clone();
     copy.shared_before = None;

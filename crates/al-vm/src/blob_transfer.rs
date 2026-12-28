@@ -24,6 +24,7 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::stream::{
     AssignedWrite, BlobRef, Replaced, copy_blob_db_row_of, copy_for_assignment, new_blob, own_content,
+    proven_own_content,
 };
 use al_builtins::value::{LibraryValue, ProbedSource, RecordState, RtType, Value};
 use al_ir::{Attribute, Const};
@@ -1325,13 +1326,14 @@ impl Session {
     }
 
     /// The record a RecordRef holds after `RecordRef.GetTable(src)`. From a Record (`from_record`) its Blobs are moved as
-    /// [`moved`] says; from a RecordRef a Variant holds, the copy is as before.
+    /// [`moved`] says; from a RecordRef a Variant holds, which no pinned case covers, they are [`own_content`].
     pub(crate) fn gettable_copy(
         &mut self,
         src: &Rc<RefCell<RecordState>>,
         from_record: bool,
     ) -> Result<RecordState, Signal> {
-        let mut copy = crate::refs::gettable_record_copy(self, src)?;
+        let own = if from_record { proven_own_content } else { own_content };
+        let mut copy = crate::refs::gettable_record_copy(self, src, own)?;
         let (holder, measured) = {
             let src = src.borrow();
             (self.holder(&src), measured_variable(&src, self.commits))

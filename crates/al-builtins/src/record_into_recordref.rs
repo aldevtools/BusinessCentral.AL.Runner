@@ -7,6 +7,7 @@
 use crate::describe::Describe;
 use crate::library_kind::LibraryKind;
 use crate::native::Signal;
+use crate::stream::{BlobRef, own_content};
 use crate::value::{LibraryValue, RecordState, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -27,7 +28,7 @@ pub fn record_into_recordref(v: &Value) -> Result<Value, Signal> {
             rec.table
         )));
     }
-    let copy = recordref_copy(&rec);
+    let copy = recordref_copy(&rec, own_content);
     Ok(Value::Library(
         LibraryKind::RecordRef,
         Rc::new(RefCell::new(LibraryValue::RecordRef(Rc::new(RefCell::new(copy))))),
@@ -35,23 +36,26 @@ pub fn record_into_recordref(v: &Value) -> Result<Value, Signal> {
 }
 
 /// The record a RecordRef holds when it takes a copy of `rec` (a conversion, RecordRef.GetTable): its own Blobs
-/// ([`own_unloaded_blobs`]). The ref's SecurityFiltering() reads Validated, also when the record was declared with or set to
+/// ([`own_blobs`], which takes `own`). The ref's SecurityFiltering() reads Validated, also when the record was declared with or set to
 /// another value (corpus:"LT SF Flow"/SF_RecordRef). Microsoft code reads it: Sales-Post, Purch.-Post and Service-Post call
 /// `GetLastEntryNo` on their `[SecurityFiltering(SecurityFilter::Ignored)] GLEntry` in LockTables (legacy posting with
 /// Automatic Cost Posting), and Find Record Management.FindLastEntryIgnoringSecurityFilter reads `RecRef.SecurityFiltering`
 /// of the RecordRef it took through a Variant.
-pub fn recordref_copy(rec: &RecordState) -> RecordState {
+pub fn recordref_copy(rec: &RecordState, own: fn(&BlobRef) -> BlobRef) -> RecordState {
     let mut copy = rec.clone();
     copy.crm_opened.into_new_record();
-    own_unloaded_blobs(&mut copy);
+    own_blobs(&mut copy, own);
     copy.security_filtering = 0;
     copy.security_filtering_unpinned = false;
     copy
 }
 
-/// Every Blob gets its own buffer, so the copy and the record do not share it: a Blob of a stored row whose bytes were not
-/// read yet as RecordRef.GetTable gives it, any other as [`crate::blob_copies::proven_own_content`] says.
-pub fn own_unloaded_blobs(copy: &mut RecordState) {
+/// Every Blob gets its own buffer, so the copy and the record do not share it. A Blob the record read from the database
+/// without `CalcFields` stays unloaded: a `CalcField` through the ref loads that copy and leaves the record's Blob unloaded
+/// (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_TempBlobToRecord_Modify, `Temp Blob`.FromRecord, 'row after from record').
+/// Any other is copied by `own`: [`proven_own_content`](crate::blob_copies::proven_own_content) where the pinned corpus covers
+/// the route, else [`own_content`].
+pub fn own_blobs(copy: &mut RecordState, own: fn(&BlobRef) -> BlobRef) {
     // A shared buffer holds no Blob (`Fields`); walking it mutably would only copy it.
     if copy.fields.is_shared() {
         return;
@@ -64,7 +68,7 @@ pub fn own_unloaded_blobs(copy: &mut RecordState) {
             };
             *b = match unloaded {
                 true => crate::stream::copy_blob_db_row_of(b, uncompressed),
-                false => crate::blob_copies::proven_own_content(b),
+                false => own(b),
             };
         }
     }
