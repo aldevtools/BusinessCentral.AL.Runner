@@ -51,6 +51,42 @@ codeunit 78980 "NB3 Log"
         exit((Mode() in [1, 2]) and (Ext() = ForExt));
     end;
 
+    // Part matrix (Part*.al), combo 1..3: the part page's global holds the bound instance; 4..6: a global of its page
+    // extension. Mode (combo - 1) mod 3 + 1: 1 page procedure before the variable Run, 2 the part's OnOpenPage + static
+    // Run, 3 the part's OnOpenPage + variable Run.
+    procedure PartMode(): Integer
+    begin
+        exit((Combo - 1) mod 3 + 1);
+    end;
+
+    procedure PartExt(): Boolean
+    begin
+        exit(Combo > 3);
+    end;
+
+    procedure PartOpenBinds(ForExt: Boolean): Boolean
+    begin
+        exit((Cell > 10000) and (PartMode() > 1) and (PartExt() = ForExt));
+    end;
+
+    procedure PartCheck(Base: Integer)
+    var
+        Expected: Text;
+        Result: Text;
+        C: Integer;
+    begin
+        for C := 1 to 6 do
+            Expected += Format(Base + C * 10 + 1, 0, 9) + ':oSx;' + Format(Base + C * 10 + 3, 0, 9) + ':oSx;';
+        for C := 1 to 6 do
+            Expected += Format(Base + C * 10 + 4, 0, 9) + ':oS;';
+        Expected += 'next=';
+        Result := T;
+        T := '';
+        List := false;
+        if Result <> Expected then
+            Error('GOT %1', Result);
+    end;
+
     procedure CurrCell(): Integer
     begin
         exit(Cell);
