@@ -22,7 +22,7 @@ veto: trigger	oninsertrecord	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_Nam
 veto: object of the trigger	page	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedNegated_Vetoes
 veto: object of the trigger	page extension	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedNegatedInExtension_Vetoes
 veto: page type	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedNegated_Vetoes
-veto: page type	List	NOT MEASURED the probe's named triggers are on cards
+veto: page type	List	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
 veto: calls before the insert	key then another field	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
 exit not run: page type	Card	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyOnlyRowNext
 exit not run: page type	List	corpus-pr3020:"PTA Trigger Answer Tests"/CondListModifyNext
@@ -43,3 +43,33 @@ exit not run: earlier call raised	no	corpus-pr3020:"PTA Trigger Answer Tests"/Si
 exit not run: earlier call raised	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondKeyFailedNew
 exit not run: insert trigger stored the row	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
 exit not run: insert trigger stored the row	yes	corpus-pr3020:"PTA Trigger Answer Tests"/InsSelfCondNew
+vetoed insert: page type	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+vetoed insert: page type	List	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_VetoedOnList_SetValueRaises
+vetoed insert: page type	ListPart	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_VetoedOnListPart_SetValueRaises
+vetoed insert: page type	Worksheet	NOT MEASURED
+vetoed insert: opened by	the test	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+vetoed insert: opened by	AL code	NOT MEASURED
+vetoed insert: modal	no	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+vetoed insert: modal	static Page.RunModal(Id) statement on a Card	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_VetoedOnModalCard_SetValueRaises
+vetoed insert: lookup	no	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+vetoed insert: lookup	yes	NOT MEASURED
+vetoed insert: AutoSplitKey	no	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+vetoed insert: AutoSplitKey	yes	NOT MEASURED
+vetoed insert: DelayedInsert	no	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+vetoed insert: DelayedInsert	yes	NOT MEASURED
+vetoed insert: temporary source	no	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+vetoed insert: temporary source	on a Card	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_VetoedOnTemporaryCard_SetValueRaises
+vetoed insert: temporary source	on a List	NOT MEASURED
+vetoed insert: key typed by the test	yes	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+vetoed insert: key typed by the test	no	NOT MEASURED
+kept typed row: page type	List	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+kept typed row: page type	ListPart	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnListPart_PreviousShowsTheTypedRow
+kept typed row: page type	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnCard_PreviousShowsTheStoredRow
+kept typed row: open mode	edit	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+kept typed row: open mode	view	NOT MEASURED
+kept typed row: modal or lookup	no	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+kept typed row: modal or lookup	yes	NOT MEASURED
+kept typed row: source	stored in primary key order	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+kept typed row: source	temporary or another key	NOT MEASURED
+kept typed row: row-reading triggers	none	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+kept typed row: row-reading triggers	present	NOT MEASURED

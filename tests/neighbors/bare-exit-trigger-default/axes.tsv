@@ -7,7 +7,7 @@ preset: use of the named return value	rule
 veto: use of the named return value	rule
 veto: trigger	cells	onmodifyrecord|oninsertrecord
 veto: object of the trigger	rule
-veto: page type	cells	Card
+veto: page type	cells	Card|List
 veto: calls before the insert	cells	key then another field
 exit not run: page type	rule
 exit not run: open mode	rule
@@ -17,3 +17,16 @@ exit not run: body writes a record	rule
 exit not run: stored row changed by test code	cells	no
 exit not run: earlier call raised	cells	no
 exit not run: insert trigger stored the row	cells	no
+vetoed insert: page type	cells	Card|List|ListPart
+vetoed insert: opened by	cells	the test
+vetoed insert: modal	cells	no|static Page.RunModal(Id) statement on a Card
+vetoed insert: lookup	cells	no
+vetoed insert: AutoSplitKey	cells	no
+vetoed insert: DelayedInsert	cells	no
+vetoed insert: temporary source	cells	no|on a Card
+vetoed insert: key typed by the test	cells	yes
+kept typed row: page type	cells	List|ListPart
+kept typed row: open mode	cells	edit
+kept typed row: modal or lookup	cells	no
+kept typed row: source	cells	stored in primary key order
+kept typed row: row-reading triggers	cells	none
