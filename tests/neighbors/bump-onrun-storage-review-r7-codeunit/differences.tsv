@@ -1,3 +1,0 @@
-# key	entry
-# The writer runs here because this branch follows the key that "SS Del Setup" set in OnRun; main does not.
-SS Del Writer::Starts	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)

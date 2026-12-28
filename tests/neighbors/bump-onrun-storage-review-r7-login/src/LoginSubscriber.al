@@ -1,5 +1,5 @@
-// An OnAfterLogin subscriber of a session that OnRun starts sets a key, on runner 130450. Not measured on BC: the later
-// codeunit answers as main does (not run).
+// An OnAfterLogin subscriber of a session that a test method starts sets a key. Not measured on BC: the later codeunit
+// answers as main does (not run).
 
 codeunit 78710 "SS Login Sets"
 {
@@ -18,24 +18,22 @@ codeunit 78711 "SS Login Worker"
 codeunit 78712 "SS Login Writer"
 {
     Subtype = Test;
+    TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
 
-    trigger OnRun()
+    [Test]
+    procedure Starts()
     var
         Id: Integer;
     begin
         StartSession(Id, Codeunit::"SS Login Worker");
-    end;
-
-    [Test]
-    procedure Passes()
-    begin
     end;
 }
 
 codeunit 78713 "SS Login Reader"
 {
     Subtype = Test;
+    TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
 
     [Test]
