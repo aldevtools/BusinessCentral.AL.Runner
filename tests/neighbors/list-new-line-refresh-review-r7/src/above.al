@@ -36,6 +36,15 @@ page 50164 "HR Above"
                 begin
                 end;
             }
+            action(KeepOutside)
+            {
+                trigger OnAction()
+                begin
+                    Rec."No." := 'Z9';
+                    Rec.Batch := 2;
+                    CurrPage.SaveRecord();
+                end;
+            }
             action(KeepNote)
             {
                 trigger OnAction()
@@ -538,13 +547,13 @@ codeunit 50165 "HR Above Tests"
     [Test]
     procedure NewStoresOutsideTheViewAtAPlaceNotHeld()
     var
-        P: TestPage "HR Ranked New";
+        P: TestPage "HR Above";
     begin
         Seed(45);
         P.OpenEdit();
         P.BatchCtl.SetValue(1);
         P.New();
-        P.KeepOnlyStored.Invoke();
+        P.KeepOutside.Invoke();
         P.First();
     end;
 
