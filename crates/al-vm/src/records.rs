@@ -98,6 +98,7 @@ mod stale;
 mod stale_rule;
 mod store_write;
 mod tenant_media_rows;
+mod tenant_relation_insert;
 mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
