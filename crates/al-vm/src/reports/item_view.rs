@@ -246,6 +246,19 @@ impl Session {
         })
     }
 
+    /// Whether `rec` holds its data item's view and is handed by the report instance of the run while that item's
+    /// `OnAfterGetRecord` is on the call stack: from the trigger itself, or from a procedure it called (cells
+    /// `DataItem_NestedView` and `View_NestedView`, record/filters/ByValueRefSetTable.al of the corpus PR of the
+    /// `by-value-report-procedure` entry).
+    pub(crate) fn item_view_handed_below(&self, rec: &Rec) -> bool {
+        self.kept_item_view(rec).is_some_and(|v| {
+            let of_run = |f: &crate::CallFrame| std::ptr::eq(f.instance, v.report.as_ptr());
+            self.call_stack.last().is_some_and(of_run)
+                && (self.call_stack.iter().zip(&self.frames))
+                    .any(|(f, &o)| o == v.object && of_run(f) && Some(f.routine) == v.on_after_get)
+        })
+    }
+
     /// The key the record `rec` of a data item of the report's own held when the run put its `DataItemTableView` in force
     /// (the key that view sorts by, or the one a SetTableView gave it); `None` for any other record.
     pub(crate) fn item_view_key(&self, rec: &Rec) -> Option<usize> {

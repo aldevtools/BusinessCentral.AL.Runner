@@ -84,6 +84,7 @@ use std::rc::Rc;
 mod fresh_call;
 mod fresh_copy;
 mod hand_on;
+mod handed_state;
 mod ref_source;
 pub(crate) use fresh_copy::fresh_copy;
 pub(crate) use ref_source::RefStep;
@@ -1665,6 +1666,15 @@ impl Session {
             None if session_caller => {
                 fresh_copy(&mut c);
                 c.view_assumptions = [Assumption::ByValueSessionCompany].into();
+            }
+            // Only a copy main refused: the further states the cells of al-runner issue 12371 measure.
+            None if measured.is_some() && self.handed_state_fresh(source, &s, call) => {
+                fresh_copy(&mut c);
+                c.view_assumptions = load_after_read(&s)
+                    .then_some(Assumption::ByValueLoadFieldsAfterRead)
+                    .into_iter()
+                    .chain([Assumption::ByValueReportProcedure])
+                    .collect();
             }
             None => c.unpinned_buffer = Some(BY_VALUE_VIEW),
             // A FlowField key with a filter, another order or marks: no cell has it (each cell of PwFlowFieldKeyRule.al and of
