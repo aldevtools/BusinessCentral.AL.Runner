@@ -30,7 +30,7 @@ impl MemStore {
         t: &crate::TableDef,
         of: impl Fn(&crate::Row) -> Option<i64>,
     ) -> Option<i64> {
-        self.table(cx, t)?.rows().filter_map(|row| of(row)).max()
+        self.table(cx, t)?.rows().filter_map(of).max()
     }
 
     /// The committed marks the rows leave out ([`CommittedMarks`]).
