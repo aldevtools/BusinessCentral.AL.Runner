@@ -244,7 +244,8 @@ impl Txt {
             2 => false,
             _ => {
                 count_marker_scan();
-                let m = self.0.s.contains(crate::native::TEXT_MARKS);
+                // No marker is ASCII (`marks_are_not_ascii`).
+                let m = !self.is_ascii() && self.0.s.contains(crate::native::TEXT_MARKS);
                 self.0.marked.store(if m { 1 } else { 2 }, Relaxed);
                 m
             }
@@ -278,7 +279,7 @@ impl Txt {
     /// one character (corpus:"LT Foreach Text", Foreach_Text_SurrogatePair).
     pub fn push_txt(&mut self, more: &Txt) {
         if self.0.lone.is_none() && more.0.lone.is_none() {
-            self.push_str(&more.0.s);
+            self.push_known(&more.0.s, more.is_ascii(), more.has_marker());
             return;
         }
         let mut u = self.units();
@@ -302,26 +303,28 @@ impl Txt {
     }
 
     pub fn push_str(&mut self, more: &str) {
-        let was_ascii = self.0.ascii.load(Relaxed);
-        let was_marked = self.0.marked.load(Relaxed);
-        let more_ascii = more.is_ascii();
-        let more_marked = more.contains(crate::native::TEXT_MARKS);
+        let ascii = more.is_ascii();
+        self.push_known(more, ascii, !ascii && more.contains(crate::native::TEXT_MARKS));
+    }
+
+    /// [`Self::push_str`] of a text whose two flags are known.
+    fn push_known(&mut self, more: &str, more_ascii: bool, more_marked: bool) {
         // Valid text after the lone halves leaves their positions as they are.
         let inner = Arc::make_mut(&mut self.0);
-        inner.ascii.store(0, Relaxed);
-        inner.marked.store(0, Relaxed);
         inner.s.push_str(more);
         // What is known of the parts is known of the whole.
-        if was_ascii == 1 && more_ascii {
-            self.0.ascii.store(1, Relaxed);
-        } else if was_ascii == 2 || !more_ascii {
-            self.0.ascii.store(2, Relaxed);
-        }
-        if was_marked == 2 && !more_marked {
-            self.0.marked.store(2, Relaxed);
-        } else if was_marked == 1 || more_marked {
-            self.0.marked.store(1, Relaxed);
-        }
+        let ascii = inner.ascii.get_mut();
+        *ascii = match (*ascii, more_ascii) {
+            (1, true) => 1,
+            (2, _) | (_, false) => 2,
+            _ => 0,
+        };
+        let marked = inner.marked.get_mut();
+        *marked = match (*marked, more_marked) {
+            (2, false) => 2,
+            (1, _) | (_, true) => 1,
+            _ => 0,
+        };
     }
 
     /// An owned string: the buffer itself when this is the only holder, else a copy.
@@ -519,6 +522,44 @@ impl Hash for Txt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marks_are_not_ascii() {
+        assert!(crate::native::TEXT_MARKS.iter().all(|m| !m.is_ascii()));
+    }
+
+    /// Whatever is known of the two parts, the joined text and its remembered flags are those of the text made at once.
+    #[test]
+    fn an_appended_text_knows_what_a_new_text_finds() {
+        let mark = crate::native::CALL_STACK_MARK.to_string();
+        let high = Txt::from_units(&[0xD83D]);
+        let low = Txt::from_units(&[0xDE00, 0x61]);
+        let parts = [Txt::from(""), "a".into(), "é😀".into(), mark.as_str().into(), high, low];
+        for first in &parts {
+            for more in &parts {
+                for known in 0..4 {
+                    // Fresh buffers: a flag is known only where this round asks for it.
+                    let (mut a, b) = (Txt::from_units(&first.units()), Txt::from_units(&more.units()));
+                    if known & 1 != 0 {
+                        (a.is_ascii(), a.has_marker());
+                    }
+                    if known & 2 != 0 {
+                        (b.is_ascii(), b.has_marker());
+                    }
+                    let shared = a.clone();
+                    a.push_txt(&b);
+                    let mut units = first.units();
+                    units.extend(more.units());
+                    let whole = Txt::from_units(&units);
+                    assert_eq!(a.units(), units);
+                    assert_eq!(a.is_ascii(), a.audited_str().is_ascii());
+                    assert_eq!(a.has_marker(), a.audited_str().contains(crate::native::TEXT_MARKS));
+                    assert_eq!(a.lone_units(), whole.lone_units());
+                    assert_eq!(shared.units(), first.units(), "the other holder keeps its text");
+                }
+            }
+        }
+    }
 
     /// Rows of the test data hold texts and are read from several threads (`SharedMat`).
     #[test]
