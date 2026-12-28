@@ -1,0 +1,19 @@
+# axis	value	cell
+field places	0:2	corpus-pr3028:"LT Dec Field Fmt Strings"/ReporterString_FieldFormatsValueRoundedToMostPlaces
+field places	2:5	corpus-pr3028:"LT Dec Field Fmt Strings"/DecimalsWithoutWidth_ShowsAtLeastTheFewestPlaces
+field places	0:5	corpus-pr3028:"LT Dec Field Fmt Strings"/DecimalsWithoutWidth_ShowsAtLeastTheFewestPlaces
+field places	2:2	corpus-pr3028:"LT Dec Field Fmt Strings"/DecimalsWithoutWidth_ShowsAtLeastTheFewestPlaces
+field places	0:0	corpus-pr3028:"LT Dec Field Fmt Strings"/DecimalsWithoutWidth_ShowsAtLeastTheFewestPlaces
+field kind	DecimalPlaces	corpus-pr3028:"LT Dec Field Fmt Strings"/ReporterString_FieldFormatsValueRoundedToMostPlaces
+field kind	AutoFormatType 1	corpus-pr3028:"LT Dec Field Fmt Strings"/AutoFormatTypeFields_FollowTheSameRule
+field kind	AutoFormatType 2	corpus-pr3028:"LT Dec Field Fmt Strings"/AutoFormatTypeFields_FollowTheSameRule
+field kind	AutoFormatType 10 expression	corpus-pr3028:"LT Dec Field Fmt Strings"/AutoFormatTypeFields_FollowTheSameRule
+source	field	corpus-pr3028:"LT Dec Field Fmt Strings"/ReporterString_FieldFormatsValueRoundedToMostPlaces
+source	FieldRef	corpus-pr3028:"LT Dec Field Fmt Strings"/FieldRefAndFieldRefValue_AreNotRounded
+source	FieldRef.Value	corpus-pr3028:"LT Dec Field Fmt Strings"/FieldRefAndFieldRefValue_AreNotRounded
+length	0	corpus-pr3028:"LT Dec Field Fmt Strings"/ReporterString_FieldFormatsValueRoundedToMostPlaces
+length	6	corpus-pr3028:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithTheFewestPlaces
+length	14	corpus-pr3028:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithTheFewestPlaces
+length	20	corpus-pr3028:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithTheFewestPlaces
+BC series of AutoFormat fields	28 and later	corpus-pr3028:"LT Dec Field Fmt Strings"/AutoFormatTypeFields_FollowTheSameRule
+BC series of AutoFormat fields	27	NOT MEASURED AutoFormatTypeFields_FollowTheSameRule is guarded to 28 and later

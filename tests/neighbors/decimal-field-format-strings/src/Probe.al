@@ -147,7 +147,17 @@ codeunit 59810 "DFFS Tests"
         Qty: Record "DFFS Qty";
     begin
         Qty.AF1 := 1234.5678;
+        // The 27 series answer (the amount is not rounded there, as the UnitAmount tests below); from 28 on it is 1234.57.
         Check('1234***', Format(Qty.AF1, 0, Sds));
+    end;
+
+    [Test]
+    procedure ExpressionFieldCommaString()
+    var
+        Qty: Record "DFFS Qty";
+    begin
+        Qty.AFX := -0.5;
+        Check('0.500', Format(Qty.AFX, 0, '<Integer><Comma,.><Decimals>'));
     end;
 
     [Test]
