@@ -185,7 +185,7 @@ impl Session {
                 assume(Assumption::PartCloseOrderLastFirst);
             }
             // A raise after the trigger refused is measured on every served host and part kind, not only where a raise
-            // after an allowing trigger is (standalone app on a local BC, runner issue 11616; not yet in corpus PR 2985);
+            // after an allowing trigger is (corpus PR 2985, "LT MXR Close Routes", the RaiseAfterRefusal tests);
             // at the test's OK only on a page opened for editing.
             let raises_after_refusal = after_refusal && (modal || !asked.by_ok() || st.borrow().mode == PageMode::Edit);
             let mut vetoed = false;
@@ -254,7 +254,7 @@ impl Session {
                 Ok(_) if test_ok && !modal => return Err(Signal::Error(unshown)),
                 Ok(_) => {
                     // The platform's close after a modal OK refused by the raise asks in the same order, and raises
-                    // again (standalone app, runner issue 11616; not yet in corpus PR 2985).
+                    // again (corpus PR 2985, "LT MXR Close Routes", RaiseAfterRefusal_ModalOk).
                     if modal {
                         st.borrow_mut().close.part_raise_shown();
                     }
