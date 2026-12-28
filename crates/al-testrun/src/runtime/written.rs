@@ -1102,10 +1102,7 @@ impl<'a> Walk<'a> {
                 Step::Write(t, insert) => self.note_table_write(*t, *insert),
                 Step::NamedWrite => self.note_table_write(None, false),
                 Step::Persistent(t) => self.note_persistent_write(*t),
-                Step::Also(a) if self.facts => {
-                    self.out.also_written.insert(*a);
-                }
-                Step::Also(_) => {}
+                Step::Also(a) => self.also(*a),
             }
         }
     }
