@@ -116,8 +116,7 @@ impl Session {
                 | [Value::Boolean(true), Value::Boolean(true)]
                 | [Value::Boolean(true), Value::Boolean(false)]
         );
-        let measured =
-            measured_args && !self.through_recordref && !r.marked_only && r.read_isolation.assigned() == 0;
+        let measured = measured_args && !self.through_recordref && !r.marked_only && r.read_isolation.assigned() == 0;
         let read = match measured {
             true => ForUpdateRead::Measured(r.company.clone()),
             false => ForUpdateRead::Unmeasured,
