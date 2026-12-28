@@ -365,8 +365,11 @@ impl QueryState {
 /// state clone, `Copy(x, true)`) hold clones of one `TempId`; when the last is dropped the id goes onto
 /// the session's release queue and the session frees the table, as `DotNetObject` hands its handle back
 /// (`Drop` never reaches into the session).
+/// The flag belongs to the one handle, not to the table: this record shares the table through a move that rests on an
+/// assumption (al-vm `variant_copy.rs`), so its reads and writes of the rows are noted (al-vm `Session::store_for`). A clone
+/// keeps it.
 #[derive(Clone)]
-pub struct TempId(Rc<TempToken>);
+pub struct TempId(Rc<TempToken>, bool);
 
 struct TempToken {
     id: u64,
@@ -381,10 +384,6 @@ struct TempToken {
     /// The record state whose Insert noted [`TempToken::empty_blob_insert_key`]; dropped when `RecordRef.SetTable` writes into a
     /// record of the table (al-vm `temp_blob_share.rs`, `measured_open`).
     empty_blob_inserter: RefCell<Option<std::rc::Weak<RefCell<RecordState>>>>,
-    /// The table is a Variant's by-value copy whose rows the corpus does not measure (al-vm `variant_copy.rs`, al-runner issue
-    /// 8070): every read of its rows and every write refuses (al-vm `Session::store_for`). Set once, never cleared: it ends with
-    /// the table.
-    rows_unmeasured: std::cell::Cell<bool>,
     /// The records that got the table as the target of `Record.Copy(x, true)`, each with the record it copied (al-vm
     /// `clear_shared_codeunit.rs` counts them apart from the table's other sharers).
     copy_targets: RefCell<Vec<CopyShare>>,
@@ -402,8 +401,6 @@ pub struct TempTokenParts {
     pub empty_blob_insert_key: Option<Vec<Value>>,
     /// [`TempId::empty_blob_inserter`].
     pub empty_blob_inserter: Option<Rc<RefCell<RecordState>>>,
-    /// [`TempId::rows_unmeasured`].
-    pub rows_unmeasured: bool,
     /// The live copy targets that still hold the table ([`TempId::copy_targets`]), as records.
     pub copy_targets: Vec<CopyPair>,
 }
@@ -422,28 +419,24 @@ impl Drop for TempToken {
 
 impl TempId {
     pub fn new(id: u64, release: Rc<RefCell<Vec<u64>>>) -> TempId {
-        TempId(Rc::new(TempToken {
+        TempId::of(id, release, None)
+    }
+
+    fn of(id: u64, release: Rc<RefCell<Vec<u64>>>, by_value_of: Option<std::rc::Weak<RefCell<RecordState>>>) -> TempId {
+        let token = TempToken {
             id,
             release,
-            by_value_of: None,
+            by_value_of,
             empty_blob_insert_key: RefCell::new(None),
             empty_blob_inserter: RefCell::new(None),
-            rows_unmeasured: Default::default(),
             copy_targets: Default::default(),
-        }))
+        };
+        TempId(Rc::new(token), false)
     }
 
     /// The table of a temporary record's copy handed by value; `source` is the record it was copied from.
     pub fn new_by_value_copy(id: u64, release: Rc<RefCell<Vec<u64>>>, source: &Rc<RefCell<RecordState>>) -> TempId {
-        TempId(Rc::new(TempToken {
-            id,
-            release,
-            by_value_of: Some(Rc::downgrade(source)),
-            empty_blob_insert_key: RefCell::new(None),
-            empty_blob_inserter: RefCell::new(None),
-            rows_unmeasured: Default::default(),
-            copy_targets: Default::default(),
-        }))
+        TempId::of(id, release, Some(Rc::downgrade(source)))
     }
 
     pub fn id(&self) -> u64 {
@@ -455,9 +448,9 @@ impl TempId {
         Rc::strong_count(&self.0)
     }
 
-    /// Marks the rows of the table as not measured (al-vm `variant_copy.rs`), for every record that shares it.
-    pub fn mark_rows_unmeasured(&self) {
-        self.0.rows_unmeasured.set(true);
+    /// Flags this handle: its record reads and writes the rows on an assumption (al-vm `variant_copy.rs`).
+    pub fn flag_rows(&mut self) {
+        self.1 = true;
     }
 
     /// The record state whose Insert [`TempId::note_empty_blob_insert`] last noted, while it lives (al-vm `login_image`
@@ -470,9 +463,9 @@ impl TempId {
             .and_then(std::rc::Weak::upgrade)
     }
 
-    /// Whether [`TempId::mark_rows_unmeasured`] marked the table.
-    pub fn rows_unmeasured(&self) -> bool {
-        self.0.rows_unmeasured.get()
+    /// Whether [`TempId::flag_rows`] flagged this handle.
+    pub fn rows_flagged(&self) -> bool {
+        self.1
     }
 
     /// Whether the table was made for a record handed by value ([`TempId::new_by_value_copy`]).
@@ -574,7 +567,6 @@ impl TempId {
             by_value_of,
             empty_blob_insert_key,
             empty_blob_inserter,
-            rows_unmeasured,
             copy_targets: _,
         } = &*self.0;
         TempTokenParts {
@@ -582,7 +574,6 @@ impl TempId {
             by_value_copy: by_value_of.is_some(),
             empty_blob_insert_key: empty_blob_insert_key.borrow().clone(),
             empty_blob_inserter: empty_blob_inserter.borrow().as_ref().and_then(std::rc::Weak::upgrade),
-            rows_unmeasured: rows_unmeasured.get(),
             copy_targets: self.live_copy_targets(),
         }
     }

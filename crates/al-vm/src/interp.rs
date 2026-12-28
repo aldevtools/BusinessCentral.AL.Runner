@@ -1341,7 +1341,8 @@ impl Session {
                 let var_recordref = r.locals.get(i).is_some_and(|l| {
                     crate::recordref_variant::var_recordref_param(&l.ty, r.by_var.get(i) == Some(&true))
                 });
-                self.write_back(p, v, f, Store::CallBack { var_recordref })?;
+                let how = self.handed_back(p, &v, f);
+                self.write_back(p, v, f, how.unwrap_or(Store::CallBack { var_recordref }))?;
             }
         }
         Ok(())
@@ -2078,10 +2079,14 @@ impl Session {
         }
         // A record assigned to a Variant is a by-value copy: a temporary record's copy is an empty table of its own
         // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
+        // One that comes from another Variant keeps its table (`variant_copy.rs`).
         let v = match &v {
+            Value::Record(rc) if how == Store::Move { pinned: true } => crate::variant_copy::moved(&rc.borrow(), true),
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
-                let copy = self.record_into_variant(rc);
-                crate::variant_copy::keep_rows_mark(&rc.borrow(), &copy);
+                let copy = match how {
+                    Store::Move { pinned } => crate::variant_copy::moved(&rc.borrow(), pinned),
+                    _ => self.record_into_variant(rc),
+                };
                 if assign {
                     self.variant_assign_step(&rc.borrow(), &copy);
                 }

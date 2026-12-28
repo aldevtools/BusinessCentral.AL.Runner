@@ -451,6 +451,13 @@ pub enum Signal {
     Uncatchable(Box<AlError>),
 }
 
+/// A step that never fails (al-vm `Session::store_for`) goes through `?` with the steps around it.
+impl From<std::convert::Infallible> for Signal {
+    fn from(never: std::convert::Infallible) -> Signal {
+        match never {}
+    }
+}
+
 impl Signal {
     /// The error BC raised in the code that ran, catchable ([`Signal::Error`]) or not ([`Signal::Uncatchable`]);
     /// `None` for control flow and a refusal.

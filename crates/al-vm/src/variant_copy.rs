@@ -8,24 +8,15 @@
 //! of its own (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, `Interp::write_as`), a temporary record handed to a
 //! Variant parameter keeps its table (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue, `call_inner`).
 //!
-//! Pinned by corpus:"LT VFV Tests" (codeunit 96471 "LT VFV Tests"): in its cells
-//! C1-C7 and C9 (C1 corpus:"LT VFV Tests"/C1_ResultIntoLocalVariant to C7 corpus:"LT VFV Tests"/C7_FilteredTemporaryRecord, C9 corpus:"LT VFV Tests"/C9_TargetAlreadyHoldsAValue; [`Session::measured`]) the new Variant holds a record over the same temporary
-//! table, one table for both holders. Every other temporary record moved that way gets main's store, a by-value copy over an
-//! empty table of its own, and that table is marked (`TempId::mark_rows_unmeasured`): its field values read as on main, every read of its rows and every write
-//! refuses (`Session::store_for`, which every read of rows and every write passes). Anything that is not a temporary
-//! record keeps main's store (C8 is a stored record).
+//! The new Variant holds a record of its own over the same temporary table ([`moved`]): one table for both holders, each with
+//! its own filters, key, sort order, marks and position. The value a `var` Variant parameter hands back to the caller's
+//! Variant moves the same way ([`Session::handed_back`]). Anything that is not a temporary record keeps the plain store.
 //!
-//! A temporary record going from a Variant into a Variant (`V := W`, al-runner issue 8070):
-//! `exec/compile.rs` registers a `VariantCopySite` when the right-hand side may be a Variant (a local
-//! target keeps `Op::StoreLocal`, whose record branch finds the site by its place; any other target
-//! gets `Op::StoreVariantCopy`; `source_of`: a Variant local or parameter, a global or element, a
-//! procedure call, a ternary of these, an interface method); `Session::store_variant_copy` shares the
-//! table in the cells of corpus:"LT VFV Tests" (`is_cell`,
-//! `Session::measured`), and gives every other temporary record main's by-value copy with its rows
-//! marked (`TempId::mark_rows_unmeasured`, al-builtins `value.rs`): `Session::store_for` refuses a
-//! read of its rows or a write, `keep_rows_mark` carries the mark to a copy into another Variant.
-//! Entry points: `source_of`, `VariantCopySite`, `Session::store_variant_copy`, `rows_refusal`.
+//! The cells C1-C7 and C9 of corpus:"LT VFV Tests" (codeunit 96471; [`Session::pinned`]) pin this. Every other shape rests on
+//! assumption `variant-move-keeps-table`: the new record's handle of the table is flagged (`TempId::flag_rows`), and a read or
+//! a write of the rows through it notes the assumption (`Session::store_for`). The move alone notes nothing.
 
+use crate::var_option::Store;
 use crate::{Frame, Session};
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
@@ -169,43 +160,28 @@ impl Session {
     /// The record of a site's assignment: `site.place := v`.
     #[cold]
     pub(crate) fn store_variant_copy(&mut self, site: &VariantCopySite, v: Value, f: &mut Frame) -> Result<(), Signal> {
-        // Whether the record state and its table have no other holder than `v` (counted before `v` is cloned).
-        let (source, lone) = match &v {
-            Value::Record(rc) if rc.borrow().temporary => {
-                let lone = Rc::strong_count(rc) == 1 && rc.borrow().temp_id.as_ref().is_some_and(|t| t.sharers() == 1);
-                (Some(rc.clone()), lone)
+        let how = match &v {
+            Value::Record(rc) if rc.borrow().temporary && self.variant_into_variant(site, f) => {
+                // Whether the record state and its table have no other holder than `v`.
+                let lone = Rc::strong_count(rc) == 1 && sole_holder(&rc.borrow());
+                let pinned = self.pinned(site, lone, &rc.borrow(), f);
+                Store::Move { pinned }
             }
-            _ => (None, false),
+            _ => Store::Assign,
         };
-        let Some(rc) = source.filter(|_| self.variant_into_variant(site, f)) else {
-            return self.write(&site.place, v, f);
-        };
-        if self.measured(site, lone, &rc.borrow(), f) {
-            // The probe's cells: the new Variant holds a record over the source's temporary table, a copy as a Variant
-            // parameter's is (`call_inner`); a write through either holder shows through the other (C6).
-            let shared = Value::Record(Rc::new(RefCell::new(rc.borrow().copy_as_unmeasured_variable())));
-            return match site.place {
-                ir::Place::Local(i) => {
-                    f.locals[i] = shared;
-                    Ok(())
-                }
-                ir::Place::Global(g) => self.put_global(g, shared, f, true),
-                _ => unreachable!("a measured target is a local or a global"),
-            };
+        self.write_as(&site.place, v, f, how)
+    }
+
+    /// The store of `v`, the final value of a `var` Variant parameter, into the caller's place `p` when it is a move of a
+    /// temporary record into a Variant; `None` for every other value. A record whose table nobody else holds and nobody wrote
+    /// to keeps the plain store: an empty table of its own is the same there, and no assumption.
+    pub(crate) fn handed_back(&mut self, p: &ir::Place, v: &Value, f: &Frame) -> Option<Store> {
+        let Value::Record(rc) = v else { return None };
+        if !rc.borrow().temporary || !matches!(self.place_type(p, f), RtType::Variant) {
+            return None;
         }
-        // Every other shape: main's store, a by-value copy over an empty table of its own (`Interp::write_as`). Whether
-        // real Business Central leaves that table empty is not measured: its rows are marked, its field values read as on
-        // main.
-        let from = rc.borrow().temp_id.as_ref().map(|t| t.id());
-        drop(rc);
-        self.write(&site.place, v, f)?;
-        if let Value::Record(copy) = self.read(&site.place, f)?
-            && let Some(t) = &copy.borrow().temp_id
-            && Some(t.id()) != from
-        {
-            t.mark_rows_unmeasured();
-        }
-        Ok(())
+        let untouched = sole_holder(&rc.borrow()) && self.store_changes(rc) == 0;
+        (!untouched).then_some(Store::Move { pinned: false })
     }
 
     /// Whether both sides are Variants: the target's declared type, and the source's.
@@ -234,7 +210,7 @@ impl Session {
     /// Whether the move is a cell of the probe ([`is_cell`]), each fact required by equality. The move runs in a test
     /// codeunit, in a `[Test]` method or a procedure with no attributes (C1, C4-C7, C9 in `[Test]` methods; C2 and C3 in
     /// local procedures), no trigger. `lone`: the record state and its table have no holder but the value moved.
-    fn measured(&self, site: &VariantCopySite, lone: bool, rec: &RecordState, f: &Frame) -> bool {
+    fn pinned(&self, site: &VariantCopySite, lone: bool, rec: &RecordState, f: &Frame) -> bool {
         let running = &self.engine.program.objects[f.object];
         let r = &running.routines[f.routine];
         let attributes = match r.attributes.as_slice() {
@@ -311,27 +287,18 @@ fn filters(rec: &RecordState) -> Option<Filters> {
     }
 }
 
-/// A by-value copy of `from` into a Variant (`Interp::write_as`: an assignment, the write-back of a `var` Variant parameter):
-/// when the rows of `from`'s table are marked not measured, so are the copy's.
-pub(crate) fn keep_rows_mark(from: &RecordState, copy: &Value) {
-    if from.temp_id.as_ref().is_some_and(|t| t.rows_unmeasured())
-        && let Value::Record(c) = copy
-        && let Some(t) = &c.borrow().temp_id
-    {
-        t.mark_rows_unmeasured();
-    }
+/// Whether `rec` is the only record over its temporary table.
+fn sole_holder(rec: &RecordState) -> bool {
+    rec.temp_id.as_ref().is_some_and(|t| t.sharers() == 1)
 }
 
-/// A read of the rows of, or a write to, a temporary table whose rows are marked not measured (`Session::store_for`). It
-/// carries nothing, so the store's result stays one register on the common path; `?` makes it the refusal.
-#[derive(Debug)]
-pub(crate) struct RowsUnmeasured;
-
-impl From<RowsUnmeasured> for Signal {
-    #[cold]
-    fn from(_: RowsUnmeasured) -> Signal {
-        Signal::unsupported(
-            "a temporary record a Variant got from another Variant: whether its table holds the source's rows on real Business Central is not measured (not pinned; al-runner issue 8070)",
-        )
+/// The record a Variant takes of the temporary record `from` another Variant holds ([`Store::Move`]): a record of its own over
+/// the same table, a copy as a Variant parameter's is (`call_inner`). A write through either holder shows through the other
+/// (C6 corpus:"LT VFV Tests"/C6_WriteThroughEitherSide). Its handle of the table is flagged unless the move is `pinned`.
+pub(crate) fn moved(from: &RecordState, pinned: bool) -> Value {
+    let mut taken = from.copy_as_unmeasured_variable();
+    if let (false, Some(t)) = (pinned, &mut taken.temp_id) {
+        t.flag_rows();
     }
+    Value::Record(Rc::new(RefCell::new(taken)))
 }

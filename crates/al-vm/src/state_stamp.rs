@@ -548,7 +548,7 @@ impl Session {
         never_written
             && alone
             && !t.is_by_value_copy()
-            && !t.rows_unmeasured()
+            && !t.rows_flagged()
             && own(a)
             && own(b)
             && rest(a) == rest(b)
