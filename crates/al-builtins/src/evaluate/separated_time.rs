@@ -216,6 +216,10 @@ mod tests {
         for (clock, error) in [
             ("14:30. PM", "date"),
             ("14:30: PM", "type"),
+            // Another casing and another hour of the same range keep the shape's error.
+            ("18:30. pM", "other"),
+            ("18:30. Pm", "date"),
+            ("00:30: pm", "type"),
             (".13:00:00: PM", "refused"),
             ("12:00?. PM", "other"),
             ("12.34.56.. PM", "refused"),

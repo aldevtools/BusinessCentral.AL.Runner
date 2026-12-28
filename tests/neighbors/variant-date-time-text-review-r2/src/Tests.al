@@ -358,3 +358,73 @@ codeunit 78686 "VDS Point Hyphen PM Used"
         Error('returned %1', Evaluate(DT, '06/15/25 .-12 PM'));
     end;
 }
+
+codeunit 78687 "VDS Lower pm 13"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LowerCasePMHourAbove12()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 13:05 pm');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78688 "VDS Lower pm 12"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LowerCasePMAfterPoint()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 12:00. pm');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78689 "VDS Hour 0"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure HourZeroPointBeforePM()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 00:00. PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78690 "VDS Lower p"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LowerCasePAfterPoint()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 .9 p');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78691 "VDS Mixed pM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure SpellingLeftToTheOtherReaders()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 13:05 pM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}

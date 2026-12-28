@@ -1,6 +1,10 @@
 //! The error of the statement `Evaluate` for a clock text that is rejected after a date, into a DateTime, format number 0:
 //! `The date is not valid.` or the type's own error. BC's choice follows no rule found so far, so this is the list of the
 //! measured texts (FMEvalTimeForms.al, corpus PR 2990). A text is served when it has the shape of a listed one.
+//!
+//! A shape ignores the casing of AM or PM and keeps only the range of a number. Both are measured over every listed text:
+//! no casing and no other first number of the same length and range changed an answer (hours 0, 5, 9, 12, 13, 18 and 23,
+//! and 24 and 99 above the clock).
 
 /// The measured error of the statement form.
 #[derive(Debug, PartialEq, Eq)]
@@ -62,7 +66,8 @@ pub(super) const DATE_INVALID: &str = "\
 12:00. . PM|23:00 A|.9 AM|,12 AM|..11 PM|. 11 PM|,9.05 PM|.9.05 PM|.9:05 PM|.9:05:06 PM|.11 05 PM|.9:05 AM|\
 .12:00 AM|.12:00, PM|.12:00. AM|,12:00. PM|.9:05. PM|.12:00:00. PM|..12:00. PM|. 12:00. PM|., 12 PM|.11pm|\
 PM 12:00|PM 9:05|PM 13:00.|PM 13:00,|PM 12:00,|PM 9:05.|PM 13:00:00|PM 12:00:00.|PM 13 AM|PM 12 PM|PM 9 PM|\
-PM  13:00|PM .13:00";
+PM  13:00|PM .13:00|13:05 pm|13:05:06 pm|13:05 Pm|12:00. pm|12:00. Pm|12:00. am|12:00. a|.9 pm|0:00. PM|00:00. PM|\
+.0 PM|PM 0:00";
 
 /// The measured texts with the type's own error. Texts the other readers reject by themselves (`:13 PM`) are not listed.
 pub(super) const TYPE_ERROR: &str = "\
@@ -87,4 +92,4 @@ PM 13|14,60 PM|.13:60 PM|12:60 PM|12.60 PM|12,60 PM|.12:60 PM|13:00:60 PM|13,00,
 PM 12:00. PM|PM 13 .|12:00;|12:00-|.9|,13|13.|9.|12:00, P|9:05. P|12:00:00. P|13:00, AM|12:00.. P|12:60, PM|\
 12:00.: PM|12:00:. PM|12.00. AM|12.00. A|12, AM|12. A|.12 A|.9 A|.13 A|.12 P|.9 P|.13:00 AM|.;12 PM|;.12 PM|\
 .:12 PM|PM 13.05|PM 13 05|PM 13 P|PM 13:00 PM|PM 24:00|PM 13:60|PM .11|PM 13.00.00|PM 13;00|\
-PM 13-00|PM 13 A";
+PM 13-00|PM 13 A|12:00. p|.9 p|00:60 PM";
