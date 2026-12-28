@@ -127,7 +127,7 @@ fn whole_key_value(t: &TableDef, f: &FieldFilter) -> bool {
 /// filter with more than 20 decimals on the field that is the whole primary key finds no row (corpus-pr2547:"Dec Key PK Tests"/Read_SetRange_28Decimals,
 /// corpus-pr2655:"DKR FlowField Tests"/FlowFieldLookup_WholePrimaryKeyFindsNothing). A read of the rows as a set finds the row by the cut value.
 /// Report, request page and XmlPort fetches, and query, TableRelation, CalcFormula, CalcSum, CountApprox and Truncate set reads are in open
-/// corpus PR 2981; the assumption entry names them. DataTransfer reads its filtered rows as a set (same corpus PR, "DKVT Transfer Tests").
+/// corpus PR 2981; the assumption entry names them. DataTransfer reads its filtered rows as a set (the entry: measured, no corpus case).
 pub(crate) fn fetch_filters(t: &TableDef, filters: &mut [FieldFilter]) {
     for f in filters.iter_mut().filter(|f| whole_key_value(t, f)) {
         assume(Assumption::DecimalColumnCutsTwentyPlaces);
