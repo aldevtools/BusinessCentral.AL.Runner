@@ -1,9 +1,11 @@
 //! Two facts of a test session about filter group 1, and the refusal where both hold. Assumption
 //! `group-one-filter-forms-other-variable` serves calls that are refused without it. After one, the test has no answer without
 //! the assumption, so a read that ignores the table's set (main's answer) must not stand beside it: its rows are not BC's.
-//! - Fact A, `refused_call`: such a call ran. It holds until the test or install routine ends ([`Session::group1_part_ended`]).
-//!   One of a test codeunit's OnRun holds for all its tests, which do not run without the assumption either
-//!   ([`Session::group1_on_run_ended`]).
+//! - Fact A, `refused_in`: the outermost [`Part`] of the run that made such a call. Without the assumption that part is not run,
+//!   and neither is what it holds. So the fact holds until a part of the same level, or of an outer one, begins
+//!   ([`Session::group1_part_begins`], the one place that ends it). It is no field of a set: main runs the next test although
+//!   the set of the test before still stands, a served read changes no set, and a started session drops its sets while its
+//!   test goes on. A session image of the login carries it (`ImagedEntries`).
 //! - Fact B, `kept_rows`: the runtime read rows without the set of their table, or an export goes on after its set changed. What
 //!   it read can stay in a global, a single instance or a table, so it holds for the rest of the session, and in each later
 //!   session that takes over its single instances ([`MovedGroup1`]), its login image (`ImagedEntries`) or its stored rows
@@ -18,60 +20,101 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use std::cell::Cell;
 
+/// A part of the run, from the outermost: a refusal in one leaves all it holds not run.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Part {
+    /// The login and company-open code, which every test of the session follows; or one install routine.
+    #[default]
+    Open,
+    /// The test codeunit's OnRun, which its tests follow.
+    OnRun,
+    /// A test procedure, or the data source of a data-driven one, which its cases follow.
+    Method,
+    /// One case of a data-driven test procedure.
+    Case,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Facts {
+    refused_in: Option<Part>,
+    kept_rows: bool,
+}
+
 #[derive(Default)]
 pub(super) struct MainRows {
-    refused_call: Cell<bool>,
-    /// Fact A at the end of the codeunit's OnRun: what each of its tests starts with.
-    refused_call_in_on_run: Cell<bool>,
-    kept_rows: Cell<bool>,
+    facts: Cell<Facts>,
+    /// The part that runs now.
+    part: Cell<Part>,
 }
 
 impl MainRows {
-    /// Whether a login image can be thawed over the facts: fact B may hold, the thaw only adds to it ([`Self::take_over`]).
+    pub(super) fn facts(&self) -> Facts {
+        self.facts.get()
+    }
+
+    /// Whether a login image can be thawed over the facts: fact B may hold, the thaw only adds to it ([`Self::thaw`]).
     pub(super) fn as_new(&self) -> bool {
-        !self.refused_call.get() && !self.refused_call_in_on_run.get()
+        self.facts().refused_in.is_none()
     }
 
-    /// Fact B: what a session image, the stored rows and the next test codeunit's session take over. Fact A reaches none.
-    pub(super) fn kept(&self) -> bool {
-        self.kept_rows.get()
+    /// The session starts from an image of a login that left `image`.
+    pub(super) fn thaw(&self, image: Facts) {
+        let kept_rows = self.facts().kept_rows || image.kept_rows;
+        self.facts.set(Facts { kept_rows, ..image });
     }
 
-    pub(super) fn take_over(&self, kept: bool) {
-        self.kept_rows.set(self.kept_rows.get() || kept);
+    fn keep_rows(&self, kept: bool) {
+        let facts = self.facts();
+        let kept_rows = facts.kept_rows || kept;
+        self.facts.set(Facts { kept_rows, ..facts });
+    }
+
+    /// A call that is refused without the assumption runs in the part that runs now.
+    fn refused_call(&self) {
+        let facts = self.facts();
+        let part = self.part.get();
+        let refused_in = Some(facts.refused_in.map_or(part, |outer| outer.min(part)));
+        self.facts.set(Facts { refused_in, ..facts });
+    }
+
+    fn begin(&self, part: Part) {
+        let facts = self.facts();
+        let refused_in = facts.refused_in.filter(|&refused| refused < part);
+        self.facts.set(Facts { refused_in, ..facts });
+        self.part.set(part);
     }
 }
 
-/// What the next test codeunit's session takes over: the sets and fact B.
+/// What the next test codeunit's session takes over: the sets and fact B. Not fact A: without the assumption that codeunit
+/// runs too, after a login of its own.
 pub(crate) struct MovedGroup1(Filters, bool);
 
 impl Group1Filters {
     pub(crate) fn move_on(&mut self) -> MovedGroup1 {
-        MovedGroup1(std::mem::take(&mut self.filters), self.main_rows.kept())
+        MovedGroup1(std::mem::take(&mut self.filters), self.kept_rows())
     }
 
     pub(crate) fn continue_from(&mut self, MovedGroup1(filters, kept): MovedGroup1) {
         self.filters.continue_from(filters);
-        self.main_rows.take_over(kept);
+        self.main_rows.keep_rows(kept);
     }
 
     /// Fact B, for the rows a baseline captures.
     pub(crate) fn kept_rows(&self) -> bool {
-        self.main_rows.kept()
+        self.main_rows.facts().kept_rows
     }
 
     /// The session starts from stored rows that came with fact B, or without it.
     pub(crate) fn restored_rows(&self, kept: bool) {
-        self.main_rows.take_over(kept);
+        self.main_rows.keep_rows(kept);
     }
 }
 
 impl Session {
     /// Runs `op` through the assumption, which is refused without it; refused where rows were read without a set before.
     pub(super) fn serve_refused_call(&self, op: Group1Op) -> Result<(), Signal> {
-        let facts = &self.global_group1.main_rows;
-        facts.refused_call.set(true);
-        if facts.kept_rows.get() {
+        self.global_group1.main_rows.refused_call();
+        if self.global_group1.kept_rows() {
             return self.group1_refusal(false, op);
         }
         assume(Assumption::GroupOneFilterFormsOtherVariable);
@@ -81,11 +124,11 @@ impl Session {
     /// Rows were read without the set of their table, or are from now on; refused after a call that is refused without the
     /// assumption.
     pub(super) fn keep_main_rows(&self, op: Group1Op) -> Result<(), Signal> {
-        let facts = &self.global_group1.main_rows;
-        facts.kept_rows.set(true);
-        match facts.refused_call.get() {
-            true => self.group1_refusal(false, op),
-            false => Ok(()),
+        let main_rows = &self.global_group1.main_rows;
+        main_rows.keep_rows(true);
+        match main_rows.facts().refused_in {
+            Some(_) => self.group1_refusal(false, op),
+            None => Ok(()),
         }
     }
 
@@ -133,15 +176,14 @@ impl Session {
             .try_for_each(|t| self.group1_table_read(t.object))
     }
 
-    /// The test or install routine that ran has ended: fact A is again what the codeunit's OnRun left.
-    pub fn group1_part_ended(&self) {
-        let facts = &self.global_group1.main_rows;
-        facts.refused_call.set(facts.refused_call_in_on_run.get());
+    /// `part` of the run begins: fact A of the last part of its level, and of what that part held, ends.
+    pub fn group1_part_begins(&self, part: Part) {
+        self.global_group1.main_rows.begin(part);
     }
 
-    /// The OnRun of the test codeunit has ended and its tests follow in this session.
-    pub(crate) fn group1_on_run_ended(&self) {
-        let facts = &self.global_group1.main_rows;
-        facts.refused_call_in_on_run.set(facts.refused_call.get());
+    /// The part that ran was refused, also without the assumption: its own call counts for nothing after it.
+    pub fn group1_part_refused(&self) {
+        let main_rows = &self.global_group1.main_rows;
+        main_rows.begin(main_rows.part.get());
     }
 }

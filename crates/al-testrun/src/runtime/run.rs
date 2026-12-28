@@ -10,6 +10,7 @@ use super::held_login::{
 };
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
+use al_vm::group1_sessions::Part;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
 use super::Assumed::{Marked, Refused};
 
@@ -927,7 +928,7 @@ fn run_codeunit_inner(
                 let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
                 session.start_sleep_budget(limit);
                 // What OnRun runs through does not count for the first test.
-                session.take_kept_hit_bits();
+                session.part_begins(Part::OnRun);
                 if let Err(why) = runner.before_on_run(session, obj) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
@@ -1021,7 +1022,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = session.take_marks_of_on_run();
+                on_run_marks = session.take_marks_for_later();
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1113,7 +1114,7 @@ fn run_codeunit_inner(
             let mut runner_refused: Option<String> = None;
             session.clear_fault_site();
             session.report_refusal_after_denial = refusal_after_denial(engine, lowered, &mut reach_index, object, r);
-            session.take_kept_hit_bits();
+            session.part_begins(if case.is_some() { Part::Case } else { Part::Method });
             session.take_tdd_reached();
             let mut began = false;
             let mut skipped = false;

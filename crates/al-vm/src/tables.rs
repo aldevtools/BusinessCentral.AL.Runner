@@ -197,26 +197,24 @@ impl Session {
     /// leaves (`Session::marked_tables_now`): the runner takes its marks between two parts only through this and
     /// [`Session::take_marks_for_later`].
     pub fn take_kept_hit_bits(&mut self) -> HitBits {
-        self.group1_part_ended();
         self.keep_table_marks();
         take_hit_bits()
+    }
+
+    /// `part` of the run begins: the hits before it are not its own, nor is an earlier part's refused call.
+    pub fn part_begins(&mut self, part: crate::group1_sessions::Part) {
+        self.group1_part_begins(part);
+        self.take_kept_hit_bits();
     }
 
     /// The marks of the test, OnRun or data source that ended. The later tests start with those of an assumed table: a plain
     /// value it read can stay in a global, a single instance, isolated storage or a number sequence, and a read of that value
     /// looks no definition up.
     pub fn take_marks_for_later(&mut self) -> HitBits {
-        self.group1_part_ended();
         self.keep_table_marks();
         let hits = take_hit_bits();
         self.marks.later = self.marks.later | self.engine.tables.own(hits);
         hits
-    }
-
-    /// [`Session::take_marks_for_later`] at the end of a test codeunit's OnRun, whose tests follow in this session.
-    pub fn take_marks_of_on_run(&mut self) -> HitBits {
-        self.group1_on_run_ended();
-        self.take_marks_for_later()
     }
 
     /// Per single instance of the session: what a later codeunit that uses it carries. One this session did not use keeps

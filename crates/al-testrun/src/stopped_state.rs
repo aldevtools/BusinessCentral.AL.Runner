@@ -35,6 +35,7 @@ fn roll_back_and_restore(session: &mut Session, state: CarriedState) {
 /// its start (corpus:"BD Region Tests"/BdSummaryML_1040: the refusal came before the test's own `GlobalLanguage(Original)`).
 pub(crate) fn roll_back_refused_test(session: &mut Session, carried: CarriedState) {
     roll_back_and_restore(session, carried);
+    session.group1_part_refused();
 }
 
 /// Ends install code `root` (object, routine) that the runner stopped: its rows are rolled back. Per part of the state

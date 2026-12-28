@@ -35,6 +35,7 @@ mod running_export;
 mod worker;
 
 pub(crate) use main_rows::MovedGroup1;
+pub use main_rows::Part;
 
 use super::*;
 use crate::globaltriggers::GlobalOp;
@@ -93,8 +94,8 @@ enum MadeIn {
 
 /// The group 1 entries a session image of the login carries (`login_image/session_parts.rs`, [`Group1Filters::image`]),
 /// each filter as `F`: the image's own form, or a `FieldFilter` on the way in and out.
-/// The second field is fact B of `main_rows`.
-pub(crate) struct ImagedEntries<F>(Vec<(u32, ImagedEntry<F>)>, bool);
+/// The second field is what the login left of the two facts of `main_rows`.
+pub(crate) struct ImagedEntries<F>(Vec<(u32, ImagedEntry<F>)>, main_rows::Facts);
 
 /// One table's entry in [`ImagedEntries`]: an [`Entry`] with no reader and no pending clear.
 struct ImagedEntry<F> {
@@ -291,7 +292,7 @@ impl Group1Filters {
             })
         };
         let entries = filters.by_table.iter().map(entry).collect::<Option<Vec<_>>>()?;
-        Some(ImagedEntries(entries, main_rows.kept()))
+        Some(ImagedEntries(entries, main_rows.facts()))
     }
 
     /// Gives a session that holds a new session's group 1 state (`Session::thaw_target_why`) the entries of `image`.
@@ -314,7 +315,7 @@ impl Group1Filters {
                 (*t, entry)
             })
             .collect();
-        self.main_rows.take_over(image.1);
+        self.main_rows.thaw(image.1);
     }
 
     /// Some table holds a group 1 filter, or had one another record took back, or a worker runs without the test session's

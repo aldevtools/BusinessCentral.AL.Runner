@@ -1739,6 +1739,7 @@ pub(crate) fn test_session_company_open(
 ) -> Result<CompanyOpenWrites, NotOpened> {
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
         s.opening_company = true;
+        s.group1_part_begins(al_vm::group1_sessions::Part::Open);
         let opened = al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, after_refusal));
         s.opening_company = false;
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
@@ -2614,7 +2615,7 @@ fn guarded(
     }
     session.clear_fault_site();
     session.note_raised_mark();
-    session.group1_part_ended();
+    session.group1_part_begins(al_vm::group1_sessions::Part::Open);
     match session.mark_tables_written_by(call) {
         Ok(()) => Ok(true),
         // The reason names the routine and statement the refusal left from (al-runner issue 8142).

@@ -258,6 +258,7 @@ pub(crate) fn expand_source(
     name: &str,
     queue: &mut VecDeque<Item>,
 ) -> bool {
+    session.group1_part_begins(al_vm::group1_sessions::Part::Method);
     match list(session, lowered, object, routine, name) {
         Listed::Items(items) => {
             for it in items.into_iter().rev() {
