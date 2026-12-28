@@ -2081,11 +2081,16 @@ impl Session {
         // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
         // One that comes from another Variant keeps its table (`variant_copy.rs`).
         let v = match &v {
-            Value::Record(rc) if how == Store::Move { pinned: true } => crate::variant_copy::moved(&rc.borrow(), true),
+            Value::Record(rc) if how == Store::Move { pinned: true } => self.out_of_variant(rc, false),
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
                 let copy = match how {
-                    Store::Move { pinned } => crate::variant_copy::moved(&rc.borrow(), pinned),
-                    _ => self.record_into_variant(rc),
+                    Store::Move { .. } => self.out_of_variant(rc, true),
+                    Store::MoveBack => crate::variant_copy::moved(&rc.borrow(), true),
+                    _ => {
+                        let copy = self.record_into_variant(rc);
+                        crate::variant_copy::mark_assigned(how, &rc.borrow(), &copy);
+                        copy
+                    }
                 };
                 if assign {
                     self.variant_assign_step(&rc.borrow(), &copy);

@@ -357,8 +357,11 @@ pub(crate) enum Store {
     Builtin(BuiltinId),
     /// The write-back of a field receiver the builtin left as it was: no write (`load-fields-written`).
     HandedBack,
-    /// A Variant takes the temporary record of another Variant, over the same table (`variant_copy::moved`).
+    /// A Variant takes the temporary record of another Variant (`Session::out_of_variant`).
     Move { pinned: bool },
+    /// The caller's Variant takes the temporary record its `var` Variant parameter holds at the end of the call
+    /// (`Session::handed_back`).
+    MoveBack,
 }
 
 impl Store {

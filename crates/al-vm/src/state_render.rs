@@ -322,7 +322,7 @@ impl<'a> Render<'a> {
             (Some(t), true) if !t.rows_flagged() => {
                 let n = self.temp_table(t.id());
                 temp = Some(n);
-                format!("temp table {n}")
+                format!("temp table {n}{}", if t.assigned() { " of an assigned Variant" } else { "" })
             }
             (Some(_), true) => return Err("temporary Record whose rows rest on an assumption".into()),
             (None, false) => format!(

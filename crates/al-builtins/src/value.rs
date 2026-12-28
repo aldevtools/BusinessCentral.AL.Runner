@@ -365,11 +365,20 @@ impl QueryState {
 /// state clone, `Copy(x, true)`) hold clones of one `TempId`; when the last is dropped the id goes onto
 /// the session's release queue and the session frees the table, as `DotNetObject` hands its handle back
 /// (`Drop` never reaches into the session).
-/// The flag belongs to the one handle, not to the table: this record shares the table through a move that rests on an
-/// assumption (al-vm `variant_copy.rs`), so its reads and writes of the rows are noted (al-vm `Session::store_for`). A clone
-/// keeps it.
+/// The marks belong to the one handle, not to the table; a clone keeps them.
 #[derive(Clone)]
-pub struct TempId(Rc<TempToken>, bool);
+pub struct TempId(Rc<TempToken>, HandleMarks);
+
+/// What al-vm `variant_copy.rs`, the owner of these marks, notes at one handle of a temporary table.
+#[derive(Clone, Copy, Default)]
+struct HandleMarks {
+    /// The record's reads and writes of the rows rest on an assumption (al-vm `Session::store_for` notes it).
+    rows: bool,
+    /// An Insert through the record rests on it, a read does not.
+    inserts: bool,
+    /// The record is the content of a Variant that was assigned a record variable.
+    assigned: bool,
+}
 
 struct TempToken {
     id: u64,
@@ -431,7 +440,7 @@ impl TempId {
             empty_blob_inserter: RefCell::new(None),
             copy_targets: Default::default(),
         };
-        TempId(Rc::new(token), false)
+        TempId(Rc::new(token), HandleMarks::default())
     }
 
     /// The table of a temporary record's copy handed by value; `source` is the record it was copied from.
@@ -450,7 +459,27 @@ impl TempId {
 
     /// Flags this handle: its record reads and writes the rows on an assumption (al-vm `variant_copy.rs`).
     pub fn flag_rows(&mut self) {
-        self.1 = true;
+        self.1.rows = true;
+    }
+
+    /// Flags this handle: an Insert of its record rests on an assumption.
+    pub fn flag_inserts(&mut self) {
+        self.1.inserts = true;
+    }
+
+    /// Whether [`TempId::flag_inserts`] flagged this handle.
+    pub fn inserts_flagged(&self) -> bool {
+        self.1.inserts
+    }
+
+    /// Notes at this handle whether its record is the content of a Variant that was assigned a record variable.
+    pub fn set_assigned(&mut self, assigned: bool) {
+        self.1.assigned = assigned;
+    }
+
+    /// What [`TempId::set_assigned`] noted.
+    pub fn assigned(&self) -> bool {
+        self.1.assigned
     }
 
     /// The record state whose Insert [`TempId::note_empty_blob_insert`] last noted, while it lives (al-vm `login_image`
@@ -465,7 +494,7 @@ impl TempId {
 
     /// Whether [`TempId::flag_rows`] flagged this handle.
     pub fn rows_flagged(&self) -> bool {
-        self.1
+        self.1.rows
     }
 
     /// Whether the table was made for a record handed by value ([`TempId::new_by_value_copy`]).

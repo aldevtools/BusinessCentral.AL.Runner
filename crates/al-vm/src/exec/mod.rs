@@ -533,6 +533,9 @@ pub(crate) struct CallSite {
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
     /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
+    /// The by-value arguments that are a `var` Record parameter of the calling routine and go into a Variant parameter
+    /// (`variant_copy::record_params`). Empty for almost every call.
+    pub record_params: Box<[u16]>,
 }
 
 /// How `Op::SingleWrite` writes its global.
@@ -680,6 +683,8 @@ pub(crate) struct IfaceSite {
     pub recv: u16,
     pub arg_regs: Vec<u16>,
     pub args: Vec<ir::Arg>,
+    /// As [`CallSite::record_params`].
+    pub record_params: Box<[u16]>,
 }
 
 pub(crate) struct AppendSite {

@@ -660,6 +660,7 @@ impl Session {
                     };
                     return self.insert_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
+                crate::variant_copy::note_insert(rec);
                 let empty_blob = self.temp_insert_blobs(rec, &t, &stored);
                 let never_loaded = self.blobs_to_insert(rec, &mut stored);
                 let before = self.store.change_counter();

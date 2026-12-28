@@ -2612,10 +2612,9 @@ impl Session {
                 // caller's rows through the Variant, though a by-value copy is an empty buffer
                 // (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue, corpus:"Test Temp Table Contracts"/InsertIntoTempByValue).
                 // Assigning the record to a Variant variable is a by-value copy
-                // (:TempRecord_AssignedToVariantVariable).
+                // (:TempRecord_AssignedToVariantVariable), and so is what such a Variant hands on (`variant_copy.rs`).
                 (Value::Record(rc), false) if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().temporary => {
-                    let st = rc.borrow().copy_as_unmeasured_variable();
-                    Value::Record(Rc::new(RefCell::new(st)))
+                    self.out_of_variant(&rc, false)
                 }
                 // A temporary record handed by value to a parameter that is NOT declared temporary gives the callee a record of the
                 // stored table, not a temporary one: IsTemporary is No, Count sees the stored rows, Insert, Modify and DeleteAll reach the

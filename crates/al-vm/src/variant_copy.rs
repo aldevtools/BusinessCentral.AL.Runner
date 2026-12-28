@@ -4,20 +4,30 @@
 //! [`VariantSource`] (`Op::StoreLocal` names a local's site by its place, `Op::StoreVariantCopy` every other), and
 //! [`Session::store_variant_copy`] decides for a record. A `try` call yields a Boolean, never a Variant.
 //!
-//! The pinned neighbors stay where they are: a record variable put into a Variant is a by-value copy over an empty table
-//! of its own (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, `Interp::write_as`), a temporary record handed to a
-//! Variant parameter keeps its table (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue, `call_inner`).
+//! The rule, by what put the temporary record into the Variant and what takes it (cells: the neighbor app
+//! tests/neighbors/variant-temp-record-moves). The new holder always has filters, key, sort order, marks and position of its own.
 //!
-//! The new Variant holds a record of its own over the same temporary table ([`moved`]): one table for both holders, each with
-//! its own filters, key, sort order, marks and position. The value a `var` Variant parameter hands back to the caller's
-//! Variant moves the same way ([`Session::handed_back`]). Anything that is not a temporary record keeps the plain store.
+//! | from | taken by | table | cells |
+//! |---|---|---|---|
+//! | record variable | `V := Rec` | a new empty one; the Variant is "assigned" | E01, corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable |
+//! | record variable | Variant parameter (procedure, event), Variant result | the same; not "assigned" | F02, F06, E08-E12, corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue |
+//! | Variant, not "assigned" | `:=`, by-value parameter (procedure, event), result, array by value, CopyArray | the same | A01-A14, F01, F07, and every H, M, S, P, R cell |
+//! | "assigned" Variant | the same transfers | a new empty one; the target is "assigned" | A10, E01-E07, E13, E14, F03-F05, F08-F10 |
+//! | any Variant | `var` parameter and its hand-back ([`Session::handed_back`]) | the same content | E03, H04, M02 |
 //!
-//! The cells C1-C7 and C9 of corpus:"LT VFV Tests" (codeunit 96471; [`Session::pinned_move`]) pin this. Every other shape rests on
-//! assumption `variant-move-keeps-table`: the new record's handle of the table is flagged (`TempId::flag_rows`), and a read or
-//! a write of the rows through it notes the assumption (`Session::store_for`). The move alone notes nothing.
+//! [`Session::out_of_variant`] is rows three and four, [`from_record_variable`] makes row two hold for a `var` Record parameter
+//! bound to an "assigned" Variant, `Interp::write_as` stores row one ([`mark_assigned`]). "Assigned" is a mark at the record's
+//! handle of its table (`TempId::set_assigned`), so it lives and moves with the Variant's content. Anything that is not a
+//! temporary record keeps the plain store.
+//!
+//! The cells C1-C7 and C9 of corpus:"LT VFV Tests" (codeunit 96471; [`Session::pinned_move`]) pin the third row for their shapes.
+//! Every other shape rests on assumption `variant-move-keeps-table`: the new record's handle of the table is flagged
+//! (`TempId::flag_rows`, `TempId::flag_inserts`), and a use of the rows through it notes the assumption (`Session::store_for`,
+//! [`note_insert`]). The move alone notes nothing.
 
 use crate::var_option::Store;
 use crate::{Frame, Session};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, RtType, Value};
@@ -164,12 +174,36 @@ impl Session {
             Value::Record(rc) if rc.borrow().temporary && self.variant_into_variant(site, f) => {
                 // Whether the record state and its table have no other holder than `v`.
                 let lone = Rc::strong_count(rc) == 1 && sole_holder(&rc.borrow());
-                let pinned = self.pinned_move(site, lone, &rc.borrow(), f);
+                let pinned = !assigned(&rc.borrow()) && self.pinned_move(site, lone, &rc.borrow(), f);
                 Store::Move { pinned }
             }
             _ => Store::Assign,
         };
         self.write_as(&site.place, v, f, how)
+    }
+
+    /// The rule: the record the target of a by-value transfer gets of the temporary record `rc` a Variant holds. Over the same
+    /// table, its handle flagged when `flag`; of an "assigned" Variant, over a new empty table, and the target is "assigned"
+    /// too. That the new table is empty shows only when the source's table has been written to, or one of the two is written
+    /// to later: the first flags the rows of the new record, the second the Inserts through both.
+    pub(crate) fn out_of_variant(&mut self, rc: &Rc<RefCell<RecordState>>, flag: bool) -> Value {
+        if !assigned(&rc.borrow()) {
+            return moved(&rc.borrow(), flag);
+        }
+        let mut table = self.new_by_value_temp_id(rc);
+        table.set_assigned(true);
+        let written = self.store_changes(rc) > 0;
+        if let Some(source) = &mut rc.borrow_mut().temp_id {
+            if written || source.rows_flagged() {
+                table.flag_rows();
+            } else {
+                table.flag_inserts();
+                source.flag_inserts();
+            }
+        }
+        let mut taken = rc.borrow().copy_as_unmeasured_variable();
+        taken.temp_id = Some(table);
+        Value::Record(Rc::new(RefCell::new(taken)))
     }
 
     /// The store of `v`, the final value of a `var` Variant parameter, into the caller's place `p` when it is a move of a
@@ -181,7 +215,7 @@ impl Session {
             return None;
         }
         let untouched = sole_holder(&rc.borrow()) && self.store_changes(rc) == 0;
-        (!untouched).then_some(Store::Move { pinned: false })
+        (!untouched).then_some(Store::MoveBack)
     }
 
     /// Whether both sides are Variants: the target's declared type, and the source's.
@@ -302,13 +336,99 @@ fn sole_holder(rec: &RecordState) -> bool {
     rec.temp_id.as_ref().is_some_and(|t| t.sharers() == 1)
 }
 
-/// The record a Variant takes of the temporary record `from` another Variant holds ([`Store::Move`]): a record of its own over
-/// the same table, a copy as a Variant parameter's is (`call_inner`). A write through either holder shows through the other
-/// (C6 corpus:"LT VFV Tests"/C6_WriteThroughEitherSide). Its handle of the table is flagged unless the move is `pinned`.
-pub(crate) fn moved(from: &RecordState, pinned: bool) -> Value {
+/// An Insert through `rec`: from here on it shows whether an "assigned" Variant and the target of its move have a table each
+/// ([`Session::out_of_variant`]).
+pub(crate) fn note_insert(rec: &Rc<RefCell<RecordState>>) {
+    if rec.borrow().temp_id.as_ref().is_some_and(|t| t.inserts_flagged()) {
+        assume(Assumption::VariantMoveKeepsTable);
+    }
+}
+
+/// Whether `rec` is the content of a Variant that was assigned a record variable (the module header's "assigned").
+fn assigned(rec: &RecordState) -> bool {
+    rec.temp_id.as_ref().is_some_and(|t| t.assigned())
+}
+
+/// `copy` is what a Variant holds of `from` after the store `how` over a table of its own: an assignment of a record variable
+/// makes it "assigned", any other store leaves it what `from` was.
+pub(crate) fn mark_assigned(how: Store, from: &RecordState, copy: &Value) {
+    if let Value::Record(c) = copy
+        && let Some(t) = &mut c.borrow_mut().temp_id
+    {
+        t.set_assigned(how == Store::Assign || assigned(from));
+    }
+}
+
+/// A record of its own over the table of `from`, a copy as a Variant parameter's is (`call_inner`). A write through either
+/// holder shows through the other (corpus:"LT VFV Tests"/C6_WriteThroughEitherSide). `flag`: its rows rest on the assumption.
+pub(crate) fn moved(from: &RecordState, flag: bool) -> Value {
     let mut taken = from.copy_as_unmeasured_variable();
-    if let (false, Some(t)) = (pinned, &mut taken.temp_id) {
+    if let (true, Some(t)) = (flag, &mut taken.temp_id) {
         t.flag_rows();
     }
     Value::Record(Rc::new(RefCell::new(taken)))
+}
+
+/// The value of a record variable that goes into a Variant parameter or a Variant result: the Variant shares the variable's
+/// table and is not "assigned", also when the variable is a `var` parameter bound to an "assigned" Variant (cell F06). Every
+/// other value stays as it is.
+pub(crate) fn from_record_variable(v: Value) -> Value {
+    match &v {
+        Value::Record(rc) if assigned(&rc.borrow()) => {
+            let taken = moved(&rc.borrow(), false);
+            if let Value::Record(t) = &taken
+                && let Some(t) = &mut t.borrow_mut().temp_id
+            {
+                t.set_assigned(false);
+            }
+            taken
+        }
+        _ => v,
+    }
+}
+
+/// [`from_record_variable`] for the result `v` of routine `r`, which `locals` ran with: `exit(Rec)` of a `var` Record parameter
+/// out of a procedure that returns a Variant. (Any other record variable is never "assigned".)
+pub(crate) fn returned(v: Value, locals: &[Value], r: &ir::Routine) -> Value {
+    let Value::Record(rc) = &v else { return v };
+    if !matches!(r.ret, Some(RtType::Variant)) || !assigned(&rc.borrow()) {
+        return v;
+    }
+    let of_parameter = (0..r.params).any(|i| {
+        is_var_record_parameter(i, r.params, &r.by_var, r.locals.get(i).map(|l| &l.ty))
+            && matches!(&locals[i], Value::Record(p) if Rc::ptr_eq(p, rc))
+    });
+    if of_parameter { from_record_variable(v) } else { v }
+}
+
+/// Whether local `i` of a routine with `params` parameters is a `var` Record parameter: the one record variable whose record
+/// may be the content of a Variant.
+fn is_var_record_parameter(i: usize, params: usize, by_var: &[bool], ty: Option<&RtType>) -> bool {
+    i < params && by_var.get(i) == Some(&true) && matches!(ty, Some(RtType::Record(..)))
+}
+
+/// The by-value arguments of a call that are a `var` Record parameter of the calling routine and go into a Variant parameter,
+/// by argument index (`CallSite::record_params`): the static type of the argument, a record variable and not a Variant,
+/// decides what the parameter gets ([`from_record_variable`]).
+pub(crate) fn record_params(args: &[ir::Arg], locals: &[RtType], params: usize, by_var: &[bool]) -> Box<[u16]> {
+    let is_one = |a: &ir::Arg| {
+        let ir::Arg::Value(e) = a else { return false };
+        let e = match e {
+            ir::Expr::Convert(RtType::Variant, inner) => inner,
+            e => e,
+        };
+        matches!(e, ir::Expr::Load(ir::Place::Local(j)) if is_var_record_parameter(*j, params, by_var, locals.get(*j)))
+    };
+    (args.iter().enumerate())
+        .filter(|(_, a)| is_one(a))
+        .filter_map(|(i, _)| u16::try_from(i).ok())
+        .collect()
+}
+
+/// [`from_record_variable`] for the arguments [`record_params`] names.
+pub(crate) fn hand_records(params: &[u16], values: &mut [Value]) {
+    for &i in params {
+        let v = &mut values[usize::from(i)];
+        *v = from_record_variable(std::mem::replace(v, Value::Null));
+    }
 }
