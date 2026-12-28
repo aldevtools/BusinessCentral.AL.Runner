@@ -130,6 +130,7 @@ mod fieldref_value_into;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;
+mod flowfield_validate;
 mod flowfields;
 mod geturl;
 mod globaltriggers;
@@ -2263,6 +2264,7 @@ impl Session {
     pub fn instance(&mut self, object: usize) -> Rc<RefCell<Instance>> {
         let engine = self.engine.clone();
         let globals = self.slot_defaults(&engine.program.objects[object].globals);
+        self.note_request_page_source(object, &globals);
         if engine.program.objects[object].kind == ir::ObjKind::Codeunit {
             globals
                 .iter()

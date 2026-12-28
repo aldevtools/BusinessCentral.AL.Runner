@@ -30,6 +30,7 @@ mod boolean_filter_error;
 mod caption;
 mod changed_system_id;
 mod delete_all;
+pub(crate) use delete_all::row_record;
 mod delete_all_cursor;
 mod delete_all_flow;
 pub(crate) mod delete_all_media;
@@ -97,6 +98,7 @@ mod stale;
 mod stale_rule;
 mod store_write;
 mod tenant_media_rows;
+mod tenant_relation_insert;
 mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
@@ -104,9 +106,9 @@ mod guarded_run_body;
 pub(crate) mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
-mod locking_read_cells;
+mod locking_reads;
 mod lone_range_filter;
-pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+pub(crate) use locking_reads::{LockingReadNote, StaleWrite};
 mod blob_in_hand;
 use blob_in_hand::InHand;
 mod uncreated_import;
@@ -845,7 +847,13 @@ impl Session {
     }
 
     /// Runs the extension trigger `name`, if any, with the record and `xrec`.
-    fn run_ext_trigger(&mut self, t: &TableDef, name: &str, rec: &Rec, xrec: Option<&Rec>) -> Result<(), Signal> {
+    pub(crate) fn run_ext_trigger(
+        &mut self,
+        t: &TableDef,
+        name: &str,
+        rec: &Rec,
+        xrec: Option<&Rec>,
+    ) -> Result<(), Signal> {
         for (o, r) in self.ext_triggers_in_order(t, name) {
             self.run_trigger(o, r, rec, xrec)?;
         }
@@ -872,7 +880,7 @@ impl Session {
     /// `Rec` and `xRec` are passed by reference, so subscribers' changes show
     /// in the caller and in later subscribers
     /// (corpus:"Test Event ByRef Mut").
-    fn table_event(
+    pub(crate) fn table_event(
         &mut self,
         t: &TableDef,
         event: &str,

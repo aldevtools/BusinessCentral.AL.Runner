@@ -818,6 +818,10 @@ pub struct RecordState {
     /// Where the row the buffer holds came from, for the hand-on of assumption `by-value-validate-hand-on` (see
     /// [`RowSource`]).
     pub row_source: RowSource,
+    /// The record is the temporary `Rec` of a report instance, its request page's SourceTable record. It belongs to that
+    /// slot: a copy does not take it (al-vm `records/by_value_view/hand_on.rs` `note_request_page_source` sets it and names
+    /// who builds the slot).
+    pub request_page_source: bool,
     /// The marks of this state (ADR-088, [`crate::marks`]). No kind exists yet, so it is always empty. `marks` above is
     /// AL's `Mark` method.
     pub value_marks: crate::marks::Marks,
@@ -1443,6 +1447,7 @@ impl RecordState {
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
+        st.request_page_source = false;
         if self.security_filtering_array {
             st.security_filtering_unmeasured_copy(self);
         }
