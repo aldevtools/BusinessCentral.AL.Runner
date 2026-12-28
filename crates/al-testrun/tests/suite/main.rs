@@ -111,6 +111,7 @@ mod report_default_layout;
 mod report_render_discarded;
 mod report_request_values;
 mod report_saved_values_isolation;
+mod report_target_format;
 mod report_trigger_lazy_refusal;
 mod report_unpinned_errors;
 mod report_view_over_stored_filters;

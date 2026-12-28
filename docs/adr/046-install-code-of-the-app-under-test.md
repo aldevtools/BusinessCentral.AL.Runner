@@ -1451,7 +1451,9 @@ it writes its insert buffer. The buffer sets `SystemRowVersion`.
    `install-stamps-at-the-statement`.
 3. Where the order of those routines rests on an assumption (amendments 3 and 10), the read carries that assumption too
    (test `the_time_stamps_carry_the_assumption_the_order_of_two_routines_rests_on`). Before, it was refused.
-4. Two reads stay refused, where an app has two or more install routines in one part:
+4. Two reads stay refused, where an app has two or more install routines in one part. Only the two routes that read one
+   field refuse them: the field in AL code and `FieldRef.Value`. A query, a FlowField, and a filter or sort on the stamp
+   are served and flagged.
    - `SystemRowVersion` of a row they wrote (test `the_row_version_of_an_install_row_stays_refused`).
    - `SystemCreatedAt` and `SystemModifiedAt` of a row they wrote, where the order of two of them is not measured (test
      `the_time_stamps_stay_refused_where_the_order_of_two_routines_is_not_measured`).

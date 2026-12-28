@@ -50,7 +50,8 @@
 //!   `field unseeded`, `field demo_tables`: key (`Key::refused_reads`). `field resource_overrides`: key (the SHA-256
 //!   digests of the texts of the files the login read, `StartKey`). `field test_data`: key (`Key::backing`) and engine.
 //!   `field license`: key (`Key::license`) and engine; `field license_caps`: engine (worked out from the license on
-//!   first use). `field skipped_apps`, `field write_in_try_allowed`, `field dependencies_published_global`: engine.
+//!   first use). `field skipped_apps`, `field unsourced_objects` (named in refusals, and the publisher IDs of Event Subscription rows), `field write_in_try_allowed`,
+//!   `field dependencies_published_global`: engine.
 //!   `field company_refusal`: after (with it no session of the run opens the company, `run_codeunit_inner`).
 //!   `field resources_read`, `field dotnet_called`: after (written by any session that reads a resource file or makes
 //!   such a `DotNet` call, and read only when the install baseline is kept, before a test session opens the company; a
@@ -77,8 +78,8 @@
 //! - `crates/al-testrun/src/profiling/mod.rs` `static INTERNER`, `static ON`, `static STATE`, `static GENERATION`,
 //!   `static NEXT`, `static THREAD_ID`, `static LEGACY`: gated (the profiler: `profiling::active()` is in the gate).
 //! - `crates/al-testrun/src/host.rs` `static SERVER_URL`, `static PUBLIC_BASE_URLS`, `static COMPANIES`, `static COMPANY_NAME`: key (a serve
-//!   request sets them: `Key::run`, `RunSettings`, by content; the company name also reaches `Key::company`). `static FILES_DIR`, `static ENVIRONMENT`, `static ON`: run (`OnceLock`s, set once
-//!   per process whatever a later request asks: `--files-dir`, `--environment`, `ALRUNNER_REAL_CLOCK`; a run with a
+//!   request sets them: `Key::run`, `RunSettings`, by content; the company name also reaches `Key::company`). `static FILES_DIR`, `static ENVIRONMENT`, `static MEASURED_APPLICATION_IDENTIFIER`, `static ON`: run (`OnceLock`s, set once
+//!   per process whatever a later request asks: `--files-dir`, `--environment`, the measured server line of al-test-cli, `ALRUNNER_REAL_CLOCK`; a run with a
 //!   files directory or the real clock takes no start, `host::unkeyed`, `NotTaken::Unkeyed`). The run clock is begun
 //!   per run (`RunClock`, `Scratch::clock`), not kept here: `Key::clock` holds it.
 //! - `crates/al-testrun/src/dotnet.rs` `static BUILD`, `static PROCESSES`, `static START_ON_THIS_THREAD`: run (the sidecar
@@ -94,3 +95,5 @@
 //! - `crates/al-testrun/src/login_replay.rs` `static NEXT`: run (the numbers a backing that does not say who it is gets,
 //!   one per session, so its key matches no other key).
 //! - `crates/al-testrun/src/report_render.rs` `static STARTS`: run (a counter for the folder name of a render sidecar).
+//! - `crates/al-testrun/src/effect_check.rs` `static ON`: run (`AL_EFFECT_LOG_CHECK`, read once per process: a diagnostic
+//!   that prints one stderr line per test body and changes no outcome; the log it reads is the `Session`'s own).

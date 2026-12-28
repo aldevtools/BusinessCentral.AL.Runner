@@ -182,6 +182,8 @@ macro_rules! session_fields {
                 in_test_codeunit,
                 isolation_from_hub,
                 hub_disabled,
+                // A function of the program and the isolation, both in the login replay key (al-testrun `started_open::plan`).
+                started_open [own_key_field],
                 // TestIsolation = Codeunit (`records/blob_saves.rs`).
                 blob_saves,
                 // The login replay key holds the codeunit only when the login read it (`StartKey::codeunit`, ADR-073
@@ -200,6 +202,9 @@ macro_rules! session_fields {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,
                 // `pages/rows.rs`, `pages/document_handler_error.rs` (written by `caught_errors.rs`).
                 caught_errors,
+                // The effect log (ADR-087, `effect_log.rs`): read only as the window since a mark of the same session. No
+                // gate reads it yet; al-testrun `effect_check.rs` compares it with the counters above.
+                effect_log,
                 // `records.rs` (`SqlCounters::enter`), `isdirty.rs`, `globaltriggers.rs` (written by `lib.rs`). Real
                 // logins of one key differ in it: the WorkDate step's recorded run (al-testrun `install::LoginMemo`)
                 // answers without the call.
@@ -382,7 +387,6 @@ macro_rules! session_fields {
                 truncate_undo => |s: &Session| s.truncate_undo.is_empty(),
                 validating => |s: &Session| s.validating.is_empty(),
                 stamp_validating => |s: &Session| s.stamp_validating.is_empty(),
-                validate_events => |s: &Session| s.validate_events.is_empty(),
                 validate_site => |s: &Session| s.validate_site.is_none(),
                 validate_sites => |s: &Session| s.validate_sites.is_empty(),
                 shared_views => |s: &Session| s.shared_views.at_rest(),
@@ -397,7 +401,7 @@ macro_rules! session_fields {
                 modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
                 row_code_unmeasured => |s: &Session| s.row_code_unmeasured.borrow().is_empty(),
-                shared_proc_xrec => |s: &Session| s.shared_proc_xrec.is_empty(),
+                shared_xrecs => |s: &Session| s.shared_xrecs.is_empty(),
                 iface_frames => |s: &Session| s.iface_frames.is_empty(),
                 run_callers => |s: &Session| s.run_callers.is_empty(),
                 field_error_form => |s: &Session| s.field_error_form.is_none(),

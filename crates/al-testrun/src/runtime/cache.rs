@@ -298,50 +298,6 @@ pub(crate) fn cache_order(
     (order, n_cached)
 }
 
-/// Each app's place (`al_ir::AppInfo::list_position`) in the list of a pass compiled from source (`cache_order` where
-/// `cache_applies`), with `install_list` where the caller lists its apps as published (`published`).
-pub(crate) fn caller_list(
-    apps: &[al_sema::workspace::AppSource],
-    kinds: &[al_sema::AppKind],
-    manifests: &[Manifest],
-    on_workspace: &[bool],
-    cache_applies: bool,
-    published: bool,
-) -> Vec<usize> {
-    let mut fresh = if cache_applies {
-        cache_order(apps, kinds, manifests, on_workspace).0
-    } else {
-        (0..apps.len()).collect()
-    };
-    if published {
-        fresh = install_list(fresh, kinds, manifests);
-    }
-    let mut list = vec![0; apps.len()];
-    for (place, &app) in fresh.iter().enumerate() {
-        list[app] = place;
-    }
-    list
-}
-
-/// The list the apps of a run install in (`al_ir::AppInfo::list_position`) when the caller lists them as its environment
-/// publishes them (`RunOptions::published_in_order`): `list`, with the partner dependency apps in the caller's order, in
-/// the places they hold. Microsoft's apps and the apps under test keep their places (ADR-082 decision 1).
-fn install_list(mut list: Vec<usize>, kinds: &[al_sema::AppKind], manifests: &[Manifest]) -> Vec<usize> {
-    let partner = |i: usize| {
-        kinds[i] == al_sema::AppKind::Dependency
-            && manifests
-                .get(i)
-                .is_some_and(|m| !al_ir::is_microsoft_publisher(&m.publisher))
-    };
-    let places: Vec<usize> = (0..list.len()).filter(|&p| partner(list[p])).collect();
-    let mut as_listed: Vec<usize> = places.iter().map(|&p| list[p]).collect();
-    as_listed.sort_unstable();
-    for (p, app) in places.into_iter().zip(as_listed) {
-        list[p] = app;
-    }
-    list
-}
-
 /// The builtins catalog of a compile for `target` (the runtime's own without one).
 pub(crate) fn catalog_for(target: Option<&al_version::Target>) -> al_builtins::catalog::Catalog {
     match target {

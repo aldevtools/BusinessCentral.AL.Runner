@@ -908,10 +908,12 @@ impl Session {
         let extensions_of_its_app = p.extensions.iter().all(|e| {
             objects[*e].app == o.app
                 && objects[*e].properties.is_empty()
-                && (objects[*e].routines.iter()).all(|r| r.is_trigger || r.name.starts_with("__source"))
+                && objects[*e]
+                    .written_routines()
+                    .all(|r| r.is_trigger || r.name.starts_with("__source"))
         });
         let repeater = p.controls.iter().any(|c| c.kind == al_ir::ControlKind::Repeater);
-        let triggers = o.routines.iter().all(|r| r.is_trigger)
+        let triggers = o.written_routines().all(|r| r.is_trigger)
             && p.triggers.iter().all(|(n, _)| n == "onopenpage")
             && p.ext_triggers.iter().all(|(n, _, _)| n == "onopenpage");
         let page_measured = self.table_runs_no_trigger(table)

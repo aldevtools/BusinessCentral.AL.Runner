@@ -17,6 +17,7 @@ mod meter;
 
 use al_test_cli::runtime;
 use al_testrun::runtime::SLOWEST;
+use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
 use meter::Meter;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -540,6 +541,97 @@ fn a_full_list_with_every_codeunit_over_the_limit_can_hide_another() {
     assert!(!more_can_be_over(&[&short]), "a shorter list is complete");
 }
 
+/// Record writes after many pages with a part were opened and closed: a write asks which pages hold the record, and that
+/// question must not walk the parts of the closed pages (al-runner issue 11042). The limits: this app's one test on
+/// 2026-12-26 plus 10 %, and three times its CPU time for the fallback.
+const CLOSED_PAGES: usize = 300;
+const RECORD_WRITES: usize = 100_000;
+const PAGES_LIMIT_INSTRUCTIONS: u64 = 649_000_000;
+const PAGES_LIMIT_CPU_NS: u64 = 168_000_000;
+
+/// The app of the closed-pages budget: a host page with a part, opened and closed, then whole record assignments.
+fn closed_pages_app() -> al_sema::workspace::AppSource {
+    let src = format!(
+        "table 50010 Row {{ fields {{ field(1; K; Integer) {{ }} }} }}
+page 50011 Lines {{ PageType = ListPart; SourceTable = Row;
+  layout {{ area(content) {{ repeater(R) {{ field(K; Rec.K) {{ }} }} }} }} }}
+page 50012 Host {{ PageType = Card; SourceTable = Row;
+  layout {{ area(content) {{ field(K; Rec.K) {{ }} part(Sub; Lines) {{ }} }} }} }}
+codeunit 50013 Tests {{ Subtype = Test;
+  [Test] procedure Run()
+  var A: Record Row; B: Record Row; I: Integer;
+  begin
+    for I := 1 to {CLOSED_PAGES} do OpenAndClose();
+    for I := 1 to {RECORD_WRITES} do B := A;
+  end;
+  local procedure OpenAndClose()
+  var P: TestPage Host;
+  begin P.OpenView(); P.Sub.First(); P.Close(); end;
+}}
+"
+    );
+    al_sema::workspace::AppSource {
+        id: "6f0a3c2e-9d14-4c7b-8e52-1a7d0b9c4e31".into(),
+        name: "Closed Pages Bench".into(),
+        dependencies: vec![],
+        files: vec![("closed.al".into(), src)],
+    }
+}
+
+#[test]
+#[ignore = "perf budget: run with `cargo test --release -p al-test-cli --test perf_budget -- --ignored`"]
+fn record_writes_do_not_walk_the_pages_that_are_gone() {
+    if cfg!(debug_assertions) {
+        panic!("perf budgets are only meaningful in --release; this is a debug build");
+    }
+    // Inherited by the threads the run starts.
+    let meter = Meter::new(true);
+    let counting = matches!(meter, Meter::Instructions(_));
+    meter::print_mode(counting);
+    let opts = al_testrun::runtime::RunOptions {
+        only: Some(vec![(0, 50013)]),
+        ..Default::default()
+    };
+    let used = (0..RUNS)
+        .map(|_| {
+            let compiled = al_testrun::runtime::CorpusRuntime::compile_suites(
+                vec![closed_pages_app()],
+                vec![al_sema::AppKind::Workspace],
+                &[Default::default()],
+                &Default::default(),
+                None,
+                &[al_testrun::runtime::SuiteRun::everything()],
+                &opts,
+            )
+            .unwrap();
+            let (rt, count) = meter.measure(|| {
+                al_testrun::runtime::CorpusRuntime::run_compiled(&compiled, None, Default::default(), &opts)
+            });
+            assert!(
+                rt.results().len() == 1 && rt.results()[0].outcome == al_testrun::Outcome::Pass,
+                "the test of the closed-pages budget did not pass: {:?}",
+                rt.results().first().map(|r| &r.outcome)
+            );
+            count
+        })
+        .min()
+        .unwrap();
+    let limit = if counting {
+        PAGES_LIMIT_INSTRUCTIONS
+    } else {
+        PAGES_LIMIT_CPU_NS
+    };
+    eprintln!("closed-pages budget: {used} for {CLOSED_PAGES} pages, {RECORD_WRITES} writes (limit {limit})");
+    meter::enforce(
+        counting,
+        used > limit,
+        &format!(
+            "over the closed-pages budget ({}): used {used}, limit {limit}",
+            meter.name()
+        ),
+    );
+}
+
 #[test]
 #[ignore = "perf budget: run with `cargo test --release -p al-test-cli --test perf_budget -- --ignored`"]
 fn a_full_corpus_run_with_the_microsoft_apps_stays_within_its_budget() {
@@ -633,5 +725,97 @@ fn a_full_corpus_run_with_the_microsoft_apps_stays_within_its_budget() {
             "the run used {best} {unit} at best of {WITH_APPS_RUNS}, over the limit of {limit} \
              (runtime phases {runtime:.1} s, for information):\n{err}"
         ),
+    );
+}
+
+/// Install routines that share their reach: the facts of the install code must not cost a walk of the static reach per
+/// routine (al-runner issue 11042: every routine's walk inserted the same subscribers again, 1016 M instructions here).
+/// The limits: the run of one empty test beside this app took 252 M instructions on 2026-12-26 (plus 10 %) and 30 ms of
+/// CPU time (three times that, the fallback).
+const INSTALL_ROOTS: usize = 200;
+const SHARED_ROUTINES: usize = 100;
+const TABLE_SUBSCRIBERS: usize = 100;
+const INSTALL_LIMIT_INSTRUCTIONS: u64 = 277_400_000;
+const INSTALL_LIMIT_CPU_NS: u64 = 92_000_000;
+
+/// The app of the install budget.
+fn install_app() -> al_sema::workspace::AppSource {
+    let mut src = String::from("table 50000 Seen { fields { field(1; K; Integer) { } } }\n");
+    src.push_str("codeunit 50001 Shared { procedure P0() begin P1(); end;\n");
+    for i in 1..SHARED_ROUTINES {
+        src.push_str(&format!(
+            "procedure P{i}() var R: Record Seen; begin P{}(); end;\n",
+            i + 1
+        ));
+    }
+    src.push_str(&format!("procedure P{SHARED_ROUTINES}() begin end; }}\n"));
+    src.push_str("codeunit 50002 Subs {\n");
+    for i in 0..TABLE_SUBSCRIBERS {
+        src.push_str(&format!(
+            "[EventSubscriber(ObjectType::Table, Database::Seen, OnAfterInsertEvent, '', false, false)] \
+             local procedure S{i}(var Rec: Record Seen) begin end;\n"
+        ));
+    }
+    src.push_str("}\ncodeunit 50003 Tests { Subtype = Test; [Test] procedure Run() begin end; }\n");
+    for i in 0..INSTALL_ROOTS {
+        src.push_str(&format!(
+            "codeunit {} I{i} {{ Subtype = Install; trigger OnInstallAppPerCompany() var S: Codeunit Shared; \
+             begin S.P0(); end; }}\n",
+            51000 + i
+        ));
+    }
+    al_sema::workspace::AppSource {
+        id: "1c1f6d8e-3f0b-4a52-9d57-5f4b0a7e11a2".into(),
+        name: "Install Bench".into(),
+        dependencies: vec![],
+        files: vec![("install.al".into(), src)],
+    }
+}
+
+#[test]
+#[ignore = "perf budget: run with `cargo test --release -p al-test-cli --test perf_budget -- --ignored`"]
+fn the_facts_of_install_code_do_not_walk_the_reach_once_per_routine() {
+    if cfg!(debug_assertions) {
+        panic!("perf budgets are only meaningful in --release; this is a debug build");
+    }
+    // Inherited by the threads the run starts.
+    let meter = Meter::new(true);
+    let counting = matches!(meter, Meter::Instructions(_));
+    meter::print_mode(counting);
+    let opts = RunOptions {
+        only: Some(vec![(0, 50003)]),
+        ..Default::default()
+    };
+    let used = (0..RUNS)
+        .map(|_| {
+            let compiled = CorpusRuntime::compile_suites(
+                vec![install_app()],
+                vec![al_sema::AppKind::Workspace],
+                &[Default::default()],
+                &Default::default(),
+                None,
+                &[SuiteRun::everything()],
+                &opts,
+            )
+            .unwrap();
+            let (rt, count) = meter.measure(|| CorpusRuntime::run_compiled(&compiled, None, Default::default(), &opts));
+            assert!(
+                rt.results().len() == 1 && rt.results()[0].outcome == al_testrun::Outcome::Pass,
+                "the test of the install budget did not pass"
+            );
+            count
+        })
+        .min()
+        .unwrap();
+    let limit = if counting {
+        INSTALL_LIMIT_INSTRUCTIONS
+    } else {
+        INSTALL_LIMIT_CPU_NS
+    };
+    eprintln!("install budget: {used} for {INSTALL_ROOTS} install routines (limit {limit})");
+    meter::enforce(
+        counting,
+        used > limit,
+        &format!("over the install budget ({}): used {used}, limit {limit}", meter.name()),
     );
 }

@@ -162,7 +162,8 @@ impl crate::Session {
     /// codeunit (a workspace login subscriber that reaches Microsoft's telemetry code does). The workspace objects it
     /// ran are in `entered`, and the open's trace is part of the record of its codeunit (al-testrun `record_trace`
     /// takes it with the first test's; with the trace on no session takes a login another one ran, `coverage_at_rest`),
-    /// so a change that reaches such an object selects the codeunit.
+    /// so a change that reaches such an object selects the codeunit. The company open of a session a test starts runs for that
+    /// test only: a call there is the test's.
     ///
     /// A call with only dependency-app routines on its part of the stack, in code that no test's own code started, is
     /// no test's state either: the install baseline with `Company-Initialize`, a step of the test runner around a test
@@ -171,7 +172,7 @@ impl crate::Session {
     /// also inside one of the others: a workspace routine below it made the write, not the call.
     #[inline]
     pub(crate) fn note_dotnet(&self) {
-        if !self.coverage.impact_on || self.opening_company {
+        if !self.coverage.impact_on || self.opening_company && !self.background_session {
             return;
         }
         let program = &self.engine.program;

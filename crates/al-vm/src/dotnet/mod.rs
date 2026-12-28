@@ -34,6 +34,7 @@ use pure::CONSTRUCT;
 mod business_chart_data;
 mod image_handler;
 mod key_vault;
+mod permission_set_relations;
 mod query_metadata;
 pub mod registry;
 mod rendered;
@@ -62,7 +63,7 @@ use al_host::dotnet::{
 };
 use al_ir as ir;
 use policy::{Access, Policy};
-use registry::{MemberKind, Registry};
+use registry::{MemberKind, Pin, Registry, RegistryMember};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -632,7 +633,9 @@ impl Session {
         // 1. The registry: a registered type is served here for all its members.
         let engine = self.engine.clone();
         if let Some(rt) = engine.dotnet.registry.get(&clr_type) {
-            let Some(m) = rt.member(&member, kind) else {
+            let served =
+                |m: &&RegistryMember| !matches!(m.pin, Pin::MeasuredServer(_)) || self.measured_server().is_some();
+            let Some(m) = rt.member(&member, kind).filter(served) else {
                 return unsupported(format!(
                     "DotNet {shown}: a member the runtime does not implement for a registry type (never forwarded to .NET, ADR-014 section 1)"
                 ));
