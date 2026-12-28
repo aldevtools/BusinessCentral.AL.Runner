@@ -16,3 +16,8 @@ LT R8 Ro Tests::KD_NX19_M2_OK_20	ASSUMED linked-part-filter-landing (corpus PR 2
 LT R8 Ro Tests::K_LAST_M2_OK_2	ASSUMED linked-part-filter-landing (corpus PR 2922)
 LT R8 Ro Tests::K_LAST_PREV_M2_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
 LT R8 Ro Tests::U_LAST_M2_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::K_LAST_M2_OK_19	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::KD_LAST_M2_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::K_LAST_M3_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::KD_LAST_M3_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::K_LAST_M3_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
