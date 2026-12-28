@@ -1301,8 +1301,7 @@ impl Session {
         t.ascending = v.ascending;
         t.field_descending = v.field_descending;
         if !v.temporary {
-            t.marks = v.marks.clone();
-            t.marked_only = v.marked_only;
+            t.take_mark_set(&v);
         }
         drop(t);
         self.callers_item_view(inst, &target);

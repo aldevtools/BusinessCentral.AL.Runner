@@ -132,7 +132,13 @@ impl Session {
     /// `Truncate`: deletes every row without triggers and, with `reset`, restarts the
     /// AutoIncrement counter (corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue). Guards the
     /// corpus pins raise their message; the rest of the guards BC runs are refused.
-    pub(crate) fn truncate(&mut self, t: &TableDef, rec: &crate::records::Rec, reset: bool) -> Result<Value, Signal> {
+    pub(crate) fn truncate(
+        &mut self,
+        t: &TableDef,
+        rec: &crate::records::Rec,
+        reset: bool,
+        argument: bool,
+    ) -> Result<Value, Signal> {
         let error = |message: &str| -> Result<Value, Signal> {
             Err(Signal::Error(Box::new(AlError {
                 message: message.into(),
@@ -239,7 +245,7 @@ impl Session {
             self.autoinc.insert(slot, 0);
         }
         self.writes.delete();
-        self.store_delete_all(rec, &cx, t, &filters)?;
+        self.truncate_rows(t, rec, &cx, &filters, argument)?;
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
         Ok(Value::Boolean(true))

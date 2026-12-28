@@ -74,11 +74,44 @@ impl Session {
     ) -> Result<Value, Signal> {
         self.tenant_set_truncate(cx, t, rec)?;
         self.note_truncate_write(rec, t, argument);
-        let out = self.truncate(t, rec, reset);
+        let out = self.truncate(t, rec, reset, argument);
         let counter = self.store.change_counter();
         self.effect_log
             .bulk_ended(t.object, crate::state::TxWriteKind::Truncate, counter);
         out
+    }
+
+    /// The rows a `Truncate` of `rec` removes, without triggers: those of `filters`, and of them only the marked ones for
+    /// `Truncate()` with MarkedOnly on, its result not used and no OnDatabaseDelete event
+    /// (corpus-pr3011:"LT Marks CalcSums"/Truncate_OneMarked_MarkedOnly, Truncate_NoneMarked_MarkedOnly and
+    /// Truncate_MarkedOnly_AndFilter). Every other Truncate removes all of `filters`.
+    pub(crate) fn truncate_rows(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        cx: &al_data::AccessContext,
+        filters: &[al_builtins::filter::FieldFilter],
+        argument: bool,
+    ) -> Result<(), Signal> {
+        let marked = rec.borrow().marked_only
+            && !argument
+            && !self.ret_used
+            && !self.global_enabled(t, GlobalOp::Delete)?;
+        if marked {
+            // The scan passes the marked rows only (`Session::mark_passes`); `read` counts no read of AL code.
+            let rows = self.rows_in_order(rec, t, true, false)?;
+            let in_filters = (self.store_for(rec)?)
+                .read_silently(|s| s.count(cx, t, filters))
+                .map_err(|e| Signal::unsupported(format!("{e}")))?;
+            if rows.len() < in_filters {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyTruncate);
+                for row in rows {
+                    self.store_delete(rec, cx, t, &t.primary_key(&row))?;
+                }
+                return Ok(());
+            }
+        }
+        self.store_delete_all(rec, cx, t, filters)
     }
 
     /// The rows of `delete_all_selected` one by one, each a `Delete` of `run` with its triggers and events, on one fresh set of
