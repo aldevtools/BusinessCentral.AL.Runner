@@ -429,6 +429,48 @@ pageextension 75378 "RT Ext List Ext" extends "RT Ext List"
             exit(false);
     end;
 }
+page 75379 "RT Named Self Card"
+{
+    PageType = Card; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(General) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+    var Blocked: Boolean;
+    trigger OnInsertRecord(BelowxRec: Boolean) Ok: Boolean
+    begin
+        Rec.Insert();
+        if Blocked then
+            Ok := false;
+    end;
+}
+page 75380 "RT Named Self True Card"
+{
+    PageType = Card; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(General) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Ok: Boolean
+    begin
+        Rec.Insert();
+        Ok := true;
+    end;
+}
+page 75381 "RT Named Unset Card"
+{
+    PageType = Card; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(General) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+    var Blocked: Boolean;
+    trigger OnModifyRecord() Ok: Boolean
+    begin
+        if Blocked then
+            Ok := false;
+    end;
+}
+page 75382 "RT Named Set Card"
+{
+    PageType = Card; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(General) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+    trigger OnModifyRecord() Ok: Boolean
+    begin
+        Ok := true;
+    end;
+}
 codeunit 75374 "RT Mode"
 {
     SingleInstance = true;
@@ -701,6 +743,35 @@ codeunit 75355 T
         Setup(); P.OpenNew(); P."Code".SetValue('N1');
         P.Name.SetValue('new'); P.Close(); exit(Done());
     end;
+    procedure NamedSelfNew(): Text
+    var P: TestPage "RT Named Self Card";
+    begin
+        Setup(); P.OpenNew(); P."Code".SetValue('N1'); P.Name.SetValue('new'); P.Close(); exit(Done());
+    end;
+    procedure NamedSelfTrueNew(): Text
+    var P: TestPage "RT Named Self True Card";
+    begin
+        Setup(); P.OpenNew(); P."Code".SetValue('N1'); P.Name.SetValue('new'); P.Close(); exit(Done());
+    end;
+    procedure NamedUnsetRaisedEdit(): Text
+    var P: TestPage "RT Named Unset Card";
+    begin
+        Setup(); P.OpenEdit(); P.GoToKey('R1'); asserterror P.Name.SetValue('0123456789012345678901234567890123456789');
+        P.Name.SetValue('edited'); P.Close(); exit(Done());
+    end;
+    procedure NamedSetRaisedEdit(): Text
+    var P: TestPage "RT Named Set Card";
+    begin
+        Setup(); P.OpenEdit(); P.GoToKey('R1'); asserterror P.Name.SetValue('0123456789012345678901234567890123456789');
+        P.Name.SetValue('edited'); P.Close(); exit(Done());
+    end;
+    procedure NamedUnsetStoredChangedEdit(): Text
+    var P: TestPage "RT Named Unset Card"; Row: Record "RT Row";
+    begin
+        Setup(); P.OpenEdit(); P.GoToKey('R1');
+        Row.Get('R1'); Row.Name := 'other'; Row.Modify(false);
+        P.Name.SetValue('edited'); P.Close(); exit(Done());
+    end;
     procedure MMFixGoToKeyMiss(): Text
     var P: TestPage "RT MM Fix"; Mode: Codeunit "RT Mode";
     begin
@@ -845,15 +916,11 @@ fn served(proc: &str, want: &str) {
 /// procedure.
 #[test]
 fn measured_neighbors_are_served() {
-    let start = "R1=start R2=second (2 rows)";
     let edited = "R1=edited R2=second (2 rows)";
     let saved = format!("M R1 edited; T-mod R1 edited; | {edited}");
-    let vetoed = format!("M R1 edited; | {start}");
     let inserted = "I N1 ; T-ins N1 ; M N1 new; T-mod N1 new; | N1=new R1=start R2=second (3 rows)";
     for (proc, want) in [
-        ("FalseInsertKeyOnlyClose", &*format!("I N1 ; | {start}")),
-        ("CondListModifyNext", &saved),
-        ("CondNamedModifyNext", &vetoed),
+        ("CondListModifyNext", saved.as_str()),
         ("CondModifyAction", &saved),
         ("CondModifyOpenView", &saved),
         (
@@ -866,14 +933,11 @@ fn measured_neighbors_are_served() {
             "SideCondEdit",
             "M R1 edited; T-mod R1 touched; | R1=touched R2=second (2 rows)",
         ),
-        ("InsSelfFalseNew", "I N1 ; | N1=new R1=start R2=second (3 rows)"),
-        ("ModSelfFalseEdit", &format!("| {edited}")),
         (
             "ExitTrueInsModifyNew",
             &inserted.replace("T-ins N1 ", "T-ins N1 by insert"),
         ),
         ("ModModeCondEdit", "M R1 edited; | edited"),
-        ("NamedFalseExitEdit", &format!("M R1 veto; | {start}")),
         (
             "CondModifyLastNext",
             "M R2 edited; T-mod R2 edited; | R1=start R2=edited (2 rows)",
@@ -886,7 +950,6 @@ fn measured_neighbors_are_served() {
             "CondInsertLastNext",
             "I Z1 ; T-ins Z1 ; M Z1 new; T-mod Z1 new; | R1=start R2=second Z1=new (3 rows)",
         ),
-        ("FalseModifyLastNext", &format!("M R2 edited; | {start}")),
         (
             "CondTouchEdit",
             "M R2 edited; T-mod R2 edited; | R1=cu R2=edited (2 rows)",
@@ -898,7 +961,6 @@ fn measured_neighbors_are_served() {
         ("MMArgAssign", "M mode=2 name=Yes; | R1=edited R2=second"),
         ("CondGoToKeyMissClose", &saved),
         ("CondGoToKeyMissNext", &saved),
-        ("FalseGoToKeyMissClose", &vetoed),
         ("MMFixGoToKeyMiss", "M mode=2 name=edited; | R1=start R2=second"),
         ("MMFixOtherRowChanged", "M mode=2 name=edited; | R1=start R2=other"),
     ] {
@@ -910,7 +972,16 @@ fn measured_neighbors_are_served() {
 #[test]
 fn unmeasured_neighbors_are_refused() {
     let exit = "ended without running its exit(value)";
+    let named = "ended with its named return value set to false";
     for (proc, why) in [
+        // a named return value that ends false outside the probe's Card: main's answer
+        ("FalseInsertKeyOnlyClose", named),
+        ("CondNamedModifyNext", named),
+        ("InsSelfFalseNew", named),
+        ("ModSelfFalseEdit", named),
+        ("NamedFalseExitEdit", named),
+        ("FalseModifyLastNext", named),
+        ("FalseGoToKeyMissClose", named),
         // a later call after the veto of the insert
         ("FalseInsertThenAgain", "after its OnInsertRecord vetoed the insert"),
         ("FalseInsertThenClose", "after its OnInsertRecord vetoed the insert"),
@@ -941,10 +1012,7 @@ fn an_extension_keeps_mains_veto_where_bc_ends_another_way() {
         "M N1 new; | N1= R1=start R2=second (3 rows)"
     );
     // Main refused an extension's veto of the insert on a Card.
-    refused(
-        "ExtInsSelfNew",
-        "the page extension's oninsertrecord trigger ended without running its exit(value)",
-    );
+    refused("ExtInsSelfNew", "answered false on a page that is not a top-level list");
     served(
         "ExtModifyClose",
         "M R1 edited; T-mod R1 edited; | R1=edited R2=second (2 rows)",
@@ -989,4 +1057,25 @@ fn the_fixture_page_runs_only_with_its_assign_branch() {
         "M mode=3 name=edited; | R1=edited R2=second"
     );
     assert!(take_hits().is_empty());
+}
+
+/// A named return value that is true only because it starts as Yes is refused in the shapes of `saves_unlike_bc`, with
+/// main's text (main refused them: it read No). Corpus PR 3020 measures those shapes on the unnamed trigger.
+#[test]
+fn a_preset_named_yes_is_refused_where_the_unnamed_one_is() {
+    for proc in ["NamedSelfNew", "NamedUnsetRaisedEdit", "NamedUnsetStoredChangedEdit"] {
+        refused(proc, "ended with its named return value set to false");
+    }
+}
+
+/// The controls of the test above: `Ok := true` ran, so the value is the trigger's own and the answer is main's.
+#[test]
+fn an_assigned_named_yes_is_served_in_the_same_shapes() {
+    // The insert of the row the trigger stored itself is main's answer: the duplicate error.
+    let r = run_in(SRC, "T", "NamedSelfTrueNew");
+    assert!(
+        matches!(&r, Err(Signal::Error(e)) if e.code == "DB:RecordExists"),
+        "{r:?}"
+    );
+    clean("NamedSetRaisedEdit", "T-mod R1 edited; | R1=edited R2=second (2 rows)");
 }
