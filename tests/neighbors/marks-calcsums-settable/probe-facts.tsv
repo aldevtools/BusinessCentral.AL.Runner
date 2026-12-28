@@ -1,0 +1,44 @@
+# axis	value	cell
+calcsums MarkedOnly	Yes	corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly
+calcsums MarkedOnly	No	corpus-pr3011:"LT Marks CalcSums"/Sum_Marked_MarkedOnlyOff
+calcsums marked row count	0	corpus-pr3011:"LT Marks CalcSums"/Sum_NoneMarked_MarkedOnly
+calcsums marked row count	1	corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly
+calcsums marked row count	2	corpus-pr3011:"LT Marks CalcSums"/Sum_TwoMarked_MarkedOnly
+calcsums filter	none	corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly
+calcsums filter	normal field	corpus-pr3011:"LT Marks CalcSums"/Sum_MarkedOnly_AndFilter
+calcsums filter	FlowField	corpus-pr3011:"LT Marks CalcSums"/Sum_MarkedOnly_FlowFieldFilter
+calcsums record kind	database	corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly
+calcsums record kind	temporary	corpus-pr3011:"LT Marks CalcSums"/Sum_MarkedOnly_Temporary
+calcsums marked row deleted	no	corpus-pr3011:"LT Marks CalcSums"/Sum_TwoMarked_MarkedOnly
+calcsums marked row deleted	yes	corpus-pr3011:"LT Marks CalcSums"/Sum_MarkedOnly_MarkedRowDeleted
+calcsums call	Record.CalcSums	corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly
+calcsums call	FieldRef.CalcSum	corpus-pr3011:"LT Marks CalcSums"/Sum_FieldRef_MarksFromRecord
+truncate MarkedOnly	Yes	corpus-pr3011:"LT Marks CalcSums"/Truncate_OneMarked_MarkedOnly
+truncate MarkedOnly	No	corpus-pr3011:"LT Marks CalcSums"/Truncate_NoMarkedOnly_WithMarks
+truncate marked row count	0	corpus-pr3011:"LT Marks CalcSums"/Truncate_NoneMarked_MarkedOnly
+truncate marked row count	1	corpus-pr3011:"LT Marks CalcSums"/Truncate_OneMarked_MarkedOnly
+truncate marked row count	2	corpus-pr3011:"LT Marks CalcSums"/Truncate_MarkedOnly_AndFilter
+truncate filter	none	corpus-pr3011:"LT Marks CalcSums"/Truncate_OneMarked_MarkedOnly
+truncate filter	normal field	corpus-pr3011:"LT Marks CalcSums"/Truncate_MarkedOnly_AndFilter
+truncate argument	omitted	corpus-pr3011:"LT Marks CalcSums"/Truncate_OneMarked_MarkedOnly
+truncate result	not used	corpus-pr3011:"LT Marks CalcSums"/Truncate_OneMarked_MarkedOnly
+truncate database delete event	off	corpus-pr3011:"LT Marks CalcSums"/Truncate_OneMarked_MarkedOnly
+truncate record kind	database	corpus-pr3011:"LT Marks CalcSums"/Truncate_OneMarked_MarkedOnly
+settable marks set on	record	corpus-pr3011:"LT Marks SetTable"/SetTable_MarksFromRecord
+settable marks set on	RecordRef	corpus-pr3011:"LT Marks SetTable"/SetTable_MarksOnRecordRef
+settable source MarkedOnly	Yes	corpus-pr3011:"LT Marks SetTable"/SetTable_MarksFromRecord
+settable source MarkedOnly	No	corpus-pr3011:"LT Marks SetTable"/SetTable_MarkedOnlyOff
+settable source marked row count	0	corpus-pr3011:"LT Marks SetTable"/SetTable_MarkedOnly_NoMarks
+settable source marked row count	1	corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced
+settable source marked row count	2	corpus-pr3011:"LT Marks SetTable"/SetTable_MarksFromRecord
+settable target marks before	none	corpus-pr3011:"LT Marks SetTable"/SetTable_MarksFromRecord
+settable target marks before	other rows	corpus-pr3011:"LT Marks SetTable"/SetTable_UnmarkedSource_MarkedTarget
+settable target	record	corpus-pr3011:"LT Marks SetTable"/SetTable_MarksFromRecord
+settable target	Variant holding a record	corpus-pr3011:"LT Marks SetTable"/SetTable_IntoVariant
+settable ShareTable	omitted	corpus-pr3011:"LT Marks SetTable"/SetTable_MarksFromRecord
+settable ShareTable	false	corpus-pr3011:"LT Marks SetTable"/SetTable_ShareTableFalse
+settable ShareTable	true	corpus-pr3011:"LT Marks SetTable"/SetTable_TemporaryShared
+settable record kinds	database to database	corpus-pr3011:"LT Marks SetTable"/SetTable_MarksFromRecord
+settable record kinds	temporary to temporary	corpus-pr3011:"LT Marks SetTable"/SetTable_TemporaryToTemporary
+settable record kinds	temporary to database	corpus-pr3011:"LT Marks SetTable"/SetTable_TemporaryToPermanent
+settable record kinds	database to temporary	corpus-pr3011:"LT Marks SetTable"/SetTable_PermanentToTemporary

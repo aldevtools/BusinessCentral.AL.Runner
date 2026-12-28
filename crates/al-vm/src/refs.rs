@@ -1732,7 +1732,8 @@ impl Session {
             d.ascending = s.ascending;
             d.position = s.position.clone();
             d.take_buffer_marks(&s);
-            // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced.
+            // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
+            // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
             if d.marked_only != s.marked_only
                 || d.marks.len() != s.marks.len()
                 || !d.marks.iter().zip(&s.marks).all(|(a, b)| Self::same_values(a, b))
