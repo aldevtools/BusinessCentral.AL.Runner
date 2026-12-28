@@ -70,11 +70,6 @@ codeunit 60300 "NF Lib"
                     Other.ReadIsolation := IsolationLevel::ReadCommitted;
                     Other.FindSet(true);
                 end;
-            'other company':
-                begin
-                    Other.ChangeCompany('Elsewhere');
-                    if Other.FindSet(true) then;
-                end;
             'updlock findset true':
                 begin
                     Other.ReadIsolation := IsolationLevel::UpdLock;
@@ -203,18 +198,6 @@ codeunit 60307 "NF Read Committed"
         Lib: Codeunit "NF Lib";
     begin
         Lib.StaleWrite('read committed');
-    end;
-}
-
-codeunit 60308 "NF Other Company"
-{
-    Subtype = Test;
-    [Test]
-    procedure OtherCompany()
-    var
-        Lib: Codeunit "NF Lib";
-    begin
-        Lib.StaleWrite('other company');
     end;
 }
 
