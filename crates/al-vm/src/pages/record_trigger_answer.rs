@@ -35,8 +35,9 @@ const CODE: PinnedCode = PinnedCode {
 
 impl Session {
     /// The new rows of the vetoed-insert cells (corpus PR 3020), asked before OnInsertRecord runs: a Card, a List or a
-    /// ListPart opened by the test, not modal or a lookup, without AutoSplitKey and DelayedInsert, over a temporary source
-    /// only on a Card, with the key typed by the test. Every other new row keeps main's answer to a veto.
+    /// ListPart opened by the test, not modal or a lookup, or a Card over a stored table that a static `Page.RunModal(Id)`
+    /// statement without a record runs; without AutoSplitKey and DelayedInsert, over a temporary source only on a Card, with
+    /// the key typed by the test. Every other new row keeps main's answer to a veto.
     pub(super) fn vetoed_insert_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let top = st
             .borrow()
@@ -44,13 +45,21 @@ impl Session {
             .as_ref()
             .and_then(|(h, _)| h.upgrade())
             .unwrap_or_else(|| st.clone());
-        let opened = {
-            let t = top.borrow();
-            t.opened_by_test && !t.modal && !t.lookup
-        };
         let object = st.borrow().object as usize;
         let page_type = self.engine.object_facts[object].page_type_lower();
         let temporary = self.page_rec(st).borrow().temporary;
+        let opened = {
+            let t = top.borrow();
+            let by_test = t.opened_by_test && !t.modal && !t.lookup;
+            let modal_card = t.static_modal_without_record()
+                && !t.lookup
+                && !t.lookup_page_from_table
+                && t.host.is_none()
+                && st.borrow().host.is_none()
+                && page_type == "card"
+                && !temporary;
+            by_test || modal_card
+        };
         Ok(opened
             && matches!(page_type, "card" | "list" | "listpart")
             && (page_type == "card" || !temporary)
