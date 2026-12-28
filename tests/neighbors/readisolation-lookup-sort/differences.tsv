@@ -1,0 +1,4 @@
+# Sources are the BC cells of corpus PR 3013 ("RIF Read Tests", "RIF Call Order Tests").
+RIN Tests::DateKey_Get_Find_Next	ASSUMED flowfield-lookup-key-isolation corpus PR 3013 (open): Get and Find(=) under a Date lookup read the row and Next goes on
+RIN Tests::DateKey_RecordRefFindEquals	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order corpus PR 3013 (open): GetTable keeps the key, then Find(=) as on the record
+RIN Tests::Reported_StoredThenDateLookup_ReadCommitted_FindLast	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order corpus PR 3013 (open): ReadCommitted changes no row under a Date lookup
