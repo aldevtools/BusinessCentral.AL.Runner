@@ -107,7 +107,12 @@ fn measured_beside_own(
         return None;
     }
     let one_param: Vec<&(usize, ast::Routine)> = own.iter().filter(|(_, r)| r.params().count() == 1).collect();
-    let param_type = |r: &ast::Routine| r.params().next().and_then(|p| p.type_ref()).map(|t| t.text().to_string());
+    let param_type = |r: &ast::Routine| {
+        r.params()
+            .next()
+            .and_then(|p| p.type_ref())
+            .map(|t| t.text().to_string())
+    };
     if name == "update" && args == Some(1) {
         if !currpage {
             // Bare `Update(false)`: one own `local` `Update()` of the page, nothing else of the name.
@@ -267,10 +272,7 @@ pub(crate) fn beside_own_gate(
 /// Whether page `page` declares an `internal` parameterless `SaveRecord`.
 fn has_internal_save_record(ws: &Workspace, page: usize) -> bool {
     ws.object_ast(page).routines().any(|r| {
-        !r.is_trigger()
-            && r.name().eq_ignore_ascii_case("SaveRecord")
-            && r.is_internal()
-            && r.params().next().is_none()
+        !r.is_trigger() && r.name().eq_ignore_ascii_case("SaveRecord") && r.is_internal() && r.params().next().is_none()
     })
 }
 
