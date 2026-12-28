@@ -3,13 +3,24 @@
 //! answers 0 after FindSet, FindLast, `Find('-')` and `Find('+')`: assumption `flowfield-lookup-key-order`
 //! (corpus-pr3024:"REC KLC Tests"/Single_Code, corpus-pr3024:"REC KLC Tests"/Ref_FindFirst_FilterKept,
 //! corpus-pr3024:"REC KLC Tests"/Ref_View_Code). Measured for one step forward or backward, in ascending order, directly
-//! after the find. Anywhere else the record does not know ([`FoundBy::Unknown`]): a key of Code lookups refuses, any other
-//! key answers from the looked up values the find left out. Entry points: `record_op_after_one_key` (which find it was),
+//! after the find; a method that only reads the variable in between ([`only_reads_the_variable`]) changes nothing. Anywhere
+//! else the record does not know ([`FoundBy::Unknown`]): a key of Code lookups refuses, any other key answers from the
+//! looked up values the find left out. Entry points: `record_op_after_one_key` (which find it was),
 //! `position_after_one_key` and `next_after_one_key` (called by `scan_flowfield_key`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::one_key_find::{FoundBy, OneKeyFind};
+
+/// Whether `method` reads the record variable or the table's metadata, reaches no database and changes nothing, so the
+/// find the variable stands on stays as it is.
+fn only_reads_the_variable(method: RecordOp, args: &[Value]) -> bool {
+    use RecordOp::{Ascending, GetAscending, SetView, TestField};
+    asks_about_record_only(method)
+        || (reads_own_view(method) && method != SetView)
+        || matches!(method, GetAscending | TestField)
+        || (method == Ascending && args.is_empty())
+}
 
 impl Session {
     /// [`Session::record_op_tracked`], and what the record knows afterwards about its find of one key.
@@ -20,6 +31,9 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         use RecordOp::{Clear, Find, FindFirst, FindLast, FindSet, Get, GetBySystemId, Init, Next, SetFilter, SetRange};
+        if only_reads_the_variable(method, args) {
+            return self.record_op_tracked(method, rec, args);
+        }
         let one_step = matches!(args.first(), None | Some(Value::Integer(1 | -1)));
         if !matches!(method, SetFilter | SetRange) && !(method == Next && one_step) {
             rec.borrow_mut().one_key_find.forget();

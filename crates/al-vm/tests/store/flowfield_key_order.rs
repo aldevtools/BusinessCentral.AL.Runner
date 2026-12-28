@@ -615,7 +615,9 @@ codeunit 69965 "NK Probe"
         case Between of
             'Assign':
                 begin
+                    // Assignment copies the fields; the variable takes the key itself.
                     Moved := R;
+                    Moved.SetCurrentKey(Nr);
                     Moved.SetRange("No.", '2');
                     Steps := Moved.Next();
                     exit(Format(Steps) + ' ' + Moved.Known + ' ' + Format(Moved.Nr));
@@ -626,6 +628,23 @@ codeunit 69965 "NK Probe"
         end;
         Steps := R.Next();
         exit(Format(Steps) + ' ' + R.Known + ' ' + Format(R.Nr));
+    end;
+
+    // A loop whose body only reads the variable, after FindSet under the one-key filter.
+    procedure CodeLoopReadingTheFilters(): Text
+    var S: Record "NK Setup"; R: Record "NK Line"; Read: Text; Turns: Integer;
+    begin
+        S."Code" := 'X'; S.Insert();
+        R."No." := '2'; R."Setup Code" := 'X'; R.Insert();
+        Clear(R);
+        R.SetCurrentKey(Known);
+        R.SetRange("No.", '2');
+        R.FindSet();
+        repeat
+            Turns += 1;
+            Read := R.GetFilters();
+        until R.Next() = 0;
+        exit(Format(Turns) + ' ' + Read);
     end;
 
     procedure CodeFindFirst(): Text begin exit(KeptFilter(true, 'FindFirst', '')); end;
@@ -648,6 +667,7 @@ fn next_after_a_find_of_one_key_depends_on_the_find() {
     assert_eq!(text(numbered("CodeFindSet")), "0  0");
     assert_eq!(text(numbered("NumberFindFirst")), "1  5");
     assert_eq!(text(numbered("NumberFindSet")), "0  0");
+    assert_eq!(text(numbered("CodeLoopReadingTheFilters")), "1 No.: 2");
 }
 
 /// No cell measures these: a Code key refuses, as before the key ran at all, any other key keeps the answer it had then.
