@@ -260,7 +260,8 @@ codeunit 50152 "LT R8 Ro Tests"
         Run('K', 19, 'LAST,M2,OK');
     end;
 
-    // The part's own Update reads what the host's reads (HOKAP1R and HOKDP1R/LAST_M3_SEL_OK_3 and _21).
+    // The part's own Update. BC reads what it reads after the host's (HOKAP1R and HOKDP1R/LAST_M3_SEL_OK_3 and _21); served with
+    // more rows than a load only, the 3 row ones answer as main (differences.tsv).
     [Test]
     [HandlerFunctions('ModalHandler')]
     procedure K_LAST_M3_OK_3()

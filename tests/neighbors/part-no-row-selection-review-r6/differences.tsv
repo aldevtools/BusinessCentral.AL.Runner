@@ -18,6 +18,8 @@ LT R8 Ro Tests::K_LAST_PREV_M2_OK_21	ASSUMED linked-part-filter-landing (corpus 
 LT R8 Ro Tests::U_LAST_M2_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
 LT R8 Ro Tests::K_LAST_M2_OK_19	ASSUMED linked-part-filter-landing (corpus PR 2922)
 LT R8 Ro Tests::KD_LAST_M2_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
-LT R8 Ro Tests::K_LAST_M3_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
-LT R8 Ro Tests::KD_LAST_M3_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
+# Not served, the head answers as main (follow-up issue: the part's own CurrPage.Update as one matrix). Real BC, local 28 series,
+# corpus cells HOKAP1R and HOKDP1R/LAST_M3_SEL_OK_3; the log after the part's own Update, then what main and the head log:
+#   LT R8 Ro Tests::K_LAST_M3_OK_3    BC M3[hVal R3 R3 R2 R1] then OK[R3]; here M3[hVal] then OK[]
+#   LT R8 Ro Tests::KD_LAST_M3_OK_3   BC M3[hVal R1 R1 R2 R3] then OK[R1]; here M3[hVal] then OK[]
 LT R8 Ro Tests::K_LAST_M3_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)

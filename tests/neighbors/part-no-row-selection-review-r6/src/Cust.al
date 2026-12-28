@@ -125,6 +125,8 @@ codeunit 50122 "LT R6 K1E Tests"
                     Host.MenuCtl.SetValue(2);
                 'NEXT':
                     Res := '=' + Format(Host.Lines.Next(), 0, 2);
+                'LAST':
+                    Res := '=' + Format(Host.Lines.Last(), 0, 2);
                 'SEL':
                     Host.Lines.PartSel.Invoke();
                 'OK':
@@ -171,6 +173,14 @@ codeunit 50122 "LT R6 K1E Tests"
     procedure O3_SLNK_M2_SEL_OK_2()
     begin
         Run(2, 3, 'SLNK,M2,SEL,OK');
+    end;
+
+    // One row of an editable part: Update ends the rule, as main (on HOKAP1E/LAST_M2_SEL_OK_1 BC reads something else).
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure LAST_M2_SEL_OK_1()
+    begin
+        Run(1, -1, 'LAST,M2,SEL,OK');
     end;
 
     // Editable and more than one load: Update ends the rule (landed_part_after_update).
