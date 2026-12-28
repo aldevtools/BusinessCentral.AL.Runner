@@ -2,11 +2,9 @@
 //!
 //! Pinned by corpus:"Test AutoIncrement Contracts", corpus:"Test AutoInc Explicit Key",
 //! corpus:"Test AutoInc Counter Edge" and corpus:"Test Temp Table Contracts"; what they leave open is refused.
-//! Truncate (which resets the counter) and guarded `Codeunit.Run` rollbacks (which restore it)
-//! are not implemented, so no code path here has to model them.
 //!
-//! AutoIncrement fields: taking the next value, explicit keys. Entry points: `auto_increment_field`,
-//! `take_auto_increment`.
+//! AutoIncrement fields: taking the next value, explicit keys, the restart by Truncate. Entry points:
+//! `auto_increment_field`, `take_auto_increment`, `truncate`.
 
 use crate::Session;
 use al_builtins::assumptions::Assumption;
@@ -15,9 +13,37 @@ use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 
+/// The AutoIncrement counters by company ("" for a table that is not per company) and table object index.
+pub(crate) type Counters = std::collections::HashMap<(String, u32), Counter>;
+
+/// One table's AutoIncrement counter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Counter {
+    /// The last value handed out.
+    pub(crate) last: i64,
+    /// Where a `Truncate` moved the counter by the unmeasured restart (`restart_truncated`): the value it would hold
+    /// otherwise, restarted by `Truncate(true)` alone. An insert that takes a number is flagged for it. `None` where
+    /// both give the same next number.
+    pub(crate) unrestarted: Option<i64>,
+}
+
+impl Counter {
+    pub(crate) fn new(last: i64, unrestarted: i64) -> Self {
+        Counter {
+            last,
+            unrestarted: (unrestarted != last).then_some(unrestarted),
+        }
+    }
+
+    /// The value without the unmeasured restart after one more Truncate. `restarted`: by `Truncate(true)`.
+    fn unrestarted_after(self, restarted: bool) -> i64 {
+        if restarted { 0 } else { self.unrestarted.unwrap_or(self.last) }
+    }
+}
+
 /// The session's AutoIncrement counters at one point ([`Session::auto_increment_counters`]).
 #[derive(Clone, Debug)]
-pub struct AutoIncrementCounters(std::collections::HashMap<(String, u32), i64>);
+pub struct AutoIncrementCounters(Counters);
 
 fn number(v: &Value) -> Option<i64> {
     match v {
@@ -44,7 +70,7 @@ impl Session {
     /// tables whose rows differ (runner issue 10078).
     pub fn auto_increment_tables_differing(&self, other: &Session) -> std::collections::BTreeSet<u32> {
         let (mine, theirs) = (&self.autoinc, &other.autoinc);
-        (mine.iter().filter(|(k, v)| theirs.get(*k) != Some(*v)))
+        (mine.iter().filter(|(k, v)| theirs.get(*k).map(|c| c.last) != Some(v.last)))
             .chain(theirs.iter().filter(|(k, _)| !mine.contains_key(*k)))
             .map(|((_, t), _)| *t)
             .collect()
@@ -81,11 +107,10 @@ impl Session {
     /// The AutoIncrement counter of a table: what this session has handed out, else the largest
     /// value among the restored rows (test data), else 0. A restored identity column continues
     /// above its rows.
-    fn counter(&self, t: &TableDef, slot: &(String, u32)) -> i64 {
+    fn counter(&self, t: &TableDef, slot: &(String, u32)) -> Counter {
         self.autoinc.get(slot).copied().unwrap_or_else(|| {
-            self.store
-                .backed_rows(&slot.0, t.object)
-                .map_or(0, |r| r.auto_increment_floor())
+            let floor = (self.store.backed_rows(&slot.0, t.object)).map_or(0, |r| r.auto_increment_floor());
+            Counter::new(floor, floor)
         })
     }
 
@@ -103,7 +128,11 @@ impl Session {
             return Ok(false);
         }
         let slot = Self::counter_slot(t, company);
-        let next = self.counter(t, &slot) + 1;
+        let counter = self.counter(t, &slot);
+        let next = counter.last + 1;
+        if counter.unrestarted.is_some() {
+            al_builtins::assumptions::assume(Assumption::TruncateReseedsCounter);
+        }
         // An Integer key past Int32 does not wrap: on BC the Insert ends the transaction and the test fails, which no
         // AL code can catch and no passing test can pin (the file header of corpus:"Test AutoInc Counter Edge"). An AL error here
         // would be caught by `asserterror` and pass a test BC fails, so the Insert is refused (al-runner issue 5521).
@@ -114,7 +143,8 @@ impl Session {
             ));
         }
         row[field] = ops::convert(Value::BigInteger(next), &t.fields[field].ty)?;
-        self.autoinc.insert(slot, next);
+        let unrestarted = counter.unrestarted.map_or(next, |u| u + 1);
+        self.autoinc.insert(slot, Counter::new(next, unrestarted));
         Ok(true)
     }
 
@@ -124,8 +154,9 @@ impl Session {
         let Some(k) = number(&row[field]) else { return };
         let slot = Self::counter_slot(t, company);
         let cur = self.counter(t, &slot);
-        if k > cur {
-            self.autoinc.insert(slot, k);
+        let raised = Counter::new(cur.last.max(k), cur.unrestarted.unwrap_or(cur.last).max(k));
+        if raised != cur {
+            self.autoinc.insert(slot, raised);
         }
     }
 
@@ -248,10 +279,8 @@ impl Session {
         self.truncate_undo.entry(slot.clone()).or_insert(counter);
         self.writes.delete();
         let restarts = self.truncate_rows(t, rec, &cx, &filters)?;
-        // The value `Truncate(true)` alone restarted at 0 and every other call kept: what no corpus pin covers is assumed
-        // where the counter differs from it.
-        let unrestarted = if argument && reset { 0 } else { counter };
-        self.restart_truncated(t, rec, &cx, reset && restarts, counter, unrestarted)?;
+        let restarts = reset && restarts;
+        self.restart_truncated(t, rec, &cx, restarts, counter.last, counter.unrestarted_after(argument && reset))?;
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
         Ok(Value::Boolean(true))
@@ -262,15 +291,15 @@ impl Session {
     /// (corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue,
     /// corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Last, Counter_ResetTrue_FilterLast,
     /// corpus-pr3011:"LT Trunc Gap Counter"/Negative_Kept).
-    /// `assumed_from`: the value to compare with, a difference from it is flagged.
+    /// `unrestarted`: [`Counter::unrestarted`] after this Truncate.
     fn restart_truncated(
         &mut self,
         t: &TableDef,
         rec: &crate::records::Rec,
         cx: &al_data::AccessContext,
         restarts: bool,
-        counter: i64,
-        assumed_from: i64,
+        kept: i64,
+        unrestarted: i64,
     ) -> Result<(), Signal> {
         // A table whose AutoIncrement fields are refused takes no value from the counter.
         let Some(field) = self.auto_increment_field(t).ok().flatten() else {
@@ -280,12 +309,9 @@ impl Session {
             let highest = (self.store_for(rec)?).read_silently(|s| s.highest_of(cx, t, |row| number(&row[field])));
             highest.unwrap_or(0).max(0)
         } else {
-            counter
+            kept
         };
-        if next_from != assumed_from {
-            al_builtins::assumptions::assume(Assumption::TruncateReseedsCounter);
-        }
-        self.autoinc.insert(Self::counter_slot(t, &cx.company), next_from);
+        self.autoinc.insert(Self::counter_slot(t, &cx.company), Counter::new(next_from, unrestarted));
         Ok(())
     }
 

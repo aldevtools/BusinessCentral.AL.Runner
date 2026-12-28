@@ -26,6 +26,19 @@ table 69941 "MK Triggered Row"
     }
 }
 
+table 69944 "MK Auto Row"
+{
+    fields
+    {
+        field(1; "No."; Integer) { AutoIncrement = true; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { }
+    }
+}
+
 codeunit 69942 "MK Database Triggers"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
@@ -148,7 +161,7 @@ codeunit 69943 "MK Marks Tests"
     end;
 
     [Test]
-    procedure Truncate_Kept_ArgumentFalse()
+    procedure Truncate_MarkedOnly_ArgumentFalse()
     var
         Row: Record "MK Row";
     begin
@@ -156,11 +169,11 @@ codeunit 69943 "MK Marks Tests"
         MarkRow(Row, 2);
         Row.MarkedOnly(true);
         Row.Truncate(false);
-        Check('left=', Left());
+        Check('left=1 3 ', Left());
     end;
 
     [Test]
-    procedure Truncate_Kept_ResultUsed()
+    procedure Truncate_MarkedOnly_ResultUsed()
     var
         Row: Record "MK Row";
         Done: Boolean;
@@ -169,11 +182,43 @@ codeunit 69943 "MK Marks Tests"
         MarkRow(Row, 2);
         Row.MarkedOnly(true);
         Done := Row.Truncate();
-        Check('left=', Left());
+        Check('left=1 3 ', Left());
     end;
 
     [Test]
-    procedure Truncate_Kept_DatabaseDeleteTrigger()
+    procedure RecordRef_Truncate_MarkedOnTheRef()
+    var
+        RecRef: RecordRef;
+        Field: FieldRef;
+    begin
+        Seed();
+        RecRef.Open(Database::"MK Row");
+        Field := RecRef.Field(1);
+        Field.SetRange(2);
+        RecRef.FindFirst();
+        RecRef.Mark(true);
+        Field.SetRange();
+        RecRef.MarkedOnly(true);
+        RecRef.Truncate();
+        Check('left=1 3 ', Left());
+    end;
+
+    [Test]
+    procedure RecordRef_Truncate_MarksFromGetTable()
+    var
+        Row: Record "MK Row";
+        RecRef: RecordRef;
+    begin
+        Seed();
+        MarkRow(Row, 2);
+        Row.MarkedOnly(true);
+        RecRef.GetTable(Row);
+        RecRef.Truncate(true);
+        Check('left=1 3 ', Left());
+    end;
+
+    [Test]
+    procedure Truncate_MarkedOnly_DatabaseDeleteTrigger()
     var
         Row: Record "MK Triggered Row";
         I: Integer;
@@ -187,7 +232,117 @@ codeunit 69943 "MK Marks Tests"
         Row.MarkedOnly(true);
         Row.Truncate();
         Row.Reset();
+        Check('2', Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure Truncate_DatabaseDeleteTrigger_Filtered()
+    var
+        Row: Record "MK Triggered Row";
+        I: Integer;
+    begin
+        for I := 1 to 3 do begin
+            Row."No." := I;
+            Row.Insert();
+        end;
+        Row.SetRange("No.", 2, 3);
+        Row.Truncate();
+        Row.Reset();
+        Check('1', Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure Counter_AfterFilteredTruncate()
+    var
+        Row: Record "MK Auto Row";
+    begin
+        SeedAuto(Row);
+        Row.SetRange("No.", 2, 3);
+        Row.Truncate();
+        Check('2', Format(NextAuto()));
+    end;
+
+    [Test]
+    procedure Counter_AfterTruncateOfAll()
+    var
+        Row: Record "MK Auto Row";
+    begin
+        SeedAuto(Row);
+        Row.Truncate();
+        Check('1', Format(NextAuto()));
+    end;
+
+    [Test]
+    procedure Counter_MarkedOnly_NoMark_Kept()
+    var
+        Row: Record "MK Auto Row";
+    begin
+        SeedAuto(Row);
+        Row.MarkedOnly(true);
+        Row.Truncate();
+        Check('4', Format(NextAuto()));
+    end;
+
+    [Test]
+    procedure Counter_ResetFalse_Kept()
+    var
+        Row: Record "MK Auto Row";
+    begin
+        SeedAuto(Row);
+        Row.Truncate(false);
+        Check('4', Format(NextAuto()));
+    end;
+
+    [Test]
+    procedure Counter_TruncateWithoutInsert()
+    var
+        Row: Record "MK Auto Row";
+    begin
+        SeedAuto(Row);
+        Row.Truncate();
         Check('0', Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure SetTable_ThroughVariantParameter()
+    var
+        Source: Record "MK Row";
+    begin
+        Seed();
+        MarkRow(Source, 2);
+        Source.MarkedOnly(true);
+        Check('only=Yes count=1', SetTableOfVariant(Source));
+    end;
+
+    local procedure SetTableOfVariant(Source: Variant): Text
+    var
+        Target: Record "MK Row";
+        RecRef: RecordRef;
+    begin
+        RecRef.GetTable(Source);
+        RecRef.SetTable(Target);
+        exit(State(Target));
+    end;
+
+    local procedure SeedAuto(var Row: Record "MK Auto Row")
+    var
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        Row.Truncate(true);
+        for I := 1 to 3 do begin
+            Row."No." := 0;
+            Row.Insert();
+        end;
+        Row.Reset();
+    end;
+
+    local procedure NextAuto(): Integer
+    var
+        Row: Record "MK Auto Row";
+    begin
+        Row.Insert();
+        exit(Row."No.");
     end;
 
     [Test]
