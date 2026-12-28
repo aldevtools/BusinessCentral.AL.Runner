@@ -301,25 +301,25 @@ codeunit 50120 "NB12339 Tests"
     end;
 
     [Test]
-    procedure Unmeasured_TwoProcedures()
+    procedure Measured_TwoProcedures()
     var
         Page_: TestPage "NB12339 Two Procedures";
     begin
         Prepare(0);
         Page_.OpenView();
         Page_.Go.Invoke();
-        Check(Log.Take(), 'own');
+        Check(Log.Take(), '');
     end;
 
     [Test]
-    procedure Unmeasured_AttributedProcedure()
+    procedure Measured_AttributedProcedure()
     var
         Page_: TestPage "NB12339 Attributed";
     begin
         Prepare(0);
         Page_.OpenView();
         Page_.Go.Invoke();
-        Check(Log.Take(), 'own');
+        Check(Log.Take(), '');
     end;
 
     local procedure RunBaseAccess(Cell: Integer): Text
@@ -333,21 +333,21 @@ codeunit 50120 "NB12339 Tests"
     end;
 
     [Test]
-    procedure Unmeasured_ExtensionCallsPublicBase()
+    procedure Measured_ExtensionCallsPublicBase()
     begin
-        Check(RunBaseAccess(1), 'base');
+        Check(RunBaseAccess(1), '');
     end;
 
     [Test]
-    procedure Unmeasured_ExtensionCallsInternalBase()
+    procedure Measured_ExtensionCallsInternalBase()
     begin
-        Check(RunBaseAccess(2), 'base');
+        Check(RunBaseAccess(2), '');
     end;
 
     [Test]
-    procedure Unmeasured_ExtensionOwnPublic()
+    procedure Measured_ExtensionOwnPublic()
     begin
-        Check(RunBaseAccess(3), 'own');
+        Check(RunBaseAccess(3), '');
     end;
 
     [Test]

@@ -30,7 +30,16 @@ call arguments beside a parameterless own Update	one Boolean	corpus-pr3022:"OPM 
 page type	Card	corpus-pr3022:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
 page type	List	corpus-pr3022:"OPM Own Method Tests"/OwnLocal_ListPageWithoutParentheses_Observed
 page type	CardPart	corpus-pr3022:"OPM Own Method Tests"/OwnByAccess_CurrPageAndPageVariable_Observed
+method	Activate	corpus-pr3022:"OPM2 Own Method Tests"/ExtensionLocal_Runs
+page type, internal SaveRecord of page code	ListPart	corpus:"PAG CurrPageSaveRecor Tests"/SaveRecordPublishesAutoSplitKeyToBoundSubscriber
+page type, internal SaveRecord of page code	CardPart	corpus-pr3022:"OPM2 Own Method Tests"/PartInternalSaveRecord
+record a SetSelectionFilter takes	the page's table	corpus-pr3022:"OPM2 Own Method Tests"/Filter_PageCode_SourceTable
+record a SetSelectionFilter takes	the page's table, temporary	corpus-pr3022:"OPM2 Own Method Tests"/Filter_PageCode_SourceTableTemporary
+record a SetSelectionFilter takes	another table	corpus-pr3022:"OPM2 Own Method Tests"/Filter_PageCode_OtherTable
+record a SetSelectionFilter takes	another table, temporary	corpus-pr3022:"OPM2 Own Method Tests"/Filter_Extension_OtherTableTemporary
 attributes on the own procedure	none	corpus-pr3022:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
-attributes on the own procedure	one	NOT MEASURED no probe page has an attributed procedure
+attributes on the own procedure	one	corpus-pr3022:"OPM2 Own Method Tests"/AttributesA
+return value of the own procedure	none	corpus-pr3022:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+return value of the own procedure	another type	corpus-pr3022:"OPM2 Own Method Tests"/ReturnA
 procedures of the name	1	corpus-pr3022:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
-procedures of the name	2	NOT MEASURED no probe page has two procedures of the name
+procedures of the name	2	corpus-pr3022:"OPM2 Own Method Tests"/TwoProcedures

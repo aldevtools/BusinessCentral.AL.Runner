@@ -3329,6 +3329,60 @@ codeunit 50995 T {
     );
 }
 
+/// A test that invokes `action` of the page, passes with the assumption mark, and finds no own procedure run.
+fn platform_method_runs_beside_own(action: &str, extension: &str) {
+    let source = format!(
+        r#"
+page 50996 "Own Beside Page" {{
+    PageType = Card;
+    layout {{ area(Content) {{ field(Observed; Called) {{}} }} }}
+    actions {{ area(Processing) {{ {action} }} }}
+    var Called: Boolean;
+    {own}
+}}
+{extension}
+codeunit 50997 T {{
+    Subtype = Test;
+    [Test] procedure CurrPageCall() var P: TestPage "Own Beside Page";
+    begin
+        P.OpenView();
+        P.Check.Invoke();
+        if P.Observed.AsBoolean() then Error('the own procedure ran');
+        P.Close();
+    end;
+}}
+"#,
+        own = if extension.is_empty() {
+            "local procedure Update() begin Called := true; end;"
+        } else {
+            ""
+        },
+    );
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(&source, "T");
+    let [(_, Outcome::Pass, marks)] = outcomes.as_slice() else {
+        panic!("{outcomes:?}");
+    };
+    assert!(marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod));
+}
+
+/// al-runner issue 12339, page code.
+#[test]
+fn currpage_update_in_page_code_beside_an_own_update_runs_the_platform_method() {
+    platform_method_runs_beside_own("action(Check) { trigger OnAction() begin CurrPage.Update(); end; }", "");
+}
+
+/// al-runner issue 12339, page extension code, whose own `Close` page code would run.
+#[test]
+fn currpage_close_in_extension_code_beside_an_own_close_runs_the_platform_method() {
+    platform_method_runs_beside_own(
+        "",
+        r#"pageextension 50998 "Own Beside Ext" extends "Own Beside Page" {
+    actions { addlast(Processing) { action(Check) { ApplicationArea = All; trigger OnAction() begin CurrPage.Close(); end; } } }
+    local procedure Close() begin Error('the own procedure ran'); end;
+}"#,
+    );
+}
+
 #[test]
 fn measured_card_new_skips_empty_part_current_record() {
     all_pass(run_with_deps(&[], include_str!("../fixtures/card-new-empty-part.al")));
