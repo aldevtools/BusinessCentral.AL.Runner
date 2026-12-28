@@ -858,9 +858,7 @@ impl Session {
         } else {
             self.report_schema(&inst)?
         };
-        if id != ids::REPORT_SAVEAS_2 {
-            self.admit_start(schema.object, Start::Other)?;
-        }
+        self.admit_start_by_number(id, schema.object)?;
         Ok((inst, schema))
     }
 
@@ -1588,8 +1586,7 @@ impl Session {
         // Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
         if shows_page {
             let closed = self.show_request_page(inst, schema, &run)?;
-            let modal = self.report.run_modal;
-            self.admit_start(schema.object, Start::PageClosed { modal, closed })?;
+            self.admit_page_closed(schema.object, closed)?;
             match closed {
                 RequestClosed::Cancel => return Ok(false),
                 // The handler's `SaveAsXml` ran the report there and then
@@ -1837,7 +1834,7 @@ impl Session {
         // `OnPreDataItem` of the base, with the extensions' OnBefore/OnAfterPreDataItem around it,
         // each in the extensions' order (corpus:"Probe Report Ext Base Members":
         // "for every trigger the base runs first, then the extensions").
-        let mut no_rows = self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePre)?;
+        let mut no_rows = self.modify_triggers(run, &modifies, ModifyTrigger::BeforePre)?;
         if let Some(t) = item.on_pre {
             match self.report_trigger_call(object, t, owner.clone(), TrigKind::PreItem)? {
                 Some(Flow::Quit) => return Ok(true),
@@ -1845,7 +1842,7 @@ impl Session {
                 _ => {}
             }
         }
-        no_rows |= self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterPre)?;
+        no_rows |= self.modify_triggers(run, &modifies, ModifyTrigger::AfterPre)?;
         // A `ClearAll` in `OnPreDataItem` gave the item a fresh record, with no filters; the rows are read into that one
         // (corpus:"LT P135 ClearAll Report Tests"/P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
         rec = self.report_item_record(run, r)?;
@@ -1870,7 +1867,7 @@ impl Session {
             if run.dataset {
                 self.dataset_autocalc(run, r, &rec)?;
             }
-            self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforeRow)?;
+            let left = self.modify_triggers(run, &modifies, ModifyTrigger::BeforeRow)?;
             let mut flow = None;
             if let Some(t) = item.on_after_get {
                 flow = self.report_trigger_call(object, t, owner.clone(), TrigKind::Row)?;
@@ -1880,8 +1877,7 @@ impl Session {
                 Some(Flow::Break) => break 'rows,
                 _ => {}
             }
-            if flow.is_none() {
-                self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterRow)?;
+            if flow.is_none() && !(self.modify_triggers(run, &modifies, ModifyTrigger::AfterRow)? || left) {
                 if run.dataset {
                     self.dataset_begin(run, r, &rec)?;
                 }
@@ -1933,13 +1929,13 @@ impl Session {
         if let Some(before) = parent_uncarried {
             self.count_uncarried_row(run, before)?;
         }
-        self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePost)?;
+        self.modify_triggers(run, &modifies, ModifyTrigger::BeforePost)?;
         if let Some(t) = item.on_post {
             if self.report_trigger_call(object, t, owner.clone(), TrigKind::PostItem)? == Some(Flow::Quit) {
                 return Ok(true);
             }
         }
-        self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterPost)?;
+        self.modify_triggers(run, &modifies, ModifyTrigger::AfterPost)?;
         Ok(false)
     }
 }
@@ -2280,10 +2276,10 @@ impl Session {
         let mut output = SaveOutput::Dataset;
         // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
         let mut document_ready = false;
-        let plain_xml = dependency_items::plain_xml_save(&format, &parameters, record_ref, &target);
+        let save_call = dependency_items::save_call(&format, &parameters, record_ref, &target);
         let (inst, schema, quit) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
-            self.admit_start(inst.borrow().object as usize, Start::SaveVariable { plain_xml })?;
+            self.admit_start(inst.borrow().object as usize, Start::SaveVariable(save_call))?;
             let schema = self.report_schema_started(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
             // false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
@@ -2297,7 +2293,7 @@ impl Session {
             (inst, schema, quit)
         } else {
             let (mut inst, mut schema) = self.report_start_by_number(id, args.first())?;
-            self.admit_start(schema.object, Start::SaveById { plain_xml })?;
+            self.admit_start(schema.object, Start::SaveById(save_call))?;
             // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
             // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
@@ -2310,7 +2306,7 @@ impl Session {
             {
                 if let Some(n) = self.substitute_static(args.first(), 4, &parameters)? {
                     (inst, schema) = self.report_start_by_number(id, Some(&n))?;
-                    self.admit_start(schema.object, Start::SaveById { plain_xml })?;
+                    self.admit_start(schema.object, Start::SaveById(save_call))?;
                 }
             }
             // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
@@ -2336,7 +2332,7 @@ impl Session {
                 let xml = Value::Text(parameters.to_string().into());
                 if let Some(new_id) = self.raise_substitute_save(&schema, xml)? {
                     let (i, s) = self.report_start_by_number(id, Some(&Value::Integer(new_id)))?;
-                    self.admit_start(s.object, Start::SaveById { plain_xml })?;
+                    self.admit_start(s.object, Start::SaveById(save_call))?;
                     if !self.save_as_raises_events(&s, &format, &parameters, record_ref, &target, true) {
                         return unsupported(format!(
                             "SubstituteReport set report {new_id} \"{}\" for an Xml SaveAs: only a report with an RDLC layout \

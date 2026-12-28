@@ -1887,10 +1887,13 @@ pub(crate) fn measured_dependency_modify(sec: &ast::Section) -> bool {
         && triggers.next().is_none()
 }
 
-/// A consumer's `modify` of an item of `sibling_dependency_items`: no property, and one or more of the six triggers
-/// (corpus pull request 2717, reportextension 68753 "RMI Modify Zeta" has all six on ServiceOrderLine and AssemblyLine).
+/// A consumer's `modify` of an item of `sibling_dependency_items`: one or more of the six triggers (corpus pull request 2717,
+/// reportextension 68753 "RMI Modify Zeta" has all six on ServiceOrderLine and AssemblyLine), and no property other than
+/// RequestFilterFields, which sets no filter on the item (al-runner issue 10582, "RXM Start Tests" S02 to S05 and S11).
 fn measured_sibling_modify(sec: &ast::Section) -> bool {
-    sec.properties().next().is_none() && sec.triggers().next().is_some()
+    sec.properties()
+        .all(|p| p.name().eq_ignore_ascii_case("RequestFilterFields"))
+        && sec.triggers().next().is_some()
 }
 
 /// Everything `build_ext` needs to know about the reportextension being lowered.
@@ -2207,20 +2210,24 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             place,
         });
     }
+    // An extension that only places its own items in or beside another extension's item reads that item's record too
+    // (al-runner issue 10582, "RXM Item Tests"/I08_ConsumerNestsUnderItem).
+    let names = |item: ir::ForeignReportItem| {
+        let anchor = ir::ItemAnchor::Foreign(item);
+        modifies.iter().any(|m| m.item == anchor)
+            || (cx.layout.adds.iter()).any(|(name, _)| placement_index(name) == Some(anchor))
+            || added.iter().any(|a| {
+                a.foreign_parent == Some(item)
+                    || matches!(a.place, ir::AddedPlace::Before(x) | ir::AddedPlace::After(x) if x == anchor)
+            })
+    };
     let aliases = (0..n)
         .filter(|&i| cx.base_items[i].slot.is_some())
         .map(|i| (ir::ItemAnchor::Base(i), alias_slot(i)))
         .chain(
             foreign
                 .iter()
-                .filter(|(_, item)| {
-                    modifies.iter().any(|m| m.item == ir::ItemAnchor::Foreign(*item))
-                        || cx
-                            .layout
-                            .adds
-                            .iter()
-                            .any(|(name, _)| placement_index(name) == Some(ir::ItemAnchor::Foreign(*item)))
-                })
+                .filter(|(_, item)| names(*item))
                 .enumerate()
                 .map(|(i, (_, item))| (ir::ItemAnchor::Foreign(*item), n + cx.layout.items.len() + i)),
         )

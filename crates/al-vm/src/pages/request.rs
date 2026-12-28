@@ -715,7 +715,8 @@ impl Session {
         schema: &crate::reports::Schema,
         (xml, output): (bool, Option<&crate::report_placeholder::SaveOutput>),
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
-        self.admit_start(object, crate::reports::dependency_items::Start::Other)?;
+        use crate::reports::dependency_items::Start;
+        self.admit_start(object, if xml { Start::SaveAsXmlFromPage } else { Start::Other })?;
         let ext: Vec<(Inst, usize)> = {
             let state = st.borrow();
             schema
