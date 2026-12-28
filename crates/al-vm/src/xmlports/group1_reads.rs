@@ -1,7 +1,7 @@
 //! The rows an export reads from a table whose filter group 1 another variable changes while the export runs: BC holds one set per
-//! session and table, and every single read asks it, also the read ahead of the row after the last one written (`held_row`;
-//! assumption `group-one-filter-forms-other-variable`, corpus PR 2583). The rule for the record itself is
-//! `Session::group1_view_now`.
+//! session and table, and every single read asks it (assumption `group-one-filter-forms-other-variable`, corpus PR 2583). The rule
+//! for the record itself is `Session::group1_view_now`. A trigger that also changes the record or the rows keeps the answer the
+//! export gives without this module, for the rest of the pass.
 
 use super::*;
 use crate::group1_sessions::{RowReader, group1_signature, signature_of};
@@ -21,14 +21,47 @@ pub(super) struct Left {
     untouched: bool,
 }
 
-/// The key, the order and the filters of each group.
-type View = (usize, bool, u32, BTreeMap<i32, String>);
+/// What a record reads its rows with, apart from filter group 1.
+#[derive(PartialEq)]
+struct View {
+    key: usize,
+    adhoc: Option<(usize, Vec<usize>)>,
+    ascending: bool,
+    field_descending: u32,
+    marked_only: bool,
+    company: Option<String>,
+    filters: BTreeMap<i32, String>,
+}
 
 /// The view of `r` apart from filter group 1, to compare.
 fn view_without_group1(r: &al_builtins::value::RecordState) -> View {
     let groups = r.filters.iter().map(|f| f.group).filter(|&g| g != 1);
-    let filters = groups.map(|g| (g, signature_of(&r.filters, g))).collect();
-    (r.key, r.ascending, r.field_descending, filters)
+    View {
+        key: r.key,
+        adhoc: r.adhoc.clone(),
+        ascending: r.ascending,
+        field_descending: r.field_descending,
+        marked_only: r.marked_only,
+        company: r.company.clone(),
+        filters: groups.map(|g| (g, signature_of(&r.filters, g))).collect(),
+    }
+}
+
+/// The rows an Xml export writes of an Unbounded table element, as long as the triggers change at most the group 1 set.
+pub(super) struct RowsInSet {
+    /// `None` once a trigger changed the record or the rows, and for a table whose rows have no change stamp.
+    read: Option<ReadWith>,
+    /// The primary key of the row the record holds, as it was read.
+    pub(super) at: Option<Rc<[Value]>>,
+}
+
+/// After a pass the record holds no filter that only the reads of the pass took from the set.
+pub(super) fn drop_set_filters(rec: &Rec) {
+    let mut r = rec.borrow_mut();
+    let from_set = r.filters.group1_from_set.take();
+    if from_set.is_some_and(|set| *set == *group1_signature(&r)) {
+        r.filters.retain(|f| f.group != 1);
+    }
 }
 
 impl Session {
@@ -65,6 +98,40 @@ impl Session {
                 && view_without_group1(&r) == read.view
                 && self.table_stamp(r.table) == read.stamp,
         }))
+    }
+
+    pub(super) fn xp_rows_in_set(&self, rec: &Rec) -> RowsInSet {
+        let read = self.xp_read_with(rec);
+        RowsInSet {
+            read: read.stamp.is_some().then_some(read),
+            at: None,
+        }
+    }
+
+    /// Before the next row of a pass: the rows after the one `rec` holds, where the triggers of that row changed the group 1 set
+    /// and nothing else the pass reads.
+    pub(super) fn xp_rows_in_new_set(
+        &mut self,
+        rec: &Rec,
+        rows: &mut RowsInSet,
+    ) -> Result<Option<Vec<Vec<Value>>>, Signal> {
+        let (Some(at), Some(read)) = (rows.at.take(), &rows.read) else {
+            return Ok(None);
+        };
+        let Some(left) = self.xp_left(rec, read, Some(&at))? else {
+            return Ok(None);
+        };
+        if !left.untouched {
+            rows.read = None;
+            return Ok(None);
+        }
+        self.xp_group1_now(rec)?;
+        if !left.only_set_changed(rec) {
+            return Ok(None);
+        }
+        let after = self.xp_next_rows(rec, i32::MAX);
+        self.xp_rows_read(rec, after);
+        self.xp_rows_after(rec).map(Some)
     }
 
     /// The rows after the one `rec` holds, in its view.

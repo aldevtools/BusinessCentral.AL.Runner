@@ -1,7 +1,6 @@
 //! Export of a Format = Xml port: elements, containers, field text.
 
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 
 impl Session {
@@ -21,9 +20,18 @@ impl Session {
         let result = self.xp_export_node_failed(inst, guarded, result);
         self.xp_pass_views.retain(|(a, _, _)| *a != addr);
         self.xp_unlinked_passes.retain(|(a, _, _)| *a != addr);
+        // After the export the row a linked MaxOccurs = Once element was left on is as unpinned as its view.
+        for n in schema.xp().nodes.iter().filter(|n| n.kind == ir::XmlNodeKind::Table) {
+            if let Ok(rec) = self.xp_record(inst, n) {
+                let mut r = rec.borrow_mut();
+                if r.unpinned_buffer == Some(crate::records::XP_NESTED_ROW_AFTER_ONCE) {
+                    r.unpinned_buffer = Some(crate::records::XP_ROW_AFTER_ONCE);
+                }
+            }
+        }
         inst.borrow_mut()
             .xp_text
-            .retain(|(k, _)| !matches!(*k, 6 | 7 | XP_EXPORTED | XP_ORDER_KEY));
+            .retain(|(k, _)| *k != 6 && *k != 7 && *k != XP_EXPORTED);
         inst.borrow_mut().xp_text.push((XP_EXPORTED, String::new()));
         // A table element record after an export under SourceTableView: what corpus writer TS pinned of it runs, the rest
         // refuses (records.rs `XP_VIEW_AFTER_EXPORT`, former assumption `xmlport-export-again` (pinned on corpus master since bump 1030)).
@@ -45,7 +53,7 @@ impl Session {
                     if !n.link_fields.is_empty() {
                         self.xp_hide_link_filter(&rec, schema, i);
                     }
-                    if rec.borrow().unpinned_buffer != Some(crate::records::XP_ROW_AFTER_BREAK) {
+                    if rec.borrow().unpinned_buffer != Some(crate::records::XP_ROW_AFTER_ONCE) {
                         rec.borrow_mut().unpinned_buffer = Some(crate::records::XP_VIEW_AFTER_EXPORT);
                     }
                 }
@@ -205,10 +213,7 @@ impl Session {
                     Err(Signal::Error(_)) if guarded => {
                         return unsupported("an error inside an Export whose result is used (not pinned)");
                     }
-                    // Nothing stands beside the root: a Break in its OnPreXmlItem has no sibling to end.
-                    other => {
-                        let _ = other?;
-                    }
+                    other => other?,
                 }
                 if declares {
                     // Every root declares the namespaces again, one root element after the other (streams/
@@ -362,17 +367,14 @@ impl Session {
             r.filters.remove_group(XP_VIEW_GROUP);
         }
         let kept = rec.borrow().filters.clone();
-        let kept_order = key_order(&rec.borrow());
+        let kept_order = {
+            let r = rec.borrow();
+            (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
+        };
         self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
         let mut r = rec.borrow_mut();
         let key = clauses.sorting.then(|| (r.key, r.adhoc.clone()));
-        let ordered = order_gives_key(schema, node, &r, &kept_order, kept.is_empty());
-        if ordered {
-            (r.key, r.adhoc) = (0, None);
-            if (0, None, r.ascending, r.field_descending) != kept_order {
-                assume(Assumption::GroupOneFilterFormsOtherVariable);
-            }
-        } else if again || !clauses.sorting {
+        if again || !clauses.sorting {
             (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
         } else if !clauses.order {
             // A sorting without order is ascending, also after a SetTableView with Ascending(false) (:654 `SetTableView
@@ -383,9 +385,6 @@ impl Session {
         let mut filters = kept;
         filters.extend(r.filters.iter().filter(|f| f.group == XP_VIEW_GROUP).cloned());
         r.filters = filters;
-        if ordered {
-            inst.borrow_mut().xp_text.push((XP_ORDER_KEY, order_key_mark(node, &r)));
-        }
         Ok(key)
     }
 
@@ -788,7 +787,8 @@ impl Session {
                     let mut rows = Vec::new();
                     let r = self.xp_export_table(inst, schema, child, &mut rows);
                     out.children.extend(rows.into_iter().map(Node::Elem));
-                    if (r?.is_break() && break_ends_parent(schema, child)) || Self::xp_quit(inst) {
+                    r?;
+                    if Self::xp_quit(inst) {
                         return Ok(());
                     }
                 }

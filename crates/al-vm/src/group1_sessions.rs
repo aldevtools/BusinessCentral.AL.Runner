@@ -501,7 +501,7 @@ fn drop_old_group1(rec: &Rec) {
     let mut r = rec.borrow_mut();
     if r.filters.iter().any(|f| f.group == 1) {
         r.filters.retain(|f| f.group != 1);
-        r.filters.group1_from_set = false;
+        r.filters.group1_from_set = None;
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
     }
 }
@@ -774,7 +774,7 @@ impl Session {
             }
             (
                 !r.temporary && primary_order(&r),
-                !own.is_empty() && r.filters.group1_from_set,
+                !own.is_empty() && r.filters.group1_from_set.is_some(),
             )
         };
         let measured_form = match reader {
@@ -785,7 +785,7 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.filters.retain(|f| f.group != 1);
             r.filters.extend(entry.filters.iter().cloned());
-            r.filters.group1_from_set = true;
+            r.filters.group1_from_set = Some(entry.signature.as_str().into());
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
             return Ok(());
         }

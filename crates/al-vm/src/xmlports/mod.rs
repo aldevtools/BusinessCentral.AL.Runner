@@ -58,7 +58,6 @@ mod early_end;
 mod einvoice_shapes;
 mod export_xml;
 mod group1_reads;
-pub(crate) mod held_row;
 mod import_encoding;
 mod import_record;
 mod import_view;
@@ -66,7 +65,6 @@ mod import_xml;
 mod legacy_guid;
 mod linked_rows;
 mod linked_view;
-mod measured_elements;
 mod pass;
 mod plain_tree;
 mod prefixed_import;
@@ -90,7 +88,6 @@ mod wraps;
 
 use self::container_tree::*;
 use self::einvoice_shapes::*;
-use self::measured_elements::*;
 use self::pass::*;
 pub(crate) use self::pass::{PassView, UnlinkedPass};
 use self::plain_tree::*;
@@ -707,10 +704,6 @@ const XP_LINK_GROUP: i32 = al_builtins::xport_view::LINK_GROUP;
 
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;
-
-/// The `Instance::xp_text` kind that names a table element whose ORDER gave its record the key in the running export
-/// (`measured_elements::order_gives_key`).
-const XP_ORDER_KEY: u8 = 20;
 
 /// The `Instance::xp_text` kind that says an Import read the source of the instance.
 const XP_IMPORTED: u8 = 15;

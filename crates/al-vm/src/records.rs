@@ -278,10 +278,19 @@ pub(crate) const XP_VIEW_AFTER_EXPORT: &str = "the table element record's view a
 /// left there, which is not pinned either (generic unpinned buffer rules, [`Session::unpinned_buffer_op`]).
 pub(crate) const XP_BUFFER_AFTER_EXPORT: &str = "the table element record's buffer after an export under SourceTableView is not pinned (the row the export left there)";
 
-/// The `RecordState::unpinned_buffer` reason of a table element record with MaxOccurs = Once whose first OnAfterGetRecord asked
-/// Break, three or more rows found: which row the record holds then is not pinned (xmlports `held_row`; generic rules,
+/// The `RecordState::unpinned_buffer` reason of a table element record with MaxOccurs = Once after an export that found three
+/// or more rows with export triggers: only the first row is written (corpus:"LT QR XP Container Tests" TS_Again_TrMember on branch
+/// al-runtime-rs-staging-pub-ts), the row the record holds afterwards is not pinned (generic rules,
 /// [`Session::unpinned_buffer_op`]).
-pub(crate) const XP_ROW_AFTER_BREAK: &str = "the row a MaxOccurs = Once table element record holds after a Break in its OnAfterGetRecord with three or more rows is not pinned";
+pub(crate) const XP_ROW_AFTER_ONCE: &str = "the row a MaxOccurs = Once table element record holds after an export of three or more rows with export triggers, or below another table element without LinkTable, is not pinned";
+
+/// The `RecordState::unpinned_buffer` reason, while an export runs, of a table element record with LinkTable, no LinkFields and
+/// MaxOccurs = Once below another table element after a pass that found two or more rows: only the first row is written
+/// (corpus:"LT QR XP Container Tests" TT_Confirm_Export_NoPreFilter on corpus writer TT's branch al-runtime-rs-staging-tt), the row the record
+/// holds afterwards is not pinned. Its view is the export's own again at the next pass, so the view reads of [`XP_BUFFER_AFTER_EXPORT`]
+/// run; after the export it becomes [`XP_ROW_AFTER_ONCE`].
+pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
+    "the row a linked MaxOccurs = Once table element record holds after a pass of two or more rows is not pinned";
 
 /// Whether `rec` carries a mark whose unpinned view or buffer a copy from it (an assignment, Copy, TransferFields,
 /// `RecordRef.GetTable` in `refs.rs` `gettable_record_copy`) would carry over: one of the marks of a table element record after
@@ -2309,7 +2318,7 @@ impl Session {
         let independent = needs_no_buffer(method);
         // After Reset or SetView the view of a table element record is the code's own again; only its buffer is unpinned
         // ([`XP_BUFFER_AFTER_EXPORT`]).
-        let own_view = why == XP_BUFFER_AFTER_EXPORT && reads_own_view(method);
+        let own_view = (why == XP_BUFFER_AFTER_EXPORT || why == XP_NESTED_ROW_AFTER_ONCE) && reads_own_view(method);
         if !refill && !independent && !own_view {
             return unsupported(why);
         }

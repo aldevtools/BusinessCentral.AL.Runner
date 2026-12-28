@@ -49,24 +49,6 @@ impl ViewStart {
         r.marked_only = self.marked_only;
     }
 
-    /// The primary key, ascending.
-    pub fn primary_ascending(&self) -> bool {
-        self.key == 0 && self.adhoc.is_none() && self.ascending && self.field_descending == 0
-    }
-
-    /// Whether `r` reads its table as this view does. A record with MarkedOnly does not tell: its marks are not part of the view.
-    pub fn reads_as(&self, r: &RecordState) -> bool {
-        !r.marked_only
-            && !self.marked_only
-            && (r.key, r.ascending, r.field_descending) == (self.key, self.ascending, self.field_descending)
-            && r.adhoc == self.adhoc
-            && r.filters.len() == self.filters.len()
-            && r.filters
-                .iter()
-                .zip(&self.filters)
-                .all(|(now, then)| now.identical(then))
-    }
-
     /// The view a later export of the instance starts from without a SourceTableView, where the export before started from `self`
     /// and the record holds `left` now. It is `left`, unless the filters GetFilters lists are the ones they were at the start of
     /// that export: then the filters of every group and the current group go back to `self`, and the key and the direction stay

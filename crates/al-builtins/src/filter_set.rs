@@ -29,8 +29,8 @@ pub struct FilterSet {
     /// of them in any group; no state AL can see. A copy of the set carries it.
     set_record_fields: Option<Rc<[usize]>>,
     /// The filters of group 1 came from the table's set for a row read of the runtime (al-vm `Session::group1_view_now`), not
-    /// from the variable; no state AL can see. A copy of the set carries it.
-    pub group1_from_set: bool,
+    /// from the variable: the set's signature then. No state AL can see. A copy of the set carries it.
+    pub group1_from_set: Option<Rc<str>>,
 }
 
 impl FilterSet {
@@ -90,7 +90,7 @@ impl FilterSet {
         self.xport.written(|_, g| covers(g));
         self.set_record_fields = None;
         if covers(1) {
-            self.group1_from_set = from.group1_from_set;
+            self.group1_from_set = from.group1_from_set.clone();
         }
         self.items.retain(|f| !covers(f.group));
         self.items
@@ -104,7 +104,7 @@ impl FilterSet {
         self.keys = None;
         self.xport = Default::default();
         self.set_record_fields = None;
-        self.group1_from_set = false;
+        self.group1_from_set = None;
     }
 }
 
@@ -127,7 +127,7 @@ impl Clone for FilterSet {
             keys: None,
             xport: self.xport.clone(),
             set_record_fields: self.set_record_fields.clone(),
-            group1_from_set: self.group1_from_set,
+            group1_from_set: self.group1_from_set.clone(),
         }
     }
 }
@@ -139,7 +139,7 @@ impl From<Vec<FieldFilter>> for FilterSet {
             keys: None,
             xport: Default::default(),
             set_record_fields: None,
-            group1_from_set: false,
+            group1_from_set: None,
         }
     }
 }
