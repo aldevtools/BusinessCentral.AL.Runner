@@ -53,6 +53,20 @@ pub const EXPAND_U32: u32 = u32::MAX - 1;
 /// the call runs the default body of the interface (the one target whose object is the interface) on its instance.
 pub const DEFAULT_BODY: usize = usize::MAX - 2;
 
+/// Whether any statement of `body`, nested ones included, executes `exit`; with `with_value`, only `exit(value)`.
+pub fn any_exit(body: &[Stmt], with_value: bool) -> bool {
+    body.iter().any(|s| match s {
+        Stmt::Exit(v) => v.is_some() || !with_value,
+        Stmt::If(_, a, b) => any_exit(a, with_value) || any_exit(b, with_value),
+        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => any_exit(b, with_value),
+        Stmt::For { body, .. } | Stmt::Foreach { body, .. } => any_exit(body, with_value),
+        Stmt::Case {
+            branches, otherwise, ..
+        } => branches.iter().any(|(_, b)| any_exit(b, with_value)) || any_exit(otherwise, with_value),
+        _ => false,
+    })
+}
+
 /// The routines an `Expr::InterfaceCall` with these targets can run, as (object, routine): the
 /// `DEFAULT_BODY` entries stand for the interface's default body, which is listed once.
 pub fn interface_routines(targets: &[(usize, usize)]) -> impl Iterator<Item = (usize, usize)> + '_ {

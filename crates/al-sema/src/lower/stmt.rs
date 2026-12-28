@@ -198,19 +198,9 @@ impl Lowerer<'_> {
                 self.stream_scope = scope;
             }
         }
-        // OnQueryClosePage with a named Boolean return value (corpus:"LT QCR Named Tests"): never assigned, the trigger
-        // answers Yes and the page closes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerCancel_Observed); read before an assignment it reads as Yes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, see the Load in
-        // lower/expr.rs); assigned false and ending without `exit`, the page stays open (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed). The `__assigned` flag
-        // tells an unassigned value from an assigned one.
-        let qcp =
-            r.is_trigger() && r.name().eq_ignore_ascii_case("onqueryclosepage") && matches!(ret, Some(RtType::Boolean));
-        if qcp {
-            if let Some(l) = ret_local {
-                let flag = locals.len();
-                locals.push(ir::Slot::new("__assigned", RtType::Boolean));
-                self.qcp_ret = Some((l, flag));
-            }
-        }
+        let trigger =
+            (r.is_trigger() && matches!(ret, Some(RtType::Boolean))).then(|| r.name().to_ascii_lowercase());
+        self.named_close_answer(trigger.as_deref(), ret_local, &mut locals);
         self.hidden_base = locals.len();
         self.hidden_locals.clear();
         let mut body = match r.body() {
@@ -223,25 +213,7 @@ impl Lowerer<'_> {
             body.splice(0..0, marks);
         }
         locals.append(&mut self.hidden_locals);
-        if qcp {
-            // A Boolean OnQueryClosePage that reaches its end without a value lets the page close
-            // (corpus:"LT QCR Branch Tests"/OnQueryClosePage_NamedTrueIfFlagFlagFalseHandlerOk_Observed and its siblings).
-            let yes = ir::Expr::Const(ir::Const::Boolean(true));
-            match self.qcp_ret.take() {
-                Some((l, flag)) => {
-                    let guard = vec![ir::Stmt::If(
-                        ir::Expr::Unary(ir::UnOp::Not, Box::new(ir::Expr::Load(ir::Place::Local(flag)))),
-                        vec![ir::Stmt::Assign(ir::Place::Local(l), yes.clone())],
-                        Vec::new(),
-                    )];
-                    body = guard_exits(body, &guard);
-                    body.extend(guard);
-                }
-                None => {
-                    body.push(ir::Stmt::Exit(Some(yes)));
-                }
-            }
-        }
+        body = self.answer_preset(trigger.as_deref(), body);
         // The service tier implements a `[Native]` procedure; its AL body is empty. Running that body
         // would answer the default value of the return type, which is not what the platform answers.
         // A few have an implementation here (`platform_native`, pinned by the corpus); the others are refused.
@@ -2298,8 +2270,8 @@ fn member_ident(n: &SyntaxNode) -> Option<String> {
     (!last.is_empty()).then(|| last.to_string())
 }
 
-/// `body` with `guard` in front of every `exit` that gives no value (the named return value of an OnQueryClosePage).
-fn guard_exits(body: Vec<ir::Stmt>, guard: &[ir::Stmt]) -> Vec<ir::Stmt> {
+/// `body` with `guard` in front of every `exit` that gives no value (lower/trigger_answer.rs).
+pub(super) fn guard_exits(body: Vec<ir::Stmt>, guard: &[ir::Stmt]) -> Vec<ir::Stmt> {
     use ir::Stmt as S;
     let mut out = Vec::with_capacity(body.len());
     for s in body {
