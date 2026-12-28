@@ -2411,13 +2411,21 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     Ok(Value::Integer(width as i32))
 }
 
+/// Whether the three steps [`out_buf`] takes before a use of an OutStream change nothing for this one. It asks them all
+/// under one lock: most writes go through a stream on a Blob that nothing else touched.
+fn out_stays(buf: &BlobBuf, stamp: Option<u32>, view: &crate::stream_live_view::View) -> bool {
+    !buf.file && view.rests_on(buf) && crate::stream_copy_cut::use_is_known(buf, stamp)
+}
+
 pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Signal> {
     match r {
         Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
-                crate::stream_live_view::follow_out(b, view)?;
-                crate::file_streams::out_write_check(b, *stream_gen)?;
-                crate::stream_copy_cut::used(b, crate::stream_copy_cut::stamp_here(*stream_gen, view));
+                if !out_stays(&b.borrow(), *stream_gen, view) {
+                    crate::stream_live_view::follow_out(b, view)?;
+                    crate::file_streams::out_write_check(b, *stream_gen)?;
+                    crate::stream_copy_cut::used(b, crate::stream_copy_cut::stamp_here(*stream_gen, view));
+                }
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),
@@ -2892,6 +2900,10 @@ mod read_fixed_tests;
 #[cfg(test)]
 #[path = "stream_blob_cell_tests.rs"]
 mod blob_cell_tests;
+
+#[cfg(test)]
+#[path = "stream_out_fast_tests.rs"]
+mod out_fast_tests;
 
 #[cfg(test)]
 #[path = "stream_end_tests.rs"]
