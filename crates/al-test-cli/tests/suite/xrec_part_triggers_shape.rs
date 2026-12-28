@@ -1,6 +1,7 @@
 //! A ListPart with page triggers inside a Document, whose page extension's OnAfterValidate reads xRec: pinned for the
 //! three triggers of the first probe (corpus:"PXT Part Triggers Save Tests"); other measured triggers run through the
-//! assumption `xrec-triggered-part-ext-after` (corpus PR 2931); every other shape stays refused.
+//! assumption `xrec-triggered-part-ext-after` (corpus PR 2931, and corpus PR 2999 for the trigger-set cells); every
+//! other shape stays refused.
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -72,7 +73,7 @@ fn a_part_whose_triggers_are_all_measured_runs() {
     }
 }
 
-/// Trigger-set cell S12 (corpus PR 2931): its Document has no OnInsertRecord, so it is not the order page set.
+/// Trigger-set cell S12 (corpus PR 2999): its Document has no OnInsertRecord, so it is not the order page set.
 #[test]
 fn a_measured_pair_with_document_triggers_runs() {
     let doc = "trigger OnInit() begin end; trigger OnOpenPage() begin end; trigger OnAfterGetRecord() begin end; \

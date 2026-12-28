@@ -200,7 +200,8 @@ impl Session {
             || !self.list_part_on_document_host(st)
             || !["oninit", "onopenpage", "onfindrecord"]
                 .iter()
-                .all(|t| self.declares_or_ext_declares(st, t))
+                // Declared by the part itself, as in every cell.
+                .all(|t| self.declares(st, t))
             || self.declares_or_ext_declares(st, "onnextrecord")
         {
             return Ok(false);

@@ -75,13 +75,15 @@ const FIRST_THREE: u16 = GET | NEW | CURR;
 /// The part with eight triggers, and the Document with all of the order page cells (corpus PR 2931).
 const PART8: u16 = INIT | OPEN | FIND | GET | CURR | NEW | MODIFY | DELETE;
 const ORDER_DOC: u16 = INIT | OPEN | GET | CURR | NEW | INSERT | DELETE | CLOSE;
+/// The second Document of the first cells, the "TriggerHost".
+const TRIGGER_DOC: u16 = OPEN | GET | CURR | NEW | INSERT | MODIFY | CLOSE;
 
 /// The measured pairs of (part triggers, Document triggers) of the assumption `xrec-triggered-part-ext-after`, the one
 /// list of them. A pair is served only as a whole: no subset, and no part of one pair with the Document of another.
 const MEASURED_PAIRS: [(u16, u16); 35] = [
     // corpus PR 2931, XRecPartWithTriggersSaveRecord.al.
     (PART8, 0),
-    (PART8, OPEN | GET | CURR | NEW | INSERT | MODIFY | CLOSE),
+    (PART8, TRIGGER_DOC),
     (INIT | OPEN | FIND, 0),
     (NEW | MODIFY | DELETE, 0),
     // corpus PR 2931, XRecPartOrderPageShape.al.
@@ -125,24 +127,38 @@ const MEASURED_PAIRS: [(u16, u16); 35] = [
     (NEW | CURR, OPEN | CURR),
 ];
 
-/// Whether the cells have this pair. A Document with RefreshOnActivate, or UpdatePropagation = Both on the part
-/// (`order_props`), was measured with the eight-trigger part only, under a Document without triggers or with all of them.
-fn pair_measured(part: u16, doc: u16, order_props: bool) -> bool {
-    MEASURED_PAIRS.contains(&(part, doc)) && (!order_props || (part == PART8 && (doc == 0 || doc == ORDER_DOC)))
+/// Whether the cells have this pair, with the part's triggers declared as they are: `own` by the part itself, `ext` by
+/// its page extensions. The pairs' cells declare every part trigger on the part. A page extension declares some only in the
+/// `EightExt_*` cells (XRecPartWithTriggersSaveRecord.al): OnOpenPage, OnAfterGetRecord and OnAfterGetCurrRecord again, on
+/// the eight-trigger part, under that codeunit's two Documents. A Document with RefreshOnActivate, or
+/// UpdatePropagation = Both on the part (`order_props`), was measured with the eight-trigger part without them only, under
+/// a Document without triggers or with all of them.
+fn pair_measured(own: u16, ext: u16, doc: u16, order_props: bool) -> bool {
+    let declared = ext == 0 || (ext == OPEN | GET | CURR && own == PART8 && (doc == 0 || doc == TRIGGER_DOC));
+    let props = !order_props || (own == PART8 && ext == 0 && (doc == 0 || doc == ORDER_DOC));
+    declared && props && MEASURED_PAIRS.contains(&(own, doc))
 }
 
-/// The page triggers of `p` and of its extensions as one set; `None` with a trigger no probe declares.
-fn trigger_set(p: &ir::Page) -> Option<u16> {
-    p.triggers
-        .iter()
-        .map(|t| &t.0)
-        .chain(p.ext_triggers.iter().map(|t| &t.0))
-        .try_fold(0, |set, n| TRIGGER_BITS.iter().find(|t| t.0 == n).map(|t| set | t.1))
+/// The page triggers `names` as one set; `None` with a trigger no probe declares.
+fn trigger_set<'a>(mut names: impl Iterator<Item = &'a String>) -> Option<u16> {
+    names.try_fold(0, |set, n| TRIGGER_BITS.iter().find(|t| t.0 == n).map(|t| set | t.1))
+}
+
+/// The triggers `p` declares itself.
+fn own_triggers(p: &ir::Page) -> Option<u16> {
+    trigger_set(p.triggers.iter().map(|t| &t.0))
+}
+
+/// The triggers the extensions of `p` declare.
+fn ext_triggers(p: &ir::Page) -> Option<u16> {
+    trigger_set(p.ext_triggers.iter().map(|t| &t.0))
 }
 
 /// The page triggers of a ListPart, extensions included, are among those the eight-trigger part declares.
 pub(super) fn part_triggers_measured(p: &ir::Page) -> bool {
-    trigger_set(p).is_some_and(|set| set & !PART8 == 0)
+    own_triggers(p)
+        .zip(ext_triggers(p))
+        .is_some_and(|(own, ext)| (own | ext) & !PART8 == 0)
 }
 
 /// How the page's xRec in a validation step is known.
@@ -229,7 +245,7 @@ impl Session {
                 // A part with exactly the three triggers of the first probe (corpus:"PXT Part Triggers Save Tests").
                 let first_three = page.ext_triggers.is_empty()
                     && !on(object, "SourceTableTemporary")?
-                    && trigger_set(page) == Some(FIRST_THREE);
+                    && own_triggers(page) == Some(FIRST_THREE);
                 // With UpdatePropagation = Both the typed new row stays after Update(false) (corpus:"LT QJ Part Propagation Tests"
                 // QL_Both_NewPartRow_PartModifiesHost `part-qty-after-part` 5.00): the corpus pins have the default.
                 if (quiet(page, object)? || first_three)
@@ -248,9 +264,10 @@ impl Session {
                     && host_page.ext_triggers.is_empty();
                 let order_props = on(host_object, "RefreshOnActivate")? || self.part_propagates_both(&h, c);
                 let measured = measured
-                    && trigger_set(page)
-                        .zip(trigger_set(host_page))
-                        .is_some_and(|(part, doc)| pair_measured(part, doc, order_props));
+                    && own_triggers(page)
+                        .zip(ext_triggers(page))
+                        .zip(own_triggers(host_page))
+                        .is_some_and(|((own, ext), doc)| pair_measured(own, ext, doc, order_props));
                 Ok(if measured { XrecPin::Measured } else { XrecPin::Former })
             }
             _ => Ok(XrecPin::Former),
