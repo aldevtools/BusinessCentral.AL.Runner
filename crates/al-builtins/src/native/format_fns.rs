@@ -84,7 +84,8 @@ pub(super) fn format_decimal_field(
     // When the places hold (`al-sema` `decimal_field_places`): mode 1, an amount field without AutoFormatExpression, rounds from
     // BC 28 only; BC 27 writes every digit (format-evaluate/AtPrecisionStandardFormat2.al:684-723, `#else` side, and
     // :883-967). Mode 2, a unit amount without one, has its places under a format string only (:883-967); a format
-    // number and `<Standard Format,2>` keep every digit (:684).
+    // number and `<Standard Format,2>` keep every digit (:684). Mode 3, a field with an AutoFormatExpression: see
+    // `format_field_string`.
     let mode = int_arg(args, 4).unwrap_or(0);
     let gated = mode == 1;
     let plain = |ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]| {
@@ -117,8 +118,13 @@ pub(super) fn format_decimal_field(
                 return plain(ctx, r, args);
             }
             if t != "<Standard Format,2>" {
-                if let (Value::Decimal(d), Some(places), true) = (&args[0], places, t.contains('<')) {
-                    return format_field_string(ctx, *d, len, t, places, mode == 2);
+                // A field with an AutoFormatExpression (mode 3) takes only the covered strings on the 27 series.
+                let code = t.contains('<')
+                    && (mode != 3
+                        || covered_field_template(t)
+                        || ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28));
+                if let (Value::Decimal(d), Some(places), true) = (&args[0], places, code) {
+                    return format_field_string(ctx, *d, len, t, places, mode);
                 }
                 if mode != 2 {
                     return Err(Signal::unsupported(format!(
@@ -184,22 +190,30 @@ pub(super) const FIELD_FORMAT_STRINGS: &[&str] = &[
 /// `<Sign>` and the standard formats show the minus of a negative value that rounds to zero (`-0`, `-0.00`), no other code does
 /// (`<Sign>`: corpus:"LT R6901 Dec Field Format", v8 of the `<Sign><Integer><Decimal>` and `<Integer><Decimal>` strings). Every
 /// other string that a Decimal variable takes follows the same rule (assumption `decimal-field-format-string`).
-/// `unit_amount`: a field of AutoFormatType 2 without an expression.
+/// `mode`: that of `al-sema` `decimal_field_places`. A field with an AutoFormatExpression (mode 3) is not measured on the 27
+/// series: only `covered_field_template` strings get here there, and they keep their former text (no field places in
+/// `<Standard Format,N>`; a negative value that rounds to zero refused under a string that starts with that code).
 fn format_field_string(
     ctx: &mut dyn Ctx,
     d: rust_decimal::Decimal,
     len: i32,
     template: &str,
     (min, max): (u32, u32),
-    unit_amount: bool,
+    mode: i64,
 ) -> Result<Value, Signal> {
+    let former = mode == 3 && !ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
     let rounded = d.round_dp_with_strategy(max, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
     let negative_zero = rounded.is_zero() && d.is_sign_negative() && !d.is_zero();
+    if former && negative_zero && template.starts_with("<Standard Format,") {
+        return Err(Signal::unsupported(format!(
+            "Format of a Decimal field with places {min}:{max} of {d}, a negative value that rounds to zero, with `{template}` (not pinned)"
+        )));
+    }
     let lone_standard = matches!(
         template,
         "<Standard Format,0>" | "<Standard Format,1>" | "<Standard Format,9>"
     );
-    if lone_standard && len == 0 {
+    if lone_standard && (len == 0 || former) {
         let mut text = crate::pagefmt::decimal_text(&rounded, (min, max));
         if template != "<Standard Format,0>" {
             text.retain(|c| c != ',');
@@ -208,15 +222,17 @@ fn format_field_string(
             assume(Assumption::DecimalFieldFormatString);
             text.insert(0, '-');
         }
-        return Ok(Value::Text(text.into()));
+        return unmeasured_length("a Decimal field with places", text, len);
     }
     let language = ctx.language();
+    let places = (min, negative_zero, former);
     let out = format_string_out(
-        crate::formatstr::format_with_field_places(&Value::Decimal(rounded), len, template, (min, negative_zero), ctx),
+        crate::formatstr::format_with_field_places(&Value::Decimal(rounded), len, template, places, ctx),
         language,
     );
     // A Decimal variable raises the invalid-format error for every unmeasured `<1000Character,x>` with `<Integer Thousand>`
     // (`formatstr::separators`), also where BC takes the string. The field does not repeat that error.
+    let unit_amount = mode == 2;
     if !unit_amount && template.contains("<1000Character,") && matches!(out, Err(Signal::Error(_))) {
         return Err(Signal::unsupported(format!(
             "Format of a Decimal field with DecimalPlaces or an AutoFormat with the format string `{template}` (not pinned)"
@@ -287,8 +303,12 @@ pub(super) fn format_auto_format_field(
     }
     // A sixth argument 4 or 5: an amount or unit amount without an expression, which BC 27 formats as a plain Decimal
     // (corpus:"LT SA UA Tests" `A4No`, `A5No`, the `#else` side of BC28PLUS): mode 1 of
-    // `format_decimal_field`.
-    let mode = i32::from(matches!(args.get(5), Some(Value::Integer(4 | 5))));
+    // `format_decimal_field`. Any other kind here has an expression: mode 3.
+    let mode = if matches!(args.get(5), Some(Value::Integer(4 | 5))) {
+        1
+    } else {
+        3
+    };
     let mut rest = vec![
         args[0].clone(),
         args[1].clone(),

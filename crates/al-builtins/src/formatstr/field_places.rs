@@ -6,15 +6,17 @@ use crate::assumptions::{Assumption, assume};
 use crate::format::{FormatCtx, WithoutRegion, format_value, in_region_separators};
 use crate::value::Value;
 
-/// What a Decimal field adds to its value, already rounded to the field's most places: the fewest places, and whether the
-/// value was negative before it was rounded to zero. `(0, false)` for a value that is no field.
-pub(super) type FieldPlaces = (u32, bool);
+/// What a Decimal field adds to its value, already rounded to the field's most places: the fewest places, whether the
+/// value was negative before it was rounded to zero, and whether `<Standard Format,N>` takes neither (a field with an
+/// AutoFormatExpression on the 27 series, `native::format_fns`). `(0, false, false)` for a value that is no field.
+pub(crate) type FieldPlaces = (u32, bool, bool);
 
 /// `<Standard Format,std>` of a field's value: the fewest places and the minus of a value that rounded to zero show as in
 /// `<Decimals>` and `<Sign>`. Marked where they change the text.
 pub(super) fn standard_format(v: &Value, std: i32, places: FieldPlaces, ctx: &dyn FormatCtx) -> Result<String, String> {
     let plain = format_value(v, 0, std, ctx).map_err(fail)?;
-    if places == (0, false) || !matches!(v, Value::Decimal(_)) {
+    let (min, negative_zero, unpadded) = places;
+    if unpadded || (min == 0 && !negative_zero) || !matches!(v, Value::Decimal(_)) {
         return Ok(plain);
     }
     let text = padded(v, std, places, ctx)?;
@@ -29,7 +31,7 @@ pub(super) fn standard_format(v: &Value, std: i32, places: FieldPlaces, ctx: &dy
 pub(super) fn padded(
     v: &Value,
     std: i32,
-    (min, negative_zero): FieldPlaces,
+    (min, negative_zero, _): FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     // The region's own text keeps its refusals; the decimals are padded on the text without a region, which then gets the

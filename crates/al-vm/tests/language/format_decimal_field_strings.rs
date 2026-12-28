@@ -177,6 +177,22 @@ codeunit 87391 C
         end;
     end;
 
+    procedure Expr(D: Decimal; Spec: Text; Len: Integer): Text
+    var
+        Row: Record "FS Qs Row";
+    begin
+        Row.Custom := D;
+        exit(Format(Row.Custom, Len, Spec));
+    end;
+
+    procedure UnitAmount(D: Decimal; Spec: Text): Text
+    var
+        Row: Record "FS Qs Row";
+    begin
+        Row.UnitAmt := D;
+        exit(Format(Row.UnitAmt, 0, Spec));
+    end;
+
     // One value: the field with DecimalPlaces 2:2, a Decimal variable, and a FieldRef to the field.
     procedure Issue12400(D: Decimal; Spec: Text): Text
     var
@@ -385,6 +401,52 @@ fn field_variable_and_fieldref_strings() {
         match call("29.0", "Issue12400", args) {
             Ok(Value::Text(t)) => assert_eq!(t.as_str(), want, "{d} {spec}"),
             other => panic!("{d} {spec}: {other:?}"),
+        }
+    }
+}
+
+fn expr(bc: &str, d: &str, spec: &str, len: i32) -> Result<String, Signal> {
+    let args = vec![
+        Value::Decimal(d.parse().unwrap()),
+        Value::Text(spec.into()),
+        Value::Integer(len),
+    ];
+    call(bc, "Expr", args).map(|v| match v {
+        Value::Text(t) => t.to_string(),
+        other => panic!("{d} {spec}: {other:?}"),
+    })
+}
+
+/// A field with an AutoFormatExpression is not measured on the 27 series: it refuses what it refused, and a covered string keeps
+/// the text it had (no fewest places and no minus in `<Standard Format,0>`).
+#[test]
+fn expression_fields_keep_their_answers_on_the_27_series() {
+    for (d, spec) in [
+        ("12", "<Integer><Comma,.><Decimals>"),
+        ("-0.001", "<Standard Format,0>"),
+    ] {
+        let r = expr("27.0", d, spec, 0);
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{d} {spec}: {r:?}");
+    }
+    assert_eq!(expr("27.0", "5", "x <Standard Format,0>", 0).unwrap(), "x 5");
+    assert_eq!(expr("28.0", "5", "x <Standard Format,0>", 0).unwrap(), "x 5.0");
+    assert_eq!(expr("27.0", "12", "<Integer><Decimals>", 0).unwrap(), "12.0");
+    assert_eq!(expr("28.0", "12", "<Integer><Comma,.><Decimals>", 0).unwrap(), "12.0");
+}
+
+/// A unit amount without an expression on the 27 series: the measured strings use the field's places, every other string is
+/// the variable's text.
+#[test]
+fn unit_amount_keeps_its_answers_on_the_27_series() {
+    for (bc, spec, want) in [
+        ("27.0", "<Decimals>", ".00"),
+        ("27.0", "<Integer><Comma,.><Decimals>", "5"),
+        ("28.0", "<Integer><Comma,.><Decimals>", "5.00"),
+    ] {
+        let args = vec![Value::Decimal("5".parse().unwrap()), Value::Text(spec.into())];
+        match call(bc, "UnitAmount", args) {
+            Ok(Value::Text(t)) => assert_eq!(t.as_str(), want, "{bc} {spec}"),
+            other => panic!("{bc} {spec}: {other:?}"),
         }
     }
 }

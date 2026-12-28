@@ -43,6 +43,8 @@ struct Numeric {
     /// A negative number `<Precision,0:3>` rounded to zero: `<Sign>` still shows `-` (corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Sign_Integer_Decimals_Comma `-0.0004` is
     /// `-0`). Pinned for 0:3 and 2:5 (corpus:"LT FCF Format Comma String"/Vq_Precision25_SignPositions_Integer, `-0.000001` is `-0.00`).
     negative_zero: bool,
+    /// `<Standard Format,N>` takes no field places (`FieldPlaces`).
+    unpadded_standard: bool,
 }
 
 const CODE_NAMES: [&str; 22] = [
@@ -149,7 +151,7 @@ fn canonical_template(template: &str, decimal: bool) -> Option<String> {
 
 /// `Err` names the part of the format string that is not understood.
 pub fn format_with_string(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -> Result<String, String> {
-    format_with_field_places(v, length, template, (0, false), ctx)
+    format_with_field_places(v, length, template, (0, false, false), ctx)
 }
 
 /// `format_with_string` of a Decimal field's value already rounded to the field's most places, where `<Decimals>` shows at
@@ -157,11 +159,11 @@ pub fn format_with_string(v: &Value, length: i32, template: &str, ctx: &dyn Form
 /// corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_DeDe, RO_FieldFormatStrings_DecimalPlacesFields_*). A `<Decimals,N>` keeps its own width.
 /// `negative_zero`: the field's value was negative and rounded to zero, which `<Sign>` still shows as `-`
 /// (corpus:"LT R6901 Dec Field Format", `R6901_SignIntegerDecimal_C` v8).
-pub fn format_with_field_places(
+pub(crate) fn format_with_field_places(
     v: &Value,
     length: i32,
     template: &str,
-    places: (u32, bool),
+    places: FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     let out = format_with_places(v, length, template, places, ctx)?;
@@ -178,7 +180,7 @@ fn format_with_places(
     v: &Value,
     length: i32,
     template: &str,
-    places: (u32, bool),
+    places: FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     // A DateFormula runs only with the length its pins cover (owner: `format::date_formula_length`).
@@ -221,11 +223,11 @@ fn format_codes(
     v: &Value,
     length: i32,
     template: &str,
-    places: (u32, bool),
+    places: FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     // The measured `<Comma,x>` rows that the strings below refuse (owner: `comma_point`).
-    if let Some(r) = comma_point::serve(v, length, template, places, ctx) {
+    if let Some(r) = comma_point::serve(v, length, template, (places.0, places.1), ctx) {
         return r;
     }
     if let Some(text) = date_names::closing_month_text(v, template, ctx).filter(|_| length == 0) {
@@ -240,7 +242,7 @@ fn format_pieces(
     v: &Value,
     length: i32,
     template: &str,
-    (min_decimals, negative_zero): (u32, bool),
+    places: FieldPlaces,
     precision_pairs: &[(u32, u32)],
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
@@ -252,15 +254,15 @@ fn format_pieces(
         ));
     }
     if template.contains("<1000Character,") && !template.contains("<Comma") {
-        if let Some(r) = separators_template(v, template, (min_decimals, negative_zero), ctx) {
+        if let Some(r) = separators_template(v, template, places, ctx) {
             return r;
         }
     }
     if template.contains("<Comma") {
-        if let Some(r) = std_comma::standard_comma(v, template, (min_decimals, negative_zero), ctx) {
+        if let Some(r) = std_comma::standard_comma(v, template, places, ctx) {
             return r;
         }
-        return comma_template(v, length, template, (min_decimals, negative_zero), ctx);
+        return comma_template(v, length, template, places, ctx);
     }
     let canon = canonical_template(template, matches!(v, Value::Decimal(_)));
     let template = canon.as_deref().unwrap_or(template);
@@ -350,7 +352,7 @@ fn format_pieces(
         _ => None,
     };
     if let Some(defined) = defined {
-        let pass = format_with_field_places(&defined, 0, template, (min_decimals, negative_zero), ctx);
+        let pass = format_with_field_places(&defined, 0, template, places, ctx);
         return match pass {
             Ok(_) => Ok(crate::format::pad(String::new(), length)),
             Err(e) if matches!(v, Value::DateTime(0)) && e.contains("InvalidStandardFormat") => {
@@ -372,7 +374,7 @@ fn format_pieces(
             )),
         };
     }
-    let numeric = numeric_of(v, &pieces, min_decimals, negative_zero, precision_pairs).map_err(|e| {
+    let numeric = numeric_of(v, &pieces, places, precision_pairs).map_err(|e| {
         if e == INVALID_FORMAT_MARK {
             format!("{INVALID_FORMAT_MARK}{template}")
         } else {
@@ -694,8 +696,7 @@ fn time_comma(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -> Re
 fn numeric_of(
     v: &Value,
     pieces: &[(bool, &str)],
-    min_decimals: u32,
-    negative_zero: bool,
+    (min_decimals, negative_zero, unpadded_standard): FieldPlaces,
     precision_pairs: &[(u32, u32)],
 ) -> Result<Option<Numeric>, String> {
     let value = match v {
@@ -712,6 +713,7 @@ fn numeric_of(
         precision_single: false,
         precision_after_std: false,
         negative_zero,
+        unpadded_standard,
     };
     let mut seen_integer = false;
     let mut seen_std = false;
@@ -918,7 +920,8 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
         if let (Some((min, max)), Value::Decimal(_)) = (n.precision, v) {
             return precision_standard(n, (min, max), std, code, v, ctx);
         }
-        return field_places::standard_format(v, std, (n.min_decimals, n.negative_zero), ctx);
+        let places = (n.min_decimals, n.negative_zero, n.unpadded_standard);
+        return field_places::standard_format(v, std, places, ctx);
     }
     // A name that is no code at all (`<Decimal Separator>`, `<1000 Separator>`, `<Unknown>`, `<Standard Format>`) is an invalid
     // format (corpus:"LT P86 Format Decimal"/Str_Mid_2 to Str_Mid_5).
@@ -1001,7 +1004,7 @@ fn precision_standard(
     } else {
         min
     };
-    field_places::padded(&Value::Decimal(rounded), std, (min, false), ctx)
+    field_places::padded(&Value::Decimal(rounded), std, (min, false, false), ctx)
 }
 
 /// Marks an error string as one to raise with its own code: `<mark><code>\u{2}<message>`.

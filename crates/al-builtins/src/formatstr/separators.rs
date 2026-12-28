@@ -44,7 +44,7 @@ pub(super) fn format(
     value: Decimal,
     whole_number_type: bool,
     template: &str,
-    (min_decimals, negative_zero): super::FieldPlaces,
+    (min_decimals, negative_zero, _): super::FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, ()>> {
     let mut codes = Vec::new();
