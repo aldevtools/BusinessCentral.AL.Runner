@@ -3,5 +3,5 @@ instance source	rule
 record handed to Run	rule
 binder	rule
 close	rule
-page type	rule
+page type	cells	Card|List|NavigatePage|Document|ListPlus|Worksheet|StandardDialog|ConfirmationDialog
 holder before the trapped Run	cells	Page

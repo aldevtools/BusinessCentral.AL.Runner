@@ -14,3 +14,11 @@ page type	List	corpus-pr3017:"PVK P8"/List_Record_Trap_Closed
 page type	NavigatePage	corpus-pr3012:"PTH Held Binding Tests"/WizardVarBoundBeforeTrappedRun_CloseEndsBinding
 holder before the trapped Run	Page	corpus-pr3012:"PTH Held Binding Tests"/VarRunModalHandledBeforeTrappedRun_CloseEndsBinding
 holder before the trapped Run	unknown	corpus-pr3012:"PTH Held Binding Tests"/VarRunHandlerErrorBeforeTrappedRun_BindingEndedByTheRun
+page type	Document	corpus-pr3012:"PTX Held Binding Type Tests"/Document_RunWithRecordTrapped_CloseEndsBinding
+page type	ListPlus	corpus-pr3012:"PTX Held Binding Type Tests"/ListPlus_RunWithRecordTrapped_CloseEndsBinding
+page type	Worksheet	corpus-pr3012:"PTX Held Binding Type Tests"/Worksheet_RunWithRecordTrapped_CloseEndsBinding
+page type	StandardDialog	corpus-pr3012:"PTX Held Binding Type Tests"/StandardDialog_RunWithRecordTrapped_CloseEndsBinding
+page type	ConfirmationDialog	corpus-pr3012:"PTX Held Binding Type Tests"/ConfirmationDialog_RunWithRecordTrapped_CloseEndsBinding
+binder	page extension OnOpenPage	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtOnOpen_RunWithRecordTrapped_CloseEndsBinding
+binder	page extension action	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtAction_RunWithRecordTrapped_CloseEndsBinding
+binder	page extension procedure before Run	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtProcedure_VarBoundBeforeTrappedRun_CloseEndsBinding
