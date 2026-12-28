@@ -783,7 +783,8 @@ impl Session {
     /// variable was handed over (assumption `group-one-filter-forms-other-variable`, the matrix of corpus PR 2583). A report's
     /// loop asks at each row; an XmlPort pass stops asking once the set changed ([`Session::group1_export_view`]). A set in a
     /// form `reader` has no cell for, a temporary record and a record in another order than its primary key keep what the
-    /// variable held; filters an earlier read took from the set are not the variable's, so that read is refused.
+    /// variable held; filters an earlier read took from the set are not the variable's, so that read is refused. Rows that are
+    /// then read with what the variable held count as read without the set (`main_rows`), where they are read.
     pub(crate) fn group1_view_now(&self, rec: &Rec, reader: RowReader) -> Result<(), Signal> {
         if !self.global_group1.has_tables() {
             return Ok(());
