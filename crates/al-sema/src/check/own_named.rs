@@ -75,7 +75,12 @@ impl<'a> Checker<'a> {
     fn beside_own_cands(&self, sc: &Scope, name: &str, me: &Ty, found: BesideOwn) -> Vec<Cand> {
         let mut c = self.catalog_cands("Page", name, true, me);
         if found == BesideOwn::Overload {
-            c.extend(self.members[sc.oi].procedures_named(name).iter().map(|p| fit::proc_cand(p)));
+            c.extend(
+                self.members[sc.oi]
+                    .procedures_named(name)
+                    .iter()
+                    .map(|p| fit::proc_cand(p)),
+            );
         }
         c
     }

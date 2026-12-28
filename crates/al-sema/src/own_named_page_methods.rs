@@ -126,9 +126,7 @@ fn measured_beside_own(
     let name = member.to_ascii_lowercase();
     let params: Vec<ast::Param> = r.params().collect();
     let ret = r.return_type().map(|t| t.text().to_string());
-    let param_is = |var: bool, ty: fn(&str) -> bool| {
-        matches!(&params[..], [p] if p.is_var() == var && p.type_ref().is_some_and(|t| ty(&t.text())))
-    };
+    let param_is = |var: bool, ty: fn(&str) -> bool| matches!(&params[..], [p] if p.is_var() == var && p.type_ref().is_some_and(|t| ty(&t.text())));
     if name == "update" && args == Some(1) && ret.is_none() && param_is(false, |t| t.eq_ignore_ascii_case("Integer")) {
         let measured = place == OwnPlace::Page && (r.is_local() || !(r.is_protected() || r.is_internal()));
         return measured.then_some(BesideOwn::Overload);
@@ -152,12 +150,17 @@ fn measured_beside_own(
     };
     let arity = match args {
         Some(n) => n == params.len(),
-        None => {
-            place == OwnPlace::Page && matches!(name.as_str(), "saverecord" | "update" | "objectid")
-        }
+        None => place == OwnPlace::Page && matches!(name.as_str(), "saverecord" | "update" | "objectid"),
     };
     let listed: &[&str] = match place {
-        OwnPlace::Page => &["saverecord", "update", "setselectionfilter", "objectid", "run", "runmodal"],
+        OwnPlace::Page => &[
+            "saverecord",
+            "update",
+            "setselectionfilter",
+            "objectid",
+            "run",
+            "runmodal",
+        ],
         OwnPlace::Extension => &["saverecord", "update", "close", "setselectionfilter", "objectid", "run"],
         OwnPlace::ProtectedBase => &["saverecord", "update", "close"],
     };
