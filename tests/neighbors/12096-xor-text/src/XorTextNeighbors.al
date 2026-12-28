@@ -1070,7 +1070,87 @@ page 60126 "XT AndOnly"
         VarText: Text[30];
 }
 
-page 60127 "XT XorNot"
+page 60127 "XT NestedEnabled"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Enabled = (VarA xor VarB) and VarA; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        VarText: Text[30];
+}
+
+page 60128 "XT NestedVisible"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Visible = (VarA xor VarB) and VarA; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        VarText: Text[30];
+}
+
+page 60129 "XT XorNot"
 {
     PageType = Card;
 
@@ -1110,7 +1190,7 @@ page 60127 "XT XorNot"
         VarText: Text[30];
 }
 
-page 60128 "XT XorCompare"
+page 60130 "XT XorCompare"
 {
     PageType = Card;
 
@@ -1150,7 +1230,7 @@ page 60128 "XT XorCompare"
         VarText: Text[30];
 }
 
-page 60129 "XT SecondXorInside"
+page 60131 "XT SecondXorInside"
 {
     PageType = Card;
 
@@ -1190,7 +1270,7 @@ page 60129 "XT SecondXorInside"
         VarText: Text[30];
 }
 
-page 60130 "XT SecondOtherVar"
+page 60132 "XT SecondOtherVar"
 {
     PageType = Card;
 
@@ -1230,7 +1310,7 @@ page 60130 "XT SecondOtherVar"
         VarText: Text[30];
 }
 
-page 60131 "XT Grid"
+page 60133 "XT Grid"
 {
     PageType = Card;
 
@@ -1273,7 +1353,7 @@ page 60131 "XT Grid"
         VarText: Text[30];
 }
 
-page 60132 "XT Fixed"
+page 60134 "XT Fixed"
 {
     PageType = Card;
 
@@ -1316,7 +1396,7 @@ page 60132 "XT Fixed"
         VarText: Text[30];
 }
 
-page 60133 "XT TwoRows"
+page 60135 "XT TwoRows"
 {
     PageType = Card;
     SourceTable = "XT Row";
@@ -1357,7 +1437,7 @@ page 60133 "XT TwoRows"
         VarText: Text[30];
 }
 
-page 60134 "XT DocumentView"
+page 60136 "XT DocumentView"
 {
     PageType = Document;
 
@@ -1397,7 +1477,7 @@ page 60134 "XT DocumentView"
         VarText: Text[30];
 }
 
-page 60135 "XT ServedEnabled"
+page 60137 "XT ServedEnabled"
 {
     PageType = Card;
 
@@ -1758,6 +1838,28 @@ codeunit 60199 "XT Tests"
     var
         Row: Record "XT Row";
         P: TestPage "XT AndOnly";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure NestedEnabled()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT NestedEnabled";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure NestedVisible()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT NestedVisible";
     begin
         Row.DeleteAll();
         P.OpenEdit();

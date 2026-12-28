@@ -182,7 +182,7 @@ impl Session {
             && mode == PageMode::Edit
             && area("all")
             && !second
-            && matches!(slots.as_slice(), [a, b] if a != b)
+            && pair(&expression, ir::BinOp::Xor).is_some()
             && assigned == slots[..1]
             && actions.len() == 1;
         let measured = (base || (editable && message.is_some() && (area("all") || area("basic"))))
