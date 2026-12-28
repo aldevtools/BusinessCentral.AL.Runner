@@ -79,6 +79,8 @@ impl Session {
             last_error: _,
             // Counts read only as a difference around one call (pages/modal_handler_error.rs).
             caught_errors: _,
+            // What ran between two marks (ADR-087): no mark outlives a call.
+            effect_log: _,
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
@@ -226,6 +228,7 @@ impl Session {
             in_test_codeunit: _,
             isolation_from_hub: _,
             hub_disabled: _,
+            started_open: _,
             blob_saves: _,
             iso_min: _,
             runner_permission_step: _,

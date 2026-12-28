@@ -198,6 +198,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         login_bindings: _,
         page_held,
         pages_with_instance,
+        // Read only by the `CurrPage.Run()` gate, and only to refuse the pinned serve.
+        gone_parts: _,
         page_var_runs,
         event_stats,
         publish_frame,
@@ -435,6 +437,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rp_init_done,
         rp_init_by_handler,
         report_preview_pinned,
+        target_formats,
         run_modal,
         run_bare,
         run_by_variable,
@@ -482,6 +485,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && weaks.none(rp_init_done, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)
         && report_preview_pinned.is_empty()
+        && target_formats.is_empty()
         && !run_modal
         && !run_bare
         && !run_by_variable

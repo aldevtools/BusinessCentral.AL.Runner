@@ -257,10 +257,7 @@ impl Session {
             child.borrow_mut().host = host;
         }
         if instance.is_some() {
-            self.pages
-                .trap_adopted
-                .retain(|p| p.strong_count() > 0 && p.as_ptr() != Rc::as_ptr(to));
-            self.pages.trap_adopted.push(Rc::downgrade(to));
+            self.note_trap_adopted(to);
         }
         let mut t = to.borrow_mut();
         t.instance = instance;
@@ -784,6 +781,7 @@ impl Session {
                 let never = self.stored_row(&rec)?.is_none();
                 st.borrow_mut().never_stored = never;
             }
+            self.note_open_without_rows(st)?;
             self.sync_parts_at_list_open(st)?;
             self.refresh_parts_then_fn_tail(st, &waiting)
         })();
