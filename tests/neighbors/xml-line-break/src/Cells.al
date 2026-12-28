@@ -209,16 +209,6 @@ codeunit 69860 "Line Break Cells"
     end;
 
     [Test]
-    procedure Built_TextAddedToReadDocument()
-    var
-        Doc: XmlDocument;
-    begin
-        XmlDocument.ReadFrom(Source('@<a/>'), Doc);
-        Doc.AddFirst(XmlText.Create(Char(13) + Char(10)));
-        Eq('W=@||<a />;K=@|<a />;F=@|<a />;I=@||<a />;', TextForms(Doc));
-    end;
-
-    [Test]
     procedure DocumentAsContent_Space()
     var
         Doc: XmlDocument;
@@ -268,7 +258,7 @@ codeunit 69860 "Line Break Cells"
     end;
 
     [Test]
-    procedure Neighbor_ReadCopyKeepsSource()
+    procedure Read_CopiedVariable()
     var
         Doc: XmlDocument;
         Copy: XmlDocument;

@@ -641,11 +641,16 @@ impl Writer {
     }
 }
 
+/// Whether a declaration has an encoding of its own: one read with it, or set by AL, also as ''.
+fn has_encoding(encoding: &str, explicit: bool) -> bool {
+    explicit || !encoding.is_empty()
+}
+
 /// An XML declaration as BC writes it: the encoding and standalone attributes are written even when empty for one made by
 /// `Create`.
 pub(super) fn declaration_text(version: &str, encoding: &str, standalone: &str, explicit: bool) -> String {
     let mut t = format!("<?xml version=\"{version}\"");
-    if explicit || !encoding.is_empty() {
+    if has_encoding(encoding, explicit) {
         t.push_str(&format!(" encoding=\"{encoding}\""));
     }
     if explicit || !standalone.is_empty() {
@@ -752,7 +757,7 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
         // `Some(explicit)`: the declaration written is the document's own, read with an encoding (`false`) or set by AL.
         let own_decl = decl.as_ref().and_then(|d| {
             with(d, |x| match x {
-                XData::Declaration { encoding, explicit, .. } if *explicit || !encoding.is_empty() => Some(*explicit),
+                XData::Declaration { encoding, explicit, .. } if has_encoding(encoding, *explicit) => Some(*explicit),
                 _ => None,
             })
         });
