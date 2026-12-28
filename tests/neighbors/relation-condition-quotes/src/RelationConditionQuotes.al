@@ -1,0 +1,168 @@
+table 77300 "NB RCQ Target"
+{
+    fields { field(1; "Code"; Code[20]) { } }
+    keys { key(PK; "Code") { } }
+}
+
+table 77301 "NB RCQ Source"
+{
+    fields
+    {
+        field(1; PK; Code[10]) { }
+        field(2; NotTwo; Code[20]) { TableRelation = if (NotTwo = filter(<> '''''''''''''')) "NB RCQ Target".Code; }
+        field(3; NotBlank; Code[20]) { TableRelation = if (NotBlank = filter(<> '''''')) "NB RCQ Target".Code; }
+        field(4; OnText; Text[20]) { TableRelation = if (OnText = filter(<> '''''''''''''')) "NB RCQ Target".Code; }
+        field(5; MixedText; Code[20]) { TableRelation = if (MixedText = filter(<> 'A''''B')) "NB RCQ Target".Code; }
+        field(6; Plain; Code[20]) { TableRelation = if (Plain = filter(<> 'A')) "NB RCQ Target".Code; }
+        field(7; Equal; Code[20]) { TableRelation = if (Equal = filter('''''''''''''')) "NB RCQ Target".Code; }
+        field(8; TwoTerms; Code[20]) { TableRelation = if (TwoTerms = filter(<> '''''''''''''' & <> 'A')) "NB RCQ Target".Code; }
+        field(9; OwnConst; Code[20]) { TableRelation = if (OwnConst = const('A')) "NB RCQ Target".Code; }
+        field(10; OwnFilter; Code[20]) { TableRelation = if (OwnFilter = filter(<> 'A')) "NB RCQ Target".Code; }
+        field(11; Kind; Code[20]) { }
+        field(12; OtherFilter; Code[20]) { TableRelation = if (Kind = filter(<> 'A')) "NB RCQ Target".Code; }
+    }
+    keys { key(PK; PK) { } }
+}
+
+codeunit 77302 "NB RCQ Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure NotTwo_TwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(NotTwo, '''''');
+    end;
+
+    [Test]
+    procedure NotTwo_OtherValue()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(NotTwo, 'X');
+    end;
+
+    [Test]
+    procedure NotTwo_Blank()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(NotTwo, '');
+    end;
+
+    [Test]
+    procedure NotBlank_TwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(NotBlank, '''''');
+    end;
+
+    [Test]
+    procedure Text_TwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(OnText, '''''');
+    end;
+
+    [Test]
+    procedure Mixed_TwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(MixedText, '''''');
+    end;
+
+    [Test]
+    procedure Mixed_OtherValue()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(MixedText, 'A''B');
+    end;
+
+    [Test]
+    procedure Plain_Excluded()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(Plain, 'A');
+    end;
+
+    [Test]
+    procedure Equal_TwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(Equal, '''''');
+    end;
+
+    [Test]
+    procedure TwoTerms_TwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(TwoTerms, '''''');
+    end;
+
+    [Test]
+    procedure Rename_RowHoldingTwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+        Target: Record "NB RCQ Target";
+    begin
+        Target.Code := '''''';
+        Target.Insert();
+        Source.PK := 'R';
+        Source.NotTwo := '''''';
+        Source.Insert();
+        Target.Rename('NEW');
+        Source.Get('R');
+        if Source.NotTwo <> '''''' then
+            Error('followed: %1', Source.NotTwo);
+    end;
+
+    [Test]
+    procedure OwnConst_NotStored()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(OwnConst, 'A');
+    end;
+
+    [Test]
+    procedure OwnFilter_Excluded()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(OwnFilter, 'A');
+    end;
+
+    [Test]
+    procedure OwnFilter_Other()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(OwnFilter, 'X');
+    end;
+
+    [Test]
+    procedure OwnFilter_FromOtherToExcluded()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.OwnFilter := 'B';
+        Source.Validate(OwnFilter, 'A');
+    end;
+
+    [Test]
+    procedure OtherFilter_Checked()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(OtherFilter, 'X');
+    end;
+}
