@@ -72,14 +72,20 @@ codeunit 97993 "NB DKY Transfer Tests"
     // A field alone in a secondary key: main refused the filter of more than 20 decimals
     [Test]
     procedure SourceFilter_PlainSecondaryKey_LongValue()
+    var S: Record "NB DKY Transfer Source";
     begin
+        S.SetRange(Sec, 0.0000000000123456789199999999);
+        if S.Count() <> 1 then Error('%1 source rows', S.Count());
         if Copied('PLAIN') <> 1 then Error('%1 rows were copied', Copied('PLAIN'));
     end;
 
     // A filter that differs from the stored value in the 20th decimal copies no row, as on main
     [Test]
     procedure SourceFilter_OtherTwentyDecimals_RowWrittenLong()
+    var S: Record "NB DKY Transfer Source";
     begin
+        S.SetRange(Amt, 0.0000000000123456789199999999);
+        if S.Count() <> 1 then Error('%1 source rows', S.Count());
         if Copied('OTHER') <> 0 then Error('%1 rows were copied', Copied('OTHER'));
     end;
 }
