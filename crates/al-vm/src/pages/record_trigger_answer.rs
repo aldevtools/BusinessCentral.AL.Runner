@@ -34,6 +34,26 @@ const CODE: PinnedCode = PinnedCode {
 };
 
 impl Session {
+    /// The new rows of the vetoed-insert cells (corpus PR 3020), asked before OnInsertRecord runs: a Card, a List or a
+    /// ListPart opened by the test, not modal or a lookup, without AutoSplitKey and DelayedInsert, over a temporary source
+    /// only on a Card, with the key typed by the test. Every other new row keeps main's answer to a veto.
+    pub(super) fn vetoed_insert_measured(&mut self, st: &St) -> Result<bool, Signal> {
+        let top = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()).unwrap_or_else(|| st.clone());
+        let opened = {
+            let t = top.borrow();
+            t.opened_by_test && !t.modal && !t.lookup
+        };
+        let object = st.borrow().object as usize;
+        let page_type = self.engine.object_facts[object].page_type_lower();
+        let temporary = self.page_rec(st).borrow().temporary;
+        Ok(opened
+            && matches!(page_type, "card" | "list" | "listpart")
+            && (page_type == "card" || !temporary)
+            && !self.page_property_true(st, "AutoSplitKey")
+            && !self.page_property_true(st, "DelayedInsert")
+            && self.key_typed_since_draft_start(st)?)
+    }
+
     /// Before the modify triggers run: has code changed the stored row since the page read it (xRec)?
     pub(super) fn note_row_changed_before_modify(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
         let read = self.page_xrec_fields(st);
@@ -265,7 +285,11 @@ impl Session {
         }
         let engine = self.engine();
         let routine = &engine.program.objects[object].routines[routine];
-        let vetoes = routine.ret_local.is_some_and(|l| !b && assigns(&routine.body, l));
+        let mut vetoes = routine.ret_local.is_some_and(|l| !b && assigns(&routine.body, l));
+        // Main did not read an extension's named No: kept on a new row no cell measured.
+        if vetoes && name == "oninsertrecord" {
+            vetoes = self.vetoed_insert_measured(st)?;
+        }
         if vetoes {
             self.pages.ext_answers.push(None);
             self.pages.named_vetoed = true;

@@ -1201,6 +1201,7 @@ impl Session {
         // PartLineBeforeHostKey.al:612 `LP.OnInsertRecord:D2/20000 | L.OnInsert:D2/20000`, :551, :945; pages/
         // corpus:"LT BG Part Line All Versions"/BG_PartLine_EnteredBeforeHostKey_ThenKeyTyped_AllVersions).
         self.auto_split_key(st)?;
+        let measured = self.vetoed_insert_measured(st)?;
         let go = self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])?;
         // A page extension's false answer: the row is not stored, and the page goes on as if it were: the next edit runs
         // OnModifyRecord and its save fails with DB:RecordNotFound (corpus:"LT UE Trigger Tests"
@@ -1219,7 +1220,13 @@ impl Session {
             return Ok(());
         }
         if go == Some(false) {
-            let fails = by_write && self.stored_row(&rec)?.is_none();
+            // Another new row: main served an `exit(false)` of the page and refused the other vetoes.
+            if !measured && (self.pages.ext_vetoed || self.pages.named_vetoed) {
+                return unsupported(
+                    "OnInsertRecord answered No by an extension or a named return value on a new row no cell measured",
+                );
+            }
+            let fails = measured && by_write && self.stored_row(&rec)?.is_none();
             // An `exit(false)` of the page that raises nothing, and a named return value in its pinned cells, are clean.
             if self.pages.ext_vetoed || (fails && self.pages.own_exited) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageTriggerAnswerStartsYes);
