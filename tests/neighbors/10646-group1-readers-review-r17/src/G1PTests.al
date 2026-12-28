@@ -38,6 +38,29 @@ codeunit 97994 "G1P Xml First Then Other" { Subtype = Test; [Test] procedure T()
 codeunit 97995 "G1P Xml First After Take" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-flag,other-unflag', 'other-flag', '', 97960, '124'); end; }
 codeunit 97996 "G1P Xml First After Count" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-flag,other-count,hold-none', 'hold-flag', '', 97960, '124'); end; }
 codeunit 97997 "G1P Text First After Count" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-flag,other-count,hold-none', 'hold-flag', '', 97961, '124'); end; }
+// The call main refuses comes after the first set in the pass: in the same trigger, in a later row, after the export.
+codeunit 98007 "G1P Xml Count In Trigger" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('', 'hold-flag,other-count', '', 97960, '124'); end; }
+codeunit 98008 "G1P Text Count In Trigger" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('', 'hold-flag,other-count', '', 97961, '124'); end; }
+codeunit 98009 "G1P Xml Count In Later Row" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('', 'hold-flag', 'other-count', 97960, '124'); end; }
+codeunit 98010 "G1P Text Count In Later Row" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('', 'hold-flag', 'other-count', 97961, '124'); end; }
+codeunit 98011 "G1P Xml Count After" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.RowsThen('', 'hold-flag', 'other-count', 97960, '124'); end; }
+codeunit 98012 "G1P Text Count After" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.RowsThen('', 'hold-flag', 'other-count', 97961, '124'); end; }
+
+// The call main refuses is one of an earlier test; the second test makes none. Expected of the second: main's rows.
+codeunit 98013 "G1P Xml Earlier Test" { Subtype = Test;
+    [Test] procedure T1() var H: Codeunit "G1P Run"; begin H.Earlier('hold-flag,other-count'); end;
+    [Test] procedure T2() var H: Codeunit "G1P Run"; begin H.RowsTwice(97960, '12345'); end; }
+codeunit 98014 "G1P Text Earlier Test" { Subtype = Test;
+    [Test] procedure T1() var H: Codeunit "G1P Run"; begin H.Earlier('hold-flag,other-count'); end;
+    [Test] procedure T2() var H: Codeunit "G1P Run"; begin H.RowsTwice(97961, '12345'); end; }
+
+// The set does not change in the pass, but has a form no cell has (a Time), so the pass keeps main's rows. No row is in the set.
+// Alone, and with a call main refuses before and after the export.
+codeunit 98015 "G1P Xml Late" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-late', '', '', 97960, '12345'); end; }
+codeunit 98016 "G1P Xml Late After Count" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-flag,other-count,hold-late', '', '', 97960, ''); end; }
+codeunit 98017 "G1P Text Late After Count" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-flag,other-count,hold-late', '', '', 97961, ''); end; }
+codeunit 98018 "G1P Xml Late Then Count" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.RowsThen('hold-late', '', 'hold-nolate,hold-flag,other-count', 97960, ''); end; }
+
 // Main runs all of this: the take-back of one Integer filter, then the set of a variable that got its record by assignment.
 codeunit 97998 "G1P Xml Stale Other Back" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-tag,copy,other-untag', 'copy-tag', '', 97960, '12345'); end; }
 

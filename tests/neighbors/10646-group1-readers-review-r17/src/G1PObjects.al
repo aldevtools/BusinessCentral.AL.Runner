@@ -65,7 +65,9 @@ codeunit 97960 "G1P State"
             'hold-noflag': Holder.SetRange(Flag, false);
             'hold-tag': Holder.SetRange(Tag, 1);
             'hold-time': begin Holder.SetRange(Flag); Holder.SetRange(Tm, 0T); end;
+            'hold-late': begin Holder.SetRange(Flag); Holder.SetRange(Tm, 010000T); end;
             'hold-none': Holder.SetRange(Flag);
+            'hold-nolate': Holder.SetRange(Tm);
             'copy': Copied := Holder;
             'copy-tag': Copied.SetRange(Tag, 0);
             'other-table': O.SetRange(Tag, 1);
@@ -139,7 +141,7 @@ codeunit 97965 "G1P Run"
     var R: Record "G1P Row"; I: Integer;
     begin
         for I := 1 to 5 do begin
-            R.Id := I; R.Flag := I mod 2 = 0; R.Tag := (I + 1) mod 2; R.Insert();
+            R.Id := I; R.Flag := I mod 2 = 0; R.Tag := (I + 1) mod 2; if R.Insert() then;
         end;
         Commit();
         S.Again(); S.At(1, First); S.At(2, Second);
@@ -152,6 +154,32 @@ codeunit 97965 "G1P Run"
         Start(Before, First, Second);
         Blob.Data.CreateOutStream(Os);
         Xmlport.Export(Port, Os);
+        S.Saw(Expected);
+    end;
+
+    // Rows, and After when the export has ended.
+    procedure RowsThen(Before: Text; First: Text; After: Text; Port: Integer; Expected: Text)
+    var Os: OutStream;
+    begin
+        Start(Before, First, '');
+        Blob.Data.CreateOutStream(Os);
+        Xmlport.Export(Port, Os);
+        S.Acts(After, None);
+        S.Saw(Expected);
+    end;
+
+    // The part of an earlier test: Acts, with no export.
+    procedure Earlier(Acts: Text) begin Start('', '', ''); S.Acts(Acts, None); end;
+
+    // An export over the set on the even rows, then one over no set, whose trigger sets it.
+    procedure RowsTwice(Port: Integer; Expected: Text)
+    var Os: OutStream;
+    begin
+        S.Acts('hold-none', None);
+        Start('hold-flag', '', '');
+        Blob.Data.CreateOutStream(Os); Xmlport.Export(Port, Os);
+        S.Acts('hold-none', None); S.Again(); S.At(1, 'hold-flag');
+        Clear(Os); Blob.Data.CreateOutStream(Os); Xmlport.Export(Port, Os);
         S.Saw(Expected);
     end;
 
