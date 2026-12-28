@@ -18,19 +18,31 @@ codeunit 50119 "NB AWS Backward Tests"
     end;
 
     [Test]
-    procedure FindLast_UnmeasuredIsBefore()
-    begin
-        ApiWebService.SetFilter("Object ID", '%1|%2', Page::"NB AWS No Group", Query::"NB AWS Query");
-        ApiWebService.FindLast();
-        Assert.Check(Format(ApiWebService."Object ID"), Format(Query::"NB AWS Query"));
-    end;
-
-    [Test]
     procedure Next_BackFromQueryToPages()
     begin
         ApiWebService.SetFilter("Object ID", '%1|%2', Page::"NB AWS One", Page::"NB AWS No Group");
         ApiWebService."Object Type" := ApiWebService."Object Type"::Query;
         ApiWebService."Object ID" := Query::"NB AWS Query";
         Assert.Check(Format(ApiWebService.Next(-1)), '-1');
+    end;
+}
+
+// The answered one is on its own: a pass after a refused test of the same codeunit is marked for that.
+codeunit 50122 "NB AWS Backward Pass Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Assert: Codeunit "NB AWS Check";
+
+    [Test]
+    procedure FindLast_UnmeasuredIsBefore()
+    var
+        ApiWebService: Record "Api Web Service";
+    begin
+        ApiWebService.SetFilter("Object ID", '%1|%2', Page::"NB AWS No Group", Query::"NB AWS Query");
+        ApiWebService.FindLast();
+        Assert.Check(Format(ApiWebService."Object ID"), Format(Query::"NB AWS Query"));
     end;
 }

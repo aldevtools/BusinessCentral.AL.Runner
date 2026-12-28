@@ -1,5 +1,5 @@
 # key	entry
-NB AWS Backward Tests::FindLast_UnmeasuredIsBefore	ASSUMED api-web-service-rows (corpus PR 2965)
+NB AWS Backward Pass Tests::FindLast_UnmeasuredIsBefore	ASSUMED api-web-service-rows (corpus PR 2965)
 NB AWS Backward Tests::FindLast_UnmeasuredIsLast	REFUSED store error Api Web Service: the rows of API page
 NB AWS Backward Tests::Next_BackFromQueryToPages	REFUSED store error Api Web Service: the rows of API page
 NB AWS Tests::Count_TwoVersions	ASSUMED api-web-service-rows (corpus PR 2965)
