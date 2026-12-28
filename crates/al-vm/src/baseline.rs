@@ -25,7 +25,7 @@ pub struct Baseline {
     next_guid: u64,
     next_row_version: i64,
     committed_row_version: i64,
-    autoinc: std::collections::HashMap<(String, u32), i64>,
+    autoinc: crate::autoinc::Counters,
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     last_stamp: i64,
@@ -182,10 +182,11 @@ impl Baseline {
         }
         let autoinc = sorted(&self.autoinc);
         put_u32(&mut out, autoinc.len() as u32);
-        for ((company, table), last) in autoinc {
+        for ((company, table), counter) in autoinc {
             put_str(&mut out, &company);
             put_u32(&mut out, table);
-            put_i64(&mut out, last);
+            put_i64(&mut out, counter.last);
+            put_i64(&mut out, counter.unrestarted.unwrap_or(counter.last));
         }
         let storage = sorted(&self.isolated_storage);
         put_u32(&mut out, storage.len() as u32);
@@ -314,7 +315,7 @@ impl Baseline {
         for _ in 0..r.u32()? {
             let company = r.str()?;
             let table = r.u32()?;
-            autoinc.insert((company, table), r.i64()?);
+            autoinc.insert((company, table), crate::autoinc::Counter::new(r.i64()?, r.i64()?));
         }
         let mut isolated_storage = std::collections::HashMap::new();
         for _ in 0..r.u32()? {
@@ -901,7 +902,9 @@ mod tests {
             next_guid: 41,
             next_row_version: 1_000_000_007,
             committed_row_version: 1_000_000_001,
-            autoinc: [(("CRONUS".to_string(), 311), 12_i64)].into_iter().collect(),
+            autoinc: [(("CRONUS".to_string(), 311), crate::autoinc::Counter::new(12, 9))]
+                .into_iter()
+                .collect(),
             isolated_storage: [(
                 ("CRONUS".to_string(), "key".to_string()),
                 ("secret".to_string(), true, true),
