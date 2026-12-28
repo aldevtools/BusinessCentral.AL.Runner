@@ -1143,6 +1143,7 @@ fn a_package_object_answers_only_for_a_name_no_loaded_object_has() {
         id,
     };
     ws.set_unsourced(std::sync::Arc::new(al_ir::UnsourcedObjects {
+        unlisted: Vec::new(),
         packages: vec![al_ir::UnsourcedPackage {
             app_id: "vendor".into(),
             name: "Vendor".into(),
