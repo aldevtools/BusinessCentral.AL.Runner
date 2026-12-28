@@ -1,0 +1,9 @@
+# key	entry
+VDS 13 PM::OneFieldHourAbove12	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS 2305 PM::BareDigitsHourAbove12	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Hyphen PM::HyphenHourAbove12	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Interface::InterfaceIsNoDate	ASSUMED variant-to-date-time-contents (corpus PR 2963)
+VDS List::ListIsNoTime	ASSUMED variant-to-date-time-contents (corpus PR 2963)
+VDS Point 13 PM::LeadingPointHourAbove12	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS TableFilter::TableFilterFieldIsNoDate	ASSUMED variant-to-date-time-contents (corpus PR 2963)
+VDS Trailing::TrailingPointAfterSeconds	ASSUMED evaluate-time-separated-forms (corpus PR 2990)

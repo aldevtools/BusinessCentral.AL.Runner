@@ -161,13 +161,13 @@ codeunit 78639 "VDR RecordRef"
     end;
 }
 
-// Contents no cell measured keep main's refusal.
+// Contents BC rejects with InvalidType.
 codeunit 78640 "VDR FieldRef"
 {
     Subtype = Test;
 
     [Test]
-    procedure FieldRefStaysRefused()
+    procedure FieldRefIsNoDate()
     var
         Ref: RecordRef;
         F: FieldRef;
@@ -187,7 +187,7 @@ codeunit 78641 "VDR Json"
     Subtype = Test;
 
     [Test]
-    procedure JsonObjectStaysRefused()
+    procedure JsonObjectIsNoDate()
     var
         J: JsonObject;
         V: Variant;
