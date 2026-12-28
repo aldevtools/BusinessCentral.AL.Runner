@@ -64,17 +64,6 @@ page 50164 "HR Above"
                     CurrPage.SaveRecord();
                 end;
             }
-            action(KeepAllButTheFirstHeld)
-            {
-                trigger OnAction()
-                begin
-                    Rec."No." := 'Z9';
-                    Rec.Batch := 1;
-                    Rec.Note := 'x';
-                    CurrPage.SaveRecord();
-                    Rec.SetFilter("No.", '<>K042');
-                end;
-            }
         }
     }
 
@@ -433,23 +422,26 @@ codeunit 50165 "HR Above Tests"
         Check(P.NoCtl.Value(), 'K001');
     end;
 
+    // The first row held is deleted, so `Previous` from the place below arrives at the first place with rows above and no
+    // row there: `land` refuses it, not `list_serves`, which only reads a move that starts at the first place.
     [Test]
-    procedure PreviousOntoADroppedRowWith41RowsAbove()
+    procedure PreviousOntoADeletedFirstHeldRowWith41RowsAbove()
     var
         P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
         Steps: Integer;
     begin
-        Seed(122);
-        P.OpenEdit();
-        P.BatchCtl.SetValue(1);
-        P.KeepAllButTheFirstHeld.Invoke();
-        while (P.NoCtl.Value() <> 'K043') and (Steps < 122) do begin
+        Store(P, 122);
+        // The page holds K082 to K122 and the stored row, so K082 is the first row held.
+        while (P.NoCtl.Value() <> 'K083') and (Steps < 122) do begin
             P.Previous();
             Steps += 1;
         end;
-        Check(P.NoCtl.Value(), 'K043');
+        Check(P.NoCtl.Value(), 'K083');
+        Row.Get('K082');
+        Row.Delete();
         P.Previous();
-        Check(P.NoCtl.Value(), 'K041');
+        Check(P.NoCtl.Value(), 'K081');
     end;
 
     [Test]

@@ -51,6 +51,6 @@ HR Above Tests::MoveOntoTheLeftRowAfterAStoreThatKeepsTheKey	ASSUMED list-header
 HR Above Tests::TheSameActionAgainThenFirst	REFUSED TestPage.First() after an action put a list on a row the client did not hold
 HR Above Tests::AnotherActionOnTheStoredRowThenFirst	REFUSED TestPage.First() after an action put a list on a row the client did not hold
 HR Above Tests::AnActionThatDoesNothingThenFirst	REFUSED TestPage.First() after an action put a list on a row the client did not hold
-HR Above Tests::PreviousOntoADroppedRowWith41RowsAbove	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::PreviousOntoADeletedFirstHeldRowWith41RowsAbove	REFUSED CurrPage.Update on a page that shows no row
 HR Above Tests::FirstDropsEveryRowAndTheLineShows	REFUSED CurrPage.Update on a page that shows no row
 HR Above Tests::NewStoresOutsideTheViewAtAPlaceNotHeld	REFUSED CurrPage.Update on a page that shows no row
