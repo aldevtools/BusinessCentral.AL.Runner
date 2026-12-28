@@ -596,15 +596,17 @@ pub(crate) fn build_shared<'a>(
             let next = slots.len();
             slots.entry(i.name.to_lowercase()).or_insert(next);
         }
-        // The request page: its controls and the data items a handler can filter. Why the test
-        // client cannot drive it yet becomes a reason on the page, not on the report: a run
-        // that never opens the page (UseRequestPage = false) does not need it.
+        // The request page: its controls and the data items a handler can filter. Why the test client cannot drive it yet
+        // becomes a reason on the page, not on the report: a run with UseRequestPage = false does not need it.
         // The request page's extensions apply in the order of `page_extensions`; for the one shape with triggers on the
         // extensions' request pages that the corpus pins, `ext_request_page` gives that order.
         let changing_here = changing.get(&oi).cloned().unwrap_or_default();
         let request_exts = page_extensions.get(&oi).cloned().unwrap_or_default();
         let pinned = super::ext_request_page::pinned_request_page(ws, oi, &request_exts, &changing_here);
-        if let Some(order) = &pinned {
+        let order = pinned
+            .clone()
+            .or_else(|| super::ext_request_page::cross_app_request_order(ws, oi, &request_exts, &changing_here));
+        if let Some(order) = &order {
             page_extensions.insert(oi, order.clone());
             request_page_order.insert(oi, order.clone());
         }
@@ -614,8 +616,7 @@ pub(crate) fn build_shared<'a>(
             .unwrap_or_default();
         let (request, request_section) = crate::reports::request_layout(&obj, &l.items, &exts);
         page_reasons[oi].extend(request.reasons.iter().cloned());
-        // A request page that declares `SourceTable` has a `Rec` of that table (corpus
-        // corpus:"Probe RPS Source Table").
+        // A request page that declares `SourceTable` has a `Rec` of that table (corpus:"Probe RPS Source Table").
         request_source_table(
             ws,
             o.file,
@@ -624,22 +625,19 @@ pub(crate) fn build_shared<'a>(
             &mut page_reasons[oi],
         );
         page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
-        // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
-        let ext_triggers = super::ext_request_triggers::admitted(
-            ws,
-            (oi, &obj, request_section.as_ref()),
-            (&exts, &changing_here),
-            pinned.is_none(),
-        );
+        // Triggers on the run-changing extensions' request pages run as ordinary code (`ext_request_page`, issue 10580).
+        let ext_triggers = super::ext_request_page::request_page_triggers_run(&exts, &changing_here, pinned.is_some())
+            .then(|| super::ext_request_page::request_trigger_assumes(ws, (oi, request_section.as_ref()), &exts));
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
             (&obj, &l.items),
             &exts,
             &changing_here,
-            pinned.is_some() || ext_triggers.is_some(),
+            pinned.is_some(),
         ));
         layouts[oi] = Some(request);
+        let ext_silent = super::ext_request_page::silent(&exts);
         let (order, extension_reasons) =
             super::ext_order::report_extension_order_or_sorted(ws, oi, changing.get(&oi).cloned().unwrap_or_default());
         let exts = order.exts;
@@ -657,7 +655,9 @@ pub(crate) fn build_shared<'a>(
             extension_assumes: order.assumes.into_iter().chain(property_assumes).collect(),
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
+            request_page_trace_tables: super::ext_request_trace::trace_tables(ws, ext_triggers.is_some(), oi, &exts),
             request_page_ext: ext_triggers,
+            request_page_ext_silent: ext_silent,
         };
         let over = super::shared::over_max_length_with(ws, oi, &exts);
         report_irs[oi] = Some(crate::reports::build(&cx, &obj, over));
