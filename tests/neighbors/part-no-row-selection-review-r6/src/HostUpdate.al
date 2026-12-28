@@ -24,6 +24,18 @@ page 50160 "LT R12 Ed P"
         Log.Add('R' + Format(Rec."Line No."));
     end;
 
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('F' + Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        Log.Add('N' + Format(Steps));
+        exit(Rec.Next(Steps));
+    end;
+
     procedure Upd()
     begin
         CurrPage.Update(false);
@@ -158,6 +170,8 @@ codeunit 50163 "LT R12 Tests"
         Log.Take();
         foreach Step in Steps do begin
             case Step of
+                'G':
+                    Host.Lines.Filter.SetFilter("Line No.", '>0');
                 'NEXT':
                     Host.Lines.Next();
                 'HUPD':
@@ -179,7 +193,7 @@ codeunit 50163 "LT R12 Tests"
         Read: Text;
     begin
         Read := Log.Take();
-        if Step in ['G', 'NEXT'] then
+        if (Obs = '') and (Step in ['G', 'NEXT']) then
             exit;
         Obs += Step + '[' + Read + '] ';
     end;
@@ -259,11 +273,18 @@ codeunit 50163 "LT R12 Tests"
         EditablePart(3, 0, 'PUPD,SLNK,OK');
     end;
 
-    // The same with the part on its new line below its only row.
+    // Each with a filter and a move before the OK.
     [Test]
     [HandlerFunctions('EditableHandler')]
-    procedure NEXT_HUPD_SLNK_OK_3()
+    procedure HUPD_SLNK_G_NEXT_OK_3()
     begin
-        EditablePart(3, 1, 'NEXT,HUPD,SLNK,OK');
+        EditablePart(3, 0, 'HUPD,SLNK,G,NEXT,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('EditableHandler')]
+    procedure PUPD_SLNK_G_NEXT_OK_3()
+    begin
+        EditablePart(3, 0, 'PUPD,SLNK,G,NEXT,OK');
     end;
 }
