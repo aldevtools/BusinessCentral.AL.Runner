@@ -255,16 +255,18 @@ impl Session {
         rec: &Rec,
         answer: &Result<Value, Signal>,
     ) -> Result<(), Signal> {
-        // `Count` and `IsEmpty` with a filter on a lookup under a Code lookup key: where the lookup source may not be
-        // read, BC counts (corpus-pr3024:"REC KLC Tests"/Denied_OtherFilter). Not built.
+        // `Count` and `IsEmpty` with a filter on a FlowField, where the lookup source may not be read. BC counts under a
+        // Code lookup key (corpus-pr3024:"REC KLC Tests"/Denied_OtherFilter), not built. Under every key but one
+        // [`Session::pinned_first_flowfield`] takes the runner refused these, and no cell measures the other keys.
         if matches!(method, RecordOp::Count | RecordOp::IsEmpty)
             && matches!(answer, Err(Signal::Error(e)) if e.code == "DB:ClientReadDenied")
             && rec.borrow().unpinned_buffer == Some(FLOWFIELD_KEY)
         {
             let t = self.table(rec)?;
             let calc = self.calc_of(&t);
-            let lookup = |p| calc(p).is_some_and(|c| c.method == al_ir::CalcMethod::Lookup);
-            if self.code_lookup_key(rec, &t) && rec.borrow().filters.iter().any(|f| lookup(f.field)) {
+            let key = rec.borrow().key;
+            let ran_before = t.keys.get(key).is_some_and(|f| self.pinned_first_flowfield(rec, &t, f));
+            if !ran_before && rec.borrow().filters.iter().any(|f| calc(f.field).is_some()) {
                 return unsupported(format!("Record.{}(): {FLOWFIELD_KEY}", method.name()));
             }
         }
