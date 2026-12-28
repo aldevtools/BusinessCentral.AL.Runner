@@ -193,7 +193,25 @@ codeunit 78662 "Neighbors BE Answer Tests"
         Check(Stored(1), 'a');
     end;
 
-    // No cell: how the client comes back by First. Main refused the named No and the head refuses it here.
+    [Test]
+    procedure Modify_Part_BackOnTheRow()
+    var
+        H: TestPage "Neighbors BE Host";
+    begin
+        StartPart('O:no');
+        Seed(1);
+        Seed(2);
+        H.OpenEdit();
+        H.Lines.First();
+        H.Lines.Name.SetValue('b');
+        H.Lines.Next();
+        H.Lines.Previous();
+        Check(H.Lines.Name.Value(), 'b');
+        H.Close();
+        Check(Stored(1), 'a');
+    end;
+
+    // No cell: how the client comes back by First. A named No is refused at that step.
     [Test]
     procedure Modify_NList_BackByFirst()
     var
