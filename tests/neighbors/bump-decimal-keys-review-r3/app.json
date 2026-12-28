@@ -1,6 +1,6 @@
 {
   "id": "3d9a6f2e-2222-4c1b-a7de-000000a00224",
-  "name": "Neighbors: Decimal filter of a DataTransfer",
+  "name": "Neighbors: Decimal filters of a DataTransfer and of page links",
   "publisher": "al-runner neighbors",
   "version": "1.0.0.0",
   "platform": "27.0.0.0",
@@ -9,7 +9,7 @@
   "idRanges": [
     {
       "from": 97990,
-      "to": 97993
+      "to": 97999
     }
   ],
   "dependencies": []

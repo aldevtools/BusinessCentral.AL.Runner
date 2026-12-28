@@ -1,2 +1,6 @@
 # key	entry
-NB DKY Transfer Tests::SourceFilter_TwentyDecimals_RowWrittenLong	ASSUMED decimal-column-cuts-twenty-places (changed by the stored value, corpus pull request 2655, merged, "DKR Stored Value Tests" Insert_EveryColumnKeyOrNotHoldsTwentyDecimals; no corpus case measures the filter of a DataTransfer)
+NB DKY Transfer Tests::SourceFilter_TwentyDecimals_RowWrittenLong	ASSUMED decimal-column-cuts-twenty-places (corpus pull request 2981 probes; DataTransfer cells measured with a standalone app, "DKVT Transfer Tests" CopyRows_SourceFilter_NoKey)
+NB DKY Transfer Tests::SourceFilter_PlainSecondaryKey_LongValue	ASSUMED decimal-column-cuts-twenty-places (DataTransfer cells measured with a standalone app, "DKVT Transfer Tests" CopyRows_SourceFilter_SecondaryKey)
+NB DKY Transfer Tests::SourceFilter_OtherTwentyDecimals_RowWrittenLong	ASSUMED decimal-column-cuts-twenty-places (same install code; main could not run it, so its pass was flagged ran-after-refused-step)
+NB DKY Link Tests::RunPageLink_NineteenDecimals_ReadAsEighteen	ASSUMED decimal-column-cuts-twenty-places (corpus pull request 2981, "DKVL Link Tests" RunPageLink_Const_NoKey)
+NB DKY Link Tests::SubPageLink_TwentyEightDecimals_NoKey	ASSUMED decimal-column-cuts-twenty-places (corpus pull request 2981, "DKVL Link Tests" SubPageLink_Const_NoKey)
