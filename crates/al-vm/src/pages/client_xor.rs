@@ -79,31 +79,43 @@ impl Session {
             _ => return None,
         };
         let editable = prop == "editable";
-        // The Boolean page variables the expression of property `name` reads, in order; `None` where it reads another
-        // thing, or is no routine of the page.
-        let reads = |name: &str, op: ir::BinOp| -> Option<Vec<usize>> {
+        // The body of the expression of property `name`, where it is one routine of the page that returns it.
+        let body = |name: &str| -> Option<ir::Expr> {
             let (_, ir::PropVal::Routine(r)) = c.props.iter().find(|(n, _)| n == name)? else {
                 return None;
             };
-            let [ir::Stmt::Exit(Some(ir::Expr::Binary(top, ..)))] = o.routines.get(*r)?.body.stmts()[..] else {
-                return None;
-            };
-            let mut slots = Vec::new();
-            let mut booleans = top == op;
-            al_ir::types::for_each_expr_post(o.routines[*r].body.stmts(), &mut |e| {
-                if let ir::Expr::Load(place) = e {
-                    match place {
-                        ir::Place::Global(g) if o.globals.get(*g).is_some_and(|s| s.ty == RtType::Boolean) => {
-                            slots.push(*g)
-                        }
-                        _ => booleans = false,
-                    }
-                }
-            });
-            booleans.then_some(slots)
+            match o.routines.get(*r)?.body.stmts().as_slice() {
+                [ir::Stmt::Exit(Some(e))] => Some(e.clone()),
+                _ => None,
+            }
         };
-        // `(A xor B) and A` is an `and` at the top, every other form an `xor`.
-        let slots = reads(prop, ir::BinOp::Xor).or_else(|| reads(prop, ir::BinOp::And))?;
+        let variable = |e: &ir::Expr| match e {
+            ir::Expr::Load(ir::Place::Global(g)) if o.globals.get(*g).is_some_and(|s| s.ty == RtType::Boolean) => {
+                Some(*g)
+            }
+            _ => None,
+        };
+        // `A op B` of two different Boolean page variables, and nothing else.
+        let pair = |e: &ir::Expr, op: ir::BinOp| match e {
+            ir::Expr::Binary(o2, a, b) if *o2 == op => variable(a).zip(variable(b)).filter(|(a, b)| a != b),
+            _ => None,
+        };
+        let expression = body(prop)?;
+        // The two other forms have a message only: `A xor true` and `(A xor B) and A`.
+        let slots = match (pair(&expression, ir::BinOp::Xor), &expression) {
+            (Some((a, b)), _) => vec![a, b],
+            (None, ir::Expr::Binary(ir::BinOp::Xor, a, b))
+                if message.is_some() && matches!(**b, ir::Expr::Const(ir::Const::Boolean(true))) =>
+            {
+                vec![variable(a)?]
+            }
+            (None, ir::Expr::Binary(ir::BinOp::And, inner, a)) if message.is_some() => {
+                let (x, y) = pair(inner, ir::BinOp::Xor)?;
+                variable(a).filter(|a| *a == x)?;
+                vec![x, y]
+            }
+            _ => return None,
+        };
         // OnOpenPage, the only page trigger, assigns `true` to Boolean variables: the ones it assigns.
         let assigned: Vec<usize> = match page.triggers.as_slice() {
             [] => Vec::new(),
@@ -127,16 +139,16 @@ impl Session {
         let container = |kind: ir::ControlKind| {
             c.parent
                 .and_then(|p| page.controls.get(p))
-                .is_some_and(|g| g.kind == kind && g.parent.is_none() && g.props.is_empty())
+                .is_some_and(|g| g.kind == kind && g.parent.is_none() && g.props.is_empty() && !g.fixed_or_grid)
         };
         let on_row = {
             let s = st.borrow();
-            !source || (s.cursor == Cursor::Row && !s.draft)
+            !source || (s.cursor == Cursor::Row && !s.draft && self.source_table_holds(st, 1))
         };
         let placed = match *page_type {
             Some(Card) if source => c.parent.is_none() && mode == PageMode::Edit,
             Some(Card) => c.parent.is_none() || container(ir::ControlKind::Group),
-            Some(Document) => !source && c.parent.is_none(),
+            Some(Document) => !source && c.parent.is_none() && mode == PageMode::Edit,
             Some(List) => source && mode == PageMode::Edit && container(ir::ControlKind::Repeater),
             _ => false,
         };
@@ -158,7 +170,10 @@ impl Session {
                 .iter()
                 .any(|(n, v)| n == "applicationarea" && matches!(v, ir::PropVal::Lit(v) if v.eq_ignore_ascii_case(all)))
         };
-        let second = editable && reads("enabled", ir::BinOp::Or).is_some();
+        let second = editable
+            && body("enabled")
+                .and_then(|e| pair(&e, ir::BinOp::Or))
+                .is_some_and(|(a, b)| slots.len() == 2 && slots.contains(&a) && slots.contains(&b));
         let measured_props = c.props.len() == 2 + usize::from(second) && c.props.iter().any(|(n, _)| n == prop);
         // What only the cells of an Editable vary.
         let base = *page_type == Some(Card)

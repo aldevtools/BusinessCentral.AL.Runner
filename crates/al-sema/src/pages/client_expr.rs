@@ -14,7 +14,7 @@ use al_ir::ArithOp;
 /// 2933), and `(A xor B) and A` (XorShape_Nested_OpenEdit_RaisesExpressionParse). `None`: any other form.
 pub fn xor_client_error(value: &str, page_id: u32, globals: &[String]) -> Option<String> {
     let variable = |w: &str| {
-        let plain = w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        let plain = w.chars().all(|c| c.is_ascii_alphanumeric());
         (plain && globals.iter().any(|g| g == w)).then(|| format!("p{page_id}p{page_id}{w}"))
     };
     let pair = |t: &str| {
