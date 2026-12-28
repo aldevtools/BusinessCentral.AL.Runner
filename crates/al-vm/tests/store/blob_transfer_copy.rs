@@ -532,8 +532,8 @@ fn transferfields_with_a_flag_and_a_global_variant_copy() {
 
 #[test]
 fn settable_without_sharing_copies() {
-    // Each SetTable(Rec, false) gives the record its own content (`blob-compare-record-states`; cell of the same name in
-    // probe run r9 of runner PR 11134).
+    // Each SetTable(Rec, false) gives the record its own content (`blob-compare-record-states`;
+    // corpus-pr2574:"LT Y49 Blob Copy Neighbors"/SetTableTwoArguments).
     assert_eq!(run("SetTableTwoArguments"), "hv:alpha");
 }
 

@@ -870,7 +870,8 @@ fn a_stream_that_outlives_its_record_refuses_while_a_row_holds_the_buffer() {
     );
 }
 
-/// Each cell: probe run r9 of runner PR 11134, the cell with the routine's name (`blob-compare-record-states`).
+/// `blob-compare-record-states`; corpus-pr2574:"LT Y49 Blob Copy Neighbors"/ByValueWriteSourceRowElsewhere,
+/// ByValueWriteSourceRowSameKey and ByValueWriteNoRow.
 #[test]
 fn a_by_value_copy_that_writes_leaves_the_caller_alone() {
     assert_eq!(run("ByValueSharedSourceRowElsewhere"), "nohv");
@@ -902,7 +903,7 @@ fn unmeasured_holders_and_places_refuse() {
 
 #[test]
 fn a_key_moved_by_set_table_leaves_the_earlier_row_empty() {
-    // Probe run r9 of runner PR 11134, the cell with the routine's name (`blob-compare-record-states`).
+    // `blob-compare-record-states`; corpus-pr2574:"LT Y49 Blob Copy Neighbors"/SetTableMovesKeyThenWrite.
     assert_eq!(run("SetTableKeyMove"), "nohv");
 }
 

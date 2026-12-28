@@ -311,7 +311,8 @@ fn calcfields_between_the_stream_and_the_write_is_refused() {
 
 #[test]
 fn a_shorter_write_into_a_temporary_record_read_with_get_is_all_of_the_content() {
-    // As in a stored record (`blob-compare-record-states`; cell of the same name in probe run r9 of runner PR 11134).
+    // As in a stored record (`blob-compare-record-states`;
+    // corpus-pr2574:"LT Y49 Blob Copy Neighbors"/TemporaryShorterWrite).
     assert_eq!(int(run_in(SRC, "C", "TemporaryShorterWrite")), 2);
 }
 

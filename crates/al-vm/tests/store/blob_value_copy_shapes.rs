@@ -1526,7 +1526,7 @@ fn a_record_by_value_to_a_tryfunction_copies() {
 
 #[test]
 fn record_copy_copies_in_every_pair() {
-    // P3 :3108 C6 and :3274 E2 (Compressed = false through Record.Copy); a table extension field through Record.Copy: R9.
+    // P3 :3108 C6 and :3274 E2 (Compressed = false through Record.Copy); a table extension field through Record.Copy: NB.
     assert_eq!(
         run("NeighborVariationFieldsByValueAndCopy"),
         "hv:alpha|hv:alpha|hv:alpha|hv:alpha"
@@ -1541,7 +1541,7 @@ fn record_copy_copies_in_every_pair() {
 
 #[test]
 fn other_arguments_and_the_measured_states_copy() {
-    // TransferFields(Rec, true, false) and SetTable(Rec, false): R9.
+    // TransferFields(Rec, true, false) and SetTable(Rec, false): NB.
     assert_eq!(run("NeighborOtherArguments"), "hv:alpha|hv:alpha");
     // P4 :1434 a stored record's field read into a global Variant, state calc; :1107 TransferFields(Rec, true) between
     // temporary records, state empty.
@@ -1624,10 +1624,10 @@ fn a_blob_read_into_a_global_variant_is_copied_and_moves_on_with_the_variant() {
     assert_eq!(run("NeighborVariantHeldBlobToVariantParameter"), "nohv:");
 }
 
-// R9 in this file: probe run r9 of runner PR 11134, the cell with the routine's name (`blob-compare-record-states`). Every holder
-// has its own content there.
+// NB in this file: corpus-pr2574:"LT Y49 Blob Copy Neighbors", the case that runs the body of the routine (its name without
+// `Neighbor`; a `NeighborRr` routine is `RecordRef..ThenShare`; `blob-compare-record-states`). Every holder has its own content.
 
-/// A global record, a record in an array, a `var` parameter record and a two-dimensional array (R9); a local record that is not
+/// A global record, a record in an array, a `var` parameter record and a two-dimensional array (NB); a local record that is not
 /// temporary (P4 :1434, state mem).
 #[test]
 fn a_field_of_another_source_record_into_a_global_variant_copies() {
@@ -1637,7 +1637,7 @@ fn a_field_of_another_source_record_into_a_global_variant_copies() {
     );
 }
 
-/// Shapes next to the cells of P4 (R9).
+/// Shapes next to the cells of P4 (NB).
 #[test]
 fn neighbors_of_the_fourth_probe_copy() {
     // A Commit between the Insert and the by-value call.
@@ -1655,20 +1655,20 @@ fn neighbors_of_the_fourth_probe_copy() {
     assert_eq!(run("NeighborTemporaryInsertEvent"), "hv:alpha");
 }
 
-/// SetTable(Rec, true) after a FieldRef.Validate on the GetTable copy (R9).
+/// SetTable(Rec, true) after a FieldRef.Validate on the GetTable copy (NB).
 #[test]
 fn settable_sharetable_after_a_fieldref_validate_copies() {
     assert_eq!(run("NeighborValidateBeforeSetTableShared"), "hv:alpha");
 }
 
-/// A Commit while a local is fresh, before the call that makes it a measured source (R9).
+/// A Commit while a local is fresh, before the call that makes it a measured source (NB).
 #[test]
 fn a_commit_before_the_first_record_method_changes_nothing() {
     assert_eq!(run("NeighborCommitWhileFreshThenInsert"), "hv:alpha");
     assert_eq!(run("NeighborCommitWhileFreshThenAssign"), "hv:alpha");
 }
 
-/// A RecordRef call on the GetTable copy before SetTable(Rec, true) (R9). FieldRef.SetRange with one value: P4 :2446
+/// A RecordRef call on the GetTable copy before SetTable(Rec, true) (NB). FieldRef.SetRange with one value: P4 :2446
 /// `ShareSetRange`.
 #[test]
 fn a_recordref_call_before_settable_sharetable_changes_nothing() {
