@@ -334,6 +334,8 @@ closed_check! {
     agcr_after_new: !*agcr_after_new,
     shows_sibling_save: shows_sibling_save.is_none(),
     provider_loaded_no_row: !*provider_loaded_no_row,
+    link_names_no_row: !*link_names_no_row,
+    ran_without_provider_row: !ran_without_provider_row.get(),
     part_accessed: !*part_accessed,
     part_reached_by_code: !*part_reached_by_code,
     served_unsaved: !*served_unsaved,
