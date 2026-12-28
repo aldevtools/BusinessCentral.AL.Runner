@@ -1,0 +1,56 @@
+# axis	value	cell
+page type	Card	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_Card_OpenEdit_NoSave
+page type	List	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_List_OpenEdit_NoSave
+page type	Worksheet	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_Worksheet_OpenEdit_NoSave
+page type	ListPlus	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_ListPlus_OpenEdit_NoSave
+page type	ListPart in a host	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_ListPartInHost_OpenEdit
+page type	ListPart alone	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_ListPartOpenedAlone_OpenEdit
+page type	Document	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+open mode	OpenView	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_Document_OpenView_NoSave
+open mode	OpenEdit	corpus-pr3000:"APS Page Type Save Tests"/ChangeAndCalc_Document_OpenEdit_Saved
+open mode	trapped	corpus-pr3000:"APS Page Type Save Tests"/Trap_Document_WriteCommit_OneModify
+open mode	RunModal	corpus-pr3000:"APS Page Type Save Tests"/Modal_Document_WriteCommit_OneModify
+action	calculates a FlowField	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_Card_OpenEdit_NoSave
+action	assigns a FlowField	corpus-pr3000:"APS Page Type Save Tests"/AssignFlowField_Card_OpenEdit_NoSave
+action	assigns a FlowField and writes another record	corpus-pr3000:"APS Page Type Save Tests"/AssignFlowFieldAndWrite_Card_OpenView_OneModify
+action	Modify then calculates	corpus-pr3000:"APS Page Type Save Tests"/ModifyAndCalc_Card_OpenEdit_OneModify
+action	changes a field and calculates	corpus-pr3000:"APS Page Type Save Tests"/ChangeAndCalc_Card_OpenEdit_Saved
+action	changes a field only, OpenView	corpus-pr3000:"APS Page Type Save Tests"/ChangeOnly_Card_OpenView
+action	changes a field only, OpenEdit	NOT MEASURED not in a corpus test
+action	write through another record, no Commit	corpus-pr3000:"APS Page Type Save Tests"/WriteNoCommit_Card_OpenEdit_OneModify
+action	write through another record, Commit	corpus-pr3000:"APS Page Type Save Tests"/WriteCommit_Card_OpenEdit_OneModify
+page OnModifyRecord	absent	corpus-pr3000:"APS Page Type Save Tests"/ChangeAndCalc_Document_OpenEdit_Saved
+page OnModifyRecord	present	corpus-pr3000:"APS Page Type Save Tests"/ModifyTrigger_Document_ChangeAndCalc_OpenEdit
+calls before the action	GoToRecord	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_Card_OpenEdit_NoSave
+calls before the action	GoToKey and a read	corpus-pr3000:"APS Page Type Save Tests"/Calls_GoToKeyAndRead_WriteCommit_OneModify
+calls before the action	Next	corpus-pr3000:"APS Page Type Save Tests"/Calls_Next_WriteCommit_OneModify
+calls before the action	first action	corpus-pr3000:"APS Page Type Save Tests"/Calls_SecondAction_WriteCommit_TwoModifies
+typed value before the action	none	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_Document_OpenView_NoSave
+typed value before the action	header field	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+host record triggers, typed value	none	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+host record triggers, typed value	OnAfterGetCurrRecord	corpus-pr3000:"APH Host Trigger Save Tests"/Curr_CalcOnly
+host record triggers, typed value	OnAfterGetRecord	corpus-pr3000:"APH Host Trigger Save Tests"/Rec_CalcOnly
+host record triggers, typed value	both	corpus-pr3000:"APH Host Trigger Save Tests"/Both_CalcOnly
+host record triggers, typed value	OnFindRecord and OnNextRecord	corpus-pr3000:"APH Host Trigger Save Tests"/Find_CalcOnly
+action after a typed value	calculates only	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+action after a typed value	writes another field	corpus-pr3000:"APH Host Trigger Save Tests"/None_WriteOther
+action after a typed value	writes the typed field	corpus-pr3000:"APH Host Trigger Save Tests"/None_WriteTyped
+action after a typed value	assigns a field without Modify	NOT MEASURED not in the run
+changed field on List, Worksheet, ListPlus	any	NOT MEASURED not in the run
+ListPart action that changes a field	any	NOT MEASURED not in the run
+typed value, page OnModifyRecord	present	corpus-pr3000:"APH Host Trigger Save Tests"/Guard_Idle_Description
+typed value, open mode	OpenNew	NOT MEASURED not in the run
+typed value, page type	other than Document	NOT MEASURED not in the run
+typed value, page parts	without parts	corpus-pr3000:"APH Host Trigger Save Tests"/SoloCurr_Idle_Description
+typed value, page OnModifyRecord	absent	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+typed value, open mode	OpenEdit	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+typed value, page type	Document	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+typed value, page parts	with parts	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+typed value, open mode	OpenView	corpus-pr3000:"APH Host Trigger Save Tests"/Curr_OpenView_Idle_Description
+source table of Rec, typed value	real	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+source table of Rec, typed value	temporary	corpus-pr3000:"APH Host Trigger Save Tests"/Temp_GuardSolo
+host record triggers, no typed value	none	corpus-pr3000:"APS Page Type Save Tests"/CalcOnly_Card_OpenEdit_NoSave
+host record triggers, no typed value	OnAfterGetCurrRecord	corpus-pr3000:"APH Host Trigger Save Tests"/CM_View_Calc
+host record triggers, no typed value	OnAfterGetRecord	corpus-pr3000:"APH Host Trigger Save Tests"/RM_View_Calc
+host record triggers, no typed value	both	corpus-pr3000:"APH Host Trigger Save Tests"/RCM_View_Calc
+host record triggers, no typed value	OnFindRecord and OnNextRecord	corpus-pr3000:"APH Host Trigger Save Tests"/FM_View_Calc

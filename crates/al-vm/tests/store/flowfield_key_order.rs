@@ -262,12 +262,41 @@ codeunit 69962 "FK Probe"
         exit(R.Modify());
     end;
 
-    procedure ModifyOfALinkField(): Text
-    var R: Record "FK Header"; Before: Text;
+    procedure ModifyOfALinkFieldInALoop(): Text
+    begin
+        exit(ModifyOfALinkField(true));
+    end;
+
+    procedure ModifyOfALinkFieldAfterFindFirst(): Text
+    begin
+        exit(ModifyOfALinkField(false));
+    end;
+
+    // Every row after a FindFirst, with a Modify of a field that no part of the walk reads; then one step back.
+    procedure ModifyOfAnotherFieldInALoop() Rows: Text
+    var R: Record "FK Header";
     begin
         Seed();
         R.SetCurrentKey(ByLink);
         R.FindFirst();
+        repeat
+            Rows += R."No." + ' ';
+            R.PostDate := 20240101D;
+            R.Modify();
+        until R.Next() = 0;
+        R.Modify();
+        exit(Rows + Format(R.Next(-1)) + ':' + R."No.");
+    end;
+
+    local procedure ModifyOfALinkField(InALoop: Boolean): Text
+    var R: Record "FK Header"; Before: Text;
+    begin
+        Seed();
+        R.SetCurrentKey(ByLink);
+        if InALoop then
+            R.FindSet()
+        else
+            R.FindFirst();
         Before := Format(R.ByLink);
         R.Link := 'H1';
         R.Modify();
@@ -429,8 +458,23 @@ fn a_modify_under_a_lookup_key_keeps_the_lookup_value_as_read() {
     assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
     // The lookup value stays as read, and Next goes from it.
     assert_eq!(
-        text(al_testkit::run_in(SRC, "FK Probe", "ModifyOfALinkField")),
+        text(al_testkit::run_in(SRC, "FK Probe", "ModifyOfALinkFieldInALoop")),
         "0 0 1:H1"
+    );
+}
+
+#[test]
+fn next_after_a_modify_that_can_move_the_row_refuses_outside_a_forward_loop() {
+    let r = al_testkit::run_in(SRC, "FK Probe", "ModifyOfALinkFieldAfterFindFirst");
+    assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}
+
+#[test]
+fn a_modify_of_another_field_moves_no_row_of_a_lookup_key_walk() {
+    // corpus PR 3024, "REC KPK Write Tests", write `Same`: also after the step that answered 0.
+    assert_eq!(
+        text(al_testkit::run_in(SRC, "FK Probe", "ModifyOfAnotherFieldInALoop")),
+        "Q1 H1 H2 H3 H4 H5 H6 -1:H5"
     );
 }
 
@@ -472,6 +516,8 @@ table 69964 "NK Line"
         field(5; FromVariant; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".AsVariant where("Code" = field("Setup Code"))); }
         field(6; FromInteger; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".AsInteger where("Code" = field("Setup Code"))); }
         field(7; Total; Integer) { FieldClass = FlowField; CalcFormula = sum("NK Setup".Amount where("Code" = field("Setup Code"))); }
+        field(8; Known; Code[10]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup"."Code" where("Code" = field("Setup Code"))); }
+        field(9; Nr; Integer) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".Amount where("Code" = field("Setup Code"))); }
     }
     keys { key(PK; "No.") { } }
 }
@@ -556,6 +602,49 @@ codeunit 69965 "NK Probe"
         R2.FindFirst();
         R2.Delete();
     end;
+
+    // A row whose lookup is blank and one whose lookup holds a value, each with the lookup blank in the buffer.
+    local procedure AfterOneKey(No: Code[20]; var Ref: RecordRef)
+    var S: Record "NK Setup"; R: Record "NK Line";
+    begin
+        S."Code" := 'X'; S.Insert();
+        R."No." := '1'; R.Insert();
+        R."No." := '2'; R."Setup Code" := 'X'; R.Insert();
+        R.SetCurrentKey(Known);
+        Ref.GetTable(R);
+        if No = '1' then Ref.FindFirst() else Ref.FindLast();
+        Ref.Field(8).Value := '';
+    end;
+
+    procedure RefFindEqualOnABlankRow(): Boolean
+    var Ref: RecordRef;
+    begin
+        AfterOneKey('1', Ref);
+        exit(Ref.Find('='));
+    end;
+
+    procedure RefFindOnABlankRow(): Boolean
+    var Ref: RecordRef;
+    begin
+        AfterOneKey('1', Ref);
+        exit(Ref.Find());
+    end;
+
+    procedure RefFindEqualOnAFilledRow(): Boolean
+    var Ref: RecordRef;
+    begin
+        AfterOneKey('2', Ref);
+        exit(Ref.Find('='));
+    end;
+
+    procedure RefFindEqualAfterAWalk(): Text
+    var Ref: RecordRef;
+    begin
+        AfterOneKey('2', Ref);
+        Ref.FindLast();
+        exit(Format(Ref.Field(8).Value()) + ' ' + Format(Ref.Find('='), 0, 2));
+    end;
+
 }
 "#;
 
@@ -591,4 +680,21 @@ fn set_table_carries_the_lookup_key_mark() {
     assert_eq!(text(numbered("WalkAfterSetTable")), "9 10 ");
     let r = numbered("DeleteAfterSetTable");
     assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}
+
+#[test]
+fn find_equal_of_a_recordref_with_blank_lookups_refuses_only_a_found_row() {
+    for routine in ["RefFindEqualOnABlankRow", "RefFindOnABlankRow"] {
+        let r = numbered(routine);
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{routine}: {r:?}"
+        );
+    }
+    let r = numbered("RefFindEqualOnAFilledRow");
+    assert!(
+        matches!(r, Ok(al_builtins::value::Value::Boolean(false))),
+        "a row with a looked up value does not stand at the blank position: {r:?}"
+    );
+    assert_eq!(text(numbered("RefFindEqualAfterAWalk")), "X 1");
 }

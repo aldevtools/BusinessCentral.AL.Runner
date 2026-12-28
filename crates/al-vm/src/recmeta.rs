@@ -1073,6 +1073,9 @@ impl Session {
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
         d.take_buffer_marks(&s);
+        // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
+        // Mark_Separate_Variables_Do_Not_Share `copied`).
+        d.take_mark_set(&s);
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
@@ -1099,6 +1102,7 @@ impl Session {
         d.key = s.key;
         d.adhoc = s.adhoc;
         d.get_table_lookup_key = false;
+        d.key_walk = s.key_walk;
         if lookup_key_mark.is_some() {
             d.unpinned_buffer = lookup_key_mark;
         }
@@ -1110,10 +1114,6 @@ impl Session {
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;
-        // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
-        // Mark_Separate_Variables_Do_Not_Share `copied`).
-        d.marks = s.marks;
-        d.marked_only = s.marked_only;
         // The SetAutoCalcFields set comes over (corpus:"LT RcB FlowFields"/SetAutoCalcFields_AfterInsertRead
         // `copy keeps autocalc`).
         d.auto_calc = s.auto_calc;

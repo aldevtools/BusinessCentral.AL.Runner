@@ -711,7 +711,7 @@ impl Session {
                         true
                     }
                     (PageMethod::First | PageMethod::Last, None) if before.is_some() => {
-                        self.sync_parts_after_move(st, name == PageMethod::First)?;
+                        self.sheet_step_read(st, name, |s| s.sync_parts_after_move(st, name == PageMethod::First))?;
                         true
                     }
                     (PageMethod::GoToKey, _) if self.quiet_parts(st, before.as_ref(), &waiting)? => false,
@@ -744,6 +744,7 @@ impl Session {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
+        self.note_saved_scan_update(st, save);
         st.borrow_mut().saving_update_asked |= save;
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
@@ -1374,7 +1375,7 @@ impl Session {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
                 if !save {
-                    self.validate_step_update_false(st);
+                    self.validate_step_update_false(st)?;
                     return Ok(Value::Null);
                 }
                 if self.marked_action_update_back_to_row(st, method)? {

@@ -44,6 +44,7 @@ mod filter_error;
 mod flowfield_key;
 mod followed_target;
 mod insert_buffer;
+mod lookup_walk;
 mod measured_setfilter;
 mod non_member_filter;
 pub(crate) mod option_caption_filter;
@@ -111,6 +112,7 @@ mod lone_range_filter;
 pub(crate) use locking_reads::{LockingReadNote, StaleWrite};
 mod blob_in_hand;
 use blob_in_hand::InHand;
+mod read_only_writes;
 mod uncreated_import;
 mod write_notes;
 pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
@@ -462,20 +464,6 @@ impl Session {
             })));
         }
         Ok(())
-    }
-
-    /// The error of a write `method` that a read-only platform table raises (`read_only_tables::raises`).
-    fn read_only_platform_table(&self, t: &TableDef, rec: &Rec, method: RecordOp) -> Option<AlError> {
-        let id = self.engine.program.objects[t.object as usize].id?;
-        if rec.borrow().temporary || !crate::read_only_tables::raises(id, method) {
-            return None;
-        }
-        Some(AlError {
-            message: format!("The {} table is read-only.", t.name),
-            code: "DB:Ok".into(),
-            call_stack: String::new(),
-            ..Default::default()
-        })
     }
 
     /// A Modify of a Feature Key row that changes one read-only column (every column but Enabled) raises the error naming the
@@ -1783,7 +1771,6 @@ impl Session {
         let key = rec.borrow().key;
         // Filters on FlowFilter fields drop out; those on FlowFields are checked per row.
         let (filters, flow_field_filters) = self.split_filters(rec)?;
-        let marked_only = rec.borrow().marked_only;
         let cx = self.cx_for(rec, t)?;
         let mut after = after;
         loop {
@@ -1802,7 +1789,7 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             match row {
                 // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
-                Some(row) if marked_only && !Self::is_marked(rec, t, &row)? => after = Some(position(t, key, &row)),
+                Some(row) if !Self::mark_passes(rec, t, &row)? => after = Some(position(t, key, &row)),
                 Some(row) if !flow_field_filters.is_empty() => {
                     if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                         return Ok(Some(row));
@@ -1826,7 +1813,7 @@ impl Session {
         if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
             return Ok(false);
         }
-        if rec.borrow().marked_only && !Self::is_marked(rec, t, row)? {
+        if !Self::mark_passes(rec, t, row)? {
             return Ok(false);
         }
         if flow_field_filters.is_empty() {
@@ -1843,8 +1830,12 @@ impl Session {
         }
     }
 
-    /// Whether `row` is marked. A mark whose key does not compare with the row's refuses (al-runner issue 7644).
-    fn is_marked(rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
+    /// Whether MarkedOnly lets `rec` see `row`: it is off, or the row is marked. A mark whose key does not compare with
+    /// the row's refuses (al-runner issue 7644).
+    pub(crate) fn mark_passes(rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
+        if !rec.borrow().marked_only {
+            return Ok(true);
+        }
         let pk = t.primary_key(row);
         for m in &rec.borrow().marks {
             if ops::compare_keys(m, &pk)? {

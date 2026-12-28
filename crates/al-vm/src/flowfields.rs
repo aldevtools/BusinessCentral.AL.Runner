@@ -55,6 +55,8 @@ pub(crate) enum Asked {
     TemporaryHolder,
     /// As [`Asked::TemporaryHolder`], by the AL call `Record.CalcFields` itself.
     TemporaryCall,
+    /// A lookup of the current key, for a walk of the rows: read without permission (`Session::lookup_walk_asked`).
+    KeyWalk,
     /// Any other caller: a query, a page, a field(..) condition, a FlowField key.
     Other,
 }
@@ -504,7 +506,13 @@ impl Session {
     }
 
     /// The value of FlowField `pos` of `rec` while the FlowFields on `stack` are being calculated; `asked` says who asks for it.
-    fn calc_value_in(&mut self, rec: &Rec, pos: usize, stack: &mut CalcStack, asked: Asked) -> Result<Value, Signal> {
+    pub(crate) fn calc_value_in(
+        &mut self,
+        rec: &Rec,
+        pos: usize,
+        stack: &mut CalcStack,
+        asked: Asked,
+    ) -> Result<Value, Signal> {
         let table = rec.borrow().table as usize;
         if let Some(at) = stack.iter().position(|f| f.table == table && f.field == pos) {
             // A cycle through the condition FlowField of a source row (the same table or another one) has no pinned error: it
@@ -1128,6 +1136,12 @@ impl Session {
         // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
         let stored = self.assumed_value_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
+            // MarkedOnly narrows the sum as it narrows Count and FindSet
+            // (corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly).
+            if !Self::mark_passes(rec, &t, row)? {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyCalcSums);
+                return Ok(());
+            }
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
                 stored.read(&t, row, p);
@@ -1252,8 +1266,9 @@ impl Session {
             p.auto_calc.clear();
             Rc::new(RefCell::new(p))
         };
-        let asked = self.temporary_filter_asked(rec);
+        let by_filter = self.temporary_filter_asked(rec);
         for f in filters.iter() {
+            let asked = self.lookup_filter_asked(rec, f.field)?.unwrap_or(by_filter);
             self.check_calc_field(table, f.field)?;
             let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), asked)?;
             if !f.expr.matches(&v)? {

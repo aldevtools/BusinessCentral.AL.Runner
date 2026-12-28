@@ -28,6 +28,13 @@ pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
 }
 
+/// Whether the row of an API page or API query with ObsoleteState = Pending in Api Web Service is measured (al-vm
+/// `platform/api_web_service.rs`, assumption `api-web-service-rows`, corpus PR 3006, open): on the 28 series alone, by a
+/// local run. Every other version, and no target, refuse it (owner decision for al-runner pull request 12288).
+pub fn api_obsolete_pending_measured(target: Option<&Target>) -> bool {
+    target.is_some_and(|t| t.bc.major == 28)
+}
+
 /// Whether a `Clear(xRec)` in a delete trigger of a row of a filtered `DeleteAll(true)` lets the statement go on to the rows
 /// after the filtered ones (al-vm `records/insert_delete_xrec.rs` `row_view_cleared`, assumption `xrec-insert-delete-call`,
 /// corpus PR 2478, open): it does on the 28 series, minor 5, and on the 29 series, minor 0. On the 27 series, minor 5, the
@@ -91,6 +98,18 @@ pub fn permission_set_relations_ignore_app_id(target: Option<&Target>) -> Resolv
 /// `true` on 28 and 29; on 27 it raises `The type NavOption is unknown.` (code NotSupportedType). Open corpus PR 1861,
 /// format-evaluate/OptionEnumTextConversion.al:563-860, the `#if BC28PLUS` guards (al-vm `fieldref_option_text`).
 pub fn member_text_into_option_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
+/// Whether the OnAfterGetCurrRecord a reportextension declares on its request page runs, on a report whose request page has no
+/// source table and does not declare it: `true` on 28 and 29, `false` on 27. Corpus PR 2391 (merged, not pinned yet),
+/// reports/extensions/ErqRequestPageMatrix.al, the `#if BC28PLUS` guards (al-vm `pages/request_ext_triggers.rs`).
+pub fn request_page_extension_current_record(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), true),
@@ -593,6 +612,13 @@ mod tests {
         assert_eq!(at("30.0"), (true, true));
         let none = control_expr_arithmetic_visible_reads(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_current_record_trigger_of_a_request_page_extension_runs_from_28() {
+        let at = |v: &str| request_page_extension_current_record(Some(&target(v))).value;
+        assert_eq!((at("27.5"), at("28.5"), at("29.0")), (false, true, true));
+        assert!(request_page_extension_current_record(None).value);
     }
 
     #[test]

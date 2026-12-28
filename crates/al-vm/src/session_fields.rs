@@ -151,7 +151,7 @@ macro_rules! session_fields {
                 // Row-version counters (state_stamp.rs `counters`; `install_row_version`: `mark_install_end`).
                 next_row_version: i64,
                 install_row_version: i64,
-                autoinc: HashMap<(String, u32), i64>,
+                autoinc: crate::autoinc::Counters,
                 baseline_rows: BTreeSet<u32>,
                 http_policy: Option<&'static str>,
                 tdd_reached: BTreeSet<String>,
@@ -433,7 +433,7 @@ macro_rules! session_fields {
                 get_load => |s: &Session| !s.get_load,
                 sysid_load => |s: &Session| !s.sysid_load,
                 find_load => |s: &Session| s.find_load.is_none(),
-                find_through_recordref => |s: &Session| !s.find_through_recordref,
+                find_through_recordref => |s: &Session| s.find_through_recordref.is_none(),
                 through_recordref => |s: &Session| !s.through_recordref,
             }
             own {

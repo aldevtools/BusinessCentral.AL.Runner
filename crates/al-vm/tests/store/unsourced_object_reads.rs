@@ -138,6 +138,7 @@ fn package() -> UnsourcedObjects {
         id,
     };
     UnsourcedObjects {
+        unlisted: Vec::new(),
         packages: vec![UnsourcedPackage {
             app_id: "22222222-0000-0000-0000-000000000031".into(),
             name: "Sym Lib".into(),

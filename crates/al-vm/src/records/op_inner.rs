@@ -184,9 +184,11 @@ impl Session {
         let start = self.tx_call_begins();
         let row_read = self.row_code_read_starts(method, rec, &t, args);
         let table = t.clone();
+        let walk = self.lookup_walk_before(method, rec, &t, args)?;
         let done = self.as_database_write(method, &table, rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        self.lookup_walk_after(method, rec, &table, args, (walk, &done));
         self.row_code_read_ends(row_read, rec, &table, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {
@@ -342,7 +344,9 @@ impl Session {
             // At a type that does not write (Snapshot, Browse, Report) the write raises.
             self.gate_read_only_type(method, &t, rec, args, &cx)?;
             self.gate_write(method)?;
-            if matches!(method, RecordOp::Insert | RecordOp::DeleteAll)
+            self.api_web_service_unmeasured_write(&cx, &t, rec, method, args)?;
+            // Modify and Delete ask further down, after they looked for the row.
+            if !matches!(method, RecordOp::Modify | RecordOp::Delete)
                 && let Some(e) = self.read_only_platform_table(&t, rec, method)
             {
                 return Err(Signal::Error(Box::new(e)));
@@ -1099,7 +1103,7 @@ impl Session {
                 }
             }
             RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast | RecordOp::Find => {
-                let via = empty_find_origin::FindVia::take(self);
+                let via = empty_find_origin::FindVia::of(self, rec);
                 crate::recmeta::note_find_for_update(rec, method, args);
                 let asc = {
                     let r = rec.borrow();
@@ -1144,7 +1148,9 @@ impl Session {
                             .get(&cx, &t, &pk)
                             .map_err(|e| Signal::unsupported(format!("{e}")))?;
                         match row {
-                            Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => Some(row),
+                            Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => {
+                                self.row_of_find_equal(rec, &t, row)?
+                            }
                             _ => None,
                         }
                     }
@@ -1182,11 +1188,7 @@ impl Session {
                                         .map_err(|e| Signal::unsupported(format!("{e}")))?;
                                     match exact {
                                         Some(row) if self.row_passes(rec, &t, &row)? => {
-                                            if key == 0 || Self::same_key_values(&t, key, &row, &pos) {
-                                                Some(row)
-                                            } else {
-                                                None
-                                            }
+                                            self.row_at_position(rec, &t, row, &pos)?
                                         }
                                         _ => None,
                                     }
@@ -2159,7 +2161,11 @@ impl Session {
                     }
                 }
             }
-            RecordOp::Truncate => self.truncate_all(&cx, &t, rec, arg_bool(args, 0)?, !args.is_empty()),
+            // No argument restarts the AutoIncrement counter as `true` does (corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Off).
+            RecordOp::Truncate => {
+                let reset = args.is_empty() || arg_bool(args, 0)?;
+                self.truncate_all(&cx, &t, rec, reset, !args.is_empty())
+            }
             // Only the AL call `Record.CalcFields` asks as `Asked::CalcFields` (permission_system_flowfield.rs).
             RecordOp::CalcFields | RecordOp::CalcSums | RecordOp::SetAutoCalcFields => self.flow_op(method, rec, args),
             RecordOp::LoadFields => self.load_fields_row(rec, &t, args),

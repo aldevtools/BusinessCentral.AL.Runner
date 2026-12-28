@@ -1469,9 +1469,8 @@ impl Session {
                 // A RecordRef.Insert of AL code is queued as a Record's (`insert_buffer.rs`).
                 self.recordref_record_op(method, &rec, args)
             }
-            // As Record.Truncate: every row the filters select goes, with or without the argument
-            // (corpus:"LT P92 Counts"/Truncate_Unfiltered, corpus:"LT P92 Counts"/Truncate_WithFilter, corpus:"LT P92 Counts"/Truncate_WithoutTriggerArgument, Truncate_Unfiltered, Truncate_WithFilter,
-            // Truncate_WithoutTriggerArgument).
+            // The Record operation itself: the rows of the filters, of them only the marked ones with MarkedOnly on
+            // (corpus:"LT P92 Counts"/Truncate_WithFilter, corpus-pr3011:"LT Trunc Ref Cells"/RR_Some_Plain).
             "Truncate" => {
                 self.recordref_permission_call();
                 self.recordref_record_op(method, &rec, args)
@@ -1733,12 +1732,17 @@ impl Session {
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
-            // A lookup key that GetTable brought into the ref brings its mark into a record that is not temporary (corpus
-            // PR 2964, "REC KLW Transfer Tests": SetTable keeps the key). A key the ref set itself keeps the target as is.
-            if s.get_table_lookup_key && !d.temporary {
-                d.unpinned_buffer = d.unpinned_buffer.or(self.lookup_key_copy_mark(rec)?);
-            }
+            self.set_table_key_mark(rec, &s, &mut d)?;
             d.take_buffer_marks(&s);
+            // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
+            // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
+            if d.marked_only != s.marked_only
+                || d.marks.len() != s.marks.len()
+                || !d.marks.iter().zip(&s.marks).all(|(a, b)| Self::same_values(a, b))
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesMarks);
+            }
+            d.take_mark_set(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;

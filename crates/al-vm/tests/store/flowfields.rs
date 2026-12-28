@@ -935,9 +935,10 @@ fn run_trunc(body: &str) -> Result<Value, Signal> {
 }
 
 // corpus:"Test Record Delete"/Record_Truncate_AllRecordsDeleted_TableIsEmpty and corpus:"Test BC System Field Contracts"/Truncate_AllRecords_Deleted (Truncate empties
-// the table); corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue (Truncate(true) restarts the counter at 1).
+// the table). Truncate() and Truncate(true) restart the counter at 1: corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Off,
+// and this very body on a BC server of the 28 series (standalone app).
 #[test]
-fn truncate_empties_the_table_and_only_truncate_true_restarts_the_counter() {
+fn truncate_empties_the_table_and_restarts_the_counter() {
     let r = run_auto(
         "procedure F(): Text
         var P: Record \"AI Probe\"; Seen: Text;
@@ -950,8 +951,7 @@ fn truncate_empties_the_table_and_only_truncate_true_restarts_the_counter() {
             exit(Seen + Format(P.IsEmpty()) + Format(Zero()));
         end;",
     );
-    // Truncate() keeps the counter (next key 4); Truncate(true) restarts it (next key 1).
-    assert_eq!(text(r), "Yes4Yes1");
+    assert_eq!(text(r), "Yes1Yes1");
 }
 
 // corpus record/TestAutoIncrementEdges.al:36-170: a rollback to the last commit brings the

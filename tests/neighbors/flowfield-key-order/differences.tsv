@@ -16,7 +16,7 @@ LKN Route Tests::GetTableThenRefCopy_Normal_Delete	ASSUMED flowfield-lookup-key-
 LKN Num Tests::VariantPrimaryKeyBehindALookup_OrdersByNumber	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a lookup key orders every place like a stored key
 LKN Num Tests::IntegerFieldBeforeALookup_OrdersByNumber	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a lookup key orders every place like a stored key
 LKN Num Tests::LookupKey_ThroughSetTable_Walks	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): SetTable keeps the key
-LKN Tests::CodeLookup_DeleteAllInOnModify_ModifyThenDoesNotExist	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 2988 (open): DeleteAll in OnModify runs, then Modify errors
+LKN Tests::CodeLookup_DeleteAllInOnModify_ModifyThenDoesNotExist	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 2988 (merged, newer than the pin): DeleteAll in OnModify runs, then Modify errors
 LKN Tests::CodeLookup_LettersAndDigits_Runs	ASSUMED flowfield-lookup-key-order corpus PR 2957: Code lookup rows
 LKN Tests::CodeLookup_RecordRef_ReadsTheSameRows	ASSUMED flowfield-lookup-key-order corpus PR 2957: Code lookup rows read through a RecordRef
 LKN Tests::CodeLookup_RecordRefCopy_KeepsTheKey	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): RecordRef.Copy keeps the key
@@ -81,32 +81,155 @@ LKN Tests::CodeLookup_RangeFilter_NotRun	REFUSED a range filter on the Code look
 LKN Tests::RangeOnACodeLookupBesideTheKey_NotRun	REFUSED a range filter on the Code lookup FlowField
 LKN Tests::CodeLookup_RangeFilter_PrimaryKey_Runs	PINNED corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder same pass as main; main was flagged only for a test refused earlier in its codeunit
 LKN Tests::TextLookup_RangeFilter_Runs	PINNED corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder same pass as main; main was flagged only for a test refused earlier in its codeunit
-LKN Method Tests::MeasuredForms_Run	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 2988 (open): a measured record method on a Code lookup key
+LKN Method Tests::MeasuredForms_Run	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 2988 (merged, newer than the pin): a measured record method on a Code lookup key
 LKN Method Tests::DateTimeLookupKey_TestField_NotRun	REFUSED Record.TestField(): after SetCurrentKey on a FlowField
 LKN Method Tests::DeleteAllWithTrigger_NotRun	REFUSED Record.DeleteAll(): after SetCurrentKey on a FlowField
 LKN Method Tests::FieldError_NotRun	REFUSED Record.FieldError(): after SetCurrentKey on a FlowField
 LKN Method Tests::FilterGroupSet_NotRun	REFUSED Record.FilterGroup(): after SetCurrentKey on a FlowField
 LKN Method Tests::FindOtherWay_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 LKN Method Tests::ModifyAllWithTrigger_NotRun	REFUSED Record.ModifyAll(): after SetCurrentKey on a FlowField
-REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_Names_LoopGoesOn	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
-REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_OnValidateReadsNamesAndTestField_ReadsEveryRowOnce	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
-REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_RowReads	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
-REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_TestField_ReadsTheRowInTheVariable	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
-REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_ViewAndPosition_AnswerFilterAndPrimaryKey	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
-REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_Writes	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_Names_LoopGoesOn	ASSUMED flowfield-lookup-key-order corpus PR 2988 (merged, newer than the pin): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_OnValidateReadsNamesAndTestField_ReadsEveryRowOnce	ASSUMED flowfield-lookup-key-order corpus PR 2988 (merged, newer than the pin): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_RowReads	ASSUMED flowfield-lookup-key-order corpus PR 2988 (merged, newer than the pin): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_TestField_ReadsTheRowInTheVariable	ASSUMED flowfield-lookup-key-order corpus PR 2988 (merged, newer than the pin): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_ViewAndPosition_AnswerFilterAndPrimaryKey	ASSUMED flowfield-lookup-key-order corpus PR 2988 (merged, newer than the pin): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_Writes	ASSUMED flowfield-lookup-key-order corpus PR 2988 (merged, newer than the pin): a measured record method on a Code lookup key
 LKN Num Tests::LookupKey_ThroughSetTable_DeleteNotRun	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
 LKN Tests::CodeLookup_DeleteWithTriggerOnTheKey_StaysNotRun	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
-REC GBS Tests::GetBySystemId_RefByGetTable_CodeLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefByGetTable_CodeLookupFiltered	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefByGetTable_IntegerLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefByGetTable_IntegerLookupFiltered	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefByGetTable_TextLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefByGetTable_TextLookupFiltered	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefBySetView_BooleanLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefBySetView_CodeLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefBySetView_CodeLookupFiltered	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefBySetView_DateLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefBySetView_DateTimeLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefBySetView_DecimalLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefBySetView_IntegerLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
-REC GBS Tests::GetBySystemId_RefBySetView_TextLookup	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefByGetTable_CodeLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefByGetTable_CodeLookupFiltered	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefByGetTable_IntegerLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefByGetTable_IntegerLookupFiltered	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefByGetTable_TextLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefByGetTable_TextLookupFiltered	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefBySetView_BooleanLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefBySetView_CodeLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefBySetView_CodeLookupFiltered	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefBySetView_DateLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefBySetView_DateTimeLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefBySetView_DecimalLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefBySetView_IntegerLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBS Tests::GetBySystemId_RefBySetView_TextLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): RecordRef.GetBySystemId reads the looked up value and Next goes on from it, measured on a local BC, cell held for that PR
+REC GBM Perm Tests::GetBySystemId_SourceNotReadable_LoadsTheRowAndRaises	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId with a readable or unreadable source
+REC GBM Perm Tests::GetBySystemId_SourceReadableIndirectly_FillsTheLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId with a readable or unreadable source
+REC GBM Perm Tests::GetBySystemId_SourceReadable_FillsTheLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId with a readable or unreadable source
+REC GBM Tests::GetBySystemId_BooleanLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_CodeLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_DateLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_DateTimeLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_DecimalLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_IntegerLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_LookupAfterStoredField_FillsIt	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_OneTextLookup_FillsIt	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_TextLookupKey	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_ThreeLookups_FillsAll	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Tests::GetBySystemId_TwoLookups_FillsBoth	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): GetBySystemId reads the lookups of the key
+REC GBM Walk Tests::SourceNotReadable_FilteredWalk_SelectsAndFills	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_FindMinus_ReadsTheFirstRow	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_FindSetBeforeAndFindLast_FillTheLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_GetAndFindEquals_RaiseAndNextGoesOn	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_OtherTypesWalk_FillsTheLookup	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_SeveralAndStoredFirstWalk_FillsTheLookups	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC GBM Walk Tests::SourceNotReadable_TextAndCodeWalk_FillsTheLookups	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walk under an unreadable source
+REC KLC Count Neighbors::Count_Code_Code	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Count_Code_No	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Count_Code_Text	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Count_NoCode_Code	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Empty_Code_Code	REFUSED Record.IsEmpty(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Empty_Code_No	REFUSED Record.IsEmpty(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Empty_Code_Text	REFUSED Record.IsEmpty(): after SetCurrentKey on a FlowField
+REC KLC Count Neighbors::Empty_NoCode_Code	REFUSED Record.IsEmpty(): after SetCurrentKey on a FlowField
+REC KLC Tests::Denied_KeyFilter_Inside	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Tests::Denied_KeyFilter_Outside	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Tests::Denied_NoFilter	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Denied_OtherFilter	REFUSED Record.Count(): after SetCurrentKey on a FlowField
+REC KLC Tests::Equal_Rec	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Equal_Rec_AfterModify	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Find_Rec_EqualGreater	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Moved_Text	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_GetTable_No	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_GetTable_Text	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Ref_View_Text	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Replace_GetTable	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
+REC KLC Tests::Replace_PrimaryKey	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Single_Text_FilterRemoved	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Code_Second	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Code_Stored	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Directions	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Flag_Amount_Text	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_No_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_No_Code_Time	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_No_Second_Stored_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_No_Stored_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Second_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Stored_Time	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Walk_Text_Second	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Write_Code_Modify	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+REC KLC Tests::Write_Time_Modify	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): walks, finds, writes and finds of one key under a lookup key
+LOK Tests::Refused_Rec_Code_FilterAfterTheFind	REFUSED the order of the rows by the FlowField C of key C: only a sum, count,
+LOK Tests::Refused_SetTable_FilteredRef	REFUSED Record.Modify(): after SetCurrentKey on a FlowField whose value depend
+LOK Tests::Refused_Three_Code_PartFiltered	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a partly filtered primary key is served
+LOK Tests::Refused_Two_Code_PartFiltered	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a partly filtered primary key is served
+REC KLC Tests::Equal_Ref_GetTable	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Equal_Ref_GetTable_Blank	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Find_GetTable_Code_EqualGreater	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Ref_GetTable_Code	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Ref_GetTable_FindAgain_Equal	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Ref_GetTable_FindAgain_EqualGreater	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Ref_GetTable_FindAgain_Greater	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Ref_GetTable_FindAgain_Less	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Ref_View_No	ASSUMED ran-after-refused-step same failure as main; only the name of the refused step before it differs
+REC KLC Tests::Replace_View	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Single_No_FilterRemoved	ASSUMED ran-after-refused-step same failure as main; only the name of the refused step before it differs
+REC KLC Tests::Write_Code_Validate	REFUSED the order of the rows by the FlowField Group Code of key Group Code: o
+REC KLC Tests::Write_Time_Validate	REFUSED the order of the rows by the FlowField Group Time of key Group Time: o
+REC KPK Tests::CalcSums_Next	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Copy_AutoCalc	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Count_Next	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Delete_Next	REFUSED the order of the rows by the FlowField Lookup Code of key Lookup Code:
+REC KPK Tests::Denied_Document	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Filter_Added	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Filter_Removed	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Filter_Removed_OneRow	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Find_Compare	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Find_Compare_OneRow	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::GetBySystemId_Next	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::GetBySystemId_Next_OneRow	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Get_Next	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Get_Next_OneRow	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::ModifyAll_DeleteAll	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Modify_Next	REFUSED the order of the rows by the FlowField Lookup Code of key Lookup Code:
+REC KPK Tests::Modify_Next_OneRow	REFUSED the order of the rows by the FlowField Lookup Code of key Lookup Code:
+REC KPK Tests::Rename_Next	REFUSED the order of the rows by the FlowField Lookup Code of key Lookup Code:
+REC KPK Tests::Three_FirstAndRange	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Three_FirstAndThird	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Three_FirstField	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Three_FirstTwo	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Three_FirstTwo_OneRow	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Three_LastTwo	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Three_SecondField	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_Document	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_DocumentNoRow	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_DocumentOneRow_Above	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_DocumentOneRow_Below	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_DocumentOneRow_NoSource	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_DocumentRange	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_DocumentTwice	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_Document_LineRange	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_Document_LineRangeOneRow	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_Document_LookupFilter	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_Document_LookupFilterOneRow	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_Document_TwoLines	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_Line	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_LineOneRow	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_NoFilter	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Tests::Two_UniqueKey	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 3024 (open): a lookup key while a filter leaves one value of a part of the primary key
+REC KPK Write Tests::AssignedFieldKeepsRow_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after an assignment or a write under a lookup key
+REC KPK Write Tests::AssignedFieldKeepsRow_Integer	PINNED corpus:"REC LkKey Tests"/SetCurrentKey_IntegerLookupFirst_RowOrder same pass as main; main was flagged only for a test refused before it
+REC KPK Write Tests::AssignedFieldKeepsRow_RecordRef	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after an assignment or a write under a lookup key
+REC KPK Write Tests::AssignedFilteredField_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after an assignment or a write under a lookup key
+REC KPK Write Tests::AssignedStoredKeyField_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after an assignment or a write under a lookup key
+REC KPK Write Tests::AssignedStoredKeyField_Integer	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after an assignment or a write under a lookup key
+REC KPK Write Tests::ModifyThatMovesNoRow_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after an assignment or a write under a lookup key
+REC KPK Write Tests::SourceOfFilteredFlowField_Code	REFUSED the order of the rows by the FlowField Lookup Code of key Lookup Code:
+REC KPK Write Tests::WriteThatMovesARow_Code	REFUSED the order of the rows by the FlowField Lookup Code of key Lookup Code:
