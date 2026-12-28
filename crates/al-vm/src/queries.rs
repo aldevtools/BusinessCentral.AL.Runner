@@ -22,7 +22,7 @@ use al_builtins::native::{AlError, Signal, text_of, unsupported};
 use al_builtins::ops;
 use al_builtins::query_column_filter::{ColumnFilterCall, ColumnFilterState};
 use al_builtins::query_run::{QueryRow, QueryRun};
-use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
+use al_builtins::stream_borrowed::{Route, write_export, write_routed};
 use al_builtins::value::{QueryState, RtType, Value};
 use al_data::TableDef;
 use al_ir as ir;
@@ -588,16 +588,11 @@ impl Session {
             // A JSON save that raises holds the opening bracket only, 1 byte.
             bytes.truncate(1);
         }
-        let route = if method == "SaveAsJson" {
-            Route::Unmeasured
+        if method == "SaveAsJson" {
+            write_routed(&blob, &bytes, Route::Unmeasured)?;
         } else {
-            Route::Stays
-        };
-        let bytes = match route {
-            Route::Stays => unmarked_behind_bytes(&blob, &bytes),
-            _ => &bytes,
-        };
-        write_routed(&blob, bytes, route);
+            write_export(&blob, &bytes, Route::Stays)?;
+        }
         self.query_save_answer(failed)
     }
 
@@ -798,23 +793,35 @@ impl Session {
         }
         // A second SaveAsCsv into the stream a SaveAsCsv wrote, with nothing written between them: the file is the second one
         // (corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_UnknownId, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Twice, a longer second file). Whether a shorter one
-        // leaves the end of the first, and a SaveAsCsv after other writes, are not pinned.
+        // leaves the end of the first is not pinned. Behind a WriteText in the default encoding or an XML document it goes over the
+        // bytes from the stream's position on (assumed `xml-write-declared-encoding`, `Text_QueryCsv`, `Windows1252_QueryCsv`,
+        // `Utf8_QueryCsv`: to the end of the Blob or past it).
         al_builtins::stream_after_stop::before_other_writer(&blob);
-        let (pos, len) = {
+        let (pos, len, kept, behind) = {
             let b = blob.borrow();
-            (b.write_pos, b.bytes.len())
+            let behind = al_builtins::stream_borrowed::behind_text_or_xml(&b);
+            (b.write_pos, b.bytes.len(), b.xml_position, behind)
         };
-        if pos > 0 {
-            let after_csv =
-                matches!(&self.report.csv_written, Some((b, l)) if std::sync::Arc::ptr_eq(b, &blob) && *l == len);
-            if !after_csv || out.len() < len {
+        if pos > 0 || kept {
+            // The stream of a `File` moved on, as main's.
+            let after_csv = (pos == 0 || pos == len)
+                && matches!(&self.report.csv_written, Some((b, l)) if std::sync::Arc::ptr_eq(b, &blob) && *l == len);
+            let at = if after_csv { 0 } else { pos };
+            if !(after_csv || behind) || at + out.len() < len {
                 return unsupported(
                     "Query.SaveAsCsv into a stream that holds bytes already (only a longer file after another SaveAsCsv is pinned)",
                 );
             }
-            blob.borrow_mut().write_pos = 0;
+            if after_csv {
+                // Pinned, not assumed.
+                let mut buf = blob.borrow_mut();
+                buf.write_pos = 0;
+                buf.xml_position = false;
+            } else {
+                assume(Assumption::XmlWriteDeclaredEncoding);
+            }
         }
-        write_routed(&blob, out.as_bytes(), Route::Stays);
+        write_routed(&blob, out.as_bytes(), Route::Stays)?;
         let len = blob.borrow().bytes.len();
         self.report.csv_written = Some((blob.clone(), len));
         self.query_save_answer(failed)

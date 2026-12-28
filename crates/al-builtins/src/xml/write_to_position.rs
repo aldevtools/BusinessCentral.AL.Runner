@@ -240,6 +240,7 @@ pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>, whole: Optio
 /// position ([`refuse_append_after_position_write`]).
 pub(super) fn before_main_write(stream: &Value) -> Result<(), Signal> {
     let (b, _) = crate::stream::out_buf(Some(&mut stream.clone()))?;
+    crate::stream_borrowed::to_mains_place(&b)?;
     let mut buf = b.borrow_mut();
     crate::stream_after_stop::put_main_back(&mut buf);
     let since = (buf.content_edits, buf.line_breaks.default_text_writes());
@@ -574,14 +575,15 @@ pub(super) fn write_ruled(
     let mark = if start == 0 { enc.mark() } else { &[] };
     let lead = named.then(|| declaration_len(text, enc, indent));
     let (bytes, after) = over_old_bytes(&b.borrow(), mark, &body, lead);
-    let clean = {
+    let (clean, as_main) = {
         let buf = b.borrow();
         let history = &buf.line_breaks;
         let opens = (history.out_opens(), history.empty_opens, history.xml_write_tos);
         let first = (opens, buf.bytes.len(), start) == ((1, 1, 0), 0, 0);
         let contiguous = bytes.len() == mark.len() + body.len();
         let as_main = mains && !behind && !history.xml_differs_from_main && (start == 0 || appends) && contiguous;
-        as_main || first && (recv, options) == (Receiver::Own, false) && pinned_bytes(h, stream_enc, text)
+        let pinned = first && (recv, options) == (Receiver::Own, false) && pinned_bytes(h, stream_enc, text);
+        (as_main || pinned, as_main)
     };
     if !clean {
         assume(Assumption::XmlWriteDeclaredEncoding);
@@ -597,8 +599,9 @@ pub(super) fn write_ruled(
         write()?;
     }
     let mut buf = b.borrow_mut();
-    buf.write_pos = after;
-    buf.xml_position = true;
+    // Main's write goes behind its bytes; a document without a declaration of its own that resets the shared position too.
+    let main_end = as_main.then_some(buf.write_pos);
+    crate::stream_borrowed::keep_position(&mut buf, after, main_end);
     buf.line_breaks.xml_differs_from_main = false;
     crate::stream_copy_cut::own_positions(&mut buf);
     Ok(true)

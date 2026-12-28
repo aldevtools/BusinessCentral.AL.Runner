@@ -150,8 +150,9 @@ pub struct BlobBuf {
     /// A DotNet `GZipStream.CopyTo` wrote bytes at `write_pos` and left it (`stream_borrowed::write_in_place`): the next write goes
     /// over them. `CreateOutStream` and a write that reaches the end clear it.
     pub dotnet_ahead: bool,
-    /// The write position is where an XML `WriteTo` left it by the rule of assumption `xml-write-declared-encoding`, not where main's
-    /// write would have (al-builtins `xml/write_to_position.rs` `write_ruled`): every write from there passes through the entry.
+    /// The write position is where an XML `WriteTo` (al-builtins `xml/write_to_position.rs` `write_ruled`) or a writer that leaves the
+    /// stream where it was (`stream_borrowed::Route::Stays`) left it by the rule of assumption `xml-write-declared-encoding`, not
+    /// where main's write would have: every write from there passes through the entry.
     pub xml_position: bool,
     /// The position the streams of this Blob share (`stream_self_copy`): set by `CreateOutStream`, carried on only by the
     /// measured writers. Any other change of the bytes leaves it behind.

@@ -2527,7 +2527,7 @@ impl Session {
                         unreachable!("only a stream target raises the events")
                     };
                     if let Some(document) = self.raise_document_ready(&schema)? {
-                        write_routed(blob, &document, Route::Unmeasured);
+                        write_routed(blob, &document, Route::Unmeasured)?;
                         return Ok(Value::Boolean(true));
                     }
                 }

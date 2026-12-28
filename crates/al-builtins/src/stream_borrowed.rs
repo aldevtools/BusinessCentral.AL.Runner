@@ -24,7 +24,7 @@
 //! Entry points: `open`, `Lent::untouched`, `Lent::rest`, `Lent::took`, `left`, `read_to_end_of`, `write_in_place`, `write_routed`.
 
 use crate::assumptions::{Assumption, assume};
-use crate::native::{Ctx, Signal};
+use crate::native::{Ctx, Signal, unsupported};
 use crate::stream::{BlobBuf, BlobCell, BlobRef, InState, out_buf, render_pending_error, with_in, write_bytes_at_pos};
 use crate::value::{LibraryValue, Value};
 use std::sync::{Arc, Weak};
@@ -318,40 +318,95 @@ impl Lent {
     }
 }
 
-/// How a write that is not `OutStream.Write` goes on after a `CopyTo(OutStream)` ([`write_routed`]).
+/// Where a write that is not `OutStream.Write` goes and where it leaves the stream ([`write_routed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
-    /// Over the copied bytes, and AL's position stays: a query (Xml, Csv), `Media.ExportStream`, a report as Xml, `FromBase64`, an
-    /// `XmlDocument` (GZipDotNet_CopyToOutStream_ThenQuery, .._ThenMedia, .._ThenReport, .._ThenCopyStreamAndBase64, .._ThenXml).
+    /// At the stream's position, over what is there, and the position stays: a query (Xml, Csv), `Media.ExportStream`, a report as
+    /// Xml. After a `CopyTo(OutStream)`: GZipDotNet_CopyToOutStream_ThenQuery, .._ThenMedia, .._ThenReport. In any other Blob
+    /// assumed `xml-write-declared-encoding` (`Query_Query`, `Query_Port`, `Text_Media`, `Report_Report`, `Windows1252_Report`).
     Stays,
-    /// Over the copied bytes, and AL's position goes to the end of the Blob: an XMLport (.._ThenXmlPort).
+    /// As [`Route::Stays`] after a `CopyTo(OutStream)`, where alone it is measured: `FromBase64`, an `XmlDocument`
+    /// (.._ThenCopyStreamAndBase64, .._ThenXml). Elsewhere as [`Route::Unmeasured`].
+    StaysAfterCopy,
+    /// Over the copied bytes, and AL's position goes to the end of the Blob: an XMLport as Xml (.._ThenXmlPort).
     ToTheEnd,
-    /// No cell measures it: main's answer, after the copied bytes.
+    /// At the stream's position, which goes behind the bytes: an XMLport as VariableText or FixedText (assumed
+    /// `xml-write-declared-encoding`, `Windows1252_CsvPort`, `Windows1252_FixedPort`). After a `CopyTo(OutStream)` no cell measures it.
+    BehindItself,
+    /// No cell measures it: main's answer, after the copied bytes and where main left the stream ([`to_mains_place`]).
     Unmeasured,
 }
 
-/// Writes `bytes` to the stream position of `blob` as `route` does after a `CopyTo(OutStream)`; without one it is `write_bytes`.
-pub fn write_routed(blob: &BlobRef, bytes: &[u8], route: Route) {
-    let (ahead, at) = {
-        let buf = blob.borrow();
-        (buf.dotnet_ahead, buf.write_pos)
-    };
-    if route == Route::Unmeasured {
+/// Writes `bytes` to the stream position of `blob` as `route` says. Refused: [`to_mains_place`].
+pub fn write_routed(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Signal> {
+    write_placed(blob, bytes, route, true)
+}
+
+/// [`write_routed`] of an XMLport or a query as Xml, which leaves its byte order mark out where [`unmarked_behind_bytes`] says.
+pub fn write_export(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Signal> {
+    let unmarked = unmarked_behind_bytes(blob, bytes);
+    write_placed(blob, unmarked, route, unmarked.len() == bytes.len())
+}
+
+/// `mains`: main writes the same bytes.
+fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Result<(), Signal> {
+    let ahead = blob.borrow().dotnet_ahead;
+    if route == Route::Unmeasured || (route, ahead) == (Route::StaysAfterCopy, false) {
+        to_mains_place(blob)?;
+    }
+    if matches!(route, Route::Unmeasured | Route::BehindItself) {
         past_the_copy(blob);
     }
+    let (at, kept) = {
+        let buf = blob.borrow();
+        (buf.write_pos, buf.xml_position)
+    };
     crate::stream::write_bytes(blob, bytes);
     let mut buf = blob.borrow_mut();
-    match route {
-        Route::Stays if ahead => {
+    match (route, ahead) {
+        (Route::Stays | Route::StaysAfterCopy, true) => {
             buf.write_pos = at;
             buf.dotnet_ahead = true;
         }
-        Route::ToTheEnd if ahead => {
+        (Route::ToTheEnd, true) => {
             buf.write_pos = buf.bytes.len();
             buf.dotnet_ahead = false;
         }
+        // A `File` is measured only behind an XML document (`File_*`); before one main's answer stays.
+        (Route::Stays, false) if kept || !buf.file => {
+            let end = buf.write_pos;
+            keep_position(&mut buf, at, (mains && !kept).then_some(end));
+        }
         _ => {}
     }
+    Ok(())
+}
+
+/// The stream stands at `at` by the rule of assumption `xml-write-declared-encoding`; main's write gives the same bytes and leaves it
+/// at `main_end`, or gives others.
+pub(crate) fn keep_position(buf: &mut BlobBuf, at: usize, main_end: Option<usize>) {
+    buf.write_pos = at;
+    buf.xml_position = true;
+    let edits = buf.content_edits;
+    buf.line_breaks.main_end = main_end.and_then(|end| u32::try_from(end).ok()).map(|end| (edits, end));
+}
+
+/// For a writer that no cell measures at a position [`keep_position`] set: the stream goes where main's write left it, and the writer
+/// gives main's answer. Refused when the bytes are not main's: main's answer is not there.
+pub fn to_mains_place(blob: &BlobRef) -> Result<(), Signal> {
+    let mut buf = blob.borrow_mut();
+    if !buf.xml_position {
+        return Ok(());
+    }
+    let edits = buf.content_edits;
+    let Some((_, end)) = buf.line_breaks.main_end.take().filter(|(at, _)| *at == edits) else {
+        return unsupported(
+            "a write into a stream behind an XML document or an export, by a writer whose place there is not measured",
+        );
+    };
+    buf.write_pos = end as usize;
+    buf.xml_position = false;
+    Ok(())
 }
 
 /// The Blob of `stream` when a `CopyTo(OutStream)` left it in front of the copied bytes and `measured` holds for the write that comes;
@@ -375,8 +430,13 @@ pub(crate) fn over_the_copy(
 /// [`write_routed`] into the `OutStream` `stream`.
 pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -> Result<(), Signal> {
     let (blob, _) = out_buf(Some(stream))?;
-    write_routed(&blob, bytes, route);
-    Ok(())
+    write_routed(&blob, bytes, route)
+}
+
+/// Whether a default-encoding `WriteText` or an XML `WriteTo` wrote into the Blob, or its position is one [`keep_position`] set.
+pub fn behind_text_or_xml(buf: &BlobBuf) -> bool {
+    let history = &buf.line_breaks;
+    buf.xml_position || history.xml_write_tos > 0 || history.default_text_writes() > 0
 }
 
 /// `bytes` as an XMLport or a query as Xml writes them: without the byte order mark behind other bytes. After a `CopyTo(OutStream)` that
@@ -384,11 +444,9 @@ pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -
 /// Behind a default-encoding `WriteText` or an XML `WriteTo`: assumed `xml-write-declared-encoding` (`PORT_after_text`,
 /// `QXML_after_text`, `PORT_P_*`, `QXML_P_*`, `BuiltUtf8_Port`), whatever was written since (`Text_Port_Port`, `Windows1252_Port_Port`,
 /// `Windows1252_Binary_Port`, `Windows1252_Open_Port_Port`). Behind anything else, and in a report, the mark stays.
-pub fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
+fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
     let buf = blob.borrow();
-    let history = &buf.line_breaks;
-    let measured = buf.xml_position || history.xml_write_tos > 0 || history.default_text_writes() > 0;
-    if buf.write_pos == 0 || !(buf.dotnet_ahead || measured) {
+    if buf.write_pos == 0 || !(buf.dotnet_ahead || behind_text_or_xml(&buf)) {
         return bytes;
     }
     let unmarked = bytes
@@ -440,6 +498,7 @@ pub fn cut_after_copy(out: &BlobRef) {
 /// not measured and moves on, as main's.
 pub fn write_in_place(target: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
     let (b, _) = out_buf(Some(target))?;
+    to_mains_place(&b)?;
     let at = b.borrow().write_pos;
     let before = if b.borrow().dotnet_ahead {
         b.borrow().live_view.copied_end

@@ -1,7 +1,7 @@
 //! Export of a Format = Xml port: elements, containers, field text.
 
 use super::*;
-use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
+use al_builtins::stream_borrowed::{Route, write_export, write_routed};
 
 impl Session {
     pub(super) fn xp_export(
@@ -120,7 +120,7 @@ impl Session {
             &blob,
             br#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>"#,
             Route::Unmeasured,
-        );
+        )?;
         Ok(Value::Boolean(true))
     }
 
@@ -207,7 +207,7 @@ impl Session {
                 let mut rows = Vec::new();
                 match self.xp_export_table(inst, schema, top, &mut rows) {
                     Err(e) if Self::xp_node_failed(inst) => {
-                        Self::xp_write_partial(&blob, &rows, xp.xml_utf8);
+                        Self::xp_write_partial(&blob, &rows, xp.xml_utf8)?;
                         return Err(e);
                     }
                     Err(Signal::Error(_)) if guarded => {
@@ -241,12 +241,12 @@ impl Session {
                 } else {
                     al_builtins::xmlport::utf16_bom_bytes(&text)
                 };
-                write_routed(&blob, &bytes, Route::Unmeasured);
+                write_routed(&blob, &bytes, Route::Unmeasured)?;
                 return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
             }
             if xp.inline_schema {
                 let text = self.xp_export_inline(inst, schema, top)?;
-                write_routed(&blob, &al_builtins::xmlport::utf16_bom_bytes(&text), Route::Unmeasured);
+                write_routed(&blob, &al_builtins::xmlport::utf16_bom_bytes(&text), Route::Unmeasured)?;
                 return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
             }
             if root_triggers {
@@ -290,13 +290,13 @@ impl Session {
         } else {
             self.xp_export_text(inst, schema, top)?
         };
-        let measured = xp.format == ir::XmlFormat::Xml && !xp.xml_utf8;
-        let bytes = if measured {
-            unmarked_behind_bytes(&blob, &bytes)
+        if xp.format != ir::XmlFormat::Xml {
+            write_routed(&blob, &bytes, Route::BehindItself)?;
+        } else if xp.xml_utf8 {
+            write_routed(&blob, &bytes, Route::Unmeasured)?;
         } else {
-            &bytes
-        };
-        write_routed(&blob, bytes, if measured { Route::ToTheEnd } else { Route::Unmeasured });
+            write_export(&blob, &bytes, Route::ToTheEnd)?;
+        }
         Ok(if guarded { Value::Boolean(true) } else { Value::Null })
     }
 

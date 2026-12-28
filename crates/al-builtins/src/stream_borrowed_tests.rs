@@ -196,7 +196,7 @@ fn a_write_after_a_copy_goes_where_its_route_says() {
         clear_hits();
         let b = new_blob();
         write_in_place(&mut out_on(&b), b"abcd").expect("served");
-        write_routed(&b, b"XY", route);
+        write_routed(&b, b"XY", route).expect("served");
         assert_eq!(
             (&b.borrow().bytes[..], b.borrow().write_pos),
             (bytes, position),
@@ -208,14 +208,40 @@ fn a_write_after_a_copy_goes_where_its_route_says() {
             b.borrow_mut().write_pos = 0;
             b.borrow_mut().dotnet_ahead = true;
             b.borrow_mut().live_view.copied_end = 0;
-            write_routed(&b, b"!", route);
+            write_routed(&b, b"!", route).expect("served");
             assert_eq!(&b.borrow().bytes[..], b"abcdXY!");
         }
-        // Without a copy in front every route is the plain write.
+        // Without a copy in front every route is the plain write, and `Stays` leaves the stream where it was.
         let plain = blob(b"");
-        write_routed(&plain, b"XY", route);
-        assert_eq!((&plain.borrow().bytes[..], plain.borrow().write_pos), (&b"XY"[..], 2));
+        write_routed(&plain, b"XY", route).expect("served");
+        let after = if route == Route::Stays { 0 } else { 2 };
+        assert_eq!(
+            (&plain.borrow().bytes[..], plain.borrow().write_pos),
+            (&b"XY"[..], after)
+        );
     }
+    clear_hits();
+}
+
+#[test]
+fn a_writer_without_a_cell_keeps_mains_answer_or_refuses_behind_a_kept_position() {
+    // Main's bytes: the writer goes where main left the stream, unflagged, and so does the next one.
+    clear_hits();
+    let b = blob(b"");
+    write_routed(&b, b"QUERY", Route::Stays).expect("served");
+    write_routed(&b, b"pdf", Route::Unmeasured).expect("main's bytes");
+    write_routed(&b, b"!", Route::StaysAfterCopy).expect("main's bytes");
+    assert_eq!(&b.borrow().bytes[..], b"QUERYpdf!");
+    assert!(crate::assumptions::take_hits().is_empty());
+    // A second query over the first is flagged and leaves other bytes than main's: refused, nothing written.
+    let b = blob(b"");
+    for _ in 0..2 {
+        write_routed(&b, b"QUERY", Route::Stays).expect("served");
+    }
+    assert!(!crate::assumptions::take_hits().is_empty());
+    let refused = write_routed(&b, b"pdf", Route::Unmeasured);
+    assert!(matches!(refused, Err(Signal::Unsupported(_))));
+    assert_eq!(&b.borrow().bytes[..], b"QUERY");
     clear_hits();
 }
 
@@ -229,13 +255,13 @@ fn an_unmeasured_writer_goes_behind_everything_written_since_the_first_copy() {
     // A longer export over the copy, and a short copy over a long one.
     let b = new_blob();
     write_in_place(&mut out_on(&b), b"abcd").expect("served");
-    write_routed(&b, b"QUERY!", Route::Stays);
-    write_routed(&b, b"json", Route::Unmeasured);
+    write_routed(&b, b"QUERY!", Route::Stays).expect("served");
+    write_routed(&b, b"json", Route::Unmeasured).expect("served");
     assert_eq!(&b.borrow().bytes[..], b"QUERY!json");
     let b = new_blob();
     write_in_place(&mut out_on(&b), b"abcdef").expect("served");
     write_in_place(&mut out_on(&b), b"xy").expect("served");
-    write_routed(&b, b"json", Route::Unmeasured);
+    write_routed(&b, b"json", Route::Unmeasured).expect("served");
     assert_eq!(&b.borrow().bytes[..], b"xycdefjson");
     clear_hits();
 }

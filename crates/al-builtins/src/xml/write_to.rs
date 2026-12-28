@@ -365,7 +365,7 @@ fn write_node_to_outstream(
             &[]
         };
         let bytes = [mark, text.as_bytes()].concat();
-        crate::stream_borrowed::write_routed(&blob, &bytes, crate::stream_borrowed::Route::Stays);
+        crate::stream_borrowed::write_routed(&blob, &bytes, crate::stream_borrowed::Route::StaysAfterCopy)?;
         return Ok(Value::Boolean(true));
     }
     if (clean, utf16) == (true, false)
