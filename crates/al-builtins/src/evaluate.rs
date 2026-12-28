@@ -14,6 +14,7 @@ use duration::duration;
 mod option_blank;
 mod option_text;
 mod platform_options;
+mod separated_time;
 mod short_us_date;
 mod table_filter_names;
 mod table_filter_value;
@@ -25,6 +26,7 @@ use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
+use separated_time::{in_range, time_of_day as value};
 pub use translated_caption::translated_member_text;
 
 /// Whether `t` is a short list of numbers: two or three pieces of digits (one may hold a point) or nothing, with blanks around them,
@@ -79,6 +81,8 @@ enum Parsed {
     /// Rejected; with the result used a last error of this code is left whose text is not measured, the statement form raises the
     /// type's own error (`short_us_date`).
     RejectedUsedCode(&'static str),
+    /// Rejected; the statement form's error is not measured, so that form is refused with this reason.
+    RejectedStatementRefused(String),
 }
 
 /// The DateTime at the start of the day `d` (UTC, one millisecond into it as the readers answer a date).
@@ -1113,11 +1117,15 @@ fn dezember_date_text(text: &str) -> bool {
 /// or seconds from 60, a minus sign, a trailing `Z` and `0T`. Number 9 reads exactly `hh:mm:ss[.f]` with an optional `Z`
 /// and rejects everything else. Spaces around the text are dropped and the empty text leaves the time empty in both.
 fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
+    time_reading(text, number, number == 0)
+}
+
+/// [`time`], with `separated` whether the forms of `separated_time` may be read.
+fn time_reading(text: &str, number: i64, separated: bool) -> Result<Parsed, Signal> {
     let t = text.trim_matches(' ');
     if t.is_empty() {
         return Ok(Parsed::Value(Value::Time(0)));
     }
-    let value = |h: i64, m: i64, s: i64, f: i64| Parsed::Value(Value::Time(((h * 60 + m) * 60 + s) * 1000 + f + 1));
     let num = |s: &str, max_len: usize| -> Option<i64> {
         (!s.is_empty() && s.len() <= max_len && s.bytes().all(|b| b.is_ascii_digit()))
             .then(|| s.parse().ok())
@@ -1128,7 +1136,6 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         let n = num(s, 3)?;
         Some(n * 10_i64.pow(3 - s.len() as u32))
     };
-    let in_range = |h: i64, m: i64, s: i64| h < 24 && m < 60 && s < 60;
     // Format 0 (corpus:"LT FM Eval Time", corpus PR 1250): a clock followed by `T` or `D` (`12:00:00T`
     // corpus:"LT FM Eval Time"/Evaluate_Time_3), a colon at either end (`12:`, `:30` corpus:"LT FM Eval Time"/Evaluate_Time_4, corpus:"LT FM Eval Time"/Evaluate_Time_de_2) and four digits of a second (`12:00:00.1234` corpus:"LT FM Eval Time"/Evaluate_Time_2)
     // are rejected; a comma before the milliseconds reads as a point (`12:00:00,123` corpus:"LT FM Eval Time"/Evaluate_Time_2).
@@ -1146,7 +1153,7 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
                     return Ok(Parsed::Rejected);
                 }
                 if t.contains(',') && f.len() == 3 {
-                    return time(&format!("{c}.{f}"), number);
+                    return time_reading(&format!("{c}.{f}"), number, separated);
                 }
             }
         }
@@ -1201,20 +1208,23 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
     // AM or PM after a blank, after a narrow no-break space (U+202F; Format itself writes a blank) or right after the
     // number, in any case, and a narrow no-break space after it (corpus:"LT AJ Scalars"/QR_Evaluate_Time_NarrowNoBreakSpace:
     // `12:00:00~PM`, `12:00:00~pm`, `12:00:00PM`, `12:00:00 PM`, `12:00:00~PM~`; corpus:"LT P86 Eval Time" `h:m[:s] AM|PM`).
+    // What the readings below leave out goes to `separated_time`, and past it is refused.
+    let other = |why: &str| match separated.then(|| separated_time::separated_time(t)).flatten() {
+        Some(parsed) => Ok(parsed),
+        None => unsupported(format!("Evaluate of `{text}` into Time ({why})")),
+    };
     let designated = t.strip_suffix('\u{202F}').unwrap_or(t);
     let (body, meridiem) = match designated
         .len()
         .checked_sub(2)
         .and_then(|i| designated.get(i..).map(|m| (i, m)))
     {
-        // Only the spellings AM, PM, am and pm are pinned; mixed case is refused.
+        // Only the spellings AM, PM, am and pm are pinned here; mixed case is `separated_time`'s.
         Some((_, m))
             if (m.eq_ignore_ascii_case("AM") || m.eq_ignore_ascii_case("PM"))
                 && !matches!(m, "AM" | "PM" | "am" | "pm") =>
         {
-            return unsupported(format!(
-                "Evaluate of `{text}` into Time (form not pinned by the corpus)"
-            ));
+            return other("form not pinned by the corpus");
         }
         Some((i, m)) if matches!(m, "AM" | "PM" | "am" | "pm") => {
             let b = &designated[..i];
@@ -1312,13 +1322,11 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         None
     };
     let Some((mut h, m, s, f)) = nums else {
-        return unsupported(format!(
-            "Evaluate of `{text}` into Time (form not pinned by the corpus)"
-        ));
+        return other("form not pinned by the corpus");
     };
     if let Some(pm) = meridiem {
         // `0:30:00 AM` is 00:30:00 and `13:00:00 PM` is rejected (corpus:"LT AJ Scalars"/QR_Evaluate_Time_NarrowNoBreakSpace); an hour
-        // of 0 with PM, 13 with AM and 14 to 23 are not pinned.
+        // of 0 with PM, 13 with AM and 14 to 23 are `separated_time`'s.
         if h == 0 && !pm {
             return Ok(if in_range(h, m, s) {
                 value(h, m, s, f)
@@ -1330,9 +1338,7 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
             return Ok(Parsed::Rejected);
         }
         if !(1..=12).contains(&h) {
-            return unsupported(format!(
-                "Evaluate of `{text}` into Time (hour with AM or PM not pinned)"
-            ));
+            return other("hour with AM or PM not pinned");
         }
         h = h % 12 + if pm { 12 } else { 0 };
     }
@@ -1396,12 +1402,17 @@ fn datetime(text: &str, number: i64, today: Option<i32>) -> Result<Parsed, Signa
             None => Parsed::Rejected,
         });
     }
-    if let Some(r) = date_forms::datetime_text(t, today) {
+    if let Some(r) = date_forms::datetime_text(t, today, number) {
         return r;
     }
     if let Some((d, clock)) = t.split_once(' ') {
         if d.contains('/') {
-            return Ok(match (date(d, 0, None, None, false)?, time(clock, 0)?) {
+            let time = separated_time::clock_after_date(clock, number)?;
+            return Ok(match (date(d, 0, None, None, false)?, time) {
+                (
+                    Parsed::Value(Value::Date(..)),
+                    refused @ (Parsed::RejectedWith(..) | Parsed::RejectedStatementRefused(_)),
+                ) => refused,
                 (Parsed::Value(Value::Date(day, _)), Parsed::Value(Value::Time(ms))) => {
                     Parsed::Value(Value::DateTime((i64::from(day) - 1) * 86_400_000 + ms))
                 }
@@ -1483,7 +1494,8 @@ pub fn read_text(ty: &crate::value::RtType, text: &str) -> Option<Value> {
         | Parsed::RejectedWith(..)
         | Parsed::RejectedLastError(..)
         | Parsed::RejectedUsedRefused(_)
-        | Parsed::RejectedUsedCode(_) => None,
+        | Parsed::RejectedUsedCode(_)
+        | Parsed::RejectedStatementRefused(_) => None,
     }
 }
 
@@ -2225,6 +2237,15 @@ fn pinned_number(number: i64, target: &Value, variable_option: bool) -> Option<i
     pinned.then_some(number)
 }
 
+/// `false` from an `Evaluate` with a used result that leaves a last error of `code` whose text is not measured.
+fn false_with_unpinned_text(c: &mut dyn Ctx, code: &'static str) -> Result<Value, Signal> {
+    c.set_last_error(crate::native::unpinned_text_error(
+        code,
+        "the last error text of a rejected Evaluate (corpus PR 1503)",
+    ));
+    Ok(Value::Boolean(false))
+}
+
 /// `place`: the target the lowering chose the id for.
 fn evaluate_with_max(
     c: &mut dyn Ctx,
@@ -2400,14 +2421,11 @@ fn evaluate_with_max(
             a[0] = v;
             Ok(Value::Boolean(true))
         }
-        Parsed::Rejected | Parsed::RejectedWith(..) if c.ret_used() => Ok(Value::Boolean(false)),
-        Parsed::RejectedUsedCode(code) if c.ret_used() => {
-            c.set_last_error(crate::native::unpinned_text_error(
-                code,
-                "the last error text of a rejected Evaluate (corpus PR 1503)",
-            ));
+        Parsed::Rejected | Parsed::RejectedWith(..) | Parsed::RejectedStatementRefused(_) if c.ret_used() => {
             Ok(Value::Boolean(false))
         }
+        Parsed::RejectedStatementRefused(why) => unsupported(why),
+        Parsed::RejectedUsedCode(code) if c.ret_used() => false_with_unpinned_text(c, code),
         Parsed::RejectedWith(message, code) => crate::native::raise(message, code),
         Parsed::RejectedLastError(message, code) => match crate::native::raise::<Value>(&message, code) {
             Err(Signal::Error(e)) if c.ret_used() => {
@@ -2805,15 +2823,18 @@ mod tests {
         assert_eq!(ms("0:30:00\u{202F}AM", 0), Ok(Some(30 * 60_000)));
         assert_eq!(ms("13:00:00\u{202F}PM", 0), Ok(None));
         assert_eq!(ms("12:00:00\u{202F}PM", 9), Ok(None));
-        // Not pinned: hour 0 with PM.
-        assert!(ms("0:30:00 PM", 0).is_err());
-        // Not pinned: mixed case, two trailing narrow no-break spaces, hours 14 to 23 with PM, 13 with AM.
-        assert!(ms("12:00:00\u{202F}Pm", 0).is_err());
+        // FMEvalTimeForms.al (corpus PR 2990): hour 0 with PM, `Pm`, hours above 12 with AM or PM.
+        assert_eq!(ms("0:30:00 PM", 0), Ok(Some(45_000_000)));
+        assert_eq!(ms("12:00:00 Pm", 0), Ok(Some(43_200_000)));
+        assert_eq!(ms("23:00:00 PM", 0), Ok(None));
+        assert_eq!(ms("13:00:00 AM", 0), Ok(None));
+        // Not pinned: the spellings `Am`, `aM` and `pM`, and at U+202F a mixed case, an hour above 13 or a second one.
+        assert!(ms("9:05 Am", 0).is_err());
+        assert!(ms("9:05 aM", 0).is_err());
         assert!(ms("12:00:00 pM", 0).is_err());
-        assert!(ms("12:00:00\u{202F}PM\u{202F}\u{202F}", 0).is_err());
         assert!(ms("14:00:00\u{202F}PM", 0).is_err());
-        assert!(ms("23:00:00 PM", 0).is_err());
-        assert!(ms("13:00:00 AM", 0).is_err());
+        assert!(ms("12:00:00\u{202F}Pm", 0).is_err());
+        assert!(ms("12:00:00\u{202F}PM\u{202F}\u{202F}", 0).is_err());
         // corpus:"LT AJ Scalars"/Evaluate_Time_FromDateText.
         assert_eq!(ms("2021-12-19", 0), Ok(Some(((20 * 60 + 21) * 60 + 12) * 1000 + 190)));
         assert_eq!(ms("12/19/21", 0), Ok(Some(((12 * 60 + 19) * 60 + 21) * 1000)));
