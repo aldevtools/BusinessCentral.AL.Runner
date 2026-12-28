@@ -240,6 +240,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
 - `group1_sessions/forms.rs`: Group 1 forms of corpus PR 2446. Entry: `Session::forms_read`.
 - `group1_sessions/key_entry.rs`: Another record's read of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
+- `group1_sessions/running_export.rs`: The group 1 set changes while an XmlPort reads the table. Entry: `Session::group1_export_view`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for all client types. Entry: `Session::get_url`.
 - `geturl/base.rs`: The base of a `GetUrl` address. Entry: `Session::url_base`.
@@ -363,7 +364,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `typed_boolean.rs`: Boolean into a FieldRef of another type. Entry: `typed_boolean_write`.
 - `variant_copy.rs`: Temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
-- `xmlports/group1_reads.rs`: The rows an export reads while another variable changes the table's group 1 set. Entry: `xp_group1_now`.
+- `xmlports/group1_reads.rs`: One pass of an export over a table with a group 1 set. Entry: `xp_in_pass`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
 - `xmlports/linked_rows.rs`: Whether a read of a linked export element gets other rows without its two rules. Entry: `xp_noted_read`.
 - `xmlports/pass.rs`: Table element passes of an export: row loop, start view, link filters.

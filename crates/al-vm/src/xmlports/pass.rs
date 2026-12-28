@@ -20,8 +20,8 @@ impl Session {
         if unlinked {
             self.xp_unlinked_pass_start(inst, schema, node)?;
         }
-        let result = self.xp_export_table_pass(inst, schema, node, out);
-        super::group1_reads::drop_set_filters(&self.xp_record(inst, schema.node(node))?);
+        let rec = self.xp_record(inst, schema.node(node))?;
+        let result = self.xp_in_pass(&rec, |me| me.xp_export_table_pass(inst, schema, node, out));
         if unlinked && result.is_ok() {
             self.xp_unlinked_pass_end(inst, schema, node)?;
         }
@@ -292,14 +292,7 @@ impl Session {
             }
         }
         let mut rows = rows.into_iter();
-        let mut in_set = Some(self.xp_rows_in_set(&rec));
         loop {
-            if n.max_unbounded != Some(false)
-                && let Some(in_set) = &mut in_set
-                && let Some(others) = self.xp_rows_in_new_set(&rec, in_set)?
-            {
-                rows = others.into_iter();
-            }
             let row = match rows.next() {
                 Some(row) => row,
                 None => match more.take() {
@@ -314,9 +307,6 @@ impl Session {
                 },
             };
             self.load(&rec, row)?;
-            if let Some(in_set) = &mut in_set {
-                in_set.at = rec.borrow().position.clone();
-            }
             Self::mark_pass_read(&rec);
             if matches!(
                 rec.borrow().unpinned_buffer,
@@ -344,10 +334,7 @@ impl Session {
                     flowed = true;
                     continue;
                 }
-                Ok(Some(Flow::Break)) => {
-                    in_set = None;
-                    break;
-                }
+                Ok(Some(Flow::Break)) => break,
                 Ok(Some(Flow::Skip)) => continue,
                 // XpRootTableOnceZeroRows.al ROR_Quit_FirstRow: a Quit leaves the declaration alone, no OnPostXmlPort, no error.
                 Err(Signal::Exit(None)) if Self::xp_quit(inst) => {
@@ -372,13 +359,6 @@ impl Session {
         }
         if read_ahead && rows_read > 0 {
             self.xp_step(&rec)?;
-        } else if let Some(in_set) = &mut in_set
-            && let Some(others) = self.xp_rows_in_new_set(&rec, in_set)?
-        {
-            // A MaxOccurs = Once element reads the row after its one row in the set as it is now, and keeps its own without one
-            // (corpus-pr2583:"REC FG1 RA Tests" Xml_Once_F_Back; "REC FG1 R7 Read Ahead Tests" ReadAfterChange_no_Xml_TMany_Once).
-            ends_on = others.into_iter().next();
-            (ends_unpinned, nested_after) = (false, false);
         }
         if let Some(row) = ends_on {
             self.load(&rec, row)?;
@@ -748,30 +728,19 @@ impl Session {
             self.xp_link_filter(inst, schema, node)?;
             None
         };
-        self.xp_group1_now(&rec)?;
-        let asc = rec.borrow().ascending;
-        self.xp_scan_rows(&rec, &t, asc, None, cap, rows)?;
-        Self::xp_noted_read_end(&rec, note);
-        Ok(())
-    }
-
-    /// Adds the rows of `rec`'s view after position `after` to `rows`, until it has `cap` of them.
-    pub(super) fn xp_scan_rows(
-        &mut self,
-        rec: &Rec,
-        t: &al_data::TableDef,
-        ascending: bool,
-        mut after: Option<Vec<Value>>,
-        cap: usize,
-        rows: &mut Vec<Vec<Value>>,
-    ) -> Result<(), Signal> {
-        let key = rec.borrow().key;
+        self.group1_export_view(&rec)?;
+        let (key, asc) = {
+            let r = rec.borrow();
+            (r.key, r.ascending)
+        };
+        let mut after = None;
         while rows.len() < cap
-            && let Some(row) = self.scan(rec, t, ascending, after.take())?
+            && let Some(row) = self.scan(&rec, &t, asc, after.take())?
         {
-            after = Some(position(t, key, &row));
+            after = Some(position(&t, key, &row));
             rows.push(row);
         }
+        Self::xp_noted_read_end(&rec, note);
         Ok(())
     }
 }
@@ -898,12 +867,22 @@ impl RowsRead {
     }
 }
 
-/// Runs `body` on each row of a text-format export's table element `node`.
-///
+/// Runs `body` on each row of a text-format export's table element `node`, as one pass ([`Session::xp_in_pass`]).
+pub(super) fn for_each_row(
+    me: &mut Session,
+    inst: &Inst,
+    schema: &Schema,
+    node: usize,
+    body: impl FnMut(&mut Session, &Inst, &Schema) -> Result<(), Signal>,
+) -> Result<RowsRead, Signal> {
+    let rec = me.xp_record(inst, schema.node(node))?;
+    me.xp_in_pass(&rec, |me| for_each_row_of_pass(me, inst, schema, node, body))
+}
+
 /// The element reads its next record after OnAfterGetRecord and the body, from the record as they left it (`xp_step`), also after
 /// a Skip; a Break ends the reading. With `MaxOccurs = Once` it stops after that first step, so it holds the second record
 /// afterwards (assumption `xmlport-text-once-element`, corpus-pr2678:"LT XTM Once Tests").
-pub(super) fn for_each_row(
+fn for_each_row_of_pass(
     me: &mut Session,
     inst: &Inst,
     schema: &Schema,
@@ -928,9 +907,7 @@ pub(super) fn for_each_row(
         return Ok(RowsRead::NoRecord);
     };
     me.load(&rec, first)?;
-    let mut read = me.xp_read_with(&rec);
     loop {
-        let at = rec.borrow().position.clone();
         let skipped = match me.xp_site(inst, schema, node, "onaftergetrecord")? {
             Some(Flow::Break) => return Ok(RowsRead::Broken),
             flow => flow == Some(Flow::Skip),
@@ -938,24 +915,11 @@ pub(super) fn for_each_row(
         if !skipped {
             body(me, inst, schema)?;
         }
-        let left = me.xp_left(&rec, &read, at.as_deref())?;
         // The step is compared with the row read before the triggers, not with a Next() in the other view (`xport_view`).
         let note = std::mem::take(&mut rec.borrow_mut().filters.xport);
         let more = me.xp_step(&rec);
         Session::xp_noted_read_end(&rec, Some(note));
         let more = more?;
-        if left.is_some_and(|left| left.only_set_changed(&rec)) {
-            // The step is the read of the next row in the set as it is now, and the rows after that one are others.
-            if once && more {
-                assume(Assumption::XmlportTextOnceElement);
-            }
-            if once || !more {
-                return Ok(RowsRead::Read);
-            }
-            rows = me.xp_rows_after(&rec)?.into_iter();
-            read = me.xp_read_with(&rec);
-            continue;
-        }
         let as_before = rows.next();
         let changed = match &as_before {
             Some(then) => !me.xp_same_stored_values(&rec, then)?,
@@ -991,7 +955,7 @@ impl Session {
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
     fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        self.xp_group1_now(rec)?;
+        self.group1_export_view(rec)?;
         let next = self.record_op(RecordOp::Next, rec, &mut [])?;
         Ok(!matches!(next, Value::Integer(0)))
     }
