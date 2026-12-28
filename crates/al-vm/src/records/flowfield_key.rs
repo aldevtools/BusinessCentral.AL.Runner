@@ -411,23 +411,24 @@ impl Session {
         (t.keys.get(rec.borrow().key)).is_some_and(|fields| self.pinned_first_flowfield(rec, t, fields))
     }
 
-    /// The formulas of the lookups in the key of `rec`.
-    fn key_lookups<'a>(&'a self, rec: &Rec, t: &TableDef) -> Vec<&'a al_ir::CalcFormula> {
+    /// The formulas of the FlowFields in the key of `rec` and under a filter: they decide its rows and their order.
+    fn walk_formulas<'a>(&'a self, rec: &Rec, t: &TableDef) -> Vec<&'a al_ir::CalcFormula> {
         let calc = self.calc_of(t);
-        let key = t.keys.get(rec.borrow().key);
-        key.into_iter().flatten().filter_map(|&p| calc(p)).collect()
+        let r = rec.borrow();
+        let key = t.keys.get(r.key).into_iter().flatten().copied();
+        key.chain(r.filters.iter().map(|f| f.field)).filter_map(calc).collect()
     }
 
-    /// The tables that the lookups in the key of `rec` read.
-    pub(super) fn key_lookup_tables(&self, rec: &Rec, t: &TableDef) -> Vec<u32> {
-        self.key_lookups(rec, t).iter().map(|c| c.table as u32).collect()
+    /// The tables that the FlowFields of [`Session::walk_formulas`] read.
+    pub(super) fn walk_formula_tables(&self, rec: &Rec, t: &TableDef) -> Vec<u32> {
+        self.walk_formulas(rec, t).iter().map(|c| c.table as u32).collect()
     }
 
-    /// The fields of `rec` that the conditions of the lookups in its key read.
-    pub(super) fn key_condition_fields(&self, rec: &Rec, t: &TableDef) -> Vec<usize> {
+    /// The fields of `rec` that the conditions of the FlowFields of [`Session::walk_formulas`] read.
+    pub(super) fn walk_condition_fields(&self, rec: &Rec, t: &TableDef) -> Vec<usize> {
         use al_ir::CalcValue as V;
-        let lookups = self.key_lookups(rec, t);
-        let conds = lookups.iter().flat_map(|c| &c.conds);
+        let formulas = self.walk_formulas(rec, t);
+        let conds = formulas.iter().flat_map(|c| &c.conds);
         conds
             .filter_map(|c| match c.value {
                 V::Field(p) | V::UpperLimit(p) | V::FieldFilter(p) => Some(p),

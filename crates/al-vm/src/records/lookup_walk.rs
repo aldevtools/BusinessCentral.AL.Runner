@@ -2,38 +2,40 @@
 //! [`super::flowfield_key`]). Business Central keeps the rows a variable has visited, with the lookup values as read, and
 //! the ends it has met; the runner reads the rows anew at each step. Both give the same row while nothing moved the rows,
 //! and in a loop that only goes forward from `FindSet` up to its first 0, whatever it writes. Every other `Next` after a
-//! write that can move a row refuses (corpus PR 3024, "REC KPK Write Tests").
+//! write that can move a row refuses. A field assigned without a `Modify` moves no row, and `Next` goes on from the row as
+//! read (corpus PR 3024, "REC KPK Write Tests").
 //!
-//! `Next` after a write under a lookup sort key: the walk of the variable and the refusal. Entry points:
-//! `lookup_walk_before`, `lookup_walk_after`, `start_lookup_walk`.
+//! Entry points: `lookup_walk_before`, `lookup_walk_after`, `start_lookup_walk`.
 
 use super::*;
 use al_builtins::key_walk::KeyWalk;
-use al_builtins::value::{DirtyBase, RecordState};
 
-/// What a `Modify` starts from: the writes counted before it, and the values the walk rests on as the variable read them
-/// (`None` when that is not known).
+/// What a `Modify` starts from: the writes counted before it, and the values of the stored row that decide its place
+/// (`None` without a row).
 pub(super) struct ModifyFrom {
     writes: u64,
-    read: Option<Vec<Value>>,
+    stored: Option<Vec<Value>>,
 }
 
 impl Session {
-    /// How many writes so far can move a row of `rec` under its lookup key: those of its table and of the tables its lookups
-    /// read, in any company, and the rollbacks, which take rows back.
+    /// How many writes so far can move a row of `rec` under its lookup key: those of its table and of the tables the
+    /// FlowFields of its walk read, in any company, and the rollbacks, which take rows back.
     fn key_writes(&self, rec: &Rec, t: &TableDef) -> u64 {
-        let mut tables = self.key_lookup_tables(rec, t);
+        let mut tables = self.walk_formula_tables(rec, t);
         tables.push(t.object);
         self.tx.write_counts.of_tables(&tables) + self.rollbacks
     }
 
-    /// The fields whose value decides the place of a row in the walk of `rec`: those of the position, those a lookup of the
-    /// key reads in its conditions, and the filtered ones.
-    fn walk_fields(&self, rec: &Rec, t: &TableDef) -> Vec<usize> {
+    /// The values of the stored row of `rec` that decide its place in the walk: the fields of the position, the filtered
+    /// ones, and those the FlowFields among them read in their conditions.
+    fn stored_place(&mut self, rec: &Rec, t: &TableDef) -> Option<Vec<Value>> {
         let mut fields = Session::position_fields(t, rec.borrow().key);
-        fields.extend(self.key_condition_fields(rec, t));
         fields.extend(rec.borrow().filters.iter().map(|f| f.field));
-        fields
+        fields.extend(self.walk_condition_fields(rec, t));
+        let cx = self.cx_for(rec, t).ok()?;
+        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+        let row = al_data::Store::get(self.store_of(rec).0, &cx, t, &pk).ok()??;
+        Some(fields.iter().map(|&f| row[f].clone()).collect())
     }
 
     /// The first scan under a measured lookup key, of a find or of a `Next` without one, starts the walk.
@@ -48,7 +50,7 @@ impl Session {
     /// from. A key that ran before the assumption keeps its answer, unless the variable's own `Modify`, which did not run
     /// under it, moved the row.
     pub(super) fn lookup_walk_before(
-        &self,
+        &mut self,
         method: RecordOp,
         rec: &Rec,
         t: &TableDef,
@@ -61,15 +63,11 @@ impl Session {
             return Ok(None);
         }
         let writes = self.key_writes(rec, t);
-        let fields = self.walk_fields(rec, t);
-        let read = as_read(&rec.borrow(), &fields);
         if method == RecordOp::Modify {
-            return Ok(Some(ModifyFrom { writes, read }));
+            let stored = self.stored_place(rec, t);
+            return Ok(Some(ModifyFrom { writes, stored }));
         }
-        let moved = at.is_none()
-            || !self.key_ran_before_assumption(rec, t)
-                && (at != Some(writes) || read.is_some_and(|read| !same(&read, &values(&rec.borrow(), &fields))));
-        if moved {
+        if at.is_none() || at != Some(writes) && !self.key_ran_before_assumption(rec, t) {
             let forward = matches!(rec.borrow().key_walk, KeyWalk::Forward(_)) && one_step(args);
             if !forward {
                 return Err(self.refused_key_order(rec, t));
@@ -82,7 +80,7 @@ impl Session {
     /// After `method` on a record in such a walk: where the variable stands now. A method that is not named here and is no
     /// plain read or write turns the walk.
     pub(super) fn lookup_walk_after(
-        &self,
+        &mut self,
         method: RecordOp,
         rec: &Rec,
         t: &TableDef,
@@ -133,10 +131,10 @@ impl Session {
         rec.borrow_mut().key_walk = walk;
     }
 
-    /// The variable's own `Modify` moves no row when it is the only write and left the values the walk rests on as they were
-    /// read (corpus PR 3024, "REC KPK Write Tests", write `Same`): the walk counts it as seen. Not when a lookup of the key
+    /// The variable's own `Modify` moves no row when it is the only write and leaves the place of the stored row as it was
+    /// (corpus PR 3024, "REC KPK Write Tests", write `Same`): the walk counts it as seen. Not when a FlowField of the walk
     /// reads the table itself.
-    fn own_modify_in_walk(&self, rec: &Rec, t: &TableDef, from: Option<ModifyFrom>) {
+    fn own_modify_in_walk(&mut self, rec: &Rec, t: &TableDef, from: Option<ModifyFrom>) {
         let Some(from) = from else {
             return;
         };
@@ -152,8 +150,11 @@ impl Session {
                 .last()
                 .is_some_and(|w| w.by.is_some_and(|by| by.writer == Rc::as_ptr(rec) as usize));
         let kept = by_itself
-            && !self.key_lookup_tables(rec, t).contains(&t.object)
-            && (from.read).is_some_and(|read| same(&read, &values(&rec.borrow(), &self.walk_fields(rec, t))));
+            && !self.walk_formula_tables(rec, t).contains(&t.object)
+            && from.stored.is_some_and(|before| {
+                self.stored_place(rec, t)
+                    .is_some_and(|after| before.iter().zip(&after).all(|(x, y)| x.identical(y)))
+            });
         let mut r = rec.borrow_mut();
         r.key_walk = match r.key_walk.writes() {
             Some(at) if kept && at != Some(from.writes) => r.key_walk.with_writes(at),
@@ -166,23 +167,4 @@ impl Session {
 /// `Next()` or `Next(1)`.
 fn one_step(args: &[Value]) -> bool {
     matches!(args, [] | [Value::Integer(1)])
-}
-
-fn same(a: &[Value], b: &[Value]) -> bool {
-    a.len() == b.len()
-        && (a.iter().zip(b)).all(|(x, y)| ops::compare(x, y).is_ok_and(|o| o == std::cmp::Ordering::Equal))
-}
-
-fn values(r:&RecordState, fields: &[usize]) -> Vec<Value> {
-    fields.iter().map(|&f| r.fields[f].clone()).collect()
-}
-
-/// The values of `fields` as the variable last read or wrote them.
-fn as_read(r: &RecordState, fields: &[usize]) -> Option<Vec<Value>> {
-    let base = match (&r.is_dirty_base, &r.dirty_base) {
-        (DirtyBase::Synced, _) => return Some(values(r, fields)),
-        (DirtyBase::Row { base, .. }, _) | (_, Some(base)) => base,
-        _ => return None,
-    };
-    Some(fields.iter().map(|&f| base[f].clone()).collect())
 }
