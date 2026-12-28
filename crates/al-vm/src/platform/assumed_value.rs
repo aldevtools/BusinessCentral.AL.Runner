@@ -492,9 +492,7 @@ impl Session {
                 let Ok(cx) = self.cx_for(rec, &t) else {
                     return;
                 };
-                let Ok(store) = self.store_for(rec) else {
-                    return;
-                };
+                let Ok(store) = self.store_for(rec);
                 let left: Vec<Vec<Value>> = store
                     .stored_rows(&cx, &t)
                     .iter()

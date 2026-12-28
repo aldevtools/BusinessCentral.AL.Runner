@@ -1911,9 +1911,7 @@ impl Session {
         let Ok(cx) = self.cx_for(rec, &t) else {
             return false;
         };
-        let Ok(store) = self.store_for(rec) else {
-            return false;
-        };
+        let Ok(store) = self.store_for(rec);
         let (Ok(caller), Ok(kept)) = (store.count(&cx, &t, &row.filters), store.count(&cx, &t, &both)) else {
             return false;
         };

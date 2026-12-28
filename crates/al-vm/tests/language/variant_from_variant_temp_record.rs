@@ -1,7 +1,7 @@
-//! A Variant assigned from another Variant that holds a temporary record (al-runner issue 8070). The cells of
-//! corpus:"LT VFV Tests" (codeunit 96471) share the table and run clean (no assumption); the other shapes of a temporary record going from a Variant into a Variant
-//! keep main's by-value copy, whose field values read as on main and whose rows refuse; a record put into a Variant from a
-//! record variable keeps main's by-value copy (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable).
+//! A Variant assigned from another Variant that holds a temporary record (al-runner issues 8070 and 12399): both hold one
+//! table. The cells of corpus:"LT VFV Tests" (codeunit 96471) run clean; a read or write of the rows after any other such move
+//! is flagged with assumption `variant-move-keeps-table`. A record put into a Variant from a record variable is a by-value
+//! copy (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable).
 
 use al_testkit::text;
 
@@ -649,14 +649,6 @@ fn marked() -> bool {
     !al_builtins::assumptions::take_hits().is_empty()
 }
 
-fn refused(routine: &str) -> String {
-    let r = al_testkit::run_in(SRC, "T", routine);
-    match r {
-        Err(al_builtins::native::Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("{routine}: expected a refusal, got {other:?}"),
-    }
-}
-
 /// The reporter's three failing tests (al-runner issue 8070; real Business Central passes all of them), the probe's C1
 /// and C2.
 #[test]
@@ -700,42 +692,39 @@ fn shapes_outside_the_cells_keep_mains_result() {
     assert_eq!(run("IntegerReturnValue"), ("4".into(), false));
 }
 
-const ROWS: &str = "whether its table holds the source's rows on real Business Central is not measured";
-
-/// A temporary record going from a Variant into a Variant in a shape the probe did not measure gets main's by-value copy:
-/// a read of its rows or a write refuses (main counted 0 rows there).
+/// The moves corpus:"LT VFV Tests" does not have keep the rows too, on assumption `variant-move-keeps-table`. Each value is a
+/// step the probe app tests/neighbors/variant-temp-record-moves measured on BC; its test is named beside the routine.
 #[test]
-fn unmeasured_shapes_of_a_temporary_record_refuse_the_rows() {
-    for routine in [
-        "FromLocalCodeunitVariable",
-        "InTableProcedure",
-        "InNormalCodeunit",
-        "FilteredParameter",
-        "FromGlobal",
-        "IntoGlobalHoldingInteger",
-        "FromWrap",
-        "FromEcho",
-        "FromCalleeGlobal",
-        "WithReadIsolation",
-        "WithLoadFields",
-        "IntoArrayElement",
-        "FromTernary",
-        "FromInterfaceMethod",
-        "InTryFunction",
-        "EnqueueDequeueRows",
-        "ElementIntoCalleeLocal",
-        "ElementRead",
-        "WriteToUnmeasuredCopy",
+fn the_other_moves_keep_the_rows_on_the_assumption() {
+    for (routine, rows) in [
+        ("FromLocalCodeunitVariable", "2"),   // H11
+        ("InTableProcedure", "1"),            // TableTrigger
+        ("InNormalCodeunit", "2"),            // H00
+        ("FilteredParameter", "1"),           // H03: the filter goes along
+        ("FromGlobal", "2"),                  // H02
+        ("IntoGlobalHoldingInteger", "2"),    // H07, H23
+        ("FromWrap", "1"),                    // H17
+        ("FromEcho", "1"),                    // H13
+        ("FromCalleeGlobal", "1"),            // H17
+        ("WithReadIsolation", "1"),           // M07
+        ("WithLoadFields", "1"),              // E15
+        ("IntoArrayElement", "2"),            // T_GlobalAndArray
+        ("FromTernary", "1"),                 // H12
+        ("FromInterfaceMethod", "2"),         // H10
+        ("InTryFunction", "2"),               // H00
+        ("EnqueueDequeueRows", "1"),          // H16, H06, M02
+        ("ElementIntoCalleeLocal", "1"),      // H16, H06, H05
+        ("ElementRead", "1"),                 // H16, H06
+        ("WriteToUnmeasuredCopy", "written"), // M06
     ] {
-        let why = refused(routine);
-        assert!(why.contains(ROWS) && why.contains("issue 8070"), "{routine}: {why}");
+        assert_eq!(run(routine), (rows.into(), true), "{routine}");
     }
 }
 
-/// Main's results there: the field values of the copy (the source's current row) read as on main, also after the
-/// Enqueue and Dequeue moves of a library that keeps Variants in an array.
+/// The move alone notes nothing: a read of the moved record's field values (the source's current row) stays clean, also after
+/// the Enqueue and Dequeue moves of a library that keeps Variants in an array.
 #[test]
-fn field_values_of_an_unmeasured_copy_read_as_on_main() {
+fn field_values_of_a_moved_record_read_without_the_assumption() {
     assert_eq!(run("FieldsOfArrayElement"), ("2/5".into(), false));
     assert_eq!(run("EnqueueDequeueField"), ("2".into(), false));
 }
