@@ -33,7 +33,7 @@ pub enum RowRoute {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ClientArrival {
     pub step: Step,
-    /// The open ended on no row and the source had none, with no filter on it.
+    /// The open ended on no row because the view had none.
     pub opened_without_rows: bool,
     /// The running action's route to its row (`Session::note_client_row_at_action`).
     pub action_route: RowRoute,

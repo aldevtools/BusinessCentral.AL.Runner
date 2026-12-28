@@ -26,10 +26,18 @@ impl Session {
                 return Ok(false);
             }
         }
-        if !self.plain_refill_page(st)? || !self.is_worksheet(st) || !self.temp_refill_source(st) {
+        // A tree shows its first level-0 row, not Rec's (issue 12411's page D); not built.
+        if !self.plain_refill_page(st)?
+            || !self.is_worksheet(st)
+            || !self.top_level_refill_list(st)
+            || self.has_tree_repeater(st)
+        {
             return Ok(false);
         }
         let rec = self.page_rec(st);
+        if !rec.borrow().ascending || rec.borrow().adhoc.is_some() {
+            return Ok(false);
+        }
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let now = self.row_key(&rec)?;
@@ -44,7 +52,7 @@ impl Session {
             return Ok(false);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
-        self.read_part_rows_after_new_row(st, &rows, at, "=>")?;
+        self.read_rows_after_empty_open(st, &rows, at)?;
         st.borrow_mut().client_arrival.step = Step::Other;
         Ok(true)
     }

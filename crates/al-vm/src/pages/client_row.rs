@@ -27,22 +27,24 @@ impl Session {
             return;
         }
         let mut s = st.borrow_mut();
-        s.client_arrival.step = if method == PageMethod::SetValue && s.client_arrival.step == Step::None {
-            Step::SetFromOpen
-        } else {
-            Step::Other
-        };
+        let on_empty_page = s.client_arrival.opened_without_rows
+            && s.cursor == Cursor::None
+            && matches!(s.client_arrival.step, Step::First | Step::SetFromOpen);
+        s.client_arrival.step =
+            if method == PageMethod::SetValue && (s.client_arrival.step == Step::None || on_empty_page) {
+                Step::SetFromOpen
+            } else {
+                Step::Other
+            };
     }
 
-    /// After a temporary Worksheet opened: whether it shows no row because its source has none. No other page counts its
-    /// rows here: a count over a database table moves the SQL counters.
+    /// After a Worksheet opened: whether it shows no row because its view has none. A stored table is not counted (the count
+    /// would move the SQL counters): the open stands on a row whenever its view has one.
     pub(super) fn note_open_without_rows(&mut self, st: &St) -> Result<(), Signal> {
         let none = st.borrow().cursor == Cursor::None
             && self.has_source(st)
             && self.is_worksheet(st)
-            && self.page_rec(st).borrow().temporary
-            && self.page_rec(st).borrow().filters.is_empty()
-            && self.view_row_count(st)? == 0;
+            && (!self.page_rec(st).borrow().temporary || self.view_row_count(st)? == 0);
         st.borrow_mut().client_arrival.opened_without_rows = none;
         Ok(())
     }

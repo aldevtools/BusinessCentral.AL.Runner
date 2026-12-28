@@ -53,19 +53,23 @@ impl Session {
 
     /// A top-level open list over a temporary source in its primary key without filters, without OnFindRecord or OnNextRecord.
     pub(super) fn temp_refill_source(&mut self, st: &St) -> bool {
-        if !self.has_source(st)
-            || !self.is_list(st)
-            || st.borrow().host.is_some()
-            || !st.borrow().open
-            || st.borrow().draft
-            || self.declares(st, "onfindrecord")
-            || self.declares(st, "onnextrecord")
-        {
+        if !self.top_level_refill_list(st) {
             return false;
         }
         let rec = self.page_rec(st);
         let r = rec.borrow();
         r.temporary && r.key == 0 && r.ascending && r.filters.is_empty()
+    }
+
+    /// A top-level open list with a source table, not on its new line, without OnFindRecord or OnNextRecord.
+    pub(super) fn top_level_refill_list(&self, st: &St) -> bool {
+        self.has_source(st)
+            && self.is_list(st)
+            && st.borrow().host.is_none()
+            && st.borrow().open
+            && !st.borrow().draft
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord")
     }
 
     /// Whether the rows the client holds are no longer what the table has: a row gone, changed, or written since the write
@@ -499,6 +503,12 @@ impl Session {
         self.read_refilled_rows_as(st, rows, at, Walk::NewRow(which))
     }
 
+    /// A Worksheet that was empty at the open and that its header field filled (`empty_open_refill.rs`): the walk of
+    /// `read_part_rows_after_new_row`, with one more read before the last pair when the view is sorted by another key.
+    pub(super) fn read_rows_after_empty_open(&mut self, st: &St, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
+        self.read_refilled_rows_as(st, rows, at, Walk::EmptyOpen)
+    }
+
     /// A part whose host reads its row again, by its own `CurrPage.Update` (`part_host_update.rs`) or by the one of another part
     /// (`part_new_row_others.rs`): the walk of `read_part_rows_after_new_row`. Without OnAfterGetCurrRecord a part on a later row
     /// reads that row once more first (corpus pull request 2724, `NPX R3 C * Tests` `C_NoAgcr*R2_*` `item log`
@@ -519,7 +529,7 @@ impl Session {
         let (which, drives) = match walk {
             Walk::Plain | Walk::Part => ("=>", false),
             Walk::NewRow(which) => (which, true),
-            Walk::OtherPart => ("=>", true),
+            Walk::EmptyOpen | Walk::OtherPart => ("=>", true),
         };
         let steps = drives && self.declares(st, "onnextrecord");
         let ends_unread = drives && !self.declares(st, "onaftergetcurrrecord");
@@ -539,7 +549,8 @@ impl Session {
         }
         // A part whose view is sorted by a key other than the primary key reads the row once more at the start, once more after the
         // rows below it (also on its first row) and once more before the last pair (pinned for the two shapes below).
-        let by_order_key = part && self.part_reads_once_more_at(st, &rec, rows.len(), at);
+        let empty_open = walk == Walk::EmptyOpen;
+        let by_order_key = part && !empty_open && self.part_reads_once_more_at(st, &rec, rows.len(), at);
         let mut held = Vec::new();
         if (at > 0 && !part) || by_order_key {
             self.read_refilled_row(st, &rec, &rows[at])?;
@@ -574,7 +585,7 @@ impl Session {
         if !(part && at == 0 && window_end == 1) && !ends_unread {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
-        if by_order_key {
+        if by_order_key || (empty_open && !ends_unread && rec.borrow().key != 0) {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
         if find && !ends_unread {
@@ -674,6 +685,8 @@ enum Walk {
     /// A part after its control's `CurrPage.Update` on its new row (`read_part_rows_after_new_row`), with the Which its
     /// OnFindRecord gets first.
     NewRow(&'static str),
+    /// A Worksheet that was empty at the open (`read_rows_after_empty_open`).
+    EmptyOpen,
     /// A part whose host reads again (`read_other_part_rows_around`).
     OtherPart,
 }
