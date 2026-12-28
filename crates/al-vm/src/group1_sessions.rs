@@ -90,7 +90,8 @@ enum MadeIn {
 
 /// The group 1 entries a session image of the login carries (`login_image/session_parts.rs`, [`Group1Filters::image`]),
 /// each filter as `F`: the image's own form, or a `FieldFilter` on the way in and out.
-pub(crate) struct ImagedEntries<F>(Vec<(u32, ImagedEntry<F>)>);
+/// The second field is [`Group1Filters`]'s `refused_call_ran`.
+pub(crate) struct ImagedEntries<F>(Vec<(u32, ImagedEntry<F>)>, bool);
 
 /// One table's entry in [`ImagedEntries`]: an [`Entry`] with no reader and no pending clear.
 struct ImagedEntry<F> {
@@ -100,6 +101,7 @@ struct ImagedEntry<F> {
     worker: WorkerReads,
     by_rule: bool,
     field_written: bool,
+    cleared_by_another: bool,
     made_in: MadeIn,
 }
 
@@ -111,6 +113,7 @@ impl<F> ImagedEntries<F> {
             let filters = e.filters.iter().map(&f).collect::<Option<Vec<G>>>()?;
             let (signature, setter, worker) = (e.signature.clone(), e.setter, e.worker);
             let (by_rule, field_written, made_in) = (e.by_rule, e.field_written, e.made_in);
+            let cleared_by_another = e.cleared_by_another;
             out.push((
                 *t,
                 ImagedEntry {
@@ -120,11 +123,12 @@ impl<F> ImagedEntries<F> {
                     worker,
                     by_rule,
                     field_written,
+                    cleared_by_another,
                     made_in,
                 },
             ));
         }
-        Some(ImagedEntries(out))
+        Some(ImagedEntries(out, self.1))
     }
 }
 
@@ -254,8 +258,7 @@ impl Group1Filters {
             sharing,
             refused_call_ran,
         } = self;
-        let alone = !refused_call_ran.get()
-            && filters.exports.is_empty()
+        let alone = filters.exports.is_empty()
             && worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
@@ -267,7 +270,6 @@ impl Group1Filters {
         let entry = |(&t, e): (&u32, &Entry)| {
             let unread = e.find_set_readers.iter().all(|w| w.strong_count() == 0)
                 && e.temporary_not_at_clears.is_none()
-                && !e.cleared_by_another
                 && e.marks == HitBits::EMPTY;
             unread.then(|| {
                 let (signature, filters) = (e.signature.clone(), e.filters.clone());
@@ -280,17 +282,14 @@ impl Group1Filters {
                         worker: e.worker,
                         by_rule: e.by_rule,
                         field_written: e.field_written,
+                        cleared_by_another: e.cleared_by_another,
                         made_in: e.made_in,
                     },
                 )
             })
         };
-        filters
-            .by_table
-            .iter()
-            .map(entry)
-            .collect::<Option<Vec<_>>>()
-            .map(ImagedEntries)
+        let entries = filters.by_table.iter().map(entry).collect::<Option<Vec<_>>>()?;
+        Some(ImagedEntries(entries, refused_call_ran.get()))
     }
 
     /// Gives a session that holds a new session's group 1 state (`Session::thaw_target_why`) the entries of `image`.
@@ -307,12 +306,13 @@ impl Group1Filters {
                     marks: HitBits::EMPTY,
                     by_rule: e.by_rule,
                     field_written: e.field_written,
-                    cleared_by_another: false,
+                    cleared_by_another: e.cleared_by_another,
                     made_in: e.made_in,
                 };
                 (*t, entry)
             })
             .collect();
+        self.refused_call_ran.set(image.1);
     }
 
     /// Some table holds a group 1 filter, or had one another record took back, or a worker runs without the test session's
