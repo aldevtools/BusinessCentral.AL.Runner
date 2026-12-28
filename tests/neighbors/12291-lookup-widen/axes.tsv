@@ -1,8 +1,0 @@
-# gate: al-vm/src/pages/relation_lookup_variable.rs, variable_relation_lookup
-held row against the filtered view	rule
-variable on a filtering list	cells	held
-where the list filters	cells	OnOpenPage
-TreeInitialState	cells	CollapseAll
-variable on a tree	rule
-Text host	cells	Card without a source table|Card with a source table|Worksheet
-Text variable state	cells	blank
