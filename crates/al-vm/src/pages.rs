@@ -395,6 +395,8 @@ pub(crate) use open::{ExtClose, Saved, SavedRow, Taken, TestEndValues, written_b
 pub use open::{FunctionRunner, PageValuesCheckpoint};
 mod action_body;
 mod card_part_new_host;
+mod client_row;
+mod empty_open_refill;
 mod empty_part_rec;
 mod empty_part_rec_list;
 mod empty_part_rec_list_triggers;
@@ -649,7 +651,7 @@ impl Session {
             st.borrow_mut().lookup_left.curr_record_raised();
         }
         // Asked before the trigger's own error goes out: an `asserterror` can go on with the filter the trigger left.
-        self.refuse_filtered_variable_lookup(st)?;
+        self.refuse_filtered_variable_lookup(st, name)?;
         let r = r?;
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;
