@@ -86,7 +86,7 @@ impl Session {
     /// (corpus-pr3011:"LT Marks Trunc Result"/ResetTrue_Some, ResetFalse_Some, IfResult_Some, Assigned_None;
     /// corpus-pr3011:"LT Marks Trunc Global"/Global_Some, GlobalAssigned_Filter).
     /// Returns whether the AutoIncrement counter may restart: not for MarkedOnly on a variable without any mark
-    /// (corpus-pr3011:"LT Marks Trunc RecRef"/Rec_None_True), but with a mark outside the filters, which removes no row
+    /// (corpus-pr3011:"LT Trunc Ref Cells"/Rec_None_True), but with a mark outside the filters, which removes no row
     /// (Rec_Outside_True).
     pub(crate) fn truncate_rows(
         &mut self,

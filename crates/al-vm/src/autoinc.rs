@@ -260,7 +260,8 @@ impl Session {
     /// The AutoIncrement counter after a `Truncate`. One that `restarts` it continues after the highest value the table
     /// still holds, filtered or unmarked rows included, and at 1 with none above 0; any other keeps `counter`
     /// (corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue,
-    /// corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Last, Counter_ResetTrue_FilterLast, Counter_Gap_Negative).
+    /// corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Last, Counter_ResetTrue_FilterLast,
+    /// corpus-pr3011:"LT Trunc Gap Counter"/Negative_Kept).
     /// `assumed_from`: the value to compare with, a difference from it is flagged.
     fn restart_truncated(
         &mut self,

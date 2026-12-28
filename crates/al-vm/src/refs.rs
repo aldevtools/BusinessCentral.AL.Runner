@@ -1468,7 +1468,7 @@ impl Session {
                 self.recordref_record_op(method, &rec, args)
             }
             // The Record operation itself: the rows of the filters, of them only the marked ones with MarkedOnly on
-            // (corpus:"LT P92 Counts"/Truncate_WithFilter, corpus-pr3011:"LT Marks Trunc RecRef"/RR_Some_Plain).
+            // (corpus:"LT P92 Counts"/Truncate_WithFilter, corpus-pr3011:"LT Trunc Ref Cells"/RR_Some_Plain).
             "Truncate" => {
                 self.recordref_permission_call();
                 self.recordref_record_op(method, &rec, args)
