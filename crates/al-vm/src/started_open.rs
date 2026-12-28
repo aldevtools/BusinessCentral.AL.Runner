@@ -87,7 +87,7 @@ struct Before {
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     isolated_committed: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
-    autoinc: std::collections::HashMap<(String, u32), i64>,
+    autoinc: crate::autoinc::Counters,
     media: std::collections::HashSet<[u8; 16]>,
     media_sets: std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>,
     waited_ms: i64,
