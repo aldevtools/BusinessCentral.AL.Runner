@@ -87,7 +87,13 @@ impl Session {
     pub(super) fn group1_changed_in_export(&mut self, table: u32, method: RecordOp) -> Result<(), Signal> {
         let after_refused_call = self.global_group1.after_refused_call();
         let mut refused = false;
-        for pass in self.global_group1.filters.exports.iter_mut().filter(|p| p.table == table) {
+        for pass in self
+            .global_group1
+            .filters
+            .exports
+            .iter_mut()
+            .filter(|p| p.table == table)
+        {
             pass.changed = true;
             refused |= pass.reads_set || after_refused_call;
         }

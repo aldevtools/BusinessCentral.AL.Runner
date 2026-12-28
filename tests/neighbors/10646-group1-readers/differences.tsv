@@ -79,3 +79,10 @@ G1F 1::BlankAfterAnotherVariableTookItBack	REFUSED A page reading its rows on a 
 G1C 20::Card_BlankRecordStatement	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R7 Page View Tests": Page.RunModal of a card on a blank record)
 G1C 21::Card_DecimalSet	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R7 Page View Tests": card over a Decimal set)
 G1C 26::PageView_List_OtherField	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R7 Page View Tests" PageView_L_Oth)
+# Refused by main and by the head (the set changes during an XmlPort pass); the head's skip also carries the assumption id.
+G1C 9::Port_F_BtoD35	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1C 10::Xml_Once_F_Back	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1C 11::Text_Once_F_Back	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1C 22::Xml_Once_Skip_Back	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1C 23::Xml_TableParent_Once_Back	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1C 24::Xml_Linked_Once_Changed	REFUSED SetRange on a record of a table with a filter in filter group 1

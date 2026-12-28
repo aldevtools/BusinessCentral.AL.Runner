@@ -538,7 +538,7 @@ pub(crate) fn group1_signature(r: &RecordState) -> String {
 }
 
 /// The filters of `group` in `filters`, as text to compare.
-pub(crate) fn signature_of(filters: &[FieldFilter], group: i32) -> String {
+fn signature_of(filters: &[FieldFilter], group: i32) -> String {
     let mut v: Vec<String> = (filters.iter())
         .filter(|f| f.group == group)
         .map(|f| format!("{}={:?}", f.field, f.expr))
@@ -762,7 +762,8 @@ impl Session {
         if matches!(set, Group1Set::TemporaryNotAtSet) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
         }
-        let held = |s: &Self| (s.global_group1.filters.by_table.get(&table)).map_or(String::new(), |e| e.signature.clone());
+        let held =
+            |s: &Self| (s.global_group1.filters.by_table.get(&table)).map_or(String::new(), |e| e.signature.clone());
         let before = held(self);
         self.note_group1(table, rec, by_record, set)?;
         if held(self) != before {
@@ -774,7 +775,8 @@ impl Session {
     /// Before the runtime reads rows with `rec` itself (a report's data item, an XmlPort's table element, a page as it opens),
     /// which no call of [`Self::group1_use`] serves: the record's group 1 filters become what the table's set holds at this
     /// moment. BC holds one set per session and table and every single read asks it, also in a running loop and whichever
-    /// variable was handed over (assumption `group-one-filter-forms-other-variable`, the matrix of corpus PR 2583). A set in a
+    /// variable was handed over (assumption `group-one-filter-forms-other-variable`, the matrix of corpus PR 2583). A report's
+    /// loop asks at each row; an XmlPort pass stops asking once the set changed ([`Session::group1_export_view`]). A set in a
     /// form `reader` has no cell for, a temporary record and a record in another order than its primary key keep what the
     /// variable held; filters an earlier read took from the set are not the variable's, so that read is refused.
     pub(crate) fn group1_view_now(&self, rec: &Rec, reader: RowReader) -> Result<(), Signal> {
