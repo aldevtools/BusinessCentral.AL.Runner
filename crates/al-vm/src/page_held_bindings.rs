@@ -150,7 +150,8 @@ impl Session {
     }
 
     /// The page instance of `from` moved to `to` (`adopt_instance`): so does every binding it still holds. A `Page` variable
-    /// whose codeunit bound before the trapped `Run` ends it at the TestPage's close, as one bound by the open page does.
+    /// whose codeunit bound before the trapped `Run` ends it at the TestPage's close, as one bound by the open page does
+    /// (codeunits/TestEventManualBinding.al:302 Test11c).
     pub(crate) fn move_page_held(&mut self, from: &St, to: &St) {
         for h in &mut self.events.page_held {
             if matches!(h.holder, Holder::Page | Holder::Unknown) && h.page.as_ptr() == Rc::as_ptr(from) {
