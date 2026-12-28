@@ -4,7 +4,9 @@ ApplicationArea	cells	All|Basic
 action count	rule	0|1|2
 open mode	cells	OpenEdit|OpenView|OpenNew
 source table	cells	none|one
-row count	cells	1
+row count	rule	0|1|2|5
+variable name	cells	one character|long|underscore|quoted with a space
+page id digits	cells	5
 page type	cells	Card|Document|List
 container	cells	content|group|repeater
 expression	cells	A xor B|B xor A|A xor true|(A xor B) and A

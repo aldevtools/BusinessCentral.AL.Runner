@@ -12,7 +12,15 @@ open mode	OpenView	corpus-pr2933:"PGC XorShape Tests"/XorShape_View_OpenView_Rai
 open mode	OpenNew	corpus-pr2933:"PGC XorShape Tests"/XorShape_New_OpenNew_RaisesExpressionParse
 source table	none	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
 source table	one	corpus-pr2933:"PGC XorShape Tests"/XorShape_Source_OpenEdit_RaisesExpressionParse
+row count	0	corpus-pr3026:"PGC XorCount Tests"/XorCount_CardRows0_OpenEdit_RaisesExpressionParse
 row count	1	corpus-pr2933:"PGC XorShape Tests"/XorShape_Source_OpenEdit_RaisesExpressionParse
+row count	2	corpus-pr3026:"PGC XorCount Tests"/XorCount_CardRows2_OpenEdit_RaisesExpressionParse
+row count	5	corpus-pr3026:"PGC XorCount Tests"/XorCount_CardRows5_OpenEdit_RaisesExpressionParse
+variable name	one character	corpus-pr3026:"PGC XorCount Tests"/XorCount_Short_OpenEdit_RaisesExpressionParse
+variable name	long	corpus-pr3026:"PGC XorCount Tests"/XorCount_Long_OpenEdit_RaisesExpressionParse
+variable name	underscore	corpus-pr3026:"PGC XorCount Tests"/XorCount_Underscore_OpenEdit_RaisesExpressionParse
+variable name	quoted with a space	corpus-pr3026:"PGC XorCount Tests"/XorCount_Quoted_OpenEdit_RaisesExpressionParse
+page id digits	5	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
 page type	Card	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
 page type	Document	corpus-pr2933:"PGC XorShape Tests"/XorShape_Document_OpenEdit_RaisesExpressionParse
 page type	List	corpus-pr2933:"PGC XorShape Tests"/XorShape_Repeater_OpenEdit_RaisesExpressionParse

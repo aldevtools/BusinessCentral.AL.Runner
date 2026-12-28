@@ -44,6 +44,9 @@ page 60101 "XT ServedEditable"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -84,6 +87,9 @@ page 60102 "XT ServedDocument"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -128,6 +134,9 @@ page 60103 "XT ServedRepeater"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -168,6 +177,9 @@ page 60104 "XT ServedSourceNew"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -208,6 +220,9 @@ page 60105 "XT EnabledDocument"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -248,6 +263,9 @@ page 60106 "XT EnabledView"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -291,6 +309,9 @@ page 60107 "XT VisibleGroup"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -331,6 +352,9 @@ page 60108 "XT NoArea"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -372,6 +396,9 @@ page 60109 "XT TwoFields"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -415,6 +442,9 @@ page 60110 "XT DocumentGroup"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -456,10 +486,13 @@ page 60111 "XT DocumentSource"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60112 "XT SourceEmpty"
+page 60112 "XT ServedSourceEmpty"
 {
     PageType = Card;
     SourceTable = "XT Row";
@@ -497,6 +530,9 @@ page 60112 "XT SourceEmpty"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -538,10 +574,13 @@ page 60113 "XT SourceView"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60114 "XT RepeaterEmpty"
+page 60114 "XT ServedRepeaterEmpty"
 {
     PageType = List;
     SourceTable = "XT Row";
@@ -582,6 +621,9 @@ page 60114 "XT RepeaterEmpty"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -622,6 +664,9 @@ page 60115 "XT Parens"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -662,6 +707,9 @@ page 60116 "XT OtherCase"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -702,6 +750,9 @@ page 60117 "XT XorFalse"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -742,6 +793,9 @@ page 60118 "XT XorSelf"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -782,6 +836,9 @@ page 60119 "XT NestedOther"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -822,6 +879,9 @@ page 60120 "XT OnOpenFalse"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -862,6 +922,9 @@ page 60121 "XT SecondVisible"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -902,6 +965,9 @@ page 60122 "XT SecondAnd"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -943,6 +1009,9 @@ page 60123 "XT ActionEnabled"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -987,6 +1056,9 @@ page 60124 "XT ActionNoTrigger"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -1027,10 +1099,228 @@ page 60125 "XT Dialog"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60126 "XT AndOnly"
+page 60126 "XT ServedUnderscore"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = Var_A xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
+        VarText: Text[30];
+}
+
+page 60127 "XT ServedQuoted"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = "Var Q" xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
+        VarText: Text[30];
+}
+
+page 60128 "XT QuotedDot"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = "Var.D" xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
+        VarText: Text[30];
+}
+
+page 60129 "XT SecondReversed"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = VarA xor VarB; Enabled = VarB or VarA; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
+        VarText: Text[30];
+}
+
+page 100001 "XT LongPageId"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = VarA xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
+        VarText: Text[30];
+}
+
+page 60131 "XT AndOnly"
 {
     PageType = Card;
 
@@ -1067,10 +1357,13 @@ page 60126 "XT AndOnly"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60127 "XT OnOpenOtherVar"
+page 60132 "XT OnOpenOtherVar"
 {
     PageType = Card;
 
@@ -1107,10 +1400,13 @@ page 60127 "XT OnOpenOtherVar"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60128 "XT OnOpenTwice"
+page 60133 "XT OnOpenTwice"
 {
     PageType = Card;
 
@@ -1147,10 +1443,13 @@ page 60128 "XT OnOpenTwice"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60129 "XT OnOpenEmpty"
+page 60134 "XT OnOpenEmpty"
 {
     PageType = Card;
 
@@ -1187,10 +1486,13 @@ page 60129 "XT OnOpenEmpty"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60130 "XT NestedEnabled"
+page 60135 "XT NestedEnabled"
 {
     PageType = Card;
 
@@ -1227,10 +1529,13 @@ page 60130 "XT NestedEnabled"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60131 "XT NestedVisible"
+page 60136 "XT NestedVisible"
 {
     PageType = Card;
 
@@ -1267,10 +1572,13 @@ page 60131 "XT NestedVisible"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60132 "XT XorNot"
+page 60137 "XT XorNot"
 {
     PageType = Card;
 
@@ -1307,10 +1615,13 @@ page 60132 "XT XorNot"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60133 "XT XorCompare"
+page 60138 "XT XorCompare"
 {
     PageType = Card;
 
@@ -1347,10 +1658,13 @@ page 60133 "XT XorCompare"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60134 "XT SecondXorInside"
+page 60139 "XT SecondXorInside"
 {
     PageType = Card;
 
@@ -1387,10 +1701,13 @@ page 60134 "XT SecondXorInside"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60135 "XT SecondOtherVar"
+page 60140 "XT SecondOtherVar"
 {
     PageType = Card;
 
@@ -1427,10 +1744,13 @@ page 60135 "XT SecondOtherVar"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60136 "XT Grid"
+page 60141 "XT Grid"
 {
     PageType = Card;
 
@@ -1470,10 +1790,13 @@ page 60136 "XT Grid"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60137 "XT Fixed"
+page 60142 "XT Fixed"
 {
     PageType = Card;
 
@@ -1513,10 +1836,13 @@ page 60137 "XT Fixed"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60138 "XT TwoRows"
+page 60143 "XT ServedTwoRows"
 {
     PageType = Card;
     SourceTable = "XT Row";
@@ -1554,10 +1880,13 @@ page 60138 "XT TwoRows"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60139 "XT DocumentView"
+page 60144 "XT DocumentView"
 {
     PageType = Document;
 
@@ -1594,10 +1923,13 @@ page 60139 "XT DocumentView"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
-page 60140 "XT ServedEnabled"
+page 60145 "XT ServedEnabled"
 {
     PageType = Card;
 
@@ -1634,6 +1966,9 @@ page 60140 "XT ServedEnabled"
         VarA: Boolean;
         VarB: Boolean;
         VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
         VarText: Text[30];
 }
 
@@ -1693,6 +2028,80 @@ codeunit 60198 "XT Served Tests"
     begin
         Row.DeleteAll();
         asserterror P.OpenNew();
+        if GetLastErrorCode() <> 'Expression:Parse' then
+            Error('code %1 %2', GetLastErrorCode(), GetLastErrorText());
+        if StrPos(GetLastErrorText(), 'xor') = 0 then
+            Error('text %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure ServedSourceEmpty()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT ServedSourceEmpty";
+    begin
+        Row.DeleteAll();
+        asserterror P.OpenEdit();
+        if GetLastErrorCode() <> 'Expression:Parse' then
+            Error('code %1 %2', GetLastErrorCode(), GetLastErrorText());
+        if StrPos(GetLastErrorText(), 'xor') = 0 then
+            Error('text %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure ServedRepeaterEmpty()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT ServedRepeaterEmpty";
+    begin
+        Row.DeleteAll();
+        asserterror P.OpenEdit();
+        if GetLastErrorCode() <> 'Expression:Parse' then
+            Error('code %1 %2', GetLastErrorCode(), GetLastErrorText());
+        if StrPos(GetLastErrorText(), 'xor') = 0 then
+            Error('text %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure ServedUnderscore()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT ServedUnderscore";
+    begin
+        Row.DeleteAll();
+        asserterror P.OpenEdit();
+        if GetLastErrorCode() <> 'Expression:Parse' then
+            Error('code %1 %2', GetLastErrorCode(), GetLastErrorText());
+        if StrPos(GetLastErrorText(), 'xor') = 0 then
+            Error('text %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure ServedQuoted()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT ServedQuoted";
+    begin
+        Row.DeleteAll();
+        asserterror P.OpenEdit();
+        if GetLastErrorCode() <> 'Expression:Parse' then
+            Error('code %1 %2', GetLastErrorCode(), GetLastErrorText());
+        if StrPos(GetLastErrorText(), 'xor') = 0 then
+            Error('text %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure ServedTwoRows()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT ServedTwoRows";
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Insert();
+        Row."No." := 'B';
+        Row.Insert();
+        asserterror P.OpenEdit();
         if GetLastErrorCode() <> 'Expression:Parse' then
             Error('code %1 %2', GetLastErrorCode(), GetLastErrorText());
         if StrPos(GetLastErrorText(), 'xor') = 0 then
@@ -1798,17 +2207,6 @@ codeunit 60199 "XT Tests"
     end;
 
     [Test]
-    procedure SourceEmpty()
-    var
-        Row: Record "XT Row";
-        P: TestPage "XT SourceEmpty";
-    begin
-        Row.DeleteAll();
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
     procedure SourceView()
     var
         Row: Record "XT Row";
@@ -1818,17 +2216,6 @@ codeunit 60199 "XT Tests"
         Row."No." := 'A';
         Row.Insert();
         P.OpenView();
-        P.Close();
-    end;
-
-    [Test]
-    procedure RepeaterEmpty()
-    var
-        Row: Record "XT Row";
-        P: TestPage "XT RepeaterEmpty";
-    begin
-        Row.DeleteAll();
-        P.OpenEdit();
         P.Close();
     end;
 
@@ -1947,6 +2334,39 @@ codeunit 60199 "XT Tests"
     var
         Row: Record "XT Row";
         P: TestPage "XT Dialog";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure QuotedDot()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT QuotedDot";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure SecondReversed()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT SecondReversed";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure LongPageId()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT LongPageId";
     begin
         Row.DeleteAll();
         P.OpenEdit();
@@ -2081,21 +2501,6 @@ codeunit 60199 "XT Tests"
         P: TestPage "XT Fixed";
     begin
         Row.DeleteAll();
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
-    procedure TwoRows()
-    var
-        Row: Record "XT Row";
-        P: TestPage "XT TwoRows";
-    begin
-        Row.DeleteAll();
-        Row."No." := 'A';
-        Row.Insert();
-        Row."No." := 'B';
-        Row.Insert();
         P.OpenEdit();
         P.Close();
     end;

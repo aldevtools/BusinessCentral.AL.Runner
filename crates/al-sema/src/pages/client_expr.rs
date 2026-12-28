@@ -13,9 +13,24 @@ use al_ir::ArithOp;
 /// request 2921; ControlExpressionXorShapes.al XorShape_Reversed_OpenEdit_RaisesExpressionParse, XorShape_Literal_OpenEdit_RaisesExpressionParse, corpus pull request
 /// 2933), and `(A xor B) and A` (XorShape_Nested_OpenEdit_RaisesExpressionParse). `None`: any other form.
 pub fn xor_client_error(value: &str, page_id: u32, globals: &[String]) -> Option<String> {
+    // Every page id a cell has is five digits long (the corpus's id ranges have no other).
+    if !(10_000..100_000).contains(&page_id) {
+        return None;
+    }
     let variable = |w: &str| {
-        let plain = w.chars().all(|c| c.is_ascii_alphanumeric());
-        (plain && globals.iter().any(|g| g == w)).then(|| format!("p{page_id}p{page_id}{w}"))
+        // As declared, quotes aside; a quoted name must be written quoted.
+        let quoted = w.strip_prefix('"').and_then(|w| w.strip_suffix('"'));
+        if !globals.iter().any(|g| g.trim_matches('"') == quoted.unwrap_or(w)) {
+            return None;
+        }
+        // A quoted name keeps its quotes around the rewritten one (XorCount_Quoted_, a name with a space).
+        if let Some(name) = quoted {
+            let plain = name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ');
+            return plain.then(|| format!("\"p{page_id}p{page_id}{name}\""));
+        }
+        // One character, long and underscore names: XorCount_Short_, XorCount_Long_, XorCount_Underscore_.
+        let plain = w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        plain.then(|| format!("p{page_id}p{page_id}{w}"))
     };
     let pair = |t: &str| {
         let (a, b) = t.split_once(" xor ")?;

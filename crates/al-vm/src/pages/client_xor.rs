@@ -50,8 +50,8 @@ impl Session {
     /// Measured for every property (pages 89780-89782, `base`): a TestPage's OpenEdit of a Card with no source table,
     /// one field directly in the content area with `ApplicationArea = All`, one action with OnAction, and OnOpenPage
     /// `A := true` for the expression `A xor B`. Measured for Editable alone, each fact varied by itself (pages
-    /// 89920-89935): `ApplicationArea = Basic`; no action or two; OpenView and OpenNew; a source table with its one
-    /// row; a Document; a field in a group; a List repeater; the other forms of the expression; OnOpenPage absent or
+    /// 89920-89935): `ApplicationArea = Basic`; no action or two; OpenView and OpenNew; a source table (0, 1, 2 and 5 rows, ControlExpressionXorCounts.al, corpus pull
+    /// request 3026); a Document; a field in a group; a List repeater; the other forms of the expression; OnOpenPage absent or
     /// assigning `true` to two variables; a second expression, `Enabled = A or B`.
     fn client_xor_property(&self, st: &St, mode: PageMode, test_open: bool) -> Option<(bool, Option<String>)> {
         use al_ir::PageType::{Card, Document, List};
@@ -141,10 +141,6 @@ impl Session {
                 .and_then(|p| page.controls.get(p))
                 .is_some_and(|g| g.kind == kind && g.parent.is_none() && g.props.is_empty() && !g.fixed_or_grid)
         };
-        let on_row = {
-            let s = st.borrow();
-            !source || (s.cursor == Cursor::Row && !s.draft && self.source_table_holds(st, 1))
-        };
         let placed = match *page_type {
             Some(Card) if source => c.parent.is_none() && mode == PageMode::Edit,
             Some(Card) => c.parent.is_none() || container(ir::ControlKind::Group),
@@ -173,7 +169,7 @@ impl Session {
         let second = editable
             && body("enabled")
                 .and_then(|e| pair(&e, ir::BinOp::Or))
-                .is_some_and(|(a, b)| slots.len() == 2 && slots.contains(&a) && slots.contains(&b));
+                .is_some_and(|(a, b)| slots.len() == 2 && a < b && slots.contains(&a) && slots.contains(&b));
         let measured_props = c.props.len() == 2 + usize::from(second) && c.props.iter().any(|(n, _)| n == prop);
         // OnOpenPage as the cells have it: none, `A := true` for the variable declared first, or that and `B := true`.
         let mut declared = slots.clone();
@@ -192,7 +188,6 @@ impl Session {
         let measured = (base || (editable && message.is_some() && opens && (area("all") || area("basic"))))
             && test_open
             && placed
-            && on_row
             && others_are_actions
             && measured_props
             && c.owner.is_none()
