@@ -197,6 +197,7 @@ pub(crate) fn put_bytes(buf: &mut BlobBuf, bytes: Vec<u8>, shared: Option<usize>
     let phase = valid(buf).map_or(Phase::Out, |p| p.phase);
     buf.shared_pos = None;
     buf.bytes = bytes;
+    buf.content_written();
     if let Some(at) = shared {
         set(buf, at, phase);
     }

@@ -154,6 +154,24 @@ fn a_shorter_write_into_a_temporary_own_read_is_flagged_at_the_content_read() {
     assert_eq!((other.borrow().bytes.as_slice(), take_hits()), (&b"ab"[..], vec![]));
 }
 
+/// A copy that wrote no byte and cuts the Blob, and bytes put in the place of others, change the content like a write.
+#[test]
+fn a_cut_ends_the_saved_state() {
+    let saved = || {
+        let mut b = new_blob();
+        write_bytes(&b, b"abcdef");
+        b.set_saved(true);
+        b.borrow_mut().write_pos = 2;
+        b
+    };
+    let cut = saved();
+    crate::stream_borrowed::cut_after_copy(&cut);
+    assert_eq!((cut.borrow().bytes.as_slice(), cut.saved()), (&b"ab"[..], false));
+    let put = saved();
+    crate::stream_self_copy::put_bytes(&mut put.borrow_mut(), b"xy".to_vec(), None);
+    assert!(!put.saved());
+}
+
 /// The MS-DOS encoding of an ASCII text is its bytes: what the loop over its characters writes, which a text with one
 /// other character takes.
 #[test]

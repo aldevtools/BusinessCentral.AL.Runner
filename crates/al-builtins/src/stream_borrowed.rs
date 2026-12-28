@@ -425,6 +425,7 @@ pub fn cut_after_copy(out: &BlobRef) {
     if end < buf.bytes.len() {
         assume(Assumption::GZipReadContent);
         buf.bytes.truncate(end);
+        buf.content_written();
         buf.dotnet_ahead = false;
     }
 }
