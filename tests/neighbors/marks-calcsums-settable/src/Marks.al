@@ -49,6 +49,30 @@ codeunit 69942 "MK Database Triggers"
     end;
 }
 
+// Its own codeunit: main refuses this shape, and the tests after a refused one would all differ.
+codeunit 69945 "MK Triggered Filter Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Truncate_DatabaseDeleteTrigger_Filtered()
+    var
+        Row: Record "MK Triggered Row";
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        for I := 1 to 3 do begin
+            Row."No." := I;
+            Row.Insert();
+        end;
+        Row.SetRange("No.", 2, 3);
+        Row.Truncate();
+        Row.Reset();
+        if Row.Count() <> 1 then
+            Error('Expected <1>, got <%1>', Row.Count());
+    end;
+}
+
 codeunit 69943 "MK Marks Tests"
 {
     Subtype = Test;
@@ -233,22 +257,6 @@ codeunit 69943 "MK Marks Tests"
         Row.Truncate();
         Row.Reset();
         Check('2', Format(Row.Count()));
-    end;
-
-    [Test]
-    procedure Truncate_DatabaseDeleteTrigger_Filtered()
-    var
-        Row: Record "MK Triggered Row";
-        I: Integer;
-    begin
-        for I := 1 to 3 do begin
-            Row."No." := I;
-            Row.Insert();
-        end;
-        Row.SetRange("No.", 2, 3);
-        Row.Truncate();
-        Row.Reset();
-        Check('1', Format(Row.Count()));
     end;
 
     [Test]
