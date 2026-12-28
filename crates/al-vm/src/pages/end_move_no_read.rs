@@ -27,20 +27,33 @@ impl Session {
         if let Some(answer) = self.find_part_window_end_move(st, how)? {
             return Ok(Some(answer));
         }
-        if how == PageMethod::First && self.first_reruns_find_after_no_provider_row(st) {
-            return unsupported("First() on a part with OnFindRecord after its Provider showed no row");
+        if how == PageMethod::First
+            && (self.first_stays_after_no_provider_row(st)? || self.first_on_first_row_of_a_linked_list(st)?)
+        {
+            return Ok(Some(true));
         }
-        Ok((how == PageMethod::First && self.first_on_first_row_of_a_linked_list(st)?).then_some(true))
+        Ok(None)
     }
 
-    /// Whether `First()` on part `st` would call OnFindRecord and the row triggers again after its AL code ran without its
-    /// link: BC calls nothing there (measured: First() after the host went back to a row with a line).
-    fn first_reruns_find_after_no_provider_row(&self, st: &St) -> bool {
-        let stands_after_no_row = {
+    /// `First()` on a part with OnFindRecord whose AL code ran without its link, standing on its first row once the Provider
+    /// shows a row again: it answers Yes and runs nothing (assumption provider-no-row-part-runs-no-find; measured:
+    /// First() after the host went back to a row with a line). On a later row it reads as every other part does.
+    fn first_stays_after_no_provider_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let stands = {
             let s = st.borrow();
-            s.ran_without_provider_row.get() && !s.link_names_no_row && s.cursor == Cursor::Row
+            s.ran_without_provider_row.get()
+                && !s.link_names_no_row
+                && s.cursor == Cursor::Row
+                && !s.draft
+                && !s.dirty
+                && !s.new_line
         };
-        stands_after_no_row && self.declares_or_ext_declares(st, "onfindrecord")
+        if !(stands && self.declares_or_ext_declares(st, "onfindrecord")) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        self.stands_on_first_of_view(st, &rec, &key)
     }
 
     /// `First()` on a ListPart with OnFindRecord, OnNextRecord, OnAfterGetRecord and OnAfterGetCurrRecord (`find_list_part`) that stands on the first row of a window that starts at the view's start

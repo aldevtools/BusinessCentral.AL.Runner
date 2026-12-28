@@ -663,8 +663,9 @@ impl Session {
         )
     }
 
-    /// The linked parts `link_without_provider_row` covers: a ListPart nobody can edit (`Editable = false`, or insert, modify
-    /// and delete all not allowed, as Microsoft's page "Workflow Response FactBox") or a CardPart, without an action and without
+    /// The linked parts `link_without_provider_row` covers: a ListPart with `Editable = false` or with any of
+    /// `InsertAllowed`, `ModifyAllowed`, `DeleteAllowed` false (BC answers the same for one as for all three, as
+    /// Microsoft's page "Workflow Response FactBox" says them) or a CardPart, without an action and without
     /// a control trigger. BC runs OnAfterGetRecord before an action's body there and OnNewRecord and
     /// OnAfterGetCurrRecord after it, which the runner does not. In the Content area only under a host that is not new: the
     /// part's first read there runs OnAfterGetCurrRecord once more than BC does.
@@ -675,7 +676,7 @@ impl Session {
                 self.says_editable_false(st)
                     || ["InsertAllowed", "ModifyAllowed", "DeleteAllowed"]
                         .iter()
-                        .all(|p| self.page_property_is(st, p, "false"))
+                        .any(|p| self.page_property_is(st, p, "false"))
             }
             "cardpart" => true,
             _ => false,

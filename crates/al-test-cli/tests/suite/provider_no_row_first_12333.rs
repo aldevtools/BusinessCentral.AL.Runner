@@ -1,5 +1,6 @@
-//! `First()` on a part with OnFindRecord after its Provider showed no row (al-runner issue 12333): the runner would call
-//! OnFindRecord and the row triggers again, BC calls nothing, so it is refused.
+//! `First()` on a part with OnFindRecord that stands on its first row after its Provider showed no row (al-runner issue
+//! 12333): it answers Yes and runs nothing. The shapes are those of the measured cells EditLines_4, BothFB_4 and
+//! BothContent_4 (assumption provider-no-row-part-runs-no-find). On a later row it moves to the first row, as every part does.
 
 use super::reporter_repros_7820_7821::outcome_and_marks;
 
@@ -14,62 +15,133 @@ table 69832 "PF Line"
     fields { field(1; "Header No."; Code[20]) { } field(2; "Line No."; Integer) { } }
     keys { key(PK; "Header No.", "Line No.") { Clustered = true; } }
 }
-page 69831 "PF Card"
+codeunit 69830 "PF Calls"
+{
+    SingleInstance = true;
+    var
+        Calls: Integer;
+
+    procedure Add() begin Calls += 1; end;
+    procedure Reset() begin Calls := 0; end;
+    procedure Count(): Integer begin exit(Calls); end;
+}
+page 69831 "PF Card FactBoxes"
 {
     PageType = Card;
     SourceTable = "PF Header";
-    ApplicationArea = All;
-    UsageCategory = None;
     layout
     {
-        area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } }
+        area(Content) { field("No."; Rec."No.") { } }
         area(FactBoxes)
         {
-            part(Lines; "PF Lines") { ApplicationArea = All; SubPageLink = "Header No." = field("No."); }
+            part(Lines; "PF Lines") { SubPageLink = "Header No." = field("No."); }
             part(Details; "PF Details")
             {
-                ApplicationArea = All;
                 Provider = Lines;
                 SubPageLink = "Header No." = field("Header No."), "Line No." = field("Line No.");
             }
         }
     }
 }
-page 69832 "PF Lines"
+page 69832 "PF Card Content"
 {
-    PageType = ListPart;
-    SourceTable = "PF Line";
-    ApplicationArea = All;
-    Editable = false;
-    layout { area(Content) { repeater(Rows) { field("Line No."; Rec."Line No.") { ApplicationArea = All; } } } }
+    PageType = Document;
+    SourceTable = "PF Header";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            part(Lines; "PF Lines") { SubPageLink = "Header No." = field("No."); }
+            part(Details; "PF Details")
+            {
+                Provider = Lines;
+                SubPageLink = "Header No." = field("Header No."), "Line No." = field("Line No.");
+            }
+        }
+    }
 }
-page 69833 "PF Details"
+page 69833 "PF Card Edit Lines"
+{
+    PageType = Document;
+    SourceTable = "PF Header";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            part(Lines; "PF Edit Lines") { SubPageLink = "Header No." = field("No."); }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "PF Details")
+            {
+                Provider = Lines;
+                SubPageLink = "Header No." = field("Header No."), "Line No." = field("Line No.");
+            }
+        }
+    }
+}
+page 69834 "PF Card Many"
+{
+    PageType = Card;
+    SourceTable = "PF Header";
+    layout
+    {
+        area(Content) { field("No."; Rec."No.") { } }
+        area(FactBoxes)
+        {
+            part(Lines; "PF Lines") { SubPageLink = "Header No." = field("No."); }
+            part(Details; "PF Details") { Provider = Lines; SubPageLink = "Header No." = field("Header No."); }
+        }
+    }
+}
+page 69835 "PF Lines"
 {
     PageType = ListPart;
     SourceTable = "PF Line";
-    ApplicationArea = All;
     Editable = false;
-    layout { area(Content) { repeater(Rows) { field("Line No."; Rec."Line No.") { ApplicationArea = All; } } } }
+    layout { area(Content) { repeater(Rows) { field("Line No."; Rec."Line No.") { } } } }
+}
+page 69836 "PF Edit Lines"
+{
+    PageType = ListPart;
+    SourceTable = "PF Line";
+    layout { area(Content) { repeater(Rows) { field("Line No."; Rec."Line No.") { } } } }
+}
+page 69837 "PF Details"
+{
+    PageType = ListPart;
+    SourceTable = "PF Line";
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field("Line No."; Rec."Line No.") { } } } }
 
     trigger OnFindRecord(Which: Text): Boolean
     var
-        Wanted: Integer;
+        Calls: Codeunit "PF Calls";
     begin
-        Wanted := Rec.GetRangeMax("Line No.");
+        Calls.Add();
         exit(Rec.Find(Which));
     end;
+
+    trigger OnAfterGetRecord()
+    var
+        Calls: Codeunit "PF Calls";
+    begin
+        Calls.Add();
+    end;
 }
-codeunit 69834 "PF Tests"
+codeunit 69838 "PF Tests"
 {
     Subtype = Test;
 
-    [Test]
-    procedure FirstAfterEmpty()
+    local procedure Seed()
     var
         Header: Record "PF Header";
         Line: Record "PF Line";
-        Card: TestPage "PF Card";
     begin
+        Header.DeleteAll();
+        Line.DeleteAll();
         Header."No." := 'H1';
         Header.Insert();
         Header."No." := 'H2';
@@ -77,22 +149,108 @@ codeunit 69834 "PF Tests"
         Line."Header No." := 'H1';
         Line."Line No." := 10000;
         Line.Insert();
+        Line."Line No." := 20000;
+        Line.Insert();
+    end;
+
+    local procedure Expect(Moved: Boolean)
+    var
+        Calls: Codeunit "PF Calls";
+    begin
+        if not Moved then
+            Error('First() answered No');
+        if Calls.Count() <> 0 then
+            Error('First() ran %1 triggers', Calls.Count());
+    end;
+
+    [Test]
+    procedure FactBoxes()
+    var
+        Header: Record "PF Header";
+        Calls: Codeunit "PF Calls";
+        Card: TestPage "PF Card FactBoxes";
+    begin
+        Seed();
         Card.OpenView();
         Header.Get('H2');
         Card.GoToRecord(Header);
         Header.Get('H1');
         Card.GoToRecord(Header);
-        Card.Details.First();
+        Calls.Reset();
+        Expect(Card.Details.First());
+    end;
+
+    [Test]
+    procedure Content()
+    var
+        Header: Record "PF Header";
+        Calls: Codeunit "PF Calls";
+        Card: TestPage "PF Card Content";
+    begin
+        Seed();
+        Card.OpenView();
+        Header.Get('H2');
+        Card.GoToRecord(Header);
+        Header.Get('H1');
+        Card.GoToRecord(Header);
+        Calls.Reset();
+        Expect(Card.Details.First());
+    end;
+
+    [Test]
+    procedure EditableProvider()
+    var
+        Header: Record "PF Header";
+        Calls: Codeunit "PF Calls";
+        Card: TestPage "PF Card Edit Lines";
+    begin
+        Seed();
+        Card.OpenView();
+        Header.Get('H2');
+        Card.GoToRecord(Header);
+        Header.Get('H1');
+        Card.GoToRecord(Header);
+        Calls.Reset();
+        Expect(Card.Details.First());
+    end;
+
+    [Test]
+    procedure LaterRowMoves()
+    var
+        Header: Record "PF Header";
+        Card: TestPage "PF Card Many";
+    begin
+        Seed();
+        Card.OpenView();
+        Header.Get('H2');
+        Card.GoToRecord(Header);
+        Header.Get('H1');
+        Card.GoToRecord(Header);
+        if not Card.Details.Next() then
+            Error('Next() answered No');
+        if not Card.Details.First() then
+            Error('First() answered No');
+        if Card.Details."Line No.".Value() <> Format(10000, 0, 9) then
+            if Card.Details."Line No.".Value() <> Format(10000) then
+                Error('First() stayed on %1', Card.Details."Line No.".Value());
     end;
 }
 "#;
 
-#[test]
-fn first_after_no_provider_row_is_refused() {
-    let (outcome, _) = outcome_and_marks(SRC, "PF Tests", "FirstAfterEmpty");
+fn passes(test: &str) {
+    let (outcome, _) = outcome_and_marks(SRC, "PF Tests", test);
     let said = format!("{outcome:?}");
-    assert!(
-        said.contains("First() on a part with OnFindRecord after its Provider showed no row"),
-        "{said}"
-    );
+    assert!(said.starts_with("Pass"), "{test}: {said}");
+}
+
+#[test]
+fn first_after_no_provider_row_runs_nothing() {
+    passes("FactBoxes");
+    passes("Content");
+    passes("EditableProvider");
+}
+
+#[test]
+fn first_on_a_later_row_after_no_provider_row_moves() {
+    passes("LaterRowMoves");
 }
