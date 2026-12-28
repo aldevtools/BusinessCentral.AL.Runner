@@ -1409,9 +1409,10 @@ fn datetime(text: &str, number: i64, today: Option<i32>) -> Result<Parsed, Signa
         if d.contains('/') {
             let time = separated_time::clock_after_date(clock, number)?;
             return Ok(match (date(d, 0, None, None, false)?, time) {
-                (Parsed::Value(Value::Date(..)), refused @ (Parsed::RejectedWith(..) | Parsed::RejectedStatementRefused(_))) => {
-                    refused
-                }
+                (
+                    Parsed::Value(Value::Date(..)),
+                    refused @ (Parsed::RejectedWith(..) | Parsed::RejectedStatementRefused(_)),
+                ) => refused,
                 (Parsed::Value(Value::Date(day, _)), Parsed::Value(Value::Time(ms))) => {
                     Parsed::Value(Value::DateTime((i64::from(day) - 1) * 86_400_000 + ms))
                 }
