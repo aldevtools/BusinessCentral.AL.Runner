@@ -9,7 +9,8 @@
 //! served in any place of the key, and more than one, beside stored fields (assumption `flowfield-lookup-key-order`).
 //! Other FlowField kinds after another key field or beside a second FlowField are refused, and so is a range filter on a
 //! Code lookup under a key served by that assumption (issue 12244). So is a lookup of a Code field stored as a number
-//! (issue 12277).
+//! (issue 12277). `ReadIsolation` and `LockTable` run on a key with one lookup, and `Get` and `Find` under one Date
+//! lookup (assumption `flowfield-lookup-key-isolation`).
 //!
 //! the rows of a record keyed on a row-dependent FlowField, sorted by its value. Entry
 //! points: `runs`, `scan_flowfield_key`, `measured_lookup_key`, `write_on_lookup_key`.
@@ -96,15 +97,71 @@ impl Session {
                 .all(|&p| calc(p).is_none() || matches!(t.fields[p].ty, RtType::Code(_)))
     }
 
+    /// The type of the one lookup of a key measured by corpus PR 3013: a [`Session::measured_lookup_key`] with one
+    /// Lookup FlowField, declared by the table itself, in the test's own session (not a page background task).
+    fn single_lookup_type(&self, rec: &Rec, t: &TableDef) -> Option<RtType> {
+        if self.pages.bg_worker.is_some() || !self.measured_lookup_key(rec, t) {
+            return None;
+        }
+        let calc = self.calc_of(t);
+        let mut lookups = t.keys[rec.borrow().key]
+            .iter()
+            .copied()
+            .filter(|&p| calc(p).is_some());
+        match (lookups.next(), lookups.next()) {
+            (Some(p), None) if self.declaring_extension(t, p).is_none() => Some(t.fields[p].ty.clone()),
+            _ => None,
+        }
+    }
+
+    /// `ReadIsolation`, read or set, and `LockTable()` change no row, order or value read on a record sorted by a lookup
+    /// FlowField; only what `ReadIsolation` reads back changes (assumption `flowfield-lookup-key-isolation`,
+    /// corpus-pr3013:"RIF Call Order Tests"; each type in corpus-pr3013:"RIF Read Tests").
+    fn isolation_on_lookup_key(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<bool, Signal> {
+        let measured_form = match method {
+            RecordOp::ReadIsolation => true,
+            RecordOp::LockTable => args.is_empty(),
+            _ => false,
+        };
+        if !measured_form {
+            return Ok(false);
+        }
+        let t = self.table(rec)?;
+        let measured = matches!(
+            self.single_lookup_type(rec, &t),
+            Some(
+                RtType::Date | RtType::Code(_) | RtType::Integer | RtType::Text(_) | RtType::Decimal | RtType::Boolean
+            )
+        );
+        if measured {
+            assume(Assumption::FlowfieldLookupKeyIsolation);
+        }
+        Ok(measured)
+    }
+
+    /// `Get`, and `Find` with `=`, `>` or `<`, under a key with one Date lookup (assumption
+    /// `flowfield-lookup-key-isolation`, corpus-pr3013:"RIF Read Tests"/NoIsolation_NextFromRow and
+    /// NoIsolation_IsEmptyCountGet).
+    fn date_lookup_row_read(&self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
+        let measured_form = match method {
+            RecordOp::Get => true,
+            RecordOp::Find => matches!(args, [Value::Text(w)] if matches!(w.as_str(), "=" | ">" | "<")),
+            _ => false,
+        };
+        measured_form && self.single_lookup_type(rec, t) == Some(RtType::Date)
+    }
+
     /// A row that a read by itself loads under a lookup key carries the lookup's value, as the rows of the key's walk do,
-    /// and `Next` goes on from it. `Get` and `Find` run under Code lookups only
-    /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads). `GetBySystemId` of a Record runs
-    /// under Code lookups only too; of a RecordRef it runs under every lookup key, and each type of
+    /// and `Next` goes on from it. `Get` and `Find` run under Code lookups
+    /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads) and, in the forms of
+    /// [`Session::date_lookup_row_read`], under one Date lookup. `GetBySystemId` of a Record runs
+    /// under Code lookups only; of a RecordRef it runs under every lookup key, and each type of
     /// [`Session::measured_lookup_key`] is measured (assumption `flowfield-lookup-key-order`).
     pub(crate) fn read_lookup_key_values(
         &mut self,
         method: RecordOp,
         rec: &Rec,
+        args: &[Value],
         answer: &Result<Value, Signal>,
     ) -> Result<(), Signal> {
         let read = matches!(method, RecordOp::Get | RecordOp::GetBySystemId | RecordOp::Find);
@@ -116,10 +173,13 @@ impl Session {
             RecordOp::GetBySystemId => self.measured_lookup_key(rec, &t),
             _ => self.code_lookup_key(rec, &t),
         };
-        if !measured {
+        if measured {
+            assume(Assumption::FlowfieldLookupKeyOrder);
+        } else if self.date_lookup_row_read(method, rec, &t, args) {
+            assume(Assumption::FlowfieldLookupKeyIsolation);
+        } else {
             return Ok(());
         }
-        assume(Assumption::FlowfieldLookupKeyOrder);
         let calc = self.calc_of(&t);
         let key = rec.borrow().key;
         let lookups: Vec<usize> = t.keys[key].iter().copied().filter(|&p| calc(p).is_some()).collect();
@@ -258,8 +318,9 @@ impl Session {
     }
 
     /// Whether `method` runs on a record marked with `why` besides [`runs`], because its key is a lookup key: the
-    /// `Delete` that a trigger calls while its `Validate` or `Modify` runs, `SetAutoCalcFields` and, under Code lookups,
-    /// the methods of [`Session::runs_on_code_lookup_key`] (assumption `flowfield-lookup-key-order`).
+    /// `Delete` that a trigger calls while its `Validate` or `Modify` runs, `SetAutoCalcFields`, under Code lookups
+    /// the methods of [`Session::runs_on_code_lookup_key`] (assumption `flowfield-lookup-key-order`), and those of
+    /// [`Session::isolation_on_lookup_key`] and [`Session::date_lookup_row_read`].
     pub(super) fn runs_on_lookup_key(
         &mut self,
         method: RecordOp,
@@ -271,7 +332,18 @@ impl Session {
             return Ok(false);
         }
         let in_write = method == RecordOp::Delete && self.lookup_write.as_ref().is_some_and(|w| Rc::ptr_eq(w, rec));
-        Ok(in_write || self.auto_calc_on_lookup_key(method, rec) || self.runs_on_code_lookup_key(method, rec, args)?)
+        if in_write
+            || self.auto_calc_on_lookup_key(method, rec)
+            || self.runs_on_code_lookup_key(method, rec, args)?
+            || self.isolation_on_lookup_key(method, rec, args)?
+        {
+            return Ok(true);
+        }
+        let date_read = self.date_lookup_row_read(method, rec, &*self.table(rec)?, args);
+        if date_read {
+            assume(Assumption::FlowfieldLookupKeyIsolation);
+        }
+        Ok(date_read)
     }
 
     /// The methods that run on a record whose lookup key holds Code lookups and stored fields, each in the form measured

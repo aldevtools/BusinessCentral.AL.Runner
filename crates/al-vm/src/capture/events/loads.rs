@@ -85,7 +85,7 @@ impl Session {
             false => Ok(()),
         };
         let got = allowed.and_then(|()| self.get_by_system_id(rec, t, args, RecordCaller::RecordRef));
-        self.read_lookup_key_values(RecordOp::GetBySystemId, rec, &got)?;
+        self.read_lookup_key_values(RecordOp::GetBySystemId, rec, args, &got)?;
         self.cap_load(RecordOp::GetBySystemId, rec, args, &got);
         got
     }
