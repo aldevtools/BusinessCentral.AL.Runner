@@ -1,0 +1,37 @@
+# axis	value	cell
+start method	static SaveAs to a stream	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsPdf
+start method	variable SaveAs to a stream	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_InstanceSaveAsPdf
+start method	Run	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_Run
+start method	RunModal	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_RunModal
+start method	Execute	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_Execute
+start method	variable Run	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_InstanceRun
+start method	Print	NOT MEASURED no case prints
+start method	save to a server file	NOT MEASURED no case saves to a file
+static SaveAs format	Pdf	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsPdf
+static SaveAs format	Word	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsWord
+static SaveAs format	Excel	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsExcel
+static SaveAs format	Xml	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsXml
+static SaveAs format	Html	corpus-pr2970:"TF8 TargetFormat Tests"/Word_SaveAsHtml
+variable SaveAs format	Pdf	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_InstanceSaveAsPdf
+variable SaveAs format	Word	NOT MEASURED only Pdf ran
+variable SaveAs format	Excel	NOT MEASURED only Pdf ran
+variable SaveAs format	Xml	NOT MEASURED only Pdf ran
+variable SaveAs format	Html	NOT MEASURED only Pdf ran
+request page	not shown	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_Run
+request page	shown	NOT MEASURED every case starts without one
+report trigger	OnPreReport	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsPdf
+report trigger	OnAfterGetRecord	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsPdf
+report trigger	OnPreRendering	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsPdf
+report trigger	OnPostReport	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsPdf
+report trigger	OnInitReport	NOT MEASURED in no case
+report trigger	OnPreDataItem	NOT MEASURED in no case
+report trigger	OnPostDataItem	NOT MEASURED in no case
+report extension trigger	OnPreReport	corpus-pr2970:"TF8 TargetFormat Tests"/ExtGuard_SaveAsPdf
+report extension trigger	OnPreRendering	corpus-pr2970:"TF8 TargetFormat Tests"/ExtGuard_SaveAsPdf
+report extension trigger	OnPostReport	corpus-pr2970:"TF8 TargetFormat Tests"/ExtGuard_SaveAsPdf
+report extension trigger	modify of a data item	NOT MEASURED in no corpus case
+reading code under an extension trigger	the extension trigger itself	corpus-pr2970:"TF8 TargetFormat Tests"/ExtGuard_SaveAsPdf
+reading code under an extension trigger	a procedure of the report	corpus-pr2970:"TF8 TargetFormat Tests"/ExtBaseProc_SaveAsPdf
+layout type	RDLC	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsPdf
+layout type	Word	corpus-pr2970:"TF8 TargetFormat Tests"/Word_SaveAsPdf
+layout type	Excel	corpus-pr2970:"TF8 TargetFormat Tests"/Excel_SaveAsPdf

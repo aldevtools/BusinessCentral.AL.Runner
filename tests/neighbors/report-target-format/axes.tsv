@@ -1,0 +1,9 @@
+# gate: al-vm/src/reports/target_format.rs, report_target_format with push_run_format and push_save_format
+start method	cells	static SaveAs to a stream|variable SaveAs to a stream|Run|RunModal|Execute|variable Run
+static SaveAs format	rule
+variable SaveAs format	cells	Pdf
+request page	cells	not shown
+report trigger	cells	OnPreReport|OnAfterGetRecord|OnPreRendering|OnPostReport
+report extension trigger	cells	OnPreReport|OnPreRendering|OnPostReport
+reading code under an extension trigger	rule
+layout type	rule
