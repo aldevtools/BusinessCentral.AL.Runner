@@ -10,6 +10,11 @@
 //! (unix today, [`unchanged`]); elsewhere it is read on every request, and its files are not walked
 //! (`KeptApps::change_times`).
 //!
+//! The dependency apps (al-runner issues 5856, 10572): [`dependencies`] keeps those of the last request and reads them
+//! again when the request chooses others, or when anything it chose them from or read them from changed: the entries of
+//! each search folder, and everything under each app read. Their digest is of their content and is made once per read
+//! (`dependency_digest`), so a request that reads nothing again hashes nothing of them.
+//!
 //! What a warm server keeps between requests while the files it came from are unchanged, and the one
 //! rule of "unchanged" (`Stamp`: length and modification time, on unix also device, inode and change
 //! time; a stamp taken less than 2 s after the file changed is racy and equals none, as in git's
@@ -238,7 +243,7 @@ fn app_stamps(path: &Path, outside: &[PathBuf], now: SystemTime) -> Stamps {
 
 /// Whether an app kept with the stamps `kept` is unchanged, its files now stamped `current`: equal stamps that all carry
 /// a change time. Without one (off unix today) a same-length edit with the old modification time leaves the stamp as
-/// it was, so such an app is read on every request; the dependency stamps ([`stamps`]) are compared without it.
+/// it was, so such an app is read on every request; the dependency stamps (`dependency_stamps`) are compared without it.
 fn unchanged(kept: &Stamps, current: &Stamps) -> bool {
     kept == current && kept.iter().all(|(_, s)| s.as_ref().is_none_or(|s| s.unix.is_some()))
 }

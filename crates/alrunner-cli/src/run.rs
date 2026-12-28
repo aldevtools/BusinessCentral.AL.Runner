@@ -6,8 +6,8 @@
 //! demo backup choice). Entry points: `open_backup`, `choose_test_data`, `resolved_companies`.
 //! `run/rankings.rs`: the rankings at the end of the report ("Top refusals", "Top failures",
 //! `--refusal-detail`); a refusal is `TestResult::is_refusal` (not run, not left out by a stop
-//! option). A serve request keeps the dependency apps it read (`WarmCtx::dependencies`, checked by
-//! `kept_apps::stamps`) and the apps under test (`WarmCtx::apps`, `kept_apps.rs`) and says where its
+//! option). A serve request keeps the dependency apps it read (`WarmCtx::dependencies`,
+//! `kept_apps::dependencies`) and the apps under test (`WarmCtx::apps`, `kept_apps.rs`) and says where its
 //! time went (`request_timings.rs`, the summary's `timings`). Entry: `test`.
 
 use crate::apps::{self, AppInput};

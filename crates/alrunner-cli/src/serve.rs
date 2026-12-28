@@ -1086,8 +1086,7 @@ fn inline_app(
 /// wrapper compiles twice only the first time; the id the run gets always comes from this compile. A compile that fails
 /// or panics here is left to that run to report.
 fn settle_wrapper(a: &TestArgs, dir: &std::path::Path, code: &str, ctx: &mut WarmCtx) -> Result<(), String> {
-    let write =
-        |id: u32| std::fs::write(dir.join("Inline.al"), inline_source(code, id)).map_err(|e| e.to_string());
+    let write = |id: u32| std::fs::write(dir.join("Inline.al"), inline_source(code, id)).map_err(|e| e.to_string());
     let first = ctx.wrapper_id.unwrap_or(WRAPPER_ID);
     write(first)?;
     ctx.compile_only = true;
@@ -1365,7 +1364,11 @@ mod tests {
         };
         assert_eq!([compiles(50001), compiles(50001)], [1, 0], "the wrapper keeps 50100");
         assert_eq!([compiles(50100), compiles(50100)], [2, 0], "the wrapper moves");
-        assert_eq!(compiles(50001), 2, "and back: the id comes from this compile, not from the request before");
+        assert_eq!(
+            compiles(50001),
+            2,
+            "and back: the id comes from this compile, not from the request before"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 
