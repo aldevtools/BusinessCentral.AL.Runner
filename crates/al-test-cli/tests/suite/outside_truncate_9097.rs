@@ -5,16 +5,22 @@
 //! the pin is in the corpus.
 
 use crate::outside_fb_8637::outcomes;
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 const SRC: &str = include_str!("../fixtures/1555-cache-row-commits-review-r2/TruncateNeighbors.al");
 const REASON: &str = "a CalcFields of a page background task after a commit of a Truncate of its row's table";
 
 fn refused(test: &str) {
+    refused_after(test, &[]);
+}
+
+/// `test` is refused, after it ran through `ran_through`.
+fn refused_after(test: &str, ran_through: &[Assumption]) {
     let o = outcomes(SRC, "BCE Review R2 Tests");
     let (_, r, marks) = o.iter().find(|(n, _, _)| n == test).expect("the test");
     assert!(matches!(r, Outcome::NotRun(w) if w.contains(REASON)), "{test}: {r:?}");
-    assert!(marks.is_empty(), "{test}: {marks:?}");
+    assert_eq!(marks, ran_through, "{test}");
 }
 
 #[test]
@@ -34,7 +40,8 @@ fn calc_fields_of_a_temporary_record_after_its_own_insert_is_refused() {
 
 #[test]
 fn marked_only_truncate_is_refused() {
-    refused("MarkedOnlyTruncateRefused");
+    // Its Truncate leaves the unmarked row, so the run passes that step before the refusal.
+    refused_after("MarkedOnlyTruncateRefused", &[Assumption::MarkedOnlyTruncate]);
 }
 
 #[test]
