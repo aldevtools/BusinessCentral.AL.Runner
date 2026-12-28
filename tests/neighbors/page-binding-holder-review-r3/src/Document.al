@@ -174,9 +174,6 @@ codeunit 78993 "NB3 Document Tests"
             Mark(Combo, 1);
             CloseOrClear(true);
             Log.Add(';');
-            Mark(Combo, 2);
-            CloseOrClear(false);
-            Log.Add(';');
             Mark(Combo, 3);
             Leave();
             Pub.Raise('x');

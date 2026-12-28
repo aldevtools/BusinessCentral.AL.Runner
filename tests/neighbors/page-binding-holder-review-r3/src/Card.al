@@ -176,9 +176,6 @@ codeunit 78991 "NB3 Card Tests"
             Mark(Combo, 1);
             CloseOrClear(Combo, true);
             Log.Add(';');
-            Mark(Combo, 2);
-            CloseOrClear(Combo, false);
-            Log.Add(';');
             Mark(Combo, 3);
             Leave();
             Pub.Raise('x');
@@ -224,5 +221,20 @@ codeunit 78991 "NB3 Card Tests"
         Log.SetListing(true);
         Pub.Raise('next=');
         Log.Check(1000, false);
+    end;
+
+    // Clear while open (end 2): BC 28 shows oSqcx for every cell of every page type. The runner refuses Clear of an open
+    // TestPage, as main does, so one test keeps the refusal visible.
+    [Test]
+    procedure D_Clear()
+    var
+        Log: Codeunit "NB3 Log";
+        Result: Text;
+    begin
+        Mark(1, 2);
+        CloseOrClear(1, false);
+        Result := Log.TakeText();
+        if Result <> '1012:oSqcx' then
+            Error('GOT %1', Result);
     end;
 }

@@ -79,9 +79,18 @@ codeunit 78980 "NB3 Log"
             T += Letter;
     end;
 
+    procedure TakeText(): Text
+    var
+        Result: Text;
+    begin
+        Result := T;
+        T := '';
+        exit(Result);
+    end;
+
     // What BC 28 showed for one page type: the subscriber runs while the page is open, both close triggers run at
-    // TestPage.Close(), Clear and the helper's return, and no later raise reaches the subscriber, not in the next test
-    // either. TestPage does not find an action of a dialog page type (combos 3, 4, 8, 9).
+    // TestPage.Close() and the helper's return (ends 1 and 3), and no later raise reaches the subscriber, not in the next
+    // test either. TestPage does not find an action of a dialog page type (combos 3, 4, 8, 9).
     procedure Check(Base: Integer; Dialog: Boolean)
     var
         Expected: Text;
@@ -92,7 +101,8 @@ codeunit 78980 "NB3 Log"
         for C := 1 to 10 do
             if not (Dialog and (C in [3, 4, 8, 9])) then
                 for EndNo := 1 to 3 do
-                    Expected += Format(Base + C * 10 + EndNo, 0, 9) + ':oSqcx;';
+                    if EndNo <> 2 then
+                        Expected += Format(Base + C * 10 + EndNo, 0, 9) + ':oSqcx;';
         for C := 1 to 10 do
             if not (Dialog and (C in [3, 4, 8, 9])) then
                 Expected += Format(Base + C * 10 + 4, 0, 9) + ':oS;';

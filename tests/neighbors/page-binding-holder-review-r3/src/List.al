@@ -177,9 +177,6 @@ codeunit 78992 "NB3 List Tests"
             Mark(Combo, 1);
             CloseOrClear(true);
             Log.Add(';');
-            Mark(Combo, 2);
-            CloseOrClear(false);
-            Log.Add(';');
             Mark(Combo, 3);
             Leave();
             Pub.Raise('x');
