@@ -382,10 +382,12 @@ pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -
 /// `bytes` as an XMLport or a query as Xml writes them: without the byte order mark behind other bytes. After a `CopyTo(OutStream)` that
 /// starts behind other bytes: GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport, or another write came in between: .._ThenAnAlWrite_ThenAnExport.
 /// Behind a default-encoding `WriteText` or an XML `WriteTo`: assumed `xml-write-declared-encoding` (`PORT_after_text`,
-/// `QXML_after_text`, `PORT_P_*`, `QXML_P_*`). Behind anything else, and in a report, the mark stays.
+/// `QXML_after_text`, `PORT_P_*`, `QXML_P_*`, `BuiltUtf8_Port`), whatever was written since (`Text_Port_Port`, `Windows1252_Port_Port`,
+/// `Windows1252_Binary_Port`, `Windows1252_Open_Port_Port`). Behind anything else, and in a report, the mark stays.
 pub fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
     let buf = blob.borrow();
-    let measured = buf.xml_position || buf.line_breaks.default_text_writes() > 0;
+    let history = &buf.line_breaks;
+    let measured = buf.xml_position || history.xml_write_tos > 0 || history.default_text_writes() > 0;
     if buf.write_pos == 0 || !(buf.dotnet_ahead || measured) {
         return bytes;
     }

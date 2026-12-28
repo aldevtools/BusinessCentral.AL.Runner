@@ -295,5 +295,9 @@ fn a_port_drops_its_mark_only_behind_a_measured_write() {
     xml.borrow_mut().write_pos = 2;
     xml.borrow_mut().xml_position = true;
     assert_eq!(unmarked_behind_bytes(&xml, marked), &marked[2..]);
+    let built = blob(b"ab");
+    built.borrow_mut().write_pos = 2;
+    built.borrow_mut().line_breaks.xml_write_tos = 1;
+    assert_eq!(unmarked_behind_bytes(&built, marked), &marked[2..], "behind a document built in code");
     clear_hits();
 }

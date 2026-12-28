@@ -479,14 +479,17 @@ pub(super) fn write_after_stop(
 /// - With it the declaration goes over the old bytes, the root element to the end of the old content or, when that ends before
 ///   it, right behind the declaration, and the stream stays at the root element. Old bytes between the two stay (`W_P_*`,
 ///   `O48_P_w1252`: one byte, `O200_*`, `BigN_then_*`).
+/// - The stored content of a Blob field read without `CalcFields` is not old content: the record holds none of it, in a database
+///   and in a temporary record (`Stored200_*`, `Stored20_*`, `Temporary200_*`, `Temporary20_*`).
 fn over_old_bytes(buf: &crate::stream::BlobBuf, mark: &[u8], body: &[u8], lead: Option<usize>) -> (Vec<u8>, usize) {
     let Some(lead) = lead else {
         return ([mark, body].concat(), buf.write_pos);
     };
     let (declaration, root) = body.split_at(lead);
     let end = buf.write_pos + mark.len() + lead;
-    let old = buf.bytes.get(end..).unwrap_or_default();
-    ([mark, declaration, old, root].concat(), end + old.len())
+    let held: &[u8] = if buf.loaded || buf.file { &buf.bytes } else { &[] };
+    let old = held.get(end..).unwrap_or_default();
+    ([mark,declaration, old, root].concat(), end + old.len())
 }
 
 /// The bytes of the declaration `text` begins with, in `enc`, and of the line end the writer puts behind it when it indents. A
