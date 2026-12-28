@@ -262,12 +262,41 @@ codeunit 69962 "FK Probe"
         exit(R.Modify());
     end;
 
-    procedure ModifyOfALinkField(): Text
-    var R: Record "FK Header"; Before: Text;
+    procedure ModifyOfALinkFieldInALoop(): Text
+    begin
+        exit(ModifyOfALinkField(true));
+    end;
+
+    procedure ModifyOfALinkFieldAfterFindFirst(): Text
+    begin
+        exit(ModifyOfALinkField(false));
+    end;
+
+    // Every row after a FindFirst, with a Modify of a field that no part of the walk reads; then one step back.
+    procedure ModifyOfAnotherFieldInALoop() Rows: Text
+    var R: Record "FK Header";
     begin
         Seed();
         R.SetCurrentKey(ByLink);
         R.FindFirst();
+        repeat
+            Rows += R."No." + ' ';
+            R.PostDate := 20240101D;
+            R.Modify();
+        until R.Next() = 0;
+        R.Modify();
+        exit(Rows + Format(R.Next(-1)) + ':' + R."No.");
+    end;
+
+    local procedure ModifyOfALinkField(InALoop: Boolean): Text
+    var R: Record "FK Header"; Before: Text;
+    begin
+        Seed();
+        R.SetCurrentKey(ByLink);
+        if InALoop then
+            R.FindSet()
+        else
+            R.FindFirst();
         Before := Format(R.ByLink);
         R.Link := 'H1';
         R.Modify();
@@ -429,8 +458,23 @@ fn a_modify_under_a_lookup_key_keeps_the_lookup_value_as_read() {
     assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
     // The lookup value stays as read, and Next goes from it.
     assert_eq!(
-        text(al_testkit::run_in(SRC, "FK Probe", "ModifyOfALinkField")),
+        text(al_testkit::run_in(SRC, "FK Probe", "ModifyOfALinkFieldInALoop")),
         "0 0 1:H1"
+    );
+}
+
+#[test]
+fn next_after_a_modify_that_can_move_the_row_refuses_outside_a_forward_loop() {
+    let r = al_testkit::run_in(SRC, "FK Probe", "ModifyOfALinkFieldAfterFindFirst");
+    assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}
+
+#[test]
+fn a_modify_of_another_field_moves_no_row_of_a_lookup_key_walk() {
+    // corpus PR 3024, "REC KPK Write Tests", write `Same`: also after the step that answered 0.
+    assert_eq!(
+        text(al_testkit::run_in(SRC, "FK Probe", "ModifyOfAnotherFieldInALoop")),
+        "Q1 H1 H2 H3 H4 H5 H6 -1:H5"
     );
 }
 
