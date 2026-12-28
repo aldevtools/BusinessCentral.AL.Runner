@@ -394,7 +394,9 @@ impl Session {
         let next = match scan {
             Some(SavedScan::Writing(..) | SavedScan::Updated) if save => SavedScan::Spent,
             Some(SavedScan::Writing(mark, row))
-                if self.row_key(&self.page_rec(st)).is_ok_and(|now| Self::same_key(&now, &row))
+                if self
+                    .row_key(&self.page_rec(st))
+                    .is_ok_and(|now| Self::same_key(&now, &row))
                     && self.rec_modified_its_row(st, mark) =>
             {
                 SavedScan::Updated
@@ -520,12 +522,15 @@ impl Session {
         let Ok(table) = self.table(&self.page_rec(part)) else {
             return false;
         };
-        page_of(&engine, part)
-            .controls
-            .iter()
-            .all(|c| c.triggers.is_empty())
-            && engine.program.objects[table.object as usize].written_routines().next().is_none()
-            && engine.program.objects[table.object as usize].table.as_ref().is_some_and(|t| t.extensions.is_empty())
+        page_of(&engine, part).controls.iter().all(|c| c.triggers.is_empty())
+            && engine.program.objects[table.object as usize]
+                .written_routines()
+                .next()
+                .is_none()
+            && engine.program.objects[table.object as usize]
+                .table
+                .as_ref()
+                .is_some_and(|t| t.extensions.is_empty())
             && !engine.events.any_subscriber_of(table.object as usize)
     }
 }
