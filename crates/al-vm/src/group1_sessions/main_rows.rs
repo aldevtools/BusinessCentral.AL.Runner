@@ -5,7 +5,10 @@
 //!   One of a test codeunit's OnRun holds for all its tests, which do not run without the assumption either
 //!   ([`Session::group1_on_run_ended`]).
 //! - Fact B, `kept_rows`: the runtime read rows without the set of their table, or an export goes on after its set changed. What
-//!   it read can stay in a global, a single instance or a table, so it holds for the rest of the session.
+//!   it read can stay in a global, a single instance or a table, so it holds for the rest of the session, and in each later
+//!   session that takes over its single instances ([`MovedGroup1`]), its login image (`ImagedEntries`) or its stored rows
+//!   (`Baseline::group1_kept_rows`: what install code or a test codeunit left, also from the disk cache). It ends where a
+//!   session starts without all of these.
 //!
 //! Every site that reads rows says so here: a record method and a row scan with a record ([`Session::group1_record_reads`]: data
 //! items, table elements, pages, dataset header, DataTransfer), a read of a table without one ([`Session::group1_table_read`]:
@@ -24,11 +27,12 @@ pub(super) struct MainRows {
 }
 
 impl MainRows {
+    /// Whether a login image can be thawed over the facts: fact B may hold, the thaw only adds to it ([`Self::take_over`]).
     pub(super) fn as_new(&self) -> bool {
-        !self.refused_call.get() && !self.refused_call_in_on_run.get() && !self.kept_rows.get()
+        !self.refused_call.get() && !self.refused_call_in_on_run.get()
     }
 
-    /// Fact B: what a session image and the next test codeunit's session take over. Fact A reaches neither.
+    /// Fact B: what a session image, the stored rows and the next test codeunit's session take over. Fact A reaches none.
     pub(super) fn kept(&self) -> bool {
         self.kept_rows.get()
     }
@@ -48,6 +52,16 @@ impl Group1Filters {
 
     pub(crate) fn continue_from(&mut self, MovedGroup1(filters, kept): MovedGroup1) {
         self.filters.continue_from(filters);
+        self.main_rows.take_over(kept);
+    }
+
+    /// Fact B, for the rows a baseline captures.
+    pub(crate) fn kept_rows(&self) -> bool {
+        self.main_rows.kept()
+    }
+
+    /// The session starts from stored rows that came with fact B, or without it.
+    pub(crate) fn restored_rows(&self, kept: bool) {
         self.main_rows.take_over(kept);
     }
 }

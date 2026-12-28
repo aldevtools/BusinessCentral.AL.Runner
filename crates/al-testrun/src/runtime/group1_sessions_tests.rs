@@ -270,6 +270,35 @@ fn a_test_reads_the_ended_table_on_the_baseline() {
     assert_eq!(o, [(Outcome::Pass, false), (Outcome::Pass, false)]);
 }
 
+/// The outcome of a test that reads what a dependency app's install code stored and then makes the call that is refused
+/// without assumption `group-one-filter-forms-other-variable`; `keeps` is how the install code got the stored value 2.
+fn call_beside_a_value_of_install_code(keeps: &str) -> (Outcome, bool) {
+    let dep = format!(
+        "table 60940 Feature {{ fields {{ field(1; K; Integer) {{ }} field(2; On; Boolean) {{ }} }} }}
+        table 60942 Kept {{ fields {{ field(1; K; Integer) {{ }} field(2; N; Integer) {{ }}
+            field(3; Cnt; Integer) {{ FieldClass = FlowField; CalcFormula = count(Feature); }} }} }}
+        codeunit 60941 DepInst {{ Subtype = Install;
+            trigger OnInstallAppPerCompany() var F: Record Feature; G: Record Feature; H: Record Kept;
+            begin F.K := 1; F.Insert(); F.K := 2; F.On := true; F.Insert(); G.FilterGroup(1); G.SetRange(On, true); G.FilterGroup(0);
+                H.K := 1; H.Insert(); {keeps} H.Modify(); end; }}"
+    );
+    let main = "codeunit 60962 T { Subtype = Test;
+            [Test] procedure Seen() var H: Record Kept; F: Record Feature; G: Record Feature;
+            begin H.Get(1); G.FilterGroup(1); G.SetRange(On, true); G.FilterGroup(0);
+                if F.Count() <> 1 then Error('count'); if H.N <> 2 then Error('kept %1', H.N); end; }";
+    on_dependency_baseline(&dep, main).remove(0)
+}
+
+// A value install code read past the set of its table (a FlowField) reaches the test in a stored row, through the bytes of the
+// install baseline: the test makes no call that is refused without the assumption (al-vm `group1_sessions/main_rows.rs`).
+#[test]
+fn a_value_install_code_read_past_the_set_stands_beside_no_refused_call() {
+    let (outcome, _) = call_beside_a_value_of_install_code("H.CalcFields(Cnt); H.N := H.Cnt;");
+    assert!(matches!(outcome, Outcome::NotRun(_)), "{outcome:?}");
+    let alone = call_beside_a_value_of_install_code("H.N := 2;");
+    assert_eq!(alone, (Outcome::Pass, true), "nothing was read past the set");
+}
+
 // The same for a dependency app's install routine (the install baseline, `baseline_roots.rs`).
 #[test]
 fn a_filter_of_a_dependency_setter_that_stops_ends_with_the_install_session() {
