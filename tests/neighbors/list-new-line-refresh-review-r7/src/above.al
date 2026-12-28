@@ -530,6 +530,22 @@ codeunit 50165 "HR Above Tests"
         Seed(3);
         P.OpenEdit();
         P.BatchCtl.SetValue(1);
+        P.KeepOut.Invoke();
+        Row.SetFilter("No.", 'K*');
+        Row.ModifyAll(Batch, 2);
+        Check(Format(P.First()), 'No');
+    end;
+
+    // The stored row stays in the view, so First does not drop every row: no cell. Refused where Next does not go back.
+    [Test]
+    procedure FirstKeepsOnlyTheStoredRow()
+    var
+        P: TestPage "HR Ranked";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
         P.KeepLast.Invoke();
         Row.SetFilter("No.", 'K*');
         Row.ModifyAll(Batch, 2);
@@ -546,7 +562,7 @@ codeunit 50165 "HR Above Tests"
         Seed(1);
         P.OpenEdit();
         P.BatchCtl.SetValue(1);
-        P.KeepLast.Invoke();
+        P.KeepOut.Invoke();
         Row.SetFilter("No.", 'K*');
         Row.ModifyAll(Batch, 2);
         P.First();

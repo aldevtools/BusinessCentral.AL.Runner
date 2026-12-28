@@ -73,6 +73,15 @@ page 50160 "HR Ranked"
                     CurrPage.SaveRecord();
                 end;
             }
+            action(KeepOut)
+            {
+                trigger OnAction()
+                begin
+                    Rec."No." := 'Z9';
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                end;
+            }
             action(KeepSecond)
             {
                 trigger OnAction()
