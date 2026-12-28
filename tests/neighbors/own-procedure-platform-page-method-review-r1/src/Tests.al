@@ -34,8 +34,10 @@ codeunit 65317 "OPM2 Own Method Tests"
         P37: TestPage "OPM2 WR";
         P38: TestPage "OPM2 WO";
         P39: TestPage "OPM2 WC";
+        P40: TestPage "OPM2 IS";
     begin
         case Page_ of
+            40: begin P40.OpenView(); P40.Go.Invoke(); end;
             15: begin P15.OpenView(); P15.Go.Invoke(); end;
             16: begin P16.OpenView(); P16.Go.Invoke(); end;
             17: begin P17.OpenView(); P17.Go.Invoke(); end;
@@ -181,6 +183,23 @@ codeunit 65317 "OPM2 Own Method Tests"
     [Test]
     procedure ExtensionBesideProtectedOfOtherArity() begin Check(39, '|1|', '1=[] '); end;
 
+    [Test]
+    procedure PartInternalSaveRecord() begin Check(40, '|1|', '1=[] '); end;
+
+    // Cells behind the first one of a `_Runs` test, one test each.
+    [Test]
+    procedure PageCode_RunNoParentheses() begin Check(23, '|12|', '12=[Unhandled UI: Page 65323] '); end;
+    [Test]
+    procedure PageCode_RunModalNoParentheses() begin Check(23, '|14|', '14=[Unhandled UI: ModalPage 65323] '); end;
+    [Test]
+    procedure Extension_RunNoParentheses() begin Check(24, '|12|', '12=[Unhandled UI: Page 65324] '); end;
+    [Test]
+    procedure Extension_RunModalNoParentheses() begin Check(24, '|14|', '14=[Unhandled UI: ModalPage 65324] '); end;
+    [Test]
+    procedure Extension_Activate() begin Check(24, '|18|', '18=[Unhandled UI: Page 65324] '); end;
+    [Test]
+    procedure BasePageProtected_Activate() begin Check(28, '|18|', '18=[Unhandled UI: Page 65328] '); end;
+
     local procedure Kept(): Text
     begin
         exit('|1|2|3|4|5|6|7|8|9|10|15|16|17|18|');
@@ -198,7 +217,7 @@ codeunit 65317 "OPM2 Own Method Tests"
 
     local procedure RunCells(): Text
     begin
-        exit('|11|12|13|14|18|');
+        exit('|11|12|13|14|');
     end;
 
     local procedure Runs(Page_: Integer): Text
@@ -207,6 +226,6 @@ codeunit 65317 "OPM2 Own Method Tests"
     begin
         // Cell page 24 is object 65324, and so on.
         Id := 65300 + Page_;
-        exit(StrSubstNo('11=[Unhandled UI: Page %1] 12=[Unhandled UI: Page %1] 13=[Unhandled UI: ModalPage %1] 14=[Unhandled UI: ModalPage %1] 18=[Unhandled UI: Page %1] ', Format(Id, 0, 9)));
+        exit(StrSubstNo('11=[Unhandled UI: Page %1] 12=[Unhandled UI: Page %1] 13=[Unhandled UI: ModalPage %1] 14=[Unhandled UI: ModalPage %1] ', Format(Id, 0, 9)));
     end;
 }

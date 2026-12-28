@@ -23,7 +23,7 @@ impl Lowerer<'_> {
             let count = crate::own_named_page_methods::call_args(node);
             // A variable receiver runs the own procedure, so only `CurrPage` and bare names are asked.
             if (currpage || receiver.is_none())
-                && let Some(a) = crate::own_named_page_methods::beside_own_gate(self.ws, self.oi, id, currpage, count)
+                && let Some(a) = crate::own_named_page_methods::beside_own_gate(self.ws, self.oi, id, currpage, count)?
             {
                 self.assume(a);
             }

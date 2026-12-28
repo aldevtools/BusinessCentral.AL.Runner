@@ -62,12 +62,7 @@ pub(crate) fn platform_beside_own(
         && args == Some(0)
         && ws.objects[code_obj].kind == ObjKind::Page
         && member.eq_ignore_ascii_case("SaveRecord")
-        && ws.object_ast(code_obj).routines().any(|r| {
-            !r.is_trigger()
-                && r.name().eq_ignore_ascii_case("SaveRecord")
-                && r.is_internal()
-                && r.params().next().is_none()
-        })
+        && has_internal_save_record(ws, code_obj)
         && page_type(ws, code_obj).eq_ignore_ascii_case("ListPart");
     if pinned {
         return Some(BesideOwn::Pinned);
@@ -232,19 +227,48 @@ fn sees(ws: &Workspace, receiver: CaptionReceiver, code_obj: usize, o: &OwnCapti
 }
 
 /// The lowering's gate for builtin `id` called from `code_obj`: the assumption it marks where a platform page method is
-/// reached beside an own procedure of the name.
+/// reached beside an own procedure of the name, or the refusal of the one form no cell measured.
 pub(crate) fn beside_own_gate(
     ws: &Workspace,
     code_obj: usize,
     id: &str,
     currpage: bool,
     args: Option<usize>,
-) -> Option<Assumption> {
-    let member = id.strip_prefix("Page.")?.split('#').next()?;
-    match platform_beside_own(ws, code_obj, member, args, currpage)? {
-        BesideOwn::Pinned => None,
-        BesideOwn::Platform | BesideOwn::Overload => Some(Assumption::OwnProcedureBesidePageMethod),
+) -> Result<Option<Assumption>, String> {
+    let Some(member) = id.strip_prefix("Page.").and_then(|m| m.split('#').next()) else {
+        return Ok(None);
+    };
+    // Page code, `CurrPage.SaveRecord()` beside an own `internal` `SaveRecord`: pinned on a ListPart, measured on a
+    // CardPart (assumption own-procedure-beside-page-method). No cell has another page type.
+    if member.eq_ignore_ascii_case("SaveRecord")
+        && currpage
+        && args == Some(0)
+        && ws.objects[code_obj].kind == ObjKind::Page
+        && has_internal_save_record(ws, code_obj)
+        && !["ListPart", "CardPart"]
+            .iter()
+            .any(|t| page_type(ws, code_obj).eq_ignore_ascii_case(t))
+    {
+        return Err(
+            "CurrPage.SaveRecord() on a page other than a ListPart that declares an internal SaveRecord \
+             procedure (which one BC calls is pinned on a ListPart only)"
+                .to_string(),
+        );
     }
+    Ok(match platform_beside_own(ws, code_obj, member, args, currpage) {
+        None | Some(BesideOwn::Pinned) => None,
+        Some(BesideOwn::Platform | BesideOwn::Overload) => Some(Assumption::OwnProcedureBesidePageMethod),
+    })
+}
+
+/// Whether page `page` declares an `internal` parameterless `SaveRecord`.
+fn has_internal_save_record(ws: &Workspace, page: usize) -> bool {
+    ws.object_ast(page).routines().any(|r| {
+        !r.is_trigger()
+            && r.name().eq_ignore_ascii_case("SaveRecord")
+            && r.is_internal()
+            && r.params().next().is_none()
+    })
 }
 
 /// The argument count of call `node`, or of the call whose callee `node` is; None for a form without parentheses.
