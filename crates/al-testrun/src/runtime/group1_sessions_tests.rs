@@ -428,13 +428,44 @@ fn a_refused_call_of_the_login_or_company_open_holds_for_every_test() {
     ] {
         let a = refused_call_before_the_tests(event, on_run);
         let out = outcomes_and_hits_of_apps(&[("dep", &[], DEP), ("a", &["dep"], &a)], "T").0;
-        assert_eq!(out.len(), 2, "{event} {on_run}: {out:?}");
-        for (name, o) in &out {
-            assert!(
-                matches!(o, Outcome::NotRun(why) if why.contains("A read of rows by the runtime itself")),
-                "{event} {on_run} {name}: {o:?}"
-            );
+        both_refused(&out, &format!("{event} {on_run}"));
+    }
+}
+
+// The same where the second session takes the login's start in place of running it. Only a login raised through
+// Microsoft's code is replayed: over its stand-in (`login_tests::DEP`), with a subscriber to the event that makes the
+// login raised (`login::RAISE_ONLY`).
+#[test]
+fn a_refused_call_of_a_replayed_login_holds_for_every_test() {
+    use super::login_replay_tests::{compiled_with, run_as};
+    let at_lowering = "var a: Integer; d: Date; begin a := Date2DMY(d, 6); end;";
+    let company_open_refuses = "var L: Record Log; begin if L.Get(1) then; end;";
+    for on_run in ["", at_lowering, company_open_refuses] {
+        let raises = "codeunit 60955 Raises {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Guided Experience\", 'OnRegisterManualSetup', '', false, false)]
+            local procedure Register() begin end; }";
+        let (engine, l) = compiled_with(&(refused_call_before_the_tests(LOGIN, on_run) + raises));
+        for session in ["run", "replayed"] {
+            let opts = RunOptions {
+                login_replay: true,
+                ..Default::default()
+            };
+            let out = run_as(&engine, &l, "T", opts).outcomes;
+            both_refused(&out, &format!("{session} {on_run}"));
         }
+        let starts = crate::login_start::starts(&engine);
+        assert_eq!(starts.replayed(), 1, "{on_run}: {:?}", starts.line());
+    }
+}
+
+/// Asserts both tests of `refused_call_before_the_tests` were not run for their read past the set.
+fn both_refused(out: &[(String, Outcome)], what: &str) {
+    assert_eq!(out.len(), 2, "{what}: {out:?}");
+    for (name, o) in out {
+        assert!(
+            matches!(o, Outcome::NotRun(why) if why.contains("A read of rows by the runtime itself")),
+            "{what} {name}: {o:?}"
+        );
     }
 }
 
