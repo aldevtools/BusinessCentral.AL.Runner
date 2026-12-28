@@ -1,0 +1,3 @@
+# key	entry
+# The control: the related table has no subscriber, so no write of the skipped Rename reaches the audit table.
+PR Silent Reader::ReadsTheAuditOfARenameWithoutSubscriber	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError
