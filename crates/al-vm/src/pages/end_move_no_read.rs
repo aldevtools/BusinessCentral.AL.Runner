@@ -53,7 +53,9 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        self.stands_on_first_of_view(st, &rec, &key)
+        // `stands_on_first_of_view` trusts the window, which can start on a later row (the host went to another header and
+        // back). BC goes to the first row there; this keeps the runtime's usual read.
+        Ok(self.stands_on_first_of_view(st, &rec, &key)? && !self.has_row_before(&rec)?)
     }
 
     /// `First()` on a ListPart with OnFindRecord, OnNextRecord, OnAfterGetRecord and OnAfterGetCurrRecord (`find_list_part`) that stands on the first row of a window that starts at the view's start

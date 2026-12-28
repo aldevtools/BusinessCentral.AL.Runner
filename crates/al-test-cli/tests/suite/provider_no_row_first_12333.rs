@@ -131,6 +131,57 @@ page 69837 "PF Details"
         Calls.Add();
     end;
 }
+page 69839 "PF Find Details"
+{
+    PageType = ListPart;
+    SourceTable = "PF Line";
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field("Line No."; Rec."Line No.") { } } } }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Calls: Codeunit "PF Calls";
+    begin
+        Calls.Add();
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Calls: Codeunit "PF Calls";
+    begin
+        Calls.Add();
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Calls: Codeunit "PF Calls";
+    begin
+        Calls.Add();
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Calls: Codeunit "PF Calls";
+    begin
+        Calls.Add();
+    end;
+}
+page 69840 "PF Card Find"
+{
+    PageType = Card;
+    SourceTable = "PF Header";
+    layout
+    {
+        area(Content) { field("No."; Rec."No.") { } }
+        area(FactBoxes)
+        {
+            part(Lines; "PF Lines") { SubPageLink = "Header No." = field("No."); }
+            part(Details; "PF Find Details") { Provider = Lines; SubPageLink = "Header No." = field("Header No."); }
+        }
+    }
+}
 codeunit 69838 "PF Tests"
 {
     Subtype = Test;
@@ -234,6 +285,36 @@ codeunit 69838 "PF Tests"
             if Card.Details."Line No.".Value() <> Format(10000) then
                 Error('First() stayed on %1', Card.Details."Line No.".Value());
     end;
+
+    [Test]
+    procedure AfterAnotherHeaderTriggersRun()
+    var
+        Header: Record "PF Header";
+        Line: Record "PF Line";
+        Calls: Codeunit "PF Calls";
+        Card: TestPage "PF Card Find";
+    begin
+        Seed();
+        Header."No." := 'H3';
+        Header.Insert();
+        Line."Header No." := 'H3';
+        Line."Line No." := 20000;
+        Line.Insert();
+        Card.OpenView();
+        Header.Get('H2');
+        Card.GoToRecord(Header);
+        Header.Get('H1');
+        Card.GoToRecord(Header);
+        Header.Get('H3');
+        Card.GoToRecord(Header);
+        Header.Get('H1');
+        Card.GoToRecord(Header);
+        Calls.Reset();
+        if not Card.Details.First() then
+            Error('First() answered No');
+        if Calls.Count() = 0 then
+            Error('First() ran no trigger');
+    end;
 }
 "#;
 
@@ -253,4 +334,11 @@ fn first_after_no_provider_row_runs_nothing() {
 #[test]
 fn first_on_a_later_row_after_no_provider_row_moves() {
     passes("LaterRowMoves");
+}
+
+/// The window of the part starts on the second row after the host went to another header and back: First() reads, as
+/// before (measured: BC reads and goes to the first row there; the row the runtime then stands on is not asserted).
+#[test]
+fn first_on_a_row_with_one_before_reads() {
+    passes("AfterAnotherHeaderTriggersRun");
 }
