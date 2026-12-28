@@ -544,9 +544,16 @@ pub(super) fn write_ruled(
     let (b, stream_enc) = crate::stream::out_buf(Some(stream))?;
     let (behind, start, elsewhere) = {
         let buf = b.borrow();
-        let elsewhere = buf.dotnet_ahead || buf.line_breaks.after_stop.is_some();
-        (behind_a_declaration(&buf), buf.write_pos, elsewhere)
+        let behind = behind_a_declaration(&buf);
+        // Of two OutStreams opened on the empty Blob the runner does not know whose position this is until a document was
+        // written; BC gives each its own (`OpenBefore_P_w1252`), so main's answer stays.
+        let shared = !behind && buf.write_pos != 0 && buf.line_breaks.empty_opens > 1;
+        let elsewhere = shared || buf.dotnet_ahead || buf.line_breaks.after_stop.is_some();
+        (behind, buf.write_pos, elsewhere)
     };
+    // Unindented, `text` ends the line twice after a read declaration with an encoding, BC once (`O0_oL_w1252`, `O0_pL_utf8`).
+    // The line break is pull request 12394's rule: until then main's answer stays.
+    let elsewhere = elsewhere || !indent && super::declared_encoding::line_feed_after_read_declaration(h);
     let has_declaration = with(h, |d| matches!(d, XData::Document { decl: Some(_), .. }));
     let declared = match kind(h) {
         "XmlDocument" => measured_declaration(h),

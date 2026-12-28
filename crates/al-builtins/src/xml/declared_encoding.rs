@@ -173,6 +173,20 @@ pub(super) fn measured_declaration(h: &Handle) -> Option<Declared> {
     })
 }
 
+/// Whether the document `h` was read with an encoding in its declaration and a line feed behind it.
+pub(super) fn line_feed_after_read_declaration(h: &Handle) -> bool {
+    let decl = with(h, |d| match d {
+        XData::Document { decl, .. } => decl.clone(),
+        _ => None,
+    });
+    let read = decl.is_some_and(|d| {
+        with(&d, |x| matches!(x, XData::Declaration { encoding, explicit: false, .. } if !encoding.is_empty()))
+    });
+    read && children_of(h)
+        .first()
+        .is_some_and(|kid| with(kid, |d| matches!(d, XData::Text(t) if t == "\n")))
+}
+
 /// The refusal of a document `outstream_declaration` does not name, or that `write_to_position` does not write into this stream,
 /// with its cause. `clean`: `text` holds no character XML 1.0 does not allow.
 pub(super) fn refuse_document(h: &Handle, clean: bool, text: &str) -> NResult {
@@ -180,7 +194,12 @@ pub(super) fn refuse_document(h: &Handle, clean: bool, text: &str) -> NResult {
         _ if !clean => "it holds a character XML 1.0 does not allow",
         None => "its encoding name or XML version",
         Some(d) if d.enc.encode(text).is_none() => "it holds a character its encoding has no byte for",
-        Some(_) => "the stream holds a WriteTo that stopped, or .NET wrote to it",
+        Some(_) if line_feed_after_read_declaration(h) => {
+            "it has a line feed behind its declaration, or its stream is in a state no probe measured"
+        }
+        Some(_) => {
+            "the stream holds a WriteTo that stopped, .NET wrote to it, or two OutStreams were opened on the empty Blob"
+        }
     };
     unsupported(format!(
         "WriteTo(OutStream) of a document that does not declare encoding utf-8 (not pinned): {cause}"
