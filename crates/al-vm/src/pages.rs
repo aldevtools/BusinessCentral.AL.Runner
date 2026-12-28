@@ -389,6 +389,7 @@ mod trapped_card_blank_part;
 use trapped_card_blank_part::blank_part_host_refusal;
 mod ui_caption_translate;
 mod update_refresh_card;
+mod update_true_assigned_key;
 pub(crate) mod validate_xrec;
 mod validation_text;
 pub(crate) use open::{ExtClose, Saved, SavedRow, Taken, TestEndValues, written_by_routine};

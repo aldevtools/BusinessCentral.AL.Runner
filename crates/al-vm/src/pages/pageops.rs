@@ -1475,6 +1475,10 @@ impl Session {
                 assume(Assumption::XRecExtTriggersPartCaller);
             }
             let new_line_changed = pinned || on_card;
+            // Update(true) after the action assigned a key: nothing to save (update_true_assigned_key.rs).
+            if self.drop_assigned_key(st, method)? {
+                return Ok(());
+            }
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
             }

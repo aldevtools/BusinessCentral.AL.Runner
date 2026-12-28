@@ -226,6 +226,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
 - `pages/` (190 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
+- `pages/update_true_assigned_key.rs`: `CurrPage.Update(true)` after an action assigned a key. Entry: `drop_assigned_key`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
