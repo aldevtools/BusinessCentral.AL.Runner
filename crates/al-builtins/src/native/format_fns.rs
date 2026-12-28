@@ -127,9 +127,7 @@ pub(super) fn format_decimal_field(
                     return format_field_string(ctx, *d, len, t, places, mode);
                 }
                 if mode != 2 {
-                    return Err(Signal::unsupported(format!(
-                        "Format of a Decimal field with DecimalPlaces or an AutoFormat with the format string `{t}` (not pinned)"
-                    )));
+                    return Err(unpinned_field_string(t));
                 }
             }
             2
@@ -234,9 +232,7 @@ fn format_field_string(
     // (`formatstr::separators`), also where BC takes the string. The field does not repeat that error.
     let unit_amount = mode == 2;
     if !unit_amount && template.contains("<1000Character,") && matches!(out, Err(Signal::Error(_))) {
-        return Err(Signal::unsupported(format!(
-            "Format of a Decimal field with DecimalPlaces or an AutoFormat with the format string `{template}` (not pinned)"
-        )));
+        return Err(unpinned_field_string(template));
     }
     let pinned = !lone_standard
         && if unit_amount {
@@ -248,6 +244,13 @@ fn format_field_string(
         assume(Assumption::DecimalFieldFormatString);
     }
     out
+}
+
+/// The refusal of a format string on a Decimal field that has places.
+fn unpinned_field_string(template: &str) -> Signal {
+    Signal::unsupported(format!(
+        "Format of a Decimal field with DecimalPlaces or an AutoFormat with the format string `{template}` (not pinned)"
+    ))
 }
 
 /// Whether `out`, the text or error of a field's value, is also that of a Decimal variable with the unrounded value: then the

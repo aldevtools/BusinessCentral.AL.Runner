@@ -1,13 +1,20 @@
-# Measured on the 28 series by corpus PR 3028 (codeunit "LT Dec Field Fmt Strings"). Clean heads differ only because main ran them after a refused test.
+# Measured on the 28 series by corpus PR 3028 (codeunit "LT Dec Field Fmt Strings"). Main refused the codeunit's first test, so every
+# later test of main carries ran-after-refused-step. The head carries the same id after its own first refused test
+# (ExpressionFieldCommaString on the 27 series, SeparatorOtherCombination on the others): a head row then names it too.
+# PINNED row: the head result is clean and differs from main only by main's id. ASSUMED row: the head runs through the entry
+# (a string outside the older corpus cases, a FieldRef, or a Length); the ids are the head result's.
+# Expected failures: the UnitAmount tests on the 27 series (AutoFormatType 2 keeps the variable's text there) and
+# AmountSignIntegerDecimals on the others (the test expects the 27 series answer).
 DFFS Tests::AmountSignIntegerDecimals	PINNED corpus:"LT R6901 Dec Field Format"	27
 DFFS Tests::AmountSignIntegerDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)	29
-DFFS Tests::CommaMinPlaces	ASSUMED decimal-field-format-string (corpus PR 3028)
-DFFS Tests::CommaNegativeZero	ASSUMED decimal-field-format-string (corpus PR 3028)
-DFFS Tests::ExpressionFieldString	PINNED corpus:"LT R6901 Dec Field Format"
-DFFS Tests::FieldRefKeepsEveryDigit	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
-DFFS Tests::FieldRefPlainString	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
-DFFS Tests::LengthAppliesToMinPlacesText	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
-DFFS Tests::LengthPadsStars	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+DFFS Tests::CommaMinPlaces	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::CommaMinPlaces	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::CommaNegativeZero	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::CommaNegativeZero	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::FieldRefKeepsEveryDigit	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::FieldRefPlainString	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::LengthAppliesToMinPlacesText	ASSUMED decimal-field-format-string,format-length-number-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::LengthPadsStars	ASSUMED decimal-field-format-string,format-length-number-string,ran-after-refused-step (corpus PR 3028)
 DFFS Tests::Repro02NegativeHalfIsPadded	ASSUMED decimal-field-format-string (corpus PR 3028)
 DFFS Tests::Repro02RoundsToItsTwoPlaces	ASSUMED decimal-field-format-string (corpus PR 3028)
 DFFS Tests::Repro02SmallValue	ASSUMED decimal-field-format-string (corpus PR 3028)
@@ -16,14 +23,17 @@ DFFS Tests::Repro05WholeNumberGetsTwoZeros	ASSUMED decimal-field-format-string (
 DFFS Tests::Repro25FourDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)
 DFFS Tests::Repro25ThreeDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)
 DFFS Tests::ReproVariable	PINNED corpus:"LT R6901 Dec Field Format"
-DFFS Tests::SeparatorMinPlaces	ASSUMED decimal-field-format-string (corpus PR 3028)
-DFFS Tests::SeparatorOnVariable	ASSUMED decimal-field-format-string (corpus PR 3028)
-DFFS Tests::SeparatorUnitAmount	ASSUMED decimal-field-format-string (corpus PR 3028)
-DFFS Tests::StandardFourNegativeZero	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
-DFFS Tests::StandardThreeMinPlaces	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
-DFFS Tests::StandardZeroBetweenText	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
-DFFS Tests::StandardZeroNegativeZero	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
-DFFS Tests::TextCodeStillErrors	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+DFFS Tests::SeparatorMinPlaces	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::SeparatorMinPlaces	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::SeparatorOnVariable	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::SeparatorOnVariable	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::SeparatorUnitAmount	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::SeparatorUnitAmount	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::StandardFourNegativeZero	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::StandardThreeMinPlaces	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::StandardZeroBetweenText	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::StandardZeroNegativeZero	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::TextCodeStillErrors	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
 DFFS Tests::UnitAmountFormatNumberKeepsEveryDigit	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
 DFFS Tests::UnitAmountListedString	PINNED corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
 DFFS Tests::UnitAmountRoundsToFivePlaces	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs	27
@@ -31,3 +41,4 @@ DFFS Tests::UnitAmountRoundsToFivePlaces	ASSUMED decimal-field-format-string (co
 DFFS Tests::UnitAmountSignIntegerDecimals	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs	27
 DFFS Tests::UnitAmountSignIntegerDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)	29
 DFFS Tests::ExpressionFieldCommaString	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::ExpressionFieldString	PINNED corpus:"LT R6901 Dec Field Format"	29
