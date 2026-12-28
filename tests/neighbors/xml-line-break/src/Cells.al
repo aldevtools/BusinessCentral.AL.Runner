@@ -456,6 +456,40 @@ codeunit 69860 "Line Break Cells"
         Eq('@||<a><c xmlns="" /></a>', Stripped(Doc, true));
     end;
 
+    // A document type's system identifier and a declaration value are texts no element holds.
+    [Test]
+    procedure Disallowed_DocTypeSystem_KeptWhitespace_Lf()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@^<a/>', Doc, Root);
+        Root.AddBeforeSelf(XmlDocumentType.Create('a', '', Char(1), ''));
+        Eq('@||<!DOCTYPE a PUBLIC "" ""[]><a />', Stripped(Doc, true));
+    end;
+
+    [Test]
+    procedure Disallowed_DocTypeSystem_Indented_Space()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@ <a/>', Doc, Root);
+        Root.AddBeforeSelf(XmlDocumentType.Create('a', '', Char(1), ''));
+        Eq('@ <!DOCTYPE a PUBLIC "" ""[]><a />', Stripped(Doc, false));
+    end;
+
+    [Test]
+    procedure Disallowed_DeclarationVersion_Indented_Space()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@ <a/>', Doc, Root);
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0' + Char(1), 'utf-8', ''));
+        Eq('<?xml version="1.0" encoding="utf-8" standalone=""?> <a />', Stripped(Doc, false));
+    end;
+
     local procedure LoadRoot(Code: Text; var Doc: XmlDocument; var Root: XmlElement)
     begin
         XmlDocument.ReadFrom(Source(Code), Doc);

@@ -117,6 +117,47 @@ fn a_disallowed_character_in_an_element_value_keeps_the_older_line_end() {
     }
 }
 
+/// The same for a text no element holds: a document type's system identifier and the three values of a declaration.
+#[test]
+fn a_disallowed_character_in_a_document_type_or_declaration_keeps_the_older_line_end() {
+    // The second value is what one LF gives: the added line end belongs to a read declaration, not one AL sets.
+    for (edit, after_lf) in [
+        ("Root.AddBeforeSelf(XmlDocumentType.Create('a', '', B, ''));", "\r\n\r\n"),
+        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0' + B, 'utf-8', ''));", "\r\n"),
+        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8' + B, ''));", "\r\n"),
+        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', B));", "\r\n"),
+    ] {
+        for (code, indented, line_end) in [(10u8, false, after_lf), (32, true, " ")] {
+            let again = if indented { "W.PreserveWhitespace(false);" } else { "" };
+            let src = format!(
+                "codeunit 50100 C {{ procedure F(): Text var W: XmlWriteOptions; Doc: XmlDocument; Root: XmlElement; C: Text[1]; B: Text[1]; T: Text;
+                    begin
+                        C[1] := {code};
+                        B[1] := 1;
+                        W.PreserveWhitespace(true);
+                        {again}
+                        XmlDocument.ReadFrom('{UTF8}' + C + '<a/>', Doc);
+                        Doc.GetRoot(Root);
+                        {edit}
+                        Doc.WriteTo(W, T);
+                        exit(T);
+                    end; }}"
+            );
+            take_hits();
+            let written = text(al_testkit::run_with(&src, "C", "F", vec![]).map(|(v, _)| v));
+            let after = written.split_once("?>").map_or("", |(_, rest)| rest);
+            assert!(
+                after.starts_with(&format!("{line_end}<")),
+                "{edit} {code}: {written:?}"
+            );
+            assert!(
+                !take_hits().contains(&Assumption::XmlDeclarationLineBreak),
+                "{edit} {code}"
+            );
+        }
+    }
+}
+
 #[test]
 fn without_a_read_encoding_nothing_is_added() {
     for declaration in ["", "<?xml version=\"1.0\"?>", "<?xml version=\"1.0\" encoding=\"\"?>"] {
