@@ -562,7 +562,7 @@ impl Session {
 
     /// The store that holds the rows of `rec`'s table: every read of its rows and every write comes here, so a record that
     /// shares its table on an assumption notes it here (`TempId::rows_flagged`, set in `variant_copy.rs`). It never fails.
-    pub(crate) fn store_for(&mut self, rec: &Rec) -> Result<&mut MemStore, std::convert::Infallible> {
+    pub(crate) fn store_for(&mut self, rec: &Rec) -> Result<&mut MemStore, crate::variant_copy::Never> {
         self.mark_key_order(rec.borrow().table, false);
         let (store, flagged) = self.store_of(rec);
         if flagged {

@@ -12,7 +12,7 @@
 //! its own filters, key, sort order, marks and position. The value a `var` Variant parameter hands back to the caller's
 //! Variant moves the same way ([`Session::handed_back`]). Anything that is not a temporary record keeps the plain store.
 //!
-//! The cells C1-C7 and C9 of corpus:"LT VFV Tests" (codeunit 96471; [`Session::pinned`]) pin this. Every other shape rests on
+//! The cells C1-C7 and C9 of corpus:"LT VFV Tests" (codeunit 96471; [`Session::pinned_move`]) pin this. Every other shape rests on
 //! assumption `variant-move-keeps-table`: the new record's handle of the table is flagged (`TempId::flag_rows`), and a read or
 //! a write of the rows through it notes the assumption (`Session::store_for`). The move alone notes nothing.
 
@@ -164,7 +164,7 @@ impl Session {
             Value::Record(rc) if rc.borrow().temporary && self.variant_into_variant(site, f) => {
                 // Whether the record state and its table have no other holder than `v`.
                 let lone = Rc::strong_count(rc) == 1 && sole_holder(&rc.borrow());
-                let pinned = self.pinned(site, lone, &rc.borrow(), f);
+                let pinned = self.pinned_move(site, lone, &rc.borrow(), f);
                 Store::Move { pinned }
             }
             _ => Store::Assign,
@@ -210,7 +210,7 @@ impl Session {
     /// Whether the move is a cell of the probe ([`is_cell`]), each fact required by equality. The move runs in a test
     /// codeunit, in a `[Test]` method or a procedure with no attributes (C1, C4-C7, C9 in `[Test]` methods; C2 and C3 in
     /// local procedures), no trigger. `lone`: the record state and its table have no holder but the value moved.
-    fn pinned(&self, site: &VariantCopySite, lone: bool, rec: &RecordState, f: &Frame) -> bool {
+    fn pinned_move(&self, site: &VariantCopySite, lone: bool, rec: &RecordState, f: &Frame) -> bool {
         let running = &self.engine.program.objects[f.object];
         let r = &running.routines[f.routine];
         let attributes = match r.attributes.as_slice() {
@@ -284,6 +284,16 @@ fn filters(rec: &RecordState) -> Option<Filters> {
             Some(Filters::OneValueRange)
         }
         _ => None,
+    }
+}
+
+/// The error of a step that never fails (`Session::store_for`), so that it goes through `?` with the steps around it.
+#[derive(Debug)]
+pub(crate) enum Never {}
+
+impl From<Never> for Signal {
+    fn from(never: Never) -> Signal {
+        match never {}
     }
 }
 
