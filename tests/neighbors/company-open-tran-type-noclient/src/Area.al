@@ -21,7 +21,8 @@ codeunit 50250 "CTA Started"
     end;
 }
 
-// Sets an application area, then asks GuiAllowed, which the runner refuses in a started session: the open is undone.
+// Sets an application area, then asks GuiAllowed, which the runner refuses in a started session: the open is undone. BC runs it and
+// the codeunit reads #CTArea (standalone app on the 28 series, minor 5, a test session with a client). Main has the same answer.
 codeunit 50251 "CTA Subs"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
@@ -44,21 +45,19 @@ codeunit 50252 "CTA Tests"
     RequiredTestIsolation = Disabled;
 
     [Test]
-    procedure An_Undone_Open_Keeps_The_ApplicationArea()
+    procedure The_Codeunit_Reads_The_ApplicationArea_The_Open_Set()
     var
         Arm: Record "CTA Arm";
         Id: Integer;
-        Before: Text;
     begin
-        Before := ApplicationArea();
         Arm.Id := 1;
         Arm.Insert();
         Commit();
         if not StartSession(Id, Codeunit::"CTA Started") then
             Error('not started');
         Arm.Get(1);
-        if Arm.Areas <> Before then
-            Error('[%1] expected, [%2] found', Before, Arm.Areas);
+        if Arm.Areas <> '#CTArea' then
+            Error('[#CTArea] expected, [%1] found', Arm.Areas);
         Arm.Delete();
         Commit();
     end;
