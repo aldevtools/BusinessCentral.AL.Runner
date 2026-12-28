@@ -63,3 +63,4 @@ Neighbors BE Answer Tests::Modify_UList_End	ASSUMED page-trigger-answer-starts-y
 Neighbors BE Answer Tests::Modify_UList_ExtNo	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
 Neighbors BE Answer Tests::Modify_UList_OwnNo	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
 Neighbors BE Unmeasured Tests::VetoDelayed_Named	REFUSED OnInsertRecord answered No by an extension or a named return value
+Neighbors BE Open Tests::CardStaticModal_Exit	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)

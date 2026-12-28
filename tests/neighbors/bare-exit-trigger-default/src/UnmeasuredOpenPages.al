@@ -11,6 +11,30 @@ pageextension 78669 "Neighbors BE BlankX" extends "Neighbors BE Blank"
         S: Codeunit "Neighbors BE State";
 }
 
+page 78671 "Neighbors BE Modal Card"
+{
+    PageType = Card;
+    SourceTable = "Neighbors BE Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        S.Log('i');
+        exit(S.Mode() <> 'O:exit');
+    end;
+
+    var
+        S: Codeunit "Neighbors BE State";
+}
+
 page 78670 "Neighbors BE Temp"
 {
     PageType = List;
