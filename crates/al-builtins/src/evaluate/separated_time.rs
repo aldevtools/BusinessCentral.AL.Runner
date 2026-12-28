@@ -137,6 +137,10 @@ fn fields(body: &str) -> Option<Result<Clock, ()>> {
 fn read(t: &str) -> Option<Reading> {
     let (body, suffix) = suffix(t);
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    // The date shape `2099-12-19` is `time`'s own: it reads it with values inside the clock and refuses the rest.
+    if body.len() == 10 && body.as_bytes()[4] == b'-' && body.as_bytes()[7] == b'-' {
+        return None;
+    }
     // `PM 9.05` and `PM 13`: the designator before the time.
     if let Some(after) = t.get(..3).filter(|p| p.eq_ignore_ascii_case("PM ")).map(|_| &t[3..]) {
         let measured = read(after).is_some() || (after.len() <= 2 && digits(after));

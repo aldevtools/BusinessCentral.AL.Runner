@@ -2823,15 +2823,14 @@ mod tests {
         assert_eq!(ms("0:30:00\u{202F}AM", 0), Ok(Some(30 * 60_000)));
         assert_eq!(ms("13:00:00\u{202F}PM", 0), Ok(None));
         assert_eq!(ms("12:00:00\u{202F}PM", 9), Ok(None));
-        // Not pinned: hour 0 with PM.
-        assert!(ms("0:30:00 PM", 0).is_err());
-        // Not pinned: mixed case, two trailing narrow no-break spaces, hours 14 to 23 with PM, 13 with AM.
+        // FMEvalTimeForms.al (corpus PR 2990): hour 0 with PM, mixed case, hours above 12 with AM or PM.
+        assert_eq!(ms("0:30:00 PM", 0), Ok(Some(45_000_000)));
+        assert_eq!(ms("12:00:00 pM", 0), Ok(Some(43_200_000)));
+        assert_eq!(ms("23:00:00 PM", 0), Ok(None));
+        assert_eq!(ms("13:00:00 AM", 0), Ok(None));
+        // Not pinned: mixed case or a second narrow no-break space at U+202F.
         assert!(ms("12:00:00\u{202F}Pm", 0).is_err());
-        assert!(ms("12:00:00 pM", 0).is_err());
         assert!(ms("12:00:00\u{202F}PM\u{202F}\u{202F}", 0).is_err());
-        assert!(ms("14:00:00\u{202F}PM", 0).is_err());
-        assert!(ms("23:00:00 PM", 0).is_err());
-        assert!(ms("13:00:00 AM", 0).is_err());
         // corpus:"LT AJ Scalars"/Evaluate_Time_FromDateText.
         assert_eq!(ms("2021-12-19", 0), Ok(Some(((20 * 60 + 21) * 60 + 12) * 1000 + 190)));
         assert_eq!(ms("12/19/21", 0), Ok(Some(((12 * 60 + 19) * 60 + 21) * 1000)));
