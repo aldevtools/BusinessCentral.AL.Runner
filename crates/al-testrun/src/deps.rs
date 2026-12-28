@@ -41,6 +41,18 @@ pub struct Dependencies {
     pub skipped: Vec<String>,
     /// The same skipped dependencies with their parts, for a machine-readable report (al-runner issue 7139).
     pub skipped_details: Vec<SkippedDependency>,
+    /// The objects of the packages without AL source (ADR-013); [`Dependencies::extend_run`] gives them to a run's apps.
+    pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
+}
+
+/// The part of a cache key that the packages without AL source are: their lowering bakes the ids in. `None` when the
+/// run has none, so such a key stays as it was.
+pub fn unsourced_digest(unsourced: &al_ir::UnsourcedObjects) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    (!unsourced.is_empty()).then(|| {
+        let digest = Sha256::digest(serde_json::to_vec(unsourced).expect("strings and numbers serialize"));
+        format!("unsourced {}", al_cache::digest::hex(&digest))
+    })
 }
 
 /// One dependency app that was not loaded. `reason` is the full message of the resolver.
@@ -65,6 +77,16 @@ impl SkippedDependency {
 }
 
 impl Dependencies {
+    /// Appends the dependency apps' kinds and manifests to the workspace apps', and gives every app of the run the
+    /// objects of the packages without AL source (`runtime::Manifest::unsourced`).
+    pub fn extend_run(&self, kinds: &mut Vec<al_sema::AppKind>, manifests: &mut Vec<crate::runtime::Manifest>) {
+        kinds.extend(self.apps.iter().map(|_| al_sema::AppKind::Dependency));
+        manifests.extend(self.manifests.iter().cloned());
+        for m in manifests {
+            m.unsourced = self.unsourced.clone();
+        }
+    }
+
     /// Per dependency app (by app id), the reader of the layout files of its package or folder (read when a run asks for
     /// one: `al_vm` `report_layout_export`).
     pub fn layout_sources(&self) -> Vec<(String, al_ir::LayoutSourceRef)> {
@@ -162,7 +184,8 @@ impl Provision {
     }
 }
 
-fn app_json(dir: &Path) -> Result<AppJson, String> {
+/// The `app.json` of the app folder `dir`.
+pub fn app_json(dir: &Path) -> Result<AppJson, String> {
     let p = dir.join("app.json");
     let text = al_deps::load::read_text(&p)?;
     parse_app_json(&text).map_err(|e| format!("{}: {e}", p.display()))
@@ -297,29 +320,56 @@ fn neighbor_apps(parent: &Path, exclude: Option<&Path>) -> Result<Vec<(PathBuf, 
     Ok(apps)
 }
 
-/// `roots` and the apps of `apps` they depend on, each after the apps it depends on: a depth-first post-order over the
-/// declared dependencies in declaration order, so a dependency comes before the first app that needs it.
+/// `roots` and the apps of `apps` they depend on, each after the apps it depends on. Of the apps that may come next, a root
+/// goes by its place in `roots`, before the apps that are no root, and those go in the order a depth-first walk over the
+/// declared dependencies finds them: an app that depends on apps declared after it does not pull them in front of a root
+/// declared before them (corpus main app `dependencies`: the support app, which depends on XApp A and C, is declared
+/// first and is published last, after the internals fixture and XApp A, B, C, D, as ci.yml `app_dirs` publishes them: corpus master 8e11705c23 `.github/workflows/ci.yml:540`, pin 600cb7324e `ci.yml:407` for the apps
+/// it has). At the pin the main app has no support app, and both orders give the same result.
 fn in_dependency_order(apps: &[(PathBuf, AppJson)], roots: &[usize]) -> Result<Vec<PathBuf>, String> {
-    fn visit(at: usize, apps: &[(PathBuf, AppJson)], state: &mut [u8], out: &mut Vec<usize>) -> Result<(), String> {
-        match state[at] {
-            2 => return Ok(()),
-            1 => return Err(format!("{}: dependency cycle", apps[at].0.display())),
-            _ => {}
-        }
-        state[at] = 1;
-        for d in &apps[at].1.dependencies {
-            if let Some(next) = apps.iter().position(|(_, j)| j.id.eq_ignore_ascii_case(&d.id)) {
-                visit(next, apps, state, out)?;
+    fn needs(apps: &[(PathBuf, AppJson)], at: usize) -> Vec<usize> {
+        let deps = &apps[at].1.dependencies;
+        deps.iter()
+            .filter_map(|d| apps.iter().position(|(_, j)| j.id.eq_ignore_ascii_case(&d.id)))
+            .collect()
+    }
+    // The apps to place, in the order the walk finds them, with the place in `roots` of the root whose walk found them.
+    fn walk(apps: &[(PathBuf, AppJson)], at: usize, from: usize, found: &mut Vec<(usize, usize)>) {
+        if !found.iter().any(|f| f.0 == at) {
+            found.push((at, from));
+            for d in needs(apps, at) {
+                walk(apps, d, from, found);
             }
         }
-        state[at] = 2;
-        out.push(at);
-        Ok(())
     }
-    let mut state = vec![0u8; apps.len()];
-    let mut order = Vec::new();
-    for &r in roots {
-        visit(r, apps, &mut state, &mut order)?;
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    for (place, &r) in roots.iter().enumerate() {
+        walk(apps, r, place, &mut found);
+    }
+    // A root goes by its own place in `roots`; an app that is no root goes where the root that needs it first goes, so
+    // its dependencies come in the order of a depth-first walk (the old order where no app is declared before its dependency).
+    let place = |at: usize| {
+        let found_at = found.iter().position(|f| f.0 == at);
+        let from = found.iter().find(|f| f.0 == at).map_or(usize::MAX, |f| f.1);
+        (roots.iter().position(|&r| r == at).unwrap_or(from), found_at)
+    };
+    let found: Vec<usize> = found.iter().map(|f| f.0).collect();
+    let mut order: Vec<usize> = Vec::new();
+    while let Some(next) = found
+        .iter()
+        .copied()
+        .filter(|a| !order.contains(a))
+        .filter(|&a| {
+            needs(apps, a)
+                .iter()
+                .all(|d| *d == a || !found.contains(d) || order.contains(d))
+        })
+        .min_by_key(|&a| place(a))
+    {
+        order.push(next);
+    }
+    if let Some(&stuck) = found.iter().find(|a| !order.contains(a)) {
+        return Err(format!("{}: dependency cycle", apps[stuck].0.display()));
     }
     Ok(order.into_iter().map(|i| apps[i].0.clone()).collect())
 }
@@ -609,6 +659,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
             d.path.display()
         ));
         manifests.push(crate::runtime::Manifest {
+            unsourced: Default::default(),
             publisher: d.publisher.clone(),
             version: d.version.to_string(),
             resources: std::mem::take(&mut d.resources),
@@ -639,7 +690,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
             }),
             runtime: None,
             app_json_keys: Vec::new(),
-            platform_internals_visible_to: std::mem::take(&mut d.platform_internals_visible_to),
+            internals_visible_to: std::mem::take(&mut d.internals_visible_to),
         });
         summary.push(format!("{} {}", d.app.name, d.version));
         lazy.push(d.lazy);
@@ -657,6 +708,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
         paths,
         skipped,
         skipped_details,
+        unsourced: std::sync::Arc::new(loaded.unsourced),
     })
 }
 
@@ -714,6 +766,27 @@ mod tests {
             .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["xapp-a", "fixture", "xapp-b", "xapp-c"]);
+        // An app declared first that depends on apps declared after it (the support app: on A and C) comes after them,
+        // and does not move A in front of the fixture, which is declared before A (ci.yml `app_dirs`: fixture, A, B, C, support).
+        app_folder(t, "support", &json("s", &["a", "c"]), &[]);
+        let support_first = app_folder(t, "main3", &json("m3", &["s", "f", "a", "b", "c"]), &[]);
+        let names: Vec<String> = corpus_source_dirs(&support_first)
+            .unwrap()
+            .iter()
+            .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["fixture", "xapp-a", "xapp-b", "xapp-c", "support"]);
+        // The dependency of an earlier root that is no root itself (`x`) comes right before it, ahead of the later root.
+        app_folder(t, "x", &json("x", &[]), &[]);
+        app_folder(t, "needs-x", &json("nx", &["x"]), &[]);
+        app_folder(t, "later", &json("l", &[]), &[]);
+        let via_x = app_folder(t, "main4", &json("m4", &["nx", "l"]), &[]);
+        let names: Vec<String> = corpus_source_dirs(&via_x)
+            .unwrap()
+            .iter()
+            .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["x", "needs-x", "later"]);
     }
 
     /// Corpus CI also publishes a cross-app fixture the main app does not depend on (corpus `.github/workflows/ci.yml`,

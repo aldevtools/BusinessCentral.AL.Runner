@@ -53,6 +53,15 @@ const HANDLER_ERROR_CLOSE_TYPES: [&str; 3] = ["navigatepage", "cardpart", "listp
 /// (corpus:"LT PNS Events"/NoSourceCard_RunModal_Cancel_EventLog, corpus:"LT PNS Events"/NoSourceList_RunModal_Cancel_EventLog List, corpus:"LT PNS Events"/NoSourceWorksheet_RunModal_Cancel_EventLog Worksheet, corpus:"LT PNS Events"/NoSourceListPlus_RunModal_Cancel_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceStdDialog_RunModal_Cancel_EventLog StandardDialog).
 const LOOKUP_CANCEL_TYPES: [&str; 6] = ["", "card", "list", "worksheet", "listplus", "standarddialog"];
 
+/// The two close events of a page.
+const CLOSE_EVENTS: [&str; 2] = ["onqueryclosepageevent", "onclosepageevent"];
+
+fn unpinned_type_event(ev: &str, kind: &str) -> String {
+    format!(
+        "page event {ev} on a page without a source table (PageType {kind}): when the test client raises it there is not pinned"
+    )
+}
+
 /// What OpenNew does on a page over no table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::pages) enum NoSourceNew {
@@ -229,7 +238,14 @@ impl Session {
 
     /// The reason to refuse the open of a page without a source table that a subscriber of a platform page event listens to: a
     /// page type corpus:"LT PNS Events" does not pin.
-    pub(super) fn no_source_event_refusal(&self, engine: &Engine, st: &St, o: usize, ev: &str) -> Option<String> {
+    pub(super) fn no_source_event_refusal(
+        &self,
+        engine: &Engine,
+        st: &St,
+        o: usize,
+        ev: &str,
+        handled: bool,
+    ) -> Option<String> {
         let object = st.borrow().object as usize;
         let is_platform_event = al_ir::RAISED_PAGE_EVENTS.contains(&ev) || ev == "ondeleterecordevent";
         let action_event = matches!(ev, "onbeforeactionevent" | "onafteractionevent");
@@ -240,13 +256,41 @@ impl Session {
         if PINNED_TYPES.contains(&kind) {
             return None;
         }
+        // Raised by the close walk, or refused when the page closes otherwise (`refuse_no_source_close_outside_walk`).
+        if handled && CLOSE_EVENTS.contains(&ev) && self.no_source_close_events_on_walk(st) {
+            return None;
+        }
         if self.no_source_confirm_shape(st) {
             mark_no_source_confirm();
             return None;
         }
-        Some(format!(
-            "page event {ev} on a page without a source table (PageType {kind}): when the test client raises it there is not pinned"
-        ))
+        Some(unpinned_type_event(ev, kind))
+    }
+
+    /// A modal page over no table of a host type of the close walk that `PINNED_TYPES` lacks (a Document): subscribers of
+    /// its close events run in the walk after a handler's error only (assumption
+    /// `modal-handler-error-close-outside-lookup`).
+    fn no_source_close_events_on_walk(&self, st: &St) -> bool {
+        st.borrow().modal
+            && self.no_source_of(st, &crate::pages::modal_close_outside_lookup::PAGE_TYPES)
+            && !self.no_source_type_pinned(st)
+    }
+
+    /// Refuses a close that the walk does not run, of a page whose close subscribers the open let through for the walk: no
+    /// cell shows what a handler's OK, Cancel or return, or another error, raises there.
+    pub(in crate::pages) fn refuse_no_source_close_outside_walk(&self, st: &St) -> Result<(), Signal> {
+        if !self.no_source_close_events_on_walk(st) {
+            return Ok(());
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let declared = |ev: &str| {
+            engine.events.is_subscribed(object, ev) || engine.events.missing.contains_key(&(object, ev.to_string()))
+        };
+        match CLOSE_EVENTS.iter().find(|ev| declared(ev)) {
+            Some(ev) => unsupported(unpinned_type_event(ev, engine.object_facts[object].page_type_lower())),
+            None => Ok(()),
+        }
     }
 
     /// A ModalPageHandler that raised an error left a page over no table open (it has no parts): the platform closes it with its

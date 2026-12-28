@@ -6,7 +6,7 @@
 //! page declares and those its page extensions of the workspace add. A page of a dependency is not judged (its source is not
 //! at hand), and a subscriber without an element is left alone.
 
-use super::{offset_of, push};
+use super::{offset_of, push, scoped};
 use crate::workspace::{Diagnostic, ObjKind, Resolution, Workspace};
 use al_syntax::ast::NodeText;
 use al_syntax::{SyntaxKind, SyntaxNode, ast};
@@ -38,14 +38,7 @@ pub(super) fn subscriber_target(attr: &ast::Attribute) -> Option<SubscriberTarge
     let [kind, publisher, event, element, ..] = args.as_slice() else {
         return None;
     };
-    let scope = |n: &SyntaxNode| {
-        let mut k = n.children();
-        match (n.kind(), k.next(), k.next()) {
-            (SyntaxKind::ScopeExpr, Some(l), Some(r)) if l.kind() == SyntaxKind::NameRef => Some((l, r)),
-            _ => None,
-        }
-    };
-    let ((kl, kr), (pl, pr)) = (scope(kind)?, scope(publisher)?);
+    let ((kl, kr), (pl, pr)) = (scoped(kind)?, scoped(publisher)?);
     if !kl.text_string().eq_ignore_ascii_case("ObjectType") || pr.kind() != SyntaxKind::NameRef {
         return None;
     }

@@ -299,8 +299,8 @@ fn an_extension_trigger_that_errs_closes_the_host_at_the_refill_and_wraps_the_cl
 fn an_extension_trigger_with_an_unmeasured_call_refuses_at_the_refill_and_at_the_close() {
     for (mode, call) in [
         (7, "a report run other than Report.Run(Id, false)"),
-        // The report's own transaction rules refuse this one before the watch names it.
-        (9, "TransactionType = snapshot on report \"Wide Day Snapshot Report\""),
+        // Alone, this one raises that the transaction is stopped (corpus PR 2472 Snapshot_PendingWrite_ReportRun).
+        (9, "a report run other than Report.Run(Id, false)"),
         (8, "the page method Page.ObjectId"),
     ] {
         for at_close in [false, true] {
@@ -308,7 +308,7 @@ fn an_extension_trigger_with_an_unmeasured_call_refuses_at_the_refill_and_at_the
                 Err(Signal::Unsupported(why)) => {
                     let why = why.to_string();
                     assert!(
-                        why.contains(call) && (mode == 9 || why.contains("al-runner issue 10515")),
+                        why.contains(call) && why.contains("al-runner issue 10515"),
                         "{mode} {at_close}: {why}"
                     );
                 }

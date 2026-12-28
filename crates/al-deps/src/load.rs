@@ -7,13 +7,14 @@
 //! Entry points: `parse_app_json`, `read_package_at`, `scan_dir`.
 
 use crate::package::{
-    Manifest, PackageError, Sources, Vars, manifest_of_source_zip, read_info_with, read_package_with,
+    InternalsGrant, Manifest, PackageError, Sources, Vars, manifest_of_source_zip, read_info_with, read_package_with,
 };
 use crate::select::{
     APPLICATION_APP_ID, Candidate, DepDecl, MissingPolicy, Options, Project, SYSTEM_APP_ID, SelectError, resolve,
 };
 use crate::version::Version;
 use al_sema::workspace::AppSource;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// What `app.json` says about an app: enough to resolve its dependencies.
@@ -129,6 +130,28 @@ pub fn parse_app_json(text: &str) -> Result<AppJson, String> {
         application: ver(&v, "application")?,
         dependencies,
     })
+}
+
+/// The modules `internalsVisibleTo` of an `app.json` names, the one reading of it (`package.rs` reads the same of a
+/// `NavxManifest.xml`).
+pub fn app_json_internals_visible_to(text: &str) -> Vec<InternalsGrant> {
+    let v: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
+    let s = |o: &serde_json::Value, k: &str| o[k].as_str().unwrap_or_default().to_string();
+    let modules = v["internalsVisibleTo"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    modules
+        .iter()
+        .map(|m| {
+            // Older manifests spell the id `appId`, as for a dependency.
+            let id = if m["id"].is_string() { s(m, "id") } else { s(m, "appId") };
+            InternalsGrant {
+                id: id.to_ascii_lowercase(),
+                publisher: s(m, "publisher"),
+            }
+        })
+        .collect()
 }
 
 /// The name a dependency app's file at `path` (inside its package or folder) has in the workspace: `<app>/<path>`, with
@@ -346,9 +369,8 @@ pub struct DependencyApp {
     pub package_data: bool,
     /// The package data files of an app folder ([`package_data_files`]); empty for a package, whose files are not read.
     pub package_data_files: Resources,
-    /// For the platform package (`Role::Platform`), the modules its manifest grants access to its internal members;
-    /// empty for every other app (issue 7853: only System.app's grants are applied).
-    pub platform_internals_visible_to: Vec<crate::package::InternalsGrant>,
+    /// The modules the app grants access to its internal members (`Manifest::internals_visible_to`).
+    pub internals_visible_to: Vec<crate::package::InternalsGrant>,
 }
 
 #[derive(Debug, Default)]
@@ -359,6 +381,8 @@ pub struct Loaded {
     pub notes: Vec<String>,
     /// Dependencies no package satisfied.
     pub skipped: Vec<SelectError>,
+    /// What the packages without AL source of the dependencies list (`unsourced_objects`).
+    pub unsourced: al_ir::UnsourcedObjects,
     /// The ids the chosen `Application` aggregate depends on (it is in `apps` with no files); empty
     /// when none was chosen.
     pub application_aggregate: Vec<String>,
@@ -836,6 +860,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         optional_missing: _,
         application_aggregate,
     } = planned;
+    let unsourced = unsourced_objects(&pool, &paths, &skipped, &order, req.source_build, &mut notes)?;
     // The chosen `Application` aggregate is a listed app with no files whatever its package holds: a compiled package
     // whose symbols list no object ([`crate::empty`]) or the feed's `Application.Source.zip` (an `app.json` and a logo,
     // no `.al` file, no `SymbolReference.json`). BC publishes it as any other app: Published Application has its row
@@ -933,15 +958,74 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
             description: manifest.description.clone(),
             package_data: extras.package_data,
             package_data_files: extras.package_data_files,
-            platform_internals_visible_to: match role {
-                Role::Platform => manifest.internals_visible_to.clone(),
-                Role::Standard => Vec::new(),
-            },
+            internals_visible_to: manifest.internals_visible_to.clone(),
         });
     }
     loaded.notes = notes;
     loaded.skipped = skipped;
+    loaded.unsourced = unsourced;
     Ok(loaded)
+}
+
+/// The names and ids of the objects of every dependency that only packages without AL source satisfy (ADR-013,
+/// amendment 2026-12-26). One package per app: the nearest place searched, then the highest version, as for a package
+/// with source.
+fn unsourced_objects(
+    pool: &[Candidate],
+    paths: &[Option<PathBuf>],
+    skipped: &[SelectError],
+    order: &[usize],
+    hint: Option<&str>,
+    notes: &mut Vec<String>,
+) -> Result<al_ir::UnsourcedObjects, String> {
+    let best = |id: &str, min: Version| {
+        (0..pool.len())
+            .filter(|&i| {
+                let c = &pool[i];
+                !c.has_source && c.id.eq_ignore_ascii_case(id) && c.version >= min
+            })
+            .min_by_key(|&i| (pool[i].tier, std::cmp::Reverse(pool[i].version), i))
+    };
+    // Each missing app once, with the highest minimum any dependent asks for.
+    let mut wanted: BTreeMap<String, Version> = BTreeMap::new();
+    for s in skipped {
+        if let SelectError::Missing { dep, .. } = s {
+            let min = wanted.entry(dep.id.to_ascii_lowercase()).or_insert(dep.min);
+            *min = (*min).max(dep.min);
+        }
+    }
+    let mut chosen: Vec<usize> = wanted.iter().filter_map(|(id, &min)| best(id, min)).collect();
+    let selected = order.iter().copied().filter(|&i| !pool[i].has_source);
+    chosen.extend(selected.filter(|&i| !wanted.contains_key(&pool[i].id.to_ascii_lowercase())));
+    // The aggregate declares no objects and is loaded as an app of its own.
+    chosen.retain(|&i| !pool[i].id.eq_ignore_ascii_case(APPLICATION_APP_ID));
+    chosen.sort_unstable();
+    chosen.dedup();
+    let mut out = al_ir::UnsourcedObjects::default();
+    for i in chosen {
+        let Some(path) = paths[i].as_ref().filter(|p| p.is_file()) else {
+            continue;
+        };
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let listed = match crate::package::read_symbol_file(&bytes, &vars_for(path, hint)) {
+            Ok(None) => continue,
+            Ok(Some(symbols)) => crate::symbols::listed_objects(&symbols).ok_or("it is not a symbol file".into()),
+            Err(e) => Err(e.to_string()),
+        };
+        match listed {
+            Ok(objects) => out.packages.push(al_ir::UnsourcedPackage {
+                app_id: pool[i].id.clone(),
+                name: pool[i].name.clone(),
+                publisher: pool[i].publisher.clone(),
+                objects,
+            }),
+            Err(why) => notes.push(format!(
+                "{}: its SymbolReference.json cannot be read, so its object names are not known: {why}",
+                path.display()
+            )),
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -1101,7 +1185,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_platform_package_carries_its_internals_grants() {
+    fn every_package_carries_its_internals_grants() {
         let dir = tempfile::tempdir().unwrap();
         let grant = r#"<InternalsVisibleTo><Module Id="C64D75F0-E9F1-4D0F-9949-CD453B9B1466" Name="Guided Experience" Publisher="Microsoft" /></InternalsVisibleTo>"#;
         for (file, id, name, al) in [
@@ -1128,19 +1212,20 @@ mod tests {
         .unwrap();
         let grants = |name: &str| {
             let a = loaded.apps.iter().find(|a| a.app.name == name).unwrap();
-            a.platform_internals_visible_to
+            a.internals_visible_to
                 .iter()
                 .map(|g| (g.id.clone(), g.publisher.clone()))
                 .collect::<Vec<_>>()
         };
-        assert_eq!(
-            grants("System"),
-            [(
-                "c64d75f0-e9f1-4d0f-9949-cd453b9b1466".to_string(),
-                "Microsoft".to_string()
-            )]
-        );
-        assert!(grants("Other").is_empty());
+        for name in ["System", "Other"] {
+            assert_eq!(
+                grants(name),
+                [(
+                    "c64d75f0-e9f1-4d0f-9949-cd453b9b1466".to_string(),
+                    "Microsoft".to_string()
+                )]
+            );
+        }
     }
 
     #[test]
@@ -1506,6 +1591,84 @@ mod tests {
         assert_eq!(loaded.apps.len(), 1);
         assert!(loaded.skipped.is_empty());
         assert!(loaded.apps[0].app.files.iter().any(|(_, t)| t.contains("codeunit 9 S")));
+    }
+
+    /// Two dependents ask for one app that only packages without source have: the package that serves both is listed,
+    /// and only it.
+    #[test]
+    fn one_package_without_source_per_app_serves_the_highest_minimum() {
+        let near = tempfile::tempdir().unwrap();
+        let far = tempfile::tempdir().unwrap();
+        for (dir, version) in [(near.path(), "1.0.0.0"), (far.path(), "2.0.0.0")] {
+            let manifest = format!(
+                r#"<Package><App Id="sym" Name="Sym" Publisher="Test" Version="{version}" /><Dependencies/></Package>"#
+            );
+            let symbols = format!(r#"{{"Codeunits":[{{"Id":50330,"Name":"V{}"}}]}}"#, &version[..1]);
+            let z = Builder::new()
+                .add("NavxManifest.xml", manifest.as_bytes(), true)
+                .add("SymbolReference.json", symbols.as_bytes(), true)
+                .finish();
+            std::fs::write(dir.join("sym.app"), navx(&z)).unwrap();
+        }
+        let loaded = load_dependencies(&Request {
+            project: &project(&[("sym", "Sym", "1.0.0.0"), ("sym", "Sym", "2.0.0.0")]),
+            workspace_apps: &[],
+            search_dirs: &[near.path().to_path_buf(), far.path().to_path_buf()],
+            missing: MissingPolicy::Skip,
+            source_build: None,
+            application_implies_dependencies: false,
+            lazy_sources: false,
+        })
+        .unwrap();
+        let names: Vec<&str> = loaded
+            .unsourced
+            .packages
+            .iter()
+            .flat_map(|p| p.objects.iter().map(|o| o.name.as_str()))
+            .collect();
+        assert_eq!(names, ["V2"]);
+    }
+
+    /// A symbol file that cannot be unpacked, or that is not a symbol file, gives no names and a note; the run goes on.
+    #[test]
+    fn a_symbol_file_that_cannot_be_read_gives_no_names_and_a_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = |id: &str| {
+            format!(
+                r#"<Package><App Id="{id}" Name="{id}" Publisher="Test" Version="1.0.0.0" /><Dependencies/></Package>"#
+            )
+        };
+        let damaged = Builder::new()
+            .add("NavxManifest.xml", manifest("damaged").as_bytes(), true)
+            .add_with_crc("SymbolReference.json", br#"{"Codeunits":[{"Id":1,"Name":"A"}]}"#, 0)
+            .finish();
+        std::fs::write(dir.path().join("damaged.app"), navx(&damaged)).unwrap();
+        let other = Builder::new()
+            .add("NavxManifest.xml", manifest("other").as_bytes(), true)
+            .add("SymbolReference.json", b"not json", true)
+            .finish();
+        std::fs::write(dir.path().join("other.app"), navx(&other)).unwrap();
+        let loaded = load_dependencies(&Request {
+            project: &project(&[("damaged", "damaged", "1.0.0.0"), ("other", "other", "1.0.0.0")]),
+            workspace_apps: &[],
+            search_dirs: &[dir.path().to_path_buf()],
+            missing: MissingPolicy::Skip,
+            source_build: None,
+            application_implies_dependencies: false,
+            lazy_sources: false,
+        })
+        .unwrap();
+        assert!(loaded.unsourced.is_empty(), "{:?}", loaded.unsourced);
+        for file in ["damaged.app", "other.app"] {
+            assert!(
+                loaded
+                    .notes
+                    .iter()
+                    .any(|n| n.contains(file) && n.contains("object names are not known")),
+                "{file}: {:?}",
+                loaded.notes
+            );
+        }
     }
 
     #[test]

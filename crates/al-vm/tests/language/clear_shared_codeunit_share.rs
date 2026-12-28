@@ -215,14 +215,20 @@ fn clear_all_of_an_unshared_register_keeps_its_rows() {
     assert_eq!(cell("RegUnsharedEmptied"), (format!("rows=0 {RESET}"), false));
 }
 
-// The register shapes ClearSharedCodeunitSetterOwner.al lists as not measured refuse: a SingleInstance or Subtype = Normal
+// The register shapes ClearSharedCodeunitSetterOwner.al lists as not measured refuse: a Subtype = Normal
 // owner, a record that is not temporary that read a row, and an unshared register whose table a record outside shares.
 #[test]
 fn clear_all_of_a_register_in_an_unmeasured_shape_refuses() {
-    assert_refused("RegSiOwner", "whose instance another variable shares");
     assert_refused("RegNormalOwner", "whose instance holds temporary rows");
     assert_refused("RegRecRead", "whose instance another variable shares");
     assert_refused("RegUnsharedCopy", "a temporary table that another record shares");
+}
+
+// The register under a SingleInstance owner, shared after a call wrote rows (ClearSharedCodeunitTwoHolders.al
+// SIReg_TwoGlobalPair_Rows :20836).
+#[test]
+fn clear_all_of_a_shared_register_in_a_single_instance_owner_runs() {
+    assert_eq!(cell("RegSiOwner"), ("done".to_string(), true));
 }
 
 // An unshared register with a TableNo and one more global, a Text, is reset in place with its rows kept and the Text empty

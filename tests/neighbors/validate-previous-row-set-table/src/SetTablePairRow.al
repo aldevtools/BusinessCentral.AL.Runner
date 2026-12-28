@@ -15,8 +15,20 @@ table 69857 "REC SetTable Pair Row"
                 VerifyLocal(Rec, xRec);
             end;
         }
-        field(2; GroupKey; Code[10]) { }
-        field(3; BatchKey; Code[10]) { }
+        field(2; GroupKey; Code[10])
+        {
+            trigger OnValidate()
+            begin
+                VerifyLocal(Rec, xRec);
+            end;
+        }
+        field(3; BatchKey; Code[10])
+        {
+            trigger OnValidate()
+            begin
+                VerifyGlobal(Rec, xRec);
+            end;
+        }
         field(4; PriceKey; Decimal)
         {
             trigger OnValidate()

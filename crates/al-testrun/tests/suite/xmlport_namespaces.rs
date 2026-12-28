@@ -1,8 +1,9 @@
 //! XmlPort `Namespaces`, the `NamespacePrefix` of a field element, and `AutoCalcField` on a field node
 //! (corpus xmlports/shapes-properties/YXmlPortProps.al:652-679 NodeProperties_Export_NamesPrefixesAutoCalc,
 //! NodeProperties_Import_NamesPrefixes). A prefixed element is written `p:Name` and the root declares `xmlns:p`;
-//! the prefix on an attribute is not written. An import needs the prefix on the element. Declared but unused
-//! namespaces, a prefix that is not declared and more than one namespace are not pinned and are refused.
+//! the prefix on an attribute is not written. An import needs the prefix on the element. A declared namespace no element
+//! uses is read as the same port without `Namespaces` (assumption `xmlport-unused-namespace-prefix`, corpus PR 2280); a
+//! prefix that is not declared is not pinned and is refused.
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
@@ -82,7 +83,7 @@ codeunit 50550 "T"
         if GetLastErrorCode() <> 'XmlPortInvalidXml' then Error('code %1', GetLastErrorCode());
     end;
     [Test]
-    procedure DeclaredButUnusedIsRefused()
+    procedure DeclaredButUnusedIsServed()
     begin
         Seed();
         Export(50552);
@@ -129,11 +130,14 @@ fn an_import_needs_the_prefix_on_the_element() {
 }
 
 #[test]
-fn unpinned_namespace_shapes_are_refused() {
-    for t in ["DeclaredButUnusedIsRefused", "UndeclaredPrefixIsRefused"] {
-        match outcome(t) {
-            Outcome::NotRun(why) => assert!(why.contains("namespace"), "{t}: {why}"),
-            other => panic!("{t}: {other:?}"),
-        }
+fn a_declared_namespace_no_element_uses_is_served_like_the_port_without_it() {
+    assert_eq!(outcome("DeclaredButUnusedIsServed"), Outcome::Pass);
+}
+
+#[test]
+fn an_undeclared_prefix_is_refused() {
+    match outcome("UndeclaredPrefixIsRefused") {
+        Outcome::NotRun(why) => assert!(why.contains("namespace"), "{why}"),
+        other => panic!("{other:?}"),
     }
 }

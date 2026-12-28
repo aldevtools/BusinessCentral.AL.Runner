@@ -42,6 +42,18 @@ codeunit 50971 "RE C"
         R.Insert();
         asserterror Error('undone');
     end;
+
+    procedure Reads()
+    var
+        R: Record "RE Row";
+    begin
+        R.Id := 1;
+        R.Insert();
+        R.Get(1);
+        if R.Get(2) then;
+        R.FindSet();
+        R.Next();
+    end;
 }
 "#;
 
@@ -109,5 +121,30 @@ fn recording_transaction_ends_reaches_no_table() {
     };
     let (without, with) = (reached(false), reached(true));
     assert_eq!((without.3, with.3), (0, 2));
+    assert_eq!((without.0, without.1, without.2), (with.0, with.1, with.2));
+}
+
+/// The loads (ADR-030 amendment 2026-12-22, al-runner issue 10894 part 2) read the record variable only: the counts of the
+/// store and what was reached are the same with and without events.
+#[test]
+fn recording_loads_reads_nothing_of_the_store() {
+    let reached = |events: bool| {
+        let mut b = Built::from_source(SRC);
+        b.session.enable_capture(al_vm::CaptureConfig {
+            values: !events,
+            loops: false,
+            events,
+        });
+        b.session.store_mut().watch([50970].into());
+        let before = al_data::memory::store_ops();
+        b.run_in("RE C", "Reads").unwrap();
+        let done = al_data::memory::store_ops() - before;
+        let loads = b.session.take_record_events().map_or(0, |e| e.loads.len());
+        let store = b.session.store_mut();
+        let watched = (store.watch_hits(), store.watch_reads(), store.writes());
+        (done, b.session.data_access(), watched, loads)
+    };
+    let (without, with) = (reached(false), reached(true));
+    assert_eq!((without.3, with.3), (0, 4));
     assert_eq!((without.0, without.1, without.2), (with.0, with.1, with.2));
 }

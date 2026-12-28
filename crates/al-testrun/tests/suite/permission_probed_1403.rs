@@ -1,8 +1,10 @@
 //! The permission cells corpus:"LT IA Inherent Lower Case"/IA_LowerCaseAttribute and
 //! corpus:"LT PC Probes" pin: each measured shape passes with no assumption marked, and each neighbor below differs
-//! in one fact the probe did not measure and keeps main's refusal.
+//! in one fact the probe did not measure and keeps main's refusal. A lower-case letter outside the pinned cells runs
+//! flagged (corpus PR 2452).
 
 use super::permission_writes::{BASE, run_main_on_target};
+use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, TestResult};
 
@@ -548,7 +550,7 @@ codeunit 52430 "PQ Tests"
         C.InsertTwoLetters();
     end;
 
-    // A read denied to code whose Permissions grants it, no attribute on the stack: main named `Read`; not measured.
+    // A read denied to code whose Permissions grants it, no attribute on the stack.
     [Test]
     procedure IndirectReadWithoutAttribute()
     var
@@ -572,7 +574,7 @@ codeunit 52430 "PQ Tests"
         B.FindFirst();
     end;
 
-    // A Modify from table extension code: not measured.
+    // A Modify from a procedure of table extension code, whose base table declares no Permissions.
     [Test]
     procedure TableExtensionModify()
     var
@@ -747,10 +749,23 @@ fn result(major: u16, test: &str) -> &'static TestResult {
         .unwrap_or_else(|| panic!("{test} did not run"))
 }
 
+const LETTERS: Assumption = Assumption::InherentPermissionsLowerCaseLetters;
+
 fn assert_clean(major: u16, test: &str) {
     let r = result(major, test);
     assert_eq!(r.outcome, Outcome::Pass, "{test} on {major}");
     assert!(r.assumptions.is_empty(), "{test} on {major}: {:?}", r.assumptions);
+}
+
+// Another step of the shared run may be refused before this test, which adds its own mark.
+fn assert_flagged(major: u16, test: &str) {
+    let r = result(major, test);
+    assert_eq!(r.outcome, Outcome::Pass, "{test} on {major}");
+    assert!(
+        r.assumptions.contains(&LETTERS),
+        "{test} on {major}: {:?}",
+        r.assumptions
+    );
 }
 
 fn assert_refused(major: u16, test: &str, reason: &str) {
@@ -764,8 +779,14 @@ fn assert_refused(major: u16, test: &str, reason: &str) {
 fn measured_no_match_reads_pass_and_neighbors_refuse() {
     assert_clean(28, "NoMatchFindSetDenied");
     assert_clean(28, "NoMatchIsEmptyAllowed");
+    // BC 28.5 denies these (the fixture run as a standalone app); corpus PR 2487 measures the row-count axis. Assumption
+    // inherent-permissions-lower-case-letters.
     for test in ["NoMatchThreeRows", "NoMatchOtherValue", "NoMatchInTestMethod"] {
-        assert_refused(28, test, "a read other than FindFirst that finds no row");
+        let outcome = &result(28, test).outcome;
+        assert!(
+            matches!(outcome, Outcome::Fail(why) if why.contains("PQ T Read")),
+            "{test}: {outcome:?}"
+        );
     }
 }
 
@@ -778,22 +799,35 @@ fn measured_indirect_letters_pass_and_neighbors_refuse() {
     ] {
         assert_clean(28, test);
     }
-    assert_refused(28, "TwoLetters", "an indirect [InherentPermissions] attribute");
-    for test in [
-        "LetterISetGrantsRead",
-        "LetterINoPermsSetGrantsRead",
-        "LetterITableWithTrigger",
-    ] {
-        assert_refused(28, test, "an indirect [InherentPermissions] attribute");
+    // Shapes corpus PR 2452 (open) measures: served, and flagged.
+    for test in ["TwoLetters", "LetterISetGrantsRead", "LetterITableWithTrigger"] {
+        assert_flagged(28, test);
     }
+    // No Permissions property: the set's Read does not allow the Insert, which fails with BC's denial.
+    let r = result(28, "LetterINoPermsSetGrantsRead");
+    assert!(
+        matches!(&r.outcome, Outcome::Fail(why) if why.contains("TableData 52400 PQ T Insert")),
+        "{:?}",
+        r.outcome
+    );
+    // A Get denied to code whose Permissions grants it names `IndirectRead`, with or without an attribute (PR 2452).
+    assert_flagged(28, "IndirectReadWithoutAttribute");
+    // Find('=') of an existing row: the same text (PR 2452), and for Next, GetBySystemId and a FindFirst with no matching row
+    // (corpus PR 2487), which these tests do not catch.
     for test in [
-        "IndirectReadWithoutAttribute",
+        "IndirectFindEq",
         "IndirectNext",
         "IndirectNoMatchFindFirst",
-        "IndirectFindEq",
         "IndirectGetBySystemId",
     ] {
-        assert_refused(28, test, "by code whose Permissions property grants it");
+        let r = result(28, test);
+        assert!(
+            matches!(&r.outcome, Outcome::Fail(why) if why.contains("PQ T IndirectRead"))
+                && r.assumptions.contains(&LETTERS),
+            "{test}: {:?} {:?}",
+            r.outcome,
+            r.assumptions
+        );
     }
 }
 
@@ -813,7 +847,15 @@ fn extension_code_grants_follow_the_measured_majors() {
     for major in [28, 29] {
         assert_clean(major, "TableExtensionTriggerInsert");
         assert_clean(major, "PageExtensionOpenViewCloses");
-        assert_refused(major, "TableExtensionModify", "which Permissions property covers");
+        // A procedure of the extension reads under the extended table's Permissions (corpus PR 2487), which "PQ E" lacks.
+        let r = result(major, "TableExtensionModify");
+        assert!(
+            matches!(&r.outcome, Outcome::Fail(why) if why.contains("PQ B Read: base"))
+                && r.assumptions.contains(&LETTERS),
+            "{major}: {:?} {:?}",
+            r.outcome,
+            r.assumptions
+        );
         assert_refused(major, "PageExtensionOpenEdit", "which Permissions property covers");
         assert_refused(
             major,

@@ -63,7 +63,7 @@ impl Session {
         let mut above = Vec::new();
         while self.nav_next(st, -1)? {
             above.push((self.row_key(&rec)?, rec.borrow().fields.clone()));
-            if above.len() >= Self::WINDOW {
+            if fills_a_load(above.len()) {
                 return refuse("with more marked rows than a window holds");
             }
         }
@@ -109,11 +109,11 @@ impl Session {
         });
         {
             let mut s = st.borrow_mut();
-            s.window = held.into();
-            s.window_from_start = true;
-            s.window_whole = true;
-            s.window_eof = true;
-            s.view_read_to_end = true;
+            s.window.set_rows(held);
+            s.window.from_start = true;
+            s.window.whole = true;
+            s.window.eof = true;
+            s.window.read_to_end = true;
             s.cursor = Cursor::Row;
             s.draft = false;
             s.stale = false;

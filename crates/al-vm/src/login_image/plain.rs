@@ -157,6 +157,8 @@ impl PlainFilterExpr {
                 PlainFilterExpr::UnpinnedMatch(Box::new(PlainFilterExpr::of(i)?), t.clone())
             }
             FilterExpr::UnpinnedText(i) => PlainFilterExpr::UnpinnedText(Box::new(PlainFilterExpr::of(i)?)),
+            // A condition of one query read, never in an image.
+            FilterExpr::TrimmedIn(_) => return None,
         })
     }
 
@@ -213,7 +215,7 @@ impl PlainFilter {
     /// The filter this plain filter is.
     pub(crate) fn filter(&self) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: self.lang,
             field: self.field,
             expr: self.expr.expr(),

@@ -1,0 +1,13 @@
+# gate: al-vm/src/records/by_value_view/hand_on.rs, validate_row_set_table
+RowSource	cells	FindEqual|NextTwo|Rename|TransferFields
+Caller	cells	TestCodeunit
+Validate	cells	ExplicitValue
+Field	cells	NonKeyInteger
+Procedure	cells	Global
+Arguments	cells	RecThenXRec
+Table	cells	PermanentUnextended
+TableSubscribers	cells	Absent
+View	cells	PrimaryAscending
+Filter	cells	CodeKeyEquality
+FilterGroup	cells	0
+FilterCount	cells	1

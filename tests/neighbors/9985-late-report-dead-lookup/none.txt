@@ -1,1 +1,0 @@
-Deletes stack, time and coverage lookups no run can reach (a late-reported test never had them kept); no AL-visible change, test lines are unchanged.

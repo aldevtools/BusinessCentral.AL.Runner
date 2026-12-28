@@ -15,27 +15,68 @@ const SYSTEM_ID: u32 = 2_000_000_000;
 type GonePartial = (std::sync::Arc<TableDef>, Vec<Value>, FieldSet);
 
 impl Session {
-    /// A read of field `p` that is not loaded, whose row was deleted and inserted again under the same key: the row has another
-    /// SystemId, so BC raises InconsistentRead instead of loading it (P170JitLoadGone.al:1006-1020
-    /// PG_RowDeletedAndInsertedAgainWithSameKey). `None` when the SystemId is the same or either side has none.
+    /// A read of field `p` that is not loaded, when the stored row no longer holds a value the record fetched: BC raises
+    /// InconsistentRead instead of loading it, and names the field. `held` is the record's fields now, `fetched` the row
+    /// as it was fetched (under a key assigned since, the row read is still the fetched one), `have` the loaded fields.
+    /// - Its SystemId: the row was deleted and inserted again under the same key (P170JitLoadGone.al:1006-1020
+    ///   PG_RowDeletedAndInsertedAgainWithSameKey). A SystemId assigned in the buffer is not compared: the read gives
+    ///   the row's value with no error (al-runner PR 11106 review round 2, cells `C_S22`, `C_S42`, corpus PR 2478), as
+    ///   after an `Insert` under a new key gave the buffer a new one (review round 1, cells `C_S1I_*`).
+    /// - A loaded field the record still holds as fetched, changed through another variable (P81LoadFields.al:1316
+    ///   Y64_ModifyAll_PartialRecord_LoadedField: `Name`, loaded, changed by a `ModifyAll`; the read of `Qty` names
+    ///   `Name`). A change of a field that is not loaded raises nothing at the read (PR 11106 cell `C_S10`).
+    ///
+    /// `None` when every compared value is the same.
     pub(crate) fn jit_inconsistent_read(
         &self,
         t: &TableDef,
-        fields: &[Value],
+        (held, fetched, have): (&[Value], &[Value], &FieldSet),
         stored: &[Value],
         p: usize,
     ) -> Result<Option<Signal>, Signal> {
-        let Some(sid) = t.fields.iter().position(|f| f.id == SYSTEM_ID) else {
+        let changed = |q: usize| match (fetched.get(q), stored.get(q)) {
+            (Some(Value::Blob(_)), _) | (_, Some(Value::Blob(_))) => false,
+            (Some(a), Some(b)) => !a.identical(b),
+            _ => false,
+        };
+        let system_id = (t.fields.iter().position(|f| f.id == SYSTEM_ID)).filter(|&q| {
+            matches!(
+                (fetched.get(q), stored.get(q)),
+                (Some(Value::Guid(_)), Some(Value::Guid(_)))
+            ) && changed(q)
+        });
+        let loaded = || {
+            (0..t.fields.len()).find(|&q| {
+                let f = &t.fields[q];
+                f.stored
+                    && f.id < FIRST_SYSTEM_FIELD
+                    && have.contains(q)
+                    && held.get(q).zip(fetched.get(q)).is_some_and(|(h, f)| h.identical(f))
+                    && changed(q)
+            })
+        };
+        let buffer_only = t
+            .fields
+            .iter()
+            .zip(held)
+            .zip(stored)
+            .any(|((f, h), s)| f.id == SYSTEM_ID && matches!((h, s), (Value::Guid(a), Value::Guid(b)) if a != b));
+        if system_id.is_none() && buffer_only {
+            // The buffer's SystemId differs and the fetched one does not: no error for it (`xrec-insert-delete-call`).
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecInsertDeleteCall);
+        }
+        let Some(q) = system_id.or_else(loaded) else {
             return Ok(None);
         };
-        match (fields.get(sid), stored.get(sid)) {
-            (Some(Value::Guid(a)), Some(Value::Guid(b))) if a != b => {}
-            _ => return Ok(None),
-        }
-        let key = self.identification(t, fields)?;
+        let name = if t.fields[q].id == SYSTEM_ID {
+            "$systemId"
+        } else {
+            t.fields[q].name.as_str()
+        };
+        let key = self.identification(t, held)?;
         Ok(Some(al_error_code(
             &format!(
-                "The field '$systemId' on table '{}' has changed in the database between initial and JIT load. The fields causing the JIT load are: '{}'.\\\\The error may be transient if multiple users are editing the same record or permanent if the same user edits the record while keeping an old record.\\\\Identification values: '{key}'\\    ",
+                "The field '{name}' on table '{}' has changed in the database between initial and JIT load. The fields causing the JIT load are: '{}'.\\\\The error may be transient if multiple users are editing the same record or permanent if the same user edits the record while keeping an old record.\\\\Identification values: '{key}'\\    ",
                 self.caption(t),
                 t.fields[p].name
             ),

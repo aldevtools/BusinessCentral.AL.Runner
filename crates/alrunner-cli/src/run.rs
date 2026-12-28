@@ -1087,7 +1087,7 @@ fn scratch_suites(a: &TestArgs, inputs: &[AppInput]) -> Vec<SuiteRun> {
         })
         .map(|(i, input)| SuiteRun {
             name: input.source.name.clone(),
-            app: Some(i),
+            apps: Some(vec![i]),
             runner: None,
             driver: None,
         })
@@ -1608,8 +1608,7 @@ fn test_inner(
         }
         let mut kinds = vec![al_sema::AppKind::Workspace; all_apps.len()];
         let mut manifests: Vec<al_testrun::runtime::Manifest> = inputs.iter().map(|i| i.manifest.clone()).collect();
-        kinds.extend(dependencies.apps.iter().map(|_| al_sema::AppKind::Dependency));
-        manifests.extend(dependencies.manifests.iter().cloned());
+        dependencies.extend_run(&mut kinds, &mut manifests);
         all_apps.extend(dependencies.apps.iter().cloned());
         (all_apps, kinds, manifests)
     };
@@ -1771,6 +1770,7 @@ fn test_inner(
         // Code the AL compiler rejects is not run (al-runner issue 5602): exit 3 with the errors.
         stop_on_compile_errors: true,
         skipped_dependencies: dependencies.skipped.clone(),
+        unsourced_objects: dependencies.unsourced.clone(),
         layout_sources: dependencies.layout_sources(),
         process_ends_after,
         // `--ignore-permission-mock` (issue 5996): a test that lowers its permissions runs, flagged.

@@ -366,6 +366,9 @@ pub(super) fn request_content(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
                 "HttpContent",
                 LibraryValue::HttpContent(HttpContentState {
                     uninitialized: true,
+                    // No Content-Type until a text write gives it one: a stream write leaves none
+                    // (corpus:"LT HtT Content WriteStream Sh"/S7_RequestWithoutContent_WriteStream).
+                    headers: crate::value::new_header_list(crate::value::HeaderKind::Content),
                     secret_read: SecretReadShape::RequestNone,
                     ..HttpContentState::default()
                 }),

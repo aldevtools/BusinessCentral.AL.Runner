@@ -32,6 +32,7 @@ fn found_read(method: RecordOp, args: &[Value], prev: RowSource) -> RowSource {
         RecordOp::Get | RecordOp::FindLast => RowSource::Measured,
         RecordOp::FindFirst => RowSource::Forward,
         RecordOp::FindSet if args.len() <= 1 => RowSource::Forward,
+        RecordOp::Find if matches!(args, [Value::Text(w)] if w.as_str() == "=") => RowSource::ValidationPair,
         RecordOp::Find if direction => RowSource::Measured,
         RecordOp::Next if args.is_empty() && prev == RowSource::Forward => RowSource::Forward,
         _ => RowSource::Unmeasured,
@@ -53,11 +54,27 @@ pub(crate) fn after_method(s: &mut RecordState, method: RecordOp, args: &[Value]
         | RecordOp::Find
         | RecordOp::Next
         | RecordOp::GetBySystemId => {
-            if found(r) {
+            if method == RecordOp::Next
+                && prev == RowSource::Forward
+                && matches!(args, [Value::Integer(2)])
+                && matches!(r, Ok(Value::Integer(2)))
+            {
+                RowSource::ValidationPair
+            } else if found(r) {
                 found_read(method, args, prev)
             } else {
                 prev
             }
+        }
+        // Corpus PR 3027, P92SetTable.al. These rows have evidence only for
+        // the pair passed from OnValidate. They remain unmeasured for ordinary hand-ons.
+        RecordOp::Rename if found(r) => RowSource::ValidationPair,
+        RecordOp::TransferFields
+            if r.is_ok()
+                && matches!(args, [Value::Record(src)]
+            if src.try_borrow().is_ok_and(|source| source.table == s.table && !source.temporary && source.row_source.is_measured())) =>
+        {
+            RowSource::ValidationPair
         }
         RecordOp::CalcSums
         | RecordOp::Delete

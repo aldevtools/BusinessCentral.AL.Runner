@@ -381,10 +381,7 @@ fn unpinned_reach(
     if session.is_empty() {
         return None;
     }
-    if let Some((_, id, _, _)) = session
-        .iter()
-        .find(|w| w.3.read_by(run.storage_calls, &run.sequence_calls, &run.isolated_calls))
-    {
+    if let Some((_, id, _, _)) = session.iter().find(|w| run.calls.read(&w.3)) {
         return Some(format!(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"
         ));
@@ -488,7 +485,7 @@ pub(super) fn run_pass(
                     // The codeunit gets no method rows (the file header of corpus:"LT SW OnRun Writes"). What the pass keeps of what the OnRun
                     // changed before it raised is not pinned; the single instances it changed stay (the reader expects
                     // two OnRun calls, corpus:"LT SW OnRun Reader"/OnRunRaisesInDiscovery_Rows).
-                    Err(Signal::Error(_)) => {
+                    Err(e) if e.raised().is_some() => {
                         raised.push(obj.id.unwrap_or(0));
                         let wrote = session.store_mut().has_uncommitted()
                             || !session.store_mut().tables_changed_since(before.0).is_empty()
@@ -552,6 +549,7 @@ pub(super) fn run_pass(
         after_refused: None,
         as_started: false,
         hub_disabled: false,
+        followed: Default::default(),
     };
     super::run::CARRIED.with(|c| *c.borrow_mut() = Some(carried));
     // Each test codeunit has a session of its own here, which the session language and WorkDate the pass set do not

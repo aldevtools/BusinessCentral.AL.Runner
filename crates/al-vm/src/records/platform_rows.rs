@@ -22,8 +22,11 @@ impl Session {
         self.tenant_media_row_check(t, rec, method, args)
     }
 
-    /// The platform table Webhook Subscription (2000000199): an Insert stores a blank "Application ID" (field 7) as 'NAV'
-    /// (corpus master onprem metadata/platform-tables/Y35StoredTables.al C303_Webhook_RowsAndWrites, the rows read back).
+    /// The platform table Webhook Subscription (2000000199): an Insert stores a blank "Application ID" (field 7) as the
+    /// server's application identifier (`Ctx::application_identifier`, registry.rs): 'NAV' on the pinned server
+    /// (corpus master onprem metadata/platform-tables/Y35StoredTables.al C303_Webhook_RowsAndWrites, the rows read back),
+    /// 'FIN' on a newer one
+    /// (the same cell of corpus commit 52dce0aaac, not in the pin).
     /// Another value AL set is not pinned: refused. What the variable holds afterwards is not pinned either: only the stored row changes.
     pub(super) fn webhook_application_id(&self, t: &TableDef, rec: &Rec, stored: &mut [Value]) -> Result<(), Signal> {
         if rec.borrow().temporary || self.engine.program.objects[t.object as usize].id != Some(2000000199) {
@@ -32,11 +35,12 @@ impl Session {
         let Some(pos) = t.fields.iter().position(|f| f.id == 7) else {
             return Ok(());
         };
+        let identifier = al_builtins::native::Ctx::application_identifier(self);
         match &stored[pos] {
-            // 'NAV' (a row read back and inserted again) is stored as 'NAV' whether the platform fills or keeps it.
-            Value::Text(v) | Value::Code(v) if v.as_str() == "NAV" => Ok(()),
+            // The identifier itself (a row read back and inserted again) is stored as it is, filled or kept.
+            Value::Text(v) | Value::Code(v) if v.as_str() == identifier => Ok(()),
             Value::Text(v) | Value::Code(v) if v.is_empty() => {
-                stored[pos] = Value::Text("NAV".into());
+                stored[pos] = Value::Text(identifier.as_str().into());
                 Ok(())
             }
             _ => unsupported(

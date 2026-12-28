@@ -6,6 +6,7 @@
 //! oracle's results still describe the same tests. Cases that exist only in the newer corpus are
 //! not in that oracle and do not count for that version.
 
+use crate::config;
 use std::path::Path;
 use std::process::Command;
 
@@ -65,6 +66,30 @@ pub fn check_in(repo: &Path, recorded: &str, pinned: &str, scope: &str) -> Resul
         msg.push_str(&format!("\n  ... and {} more", changed.len() - 10));
     }
     Err(msg)
+}
+
+/// The pin check of one suite of a version: its oracle is described by its own app, so changes elsewhere in the corpus
+/// do not matter (a suite app outside the corpus repo checks `tests/`).
+pub fn check_suite(
+    root: &Path,
+    cfg: &config::OracleFile,
+    version: &config::VersionEntry,
+    suite: &config::SuiteEntry,
+) -> Result<(), String> {
+    let scope = match suite.app.strip_prefix(cfg.corpus_repo.as_str()) {
+        Some(rest) if rest.starts_with('/') => format!("{}/", rest.trim_start_matches('/').trim_end_matches('/')),
+        _ => "tests/".to_string(),
+    };
+    check_in(
+        &root.join(&cfg.corpus_repo),
+        suite
+            .corpus_commit
+            .as_deref()
+            .unwrap_or_else(|| version.oracle_commit(&cfg.corpus_commit)),
+        &cfg.corpus_commit,
+        &scope,
+    )
+    .map_err(|e| format!("BC {} {}: {e}", version.bc_version, suite.name))
 }
 
 #[cfg(test)]

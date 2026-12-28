@@ -539,16 +539,23 @@ fn json_read_from_an_in_stream_parses_what_the_stream_holds() {
         ),
         "YesYes"
     );
-    // The default (Windows) stream with a non-ASCII byte that is not UTF-8, and a UTF-16 stream (its bytes hold
-    // NUL characters), are refused: what BC reads there is not pinned.
+    // The default (Windows) stream with a non-ASCII byte that is not UTF-8 is refused: what BC reads there
+    // is not pinned.
     assert!(refused(
         vars,
         "B.Data.CreateOutStream(O); O.WriteText('[\"\u{e9}\"]'); B.Data.CreateInStream(I); Ok := A.ReadFrom(I); exit('');"
     ));
-    assert!(refused(
-        vars,
-        "B.Data.CreateOutStream(O, TextEncoding::UTF16); O.WriteText('[1]'); B.Data.CreateInStream(I, TextEncoding::UTF16); Ok := A.ReadFrom(I); exit('');"
-    ));
+    // A UTF-16 stream holds zero bytes and is read: these statements measured on a BC 28.5 container give
+    // ok=Yes, count=1, eos=No, [1]. The codeunit "LT JsU ReadFrom Utf16NoBom" of open corpus PR 2680 measures
+    // the same route with other documents.
+    assert_eq!(
+        text(
+            vars,
+            "B.Data.CreateOutStream(O, TextEncoding::UTF16); O.WriteText('[1]'); B.Data.CreateInStream(I, TextEncoding::UTF16);
+             Ok := A.ReadFrom(I); A.WriteTo(T); exit(Format(Ok) + Format(A.Count()) + Format(I.EOS()) + T);"
+        ),
+        "Yes1No[1]"
+    );
     // UTF-8 bytes on a default stream parse, whatever the stream's encoding
     // (corpus:"Probe Json Stream Bytes"/ReadFrom_InStream_WithBomAndWithout).
     assert_eq!(
@@ -752,7 +759,7 @@ fn json_value_read_from_a_stream_that_holds_one_whole_string() {
         "T := Format(V.ReadFrom(I)); exit(T + '|' + V.AsText());",
     );
     assert_eq!(t, "Yes|hello");
-    // A raw U+0015 inside it: assumption `json-readfrom-raw-control` (corpus pull request 1582, `val_stream_21`).
+    // A raw U+0015 inside it: corpus:"LT JsT ReadFrom CtlChars"/Value_ReadFromStream_DoubleQuotedValue_Codes16To31.
     let t = json_stream_text(
         "V: JsonValue;",
         "\"x#y\"",
@@ -782,7 +789,7 @@ fn json_token_read_from_a_stream_that_holds_a_string_and_more_text() {
 
 #[test]
 fn json_token_read_from_a_stream_keeps_a_raw_control_in_a_member_value() {
-    // Assumption `json-readfrom-raw-control` (corpus pull request 1582, `tok_stream_21`, result used).
+    // corpus:"LT JsT ReadFrom CtlChars"/Token_ReadFromStream_DoubleQuotedValue_Codes16To31, result used.
     let t = json_stream_text(
         "K: JsonToken; R: JsonToken;",
         "{\"a\":\"x#y\"}",

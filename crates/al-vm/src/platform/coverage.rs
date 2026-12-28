@@ -33,6 +33,7 @@
 //! app that shows its source, the `Method Id` column, the hits of a `Trigger/Function` row.
 
 use crate::Session;
+use crate::platform::set;
 use al_builtins::filter::FieldFilter;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -295,7 +296,7 @@ impl Session {
         // the column positions, the option values and the text of an app without its source.
         let template = super::blank(t);
         let [p_type, p_id, p_line, p_kind, p_text, p_hits, p_status] =
-            [1, 2, 3, 4, 5, 6, 7].map(|id| super::pos(t, id));
+            [1, 2, 3, 4, 5, 6, 7].map(|id| super::column(t, id));
         let no_source = Value::Text(NO_SOURCE.into());
         let mut types: BTreeMap<&str, Value> = BTreeMap::new();
         let kind = |name: &str| Self::option_member(t, 4, name);
@@ -336,13 +337,27 @@ impl Session {
         let mut row = |oi: usize, line: u32, text: Option<&str>, kind: &Value, hits: u32, status: &Value| {
             let o = &program.objects[oi];
             let mut r = template.clone();
-            r[p_type] = types[o.kind.label()].clone();
-            r[p_id] = Value::Integer(o.id.unwrap_or(0) as i32);
-            r[p_line] = Value::Integer(line as i32);
-            r[p_kind] = kind.clone();
-            r[p_text] = text.map_or_else(|| no_source.clone(), |s| Value::Text(s.into()));
-            r[p_hits] = Value::Integer(hits as i32);
-            r[p_status] = status.clone();
+            if let Some(at) = p_type {
+                r[at] = types[o.kind.label()].clone();
+            }
+            if let Some(at) = p_id {
+                r[at] = Value::Integer(o.id.unwrap_or(0) as i32);
+            }
+            if let Some(at) = p_line {
+                r[at] = Value::Integer(line as i32);
+            }
+            if let Some(at) = p_kind {
+                r[at] = kind.clone();
+            }
+            if let Some(at) = p_text {
+                r[at] = text.map_or_else(|| no_source.clone(), |s| Value::Text(s.into()));
+            }
+            if let Some(at) = p_hits {
+                r[at] = Value::Integer(hits as i32);
+            }
+            if let Some(at) = p_status {
+                r[at] = status.clone();
+            }
             out.push(r);
         };
         for &(_, _, oi) in &entered {
@@ -443,10 +458,10 @@ impl Session {
             .filter_map(|&(_, oi, ri)| {
                 let o = &program.objects[oi];
                 let mut r = super::blank(t);
-                r[super::pos(t, 1)] = Self::option_member(t, 1, o.kind.label());
-                r[super::pos(t, 2)] = Value::Integer(o.id? as i32);
-                r[super::pos(t, 3)] = Self::method_id(ri);
-                r[super::pos(t, 4)] = Value::Integer(Self::RUN_TEST_ID);
+                set!(r, t, 1, Self::option_member(t, 1, o.kind.label()));
+                set!(r, t, 2, Value::Integer(o.id? as i32));
+                set!(r, t, 3, Self::method_id(ri));
+                set!(r, t, 4, Value::Integer(Self::RUN_TEST_ID));
                 Some(r)
             })
             .collect()
@@ -461,12 +476,12 @@ impl Session {
             .filter_map(|&(oi, ri)| {
                 let o = &program.objects[oi];
                 let mut r = super::blank(t);
-                r[super::pos(t, 1)] = Value::Integer(Self::RUN_TEST_ID);
-                r[super::pos(t, 2)] = Value::Integer(o.id? as i32);
-                r[super::pos(t, 3)] = Value::Integer(Self::TEST_METHOD_ID);
-                r[super::pos(t, 4)] = Value::Text(o.routines[ri].name.clone().into());
+                set!(r, t, 1, Value::Integer(Self::RUN_TEST_ID));
+                set!(r, t, 2, Value::Integer(o.id? as i32));
+                set!(r, t, 3, Value::Integer(Self::TEST_METHOD_ID));
+                set!(r, t, 4, Value::Text(o.routines[ri].name.clone().into()));
                 if let Some(m) = self.module_of_app(o.app as usize) {
-                    r[super::pos(t, 5)] = Value::Guid(m.id);
+                    set!(r, t, 5, Value::Guid(m.id));
                 }
                 Some(r)
             })

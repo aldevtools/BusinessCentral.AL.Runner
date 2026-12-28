@@ -1,7 +1,7 @@
 //! ClearAll in a codeunit with a TableNo of a register tree that another variable shares and no call has made yet (open
 //! corpus PR 1650, ClearSharedCodeunitNeverCalledTree.al and ClearSharedCodeunitNeverCalledShapes.al; assumption
 //! clear-all-uncalled-register-tree): the one other holder, a global of the codeunit that ran the owner in a measured call
-//! path, keeps the instance, flagged. Every other holder and call path refuses, as main does. The neighbor app tests/neighbors/scm-clearall-lost-passes runs the same shapes and their
+//! path, keeps the instance, flagged. Every other holder and call path refuses, as main does. The neighbor app scm-clearall-lost-passes of runner PR 9382 runs the same shapes and their
 //! neighbors against a main binary.
 
 use al_builtins::assumptions::{Assumption, take_hits};

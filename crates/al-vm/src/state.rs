@@ -8,6 +8,16 @@
 use super::*;
 use al_builtins::value::TableWritten;
 
+/// Which duplicate-key errors are raised at once (`TxState::immediate_errors`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ImmediateErrors {
+    No,
+    /// Those of every Insert that runs, also one of a trigger.
+    All,
+    /// Only that of the page's own Insert, made with this many frames on the call stack.
+    OwnInsert(usize),
+}
+
 /// Transactions: the depth of transaction-beginning constructs, and where the open transaction stands.
 pub(crate) struct TxState {
     /// Nesting depth of constructs that begin a transaction of their own (`Codeunit.Run`,
@@ -98,7 +108,7 @@ pub(crate) struct TxState {
     pub(crate) deferred_raised: u32,
     /// Set while the page client or an XmlPort import writes a record: their duplicate-key
     /// errors are raised at once (their own tests pin it), not deferred like an AL `Insert`.
-    pub(crate) immediate_errors: bool,
+    pub(crate) immediate_errors: ImmediateErrors,
     /// Try functions on the call stack (Truncate is refused inside them).
     pub(crate) try_depth: usize,
     /// The `asserterror` statements whose body is running, innermost last: each holds the call stack's length where it opened
@@ -122,6 +132,9 @@ pub(crate) struct TxState {
 /// (`Session::end_open_transaction`). A field that must outlive one of them does not belong here.
 #[derive(Default)]
 pub(crate) struct OpenTx {
+    /// A read that starts the transaction ran while the test session opens the company
+    /// (`Session::note_company_open_read`).
+    pub(crate) read_started: bool,
     /// The rows (table object, company, primary key) a Record Modify wrote, or a Get read while its table was locked by
     /// `LockTable`, since the last Commit or rollback: a stale buffer from the Insert of the transaction before may then be
     /// written (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify, `Session::stale_verdict`).
@@ -170,6 +183,8 @@ pub(crate) struct OpenTx {
     /// description of corpus pull request 1520), so such a set is refused. A Commit and the rollback of an asserterror in the
     /// code of the test end it (`transaction_type.rs`); every other rollback keeps it.
     pub(crate) runner_tx: bool,
+    /// Which database calls ran in it, for a CurrentTransactionType set after them (`transaction_type.rs`).
+    pub(crate) calls: crate::transaction_type::TxCalls,
 }
 
 /// The locks of the open transaction (`OpenTx::locks`).
@@ -190,10 +205,14 @@ pub(crate) struct TxLocks {
     /// The tables (object index, company) a locking ReadIsolation locked since the last Commit: UpdLock set on a database
     /// table, or a read under RepeatableRead or UpdLock.
     pub(crate) isolation_lock_tables: Vec<(u32, Option<String>)>,
-    /// The database reads under a locking ReadIsolation since the last Commit or rollback (`Session::locking_read_cell`).
+    /// The database reads under a locking ReadIsolation since the last Commit or rollback (`records/locking_reads.rs`).
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
+    /// A `FindSet(true)` without a locking ReadIsolation read the database since the last Commit or rollback.
+    pub(crate) find_for_update: bool,
     /// How many database reads (record methods that read a table that is not temporary) ran since the last Commit or rollback.
     pub(crate) db_reads: u32,
+    /// The one read seen while classifying a failed-Insert database callback, absent outside that callback.
+    pub(crate) failed_insert_hook_get: Option<crate::stale_own_modify::HookGet>,
     /// A read under UpdLock or RepeatableRead whose effect on the write transaction is not pinned ran since the last Commit
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
@@ -243,6 +262,11 @@ impl UnpinnedLock {
 }
 
 impl TxLocks {
+    /// Whether `why` is the first cause noted, alone or beside others (`note_unpinned`).
+    pub(crate) fn first_unpinned_is(&self, why: UnpinnedLock) -> bool {
+        self.lock_unpinned == Some(why) || self.lock_unpinned == Some(UnpinnedLock::Other(why.text()))
+    }
+
     /// Notes the cause `why`. Beside another cause it is [`UnpinnedLock::Other`], under the text of the first but for a locking read's:
     /// a rule that serves one cause alone does not see the two as that one.
     pub(crate) fn note_unpinned(&mut self, why: UnpinnedLock) {
@@ -260,9 +284,15 @@ impl TxLocks {
 pub(crate) enum WriteOfAl {
     Insert,
     Modify,
+    /// The Modify statement of AL code on a RecordRef.
+    RecordRefModify,
     ModifyAll,
     /// Taken by `Session::delete_row` (records.rs) for `records/insert_delete_xrec.rs`.
     Delete,
+    /// The Insert or Delete statement of AL code on a RecordRef. Taken by `Session::begin_operation_of` (records/running_ops.rs).
+    RecordRefWrite,
+    /// No statement: the save of an XmlPort import that inserts its row (`xmlports/import_record.rs`). Taken where `RecordRefWrite` is.
+    ImportInsert,
     /// Taken by `Session::delete_all` (records/delete_all.rs), which hands each row's `delete_row` the caller's record
     /// (`insert_delete_xrec.rs`).
     DeleteAll,
@@ -372,6 +402,12 @@ pub(crate) struct RestampedRows {
     /// SystemRowVersion was read before a Modify sent the higher row version, sent by a Commit or a measured read
     /// (`Session::send_pending_insert`). A read of its SystemRowVersion gives the Insert's value.
     pub(crate) insert_value_read: bool,
+    /// The send handed the row's Insert alone (one row in the pending entry): only then is a find that starts at the place of
+    /// the row's own Insert buffer served (assumption `restamped-committed-find`).
+    pub(crate) alone: bool,
+    /// `Database.LastUsedRowVersion()` after the Commit that made the row durable (`Session::note_restamped_committed`), 0 while
+    /// the row's transaction is open. BC's row version of the row lies at most there (corpus PR 2355, `mark1 at least R`).
+    pub(crate) committed_at: i64,
 }
 
 /// A value per table and company ([`TableWrites`], [`WriteCounts`]), found by a hash of the table and a scan of its
@@ -532,14 +568,13 @@ pub(crate) struct TxWrite {
     pub(crate) bulk: Option<BulkEnd>,
     /// The write ran through a RecordRef (`Session::through_recordref`).
     pub(crate) through_recordref: bool,
+    /// Source row version of a measured failed-Insert Modify with database hooks.
+    pub(crate) failed_insert_source_version: Option<i64>,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
     /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
     /// for other writes.
     pub(crate) by: Option<WriteBy>,
-    /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
-    /// changed (`Session::modified_fields`). Empty for other writes.
-    pub(crate) changed: Vec<u32>,
     /// A single-row Modify of a Record after a page-with-code save (`OpenTx::writers_kept`): the record variable that wrote
     /// (`Session::note_write`). `WriteBy::writer` is its address, which a later variable may take once it is gone; while this
     /// Weak lives the allocation stays, so `Weak::ptr_eq` of two entries tells two variables from one
@@ -601,7 +636,7 @@ impl TxState {
             queue_pending: None,
             queue_counted: Vec::new(),
             deferred_raised: 0,
-            immediate_errors: false,
+            immediate_errors: ImmediateErrors::No,
             try_depth: 0,
             assert_frames: Vec::new(),
             used_tries: Vec::new(),
@@ -635,15 +670,17 @@ pub(crate) struct UiState {
 /// What the TestPage client keeps between calls.
 #[derive(Default)]
 pub(crate) struct PageClients {
+    /// Whether the AL code that made the running TestPage call uses its result. `page_op` sets it from `ret_used`, which
+    /// the page's own record operations and triggers overwrite; read this one inside a page call.
+    pub(crate) result_used: bool,
     /// What the action running now did (`pages/action_tally.rs`); armed only around an action of an empty List on its new-row line.
     pub(crate) action_tally: Option<crate::pages::action_tally::ActionTally>,
     /// The TestPage variables whose `Trap()` waits for the next plain `Page.Run` of their page (ADR-012). Several wait at
     /// once, one per page: a test traps the preview page and, inside it, the entries page its action opens.
-    /// The variable-bound control values each SaveValues page stored when it closed: (owner, global slot, value), the owner
-    /// being the page extension whose variable it is, `None` for the page's own.
-    pub(crate) saved_values: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
+    /// The variable-bound control values each SaveValues page stored when it closed.
+    pub(crate) saved_values: std::collections::HashMap<u32, crate::pages::Saved>,
     /// `saved_values` at the last commit: a rollback goes back to it (`Session::rollback_transaction`).
-    pub(crate) saved_values_committed: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
+    pub(crate) saved_values_committed: std::collections::HashMap<u32, crate::pages::Saved>,
     /// What the end of a test under TestIsolation = Function puts back of `saved_values` (`pages/open/values_test_end.rs`).
     pub(crate) test_end_values: crate::pages::TestEndValues,
     /// For each report whose request page stored values while the program has the Object Options table: whether those
@@ -654,9 +691,16 @@ pub(crate) struct PageClients {
     /// world of the run, the store's change counter at the save).
     pub(crate) saved_row_pending: Vec<(u32, usize, u64)>,
     pub(crate) traps: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The calls the test client made since an admitted TableRelation lookup from a List began, with their pages
+    /// (`pages/relation_lookup_close_only.rs`); `None` outside one.
+    pub(crate) lookup_calls: std::cell::RefCell<Option<Vec<crate::pages::LookupCall>>>,
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
     pub(crate) scope_unpinned: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The single instances of the measured unlinked parts' log codeunits that an open of such a part on a host with no row
+    /// wrote into without being served: their entries may lack what BC read there for as long as they live
+    /// (`pages/open/unlinked_part.rs`). They move with the instances to a later session (`take_single_instances`).
+    pub(crate) unlinked_part_unserved: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
     /// A page background task worker is running: its parameters and the result it set.
     pub(crate) bg_worker: Option<pages::BgWorker>,
     /// The test session's last error as a worker's end gave it back, when the worker had set one of its own: until the first
@@ -679,7 +723,7 @@ pub(crate) struct PageClients {
     /// The xRec fields the next `Modify` hands the table's triggers instead of the stored row: a
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
-    pub(crate) page_xrec: Option<Vec<Value>>,
+    pub(crate) page_xrec: Option<crate::pages::modify_record_xrec::SavedRowXRec>,
     /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
     /// (`pages/card_insert_xrec.rs`).
     pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,
@@ -709,6 +753,11 @@ pub(crate) struct PageClients {
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,
+    /// The depth of the call stack at which the parts of a page read their rows past a waiting Insert error
+    /// (`parts_read_past_waiting_insert`).
+    pub(crate) parts_read_past_insert: Option<usize>,
+    /// The hosts whose edit the first call on a part stored earlier than the runner did before (`pages/early_stored_host.rs`).
+    pub(crate) early_stored_hosts: Vec<crate::pages::EarlyStoredHost>,
     /// The open that starts next is a TestPage's own OpenEdit, OpenView or OpenNew (taken by `open_page_as`).
     pub(crate) test_open: bool,
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open
@@ -725,6 +774,10 @@ pub(crate) struct PageClients {
     pub(crate) page_events_running: u32,
     /// The close that starts next is a TestPage's own Close() (taken by `close_with`).
     pub(crate) test_close: bool,
+    /// The close that starts next is the walk after a handler's error (taken by `close_with`;
+    /// `modal_close_outside_lookup.rs`), and the error that walk leaves for RunModal to raise.
+    pub(crate) measured_close_walk: bool,
+    pub(crate) walk_raised: Option<al_builtins::native::AlError>,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
     pub(crate) close_save_error: Option<al_builtins::native::AlError>,
@@ -744,9 +797,14 @@ pub(crate) struct PageClients {
     pub(crate) trigger_kinds: Vec<crate::pages::PageTrigger>,
     /// How many pages opened in the session; each open takes the next id (`consistent_marks/page_view.rs`).
     pub(crate) page_opens: u64,
+    /// The page objects with parts whose open reached the parts' read in this session, with whether every such open was the
+    /// test's OpenView (`pages/part_find_again_at_open.rs`).
+    pub(crate) host_objects_opened: std::collections::HashMap<u32, bool>,
     /// The calls of AL code BC's client answers while a refilled part with a page extension's OnAfterGetRecord reads
     /// (`pages/watched_calls.rs`); `None` outside such a read.
     pub(crate) watched_calls: Option<crate::pages::watched_calls::WatchedCalls>,
+    /// What the page handler that runs now did (`pages/handler_statements.rs`).
+    pub(crate) handler_run: Option<crate::pages::handler_statements::HandlerRun>,
     /// How many TestPage calls run now, nested (`pages/code_close_veto.rs`).
     pub(crate) client_depth: u32,
     /// Vetoed `CurrPage.Close()` calls waiting for the end of their TestPage call (`pages/code_close_veto.rs`).
@@ -759,6 +817,8 @@ pub(crate) struct PageClients {
     /// The pages whose control OnValidate runs now, innermost last (`Session::run_control_onvalidate`): page code's record calls
     /// on their Rec are recorded in that OnValidate (`Session::note_page_rec_call`).
     pub(crate) onvalidate_pages: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// How many unhandled OnQueryClosePage messages got an id (`CloseOutcome::query_message_failed`): only compared.
+    pub(crate) query_message_deliveries: u64,
 }
 
 /// Event subscriptions and what the Event Subscription table reports.
@@ -779,6 +839,9 @@ pub(crate) struct EventState {
     pub(crate) page_held: Vec<crate::page_held_bindings::PageHeld>,
     /// The pages that have an instance and may still run code (`page_held_bindings.rs`).
     pub(crate) pages_with_instance: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
+    /// The closed pages `pages_with_instance` dropped although a part list still holds them. Read only by
+    /// `Session::only_live_page_of_its_object`, which still counts them.
+    pub(crate) gone_parts: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// The pages a Page variable's non-modal `Run` showed last (`page_held_bindings.rs`).
     pub(crate) page_var_runs: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// What the Event Subscription table reports (calls handled, bound instances).
@@ -798,12 +861,12 @@ pub(crate) struct EventState {
     /// Set just before a subscriber is called, taken by its frame: the call is an event subscriber dispatch.
     pub(crate) next_is_subscriber: bool,
     /// Set by `publish` just before the raise: the publisher routine (object, routine) and the answer of
-    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`, and whether a by-value Record argument is the
+    /// `Session::raise_args` it took from `raise_args`, and whether a by-value Record argument is the
     /// record of a data item handed from its `OnAfterGetRecord` (`Session::own_item_view_handed`); taken by
     /// `raise_to_subscribers` for `Session::event_publisher`.
-    pub(crate) by_value_publisher: Option<(usize, usize, bool, bool)>,
-    /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_arg_var_param`.
-    pub(crate) raise_arg_var_param: bool,
+    pub(crate) by_value_publisher: Option<(usize, usize, crate::records::RaiseArgs, bool)>,
+    /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_args`.
+    pub(crate) raise_args: crate::records::RaiseArgs,
     /// Set just before a subscriber is called, taken by its frame (`records::ByValueCall`), cleared after the call: per
     /// subscriber parameter, what `Session::event_args` says of it.
     pub(crate) next_event_args: Vec<crate::records::EventArg>,
@@ -817,16 +880,25 @@ pub(crate) struct EventState {
     /// the shapes whose event recursion error text is pinned, `None` for another (the call-depth error names event
     /// recursion when any is on the stack).
     pub(crate) subscriber_stack: Vec<Option<(usize, usize, usize)>>,
+    /// The isolated event subscribers that run, innermost last, with what an error of each puts back (`isolated_commit.rs`).
+    pub(crate) isolated_subscribers: Vec<crate::isolated_commit::IsolatedFrame>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_lens`).
     pub(crate) next_var_lens: Vec<Option<i32>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_codeunits`).
     pub(crate) next_var_codeunits: Vec<Option<crate::clear_shared_codeunit::VarCodeunit>>,
-    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::decimal_fields`).
-    pub(crate) next_decimal_fields: Option<Box<crate::var_decimal_field::Bound>>,
+    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::bound_fields`).
+    pub(crate) next_bound_fields: Option<Box<crate::var_decimal_field::Bound>>,
     /// Set by `publish` for the raise, taken by `raise_to_subscribers` (`var_decimal_field`).
-    pub(crate) publisher_decimal_fields: Option<Box<crate::var_decimal_field::Bound>>,
+    pub(crate) publisher_bound_fields: Option<Box<crate::var_decimal_field::Bound>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::option_hops`).
     pub(crate) next_option_hops: Vec<bool>,
+    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::option_shown`).
+    pub(crate) next_option_shown: Vec<Option<crate::var_option::Shown>>,
+    /// Set by `finish_call` just before the publisher runs, taken by `raise_to_subscribers`.
+    pub(crate) publisher_captions: crate::var_option::Captions,
+    /// The captions the subscribers that run show in place of member names, with those names, innermost raise last
+    /// (`var_option::Session::show_captions`; the raise takes its own off again).
+    pub(crate) captions_shown: Vec<crate::var_option::CaptionsAndNames>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::hand_on_origins`).
     pub(crate) next_hand_on_origins: Vec<bool>,
     /// Set by `finish_call` (by `raise_to_subscribers` for a subscriber) just before the call, taken by the callee's frame
@@ -850,9 +922,10 @@ pub(crate) struct EventState {
     pub(crate) skip_dependency_subscribers: bool,
     /// Apps whose subscribers do not run, because they are not installed yet (`Session::set_apps_not_installed`).
     pub(crate) not_installed_apps: Option<std::collections::BTreeSet<u32>>,
-    /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
-    /// they make under a restricted set (permission_trigger_setup.rs).
-    pub(crate) db_setup_table: Option<usize>,
+    /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: the number of `Session::frames` below
+    /// the ask, so that the frames from there on are the ask's own (`Session::note_dotnet`). Also marks the read the
+    /// subscribers make under a restricted set (permission_trigger_setup.rs).
+    pub(crate) db_setup_ask: Option<usize>,
     /// While `Session::marked_uses_in` runs: the codeunits whose marked single instance had a global read or written
     /// (single_unmeasured.rs). `None`: none runs.
     pub(crate) marked_uses: Option<crate::MarkedUses>,
@@ -860,6 +933,8 @@ pub(crate) struct EventState {
     pub(crate) raise_watch: Option<Box<crate::raise_watch::RaiseWatch>>,
     /// What the subscribers of `Global Triggers` answered, per table object (globaltriggers.rs).
     pub(crate) global_setups: std::collections::HashMap<usize, globaltriggers::GlobalSetup>,
+    /// The record methods that write a database table and run now, the innermost last (delete_mask.rs).
+    pub(crate) database_writes: Vec<crate::delete_mask::DatabaseWrite>,
     /// The tables whose first plain Insert's setup ask failed in the measured shape (setup_ask_cells.rs), with the marks
     /// that ask collected and the call it ran in. Only a later plain Insert in that call reads it; every other reader
     /// sees the table as not asked (main).
@@ -907,6 +982,8 @@ pub(crate) struct VariableCulture {
 /// The report being run: language, trigger flow, dataset.
 #[derive(Default)]
 pub(crate) struct ReportState {
+    /// How many calls of a report builtin run now (`reports/excel_sheets.rs` `report_call`), from the entry to every way out.
+    pub(crate) report_calls: u32,
     /// `Report.Run` on a variable: the variable gets a new instance when the run ends and the old one keeps its state for whoever holds it.
     pub(crate) rebind_after_run: bool,
     /// `CurrReport.Language` of the running report (`reports.rs`); `None` until a trigger sets it.
@@ -934,6 +1011,8 @@ pub(crate) struct ReportState {
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
     pub(crate) report_trigger: Option<(usize, crate::reports::TrigKind)>,
     pub(crate) report_flow: Option<crate::reports::Flow>,
+    /// The report instance whose `OnPreRendering` last ran `CurrReport.Quit`.
+    pub(crate) quit_at_pre_rendering: Option<std::rc::Weak<std::cell::RefCell<al_builtins::value::Instance>>>,
     /// The report trigger the error now unwinding first left, (object index, kind): what a SaveAs that failed reads to tell
     /// where its error came from (`reports/save_trigger_error.rs`). Set by the first trigger call the error leaves and kept
     /// while it unwinds through the triggers of outer reports; cleared when a trigger returns, when AL code or a SaveAs
@@ -955,18 +1034,20 @@ pub(crate) struct ReportState {
     pub(crate) fresh_receiver: bool,
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
-    /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction
-    /// (corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler).
-    pub(crate) request_only_page: bool,
+    /// The `[RequestPageHandler]` that runs (`reports/request_handler.rs`).
+    pub(crate) request_handler: Option<crate::reports::request_handler::RequestHandler>,
     /// The run failed on a DataItemTableView `const(0D)` (`report_prepare`): a SaveAs whose answer is used keeps that error
     /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
-    pub(crate) report_executed: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// A request page save raised the `MaximumDatasetSize` cancel; taken when its handler ends (`reports/dataset_limit.rs`).
+    pub(crate) page_save_raised: Option<String>,
+    /// What the failed column source of the run left (`reports/column_source_error.rs`), taken by the `save_trigger_error` of the
+    /// SaveAs whose run set it.
+    pub(crate) column_error: ColumnError,
+    /// The report instances that were started, and how (`reports/running.rs`): one variable runs once.
+    pub(crate) report_started: Vec<(std::rc::Weak<RefCell<Instance>>, crate::reports::running::Started)>,
     /// The parameters string of the `Execute` about to run (taken by `report_body`).
     pub(crate) execute_parameters: Option<String>,
-    /// Report variables whose `RunModal` ran to its end: a second `RunModal` and a `RunRequestPage` on one raise
-    /// ObjectHasAlreadyBeenRun (see `reports.rs`, `REPORT_RUN_1 | REPORT_RUNMODAL_1`).
-    pub(crate) report_run_modal_done: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Report variables whose `UseRequestPage(false)`, as their first use, ran an OnInitReport that quit: their next Run or
     /// RunModal runs nothing (`reports/quit_in_init.rs`).
     pub(crate) report_quit_deferred: Vec<std::rc::Weak<RefCell<Instance>>>,
@@ -985,10 +1066,15 @@ pub(crate) struct ReportState {
     /// Report variables a `SaveAs` was called on: a second `SaveAs` on one whose first ended before it was marked
     /// executed is refused (what BC does then is not pinned).
     pub(crate) report_save_tried: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// Report variables a procedure of the caller initialized before their run (`SetParameters` and the like).
+    /// Report variables a procedure of the caller initialized before their run (`SetParameters` and the like; `permission_gates.rs`).
     pub(crate) prepared: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// For each of those: the global slots the procedures the caller ran on it can write (`Session::note_caller_writes`).
-    pub(crate) caller_writes: Vec<(std::rc::Weak<RefCell<Instance>>, std::collections::HashSet<usize>)>,
+    /// Report variables that took the stored request page values at their first use (`Session::take_stored_values`).
+    pub(crate) stored_taken: Vec<crate::pages::Taken>,
+    /// Report variables whose values rest on assumption `report-ext-save-values` (`pages/open/values.rs` `rests_on_stored`).
+    pub(crate) rests_on_stored: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The runs whose request page closed with stored values of a reportextension in play, until they end without an error
+    /// (`pages/open/values.rs`).
+    pub(crate) ext_closes: Vec<crate::pages::ExtClose>,
     /// Report variables whose request page OnInit ran at a procedure's first use (`Session::first_use`): the run does not
     /// run it again.
     pub(crate) rp_init_done: Vec<std::rc::Weak<RefCell<Instance>>>,
@@ -997,13 +1083,15 @@ pub(crate) struct ReportState {
     pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// For each report body running, innermost last: how it was started, which says what `CurrReport.Preview()` answers.
     pub(crate) report_preview_pinned: Vec<ReportStart>,
+    /// For each of those bodies started by a start method, what `CurrReport.TargetFormat()` answers (`target_format.rs`).
+    pub(crate) target_formats: Vec<crate::reports::target_format::RunFormat>,
     /// The report running now was started by `RunModal` (its request page's Preview and Print are not pinned).
     pub(crate) run_modal: bool,
     /// The report running now was started by the static `Report.Run` or `Report.RunModal` with the report id as its only
     /// argument and not swapped by SubstituteReport (`run_started_as`): not on a report variable, not another overload.
     pub(crate) run_bare: bool,
     /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
-    /// (`run_started_as`); read by `report_procedure_caller` (records/xrec_route_cells.rs).
+    /// (`run_started_as`).
     pub(crate) run_by_variable: bool,
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).
@@ -1118,9 +1206,35 @@ pub(crate) struct RunningReport {
     /// one page trigger above them belong to this run (`running_page_answer`).
     pub(crate) depth: usize,
     pub(crate) page_triggers: usize,
-    /// The run entered a transaction world of a TransactionType = Update report: its writes run in that world's
-    /// transaction, whatever the session's type (record/TxTypeUpdateReport.al TxU13 to TxU15 of corpus pull request 1488).
-    pub(crate) update_world: bool,
+    /// The transaction world the run entered for its TransactionType Update or Snapshot: the type decides whether a write is
+    /// allowed there, whatever the session's type (`Session::gate_read_only_type`). With it `TxState::tx_world` in the report's own
+    /// code: a higher one is a Codeunit.Run, an import or a report it runs.
+    pub(crate) typed_world: Option<(i32, usize)>,
+    /// Who has control while this run's request page is open.
+    pub(crate) request_page: RequestPagePhase,
+}
+
+/// [`RunningReport::request_page`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum RequestPagePhase {
+    /// The page is not open: before it, after it, or a run without it.
+    #[default]
+    Closed,
+    /// The page is open: its triggers or its `[RequestPageHandler]` run.
+    Page,
+}
+
+/// The error a failed report column source left in the run of a SaveAs (`ReportState::column_error`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ColumnError {
+    #[default]
+    None,
+    /// Wrapped as "The SourceExpr for report control '<column>' is not valid. ..." (code ReportSourceExpression).
+    Wrapped,
+    /// [`ColumnError::Wrapped`], where the failing expression is a format expression of the column, not its source.
+    WrappedFormat,
+    /// An operator error of the column's arguments on a BC major that leaves it as it is (code AL:DivideByZero or AL:Overflow).
+    Unwrapped,
 }
 
 /// How a running report body was started (`report_preview_pinned`).
@@ -1258,6 +1372,16 @@ pub(crate) struct LockedTable {
 }
 
 impl OpenTx {
+    /// The open transaction's locks are Record.LockTable calls and nothing else.
+    pub(crate) fn only_lock_table(&self) -> bool {
+        let l = &self.locks;
+        l.lock_tx
+            && !l.isolation_lock
+            && l.lock_unpinned.is_none()
+            && !l.recref_lock_tx
+            && !self.locked_tables.is_empty()
+    }
+
     /// A LockTable through `r`, a Record or a RecordRef, ran.
     pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState) {
         self.locked_tables.push(LockedTable {
@@ -1315,15 +1439,20 @@ impl OpenTx {
                     isolation_lock,
                     isolation_lock_tables,
                     locking_reads,
+                    find_for_update,
                     db_reads,
+                    failed_insert_hook_get,
                     locking_read_tx_unpinned,
                     recordref_locks,
                 },
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
             runner_tx: _,
+            calls: _,
+            read_started,
         } = self;
-        rows_touched.is_empty()
+        !read_started
+            && rows_touched.is_empty()
             && tables_inserted.is_empty()
             && locked_tables.is_empty()
             && writes.is_empty()
@@ -1345,7 +1474,9 @@ impl OpenTx {
             && !isolation_lock
             && isolation_lock_tables.is_empty()
             && locking_reads.is_empty()
+            && !find_for_update
             && *db_reads == 0
+            && failed_insert_hook_get.is_none()
             && !locking_read_tx_unpinned
             && recordref_locks.is_empty()
     }

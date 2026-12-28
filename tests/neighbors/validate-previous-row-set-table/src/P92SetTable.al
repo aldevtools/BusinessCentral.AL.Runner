@@ -1394,6 +1394,267 @@ codeunit 72213 "LT P92 SetTable"
         Relay.Expect('Rec=4/Z/B/9.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/Z/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
     end;
 
+    [Test]
+    procedure RecordRef_SetTable_GroupKeyUnfiltered_KeepsBothRows()
+    // CLAIM: After GroupKeyUnfiltered, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.Validate(GroupKey, 'Z');
+        Relay.Expect('Rec=4/Z/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_GroupKeyOwnRange_KeepsBothRows()
+    // CLAIM: After GroupKeyOwnRange, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(GroupKey, 'Z');
+        Relay.Expect('Rec=4/Z/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_GroupKeyTwoRanges_KeepsBothRows()
+    // CLAIM: After GroupKeyTwoRanges, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.SetRange(GroupKey, 'A');
+        Row.SetRange(BatchKey, 'B');
+        Row.Validate(GroupKey, 'Z');
+        Relay.Expect('Rec=4/Z/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_BatchKeyUnfiltered_KeepsBothRows()
+    // CLAIM: After BatchKeyUnfiltered, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.Validate(BatchKey, 'Z');
+        Relay.Expect('Rec=4/A/Z/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_BatchKeyOwnRange_KeepsBothRows()
+    // CLAIM: After BatchKeyOwnRange, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.SetRange(BatchKey, 'B');
+        Row.Validate(BatchKey, 'Z');
+        Relay.Expect('Rec=4/A/Z/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_BatchKeyTwoRanges_KeepsBothRows()
+    // CLAIM: After BatchKeyTwoRanges, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.SetRange(GroupKey, 'A');
+        Row.SetRange(BatchKey, 'B');
+        Row.Validate(BatchKey, 'Z');
+        Relay.Expect('Rec=4/A/Z/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_UnitsImplicitValuePlain_KeepsBothRows()
+    // CLAIM: After UnitsImplicitValuePlain, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.Units := 23;
+        Row.Validate(Units);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_UnitsImplicitValueRange_KeepsBothRows()
+    // CLAIM: After UnitsImplicitValueRange, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.SetRange(GroupKey, 'A');
+        Row.Units := 23;
+        Row.Validate(Units);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_LocalCodeImplicitValuePlain_KeepsBothRows()
+    // CLAIM: After LocalCodeImplicitValuePlain, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.LocalCode := 'AFTER';
+        Row.Validate(LocalCode);
+        Relay.Expect('Rec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/AFTER;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/AFTER;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_LocalCodeImplicitValueRange_KeepsBothRows()
+    // CLAIM: After LocalCodeImplicitValueRange, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.SetRange(GroupKey, 'A');
+        Row.LocalCode := 'AFTER';
+        Row.Validate(LocalCode);
+        Relay.Expect('Rec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/AFTER;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/AFTER;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_Assignment_KeepsBothRows()
+    // CLAIM: After Assignment, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Source: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Source);
+        Row := Source;
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_Copy_KeepsBothRows()
+    // CLAIM: After Copy, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Source: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Source);
+        Row.Copy(Source);
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_ByValue_KeepsBothRows()
+    // CLAIM: After ByValue, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.SetRange(GroupKey, 'A');
+        ValidateParameter(Row);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    // Keep the four refusals on main last so they cannot flag unrelated controls.
+    [Test]
+    procedure RecordRef_SetTable_FindEqual_KeepsBothRows()
+    // CLAIM: After FindEqual, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.Find('=');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_NextTwo_KeepsBothRows()
+    // CLAIM: After NextTwo, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.Id := 5;
+        Row.Insert();
+        Row.Id := 6;
+        Row.Insert();
+        Row.FindFirst();
+        if Row.Next(2) <> 2 then Error('Expected two steps.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=6/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=6/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_Rename_KeepsBothRows()
+    // CLAIM: After Rename, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.Rename(6, 'A', 'B', 3.5);
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=6/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=6/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_TransferFields_KeepsBothRows()
+    // CLAIM: After TransferFields, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Source: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Source);
+        Row.TransferFields(Source);
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    local procedure ValidateParameter(Row: Record "REC SetTable Pair Row")
+    begin
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+    end;
+
     local procedure PreparePair(var Row: Record "REC SetTable Pair Row")
     begin
         Row.Id := 4;

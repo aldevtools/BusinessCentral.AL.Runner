@@ -21,7 +21,7 @@
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::records::Rec;
-use crate::rename::RenameRef;
+use crate::rename::References;
 use crate::state::TxWriteKind;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{DirtyBase, RowOrigin, RtType, Value};
@@ -50,13 +50,13 @@ impl Session {
         cx: &AccessContext,
         rec: &Rec,
         t: &TableDef,
-        refs: &[RenameRef],
+        refs: &References,
         old: &[Value],
         new: &[Value],
         from_al: bool,
         own_note: usize,
     ) -> Result<(), Signal> {
-        if rec.borrow().temporary || self.crm_connection_of(rec).is_some() {
+        if rec.borrow().temporary || self.crm_registration_of(rec).is_some() {
             return Ok(());
         }
         let Some(mine) = row_version(t, old) else {
@@ -193,7 +193,7 @@ impl Session {
     /// but DataClassification,
     /// with one `const` where() on a field of the renamed table outside its key (`TableRelation = "RBK Where Master"
     /// where(Name = const('N'))`, :200).
-    fn measured_stale_table(&self, t: &TableDef, refs: &[RenameRef]) -> Result<(), &'static str> {
+    fn measured_stale_table(&self, t: &TableDef, refs: &References) -> Result<(), &'static str> {
         let engine = &self.engine;
         let object = t.object as usize;
         // Both tables state DataClassification and nothing else (:185, :196).
@@ -220,7 +220,7 @@ impl Session {
                 "a key other than one Code[20] field without a property, a secondary key, or a table property other than DataClassification",
             );
         }
-        let [r] = refs else {
+        let Some(r) = refs.sole() else {
             return Err("not exactly one relation targets the table");
         };
         let (child_index, pos, arm) = r.parts();

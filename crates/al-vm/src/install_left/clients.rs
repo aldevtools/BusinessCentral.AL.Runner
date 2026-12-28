@@ -47,6 +47,8 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
 /// page alive and closed then can still be open again by that time, so an entry counts while its page lives).
 pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     let PageClients {
+        // Set by `page_op` around each TestPage call.
+        result_used: _,
         action_tally,
         saved_values,
         saved_values_committed,
@@ -54,7 +56,9 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_rows,
         saved_row_pending,
         traps,
+        lookup_calls,
         scope_unpinned,
+        unlinked_part_unserved,
         bg_worker,
         bg_kept_last_error,
         bg_task_error_unrecorded,
@@ -75,11 +79,15 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         own_exited,
         named_false_insert,
         insert_keeps_parts,
+        parts_read_past_insert,
+        early_stored_hosts,
         test_open,
         run_page_link_open_moved,
         run_page_link_opening,
         page_events_running,
         test_close,
+        measured_close_walk,
+        walk_raised,
         close_save_error,
         set_value_insert_error,
         close_save_raised_in,
@@ -87,15 +95,21 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
+        // Read only for TestPage opens (`part_find_again_at_open.rs`), which install code cannot make.
+        host_objects_opened: _,
         watched_calls,
+        handler_run,
         client_depth,
         code_close_vetoes,
         open_vetoed,
         trap_adopted,
         test_methods_started,
         onvalidate_pages,
+        // An id count of TestPage.Close() calls, which install code never makes; only compared.
+        query_message_deliveries: _,
     } = p;
     action_tally.is_none()
+        && lookup_calls.borrow().is_none()
         && saved_values.is_empty()
         && saved_values_committed.is_empty()
         && test_end_values.is_as_new()
@@ -103,6 +117,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && saved_row_pending.is_empty()
         && traps.is_empty()
         && scope_unpinned.is_empty()
+        && unlinked_part_unserved.is_empty()
         && bg_worker.is_none()
         && bg_kept_last_error.borrow().is_none()
         && !bg_task_error_unrecorded
@@ -120,11 +135,15 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !own_exited
         && !named_false_insert
         && !insert_keeps_parts
+        && parts_read_past_insert.is_none()
+        && early_stored_hosts.is_empty()
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
         && *page_events_running == 0
         && !test_close
+        && !measured_close_walk
+        && walk_raised.is_none()
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
         && close_save_raised_in.is_none()
@@ -132,6 +151,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && shown_controls.is_empty()
         && trigger_kinds.is_empty()
         && watched_calls.is_none()
+        && handler_run.is_none()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)
@@ -180,6 +200,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         login_bindings: _,
         page_held,
         pages_with_instance,
+        // Read only by the `CurrPage.Run()` gate, and only to refuse the pinned serve.
+        gone_parts: _,
         page_var_runs,
         event_stats,
         publish_frame,
@@ -189,16 +211,20 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         next_aliases,
         next_is_subscriber,
         by_value_publisher,
-        raise_arg_var_param,
+        raise_args,
         next_event_args,
         blob_publisher,
         next_blob_event,
         subscriber_stack,
+        isolated_subscribers,
         next_var_lens,
         next_var_codeunits,
-        next_decimal_fields,
-        publisher_decimal_fields,
+        next_bound_fields,
+        publisher_bound_fields,
         next_option_hops,
+        next_option_shown,
+        publisher_captions,
+        captions_shown,
         next_hand_on_origins,
         next_option_carried,
         publisher_option_carried,
@@ -207,10 +233,11 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         unpinned_event_depth,
         skip_dependency_subscribers,
         not_installed_apps,
-        db_setup_table,
+        db_setup_ask,
         marked_uses,
         raise_watch,
         global_setups: _,
+        database_writes,
         failed_asks,
     } = e;
     let crate::platform::EventStats {
@@ -256,16 +283,20 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(next_aliases.is_empty(), "events.next_aliases"),
         reads::as_new(!next_is_subscriber, "events.next_is_subscriber"),
         reads::as_new(by_value_publisher.is_none(), "events.by_value_publisher"),
-        reads::as_new(!raise_arg_var_param, "events.raise_arg_var_param"),
+        reads::as_new(*raise_args == Default::default(), "events.raise_args"),
         reads::as_new(next_event_args.is_empty(), "events.next_event_args"),
         reads::as_new(blob_publisher.is_none(), "events.blob_publisher"),
         reads::as_new(!next_blob_event, "events.next_blob_event"),
         reads::as_new(subscriber_stack.is_empty(), "events.subscriber_stack"),
+        reads::as_new(isolated_subscribers.is_empty(), "events.isolated_subscribers"),
         reads::as_new(next_var_lens.is_empty(), "events.next_var_lens"),
         reads::as_new(next_var_codeunits.is_empty(), "events.next_var_codeunits"),
-        reads::as_new(next_decimal_fields.is_none(), "events.next_decimal_fields"),
-        reads::as_new(publisher_decimal_fields.is_none(), "events.publisher_decimal_fields"),
+        reads::as_new(next_bound_fields.is_none(), "events.next_bound_fields"),
+        reads::as_new(publisher_bound_fields.is_none(), "events.publisher_bound_fields"),
         reads::as_new(next_option_hops.is_empty(), "events.next_option_hops"),
+        reads::as_new(next_option_shown.is_empty(), "events.next_option_shown"),
+        reads::as_new(publisher_captions.is_none(), "events.publisher_captions"),
+        reads::as_new(captions_shown.is_empty(), "events.captions_shown"),
         reads::as_new(next_hand_on_origins.is_empty(), "events.next_hand_on_origins"),
         reads::as_new(next_option_carried.is_empty(), "events.next_option_carried"),
         reads::as_new(publisher_option_carried.is_empty(), "events.publisher_option_carried"),
@@ -280,7 +311,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
             BOOKKEEPING,
         ),
         reads::elsewhere(not_installed_apps.is_none(), "events.not_installed_apps", BOOKKEEPING),
-        reads::elsewhere(db_setup_table.is_none(), "events.db_setup_table", BOOKKEEPING),
+        reads::elsewhere(db_setup_ask.is_none(), "events.db_setup_ask", BOOKKEEPING),
+        reads::elsewhere(database_writes.is_empty(), "events.database_writes", BOOKKEEPING),
         reads::elsewhere(marked_uses.is_none(), "events.marked_uses", BOOKKEEPING),
         reads::elsewhere(raise_watch.is_none(), "events.raise_watch", BOOKKEEPING),
     ]
@@ -372,8 +404,11 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_quit,
         report_trigger,
         report_flow,
+        quit_at_pre_rendering,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
+        // Set by a failed column and taken by the SaveAs whose run set it; cleared at the start of each run.
+        column_error: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
         // Set only while a SaveAs run is in progress, and cleared when it ends.
@@ -383,12 +418,13 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         // Set and restored around each report method call.
         fresh_receiver: _,
         flow_unwind,
-        request_only_page,
+        request_handler,
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
         zero_date_view_failed: _,
-        report_executed,
+        // Set and taken inside one request page handler call.
+        page_save_raised: _,
+        report_started,
         execute_parameters,
-        report_run_modal_done,
         report_quit_deferred,
         excel_sheets,
         report_running,
@@ -397,15 +433,20 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         csv_written,
         report_save_tried,
         prepared,
-        caller_writes,
+        stored_taken,
+        rests_on_stored,
+        ext_closes,
         rp_init_done,
         rp_init_by_handler,
         report_preview_pinned,
+        target_formats,
         run_modal,
         run_bare,
         run_by_variable,
         system_printer,
         set_view_filters,
+        // Back to its old value when the call ends, and read only for a date filter text.
+        report_calls: _,
         // Read only while its run is the innermost running report, and a new run of the instance replaces it.
         item_views: _,
         dataset,
@@ -422,11 +463,11 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !report_quit
         && report_trigger.is_none()
         && report_flow.is_none()
+        && quit_at_pre_rendering.as_ref().is_none_or(|i| !reads::lives(i))
         && flow_unwind.is_none()
-        && !request_only_page
-        && weaks.none(report_executed, reads::lives)
+        && request_handler.is_none()
+        && weaks.none(report_started, |(w, _)| reads::lives(w))
         && execute_parameters.is_none()
-        && weaks.none(report_run_modal_done, reads::lives)
         && weaks.none(report_quit_deferred, reads::lives)
         && excel_sheets.is_idle()
         && report_running.is_empty()
@@ -440,10 +481,13 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         }
         && weaks.none(report_save_tried, reads::lives)
         && weaks.none(prepared, reads::lives)
-        && weaks.none(caller_writes, |(w, _)| reads::lives(w))
+        && weaks.none(stored_taken, |t| reads::lives(&t.inst))
+        && weaks.none(rests_on_stored, reads::lives)
+        && weaks.none(ext_closes, |c| reads::lives(&c.inst))
         && weaks.none(rp_init_done, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)
         && report_preview_pinned.is_empty()
+        && target_formats.is_empty()
         && !run_modal
         && !run_bare
         && !run_by_variable

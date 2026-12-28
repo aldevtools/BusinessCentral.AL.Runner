@@ -48,7 +48,22 @@ pub const GRAPH_QUERY: &str = "Microsoft.Dynamics.Nav.AzureADGraphClient.GraphQu
 /// without Entra ID).
 pub const USER_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.UserInfo";
 pub const TENANT_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.TenantInfo";
+/// The in-memory Graph Microsoft's "MockGraphQuery Test Library" fills, and the model classes it holds (al-vm
+/// `dotnet/graph_mock.rs`; corpus Y58MockGraphQuery.al). [`GRAPH_LIST`] is no real CLR type name: the collections the
+/// mock answers, which `foreach` walks.
+pub const MOCK_GRAPH_QUERY: &str = "Microsoft.Dynamics.Nav.AzureADGraphClient.MockGraphQuery";
+pub const GROUP_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.GroupInfo";
+pub const ROLE_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.RoleInfo";
+pub const SERVICE_PLAN_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.ServicePlanInfo";
+pub const SKU_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.SkuInfo";
+pub const GRAPH_LIST: &str = "<collection of the in-memory Graph>";
+/// The walk of a `foreach` over a [`GRAPH_LIST`].
+pub const GRAPH_LIST_ENUMERATOR: &str = "<walk over a collection of the in-memory Graph>";
 pub const USER_ACCOUNT_HELPER: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper";
+/// The array `NavUserAccountHelper.GetPermissionSetRelations` answers and one of its items (System Application
+/// `dotnet.al`, assembly `Microsoft.Dynamics.Nav.NavUserAccount`; al-vm `dotnet/permission_set_relations.rs`).
+pub const PERMISSION_SET_RELATION_ARRAY: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]";
+pub const PERMISSION_SET_RELATION: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation";
 /// `System.Environment`: only `GetEnvironmentVariable` is served, and it answers "not set" for every variable (owner
 /// decision 2026-10-30, issue 6222). Its result is a null string, so it is typed as a value known at run time (`Object`).
 pub const ENVIRONMENT: &str = "System.Environment";
@@ -189,6 +204,54 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (GRAPH_QUERY, "IsGroupMember", Ret::Boolean),
     (GRAPH_QUERY, "GetCurrentUser", Ret::Object),
     (GRAPH_QUERY, "GetTenantDetail", Ret::Object),
+    (GRAPH_QUERY, "TryGetUserByObjectId", Ret::Boolean),
+    (GRAPH_QUERY, "GetUserByAuthorizationEmail", Ret::Object),
+    (GRAPH_QUERY, "GetUserAssignedPlans", Ret::Object),
+    (GRAPH_QUERY, "GetDirectoryRoles", Ret::Object),
+    (GRAPH_QUERY, "GetGroupMembers", Ret::Object),
+    (GRAPH_QUERY, "GetDirectorySubscribedSkus", Ret::Object),
+    (MOCK_GRAPH_QUERY, "MockGraphQuery", Ret::Object),
+    (MOCK_GRAPH_QUERY, "AddUser", Ret::Void),
+    (MOCK_GRAPH_QUERY, "GetUserByObjectId", Ret::Object),
+    (MOCK_GRAPH_QUERY, "AddAssignedPlanToUser", Ret::Void),
+    (MOCK_GRAPH_QUERY, "AddUserRole", Ret::Void),
+    (MOCK_GRAPH_QUERY, "AddDirectoryRole", Ret::Void),
+    (MOCK_GRAPH_QUERY, "AddGroup", Ret::Void),
+    (MOCK_GRAPH_QUERY, "AddUserGroup", Ret::Void),
+    (MOCK_GRAPH_QUERY, "GetDirectorySubscribedSkus", Ret::Object),
+    (MOCK_GRAPH_QUERY, "AddDirectorySubscribedSku", Ret::Void),
+    (MOCK_GRAPH_QUERY, "IsM365CollaborationEnabled", Ret::Boolean),
+    (MOCK_GRAPH_QUERY, "GetEnvironmentDirectoryGroup", Ret::Text),
+    (MOCK_GRAPH_QUERY, "CurrentUserUserObject", Ret::Void),
+    (MOCK_GRAPH_QUERY, "M365CollaborationEnabled", Ret::Void),
+    (MOCK_GRAPH_QUERY, "CurrentEnvironmentSecurityGroup", Ret::Void),
+    (GRAPH_LIST, "Add", Ret::Void),
+    (USER_INFO, "UserInfo", Ret::Object),
+    (USER_INFO, "ObjectId", Ret::Text),
+    (USER_INFO, "UserPrincipalName", Ret::Text),
+    (USER_INFO, "Mail", Ret::Text),
+    (USER_INFO, "GivenName", Ret::Text),
+    (USER_INFO, "Surname", Ret::Text),
+    (USER_INFO, "DisplayName", Ret::Text),
+    (USER_INFO, "PreferredLanguage", Ret::Text),
+    (USER_INFO, "AccountEnabled", Ret::Boolean),
+    (USER_INFO, "AssignedPlans", Ret::Object),
+    (USER_INFO, "Roles", Ret::Object),
+    (USER_INFO, "Groups", Ret::Object),
+    (GROUP_INFO, "GroupInfo", Ret::Object),
+    (GROUP_INFO, "DisplayName", Ret::Text),
+    (GROUP_INFO, "ObjectId", Ret::Text),
+    (ROLE_INFO, "RoleInfo", Ret::Object),
+    (ROLE_INFO, "RoleTemplateId", Ret::Text),
+    (ROLE_INFO, "DisplayName", Ret::Text),
+    (ROLE_INFO, "Description", Ret::Text),
+    (ROLE_INFO, "IsSystem", Ret::Object),
+    (SERVICE_PLAN_INFO, "ServicePlanInfo", Ret::Object),
+    (SERVICE_PLAN_INFO, "ServicePlanId", Ret::Object),
+    (SERVICE_PLAN_INFO, "ServicePlanName", Ret::Text),
+    (SERVICE_PLAN_INFO, "CapabilityStatus", Ret::Text),
+    (SKU_INFO, "SkuInfo", Ret::Object),
+    (SKU_INFO, "ServicePlans", Ret::Object),
     (TENANT_INFO, "InitialDomain", Ret::Text),
     (TENANT_INFO, "CountryLetterCode", Ret::Text),
     (TENANT_INFO, "PreferredLanguage", Ret::Text),
@@ -245,6 +308,20 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     ),
     (USER_ACCOUNT_HELPER, "GetEffectivePermissionForObject", Ret::Text),
     (USER_ACCOUNT_HELPER, "IsPermissionSetAssigned", Ret::Boolean),
+    (USER_ACCOUNT_HELPER, "GetPermissionSetRelations", Ret::Object),
+    (PERMISSION_SET_RELATION_ARRAY, "Length", Ret::Integer),
+    (PERMISSION_SET_RELATION_ARRAY, "GetValue", Ret::Object),
+    (PERMISSION_SET_RELATION, "RoleId", Ret::Text),
+    (PERMISSION_SET_RELATION, "AppId", Ret::Object),
+    (PERMISSION_SET_RELATION, "Scope", Ret::Integer),
+    (PERMISSION_SET_RELATION, "RelatedRoleId", Ret::Text),
+    (PERMISSION_SET_RELATION, "RelatedAppId", Ret::Object),
+    (PERMISSION_SET_RELATION, "RelatedScope", Ret::Integer),
+    (PERMISSION_SET_RELATION, "RelationType", Ret::Integer),
+    (PERMISSION_SET_RELATION, "Indent", Ret::Integer),
+    (PERMISSION_SET_RELATION, "Status", Ret::Integer),
+    (PERMISSION_SET_RELATION, "ExcludedByParent", Ret::Boolean),
+    (PERMISSION_SET_RELATION, "PartiallyIncluded", Ret::Boolean),
     (AKV_PROVIDER, "AzureKeyVaultAppSecretProvider", Ret::Object),
     (
         AKV_PROVIDER,
@@ -254,6 +331,8 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (AKV_PROVIDER, "TryGetAzureKeyVaultSecret", Ret::Boolean),
     (TEST_EXECUTION, "IsInTestMode", Ret::Boolean),
     (COPILOT_FUNCTIONS, "IsPlatformAuthorizationConfigured", Ret::Boolean),
+    (COPILOT_FUNCTIONS, "IsWithinGeo", Ret::Boolean),
+    (COPILOT_FUNCTIONS, "IsWithinEUDB", Ret::Boolean),
     (ENVIRONMENT, "GetEnvironmentVariable", Ret::Object),
     (PERMISSION_TEST_HELPER, "PermissionTestHelper", Ret::Object),
     (PERMISSION_TEST_HELPER, "Clear", Ret::Void),
@@ -322,6 +401,7 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (NAV_BLOB_STREAM_TYPE, "FullName", Ret::Text),
     (GZIP_STREAM, "GZipStream", Ret::Object),
     (GZIP_STREAM, "CopyTo", Ret::Void),
+    (GZIP_STREAM, "Read", Ret::Integer),
     (GZIP_STREAM, "Dispose", Ret::Void),
     (GZIP_STREAM, "Close", Ret::Void),
     (COMPRESSION_MODE, "Compress", Ret::Object),

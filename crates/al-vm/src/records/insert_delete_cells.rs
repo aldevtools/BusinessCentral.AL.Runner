@@ -14,7 +14,7 @@
 //! Entry points: [`layout_measured`], [`CellReads::measured`], `Session::call_site_miss`.
 
 use super::ext_trigger_xrec::ExtXrecMiss;
-use super::insert_delete_xrec::CallKind;
+use super::insert_delete_xrec::{CallKind, TryFrames};
 use crate::Session;
 use al_builtins::record_op::RecordOp;
 use al_ir::ObjKind;
@@ -120,11 +120,15 @@ impl CellReads {
     ///   `OnInsert` (Sales Header's, SalesHeader_Insert_True, :109; the gate reads Rec's view at the extensions' triggers apart)
     ///   and `FieldNo` and `FieldCaption` in `OnDelete` (Item_Delete_True, :296).
     ///
+    /// - anywhere in an `Insert`, a method that only asks about Rec (`asks_about_record_only`).
+    ///
     /// Every other method (`Modify`, :1233, :1259, raises in `OnInsert`; `SetRange` changes Rec's view, which the gate reads
     /// apart) keeps the call unmeasured.
     pub(crate) fn measured(self, method: Option<RecordOp>) -> bool {
         let identity = matches!(method, Some(RecordOp::IsTemporary | RecordOp::RecordId));
+        let asked = self.kind == CallKind::Insert && method.is_some_and(super::asks_about_record_only);
         identity
+            || asked
             || super::write_call_xrec::measured_act(method)
             || (self.own_trigger && self.own_trigger_method(method))
     }
@@ -180,8 +184,8 @@ impl Session {
     ///
     /// Not measured: the first fact that does not hold, of the alternative whose frame stands right above the call (the test
     /// method's frames when it is neither).
-    pub(super) fn call_site_miss(&self, kind: CallKind, table: usize) -> Result<(), ExtXrecMiss> {
-        let direct = self.plain_frames_miss(self.frames.len());
+    pub(super) fn call_site_miss(&self, kind: CallKind, table: usize, tries: TryFrames) -> Result<(), ExtXrecMiss> {
+        let direct = self.frames_miss(self.frames.len(), tries);
         if direct.is_ok() {
             return direct;
         }
@@ -207,7 +211,7 @@ impl Session {
             && routine.name.eq_ignore_ascii_case(trigger)
             && self.statement_table_triggers.contains(&top);
         if other_table_trigger {
-            return self.plain_frames_miss(top);
+            return self.frames_miss(top, tries);
         }
         let subscribed = self.engine.events.subscriptions_of(o, f.routine);
         let integration_subscriber = !routine.is_trigger
@@ -217,7 +221,7 @@ impl Session {
                 && self.call_stack[top - 1].event
                 && Self::has_attribute(&objects[*p].routines[self.call_stack[top - 1].routine], "IntegrationEvent"));
         if integration_subscriber {
-            return self.plain_frames_miss(top - 1);
+            return self.frames_miss(top - 1, tries);
         }
         direct
     }

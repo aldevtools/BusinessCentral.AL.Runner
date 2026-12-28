@@ -5,8 +5,8 @@
 //! over the stand-in of Microsoft's login (`login_tests::DEP`) and the sources of `login_replay_tests.rs`.
 //!
 //! The two conditions of the maintainer stay in `login_replay_tests.rs` and `login_replay.rs` (content or SHA-256 in the
-//! key, no 64-bit digest; the test codeunit stays in the key). The image adds no key field: `another_test_codeunit_is_another_key`
-//! there still holds with the image on, and the last test here shows the first report line is unchanged by it.
+//! key, no 64-bit digest). The image adds no key field; the key holds the test codeunit only when the login read it
+//! (ADR-073 amendment 2026-12-19; `login_start_tests.rs`), and the last test here shows the first report line is unchanged by it.
 
 use super::login_replay_tests::{
     GAP, GAP_INSTANCES, GAP_MEDIA, GAP_RANDOM, KINDS_INSIDE, MAIN, OPAQUE_INSIDE, Ran, compiled_with, run, run_as,
@@ -125,7 +125,7 @@ fn the_check_line_keeps_its_shape_and_the_image_line_follows() {
     // The check line's text, exactly (`login_replay_tests.rs`, `sessions_of_one_key_hold_the_same_after_the_raised_login`).
     assert_eq!(
         check,
-        "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ; across test codeunits: 0 compared, 0 differ"
+        "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ"
     );
     // One key, so one image and one round trip, however many sessions came.
     assert!(

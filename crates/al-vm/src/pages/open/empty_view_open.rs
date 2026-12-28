@@ -237,7 +237,7 @@ impl Session {
         let blank = self.initial_fields(table);
         for pass in 0..if twice { 2 } else { 1 } {
             self.set_xrec_fields(st, blank.to_vec());
-            if let Some(e) = self.land_on_new_line_as(st, true)? {
+            if let Some(e) = self.land_on_new_line_as(st, StampXRec::EmptyViewCell)? {
                 return self.empty_view_validate_failed(st, cell, e, pass == 1);
             }
         }
@@ -270,9 +270,9 @@ impl Session {
             .is_some_and(|v| v.eq_ignore_ascii_case("false"));
         let opener = self.empty_view_opener(st);
         let engine = self.engine();
-        let routines = &engine.program.objects[object].routines;
+        let routines = engine.program.objects[object].written_routines().count();
         let page = page_of(&engine, st);
-        let only_open_trigger = routines.len() == 1 && page.triggers.len() == 1 && page.triggers[0].0 == "onopenpage";
+        let only_open_trigger = routines == 1 && page.triggers.len() == 1 && page.triggers[0].0 == "onopenpage";
         let unsubscribed = !engine.events.any_subscriber_of(object);
         drop(engine);
         let measured = cell == EmptyOpen::LookupList
@@ -298,9 +298,7 @@ impl Session {
     /// The page shows no row: the controls read blank and First() answers false (`H(//,first=No)`).
     fn show_no_row_after_empty_open(&mut self, st: &St) {
         let mut s = st.borrow_mut();
-        s.cursor = Cursor::None;
-        s.draft = false;
-        s.blank_on_open = true;
+        s.set_no_row(super::super::blank_record::NoRow::Blank);
     }
 
     /// A stamped key value failed its validation (`second_pass`: in the second landing, after the first passed): OnNewRecord
@@ -334,7 +332,7 @@ impl Session {
                 let table = self.page_rec(st).borrow().table as usize;
                 let blank = self.initial_fields(table);
                 self.set_xrec_fields(st, blank.to_vec());
-                match self.land_on_new_line_as(st, true)? {
+                match self.land_on_new_line_as(st, StampXRec::EmptyViewCell)? {
                     Some(again) if again.code == "Dialog" => self.show_no_row_after_failed_validate(st, *again),
                     _ => unsupported(
                         "a page over an empty view whose key validation failed once and then passed (not measured)",
@@ -422,8 +420,14 @@ impl Session {
             let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
             (static_lookup, s.lookup_page_from_table)
         };
-        let measured =
-            static_lookup && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
+        // 1882 measured pages with a SourceTable only: a page without one has no Rec to read here. The List without a
+        // SourceTable and with `Editable = false` that `Page.RunModal(Id)` opens is the assumption's (corpus PR 2024).
+        if static_lookup && !zero && !st.borrow().static_run_record && self.no_source_list(st) == Some(true) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoSourceListLookupRecord);
+        }
+        let measured = static_lookup
+            && self.has_source(st)
+            && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
         measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
     }
 
@@ -459,6 +463,7 @@ impl Session {
         };
         let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
         list && is("Editable", "false")
+            && self.has_source(st)
             && self.object_property(object, "SourceTableTemporary").is_none()
             && !self.page_rec(st).borrow().temporary
     }

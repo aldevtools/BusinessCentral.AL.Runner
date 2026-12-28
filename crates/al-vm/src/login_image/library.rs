@@ -9,6 +9,7 @@ use super::arena::{Frozen, NodeId};
 use super::freeze::{Holder, Walker, deferred, never};
 use super::thaw::Maker;
 use al_builtins::library_kind::LibraryKind;
+use al_builtins::recordref_closed::ClosedBy;
 use al_builtins::text::Txt;
 use al_builtins::value::{
     CollectedInternal, CookieState, EmptiedRef, ErrorInfoBuilt, ErrorInfoState, HandlerContext, LibraryValue,
@@ -22,9 +23,9 @@ pub(crate) enum LibraryNode {
     Empty(Option<al_builtins::xml::Emptied>),
     ClearedStream,
     XmlNodeOfUnassignedElement,
-    ClosedRecordRef,
+    ClosedRecordRef(ClosedBy),
     HandedContext,
-    XmlNameTable,
+    XmlNameTable(al_builtins::xml::NameTable),
     /// A TextBuilder's or BigText's text as the cell holds it: a `Txt` keeps a lone surrogate half, a `String` would
     /// hold U+FFFD in its place (issue 9202).
     Text(Txt),
@@ -50,6 +51,8 @@ pub(crate) enum LibraryNode {
     },
     ErrorInfo(Box<ErrorInfoNode>),
     Json(Box<super::json::JsonFrozen>),
+    /// A Json variable object over the node it is on.
+    JsonVar(NodeId),
     Owned(OwnedLibrary),
 }
 
@@ -62,6 +65,7 @@ pub(crate) enum OwnedLibrary {
     SessionSettings(SessionSettingsState),
     Notification(NotificationState),
     ModuleInfo(ModuleInfoState),
+    ModuleInfoNotFound,
     DataTransfer(Option<(i32, i32)>),
     Cookie(CookieState),
     XmlReadOptions {
@@ -92,6 +96,7 @@ pub(crate) struct ErrorInfoNode {
     custom_dimensions: Option<Frozen>,
     actions: u32,
     built: ErrorInfoBuilt,
+    collected_field_error: Option<String>,
     collected_internal: Option<CollectedInternal>,
     /// The `Callstack` a collected error carries, kept by the cell in a thread-local side table (al-builtins
     /// errorinfo.rs `CALLSTACKS`), not in the state.
@@ -116,9 +121,9 @@ impl Walker<'_> {
             L::Empty => N::Empty(al_builtins::xml::emptied_of(cell)),
             L::ClearedStream => N::ClearedStream,
             L::XmlNodeOfUnassignedElement => N::XmlNodeOfUnassignedElement,
-            L::ClosedRecordRef => N::ClosedRecordRef,
+            L::ClosedRecordRef(by) => N::ClosedRecordRef(*by),
             L::HandedContext => N::HandedContext,
-            L::XmlNameTable => N::XmlNameTable,
+            L::XmlNameTable(t) => N::XmlNameTable(t.clone()),
             L::Text(_) if *kind == LibraryKind::SecretText => return Err(never(path, "SecretText")),
             L::Text(t) => N::Text(t.clone()),
             L::TextCap(t, n) => N::TextCap(t.clone(), *n),
@@ -156,6 +161,7 @@ impl Walker<'_> {
             L::SessionSettings(s) => N::Owned(OwnedLibrary::SessionSettings(s.clone())),
             L::Notification(s) => N::Owned(OwnedLibrary::Notification(s.clone())),
             L::ModuleInfo(s) => N::Owned(OwnedLibrary::ModuleInfo(s.clone())),
+            L::ModuleInfoNotFound => N::Owned(OwnedLibrary::ModuleInfoNotFound),
             L::DataTransfer(s) => N::Owned(OwnedLibrary::DataTransfer(*s)),
             L::Cookie(s) => N::Owned(OwnedLibrary::Cookie(s.clone())),
             L::XmlReadOptions { preserve_whitespace } => N::Owned(OwnedLibrary::XmlReadOptions {
@@ -179,6 +185,7 @@ impl Walker<'_> {
             | L::TestHttpRequest(_)
             | L::TestHttpResponse(_) => return Err(deferred(path, &kind.to_string())),
             L::FilterPageBuilder(_) => return Err(deferred(path, "FilterPageBuilder")),
+            L::JsonVar(node) => N::JsonVar(self.json_var(node, path)?),
             L::DataTransferPlan(_) => return Err(deferred(path, "DataTransfer plan")),
             L::HttpClient(_) => return Err(never(path, "HttpClient")),
             L::File(_) => return Err(never(path, "File")),
@@ -205,6 +212,7 @@ impl Walker<'_> {
             custom_dimensions,
             actions,
             built,
+            collected_field_error,
             collected_internal,
         } = e;
         let opt = |w: &mut Self, v: &Option<al_builtins::value::Value>, what: &str| {
@@ -227,6 +235,7 @@ impl Walker<'_> {
             custom_dimensions: opt(self, custom_dimensions, "custom dimensions")?,
             actions: *actions,
             built: *built,
+            collected_field_error: collected_field_error.clone(),
             collected_internal: collected_internal.clone(),
             callstack: None,
         })
@@ -243,9 +252,9 @@ impl Maker<'_> {
             N::Empty(_) => L::Empty,
             N::ClearedStream => L::ClearedStream,
             N::XmlNodeOfUnassignedElement => L::XmlNodeOfUnassignedElement,
-            N::ClosedRecordRef => L::ClosedRecordRef,
+            N::ClosedRecordRef(by) => L::ClosedRecordRef(*by),
             N::HandedContext => L::HandedContext,
-            N::XmlNameTable => L::XmlNameTable,
+            N::XmlNameTable(t) => L::XmlNameTable(t.clone()),
             N::Text(t) => L::Text(t.clone()),
             N::TextCap(t, n) => L::TextCap(t.clone(), *n),
             N::SystemTable(n) => L::SystemTable(*n),
@@ -273,6 +282,7 @@ impl Maker<'_> {
             },
             N::ErrorInfo(e) => L::ErrorInfo(self.error_info(e)),
             N::Json(j) => self.json(j),
+            N::JsonVar(node) => L::JsonVar(self.json_var_node(*node)),
             N::Owned(o) => match o {
                 OwnedLibrary::EmptiedRef(e) => L::EmptiedRef(*e),
                 OwnedLibrary::HandlerContext(c) => L::HandlerContext(c.clone()),
@@ -280,6 +290,7 @@ impl Maker<'_> {
                 OwnedLibrary::SessionSettings(s) => L::SessionSettings(s.clone()),
                 OwnedLibrary::Notification(s) => L::Notification(s.clone()),
                 OwnedLibrary::ModuleInfo(s) => L::ModuleInfo(s.clone()),
+                OwnedLibrary::ModuleInfoNotFound => L::ModuleInfoNotFound,
                 OwnedLibrary::DataTransfer(s) => L::DataTransfer(*s),
                 OwnedLibrary::Cookie(s) => L::Cookie(s.clone()),
                 OwnedLibrary::XmlReadOptions { preserve_whitespace } => L::XmlReadOptions {
@@ -315,6 +326,7 @@ impl Maker<'_> {
             custom_dimensions: opt(&e.custom_dimensions),
             actions: e.actions,
             built: e.built,
+            collected_field_error: e.collected_field_error.clone(),
             collected_internal: e.collected_internal.clone(),
         }
     }

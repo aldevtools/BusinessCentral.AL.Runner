@@ -29,6 +29,7 @@ impl Session {
         self.refuse_action_on_new_host_with_parts(st)?;
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         if let Some(host) = host {
+            self.early_store_ends(&host);
             if host.borrow().open && host.borrow().dirty && !host.borrow().draft && host.borrow().cursor == Cursor::Row
             {
                 // A host whose save fails: the part action still runs (:1473 Doc_ModifyError_LineAction `pM boom/old;...;tM
@@ -261,6 +262,17 @@ impl Session {
             .unwrap_or_else(|| st.clone())
     }
 
+    /// The page at the root of `st`'s page tree: the page itself when it is no part, else the host above every level of parts.
+    pub(super) fn root_page(st: &St) -> St {
+        let mut top = st.clone();
+        loop {
+            let host = top.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+            let Some(host) = host else { break };
+            top = host;
+        }
+        top
+    }
+
     /// A save the client made before a step, at call depth `depth`, that failed with an AL error of the table's OnModify: no
     /// error reaches the test, GetLastErrorText holds it and the page counts one validation error on no control
     /// (Y45SaveBeforeAction.al:1808 Card_ModifyError_Action_PageState `last error` `Modify refused for boom.`, `page errors` 1,
@@ -296,8 +308,10 @@ impl Session {
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
+        self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
+        self.get_record_only_read_row(st, call)?;
         self.refuse_off_factbox_row(st, call, None)?;
         self.coded_line_before_set_value(st, call)?;
         self.refuse_joined_visible_true(st, call)?;
@@ -310,6 +324,8 @@ impl Session {
         // Any TestPage method ends the shape `next_held_row_read` reads in; a `Next` notes its row again.
         st.borrow_mut().next_held_row = None;
         let name = method.method();
+        Self::note_page_call_before_new(st, name);
+        self.before_call_after_new(st, None, name);
         match name {
             PageMethod::First => st.borrow_mut().first_since_open = true,
             PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::OpenNew | PageMethod::Trap => {
@@ -395,14 +411,17 @@ impl Session {
     ) -> Result<Value, Signal> {
         let st = &c.page;
         self.end_test_filter_steps_elsewhere(st, method);
+        let validated = self.moved_rec_write_before(st, method, &c.target, args.len());
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
+        self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
+        self.get_record_only_read_row(st, call)?;
         let control = match c.target {
             ControlTarget::Control(i) => Some(i),
             _ => None,
@@ -414,12 +433,29 @@ impl Session {
         self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
+        self.moved_rec_before_validated_write(st, validated)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
+        let typed_row = {
+            let top = Self::top_page(st);
+            let top = top.borrow();
+            (top.typed_new_row, top.focus)
+        };
+        self.before_call_after_new(st, Some((&c.target, args)), method.method());
+        let read = args.is_empty() && Self::field_read(method.method());
+        if self.dropped_by_new_row(c, method.method(), args, typed_row)? {
+            return Ok(Value::Null);
+        }
+        st.borrow_mut().moved_rec_write = validated;
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        st.borrow_mut().moved_rec_write = None;
+        self.note_control_call_before_new(c, method.method(), args, read, result.as_ref().err(), typed_row);
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
-        result
+        self.check_sourceless_view_blank_write(st, call, result.is_err())?;
+        let r = result?;
+        self.moved_rec_after_validated_write(st, validated)?;
+        Ok(r)
     }
 
     /// `test_control_op_held` after the call is noted.
@@ -443,17 +479,7 @@ impl Session {
                     };
                     let engine = self.engine();
                     let name = page_of(&engine, st).controls[idx].name.clone();
-                    let hint = if self.is_list(st) {
-                        ""
-                    } else {
-                        " (Select Refresh to discard errors)"
-                    };
-                    Err(error_code(
-                        format!(
-                            "Validation error for Field: {name},  Message = 'This field cannot be validated since the key fields are not valid.{hint}'"
-                        ),
-                        "TestValidation",
-                    ))
+                    Err(key_fields_not_valid(&name, !self.is_list(st)))
                 }
                 // `second action` empty, no error.
                 PageMethod::Invoke if own => Ok(Value::Null),
@@ -509,4 +535,22 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// The TestValidation error a SetValue of control `name` raises on a page whose save failed: "This field cannot be validated
+/// since the key fields are not valid.", with the Refresh hint when `hint` (Y45SaveBeforeAction.al:1808
+/// Card_ModifyError_Action_PageState, :1907 List_ModifyError_Action_PageState; after a save a part call swallowed,
+/// `part_save_swallowed.rs`). Each caller decides `hint` from the page types its cells measure.
+pub(super) fn key_fields_not_valid(name: &str, hint: bool) -> Signal {
+    let hint = if hint {
+        " (Select Refresh to discard errors)"
+    } else {
+        ""
+    };
+    error_code(
+        format!(
+            "Validation error for Field: {name},  Message = 'This field cannot be validated since the key fields are not valid.{hint}'"
+        ),
+        "TestValidation",
+    )
 }

@@ -61,6 +61,7 @@ fn chain() -> CodeunitProfile {
             node("C", Some(2), vec![], 5, 0),
         ],
         tests: vec![("TestA".into(), Duration::from_millis(11))],
+        ops: vec![],
     }
 }
 
@@ -501,6 +502,7 @@ fn a_sampling_tree_keeps_only_the_sampled_paths() {
         sampling: true,
         samples: 3,
         wall_ns: 5000,
+        ops: vec![],
     };
     let kept = super::prune::sampled_paths(tree.clone());
     let calls: Vec<(Option<usize>, Vec<usize>, u64)> = kept

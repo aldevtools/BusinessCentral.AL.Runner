@@ -9,6 +9,7 @@
 //! `take_auto_increment`.
 
 use crate::Session;
+use al_builtins::assumptions::Assumption;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
@@ -183,7 +184,7 @@ impl Session {
         // corpus:"Test Record Truncate Try"/Truncate_NestedInsideATryFunction_IsRefused: the scope is inherited by called frames.
         // The computed tables Integer and AllObj: with the result used it answers false, keeps the rows and leaves the text in
         // GetLastErrorText (corpus:"Probe CalcFields Truncate"/Truncate_Refusals_Texts; corpus:"LT P163 Truncate Guards":
-        // 222-237). The error code is not pinned; another computed table is refused by the store.
+        // 222-237). Its code is DB:Ok (assumption truncate-virtual-table-code); another computed table is refused by the store.
         if matches!(
             self.engine.program.objects[t.object as usize]
                 .id
@@ -192,7 +193,8 @@ impl Session {
         ) {
             let e = AlError {
                 message: "The table does not support truncation.".into(),
-                code: String::new(),
+                code: "DB:Ok".into(),
+                code_read_hit: Some(Assumption::TruncateVirtualTableCode),
                 call_stack: String::new(),
                 ..Default::default()
             };
@@ -202,9 +204,7 @@ impl Session {
             }
             return Err(Signal::Error(Box::new(e)));
         }
-        if self.tx.try_depth > 0 {
-            return error("Truncate is not supported in try functions.");
-        }
+        self.gate_truncate_try_function()?;
         // A subscriber that was not compiled is a subscriber to BC all the same.
         let undeclared_delete_subscriber = ["onbeforedeleteevent", "onafterdeleteevent"]
             .iter()
@@ -243,6 +243,23 @@ impl Session {
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
         Ok(Value::Boolean(true))
+    }
+
+    /// `Truncate` inside a TryFunction whose result is used raises its own error (corpus:"Test Record Truncate Try"), also
+    /// before a permission denial (corpus PR 2487). A TryFunction whose result is not used is an ordinary call
+    /// (corpus:"LT CU Try Tests"/TryInsertThenError_StatementForm), so Truncate runs there.
+    pub(crate) fn gate_truncate_try_function(&self) -> Result<(), Signal> {
+        if !self.used_try_running() {
+            return Ok(());
+        }
+        Err(Signal::Error(Box::new(AlError {
+            message: "Truncate is not supported in try functions.".into(),
+            // Pinned after the runner's corpus pin (corpus-pr2487:"LT IX Truncate"/TryFunctionCode): marked where it is read.
+            code: "DB:Ok".into(),
+            code_read_hit: Some(Assumption::TruncateTryFunctionCode),
+            call_stack: String::new(),
+            ..Default::default()
+        })))
     }
 
     /// Whether a non-manual subscriber listens to the table's OnBeforeDelete or OnAfterDelete event.

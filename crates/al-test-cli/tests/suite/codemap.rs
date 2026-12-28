@@ -1,5 +1,6 @@
-//! `docs/codemap.md` is the map agents read before opening a source file. It must not rot
-//! silently: every module file it lists has to exist. Line numbers in it may drift; files may not.
+//! `docs/codemap.md` and `docs/codemap/<crate>.md` are the map agents read before opening a source
+//! file. It must not rot silently: every module file it lists has to exist, and a crate has its
+//! section in one file only. Line numbers may drift; files may not.
 
 use std::path::{Path, PathBuf};
 
@@ -11,8 +12,51 @@ fn root() -> PathBuf {
 }
 
 /// The size cap of `docs/codemap.md` in bytes. It is an index, one line per module; detail goes in
-/// the module's `//!` header. A cap only goes down: shorten a line, never raise this.
-const MAX_BYTES: usize = 40_000;
+/// the module's `//!` header. A cap only goes down: shorten a line or move a crate section to
+/// `docs/codemap/`, never raise this.
+const MAX_BYTES: usize = 32_000;
+
+/// The size cap of each file in `docs/codemap/` in bytes.
+const MAX_CRATE_BYTES: usize = 5_000;
+
+/// The `(path, text)` of `docs/codemap.md`, then of every `docs/codemap/*.md`.
+fn maps() -> Vec<(String, String)> {
+    let mut names: Vec<String> = std::fs::read_dir(root().join("docs/codemap"))
+        .expect("docs/codemap")
+        .map(|e| e.expect("docs/codemap").file_name().into_string().unwrap())
+        .filter(|n| n.ends_with(".md"))
+        .map(|n| format!("docs/codemap/{n}"))
+        .collect();
+    names.sort();
+    names.insert(0, "docs/codemap.md".to_string());
+    names
+        .into_iter()
+        .map(|n| {
+            let text = std::fs::read_to_string(root().join(&n)).expect(&n);
+            (n, text)
+        })
+        .collect()
+}
+
+/// The crate of a "### al-..." heading line.
+fn crate_heading(line: &str) -> Option<&str> {
+    let h = line.strip_prefix("### ")?.trim();
+    (h.starts_with("al-") || h.starts_with("alrunner-")).then_some(h)
+}
+
+/// One message per crate section that a second file (or place) has as well.
+fn repeated_sections(maps: &[(String, String)]) -> Vec<String> {
+    let mut first = std::collections::BTreeMap::new();
+    let mut out = Vec::new();
+    for (name, text) in maps {
+        for k in text.lines().filter_map(crate_heading) {
+            if let Some(other) = first.insert(k, name) {
+                out.push(format!("{k}: {other} and {name}"));
+            }
+        }
+    }
+    out
+}
 
 /// The `(crate, path)` pairs under each "### al-..." heading: the path of each "- `path`" bullet
 /// (a file, or a directory ending in `/`), and, for a directory bullet, each `.rs` file named after
@@ -21,8 +65,8 @@ fn listed(text: &str) -> Vec<(String, String)> {
     let mut krate: Option<&str> = None;
     let mut out = Vec::new();
     for line in text.lines() {
-        if let Some(h) = line.strip_prefix("### ") {
-            krate = (h.trim().starts_with("al-") || h.trim().starts_with("alrunner-")).then(|| h.trim());
+        if line.starts_with("### ") {
+            krate = crate_heading(line);
         } else if let (Some(k), Some(rest)) = (krate, line.strip_prefix("- `")) {
             let Some(path) = rest.split('`').next() else { continue };
             if !(path.ends_with(".rs") || path.ends_with('/')) {
@@ -41,35 +85,50 @@ fn listed(text: &str) -> Vec<(String, String)> {
 
 #[test]
 fn every_module_the_codemap_lists_exists() {
-    let text = std::fs::read_to_string(root().join("docs/codemap.md")).expect("docs/codemap.md");
-    let files = listed(&text);
-    assert!(
-        files.len() > 100,
-        "the codemap lists {} paths; its format changed?",
-        files.len()
-    );
-    let missing: Vec<String> = files
-        .iter()
-        .filter(|(k, f)| !root().join("crates").join(k).join("src").join(f).exists())
-        .map(|(k, f)| format!("crates/{k}/src/{f}"))
-        .collect();
+    let mut count = 0;
+    let mut missing = Vec::new();
+    for (name, text) in maps() {
+        for (k, f) in listed(&text) {
+            count += 1;
+            if !root().join("crates").join(&k).join("src").join(&f).exists() {
+                missing.push(format!("{name}: crates/{k}/src/{f}"));
+            }
+        }
+    }
+    assert!(count > 100, "the codemap lists {count} paths; its format changed?");
     assert!(
         missing.is_empty(),
-        "docs/codemap.md lists paths that no longer exist; update the map:\n  {}",
+        "the codemap lists paths that no longer exist; update the map (a line of a crate with its own \
+         file belongs in docs/codemap/<crate>.md):\n  {}",
         missing.join("\n  ")
     );
 }
 
 #[test]
-fn the_codemap_stays_an_index() {
-    let len = std::fs::read_to_string(root().join("docs/codemap.md"))
-        .expect("docs/codemap.md")
-        .len();
+fn no_crate_has_two_codemap_sections() {
+    let repeated = repeated_sections(&maps());
     assert!(
-        len <= MAX_BYTES,
-        "docs/codemap.md is {len} bytes, cap {MAX_BYTES}. It is one line per module: shorten the \
-         line and put the detail in the module's `//!` header. Never raise the cap."
+        repeated.is_empty(),
+        "a crate has one codemap section; merge these:\n  {}",
+        repeated.join("\n  ")
     );
+}
+
+#[test]
+fn the_codemap_stays_an_index() {
+    for (name, text) in maps() {
+        let cap = if name == "docs/codemap.md" {
+            MAX_BYTES
+        } else {
+            MAX_CRATE_BYTES
+        };
+        let len = text.len();
+        assert!(
+            len <= cap,
+            "{name} is {len} bytes, cap {cap}. It is one line per module: shorten the line and \
+             put the detail in the module's `//!` header. Never raise the cap."
+        );
+    }
 }
 
 #[test]

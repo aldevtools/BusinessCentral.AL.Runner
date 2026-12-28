@@ -1,6 +1,6 @@
 //! `Previous` on the top row a list or part holds after its open read stepped back from a full first window over 20 rows above it
-//! (al-runner issue 10338; open corpus PR, corpus:"LT PnF Find List Moves" writer WD, measured on a local BC of every supported
-//! major; assumption list-previous-on-top-held-row-steps-up). The objects are those of `find_list_first_above_held_rows`.
+//! (al-runner issue 10338; corpus:"LT PnF Find List Moves"/WD_DayList_TwentyPrevious_ThenPreviousFromTheTopRowHeld,
+//! testpage/PnF06FindListMoves.al:2904). The objects are those of `find_list_first_above_held_rows`.
 //!
 //! Previous on the top row held answers false and leaves the cursor there, but steps up as First does from that row: it reads the
 //! row unless the page read it last, then OnNextRecord(-1) and the read of each row until that answers 0. Previous, Next and First
@@ -10,7 +10,7 @@
 //! row, refuses at Close.
 
 use super::find_list_first_above_held_rows::{SRC, quiet, read_on, step_up_from_top};
-use al_builtins::assumptions::{self, Assumption};
+use al_builtins::assumptions;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_testkit::{Built, text};
@@ -267,7 +267,6 @@ fn previous_on_the_top_row_held_answers_false_steps_up_and_close_reads_the_curso
     assumptions::clear_hits();
     let want = format!("{}P=No|10|{} close=R10;", to_the_top(), step_up_from_top(10));
     assert_eq!(walk(&mut b, 60, 30, &previous(21)), want);
-    assert!(assumptions::take_hits().contains(&Assumption::ListPreviousOnTopHeldRowStepsUp));
     assert_eq!(part_walk(&mut b, &previous(21)), want);
 }
 

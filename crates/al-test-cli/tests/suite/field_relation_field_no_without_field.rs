@@ -5,7 +5,7 @@
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
 use super::field_extension_package_ids::run_alone;
-use super::field_relation_field_no::{assert_assumed, assert_clean_pass, assert_refused, outcome};
+use super::field_relation_field_no::{assert_assumed, assert_assumed_by, assert_clean_pass, assert_refused, outcome};
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppKind;
 use al_test_cli::report::Outcome;
@@ -145,7 +145,8 @@ codeunit 50160 T
     // The columns next to RelationFieldNo do not rest on the rule.
     [Test] procedure ReadsTableNoOnly() var F: Record Field; begin F.Get(Database::Parcel, 11); if F.RelationTableNo <> 50100 then Error('table %1', F.RelationTableNo); end;
     [Test] procedure ReadsFieldNameOnly() var F: Record Field; begin F.Get(Database::Parcel, 11); if F.FieldName <> 'TextToBin' then Error('name %1', F.FieldName); end;
-    [Test] procedure FindsByTableNoOnly() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange(RelationTableNo, 50100); if not F.FindSet() then Error('none'); repeat if F.FieldName = '' then Error('blank'); until F.Next() = 0; if F.Count() = 0 then Error('none'); end;
+    // Without field 38 (FilterBranch), whose RelationTableNo rests on `relation-columns-filter-branch`.
+    [Test] procedure FindsByTableNoOnly() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetFilter("No.", '<>38'); F.SetRange(RelationTableNo, 50100); if not F.FindSet() then Error('none'); repeat if F.FieldName = '' then Error('blank'); until F.Next() = 0; if F.Count() = 0 then Error('none'); end;
     [Test] procedure CopiesRowReadsNameOnly() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp.TransferFields(F, true); Temp.Insert(); if Temp.FieldName <> 'TextToBin' then Error('name %1', Temp.FieldName); end;
 
     // Every way to its value does.
@@ -211,7 +212,7 @@ codeunit 50160 T
     [Test] procedure RemovedSourceOntoOtherApp() begin Expect(50124, 2, '50100/0'); end;
 
     // A fact without a cell.
-    [Test] procedure OneFilterBranch() var F: Record Field; begin F.Get(Database::Parcel, 38); if F.RelationFieldNo = 0 then; end;
+    [Test] procedure OneFilterBranch() var F: Record Field; begin F.Get(Database::Parcel, 38); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('%1/%2', F.RelationTableNo, F.RelationFieldNo); end;
     [Test] procedure MovedRelatedOfOtherApp() begin Expect(Database::Parcel, 36, '50106/0'); end;
     [Test] procedure ExternalRelated() begin Expect(Database::Parcel, 37, '50107/0'); end;
     [Test] procedure ModifyWithWhere() begin Expect(Database::Shelf, 6, '50120/0'); end;
@@ -329,7 +330,6 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "ModifyGivesRelation",
             "ModifyAddsToRelation",
             "ModifyAddsToAWhere",
-            "OneFilterBranch",
             "MovedRelatedOfOtherApp",
             "ExternalRelated",
             "ModifyWithWhere",
@@ -340,8 +340,8 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "InternalRelatedOfTheExtensionsApp",
         ],
     );
-    // A conditional modify() whose read no family holds keeps main's row refusal, whose reason names the Field row
-    // (`conditional_modify_refused` in crates/al-vm/src/platform/field_relation.rs), not RelationFieldNo.
+    // A conditional modify() whose read no family holds serves neither relation column, so RelationFieldNo and
+    // RelationTableNo are refused alike (`columns_unknown` in crates/al-vm/src/platform/field_relation.rs).
     for n in [
         "ModifyAddsACondition",
         "ModifyAddsAConditionTableNo",
@@ -350,10 +350,12 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
     ] {
         let r = &outcome(&o, n).1;
         assert!(
-            matches!(r, Outcome::NotRun(why) if why.contains("the Field row of such a relation is not pinned")),
+            matches!(r, Outcome::NotRun(why) if why.contains("the TableRelation a tableextension adds ends in a condition")),
             "{n}: {r:?}"
         );
     }
+    // A filter branch rests on an entry of its own.
+    assert_assumed_by(&o, &["OneFilterBranch"], Assumption::RelationColumnsFilterBranch);
 }
 
 /// Two facts that each have a cell, in a pair no cell measured together: main's answer (review of PR 10861, round 3, HIGH 2).
@@ -539,7 +541,7 @@ codeunit 50192 T
 "#;
 
 /// A page routine reads RelationFieldNo off the row its page put back: the 0 is the platform's, so the read is flagged as a
-/// read of the row is (`marks.rs` `relation_field_no_page_row_mark`). Without the row's mark it would be a clean pass where
+/// read of the row is (`assumed_value.rs` `assumed_value_page_row_mark`). Without the row's mark it would be a clean pass where
 /// main refuses the row (a shape main measured no cell of).
 #[test]
 fn issue_10396_relation_without_field_page_routine_reads_restored_row() {

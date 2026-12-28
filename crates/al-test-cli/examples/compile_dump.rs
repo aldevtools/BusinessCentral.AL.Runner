@@ -11,6 +11,7 @@
 //! per object with a hash of its lowered form (the full program would be gigabytes), plus the
 //! hashes of the call graph, the refusals and the program's other parts.
 
+use al_test_cli::main_apps::MainApps;
 use al_test_cli::runtime;
 use std::io::Write;
 /// How many expression nodes have a recorded type (ADR-036 step 0), on stderr.
@@ -40,10 +41,8 @@ fn table_stats(p: &al_ir::Program) {
 fn main() {
     let root = std::path::PathBuf::from(std::env::args().nth(1).unwrap());
     let out = std::env::args().nth(2).unwrap();
-    let tests = root.join("corpus/tests");
-    let corpus_deps = al_test_cli::deps::corpus_publish_dirs(&tests.join("al-language")).unwrap();
-    let mut apps: Vec<_> = corpus_deps.iter().map(|d| runtime::load_app(d).unwrap()).collect();
-    apps.push(runtime::load_app(&tests.join("al-language")).unwrap());
+    let dirs = MainApps::pinned(&root).unwrap().compile_dirs().unwrap();
+    let apps: Vec<_> = dirs.iter().map(|d| runtime::load_app(d).unwrap()).collect();
     let syms = al_version::corpus_symbols(
         &al_version::BcVersion::new(27, 0),
         &al_version::ReleasedMinors::NotRecorded,
@@ -127,11 +126,9 @@ fn dump_with_deps(
     out: &str,
 ) {
     let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
-    let deps = al_test_cli::coverage::corpus_dependencies(
-        root,
-        &al_test_cli::deps::corpus_publish_dirs(&root.join("corpus/tests/al-language")).unwrap(),
-    )
-    .unwrap();
+    let deps =
+        al_test_cli::coverage::corpus_dependencies(root, &MainApps::pinned(root).unwrap().publish_dirs(&[]).unwrap())
+            .unwrap();
     kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     apps.extend(deps.apps);
     let roots = al_sema::check::Roots {
