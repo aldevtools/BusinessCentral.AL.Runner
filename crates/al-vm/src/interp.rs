@@ -141,7 +141,7 @@ impl Session {
     /// What every builtin call does after its native returned: the surrogate audit (ADR-068 item 3: a builtin that read a
     /// text with half of a surrogate pair without an audit refuses), the write-back of the receiver (`recv`, when it is by
     /// reference) and of the by-reference operands, then the background task the call enqueued (`drain_pending` says one
-    /// further out was already waiting). Shared by `run_native` and `run_stream_builtin`.
+    /// further out was already waiting). Shared by `run_native` and `run_in_place_builtin`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn builtin_write_back(
         &mut self,
