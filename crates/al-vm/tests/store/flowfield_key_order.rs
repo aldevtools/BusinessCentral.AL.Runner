@@ -623,6 +623,8 @@ codeunit 69965 "NK Probe"
                     exit(Format(Steps) + ' ' + Moved.Known + ' ' + Format(Moved.Nr));
                 end;
             'Modify': R.Modify();
+            'Validate': R.Validate("Setup Code");
+            'SetKey': R.SetCurrentKey(Nr);
             'Filter': R.SetRange("No.", '2');
             'Next': R.Next();
         end;
@@ -655,6 +657,8 @@ codeunit 69965 "NK Probe"
     procedure NumberFindFirst(): Text begin exit(KeptFilter(false, 'FindFirst', '')); end;
     procedure NumberFindSet(): Text begin exit(KeptFilter(false, 'FindSet', '')); end;
     procedure NumberModify(): Text begin exit(KeptFilter(false, 'FindFirst', 'Modify')); end;
+    procedure NumberValidate(): Text begin exit(KeptFilter(false, 'FindFirst', 'Validate')); end;
+    procedure NumberSetKey(): Text begin exit(KeptFilter(false, 'FindFirst', 'SetKey')); end;
     procedure NumberFilter(): Text begin exit(KeptFilter(false, 'FindFirst', 'Filter')); end;
     procedure NumberNext(): Text begin exit(KeptFilter(false, 'FindFirst', 'Next')); end;
     procedure NumberAssign(): Text begin exit(KeptFilter(false, 'FindFirst', 'Assign')); end;
@@ -670,17 +674,18 @@ fn next_after_a_find_of_one_key_depends_on_the_find() {
     assert_eq!(text(numbered("CodeLoopReadingTheFilters")), "1 No.: 2");
 }
 
-/// No cell measures these: a Code key refuses, as before the key ran at all, any other key keeps the answer it had then.
+/// No cell measures these: a Code key refuses, as before the key ran at all. Any other key keeps the answer it had then,
+/// which after a write was a refusal: the write itself did not run.
 #[test]
 fn next_not_directly_after_a_find_of_one_key_is_not_guessed() {
-    for routine in ["CodeModify", "CodeFilter", "CodeNext"] {
+    for routine in ["CodeModify", "CodeFilter", "CodeNext", "NumberModify", "NumberValidate"] {
         let r = numbered(routine);
         assert!(
             matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
             "{routine}: {r:?}"
         );
     }
-    for routine in ["NumberModify", "NumberFilter", "NumberNext", "NumberAssign"] {
+    for routine in ["NumberFilter", "NumberNext", "NumberAssign", "NumberSetKey"] {
         assert_eq!(text(numbered(routine)), "0  5", "{routine}");
     }
 }

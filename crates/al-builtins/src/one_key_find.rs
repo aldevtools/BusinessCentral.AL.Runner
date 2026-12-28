@@ -19,6 +19,8 @@ pub struct BlankLookups {
     pub by: FoundBy,
     /// A filter was written since the find.
     pub filter_written: bool,
+    /// A method that did not run under the key before the key was followed ran since the find: `Next` refuses.
+    pub past_refusal: bool,
     /// The looked up values the find did not put into the buffer, by field position.
     pub looked_up: Vec<(usize, Value)>,
 }
@@ -33,6 +35,7 @@ impl OneKeyFind {
         OneKeyFind(Some(Box::new(BlankLookups {
             by,
             filter_written: false,
+            past_refusal: false,
             looked_up,
         })))
     }

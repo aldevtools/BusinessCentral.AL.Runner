@@ -4,8 +4,8 @@
 //! (corpus-pr3024:"REC KLC Tests"/Single_Code, corpus-pr3024:"REC KLC Tests"/Ref_FindFirst_FilterKept,
 //! corpus-pr3024:"REC KLC Tests"/Ref_View_Code). Measured for one step forward or backward, in ascending order, directly
 //! after the find; a method that only reads the variable in between ([`only_reads_the_variable`]) changes nothing. Anywhere
-//! else the record does not know ([`FoundBy::Unknown`]): a key of Code lookups refuses, any other key answers from the
-//! looked up values the find left out. Entry points: `record_op_after_one_key` (which find it was),
+//! else the record does not know ([`FoundBy::Unknown`]): a key of Code lookups refuses, so does any key after a write
+//! since the find, and otherwise a key answers from the looked up values the find left out. Entry points: `record_op_after_one_key` (which find it was),
 //! `position_after_one_key` and `next_after_one_key` (called by `scan_flowfield_key`).
 
 use super::*;
@@ -30,7 +30,9 @@ impl Session {
         rec: &Rec,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        use RecordOp::{Clear, Find, FindFirst, FindLast, FindSet, Get, GetBySystemId, Init, Next, SetFilter, SetRange};
+        use RecordOp::{
+            Clear, Find, FindFirst, FindLast, FindSet, Get, GetBySystemId, Init, Next, SetFilter, SetRange,
+        };
         if only_reads_the_variable(method, args) {
             return self.record_op_tracked(method, rec, args);
         }
@@ -57,7 +59,13 @@ impl Session {
             // second Next under the filter of the find is not measured.
             Next if read_a_row && left.filter_written => state.one_key_find = OneKeyFind::default(),
             Next if read_a_row => state.one_key_find = OneKeyFind::new(FoundBy::Unknown, Vec::new()),
-            _ => left.by = FoundBy::Unknown,
+            // A write (Modify, Validate) runs here that did not run under the key before the key was followed, so there
+            // is no earlier answer for the `Next` after it, and no cell.
+            _ => {
+                left.by = FoundBy::Unknown;
+                left.past_refusal |=
+                    method != RecordOp::SetCurrentKey && !flowfield_key::runs(method, FLOWFIELD_KEY, args);
+            }
         }
         drop(state);
         r
@@ -99,7 +107,11 @@ impl Session {
         if !Self::filters_one_key(rec, t) || !Self::one_key_unknown(rec) || self.code_lookup_key(rec, t) {
             return Some(given);
         }
-        let moved = rec.borrow().one_key_find.get().is_some_and(|l| l.by != FoundBy::Unknown);
+        let moved = rec
+            .borrow()
+            .one_key_find
+            .get()
+            .is_some_and(|l| l.by != FoundBy::Unknown);
         if moved && !Self::on_filtered_key(rec, t) {
             return Some(given);
         }
@@ -108,7 +120,11 @@ impl Session {
 
     fn put_lookups_back(rec: &Rec, t: &TableDef) -> Vec<Value> {
         let mut r = rec.borrow_mut();
-        let looked_up = r.one_key_find.get().map(|left| left.looked_up.clone()).unwrap_or_default();
+        let looked_up = r
+            .one_key_find
+            .get()
+            .map(|left| left.looked_up.clone())
+            .unwrap_or_default();
         for (p, v) in looked_up {
             r.fields[p] = v;
         }
@@ -152,7 +168,7 @@ impl Session {
             }
             FoundBy::FindFirst | FoundBy::Unknown => {}
         }
-        if code {
+        if code || rec.borrow().one_key_find.get().is_some_and(|l| l.past_refusal) {
             return unsupported(format!(
                 "Next after a find of one primary key, not directly after it: {FLOWFIELD_KEY}"
             ));

@@ -271,7 +271,7 @@ impl Session {
             }
         }
         // `Find` walks (`Session::scan_flowfield_key`) or fills the row itself (`row_at_position`).
-        let read =matches!(method, RecordOp::Get | RecordOp::GetBySystemId);
+        let read = matches!(method, RecordOp::Get | RecordOp::GetBySystemId);
         if !read || rec.borrow().unpinned_buffer != Some(FLOWFIELD_KEY) || !matches!(answer, Ok(Value::Boolean(true))) {
             return Ok(());
         }
