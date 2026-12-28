@@ -185,7 +185,9 @@ impl CloseOutcome {
     /// refused the last close: delivering it ended the handler. After AL code caught it, every later error is another one.
     pub fn query_message_raised(&self, raised: &al_builtins::native::AlError) -> bool {
         self.failed_query.as_ref().is_some_and(|q| {
-            q.unhandled.is_some() && q.unhandled == self.first_unhandled && q.unhandled == raised.raised_by.query_message
+            q.unhandled.is_some()
+                && q.unhandled == self.first_unhandled
+                && q.unhandled == raised.raised_by.query_message
         })
     }
 
@@ -387,7 +389,10 @@ mod tests {
 
         c.query_answered(true);
         c.test_close_started();
-        assert!(c.query_message_delivered(), "an answered query does not undo the delivery");
+        assert!(
+            c.query_message_delivered(),
+            "an answered query does not undo the delivery"
+        );
         c.refused_by_error("Dialog");
         let mut third = unhandled();
         c.query_message_failed(&mut third, &mut deliveries);
