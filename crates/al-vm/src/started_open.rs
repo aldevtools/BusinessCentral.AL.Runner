@@ -75,6 +75,9 @@ pub struct StartedOpen {
     /// The tables (object index) whose trigger setup the open of the running session asked for: the answers end with the session
     /// ([`Session::drop_open_asks`]).
     pub(crate) asked: Vec<usize>,
+    /// The open went on although the read list of `Session::note_company_open_read` has an error for a set in it: only the
+    /// server's data cache says that the read before it started nothing. The test that sees the session start rests on that.
+    pub(crate) kept_by_cache: bool,
     /// The FindSet of each table whose rows the running code still reads (`server_reads.rs`).
     pub(crate) sets: crate::server_reads::OpenSets,
     /// The running step is a subscriber of an isolated event: OnAfterLogin or OnCompanyOpenCompleted.
@@ -325,6 +328,7 @@ impl Session {
         let left = self.left_stamp();
         self.opening_company = true;
         let waiting = std::mem::take(&mut self.started_open.waiting);
+        let starter_kept = std::mem::take(&mut self.started_open.kept_by_cache);
         let asks = self.started_open.asks;
         self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
         let mut opened = Opened::Ran;
@@ -367,6 +371,9 @@ impl Session {
             opened = Opened::NotServed;
         }
         self.opening_company = false;
+        // Without the cache's answer, a call that does not use the result would undo the open and go on.
+        let kept_by_cache = std::mem::replace(&mut self.started_open.kept_by_cache, starter_kept)
+            && (value_used || self.started_open.chain.depth > 1);
         self.started_open.asks = asks;
         // Media of a session that ends with an error, and media an undo would have to take back, are not measured.
         let media_made = self.media.objects.borrow().len() != before.media.len();
@@ -394,6 +401,7 @@ impl Session {
         add_hit_bits(hits);
         if self.left_in_session(&left, marks)
             || opened == Opened::Failed
+            || kept_by_cache
             || media_made
             || self.autoinc != before.autoinc
         {

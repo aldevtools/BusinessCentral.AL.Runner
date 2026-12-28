@@ -230,15 +230,22 @@ impl Session {
         }
         let from = self.tx.transaction_type;
         let started = open.locks.any() || open.read_started;
+        let raises_once_started = matches!(
+            (from, new),
+            (TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
+                | (BROWSE | SNAPSHOT | REPORT, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE)
+        );
         let done = match (started, from, new) {
             (false, ..) => {
+                // An error that a TryFunction or a guarded run catches does not end the open.
+                self.started_open.kept_by_cache |= open.listed_read_decided
+                    && raises_once_started
+                    && self.tx.try_depth == 0
+                    && self.tx.tx_world == 0;
                 self.set_company_open_type(new);
                 Ok(())
             }
-            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
-            | (true, BROWSE | SNAPSHOT | REPORT, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE) => {
-                Err(cannot_change_type(from, new))
-            }
+            (true, ..) if raises_once_started => Err(cannot_change_type(from, new)),
             (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT)
             | (true, UPDATE, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE) => Ok(()),
             _ => return None,
@@ -275,16 +282,21 @@ impl Session {
         read: &Result<Value, Signal>,
     ) {
         let decided = server.is_some_and(|call| self.server_read_starts(method, t, rec, args, call, read));
-        if decided || !self.in_open_world() || !matches!(read, Ok(Value::Boolean(true))) {
+        if !self.in_open_world() || !matches!(read, Ok(Value::Boolean(true))) {
             return;
         }
         let first = matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-");
-        self.tx.open.read_started |= match (method, self.tx.transaction_type) {
+        let listed = match (method, self.tx.transaction_type) {
             (RecordOp::FindSet, _) => true,
             (RecordOp::Find, _) => first,
             (RecordOp::Get, BROWSE | SNAPSHOT | UPDATE) => true,
             _ => false,
         };
+        let open = &mut self.tx.open;
+        match decided {
+            true => open.listed_read_decided |= listed,
+            false => open.read_started |= listed,
+        }
     }
 
     /// A set to `new` after a Record.LockTable with no write, at UpdateNoLocks: as after a write. Update and Snapshot

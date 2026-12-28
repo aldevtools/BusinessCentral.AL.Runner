@@ -1,10 +1,11 @@
 //! Which reads of a platform table by a subscriber of a started session's OnCompanyOpen start the transaction (assumption
 //! `company-open-pending-transaction`): only a method a cell of that table has is answered by the table, every other keeps the
 //! answer of the read list, where a `FindSet` that found a row starts it. A cell has a `FindSet` of the computed table Integer
-//! with a filter, none without one.
+//! with a filter, none without one. A test whose session opens only because of a cell of that table is a flagged pass.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
+use al_testrun::assumptions::Assumption;
 use al_testrun::isolation::TestIsolation;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
 
@@ -30,7 +31,25 @@ codeunit 50791 "PR Open"
                 end;
             'unfiltered':
                 if Numbers.FindSet() then;
+            'isempty':
+                begin
+                    Numbers.SetRange(Number, 1, 3);
+                    if Numbers.IsEmpty() then;
+                end;
+            'try':
+                begin
+                    Numbers.SetRange(Number, 1, 3);
+                    if Numbers.FindSet() then;
+                    if TrySet() then;
+                    exit;
+                end;
         end;
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    [TryFunction]
+    local procedure TrySet()
+    begin
         CurrentTransactionType(TransactionType::Update);
     end;
 }
@@ -53,6 +72,22 @@ codeunit 50793 "PR Tests"
         Arm('unfiltered');
         if StartSession(Id, Codeunit::"PR Started") then
             Error('the FindSet without a filter started no transaction');
+    end;
+    [Test] procedure FilteredIsEmpty()
+    var
+        Id: Integer;
+    begin
+        Arm('isempty');
+        if not StartSession(Id, Codeunit::"PR Started") then
+            Error('the filtered IsEmpty started the transaction');
+    end;
+    [Test] procedure SetInATryFunction()
+    var
+        Id: Integer;
+    begin
+        Arm('try');
+        if not StartSession(Id, Codeunit::"PR Started") then
+            Error('the error of a set in a TryFunction ended the open');
     end;
     local procedure Arm(What: Text[30])
     var
@@ -89,12 +124,19 @@ fn a_method_no_cell_has_keeps_the_answer_of_the_read_list() {
         &[SuiteRun::everything()],
         &opts,
     );
-    let outcomes: Vec<_> = rt.results().iter().map(|r| (r.test.as_str(), &r.outcome)).collect();
+    // Each pass rests on whether the read started the transaction, so each is flagged; the open that the read list decides the
+    // same way, or that catches the error of the set, leaves nothing a test sees.
+    let flagged = |r: &al_testrun::runtime::TestResult| r.assumptions.contains(&Assumption::CompanyOpenPendingTransaction);
+    let outcomes: Vec<_> = (rt.results().iter())
+        .map(|r| (r.test.as_str(), &r.outcome, flagged(r)))
+        .collect();
     assert_eq!(
         outcomes,
         [
-            ("MeasuredFilteredFindSet", &Outcome::Pass),
-            ("UnmeasuredFindSet", &Outcome::Pass)
+            ("MeasuredFilteredFindSet", &Outcome::Pass, true),
+            ("UnmeasuredFindSet", &Outcome::Pass, true),
+            ("FilteredIsEmpty", &Outcome::Pass, false),
+            ("SetInATryFunction", &Outcome::Pass, false),
         ]
     );
 }

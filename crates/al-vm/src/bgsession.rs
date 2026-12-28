@@ -113,7 +113,7 @@ pub(crate) fn ends_chain(e: &AlError) -> bool {
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Chain {
     /// The test session is 0, a session it starts 1, and so on.
-    depth: u32,
+    pub(crate) depth: u32,
     /// The id of the session that started the first of them (`None`: the running session is that one): the ids of all of them
     /// count from it ([`Session::next_background_session_id`]).
     first: Option<i32>,
