@@ -1,71 +1,123 @@
 //! A page method named like one of the page's own procedures: which of the two a site names (the checker) and which
-//! of those sites the lowering runs. The one owner of that rule (al-runner issue 8452) for `SaveRecord` (pinned) and
-//! `Caption` (pages/lifecycle/CurrPageCaptionOwn*.al, cells at [`measured`]).
-//!
-//! A page method named like one of the page's own procedures (`SaveRecord`, `Caption`): which one a
-//! site names, for the checker, and which sites the lowering runs, assumes or refuses. Entry points:
-//! `save_record_names_platform`, `save_record_refusal`, `caption_names_platform`, `caption_gate`,
-//! `request_page_caption_refusal`.
+//! of those sites the lowering runs, assumes or refuses. The one owner of that rule (al-runner issues 8452, 12339).
+//! Entry points: `platform_beside_own` for every method but `Caption`; `caption_names_platform`, `caption_gate` and
+//! `request_page_caption_refusal` for `Caption` (pages/lifecycle/CurrPageCaptionOwn*.al, cells at [`measured`]).
 
+use al_builtins::assumptions::Assumption;
 use al_syntax::ast;
 use al_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::workspace::{ObjKind, Workspace};
 
-// ---- SaveRecord ----
+// ---- Other methods ----
+//
+// A procedure with the signature of a platform method does not hide it from `CurrPage` in the code of the page or of a
+// page extension. Bare calls and page variables run the procedure, as does any `CurrPage` form not listed here
+// (`Close`, `SetTableView`, `SetRecord`, `GetRecord` in page code). The cells are those of assumption
+// own-procedure-beside-page-method; the page type never changed an answer.
 
-/// Whether page `page` declares an internal `SaveRecord()` without parameters: the procedure of corpus PR 1349 (issue
-/// 7887) that meets the platform method.
-fn has_internal_parameterless_save_record(ws: &Workspace, page: usize) -> bool {
-    ws.object_ast(page).routines().any(|r| {
-        !r.is_trigger() && r.name().eq_ignore_ascii_case("SaveRecord") && r.is_internal() && r.params().next().is_none()
-    })
+/// How a site beside an own procedure of the same name reaches the platform method.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum BesideOwn {
+    /// `CurrPage.SaveRecord()` on a ListPart beside an internal procedure (corpus:"PAG CurrPageSaveRecor Tests"/SaveRecordPublishesAutoSplitKeyToBoundSubscriber, page
+    /// corpus:page:"Probe Auto Split Lines", corpus:page:"Probe Auto Split Lines"/SaveRecord).
+    Pinned,
+    /// The own procedure has the platform method's signature and BC runs the platform method.
+    Platform,
+    /// `Update` with one argument beside an own `Update(Integer)`: the argument type picks between the two.
+    Overload,
 }
 
-/// `CurrPage.SaveRecord()` without arguments in the code of page `page` itself names the platform method, not the
-/// page's internal parameterless procedure of that name; through `CurrPage.Part.Page` the procedure is called
-/// (pages/lifecycle/AutoSplitSaveRecord.al). `call` is the call node, `currpage` whether its receiver is `CurrPage`.
-pub(crate) fn save_record_names_platform(
+/// Where the own procedure is declared, seen from the calling code.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OwnPlace {
+    Page,
+    /// Declared `local` in the calling page extension.
+    Extension,
+    /// Declared `protected` in the page the calling extension extends.
+    ProtectedBase,
+}
+
+/// Whether `member` named in the code of `code_obj` (a page or page extension) beside exactly one own procedure of that
+/// name reaches the platform method. `args` is the call's argument count, None without parentheses; `currpage` whether
+/// the receiver is `CurrPage` (else the name is bare). None keeps the procedure lookup.
+pub(crate) fn platform_beside_own(
     ws: &Workspace,
-    page: usize,
     code_obj: usize,
     member: &str,
-    call: &SyntaxNode,
+    args: Option<usize>,
     currpage: bool,
-) -> bool {
-    page == code_obj
-        && member.eq_ignore_ascii_case("SaveRecord")
-        && currpage
-        && call_args(call) == Some(0)
-        && has_internal_parameterless_save_record(ws, page)
-}
-
-/// The lowering of builtin `id` called in the code of object `code_obj`: `CurrPage.SaveRecord()` beside the internal
-/// procedure calls the platform method on a ListPart (corpus:"PAG CurrPageSaveRecor Tests"/SaveRecordPublishesAutoSplitKeyToBoundSubscriber, page
-/// corpus:page:"Probe Auto Split Lines", corpus:page:"Probe Auto Split Lines"/SaveRecord). Other page types are not measured: refused.
-pub(crate) fn save_record_refusal(
-    ws: &Workspace,
-    code_obj: usize,
-    id: &str,
-    currpage: bool,
-    args: usize,
-) -> Result<(), String> {
-    if !(id == "Page.SaveRecord#1"
-        && ws.objects[code_obj].kind == ObjKind::Page
-        && currpage
-        && args == 0
-        && has_internal_parameterless_save_record(ws, code_obj))
-    {
-        return Ok(());
+) -> Option<BesideOwn> {
+    let (page, extension) = match ws.objects[code_obj].kind {
+        ObjKind::Page => (code_obj, false),
+        ObjKind::PageExtension => (ws.extension_target(code_obj)?, true),
+        _ => return None,
+    };
+    let own: Vec<(usize, ast::Routine)> = std::iter::once(code_obj)
+        .chain(extension.then_some(page))
+        .flat_map(|o| {
+            ws.object_ast(o)
+                .routines()
+                .filter(|r| !r.is_trigger() && r.name().eq_ignore_ascii_case(member))
+                .filter(|r| o == code_obj || !r.is_local())
+                .map(move |r| (o, r))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let [(declared_in, r)] = &own[..] else {
+        return None;
+    };
+    let declared_in = *declared_in;
+    if r.attributes().next().is_some() || r.return_name().is_some() {
+        return None;
     }
-    if page_type(ws, code_obj).eq_ignore_ascii_case("ListPart") {
-        return Ok(());
+    let place = if !extension {
+        OwnPlace::Page
+    } else if declared_in == code_obj && r.is_local() {
+        OwnPlace::Extension
+    } else if declared_in == page && r.is_protected() {
+        OwnPlace::ProtectedBase
+    } else {
+        return None;
+    };
+    let name = member.to_ascii_lowercase();
+    let params: Vec<ast::Param> = r.params().collect();
+    let ret = r.return_type().map(|t| t.text().to_string());
+    let param_is = |var: bool, ty: fn(&str) -> bool| {
+        matches!(&params[..], [p] if p.is_var() == var && p.type_ref().is_some_and(|t| ty(&t.text())))
+    };
+    if name == "update" && args == Some(1) && ret.is_none() && param_is(false, |t| t.eq_ignore_ascii_case("Integer")) {
+        let measured = place == OwnPlace::Page && (r.is_local() || !(r.is_protected() || r.is_internal()));
+        return measured.then_some(BesideOwn::Overload);
     }
-    Err(
-        "CurrPage.SaveRecord() on a page other than a ListPart that declares an internal SaveRecord \
-         procedure (which one BC calls is pinned on a ListPart only)"
-            .to_string(),
-    )
+    if !currpage {
+        return None;
+    }
+    let same_signature = match name.as_str() {
+        "objectid" => params.is_empty() && ret.as_deref().is_some_and(|t| t.eq_ignore_ascii_case("Text")),
+        "setselectionfilter" => ret.is_none() && param_is(true, |t| t.to_ascii_lowercase().starts_with("record ")),
+        _ => params.is_empty() && ret.is_none(),
+    };
+    let arity = match args {
+        Some(n) => n == params.len(),
+        None => {
+            place == OwnPlace::Page && matches!(name.as_str(), "saverecord" | "update" | "objectid")
+        }
+    };
+    let listed: &[&str] = match place {
+        OwnPlace::Page => &["saverecord", "update", "setselectionfilter", "objectid", "run", "runmodal"],
+        OwnPlace::Extension => &["saverecord", "update", "close", "setselectionfilter", "objectid", "run"],
+        OwnPlace::ProtectedBase => &["saverecord", "update", "close"],
+    };
+    if !(same_signature && arity && listed.contains(&name.as_str())) {
+        return None;
+    }
+    let pinned = place == OwnPlace::Page
+        && name == "saverecord"
+        && args == Some(0)
+        && r.is_internal()
+        && page_type(ws, page).eq_ignore_ascii_case("ListPart");
+    Some(if pinned { BesideOwn::Pinned } else { BesideOwn::Platform })
 }
 
 // ---- Caption ----
@@ -144,6 +196,20 @@ fn sees(ws: &Workspace, receiver: CaptionReceiver, code_obj: usize, o: &OwnCapti
         CaptionReceiver::Bare => o.declared_in == code_obj || ws.extension_target(code_obj) == Some(o.declared_in),
         _ => true,
     }
+}
+
+/// The assumption the lowering marks for builtin `id` called from `code_obj`: a platform page method reached beside an
+/// own procedure of the name, in a form no pin covers yet.
+pub(crate) fn beside_own_assumption(
+    ws: &Workspace,
+    code_obj: usize,
+    id: &str,
+    currpage: bool,
+    args: Option<usize>,
+) -> Option<Assumption> {
+    let member = id.strip_prefix("Page.")?.split('#').next()?;
+    let found = platform_beside_own(ws, code_obj, member, args, currpage)?;
+    (found != BesideOwn::Pinned).then_some(Assumption::OwnProcedureBesidePageMethod)
 }
 
 /// The argument count of call `node`, or of the call whose callee `node` is; None for a form without parentheses.

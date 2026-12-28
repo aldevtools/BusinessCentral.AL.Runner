@@ -20,7 +20,14 @@ impl Lowerer<'_> {
             self.coverage_test_id_call(id, receiver, args)?;
             self.moved_stub_method(id, receiver, args.len())?;
             let currpage = receiver.is_some_and(is_currpage_name);
-            crate::own_named_page_methods::save_record_refusal(self.ws, self.oi, id, currpage, args.len())?;
+            let count = crate::own_named_page_methods::call_args(node);
+            // A variable receiver runs the own procedure, so only `CurrPage` and bare names are asked.
+            if (currpage || receiver.is_none())
+                && let Some(a) =
+                    crate::own_named_page_methods::beside_own_assumption(self.ws, self.oi, id, currpage, count)
+            {
+                self.assume(a);
+            }
         }
         self.own_named_caption(node, receiver, resolution.as_ref())?;
         Ok(resolution)
