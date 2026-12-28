@@ -13,11 +13,29 @@ SetAscending false	No	corpus-pr3021:"BVRS Tests"/View_Plain
 SetAscending false	Yes	corpus-pr3021:"BVRS Tests"/View_SetAscending
 SetAutoCalcFields	No	corpus-pr3021:"BVRS Tests"/View_Plain
 SetAutoCalcFields	Yes	corpus-pr3021:"BVRS Tests"/View_SetAutoCalcFields
-SetLoadFields and fetched row	No	corpus-pr3021:"BVRS Tests"/View_Plain
-SetLoadFields and fetched row	Yes	corpus-pr3021:"BVRS Tests"/View_SetLoadFields
-marks with MarkedOnly	No	corpus-pr3021:"BVRS Tests"/View_Plain
-marks with MarkedOnly	Yes	corpus-pr3021:"BVRS Tests"/View_MarkedOnly
-ReadIsolation UpdLock	Yes	NOT MEASURED no cell of this probe sets a level; the gate keeps the rule of the existing by-value cells (a level needs a filter)
+SetLoadFields	No	corpus-pr3021:"BVRS Tests"/View_Plain
+SetLoadFields	with a fetched row	corpus-pr3021:"BVRS Tests"/View_SetLoadFields
+SetLoadFields	with no read	corpus-pr3021:"BVRS Tests"/State_LocalRecordLoadFieldsNoRead
+SetAutoCalcFields with a data item where()	No	corpus-pr3021:"BVRS Tests"/View_SetAutoCalcFields
+SetAutoCalcFields with a data item where()	Yes	NOT MEASURED no cell has both; View_SetAutoCalcFields has no where(), and the gate refuses the pair
+marks	No	corpus-pr3021:"BVRS Tests"/View_Plain
+marks	without MarkedOnly	corpus-pr3021:"BVRS Tests"/State_Marks
+marks	with MarkedOnly	corpus-pr3021:"BVRS Tests"/View_MarkedOnly
+ReadIsolation UpdLock	No	corpus-pr3021:"BVRS Tests"/View_Plain
+ReadIsolation UpdLock	Yes	corpus-pr3021:"BVRS Tests"/State_ReadIsolation
+class of a filtered field	Normal	corpus-pr3021:"BVRS Tests"/State_FilterGroupFour
+class of a filtered field	FlowFilter	corpus-pr3021:"BVRS Tests"/State_FlowFilter
+class of a filtered field	FlowField	corpus-pr3021:"BVRS Tests"/State_FlowFieldFilter
+current key	primary	corpus-pr3021:"BVRS Tests"/View_Plain
+current key	declared secondary	corpus-pr3021:"BVRS Tests"/View_SetAscending
+current key	ad hoc	corpus-pr3021:"BVRS Tests"/State_AdHocKey
+Ascending(false)	No	corpus-pr3021:"BVRS Tests"/View_Plain
+Ascending(false)	Yes	corpus-pr3021:"BVRS Tests"/State_AscendingFalse
+record handed	a data item's	corpus-pr3021:"BVRS Tests"/State_AllAtOnce
+record handed	a local record of the report	corpus-pr3021:"BVRS Tests"/State_LocalRecordAllAtOnce
+filter group of a filter	-1	corpus-pr3021:"BVRS Tests"/State_FilterGroupMinusOne
+filter group of a filter	4	corpus-pr3021:"BVRS Tests"/State_FilterGroupFour
+group the caller stands in	2	corpus-pr3021:"BVRS Tests"/State_CallerStandsInGroupTwo
 filter group of a filter	-1	corpus:"BVV By Value View Tests"/ByValue_GroupMinus1Filter
 filter group of a filter	2	corpus:"BVV By Value View Tests"/ByValue_Group2Filter
 filter group of a filter	4	corpus:"BVV By Value View Tests"/ByValue_Group4Filter

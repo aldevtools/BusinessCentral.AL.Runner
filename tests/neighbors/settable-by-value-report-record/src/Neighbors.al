@@ -188,6 +188,40 @@ codeunit 50134 "STB Doc Tests"
         Check();
     end;
 
+    // A codeunit hands its own record, sorted descending with a filter in group -1: no cell, the refusal stays.
+    [Test]
+    procedure CodeunitGroupMinusOneDescending()
+    var
+        Doc: Record "STB Doc";
+        RecRef: RecordRef;
+    begin
+        Seed(RecRef);
+        Doc.SetAscending("No.", false);
+        Doc.FilterGroup(-1);
+        Doc.SetRange(Kind, 1);
+        Doc.SetRange("No.", 'A');
+        Doc.FilterGroup(0);
+        Doc.FindFirst();
+        Hand(Doc);
+        Check();
+    end;
+
+    // A codeunit hands its own record, sorted descending with Ascending(false) and a filter: no cell, the refusal stays.
+    [Test]
+    procedure CodeunitAscendingFalse()
+    var
+        Doc: Record "STB Doc";
+        RecRef: RecordRef;
+    begin
+        Seed(RecRef);
+        Doc.SetAscending("No.", false);
+        Doc.Ascending(false);
+        Doc.SetRange(Kind, 1);
+        Doc.FindFirst();
+        Hand(Doc);
+        Check();
+    end;
+
     // Last: a filter in group 1 stays on the table for the session.
     [Test]
     procedure CodeunitGroupOne()
