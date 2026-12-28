@@ -10,6 +10,8 @@
 //!
 //! The close after an error of the ModalPageHandler is another walk, in `modal_close_outside_lookup.rs`.
 
+mod order_unseen;
+
 use super::modal_close_outside_lookup::{is_empty_error, run_form_measured};
 use super::page_run_close::{PageRunClose, PageRunPhase};
 use super::platform_close::action_value;
@@ -144,7 +146,7 @@ impl Session {
             let mut ordered = parts.to_vec();
             ordered.sort_by_key(|part| self.part_in_factboxes(st, part));
             ordered.reverse();
-            if self.main_close_order_differs(st, parts, &ordered) {
+            if self.main_close_order_differs(st, parts, &ordered) && !self.part_order_unseen(parts) {
                 assume(Assumption::PartCloseOrderLastFirst);
             }
             parts.clone_from_slice(&ordered);

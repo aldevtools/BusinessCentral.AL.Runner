@@ -429,7 +429,7 @@ codeunit 78733 "NPC Route Tests"
     end;
 
     [Test]
-    [HandlerFunctions('PartDReturns,Shown')]
+    [HandlerFunctions('PartDReturns')]
     procedure PageRun_PartSubscriberRaises_HandlerReturns()
     var
         P: Page "NPC Card Part D";
