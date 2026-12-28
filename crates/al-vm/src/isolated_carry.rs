@@ -56,11 +56,11 @@ impl Session {
     }
 
     /// Notes a `Set`, `SetEncrypted` or `Delete` (`method`) of `slot`: the slot keeps a [`OneChange`] while its one change
-    /// since the baseline is one that is followed. A change in a data source method is made at no site: it is no followed
-    /// kind, on any route.
+    /// since the baseline is one that is followed. A change in a data source method, or in a session that `StartSession`
+    /// started (its company open and its codeunit), is made at no site: it is no followed kind, on any route.
     pub(crate) fn note_isolated_change(&mut self, slot: &Slot, method: &str) {
         let notes = &mut self.access_notes;
-        let site = notes.site.filter(|_| !notes.in_data_source);
+        let site = notes.site.filter(|_| !notes.in_data_source && !self.background_session);
         if site != Some(SequenceSite::TestBody) {
             notes.isolated_outside_tests += 1;
         }
@@ -112,7 +112,7 @@ impl Session {
     }
 
     /// Whether a `Set`, `SetEncrypted` or `Delete` that no test made ran after `left` was taken: outside every test
-    /// method body (`ListTestCases`), or in a data source method.
+    /// method body (`ListTestCases`), in a data source method, or in a started session.
     pub fn isolated_changed_outside_tests_since(&self, left: &IsolatedLeft) -> bool {
         self.access_notes.isolated_outside_tests != left.outside_tests
     }

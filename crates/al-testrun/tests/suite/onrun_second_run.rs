@@ -816,3 +816,43 @@ fn a_data_source_that_reads_a_key_of_on_run_counts_as_a_test_that_reads_it() {
         assert_eq!(!later_not_run(&o), served, "{list}: {o:?}");
     }
 }
+
+/// A change made in a session that `StartSession` started is no test's change and no OnRun change: the cells of
+/// `disabled-test-isolated-key-next-codeunit` start no session. Main's answer.
+#[test]
+fn a_key_a_started_session_changes_keeps_mains_answer() {
+    const START: &str = "StartSession(Id, Codeunit::\"OS Started\");";
+    let hub = format!("{HUB}\n    {RUN}");
+    for (change, later) in [
+        ("IsolatedStorage.Set('G', 'g', DataScope::Module);", expect("G", "g")),
+        ("IsolatedStorage.Delete('K', DataScope::Module);", expect("K", "absent")),
+    ] {
+        let started = format!("codeunit 50908 \"OS Started\" {{ trigger OnRun() begin {change} end; }}");
+        let from_test = format!("[Test] procedure Starts() var Id: Integer; begin {START} end;");
+        let on_run = "if StartSession(Sid, Codeunit::\"OS Started\") then;";
+        for (properties, on_run, members) in [
+            (hub.as_str(), "", from_test.as_str()),
+            (hub.as_str(), on_run, "[Test] procedure Starts() begin end;"),
+            (RUN, on_run, "[Test] procedure Starts() begin end;"),
+        ] {
+            let members = format!("var Sid: Integer;\n    {members}");
+            let o = Case {
+                properties,
+                on_run,
+                members: &members,
+                later: &later,
+                objects: &started,
+                ..Default::default()
+            }
+            .run();
+            // OnRun names `K` of the earlier codeunit, so its tests take the second run's result, which a change that no
+            // test made after the first run turns into main's answer (`served_end`).
+            if change.contains("Delete") && !on_run.is_empty() && properties == RUN {
+                assert!(matches!(outcome(&o, "Starts"), Outcome::NotRun(_)), "{properties}: {o:?}");
+            } else {
+                assert_eq!(outcome(&o, "Starts"), &Outcome::Pass, "{change}{on_run}: {o:?}");
+            }
+            assert!(later_not_run(&o), "{change}{properties}{on_run}: {o:?}");
+        }
+    }
+}
