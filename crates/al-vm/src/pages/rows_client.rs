@@ -118,6 +118,7 @@ impl Session {
         if origin == 0 && at_key(self, 0) == Some(true) {
             return Ok(None);
         }
+        let walk = self.stepped_walk_reads_parts(st, &key, want)?;
         let grows = self.grows_one_block(st)?;
         st.borrow_mut().window.by_last = false;
         // The row the list stood on; `None` once the scan of a block has dropped it because the table lost it.
@@ -139,6 +140,9 @@ impl Session {
                 self.torn_down_on_error(st, r)?;
             }
             found = at_key(self, 0) == Some(true);
+            if !found {
+                self.sync_parts_passed(st, walk)?;
+            }
         }
         let mut idx = 1;
         let mut gone_seen = false;
@@ -180,6 +184,9 @@ impl Session {
             let r = self.arrive_held(st, idx);
             self.torn_down_on_error(st, r)?;
             found = at_key(self, idx) == Some(true);
+            if !found {
+                self.sync_parts_passed(st, walk)?;
+            }
             idx += 1;
         }
         if found {
