@@ -257,10 +257,7 @@ impl Session {
             child.borrow_mut().host = host;
         }
         if instance.is_some() {
-            self.pages
-                .trap_adopted
-                .retain(|p| p.strong_count() > 0 && p.as_ptr() != Rc::as_ptr(to));
-            self.pages.trap_adopted.push(Rc::downgrade(to));
+            self.note_trap_adopted(to);
         }
         let mut t = to.borrow_mut();
         t.instance = instance;
@@ -763,6 +760,7 @@ impl Session {
             }
             st.borrow_mut().new_line = new_line;
             self.freeze_visible(st)?;
+            self.client_xor_open(st, mode, test_open)?;
             // The parts open right after the host's own OnOpenPage, before its first row is read
             // (corpus:"Test Page Part Agcr Tests"/PartFiresOnHostOpen_NoTouch).
             self.open_parts(st)?;
@@ -783,6 +781,7 @@ impl Session {
                 let never = self.stored_row(&rec)?.is_none();
                 st.borrow_mut().never_stored = never;
             }
+            self.note_open_without_rows(st)?;
             self.sync_parts_at_list_open(st)?;
             self.refresh_parts_then_fn_tail(st, &waiting)
         })();
@@ -1886,6 +1885,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.host_stored_by_part_access = false;
     s.part_insert_swallowed = false;
     s.part_save_swallowed = None;
+    s.saved_by_part_call = None;
     s.new_row_stored_by_part_access = false;
     s.blank_key_edit_reread = false;
     s.request_new_blank = false;

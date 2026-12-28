@@ -32,27 +32,11 @@ pub(super) type Callees = Vec<(usize, usize)>;
 /// (`trigger OnOpenPage: begin ... end`). `None` for a page with an extension, an extension trigger, a refusal, a control
 /// declared by an extension, or anything else the renderer does not write.
 pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
-    page_lines_with_field(program, object, callees, None)
-}
-
-/// As page_lines, permitting only the specified field of a layout extension. The caller checks the
-/// extension object and the field's location. The usual page comparison still rejects all extensions.
-pub(super) fn page_lines_with_field(
-    program: &ir::Program,
-    object: usize,
-    callees: &mut Callees,
-    field: Option<usize>,
-) -> Option<Vec<String>> {
     let o = &program.objects[object];
     let page = o.page.as_ref()?;
-    if (field.is_none() && !page.ext_triggers.is_empty()) || !page.unsupported.is_empty() {
+    if !page.ext_triggers.is_empty() || !page.unsupported.is_empty() || !page.extensions.is_empty() {
         return None;
     }
-    let extension = match (field, page.extensions.as_slice()) {
-        (None, []) => None,
-        (Some(_), [owner]) => Some(*owner),
-        _ => return None,
-    };
     let table_object = page_table(program, object).and_then(|t| program.objects.get(t));
     let table = table_object.and_then(|t| t.table.as_ref());
     // SourceTable by the table it names, as written in quotes: the spelling in the source does not change the page.
@@ -64,7 +48,7 @@ pub(super) fn page_lines_with_field(
             _ => format!("{k} = {v}"),
         })
         .collect();
-    for (index, c) in page.controls.iter().enumerate() {
+    for c in &page.controls {
         // A control bound to an expression (`CustomValue[1]`, `TempKind.Name`), and a property written as an expression, are
         // written as the routine the lowering made of them (al-runner issue 8434).
         let expr_bound = matches!(c.binding, ir::Binding::Expr(_));
@@ -73,9 +57,7 @@ pub(super) fn page_lines_with_field(
                 .iter()
                 .any(|(pk, v)| pk == k && matches!(v, ir::PropVal::Routine(_)))
         });
-        let owner = extension.filter(|_| Some(index) == field);
-        let plain = c.owner == owner
-            && (owner.is_none() || (c.kind == ir::ControlKind::Field && c.triggers.is_empty()))
+        let plain = c.owner.is_none()
             && c.ext_triggers.is_empty()
             && c.run_object.is_none()
             && routine_props
@@ -196,13 +178,6 @@ pub(super) fn page_lines_with_field(
     }
     for (t, r) in &page.triggers {
         lines.push(format!("trigger {t}: {}", routine_text(program, object, *r, callees)?));
-    }
-    for (name, owner, routine) in &page.ext_triggers {
-        if Some(*owner) != extension {
-            return None;
-        }
-        let body = routine_text(program, *owner, *routine, callees)?;
-        lines.push(format!("extension trigger {name}: {body}"));
     }
     Some(lines)
 }
@@ -1075,14 +1050,6 @@ impl Writer<'_> {
                 format!("{on}{name}({})", self.args(args, callees)?)
             }
             ir::Expr::Builtin { id, receiver, args, .. } => {
-                // The raising `Variant.Into#1` of a guard reads as the `fail(..)` it is.
-                if let [_, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(c)))] = args.as_slice()
-                    && id.written_base().method() == "Into"
-                    && let Some(code) = al_builtins::conv::raises_into(*c)
-                    && let Some(message) = al_builtins::conv::text_conversion_text(1033, code)
-                {
-                    return Some(format!("fail('{message}', 'TypeConversion')"));
-                }
                 let on = match receiver {
                     None => String::new(),
                     Some(r) => format!("{}.", self.arg(r, callees)?),

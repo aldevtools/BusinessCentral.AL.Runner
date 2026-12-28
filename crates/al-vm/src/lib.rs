@@ -111,7 +111,11 @@ mod delete_mask;
 mod dev_endpoint_ui;
 mod dispatch;
 pub mod dotnet;
+mod effect_log;
 mod effects;
+pub use effect_log::{
+    Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow,
+};
 pub mod emit_version;
 mod enum_caption_ml;
 mod enum_list_order;
@@ -129,6 +133,7 @@ mod fieldref_value_into;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;
+mod flowfield_validate;
 mod flowfields;
 mod geturl;
 mod globaltriggers;
@@ -163,6 +168,7 @@ mod permission_bulk_no_match;
 mod permission_shadow;
 mod permission_system_flowfield;
 mod permission_system_table_reads;
+mod permission_temporary_flowfield;
 mod permission_trigger_setup;
 mod permission_triggers;
 mod permissions;
@@ -204,6 +210,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
+pub mod started_open;
 pub use report_render::WORD_HTML_NEEDS;
 mod key_enabled;
 pub(crate) mod missing_object;
@@ -216,6 +223,7 @@ mod run_page_link_open;
 mod session_fields;
 mod sessionops;
 mod setrange_convert;
+mod sleep_budget;
 mod slot_default;
 mod sqlcount;
 mod sqltime;
@@ -304,6 +312,8 @@ pub struct Engine {
     /// (`` `Name` by Publisher ``). With one, a lookup by id of an object no loaded app declares may land in a skipped
     /// app, where BC finds it: it is refused instead of raising the missing-object error (al-runner issue 5749).
     pub skipped_apps: Vec<String>,
+    /// The objects of the dependency packages without AL source (ADR-013, amendment 2026-12-26).
+    pub unsourced_objects: std::sync::Arc<al_ir::UnsourcedObjects>,
     /// The resource files a run replaces in some apps (an entry of a `serve` request, issue 5635): program app index ->
     /// the replaced files only ([`ResourceOverrides`]). Set between the passes of a run, while no session runs.
     pub resource_overrides: std::sync::RwLock<ResourceOverrides>,
@@ -664,6 +674,7 @@ impl Engine {
             demo_tables: Default::default(),
             company_refusal: None,
             skipped_apps: Vec::new(),
+            unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
             dotnet_called: Default::default(),
@@ -718,6 +729,7 @@ impl Engine {
             demo_tables: Default::default(),
             company_refusal: None,
             skipped_apps: Vec::new(),
+            unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
             dotnet_called: Default::default(),
@@ -788,6 +800,7 @@ impl Engine {
             demo_tables,
             company_refusal,
             skipped_apps,
+            unsourced_objects,
             resource_overrides,
             resources_read,
             dotnet_called,
@@ -837,6 +850,7 @@ impl Engine {
         demo_tables.clear();
         *company_refusal = None;
         skipped_apps.clear();
+        *unsourced_objects = Default::default();
         match resource_overrides.get_mut() {
             Ok(o) => o.clear(),
             Err(e) => e.into_inner().clear(),
@@ -1113,6 +1127,8 @@ pub struct Session {
     pub(crate) writes: al_data::memory::WriteClock,
     /// How many times the store rolled back (`rollback_transaction`): a rollback takes rows back and moves neither count above.
     pub(crate) rollbacks: u64,
+    /// What the session did between two points, in order (ADR-087, `effect_log.rs`).
+    pub(crate) effect_log: effect_log::EffectLog,
     /// The highest SystemRowVersion install code gave a row (`Session::mark_install_end`): a row at or below it was
     /// written by install code (ADR-046 amendment 1, A2 item d).
     pub(crate) install_row_version: i64,
@@ -1132,8 +1148,6 @@ pub struct Session {
     /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
     /// `true`: that xRec is assumed (`pages/part_held_row.rs` `stamp_xrec`).
     pub(crate) stamp_validating: Vec<(usize, bool)>,
-    /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
-    pub(crate) validate_events: Vec<crate::records::validate_event_xrec::ValidateEvent>,
     /// The call site named for the Validate about to start, with its record's handle (`Session::validate_at`).
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
@@ -1168,9 +1182,8 @@ pub struct Session {
     pub(crate) modify_all_pk_xrec: bool,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
-    /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call
-    /// (`ProcXrec::Shared` and `ProcXrec::SharedReadOnly`), innermost last.
-    pub(crate) shared_proc_xrec: Vec<crate::records::Rec>,
+    /// The uses of an operation's xRec by running table procedures and nested Validates, innermost last.
+    pub(crate) shared_xrecs: Vec<crate::records::innermost_operation::SharedXrec>,
     /// The `call_stack` index of each frame an interface method call entered (`run_iface`), innermost last: the codeunit
     /// procedure is reached through an interface (records/running_call_xrec.rs tells the chains apart by it).
     pub(crate) iface_frames: Vec<usize>,
@@ -1210,6 +1223,8 @@ pub struct Session {
     pub(crate) var_alias_watch: Vec<AliasWatch>,
     /// The transaction model of the running test method (set by the test runner).
     pub tx_model: TxModel,
+    /// What a session `StartSession` starts opens its company with (`started_open.rs`).
+    pub(crate) started_open: started_open::StartedOpen,
     /// Whether a test codeunit is executing (a test codeunit cannot be run from one).
     pub in_test_codeunit: bool,
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
@@ -1476,6 +1491,13 @@ pub struct Session {
 /// (corpus:"PA Misc Contracts"/CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
 
+/// The AL calls the test session and the sessions open inside each other (`bgsession.rs` `Chain`) may have open in total. This
+/// limit is al-runner's own: each session has [`MAX_CALL_DEPTH`] as on BC, but all share the 256 MB stack of one test thread. The
+/// largest frame measured, an insert event subscriber that inserts, takes 172 KB a call in a debug build and 23 KB in a release
+/// build. So a debug build holds 1,520 calls, and the limit leaves a seventh of the stack free (`started_open_tests.rs`
+/// the_stack_of_a_test_holds_the_calls_of_a_chain).
+pub const MAX_OPEN_CALLS: usize = 1_300;
+
 /// The companies the selected test-data provider explicitly backs (`Session::backed_companies`).
 fn backed_companies(engine: &Engine) -> Vec<String> {
     engine
@@ -1627,6 +1649,7 @@ impl Session {
             next_row_version: restored_row_version,
             writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
+            effect_log: Default::default(),
             install_row_version: restored_row_version,
             restored_row_version,
             session_id_override: None,
@@ -1634,7 +1657,6 @@ impl Session {
             truncate_undo: Default::default(),
             validating: Vec::new(),
             stamp_validating: Vec::new(),
-            validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
             shared_views: Default::default(),
@@ -1648,7 +1670,7 @@ impl Session {
             statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
-            shared_proc_xrec: Vec::new(),
+            shared_xrecs: Vec::new(),
             iface_frames: Vec::new(),
             run_callers: Vec::new(),
             walk_test_locals: Default::default(),
@@ -1705,6 +1727,7 @@ impl Session {
             default_table_connection: Default::default(),
             crm_stores: Default::default(),
             tx_model: TxModel::default(),
+            started_open: Default::default(),
             in_test_codeunit: false,
             opening_company: false,
             company_open_assumed: Default::default(),
@@ -1873,7 +1896,9 @@ impl Session {
     pub fn rollback_transaction(&mut self) {
         self.note_row_locks_rollback();
         self.note_rollback_for_stale_rule();
+        let before = self.store.change_counter();
         al_data::Store::rollback(&mut self.store);
+        self.effect_log.tx_end(false, before, self.store.change_counter());
         (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;
         self.crm_rolled_back();
@@ -1982,6 +2007,7 @@ impl Session {
     /// (ADR-020 amendment).
     pub fn set_install_scope(&mut self, on: bool) {
         self.install_scope = on;
+        self.events.event_stats.install_scope.set(on);
         self.store.record_restored_changes(on);
     }
 
@@ -2243,6 +2269,7 @@ impl Session {
     pub fn instance(&mut self, object: usize) -> Rc<RefCell<Instance>> {
         let engine = self.engine.clone();
         let globals = self.slot_defaults(&engine.program.objects[object].globals);
+        self.note_request_page_source(object, &globals);
         if engine.program.objects[object].kind == ir::ObjKind::Codeunit {
             globals
                 .iter()
@@ -2334,6 +2361,32 @@ impl Session {
         instance: Rc<RefCell<Instance>>,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        self.call_as(EffectRole::Unnamed, object, routine, instance, args)
+    }
+
+    /// [`Session::call`] by a caller that names what starts the run (ADR-087, `effect_log.rs`): the effect log notes the
+    /// run's begin and end with `role`.
+    pub fn call_as(
+        &mut self,
+        role: EffectRole,
+        object: usize,
+        routine: usize,
+        instance: Rc<RefCell<Instance>>,
+        args: Vec<Value>,
+    ) -> Result<(Value, Vec<Value>), Signal> {
+        self.effect_log.run_begin(role, object, routine);
+        let r = self.call_from_outside(object, routine, instance, args);
+        self.effect_log.run_end(role, || effect_log::ended(&r));
+        r
+    }
+
+    fn call_from_outside(
+        &mut self,
+        object: usize,
+        routine: usize,
+        instance: Rc<RefCell<Instance>>,
+        args: Vec<Value>,
+    ) -> Result<(Value, Vec<Value>), Signal> {
         let facts = self.engine.routine_facts(object, routine);
         // ADR-068 item 3: a call from outside starts with no read recorded and refuses on one left at its end (an `exit` of an
         // expression that read a text with half of a surrogate pair runs no further statement).
@@ -2378,7 +2431,13 @@ impl Session {
                     .into(),
             ));
         }
-        if self.depth >= MAX_CALL_DEPTH {
+        let own_limit = MAX_CALL_DEPTH + self.started_open.chain.calls_before;
+        if self.depth >= own_limit.min(MAX_OPEN_CALLS) {
+            if self.depth < own_limit {
+                return Err(Signal::unsupported(format!(
+                    "sessions that start each other with more than {MAX_OPEN_CALLS} AL calls open in total (a limit of al-runner, not of Business Central)"
+                )));
+            }
             // With an event subscriber on the stack BC names event recursion: code `RecursiveEventCall:StackOverflow`, and a text that
             // names the innermost subscriber, the event and its publisher (codeunits/call-depth/CallDepthDirectAndEvent.al:
             // 101-137) for an integration event of a codeunit and OnAfterModifyEvent of a table; another event's text is not pinned.
@@ -2606,6 +2665,20 @@ impl Session {
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))
                 }
+                // A Variant holding no text handed to a by-value Text or Code parameter raises TypeConversion
+                // (`conv::no_text`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
+                // corpus:"LT VarNum Text Param"/CodeParam_ByValue_VariantNumbers, corpus:"LT Y31 Cv Variant"/Variant_To_Text `arg_byvalue`).
+                (a, false)
+                    if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_))
+                        && al_builtins::conv::no_text(&a) =>
+                {
+                    let code = matches!(r.locals[i].ty, RtType::Code(_));
+                    return Err(al_builtins::conv::argument_conversion_error(
+                        self.global_language(),
+                        &a,
+                        code,
+                    ));
+                }
                 (Value::Record(rc), false) => self.record_param_copy(&rc, &r.locals[i].ty, &by_value, i),
                 // A RecordRef handed by value to a RecordRef or Variant parameter, or bound to a `var` Variant parameter
                 // (`VariantRefs::param_value`).
@@ -2642,25 +2715,6 @@ impl Session {
                 // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another
                 // number is not pinned and keeps the conversion.
                 (a @ Value::Integer(_), true) if matches!(r.locals[i].ty, RtType::Text(_)) => a,
-                // A Variant holding a number, a Boolean, a Date, an Enum or an Option handed to a by-value Text or Code parameter
-                // raises TypeConversion (corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
-                // CodeParam_ByValue_VariantNumbers, TextParam_ByValue_VariantTextAndBoolean; reports/request-page/
-                // corpus:"LT P147 Date To Text"/P147_DateVariant_DefaultLanguage for a Date; QO_TimeVariant_EachConversion and
-                // QO_DateTimeVariant_EachConversion for a Time and a DateTime).
-                (
-                    Value::Integer(_)
-                    | Value::BigInteger(_)
-                    | Value::Decimal(_)
-                    | Value::Boolean(_)
-                    | Value::Date(..)
-                    | Value::Time(_)
-                    | Value::DateTime(_)
-                    | Value::Enum(..)
-                    | Value::Option(..),
-                    false,
-                ) if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_)) => {
-                    return Err(self.variant_to_text_error(matches!(r.locals[i].ty, RtType::Code(_))));
-                }
                 // An event argument the platform leaves unknown (RequestPageXml of SubstituteReport for an Html SaveAs, reports.rs)
                 // is passed on by value as it is: a routine that never reads it runs, a read is refused where it happens.
                 (a @ Value::Unknown(_), false) => a,
@@ -2812,22 +2866,6 @@ impl Session {
         Ok((value, frame.locals))
     }
 
-    /// The TypeConversion a Variant raises when it holds something that is no text and meets a Text or Code. The text follows
-    /// the session language: English, and German for Text (corpus:"LT P147 Date To Text":
-    /// P147_DateVariant_German, `Der Ausdruck ... kann nicht in einen ...NavText-Wert typkonvertiert werden.`); another language and the
-    /// German text for Code are not pinned and are refused.
-    pub(crate) fn variant_to_text_error(&self, code: bool) -> Signal {
-        let lang = self.global_language();
-        // Danish is measured for a held Option field only; any other content keeps the refusal there.
-        match al_builtins::conv::text_conversion_text(lang, code).filter(|_| lang != 1030) {
-            Some(text) => crate::transactions::al_error_code(&text, "TypeConversion"),
-            None => Signal::unsupported(format!(
-                "the TypeConversion text of a Variant into {} in language {lang} (not pinned)",
-                if code { "NavCode" } else { "NavText" }
-            )),
-        }
-    }
-
     /// The flag that stops this session's AL code (see `stop`). Setting it from another thread
     /// ends the running test at its next loop iteration or routine call; `clear_stop` rearms it.
     pub fn stop_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
@@ -2850,29 +2888,6 @@ impl Session {
             .collect();
         out.sort_unstable();
         out
-    }
-
-    /// Starts the count of the time `Sleep` asks for in one test (al-runner issue 5605): `Sleep` does not wait, but when
-    /// the sum of what it asked for in the test goes past `limit`, the test is stopped as the CPU limit stops it. `None`:
-    /// no limit; the count still runs, for [`Session::slept_in_test_ms`].
-    pub fn start_sleep_budget(&mut self, limit: Option<std::time::Duration>) {
-        self.sleep_budget = limit.map(|l| i64::try_from(l.as_millis()).unwrap_or(i64::MAX));
-        self.slept_in_test = 0;
-    }
-
-    /// The time `Sleep` has asked for since [`Session::start_sleep_budget`], in milliseconds.
-    pub fn slept_in_test_ms(&self) -> i64 {
-        self.slept_in_test
-    }
-
-    /// Whether the `Sleep` calls of the test went past its limit (the test was stopped for it).
-    pub fn sleep_budget_passed(&self) -> bool {
-        self.sleep_budget.is_some_and(|l| self.slept_in_test > l)
-    }
-
-    /// Ends the count of [`Session::start_sleep_budget`]: `Sleep` outside a test counts toward no limit.
-    pub fn end_sleep_budget(&mut self) {
-        self.sleep_budget = None;
     }
 
     /// Rearms the stop flag for the next test.
