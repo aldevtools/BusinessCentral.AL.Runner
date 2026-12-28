@@ -1182,11 +1182,7 @@ impl Session {
                                         .map_err(|e| Signal::unsupported(format!("{e}")))?;
                                     match exact {
                                         Some(row) if self.row_passes(rec, &t, &row)? => {
-                                            if key == 0 || Self::same_key_values(&t, key, &row, &pos) {
-                                                Some(row)
-                                            } else {
-                                                None
-                                            }
+                                            self.row_at_position(rec, &t, row, &pos)?
                                         }
                                         _ => None,
                                     }

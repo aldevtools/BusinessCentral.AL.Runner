@@ -1733,11 +1733,7 @@ impl Session {
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
-            // A lookup key that GetTable brought into the ref brings its mark into a record that is not temporary (corpus
-            // PR 2964, "REC KLW Transfer Tests": SetTable keeps the key). A key the ref set itself keeps the target as is.
-            if s.get_table_lookup_key && !d.temporary {
-                d.unpinned_buffer = d.unpinned_buffer.or(self.lookup_key_copy_mark(rec)?);
-            }
+            self.set_table_key_mark(rec, &s, &mut d)?;
             d.take_buffer_marks(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;

@@ -506,7 +506,13 @@ impl Session {
     }
 
     /// The value of FlowField `pos` of `rec` while the FlowFields on `stack` are being calculated; `asked` says who asks for it.
-    pub(crate) fn calc_value_in(&mut self, rec: &Rec, pos: usize, stack: &mut CalcStack, asked: Asked) -> Result<Value, Signal> {
+    pub(crate) fn calc_value_in(
+        &mut self,
+        rec: &Rec,
+        pos: usize,
+        stack: &mut CalcStack,
+        asked: Asked,
+    ) -> Result<Value, Signal> {
         let table = rec.borrow().table as usize;
         if let Some(at) = stack.iter().position(|f| f.table == table && f.field == pos) {
             // A cycle through the condition FlowField of a source row (the same table or another one) has no pinned error: it
@@ -1254,8 +1260,9 @@ impl Session {
             p.auto_calc.clear();
             Rc::new(RefCell::new(p))
         };
-        let asked = self.temporary_filter_asked(rec);
+        let by_filter = self.temporary_filter_asked(rec);
         for f in filters.iter() {
+            let asked = self.lookup_filter_asked(rec, f.field)?.unwrap_or(by_filter);
             self.check_calc_field(table, f.field)?;
             let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), asked)?;
             if !f.expr.matches(&v)? {
