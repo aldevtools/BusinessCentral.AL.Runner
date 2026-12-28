@@ -628,6 +628,9 @@ impl Session {
     /// declare one trigger and extension triggers that answer a Boolean. The answer returned
     /// is the page's own.
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
+        if name == "onfindrecord" && self.declares(st, name) && self.link_without_provider_row(st).is_some() {
+            return Ok(Some(Value::Boolean(false)));
+        }
         if name == "onaftergetrecord" {
             self.note_row_read(st)?;
         }
@@ -1332,7 +1335,9 @@ impl Session {
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);
         }
+        let link = self.hide_link_without_provider_row(st);
         let result = self.with_released_row(st, |s| s.call_as(crate::EffectRole::Trigger, object, r, inst, args));
+        self.restore_link_without_provider_row(st, link);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {

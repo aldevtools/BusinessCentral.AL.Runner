@@ -12,7 +12,9 @@
 //! Entry points: `read_blank_before_parts_turning_visible`, `before_action_body`,
 //! `read_hidden_parts_the_action_showed`, `note_hidden_part_found_visible`.
 
+use super::parts::LINK_GROUP;
 use super::*;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 
 /// The page before an action's body ran, for the turn of a hidden part to visible (`Session::before_action_body`).
 #[derive(Default)]
@@ -620,6 +622,62 @@ impl Session {
             Some((_, _, ProviderPass::NoRow)) if !self.says_editable_false(st) => runs,
             Some((_, _, ProviderPass::NoRow | ProviderPass::OwnNewLine)) => runs.min(1),
             _ => runs,
+        }
+    }
+
+    /// The fields of part `st`'s link while the link stands for "the Provider passes no row" (`link_filters`): the filter that
+    /// matches nothing is the runner's own, BC sets no link filter then. `None` for every other part, and while the part still
+    /// holds the link of the Provider row before.
+    pub(super) fn link_without_provider_row(&self, st: &St) -> Option<Vec<usize>> {
+        let matches_nothing = self
+            .page_rec(st)
+            .borrow()
+            .filters
+            .iter()
+            .any(|f| f.group == LINK_GROUP && matches!(&f.expr, FilterExpr::Or(terms) if terms.is_empty()));
+        if !matches_nothing {
+            return None;
+        }
+        let Some((host, idx, ProviderPass::NoRow)) = self.linked_provider_passes(st) else {
+            return None;
+        };
+        let engine = self.engine();
+        let link = page_of(&engine, &host).controls[idx].part_link.as_ref()?;
+        Some(
+            link.entries
+                .iter()
+                .map(|e| match e {
+                    ir::LinkEntry::Field(f, _) | ir::LinkEntry::FieldFilter(f, _) | ir::LinkEntry::Filter(f, _) => *f,
+                })
+                .collect(),
+        )
+    }
+
+    /// The AL code of a part whose Provider passes no row sees no link filter: `GetFilter`, `GetRangeMax`, `Count` and every
+    /// other reader answer as without a link. The link goes off Rec while the code runs (`page_call`), as a tree page's cut
+    /// does, and comes back with `restore_link_without_provider_row`.
+    pub(super) fn hide_link_without_provider_row(&self, st: &St) -> Option<(Vec<usize>, Vec<FieldFilter>)> {
+        if !self.has_source(st) {
+            return None;
+        }
+        let fields = self.link_without_provider_row(st)?;
+        let rec = self.page_rec(st);
+        let link = rec
+            .borrow()
+            .filters
+            .iter()
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .cloned()
+            .collect();
+        self.replace_link_filters(st, &fields, Vec::new());
+        Some((fields, link))
+    }
+
+    pub(super) fn restore_link_without_provider_row(&self, st: &St, link: Option<(Vec<usize>, Vec<FieldFilter>)>) {
+        if let Some((fields, link)) = link
+            && st.borrow().instance.is_some()
+        {
+            self.replace_link_filters(st, &fields, link);
         }
     }
 
