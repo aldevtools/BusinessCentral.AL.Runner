@@ -1865,15 +1865,27 @@ impl Session {
             // A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for
             // main (main reads it from row 1): it takes main's path, no refusal and no keep (review of runner PR 10543,
             // round 10; as round 8c for the host's Update, `part_on_later_row`).
+            let refind = self.part_refind_measured(host, c, st)?;
             if !self.moved_rec_validate_update(st)?
                 && !self.moved_rec_part_on_opened_row(st)?
-                && !self.part_keeps_later_row(st)?
+                && !self.part_keeps_later_row(st, refind)?
             {
-                self.sync_part(host, c, st)?;
+                if refind {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+                    self.refinding(st, |s| s.sync_part(host, c, st))?;
+                } else {
+                    self.sync_part(host, c, st)?;
+                }
             }
             return Ok(true);
         }
-        self.refresh_host_after_part(st, host, false, later, kept)?;
+        // With Both the part is read with its host, on its first row here (a later row asks `=>` already).
+        if later.is_none() && kept.is_none() && self.part_refind_measured(host, c, st)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+            self.refinding(st, |s| s.refresh_host_after_part(st, host, false, None, None))?;
+        } else {
+            self.refresh_host_after_part(st, host, false, later, kept)?;
+        }
         Ok(true)
     }
 
@@ -1967,7 +1979,7 @@ impl Session {
     /// xrec-ext-triggers-part-caller, after `Update(true)` and `Update(false)`, when its row held no unsaved edit before the
     /// control was typed. Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
-    fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
+    fn part_keeps_later_row(&mut self, st: &St, refind: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
@@ -1981,9 +1993,25 @@ impl Session {
         if on_card {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecExtTriggersPartCaller);
         }
+        // The last row of a part measured with OnFindRecord (`part_refind_measured`): an existing last row of 2, 3
+        // and 5 lines gives `find =>`, the row, the rows above it, the row, `find =` (28 series, corpus PR 2999
+        // `V0_Last*`; the new-line cells `*_NewLine_UpdateTrue_*` of corpus PR 2931 read the same walk). Without
+        // OnAfterGetCurrRecord BC asks no `find =` there (`OpenFind_*_NewLine_UpdateTrue_*`): that walk is not
+        // built, so such a part keeps the refusal. BC runs a page extension's trigger like the part's own (`XG*`, `XC*`,
+        // `XA*` against `OG*`, `OC*`, `OA*`). With an OnAfterGetRecord the walk equals BC only when the part declares it
+        // and OnAfterGetCurrRecord itself (`OA_Last`, `OA_New`): with either one only in an extension OnAfterGetRecord
+        // gets another xRec than BC (`XA_Last`, `XA_New`, `YC_Last`, `YC_New`), so such a part keeps the refusal too.
+        let refind_last = refind
+            && at == rows.len().checked_sub(1)
+            && self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            && (!self.declares_or_ext_declares(st, "onaftergetrecord")
+                || (self.declares(st, "onaftergetrecord") && self.declares(st, "onaftergetcurrrecord")));
+        if refind_last {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+        }
         if !self.is_list(st)
             || !(self.list_part_on_document_host(st) || on_card)
-            || self.declares(st, "onfindrecord")
+            || (self.declares(st, "onfindrecord") && !refind_last)
             || self.declares(st, "onnextrecord")
         {
             return unsupported(

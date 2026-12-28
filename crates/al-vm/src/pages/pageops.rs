@@ -1375,7 +1375,7 @@ impl Session {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
                 if !save {
-                    self.validate_step_update_false(st);
+                    self.validate_step_update_false(st)?;
                     return Ok(Value::Null);
                 }
                 if self.marked_action_update_back_to_row(st, method)? {
