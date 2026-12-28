@@ -1,0 +1,7 @@
+# gate: al-vm/src/records/locking_reads.rs, note_for_update_read and measured_step
+call	cells	FindSet(true)|FindSet(true, true)|FindSet(true, false)|Find('-')
+level	cells	none|UpdLock
+table	rule
+through	cells	Record
+company	cells	buffer's
+MarkedOnly	cells	false

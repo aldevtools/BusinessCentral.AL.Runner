@@ -535,11 +535,12 @@ fn only_measured_locking_read_steps_run() {
             "pass",
         ),
         // Another read or lock beside the one locking read.
-        // FindSet(true) locks its read; no cell has it on another table beside a locking read.
+        // A FindSet(true) changes nothing beside the locking read: corpus PR 3019, StaleFindSetForms.Codeunit.al cell
+        // 2:got_ft (two Commits, Modify(false)).
         (
             "UpdLockGetPlusFindSetTrueOtherTable",
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('B'); S.FindSet(true); H.Finish(Row, 'DB:RecordChanged');",
-            "refused",
+            "pass",
         ),
         // corpus PR 2938, RECStaleMxOps.Codeunit.al cell ro; a plain Get is no contact ("REC StaleMx Probe" NoContact_*).
         (
