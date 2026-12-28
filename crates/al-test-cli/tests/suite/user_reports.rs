@@ -3365,6 +3365,35 @@ codeunit 50997 T {{
     assert!(marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod));
 }
 
+/// al-runner issue 12339: an own procedure with another parameter count never took the call, so it carries no mark.
+#[test]
+fn an_own_procedure_of_another_parameter_count_carries_no_mark() {
+    let source = r#"
+page 50996 "Own Beside Page" {
+    PageType = Card;
+    layout { area(Content) { field(Observed; Called) {} } }
+    actions { area(Processing) { action(Check) { trigger OnAction() begin CurrPage.SaveRecord(); end; } } }
+    var Called: Boolean;
+    local procedure SaveRecord(Number: Integer) begin Called := true; end;
+}
+codeunit 50997 T {
+    Subtype = Test;
+    [Test] procedure CurrPageCall() var P: TestPage "Own Beside Page";
+    begin
+        P.OpenView();
+        P.Check.Invoke();
+        if P.Observed.AsBoolean() then Error('the own procedure ran');
+        P.Close();
+    end;
+}
+"#;
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(source, "T");
+    let [(_, Outcome::Pass, marks)] = outcomes.as_slice() else {
+        panic!("{outcomes:?}");
+    };
+    assert!(!marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod));
+}
+
 /// al-runner issue 12339, page code.
 #[test]
 fn currpage_update_in_page_code_beside_an_own_update_runs_the_platform_method() {

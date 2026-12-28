@@ -100,7 +100,10 @@ fn measured_beside_own(
                 .collect::<Vec<_>>()
         })
         .collect();
-    if own.is_empty() {
+    // Without an own parameterless procedure, a call with no argument already reaches the platform method by its
+    // parameter count: main's answer, no mark. No own procedure at all is the same case.
+    let parameterless = own.iter().any(|(_, r)| r.params().next().is_none());
+    if own.is_empty() || (args.unwrap_or(0) == 0 && !parameterless) {
         return None;
     }
     let one_param: Vec<&(usize, ast::Routine)> = own.iter().filter(|(_, r)| r.params().count() == 1).collect();
