@@ -187,7 +187,7 @@ codeunit 50163 "LT R12 Tests"
         end;
     end;
 
-    // Main reads the row a filter lands on at the filter, the head at the Update: only the steps from the Update on are compared.
+    // Main reads the row a filter lands on once more at the filter, the head does not: only the steps from the Update on are compared.
     local procedure Note(Step: Text)
     var
         Read: Text;
@@ -256,6 +256,21 @@ codeunit 50163 "LT R12 Tests"
     procedure G_NEXT_HUPD_OK_20()
     begin
         ReadOnlyPart(20, 'G,NEXT,HUPD,OK');
+    end;
+
+    // The filter's read is still pending at the Update.
+    [Test]
+    [HandlerFunctions('ReadOnlyHandler')]
+    procedure G_HUPD_OK_3()
+    begin
+        ReadOnlyPart(3, 'G,HUPD,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('EditableHandler')]
+    procedure G_PUPD_OK_3()
+    begin
+        EditablePart(3, -1, 'G,PUPD,OK');
     end;
 
     // The part shows no row at the Update, then a new linked value gives it rows.

@@ -66,8 +66,13 @@ impl Session {
 
     /// The page facts of the rule, on a host whose test made no call that ends it.
     pub(super) fn lookup_part_reads(&self, host: &St, part: &St, control: usize) -> bool {
-        let follows = host.borrow().lookup_reads == LookupReads::Followed && !host.borrow().tree_calls_unknown;
-        follows && self.linked_part_of_lookup(host, part, control)
+        Self::rule_holds(host) && self.linked_part_of_lookup(host, part, control)
+    }
+
+    /// Whether the test made no call on the page tree of `host` that ends the rule.
+    fn rule_holds(host: &St) -> bool {
+        let h = host.borrow();
+        h.lookup_reads == LookupReads::Followed && !h.tree_calls_unknown
     }
 
     fn on_stored_row(part: &St) -> bool {
@@ -202,9 +207,19 @@ impl Session {
 
     /// Whether the test's last call wrote a control of `host`, with `part` among its visible parts.
     pub(super) fn host_field_written(host: &St, part: &St) -> bool {
-        let h = host.borrow();
-        matches!(h.tree_calls.last(), Some(c) if c.part.is_none() && matches!(c.call, TestCall::Write(_)))
-            && h.parts.iter().any(|(_, p)| Rc::ptr_eq(p, part))
+        Self::host_control_written(host).is_some() && host.borrow().parts.iter().any(|(_, p)| Rc::ptr_eq(p, part))
+    }
+
+    /// The control of `host` the test's last call wrote. None: the call was another one, or made on a part, whose index is none of
+    /// the host's controls.
+    fn host_control_written(host: &St) -> Option<usize> {
+        match host.borrow().tree_calls.last() {
+            Some(c) if c.part.is_none() => match c.call {
+                TestCall::Write(control) => Some(control),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// The SetValue that runs on a linking field of `host` changes the view of `part`: the row its client read last, from which it
@@ -212,10 +227,9 @@ impl Session {
     /// has no read pending. None: the part does not follow the rule.
     pub(super) fn link_finds_part_from(&mut self, host: &St, part: &St) -> Result<Option<Vec<Value>>, Signal> {
         let control = Self::tree_root(part).1;
-        let follows = host.borrow().lookup_reads == LookupReads::Followed && !host.borrow().tree_calls_unknown;
         if !Self::host_field_written(host, part)
             || !Self::on_stored_row(part)
-            || !(follows && control.is_some_and(|c| self.linked_lookup_page_facts(host, part, c)))
+            || !(Self::rule_holds(host) && control.is_some_and(|c| self.linked_lookup_page_facts(host, part, c)))
             || self.view_row_count(part)? == 0
         {
             return Ok(None);
@@ -545,17 +559,15 @@ impl Session {
     }
 
     /// The page `st`, a host or its part, asks for `CurrPage.Update` while the test sets a control of the host: a control no Update
-    /// is measured from ends the rule here, before the refresh reads anything, for every part, also one that shows no stored row.
-    pub(super) fn end_landings_at_update(&mut self, st: &St) -> Result<(), Signal> {
+    /// is measured from ends the rule here, before the refresh reads anything, for every part, also one that shows no stored row. The
+    /// refresh reads the rows as on main, so unlike `end_landings` no pending read runs first.
+    pub(super) fn end_landings_at_update(&self, st: &St) {
         let (host, _) = Self::tree_root(st);
         if !host.borrow().lookup || host.borrow().lookup_reads != LookupReads::Followed {
-            return Ok(());
+            return;
         }
-        let call = host.borrow().tree_calls.last().copied();
-        // The index is one of the host's controls only when the call was made on the host.
-        match call.filter(|c| c.part.is_none()).map(|c| c.call) {
-            Some(TestCall::Write(control)) if !self.update_measured_from(&host, control) => self.end_landings(&host),
-            _ => Ok(()),
+        if Self::host_control_written(&host).is_some_and(|control| !self.update_measured_from(&host, control)) {
+            host.borrow_mut().lookup_reads = LookupReads::Ended;
         }
     }
 
@@ -566,12 +578,8 @@ impl Session {
         if !self.is_landed_part(part) {
             return Ok(false);
         }
-        let (call, on_host) = match host.borrow().tree_calls.last() {
-            Some(c) => (Some(c.call), c.part.is_none()),
-            None => (None, false),
-        };
-        // The index is one of the host's controls only when the call was made on the host.
-        let updated = on_host && matches!(call, Some(TestCall::Write(i)) if self.update_measured_from(host, i));
+        let call = host.borrow().tree_calls.last().map(|c| c.call);
+        let updated = Self::host_control_written(host).is_some_and(|control| self.update_measured_from(host, control));
         let acted = host.borrow().running_action.is_some() && !host.borrow().action_saves_first;
         match call {
             Some(TestCall::Write(_)) if updated => self.landed_part_after_update(part),
