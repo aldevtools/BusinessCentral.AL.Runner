@@ -69,9 +69,10 @@ impl Session {
         Ok(())
     }
 
-    /// A top-level Card on a stored row it holds no edit of, opened by the test's OpenEdit or trapped at `Page.Run(Id, Rec)`,
-    /// control `idx` bound to a page variable, and since the open only value reads and SetValue of the host's controls and
-    /// value reads, First and Next of its parts.
+    /// A top-level Card on a stored row it holds no edit of, opened by the test's OpenEdit, trapped at `Page.Run(Id, Rec)` or
+    /// trapped at a page variable's `Run()` after SetTableView and SetRecord, control `idx` bound to a page variable, and since
+    /// the open only value reads, SetValue and action Invokes of the host and value reads, First and Next of its parts
+    /// (`Full_RunVariable_RereadsTheNewRow`, `Full_ActionBeforeSet_RereadsTheNewRow`).
     fn rebuild_host_measured(&self, host: &St, idx: usize) -> bool {
         let engine = self.engine();
         let object = host.borrow().object as usize;
@@ -82,12 +83,13 @@ impl Session {
             && h.tree_calls.iter().all(|c| match (c.part, c.call) {
                 (None, TestCall::Write(_) | TestCall::Read) => true,
                 (Some(_), TestCall::Read | TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
+                (None, TestCall::Other(PageMethod::Invoke)) => true,
                 (_, TestCall::Other(m)) => Self::field_read(m),
                 _ => false,
             });
         card && variable
             && h.host.is_none()
-            && (h.test_open_edit() || h.trapped_static_run_with_record())
+            && (h.test_open_edit() || h.trapped_static_run_with_record() || h.trapped_run_after_view_and_record())
             && calls
             && h.cursor == Cursor::Row
             && !h.draft
@@ -95,8 +97,8 @@ impl Session {
     }
 
     /// An open ListPart over a temporary table with OnAfterGetRecord and without OnFindRecord, OnNextRecord and
-    /// OnAfterGetCurrRecord, no extension or subscriber, holding no edit and no new line; its control has no Provider and no
-    /// SubPageView.
+    /// OnAfterGetCurrRecord and no subscriber, holding no edit and no new line; its control has no Provider and no
+    /// SubPageView. Its page extensions add no code the read runs (`extensions_add_no_read_code`).
     fn rebuild_part_measured(&self, host: &St, part_idx: usize, part: &St) -> bool {
         let engine = self.engine();
         let link_measured = page_of(&engine, host).controls[part_idx]
@@ -117,12 +119,21 @@ impl Session {
         link_measured
             && list_part
             && triggers
-            && page.extensions.is_empty()
-            && page.ext_triggers.is_empty()
+            && Self::extensions_add_no_read_code(&engine, page)
             && !engine.events.any_subscriber_of(object)
             && p.open
             && !p.draft
             && !p.dirty
+    }
+
+    /// The page's extensions set no page property and have no page trigger and no subscriber: the triggers the read runs are
+    /// the part's own. Their added and modified controls decide nothing in it (`Full_OpenEdit_RereadsTheNewRow`, page
+    /// extension 68605 "PAG VR Ext Part Ext": an added field and a `modify` with a trigger).
+    fn extensions_add_no_read_code(engine: &crate::Engine, page: &ir::Page) -> bool {
+        page.ext_triggers.is_empty()
+            && page.extensions.iter().all(|ext| {
+                engine.program.objects[*ext].properties.is_empty() && !engine.events.any_subscriber_of(*ext)
+            })
     }
 
     /// The part reads from the row it stands on as its open read does: below the view's first row it reads that row once
