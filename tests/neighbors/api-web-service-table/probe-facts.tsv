@@ -25,3 +25,4 @@ session	test	corpus-pr2965:"TBL AWS Tests"/Rows_OnePage_OneRow
 session	install code	NOT MEASURED no probe runs in an install session
 package of the object	with source	corpus-pr2965:"TBL AWS Tests"/Rows_OtherAppPage_OneRow
 package of the object	without source	NOT MEASURED the runner cannot read the page type from a symbol file
+ObsoleteState	No	NOT MEASURED no cell declares it; refused

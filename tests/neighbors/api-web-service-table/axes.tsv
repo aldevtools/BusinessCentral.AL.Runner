@@ -2,7 +2,7 @@
 object	cells	API page|API query|Card page|Normal query|codeunit
 app of the object	cells	own app|other app
 APIVersion values	rule	1|2|3
-ObsoleteState	rule
+ObsoleteState	rule	not set|Pending on the 28 series only; No refused
 namespace	rule
 InsertAllowed	rule
 ModifyAllowed	rule

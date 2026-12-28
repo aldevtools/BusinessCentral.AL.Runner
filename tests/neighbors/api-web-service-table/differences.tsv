@@ -21,3 +21,17 @@ NB AWS Unmeasured Tests::Write_ModifyAllNoRow	REFUSED ModifyAll that finds no ro
 NB AWS Unmeasured Tests::Write_ModifyMissingRow	REFUSED a Modify of a Api Web Service row that does not exist
 NB AWS Unmeasured Tests::Write_ModifyWithTrigger	REFUSED Modify with RunTrigger = true of Api Web Service
 NB AWS Unmeasured Tests::Write_RenameMissingRow	REFUSED Rename of a row that does not exist of Api Web Service
+NB AWS Excluded Tests::Filter_DeclaredServiceName_LeavesOut	ASSUMED api-web-service-rows (corpus PR 2965)
+NB AWS Excluded Tests::Filter_PackageId_LeavesOut	ASSUMED api-web-service-rows (corpus PR 2965)
+NB AWS Pending Tests::Obsolete_Pending	ASSUMED api-web-service-rows (corpus PR 3006)	28
+NB AWS Pending Tests::Obsolete_Pending	REFUSED Api Web Service: the rows of API page	29
+NB AWS Refused Tests::Filter_ALNamespace	REFUSED Api Web Service: the rows of API page
+NB AWS Refused Tests::Filter_DeleteAllowed	REFUSED Api Web Service: the rows of API page
+NB AWS Refused Tests::Filter_InsertAllowed	REFUSED Api Web Service: the rows of API page
+NB AWS Refused Tests::Filter_ModifyAllowed	REFUSED Api Web Service: the rows of API page
+NB AWS Refused Tests::Filter_ObjectName	REFUSED Api Web Service: the rows of API page
+NB AWS Refused Tests::Filter_UndeclaredGroup	REFUSED Api Web Service: the rows of API page
+NB AWS Refused Tests::Filter_UndeclaredPublisher	REFUSED Api Web Service: the rows of API page
+NB AWS Refused Tests::Find_BackwardFromInsideTheKey	REFUSED store error Api Web Service: the rows of API page
+NB AWS Refused Tests::Find_ForwardFromInsideTheKey	REFUSED store error Api Web Service: the rows of API page
+NB AWS Refused Tests::Obsolete_ExplicitNo	REFUSED Api Web Service: the rows of API page
