@@ -32,9 +32,15 @@ pub(super) fn clock_after_date(clock: &str, number: i64) -> Result<Parsed, Signa
             assume(Assumption::EvaluateTimeSeparatedForms);
             Parsed::RejectedWith("The date is not valid.", "DateInvalid")
         }
-        Some(_) if statement_error_unmeasured(text) => Parsed::RejectedStatementRefused(format!(
-            "the error of the statement Evaluate of `{text}` after a date into a DateTime (not measured)"
-        )),
+        // A text the other readers reject by themselves (`:12:00. PM`, `-12:00. PM`) keeps their error.
+        Some(_)
+            if statement_error_unmeasured(text)
+                && !matches!(super::time_reading(clock, 0, false), Ok(Parsed::Rejected)) =>
+        {
+            Parsed::RejectedStatementRefused(format!(
+                "the error of the statement Evaluate of `{text}` after a date into a DateTime (not measured)"
+            ))
+        }
         _ => parsed,
     })
 }
@@ -240,6 +246,14 @@ mod tests {
 
     fn plain_type_error(clock: &str) -> bool {
         matches!(clock_after_date(clock, 0), Ok(Parsed::Rejected))
+    }
+
+    /// The reader of the other forms rejects these itself, so they keep its error.
+    #[test]
+    fn a_text_the_other_readers_reject_keeps_the_type_error() {
+        for clock in [":12:00. PM", "-12:00. PM", "-13:00: PM"] {
+            assert!(plain_type_error(clock), "{clock}");
+        }
     }
 
     #[test]
