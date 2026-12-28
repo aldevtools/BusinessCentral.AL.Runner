@@ -22,6 +22,17 @@ pub struct CommittedMarks {
 }
 
 impl MemStore {
+    /// The highest value `of` reads from the rows of `t` in the company of `cx`: what a `Truncate` that restarts the
+    /// AutoIncrement counter continues from. `None` for a table without rows.
+    pub fn highest_of(
+        &self,
+        cx: &crate::AccessContext,
+        t: &crate::TableDef,
+        of: impl Fn(&crate::Row) -> Option<i64>,
+    ) -> Option<i64> {
+        self.table(cx, t)?.rows().filter_map(of).max()
+    }
+
     /// The committed marks the rows leave out ([`CommittedMarks`]).
     pub fn committed_marks(&self) -> CommittedMarks {
         let emptied = self.committed_emptied();
