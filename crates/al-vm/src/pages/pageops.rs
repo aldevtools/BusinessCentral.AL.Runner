@@ -440,6 +440,10 @@ impl Session {
         if let Some(v) = self.answer_after_swallowed_part_save(st, name, None, args)? {
             return Ok(v);
         }
+        // The page's own calls (`CurrPage.Update`) come through here too and are not the client's.
+        if method.recv() != PageRecv::Page && !matches!(name, PageMethod::First | PageMethod::Next) {
+            st.borrow_mut().client_arrival.step = super::state::client_arrival::Step::Other;
+        }
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             return super::open::part_call_after_link_validate_failed(name);
         }
@@ -707,7 +711,7 @@ impl Session {
                         true
                     }
                     (PageMethod::First | PageMethod::Last, None) if before.is_some() => {
-                        self.sync_parts_after_move(st, name == PageMethod::First)?;
+                        self.sheet_step_read(st, name, |s| s.sync_parts_after_move(st, name == PageMethod::First))?;
                         true
                     }
                     (PageMethod::GoToKey, _) if self.quiet_parts(st, before.as_ref(), &waiting)? => false,
@@ -740,6 +744,7 @@ impl Session {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
+        self.note_saved_scan_update(st, save);
         st.borrow_mut().saving_update_asked |= save;
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
@@ -848,7 +853,10 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
-                self.page_move(st, m)
+                let before = st.borrow().triggers_run;
+                let r = self.page_move(st, m)?;
+                Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
+                Ok(r)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
@@ -1078,6 +1086,9 @@ impl Session {
                     let on = ops::truthy(v)?;
                     self.build_next_form(st)?;
                     let mut s = st.borrow_mut();
+                    if s.relation_origin == Some(super::relation_lookup_close::RelationOrigin::Variable) {
+                        return unsupported("LookupMode set on a variable control's lookup page (not pinned)");
+                    }
                     s.lookup_set_in_open |= s.opening;
                     s.set_lookup_mode(on);
                     drop(s);
@@ -1364,7 +1375,7 @@ impl Session {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
                 if !save {
-                    self.validate_step_update_false(st);
+                    self.validate_step_update_false(st)?;
                     return Ok(Value::Null);
                 }
                 if self.marked_action_update_back_to_row(st, method)? {

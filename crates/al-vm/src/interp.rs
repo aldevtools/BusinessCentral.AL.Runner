@@ -141,7 +141,7 @@ impl Session {
     /// What every builtin call does after its native returned: the surrogate audit (ADR-068 item 3: a builtin that read a
     /// text with half of a surrogate pair without an audit refuses), the write-back of the receiver (`recv`, when it is by
     /// reference) and of the by-reference operands, then the background task the call enqueued (`drain_pending` says one
-    /// further out was already waiting). Shared by `run_native` and `run_stream_builtin`.
+    /// further out was already waiting). Shared by `run_native` and `run_in_place_builtin`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn builtin_write_back(
         &mut self,
@@ -1018,6 +1018,10 @@ impl Session {
         if self.call_stack.len() == self.test_frame_base() + 1 {
             self.note_test_locals(f);
         }
+        if try_call {
+            self.effect_log
+                .run_begin(crate::EffectRole::TryFunction, object, routine);
+        }
         let mock_assigns = self.dotnet.mock_param_assigns;
         let shared_event = facts.publisher && self.shared_to_event();
         self.dotnet.shared_in_event += u32::from(shared_event);
@@ -1030,6 +1034,8 @@ impl Session {
         self.receiver.bound.truncate(json_bound);
         self.dotnet.shared_in_event -= u32::from(shared_event);
         if try_call {
+            self.effect_log
+                .run_end(crate::EffectRole::TryFunction, || crate::effect_log::ended(&result));
             self.leave_used_try();
         }
         if watched > 0 {

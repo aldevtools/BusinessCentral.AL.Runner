@@ -391,7 +391,9 @@ impl Session {
     /// Whether page `st` with Rec `rec` is as the Worksheets of corpus PR 2822 (`HxfXaObjects.al`, extended by
     /// `HxfXbExtensions.al`) and 2669 (`WorksheetFactBoxAfterFilterFixtures.al`):
     /// - no page trigger of its own but OnOpenPage, and the properties of the `Hist*` pages (`hist_properties`);
-    /// - extensions and FactBoxes as `extended_reads_measured` lists them; no TestPage rule ran before (no `pinned_end`);
+    /// - extensions, subscribers and FactBoxes as `extended_reads_measured` lists them; no TestPage rule ran before (no
+    ///   `pinned_end`);
+    /// - every control property a literal, or on a page with InsertAllowed = false a Visible of `shown_by_extension_variable`;
     /// - a normal source table, with its own table triggers and table extensions or without, no field trigger, no subscriber.
     fn eq_text_extended_page(&self, st: &St, rec: &Rec) -> bool {
         if st.borrow().pinned_end.is_some() || !self.hist_properties(st) || !self.extended_reads_measured(st) {
@@ -400,9 +402,20 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let table = rec.borrow().table as usize;
-        let literal = |c: &ir::Control| c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)));
+        let no_insert = insert_denied(&engine, st.borrow().object as usize);
+        let measured = |c: &ir::Control, (n, v): &(String, ir::PropVal)| {
+            matches!(v, ir::PropVal::Lit(_))
+                || (no_insert && n == "visible" && shown_by_extension_variable(&engine.program, c, v))
+        };
+        // Corpus PR 2919 "XA HXS Tests" `ValModify_EqZero_Once`.
+        let validated_after = |c: &ir::Control| {
+            c.ext_triggers.is_empty() || (no_insert && c.ext_triggers.iter().all(|(n, ..)| n == "onaftervalidate"))
+        };
         page.triggers.iter().all(|(n, _)| n == "onopenpage")
-            && page.controls.iter().all(|c| c.ext_triggers.is_empty() && literal(c))
+            && page
+                .controls
+                .iter()
+                .all(|c| validated_after(c) && c.props.iter().all(|p| measured(c, p)))
             && matches!(
                 engine.object_facts[table].table_type,
                 None | Some(al_ir::TableType::Normal)
@@ -418,21 +431,34 @@ impl Session {
     /// - an extension of the page declares no trigger but OnOpenPage (corpus PR 2822 `CtlExt_*`; `TrigExt_*` also has
     ///   OnAfterGetRecord and OnAfterGetCurrRecord, whose number of runs after a filter is wrong here: al-runner issue 8230);
     /// - a FactBox declares no trigger outside `FACTBOX_TRIGGERS` (corpus PR 2669), an extension of it none but
-    ///   OnAfterGetCurrRecord (corpus PR 2822 `PartExt_*`);
-    /// - no event subscriber of either.
+    ///   OnAfterGetCurrRecord (corpus PR 2822 `PartExt_*`) and, on a host with InsertAllowed = false, OnOpenPage (corpus PR 2870
+    ///   `TestFilter_SetFilter_PartOpen*`; on a FactBox without a read trigger: corpus PR 2919 `Quiet_*`);
+    /// - an event subscriber of the page, on a host with InsertAllowed = false, listens to an event of `own_events_measured`
+    ///   (`SetFilter` raises none of them: corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919 "XA HXS Tests"); no event subscriber of a FactBox.
     pub(super) fn extended_reads_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let within =
             |page: &ir::Page, names: &[&str]| page.ext_triggers.iter().all(|(n, ..)| names.contains(&n.as_str()));
+        let object = st.borrow().object as usize;
+        let no_insert = insert_denied(&engine, object);
+        let part_ext_triggers: &[&str] = match no_insert {
+            true => &["onaftergetcurrrecord", "onopenpage"],
+            false => &["onaftergetcurrrecord"],
+        };
+        let own_events_only = || {
+            engine
+                .events
+                .only_subscribed_to(object, &own_events_measured(&engine, object), |s| !s.manual)
+        };
         let host = page_of(&engine, st);
         let mut parts = host.controls.iter().filter_map(|c| c.part_page);
         within(host, &["onopenpage"])
-            && !engine.events.any_subscriber_of(st.borrow().object as usize)
+            && (!engine.events.any_subscriber_of(object) || (no_insert && own_events_only()))
             && parts.all(|p| {
                 let page = engine.program.objects[p].page.as_ref();
                 !engine.events.any_subscriber_of(p)
                     && page.is_some_and(|page| {
-                        within(page, &["onaftergetcurrrecord"])
+                        within(page, part_ext_triggers)
                             && page
                                 .triggers
                                 .iter()
@@ -668,4 +694,113 @@ impl Session {
             _ => None,
         }
     }
+}
+
+/// Whether `value`, the Visible of control `c`, is a Boolean variable of a page extension or its negation, on a control that
+/// the extension adds or modifies (`Visible = IsShown` and `not IsShown`: corpus PR 2870 `TestFilter_SetFilter_VisExt*`).
+fn shown_by_extension_variable(program: &ir::Program, c: &ir::Control, value: &ir::PropVal) -> bool {
+    let (object, routine) = match (value, c.owner) {
+        (&ir::PropVal::Ext(object, routine), _) | (&ir::PropVal::Routine(routine), Some(object)) => (object, routine),
+        _ => return false,
+    };
+    matches!(super::pinned_shape::code_stmts(program, object, routine).as_slice(), [ir::Stmt::Exit(Some(shown))] if {
+        let variable = match shown {
+            ir::Expr::Unary(ir::UnOp::Not, inner) => inner,
+            _ => shown,
+        };
+        super::hidden_part_journal_code::boolean_global(program, object, variable).is_some()
+    })
+}
+
+/// Whether page `object` has InsertAllowed = false (the hosts of corpus PR 2870 and 2919 `Sender*`, `Quiet_*`).
+fn insert_denied(engine: &Engine, object: usize) -> bool {
+    matches!(flag_denied(engine, object, "InsertAllowed"), Ok(true))
+}
+
+/// The events that page `object` declares itself (lower case) as the measured ones: an `IntegrationEvent` without
+/// GlobalVarAccess that is not isolated, raised only in code that no filter runs (`raised_outside_filters`; corpus PR 2870
+/// `TestFilter_SetFilter_SubEvent*`, corpus PR 2919 "XA HXS Tests"; with IncludeSender and a subscriber: corpus PR 2919 `Sender*`).
+fn own_events_measured(engine: &Engine, object: usize) -> Vec<&str> {
+    let callers = callers_on_page(&engine.program, object);
+    let routines = 0..engine.program.objects[object].routines.len();
+    routines
+        .filter_map(|r| Some((r, engine.events.publishers.get(&(object, r))?)))
+        .filter(|(_, e)| e.kind == crate::events::EventKind::Integration && !e.global_var_access && !e.isolated)
+        .filter(|(r, _)| raised_outside_filters(&engine.program, object, &callers, (object, *r)))
+        .map(|(_, e)| e.event.as_str())
+        .collect()
+}
+
+/// A routine: its object and its index there.
+type RoutineAt = (usize, usize);
+
+/// Every call in the code of page `object` and of its extensions: (caller, routine called).
+fn callers_on_page(program: &ir::Program, object: usize) -> Vec<(RoutineAt, RoutineAt)> {
+    let extensions = program.objects[object]
+        .page
+        .iter()
+        .flat_map(|p| p.extensions.iter().copied());
+    let mut calls = Vec::new();
+    for o in std::iter::once(object).chain(extensions) {
+        for (r, routine) in program.objects[o].routines.iter().enumerate() {
+            ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
+                if let ir::Expr::Call {
+                    object: called,
+                    routine: target,
+                    ..
+                } = e
+                {
+                    calls.push(((o, r), (*called, *target)));
+                }
+            });
+        }
+    }
+    calls
+}
+
+/// Whether the page and its extensions raise the event `event` of page `object`, themselves or through their procedures, only in
+/// triggers that a filter does not run on a page with InsertAllowed = false: OnOpenPage, OnNewRecord, the OnAction of an
+/// action, the OnValidate of a control and the OnAfterValidate that an extension adds to one (corpus PR 2919 "XA HXS Tests"
+/// `Open*`, `New_*`, `Act*`, `Val*`, `ProcVal*` and `ExtVal*`: no `Ev` entry at a filter). A page that raises it in a row trigger
+/// raises it again for every row a filter reads (`Row_*`, `Curr_*`), and an event that nothing here raises has no cell.
+fn raised_outside_filters(
+    program: &ir::Program,
+    object: usize,
+    callers: &[(RoutineAt, RoutineAt)],
+    event: RoutineAt,
+) -> bool {
+    let Some(page) = program.objects[object].page.as_ref() else {
+        return false;
+    };
+    const PAGE_TRIGGERS: [&str; 2] = ["onopenpage", "onnewrecord"];
+    const CONTROL_TRIGGERS: [&str; 2] = ["onaction", "onvalidate"];
+    let named = |triggers: &[(String, usize)], names: &[&str], owner: usize| -> Vec<RoutineAt> {
+        let named = triggers.iter().filter(|(n, _)| names.contains(&n.as_str()));
+        named.map(|(_, r)| (owner, *r)).collect()
+    };
+    let added = |triggers: &[(String, usize, usize)], name: &str| -> Vec<RoutineAt> {
+        let named = triggers.iter().filter(|(n, ..)| n == name);
+        named.map(|(_, o, r)| (*o, *r)).collect()
+    };
+    let mut entries = named(&page.triggers, &PAGE_TRIGGERS, object);
+    entries.extend(added(&page.ext_triggers, "onopenpage"));
+    for c in &page.controls {
+        entries.extend(named(&c.triggers, &CONTROL_TRIGGERS, c.owner.unwrap_or(object)));
+        entries.extend(added(&c.ext_triggers, "onaftervalidate"));
+    }
+    let mut reached = vec![event];
+    let mut next = 0;
+    while let Some(&routine) = reached.get(next) {
+        next += 1;
+        let mut from = callers.iter().filter(|(_, r)| *r == routine).peekable();
+        if from.peek().is_none() {
+            return false;
+        }
+        for (caller, _) in from {
+            if !entries.contains(caller) && !reached.contains(caller) {
+                reached.push(*caller);
+            }
+        }
+    }
+    true
 }
