@@ -9,6 +9,46 @@ codeunit 78662 "Neighbors BE Answer Tests"
         S: Codeunit "Neighbors BE State";
         FilteredErr: Label 'Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''', Locked = true;
 
+    // The tests that pass on main come first: main flags every test after the first one it does not run.
+    [Test]
+    procedure Modify_NCard_ExtBare()
+    begin
+        ModifyNCard('X:bare', 'b');
+    end;
+
+    [Test]
+    procedure Modify_NCard_Yes()
+    begin
+        ModifyNCard('', 'b');
+    end;
+
+    [Test]
+    procedure Modify_NList_Yes()
+    begin
+        ModifyNList('', 'b');
+    end;
+
+    [Test]
+    procedure InsertByWrite_NCard_ExtBare()
+    begin
+        InsertByWriteNCard('X:bare', false);
+    end;
+
+    [Test]
+    procedure Modify_ReturnValueNamedLikeAField()
+    var
+        P: TestPage "Neighbors BE Member";
+    begin
+        Start('');
+        Seed(1);
+        P.OpenEdit();
+        P.First();
+        P.NameField.SetValue('b');
+        P.Close();
+        Check(Stored(1), 'b');
+        Check(S.Trace(), 'b;');
+    end;
+
     [Test]
     procedure Modify_NCard_OwnNo()
     begin
@@ -25,18 +65,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
     procedure Modify_NCard_OwnBare()
     begin
         ModifyNCard('O:bare', 'b');
-    end;
-
-    [Test]
-    procedure Modify_NCard_ExtBare()
-    begin
-        ModifyNCard('X:bare', 'b');
-    end;
-
-    [Test]
-    procedure Modify_NCard_Yes()
-    begin
-        ModifyNCard('', 'b');
     end;
 
     [Test]
@@ -79,12 +107,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
     procedure Modify_NList_ExtNo()
     begin
         ModifyNList('X:no', 'a');
-    end;
-
-    [Test]
-    procedure Modify_NList_Yes()
-    begin
-        ModifyNList('', 'b');
     end;
 
     [Test]
@@ -211,23 +233,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
         Check(Stored(1), 'a');
     end;
 
-    // No cell: how the client comes back by First. A named No is refused at that step.
-    [Test]
-    procedure Modify_NList_BackByFirst()
-    var
-        P: TestPage "Neighbors BE NList";
-    begin
-        Start('O:no');
-        Seed(1);
-        Seed(2);
-        P.OpenEdit();
-        P.First();
-        P.Name.SetValue('b');
-        P.Next();
-        P.First();
-        S.Log(P.Name.Value());
-    end;
-
     // No cell: an exit(false) keeps the answer main gives.
     [Test]
     procedure Modify_UList_BackByFirst()
@@ -261,12 +266,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
     procedure InsertByWrite_NCard_OwnBare()
     begin
         InsertByWriteNCard('O:bare', false);
-    end;
-
-    [Test]
-    procedure InsertByWrite_NCard_ExtBare()
-    begin
-        InsertByWriteNCard('X:bare', false);
     end;
 
     [Test]
@@ -423,19 +422,22 @@ codeunit 78662 "Neighbors BE Answer Tests"
         Check(Stored(1), '-');
     end;
 
+    // No cell: how the client comes back by First. A named No is refused at that step. Last, so that the refusal flags no
+    // other test.
     [Test]
-    procedure Modify_ReturnValueNamedLikeAField()
+    procedure Modify_NList_BackByFirst()
     var
-        P: TestPage "Neighbors BE Member";
+        P: TestPage "Neighbors BE NList";
     begin
-        Start('');
+        Start('O:no');
         Seed(1);
+        Seed(2);
         P.OpenEdit();
         P.First();
-        P.NameField.SetValue('b');
-        P.Close();
-        Check(Stored(1), 'b');
-        Check(S.Trace(), 'b;');
+        P.Name.SetValue('b');
+        P.Next();
+        P.First();
+        S.Log(P.Name.Value());
     end;
 
     local procedure ModifyNCard(Mode: Text; Want: Text)

@@ -44,7 +44,8 @@ impl Session {
 
     /// The shapes where a Yes from a trigger whose exit(value) did not run ends another way than in BC, which raises an
     /// error: a row changed by code since the page read it, an earlier call that raised on the page (a SetValue BC
-    /// accepts), and an OnInsertRecord that stored the row itself (BC raises its duplicate as a TestValidation error).
+    /// accepts), and an OnInsertRecord that stored the row itself (BC raises its duplicate as a TestValidation error). The
+    /// last one holds for that row's later modify too, where BC never arrives.
     /// corpus PR 3020, measured on a 28 series container.
     fn saves_unlike_bc(&mut self, st: &St, name: &str) -> Result<bool, Signal> {
         let earlier_raised = st
@@ -55,11 +56,21 @@ impl Session {
         if earlier_raised {
             return Ok(true);
         }
-        if name != "oninsertrecord" {
-            return Ok(self.pages.row_changed_before_modify);
-        }
         let rec = self.page_rec(st);
-        Ok(self.stored_row(&rec)?.is_some())
+        let key = self.row_key(&rec)?;
+        if name != "oninsertrecord" {
+            let stored_before = st
+                .borrow()
+                .stored_before_insert
+                .iter()
+                .any(|k| Self::same_key(k, &key));
+            return Ok(stored_before || self.pages.row_changed_before_modify);
+        }
+        let stored = self.stored_row(&rec)?.is_some();
+        if stored {
+            st.borrow_mut().stored_before_insert.push(key);
+        }
+        Ok(stored)
     }
 
     /// The answer of the page's own trigger `name` (`routine`), which returned `v`; `None` lets the row be saved. The page's

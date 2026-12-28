@@ -24,3 +24,22 @@ veto: object of the trigger	page extension	corpus-pr3020:"PTA Trigger Answer Tes
 veto: page type	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedNegated_Vetoes
 veto: page type	List	NOT MEASURED the probe's named triggers are on cards
 veto: calls before the insert	key then another field	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedNegated_Vetoes
+exit not run: page type	Card	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyOnlyRowNext
+exit not run: page type	List	corpus-pr3020:"PTA Trigger Answer Tests"/CondListModifyNext
+exit not run: open mode	edit	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: open mode	new	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
+exit not run: open mode	view	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyOpenView
+exit not run: save by	Close	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: save by	Next	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyLastNext
+exit not run: save by	action	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyAction
+exit not run: GoToKey found no row	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: GoToKey found no row	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondGoToKeyMissClose
+exit not run: body writes a record	no	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyAction
+exit not run: body writes a record	changes Rec	corpus-pr3020:"PTA Trigger Answer Tests"/ModModeCondCodeEdit
+exit not run: body writes a record	another row	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: stored row changed by test code	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: stored row changed by test code	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondStoredRowChangedEdit
+exit not run: earlier call raised	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
+exit not run: earlier call raised	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondKeyFailedNew
+exit not run: insert trigger stored the row	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
+exit not run: insert trigger stored the row	yes	corpus-pr3020:"PTA Trigger Answer Tests"/InsSelfCondNew

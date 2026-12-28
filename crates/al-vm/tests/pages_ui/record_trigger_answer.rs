@@ -408,6 +408,27 @@ pageextension 75376 "RT Ext Card Ext" extends "RT Ext Card"
             exit(false);
     end;
 }
+page 75377 "RT Ext List"
+{
+    PageType = List; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+}
+pageextension 75378 "RT Ext List Ext" extends "RT Ext List"
+{
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Rec.Insert();
+        if Rec.Name = 'zz' then
+            exit(false);
+    end;
+    trigger OnModifyRecord(): Boolean
+    var Log: Codeunit "RT Log";
+    begin
+        Log.Add('M ' + Rec."Code" + ' ' + Rec.Name);
+        if Rec.Name = 'zz' then
+            exit(false);
+    end;
+}
 codeunit 75374 "RT Mode"
 {
     SingleInstance = true;
@@ -674,6 +695,12 @@ codeunit 75355 T
         Setup(); P.OpenNew(); P."Code".SetValue('N1');
         P.Name.SetValue('new'); exit(Done());
     end;
+    procedure ExtListInsSelfNew(): Text
+    var P: TestPage "RT Ext List";
+    begin
+        Setup(); P.OpenNew(); P."Code".SetValue('N1');
+        P.Name.SetValue('new'); P.Close(); exit(Done());
+    end;
     procedure MMFixGoToKeyMiss(): Text
     var P: TestPage "RT MM Fix"; Mode: Codeunit "RT Mode";
     begin
@@ -908,6 +935,11 @@ fn an_extension_keeps_mains_veto_where_bc_ends_another_way() {
         "M R1 edited; | R1=other R2=second (2 rows)"
     );
     assert!(take_hits().is_empty());
+    // The veto covers the modify trigger that follows the insert of the same row.
+    assert_eq!(
+        text(run_in(SRC, "T", "ExtListInsSelfNew")),
+        "M N1 new; | N1= R1=start R2=second (3 rows)"
+    );
     // Main refused an extension's veto of the insert on a Card.
     refused(
         "ExtInsSelfNew",

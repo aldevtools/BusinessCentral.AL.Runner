@@ -1,4 +1,4 @@
-# gate: al-sema/src/lower/trigger_answer.rs, answer_preset; al-vm/src/pages/record_trigger_answer.rs, named_read_vetoes
+# gate: al-sema/src/lower/trigger_answer.rs, answer_preset; al-vm/src/pages/record_trigger_answer.rs, own_record_trigger_answer, note_ext_trigger_answer, saves_unlike_bc; al-vm/src/pages/vetoed_row.rs, keeps_typed_row, vetoed_edit_ends_at_next
 preset: trigger	cells	onqueryclosepage|oninsertrecord|onmodifyrecord
 preset: object of the trigger	rule
 preset: form of a bare exit	rule
@@ -9,3 +9,11 @@ veto: trigger	cells	onmodifyrecord|oninsertrecord
 veto: object of the trigger	rule
 veto: page type	cells	Card
 veto: calls before the insert	cells	key then another field
+exit not run: page type	rule
+exit not run: open mode	rule
+exit not run: save by	rule
+exit not run: GoToKey found no row	rule
+exit not run: body writes a record	rule
+exit not run: stored row changed by test code	cells	no
+exit not run: earlier call raised	cells	no
+exit not run: insert trigger stored the row	cells	no
