@@ -47,6 +47,12 @@ impl Session {
     ) -> Result<Option<AlError>, Signal> {
         // The part order after a refused OK is not measured where the handler then raised: every close below keeps its walk.
         st.borrow_mut().close.forget_measured_ok();
+        // A part that raised at the OK was asked once, and RunModal raises its error (corpus PR 2985:
+        // SubscriberConfirm_Modal_NoHandler).
+        if st.borrow_mut().close.take_part_raised() {
+            self.mark_closed(st);
+            return Ok(None);
+        }
         if self.relation_closed_in_handler(st) {
             return self.close_relation_lookup_after_handler_error(st).map(|()| None);
         }

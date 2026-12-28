@@ -451,6 +451,7 @@ codeunit 78733 "NPC Route Tests"
         P.OpenView();
         asserterror P.Close();
         CheckError('from the subscriber');
+        Mode.SetMode('');
     end;
 
     local procedure OpenRunPartD(NewMode: Text)

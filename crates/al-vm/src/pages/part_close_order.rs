@@ -115,19 +115,14 @@ impl Session {
         (host.opened_by_test && (close || ok)).then_some(Route::TestOpened)
     }
 
-    /// Whether an error a part raises on `route` is measured: a Card host, which the test opened with OpenEdit, ran modally,
-    /// or ran with Page.Run for a handler that returns while a MessageHandler is bound (corpus PR 2985: SubscriberRaises_*,
-    /// TriggerRaises_*, PageRun_SubscriberRaises_HandlerReturns).
+    /// Whether an error a part raises on `route` is measured and served: a Card host, which the test opened with OpenEdit or
+    /// ran modally (corpus PR 2985: SubscriberRaises_*, TriggerRaises_*). A Page.Run page keeps the earlier answer.
     fn part_raise_measured(&self, st: &St, route: Route) -> bool {
-        let host = st.borrow();
         self.declared_page_type(st) == "card"
             && match route {
                 Route::ModalOk => true,
-                Route::TestOpened => host.mode == PageMode::Edit,
-                Route::PageRun => {
-                    host.page_run.is_some_and(|run| run.phase == PageRunPhase::Returned)
-                        && self.has_ui_handler(UiKind::Message)
-                }
+                Route::TestOpened => st.borrow().mode == PageMode::Edit,
+                Route::PageRun => false,
             }
     }
 
@@ -164,7 +159,7 @@ impl Session {
             }
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
                 Err(Signal::Error(e)) if raise_measured && !is_empty_error(&e) => {
-                    return self.part_close_raised(st, e, asked.page_run);
+                    return self.part_close_raised(st, e, asked.page_run, asked.by_ok());
                 }
                 Err(Signal::Error(_)) => {
                     return unsupported("an error in a part's OnQueryClosePage (not pinned)");
@@ -173,7 +168,7 @@ impl Session {
             };
             // The measured rule applies to this part. A CardPart or a FactBox part whose subscriber refuses the test's own OK
             // of a test-opened or Page.Run page has no cell.
-            let mut serves = route.is_some()
+            let mut serves = matches!(route, Some(Route::ModalOk | Route::TestOpened))
                 && (refused
                     || route == Some(Route::ModalOk)
                     || !asked.by_ok()
@@ -188,7 +183,7 @@ impl Session {
                 match self.page_event(part, "onqueryclosepageevent", Some(true), None) {
                     Ok(allowed) => vetoed = !allowed,
                     Err(Signal::Error(e)) if raise_measured && !is_empty_error(&e) => {
-                        return self.part_close_raised(st, e, asked.page_run);
+                        return self.part_close_raised(st, e, asked.page_run, asked.by_ok());
                     }
                     // An unmeasured error after the refusal: the close answers as it does without the subscribers.
                     Err(Signal::Error(_)) if refused => serves = false,
@@ -223,14 +218,35 @@ impl Session {
     /// An error `e` a part's OnQueryClosePage or its subscriber raised ends the walk. A Confirm or a Message statement no
     /// handler answers comes out as it is; every other error is shown as the page's own is (corpus PR 2985:
     /// SubscriberConfirm_NoHandler, SubscriberRaises_MessageHandler).
-    fn part_close_raised(&mut self, st: &St, mut e: Box<AlError>, run: Option<PageRunClose>) -> Result<bool, Signal> {
+    fn part_close_raised(
+        &mut self,
+        st: &St,
+        mut e: Box<AlError>,
+        run: Option<PageRunClose>,
+        test_ok: bool,
+    ) -> Result<bool, Signal> {
         assume(Assumption::PartCloseOrderLastFirst);
-        if self.unhandled_ui_is(&e, UiKind::Confirm) || self.unhandled_ui_is(&e, UiKind::Message) {
+        let modal = st.borrow().modal;
+        let raised = if self.unhandled_ui_is(&e, UiKind::Confirm) || self.unhandled_ui_is(&e, UiKind::Message) {
             st.borrow_mut().close.refused_by_error(&e.code);
             e.code = "TestWrapped".into();
-            return Err(Signal::Error(e));
+            e
+        } else {
+            match self.show_query_close_error(st, e, run) {
+                Ok(_) => return Ok(false),
+                // At the OK of a test-opened page the code is wrapped (corpus PR 2985: SubscriberRaises_Ok_NoHandler).
+                Err(Signal::Error(mut shown)) if test_ok && !modal && shown.code == "MissingUIHandler" => {
+                    shown.code = "TestWrapped:MissingUIHandler".into();
+                    shown
+                }
+                Err(Signal::Error(shown)) => shown,
+                Err(other) => return Err(other),
+            }
+        };
+        if modal {
+            st.borrow_mut().close.part_raised_to_handler();
         }
-        self.show_query_close_error(st, e, run).map(|_| false)
+        Err(Signal::Error(raised))
     }
 
     /// A subscriber listens to the OnQueryClosePageEvent of page `st`.
