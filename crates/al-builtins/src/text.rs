@@ -552,10 +552,12 @@ mod tests {
                     // Fresh buffers: a flag is known only where this round asks for it.
                     let (mut a, b) = (Txt::from_units(&first.units()), Txt::from_units(&more.units()));
                     if known & 1 != 0 {
-                        (a.is_ascii(), a.has_marker());
+                        a.is_ascii();
+                        a.has_marker();
                     }
                     if known & 2 != 0 {
-                        (b.is_ascii(), b.has_marker());
+                        b.is_ascii();
+                        b.has_marker();
                     }
                     let shared = a.clone();
                     a.push_txt(&b);
