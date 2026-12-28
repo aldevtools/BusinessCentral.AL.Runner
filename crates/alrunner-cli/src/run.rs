@@ -637,6 +637,10 @@ pub struct WarmCtx {
     pub report: Option<Report>,
     /// Whether the last run used the compile of an earlier request.
     pub used: Option<al_testrun::runtime::WarmUse>,
+    /// The request is compiled and kept, and nothing runs (serve's `settle_wrapper`).
+    pub compile_only: bool,
+    /// The id `settle_wrapper` gave the last statement list's wrapper: it compiles with that id first.
+    pub wrapper_id: Option<u32>,
     /// Where the last run spent its time (the `timings` of the serve summary, al-runner issue 5856).
     pub timings: Option<RequestTimings>,
     /// The apps under test of the last request, read again only where a file changed (al-runner issue 8205).
@@ -1067,14 +1071,13 @@ impl LoginReplay {
 }
 
 /// The runs of a scratch run (`TestArgs::execute`), each running the `OnRun` of one codeunit of its app: one for every
-/// app, for the inline app only, or none (`TestArgs::scratch_runs`).
+/// app, or for the inline app only (`TestArgs::scratch_runs`).
 fn scratch_suites(a: &TestArgs, inputs: &[AppInput]) -> Vec<SuiteRun> {
     use crate::args::ScratchRuns;
     (inputs.iter().enumerate())
         .filter(|(_, input)| match &a.scratch_runs {
             ScratchRuns::EveryApp => true,
             ScratchRuns::Only(app) => *app == input.path,
-            ScratchRuns::Nothing => false,
         })
         .map(|(i, input)| SuiteRun {
             name: input.source.name.clone(),
@@ -1848,6 +1851,20 @@ fn test_inner(
                 .collect();
             // Resources are read per request, so a changed resource file reuses the compile (issue 5635).
             let resources: Vec<&[(String, Vec<u8>)]> = inputs.iter().map(|i| i.manifest.resources.as_slice()).collect();
+            if w.compile_only {
+                w.runtime.compile_with_resources(
+                    &key,
+                    &files,
+                    Some(&resources),
+                    build_apps,
+                    &symbols,
+                    Some(&chosen.target),
+                    &suites,
+                    &opts,
+                )?;
+                sidecar_host.shutdown();
+                return Ok(0);
+            }
             let (rt, used) = w.runtime.run_with_resources(
                 &key,
                 &files,
