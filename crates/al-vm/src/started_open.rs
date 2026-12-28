@@ -410,9 +410,32 @@ impl Session {
 
     /// The codeunit of the started session starts with a new transaction.
     fn fresh_started_tx(&mut self) {
-        self.tx = crate::TxState {
-            committed_row_version: self.tx.committed_row_version,
+        self.tx = self.tx.of_next_session();
+    }
+}
+
+impl crate::TxState {
+    /// The transaction state a session started from `self` begins with: nothing open, the database's row version, and a
+    /// transaction count of its own. `ended` never starts at 0 again, so that a record variable that was given an isolation
+    /// level before (`ReadIsolation::assigned_in`) does not count as assigned in the new transaction.
+    pub(crate) fn of_next_session(&self) -> crate::TxState {
+        crate::TxState {
+            committed_row_version: self.committed_row_version,
+            ended: self.ended + 1,
             ..crate::TxState::fresh()
-        };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_session_started_from_a_transaction_counts_on_from_it() {
+        let mut tx = crate::TxState::fresh();
+        tx.ended = 3;
+        tx.committed_row_version = 7;
+        let next = tx.of_next_session();
+        assert_eq!((next.ended, next.committed_row_version), (4, 7));
+        assert_eq!(next.of_next_session().ended, 5);
     }
 }

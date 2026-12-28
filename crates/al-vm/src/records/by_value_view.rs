@@ -1170,7 +1170,7 @@ impl Session {
                 if !own_table
                     && call.origin(index) == ArgOrigin::OwnLocal
                     && self.hand_on_routines_plain(call)
-                    && self.hand_on_view(&source.borrow(), HandOn::OtherRec(kind)) =>
+                    && self.hand_on_view(&source.borrow(), HandOn::OtherRec(kind), false) =>
             {
                 Some(Evidence::Assumed(Assumption::ByValueHandOnView))
             }
@@ -1600,6 +1600,9 @@ impl Session {
             && from_codeunit
             && measured_state(&s)
             && matches!(callee_kind, ObjKind::Codeunit | ObjKind::Report);
+        // The `where()` of the data item whose record a Validate statement hands on ([`Session::own_rec_hand_on`]).
+        let where_held = measured == Some(Evidence::Assumed(Assumption::ByValueValidateHandOn))
+            && self.holds_item_view_filters(source);
         let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s);
         let mut c = copy.borrow_mut();
         if auto_calc_dropped {
@@ -1640,7 +1643,9 @@ impl Session {
                 c.load.list.replace(None);
                 c.view_assumptions = [Assumption::ByValueReportProcedure].into();
             }
-            None if measured.is_some() && measured_view(&s, auto_calc_dropped || load_read, item_view) => {
+            None if measured.is_some()
+                && measured_view(&s, auto_calc_dropped || load_read, item_view || where_held) =>
+            {
                 fresh_copy(&mut c);
                 // Every step of the chain: the view's and, with a load request, the loaded state's.
                 c.view_assumptions = load_read

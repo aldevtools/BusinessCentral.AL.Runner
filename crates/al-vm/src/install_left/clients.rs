@@ -105,6 +105,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         trap_adopted,
         test_methods_started,
         onvalidate_pages,
+        // An id count of TestPage.Close() calls, which install code never makes; only compared.
+        query_message_deliveries: _,
     } = p;
     action_tally.is_none()
         && lookup_calls.borrow().is_none()
@@ -243,6 +245,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         active: _,
         language: _,
         install_view,
+        // `Session::set_install_scope`, off again once install code ended.
+        install_scope: _,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it
         // is what the run's session flags make it in a new session.
         no_client_test_session: _,
@@ -437,6 +441,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rp_init_done,
         rp_init_by_handler,
         report_preview_pinned,
+        target_formats,
         run_modal,
         run_bare,
         run_by_variable,
@@ -484,6 +489,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && weaks.none(rp_init_done, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)
         && report_preview_pinned.is_empty()
+        && target_formats.is_empty()
         && !run_modal
         && !run_bare
         && !run_by_variable

@@ -1244,7 +1244,7 @@ fn run_codeunit_inner(
                                         crate::isolation::noting_body(session, sequences.as_mut(), model, |session| {
                                             session.profile_test(Some(&name));
                                             let result = match &case {
-                                                None => session.call(object, r, instance.clone(), Vec::new()),
+                                                None => data_driven::run_plain(session, object, r, instance.clone()),
                                                 Some((source, index, id)) => data_driven::run_case(
                                                     session,
                                                     lowered,
