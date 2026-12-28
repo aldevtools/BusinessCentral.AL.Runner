@@ -322,7 +322,7 @@ pub(crate) fn selection_beside_own(
 ) -> Result<Option<al_ir::Arg>, String> {
     let beside =
         id == "Page.SetSelectionFilter#1" && currpage && beside_own_gate(ws, code_obj, id, true, node)?.is_some();
-    Ok(beside.then(|| al_ir::Arg::Value(al_ir::Expr::Const(al_ir::Const::Boolean(true)))))
+    Ok(beside.then_some(al_ir::Arg::Value(al_ir::Expr::Const(al_ir::Const::Boolean(true)))))
 }
 
 /// Whether page `page` declares an `internal` parameterless `SaveRecord`.
