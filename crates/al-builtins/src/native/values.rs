@@ -65,7 +65,7 @@ pub(super) fn variant_2_date(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut 
             assume(Assumption::VariantToDateTimeContents);
             crate::datefns::dt2date(c, None, args)
         }
-        other => not_of_variant_type("Variant2Date", "NavDate", other),
+        other => not_of_variant_type(c, "Variant2Date", "NavDate", other),
     }
 }
 
@@ -78,20 +78,32 @@ pub(super) fn variant_2_time(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut 
             assume(Assumption::VariantToDateTimeContents);
             crate::datefns::dt2time(c, None, args)
         }
-        other => not_of_variant_type("Variant2Time", "NavTime", other),
+        other => not_of_variant_type(c, "Variant2Time", "NavTime", other),
     }
 }
 
 /// `Variant2Date` and `Variant2Time` of a content they do not take: InvalidType for the measured contents
-/// (Variant2DateTimeSources.al and Variant2DateTimeObjects.al, corpus PR 2963), a refusal for every other.
+/// (Variant2DateTimeSources.al, Variant2DateTimeObjects.al and Variant2DateTimeKinds.al, corpus PR 2963), a refusal for every
+/// other: among them a report or XmlPort, which BC does not store in a Variant, a page, a DotNet object and a test action.
 #[cold]
 #[inline(never)]
-fn not_of_variant_type(function: &str, class: &str, content: Option<&Value>) -> Result<Value, Signal> {
+fn not_of_variant_type(
+    c: &dyn Ctx,
+    function: &str,
+    class: &str,
+    content: Option<&Value>,
+) -> Result<Value, Signal> {
+    use LibraryKind as K;
     use Value::*;
-    let measured = matches!(
-        content,
-        Some(
-            Null | Date(..)
+    let measured = match content {
+        // A codeunit variable and an interface variable hold one; a report and an XmlPort variable do too.
+        Some(Codeunit(instance)) => c.is_codeunit_instance(instance.borrow().object),
+        // Measured for Variant2Date only.
+        Some(Library(K::WebServiceActionContext, _)) => class == "NavDate",
+        content => matches!(
+            content,
+            Some(
+                Null | Date(..)
                 | Time(_)
                 | Integer(_)
                 | BigInteger(_)
@@ -109,10 +121,54 @@ fn not_of_variant_type(function: &str, class: &str, content: Option<&Value>) -> 
                 | Char(_)
                 | Byte(_)
                 | Record(_)
-                | Codeunit(_)
-                | Library(LibraryKind::RecordId | LibraryKind::RecordRef, _)
-        )
-    );
+                | List(_)
+                | Dictionary(_)
+                | Blob(_)
+                | Library(
+                    K::RecordId
+                        | K::RecordRef
+                        | K::FieldRef
+                        | K::KeyRef
+                        | K::JsonObject
+                        | K::JsonArray
+                        | K::JsonToken
+                        | K::JsonValue
+                        | K::InStream
+                        | K::OutStream
+                        | K::File
+                        | K::BigText
+                        | K::TextBuilder
+                        | K::Notification
+                        | K::ErrorInfo
+                        | K::FilterPageBuilder
+                        | K::Version
+                        | K::ModuleInfo
+                        | K::ModuleDependencyInfo
+                        | K::SessionSettings
+                        | K::HttpHeaders
+                        | K::Cookie
+                        | K::XmlDocument
+                        | K::XmlElement
+                        | K::XmlNode
+                        | K::XmlAttribute
+                        | K::XmlAttributeCollection
+                        | K::XmlCData
+                        | K::XmlComment
+                        | K::XmlDeclaration
+                        | K::XmlDocumentType
+                        | K::XmlNameTable
+                        | K::XmlNamespaceManager
+                        | K::XmlNodeList
+                        | K::XmlProcessingInstruction
+                        | K::XmlText
+                        | K::Media
+                        | K::MediaSet
+                        | K::Blob,
+                    _
+                )
+            )
+        ),
+    };
     if !measured {
         return unsupported(format!(
             "{function} of {other} (the conversion error is not pinned)",
