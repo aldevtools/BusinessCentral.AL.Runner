@@ -90,6 +90,15 @@ pub(crate) fn platform_beside_own(
         let measured = place == OwnPlace::Page && (r.is_local() || !(r.is_protected() || r.is_internal()));
         return measured.then_some(BesideOwn::Overload);
     }
+    // `Update(false)` beside an own parameterless `Update`: the argument count alone leaves the platform method.
+    if name == "update" && args == Some(1) && ret.is_none() && params.is_empty() {
+        let measured = if currpage {
+            matches!(place, OwnPlace::Page | OwnPlace::Extension)
+        } else {
+            place == OwnPlace::Page && r.is_local()
+        };
+        return measured.then_some(BesideOwn::Platform);
+    }
     if !currpage {
         return None;
     }
