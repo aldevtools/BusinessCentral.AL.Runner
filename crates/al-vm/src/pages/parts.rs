@@ -1987,9 +1987,13 @@ impl Session {
         // and 5 lines gives `find =>`, the row, the rows above it, the row, `find =` (28 series, corpus PR 2999
         // `V0_Last*`; the new-line cells `*_NewLine_UpdateTrue_*` of corpus PR 2931 read the same walk). Without
         // OnAfterGetCurrRecord BC asks no `find =` there (`OpenFind_*_NewLine_UpdateTrue_*`): that walk is not
-        // built, so such a part keeps the refusal.
-        let refind_last =
-            refind && at == rows.len().checked_sub(1) && self.declares_or_ext_declares(st, "onaftergetcurrrecord");
+        // built, so such a part keeps the refusal. BC runs a page extension's trigger like the part's own (`XG*`, `XC*`,
+        // `XA*` against `OG*`, `OC*`, `OA*`), but the walk gives an extension's OnAfterGetRecord that the part does not
+        // declare another xRec than BC (`XA_Last`, `XA_New`), so such a part keeps the refusal too.
+        let refind_last = refind
+            && at == rows.len().checked_sub(1)
+            && self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            && (self.declares(st, "onaftergetrecord") || !self.declares_or_ext_declares(st, "onaftergetrecord"));
         if refind_last {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
         }
