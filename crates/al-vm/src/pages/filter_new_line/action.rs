@@ -7,7 +7,8 @@ use crate::pages::action_save::ActionStart;
 impl Session {
     /// After an action on the line whose code moved Rec onto a stored row of the view, by record calls alone: the page reads
     /// that row once, fills from it and stays on it (corpus-pr2937:"NLA RecCall Tests": FindFirst, FindLast, Get, Next, Previous
-    /// and a position). `false`, before anything ran: no rule.
+    /// and a position). A FlowField the code calculated there still has its value for that read (BC 28.5,
+    /// corpus-pr2937:"NLF FlowField Tests", B_FindCalc). `false`, before anything ran: no rule.
     fn client_moved_row(&mut self, st: &St, line: &mut FilterLine, start: &CallStart) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
@@ -17,14 +18,14 @@ impl Session {
             || Self::same_key(&table.primary_key(&start.fields), &key)
             || !crate::records::same_filters(&start.filters, &rec.borrow().filters)
             || self.other_table_writes_since(line.writes, table.object).is_none()
-            || !self.stored_row(&rec)?.is_some_and(|row| Self::same_values(&row, &now))
+            || !self.rec_as_stored(&rec)?
         {
             return Ok(false);
         }
         let Some(row) = self.row_in_view(&rec, &key)? else {
             return Ok(false);
         };
-        self.client_stays_on(st, line, &row, true)?;
+        self.client_stays_on(st, line, &row, Some(now))?;
         Ok(true)
     }
 
@@ -85,7 +86,7 @@ impl Session {
             return Ok(AfterFilterLine::OnLine);
         };
         let rec = self.page_rec(st);
-        let as_before = self.line_as_before_call(st, &start);
+        let as_before = self.line_as_before_call(st, &start)?;
         let held = !st.borrow().window.is_empty();
         let now = self.view_row_count(st)?;
         // One row on a line that held none: `empty_page_after_action` reads as measured, except where OnAfterGetRecord runs

@@ -390,22 +390,25 @@ impl Session {
         let Some(start) = &line.at_call else {
             return Ok(false);
         };
-        let table = self.table(&self.page_rec(st))?.object;
-        Ok(self.line_as_before_call(st, start)
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?.object;
+        // A SetValue whose code changes only a FlowField or a FlowFilter field of Rec has no cell.
+        Ok(self.line_as_before_call(st, start)?
+            && Self::same_values(&start.fields, &rec.borrow().fields)
             && start.saves.is_empty()
             && !st.borrow().refresh.asked()
             && self.other_table_writes_since(line.writes, table).is_some())
     }
 
-    /// Whether the page stands untouched on the new-row line, with Rec and its filters as when the call began.
-    fn line_as_before_call(&self, st: &St, start: &CallStart) -> bool {
-        let s = st.borrow();
+    /// Whether the page stands untouched on the new-row line, with the stored fields of Rec and its filters as when the call
+    /// began. An action that calculates or assigns FlowFields and FlowFilter fields alone did nothing to the line (BC 28.5,
+    /// corpus-pr2937:"NLF FlowField Tests").
+    fn line_as_before_call(&self, st: &St, start: &CallStart) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        s.cursor == Cursor::NewLine
-            && s.placeholder_line
-            && !s.dirty
-            && Self::same_values(&start.fields, &rec.borrow().fields)
-            && crate::records::same_filters(&start.filters, &rec.borrow().filters)
+        let r = rec.borrow();
+        Ok(Self::on_untyped_new_line(st)
+            && crate::records::same_filters(&start.filters, &r.filters)
+            && self.same_stored_fields(&rec, &r.fields, &start.fields)?)
     }
 
     /// `CurrPage.SaveRecord` or `CurrPage.Update(true)` in the OnValidate of a SetValue on the line, before the save. Below rows
@@ -1215,14 +1218,22 @@ impl Session {
         self.row_key(&probe).map(Some)
     }
 
-    /// The page leaves the line for `row` and stays there: it reads the row once (`reread`), fills from it and makes it the
-    /// current one.
-    fn client_stays_on(&mut self, st: &St, line: &mut FilterLine, row: &Rec, reread: bool) -> Result<(), Signal> {
+    /// The page leaves the line for `row` and stays there: it reads the row once with the values `first_read` gives, fills
+    /// from it and makes it the current one.
+    fn client_stays_on(
+        &mut self,
+        st: &St,
+        line: &mut FilterLine,
+        row: &Rec,
+        first_read: Option<Vec<Value>>,
+    ) -> Result<(), Signal> {
         let mut view = self.client_view(row)?;
         let at = view.at;
         Self::off_the_line(st);
-        if reread {
+        if let Some(values) = first_read {
+            let stored = std::mem::replace(&mut view.rows[at], values);
             self.client_stand(st, line, &mut view, at)?;
+            view.rows[at] = stored;
         }
         self.client_fill(st, line, &mut view, true)?;
         self.client_current(st, line, &view.rows[at])?;
@@ -1245,7 +1256,7 @@ impl Session {
         let Some(first) = self.row_in_view(&rec, &key)? else {
             return Ok(false);
         };
-        self.client_stays_on(st, line, &first, false)?;
+        self.client_stays_on(st, line, &first, None)?;
         Ok(true)
     }
 

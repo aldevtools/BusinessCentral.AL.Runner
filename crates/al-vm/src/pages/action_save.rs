@@ -156,7 +156,7 @@ impl Session {
     }
 
     /// Whether `a` and `b`, two rows of `rec`'s table, hold the same stored fields.
-    fn same_stored_fields(&self, rec: &Rec, a: &[Value], b: &[Value]) -> Result<bool, Signal> {
+    pub(super) fn same_stored_fields(&self, rec: &Rec, a: &[Value], b: &[Value]) -> Result<bool, Signal> {
         let table = self.table(rec)?;
         Ok(a.len() == b.len()
             && a.len() == table.fields.len()

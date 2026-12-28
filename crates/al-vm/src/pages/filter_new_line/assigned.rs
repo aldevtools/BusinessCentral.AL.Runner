@@ -10,7 +10,11 @@
 //!
 //! A line whose key stays blank follows them when the code asks for the store (the x_Set, x_NSet and x_NSetUF cells; `Update(true)`
 //! there is that store and the read of x_NSetUF, a Close is the one of b_NoSKC). Without such a call it is measured on a page
-//! without OnNewRecord whose view does not have the row (`line_outside_view`).
+//! whose view does not have the row (`line_outside_view`; with OnNewRecord the W_CalcNote and W_NoteCalc cells of
+//! corpus-pr2937:"NLF FlowField Tests").
+//!
+//! A FlowField or a FlowFilter field is no part of the row: a change of one alone makes no row, and every comparison with a
+//! stored row leaves them out (`Session::same_stored_fields`; the same codeunit).
 //!
 //! `filter_line_store` (by `save_record_now`) stores the row where the code asks for the save; `assigned_line_after_action`
 //! (by `filter_line_after_action`) does the rest.
@@ -46,21 +50,38 @@ impl Session {
         Ok(!Self::key_is_blank(&rec, &table)?)
     }
 
-    /// Whether the page runs no OnNewRecord and its view does not have Rec as the code left it.
+    /// Whether the view of the page does not have Rec as the code left it.
     fn line_outside_view(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let r = rec.borrow();
-        !al_builtins::filter::row_passes_checked(&r.fields, &r.filters) && !self.runs_row_trigger(st, "onnewrecord")
+        !al_builtins::filter::row_passes_checked(&r.fields, &r.filters)
     }
 
-    /// Whether the code of the running action assigned fields of Rec on the untouched line and did nothing else to Rec, its
-    /// view or the page's table: the row it makes is not stored yet.
+    /// Whether Rec holds the row the table has under its key.
+    pub(super) fn rec_as_stored(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        match self.stored_row(rec)? {
+            Some(row) => self.same_stored_fields(rec, &rec.borrow().fields, &row),
+            None => Ok(false),
+        }
+    }
+
+    /// Whether the table still has the row the page stored as `stored`.
+    fn still_stored(&mut self, rec: &Rec, stored: &[Value]) -> Result<bool, Signal> {
+        match self.stored_as(rec, stored)? {
+            Some(row) => self.same_stored_fields(rec, &row, stored),
+            None => Ok(false),
+        }
+    }
+
+    /// Whether the code of the running action changed stored fields of Rec on the untouched line and did nothing else to Rec,
+    /// its view or the page's table: the row it makes is not stored yet.
     fn line_assigned(&mut self, st: &St, line: &FilterLine, start: &CallStart) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?.object;
         let assigned = {
             let r = rec.borrow();
-            !Self::same_values(&start.fields, &r.fields) && crate::records::same_filters(&start.filters, &r.filters)
+            !self.same_stored_fields(&rec, &r.fields, &start.fields)?
+                && crate::records::same_filters(&start.filters, &r.filters)
         };
         Ok(assigned
             && Self::on_untyped_new_line(st)
@@ -75,8 +96,7 @@ impl Session {
     fn line_is_the_one_insert(&mut self, st: &St, line: &FilterLine, start: &CallStart) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        let now = rec.borrow().fields.to_vec();
-        let key = table.primary_key(&now);
+        let key = table.primary_key(&rec.borrow().fields);
         let inserted = self.tx.writes_since(line.writes).is_some_and(|writes| {
             let mut own = writes.iter().filter(|w| w.table == table.object);
             own.next()
@@ -87,7 +107,7 @@ impl Session {
             && Self::on_untyped_new_line(st)
             && self.stores_from_line(st)
             && crate::records::same_filters(&start.filters, &rec.borrow().filters)
-            && self.stored_row(&rec)?.is_some_and(|row| Self::same_values(&row, &now)))
+            && self.rec_as_stored(&rec)?)
     }
 
     /// `CurrPage.SaveRecord` or `CurrPage.Update(true)` in an action on the line: `true` when these rules saved it.
@@ -135,9 +155,7 @@ impl Session {
             && !events.iter().any(|e| self.engine().events.is_subscribed(object, e))
             && self.stores_from_line(st)
             && crate::records::same_filters(&start.filters, &rec.borrow().filters)
-            && self
-                .stored_as(&rec, stored)?
-                .is_some_and(|row| Self::same_values(&row, stored));
+            && self.still_stored(&rec, stored)?;
         if !measured {
             return unsupported(UPDATE_ON_NO_ROW);
         }
@@ -165,12 +183,11 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let same_row = Self::same_key(&table.primary_key(stored), &table.primary_key(&rec.borrow().fields));
-        let row = self.stored_row(&rec)?;
         Ok(if same_row {
-            row.is_some_and(|row| Self::same_values(&row, stored))
-                .then_some(LaterSave::Modify)
+            self.still_stored(&rec, stored)?.then_some(LaterSave::Modify)
         } else {
-            (row.is_none() && !self.line_has_key(st)? && !self.declares(st, on_modify)).then_some(LaterSave::NoSuchRow)
+            (self.stored_row(&rec)?.is_none() && !self.line_has_key(st)? && !self.declares(st, on_modify))
+                .then_some(LaterSave::NoSuchRow)
         })
     }
 
@@ -283,9 +300,12 @@ impl Session {
         }
     }
 
-    /// `line_assigned` for `Update(false)`, which stores nothing: measured where `line_outside_view` holds.
+    /// `line_assigned` for `Update(false)`, which stores nothing: measured where `line_outside_view` holds on a page without
+    /// OnNewRecord.
     fn line_dropped(&mut self, st: &St, line: &FilterLine, start: &CallStart) -> Result<bool, Signal> {
-        Ok(self.line_outside_view(st) && self.line_assigned(st, line, start)?)
+        Ok(self.line_outside_view(st)
+            && !self.runs_row_trigger(st, "onnewrecord")
+            && self.line_assigned(st, line, start)?)
     }
 
     /// The row in the table with the key of `values`.
@@ -326,8 +346,11 @@ impl Session {
         let row = near.borrow().fields.to_vec();
         let now = rec.borrow().fields.to_vec();
         let own = Self::same_key(&self.row_key(near)?, &self.row_key(&rec)?);
-        let assigned = own && !Self::same_values(&now, &row) && stored.is_some_and(|s| !Self::same_values(s, &now));
-        if assigned && !stored.is_some_and(|s| Self::same_values(s, &row)) {
+        // After `Rec.Insert` (`stored` is `None`) only a FlowField or a FlowFilter field of Rec can differ from the row.
+        let assigned = own && !Self::same_values(&now, &row) && stored.is_none_or(|s| !Self::same_values(s, &now));
+        if let (true, Some(stored)) = (assigned, stored)
+            && !self.same_stored_fields(&rec, &row, stored)?
+        {
             return Ok(false);
         }
         self.client_read(st, line, if assigned { &now } else { &row })?;
@@ -350,7 +373,7 @@ impl Session {
         if by_code && !self.client_reads_near(st, line, stored, &near)? {
             return Ok(false);
         }
-        self.client_stays_on(st, line, &near, false)?;
+        self.client_stays_on(st, line, &near, None)?;
         Ok(true)
     }
 
@@ -405,10 +428,11 @@ impl Session {
                 line.list = Some(Self::client_list(st, line, Some(as_shown(own))));
                 return Ok(true);
             }
-            Some(row) if [stored, now.as_slice()].iter().any(|v| Self::same_values(v, &row)) => {
-                self.client_read(st, line, &row)?;
+            Some(row) => {
+                if self.same_stored_fields(&rec, &row, stored)? || self.same_stored_fields(&rec, &row, &now)? {
+                    self.client_read(st, line, &row)?;
+                }
             }
-            Some(_) => {}
             None => {
                 let near = near.borrow().fields.to_vec();
                 self.client_current(st, line, &near)?;
