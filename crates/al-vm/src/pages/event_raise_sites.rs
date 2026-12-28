@@ -13,24 +13,42 @@ use std::sync::{Arc, Mutex};
 /// A routine: its object and its index there.
 type RoutineAt = (usize, usize);
 
-/// The answers so far: per page the names of its events. They depend on the program alone, so every session shares them.
+/// The events (lower case) with a subscriber of one page, declared as the measured ones: an `IntegrationEvent` without
+/// GlobalVarAccess that is not isolated, raised only in code that no filter runs. IncludeSender is not a fact: an event of
+/// the page with it (corpus PR 2919 `Sender*`, corpus PR 2923 `CallBack_*`) and one of an extension (corpus PR 2919 "XA HXS
+/// Tests" `ExtSnd_*`).
 #[derive(Default)]
-struct Answers(Mutex<HashMap<usize, Arc<[String]>>>);
-
-/// The events (lower case) with a subscriber that page `object` or an extension of it declares as the measured ones: an
-/// `IntegrationEvent` without GlobalVarAccess that is not isolated, raised only in code that no filter runs. IncludeSender
-/// is not a fact: an event of the page with it (corpus PR 2919 `Sender*`, corpus PR 2923 `CallBack_*`) and one of an extension
-/// (corpus PR 2919 "XA HXS Tests" `ExtSnd_*`).
-pub(super) fn events_outside_filters(engine: &Engine, object: usize) -> Arc<[String]> {
-    let answers = engine.derived(Answers::default);
-    let mut known = answers.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    known.entry(object).or_insert_with(|| find(engine, object)).clone()
+pub(super) struct OutsideFilters {
+    /// The page's own events, by the raises in the code of the page and of its extensions (corpus PR 2870
+    /// `TestFilter_SetFilter_SubEvent*`).
+    pub own: Vec<String>,
+    /// The events of the page and of its extensions, by the raises in the whole program.
+    pub all: Vec<String>,
 }
 
-fn find(engine: &Engine, object: usize) -> Arc<[String]> {
+/// The answers so far, per page. They depend on the program alone, so every session shares them.
+#[derive(Default)]
+struct Answers(Mutex<HashMap<usize, Arc<OutsideFilters>>>);
+
+pub(super) fn events_outside_filters(engine: &Engine, object: usize) -> Arc<OutsideFilters> {
+    let answers = engine.derived(Answers::default);
+    let mut known = answers.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    known
+        .entry(object)
+        .or_insert_with(|| {
+            Arc::new(OutsideFilters {
+                own: find(engine, object, true),
+                all: find(engine, object, false),
+            })
+        })
+        .clone()
+}
+
+/// `own`: only the events that the page itself declares, and only the callers on the page and its extensions.
+fn find(engine: &Engine, object: usize, own: bool) -> Vec<String> {
     let program = &engine.program;
     let Some(page) = program.objects[object].page.as_ref() else {
-        return Arc::default();
+        return Vec::new();
     };
     let subscribed = |event: &str| {
         let subscribers = engine.events.subscribers.get(&(object, event.to_string()));
@@ -39,7 +57,7 @@ fn find(engine: &Engine, object: usize) -> Arc<[String]> {
     // An event name can stand in the page and in more than one extension: a subscriber names the page only.
     let mut raised_by: BTreeMap<&str, Vec<RoutineAt>> = BTreeMap::new();
     for (&at, e) in &engine.events.publishers {
-        if e.object == object && subscribed(&e.event) {
+        if e.object == object && (!own || at.0 == object) && subscribed(&e.event) {
             raised_by.entry(e.event.as_str()).or_default().push(at);
         }
     }
@@ -50,10 +68,13 @@ fn find(engine: &Engine, object: usize) -> Arc<[String]> {
         })
     });
     let entries = entries(page, object);
-    let callers = Callers::of(engine, raised_by.values().flatten().copied().collect(), &entries);
+    let on_page: Option<Vec<usize>> =
+        own.then(|| std::iter::once(object).chain(page.extensions.iter().copied()).collect());
+    let raises = raised_by.values().flatten().copied().collect();
+    let callers = Callers::of(engine, raises, &entries, on_page.as_deref());
     let outside = |sites: &Vec<RoutineAt>| sites.iter().all(|&at| callers.all_end_in(&entries, at));
     let names = raised_by.iter().filter(|(_, sites)| outside(sites));
-    names.map(|(name, _)| (*name).to_string()).collect()
+    names.map(|(name, _)| name.to_ascii_lowercase()).collect()
 }
 
 /// The triggers of `page` (object `object`) and of its extensions that a filter does not run on a page with
@@ -90,15 +111,21 @@ struct Callers {
 }
 
 impl Callers {
-    /// The callers of `routines`, of their callers and so on, up to the `entries`.
-    fn of(engine: &Engine, routines: Vec<RoutineAt>, entries: &HashSet<RoutineAt>) -> Callers {
+    /// The callers of `routines`, of their callers and so on, up to the `entries`; only those in the objects `within` when given.
+    fn of(
+        engine: &Engine,
+        routines: Vec<RoutineAt>,
+        entries: &HashSet<RoutineAt>,
+        within: Option<&[usize]>,
+    ) -> Callers {
         let program = &engine.program;
         let apps = crate::app_graph::AppGraph::new(&program.apps);
         let mut found = Callers::default();
         let mut open: HashSet<RoutineAt> = routines.into_iter().collect();
         while !open.is_empty() {
             let mut calls: Vec<(RoutineAt, RoutineAt)> = Vec::new();
-            for o in objects_that_can_call(program, &apps, &open) {
+            let scanned = within.map_or_else(|| objects_that_can_call(program, &apps, &open), <[usize]>::to_vec);
+            for o in scanned {
                 for (r, routine) in program.objects[o].routines.iter().enumerate() {
                     ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| match e {
                         ir::Expr::Call { object, routine, .. } => calls.push(((*object, *routine), (o, r))),
