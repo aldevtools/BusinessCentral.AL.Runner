@@ -10,6 +10,8 @@ app of the object	Microsoft	corpus-pr2974:"TBL AWF Tests"/ApiWebService_NewField
 APIVersion values	1	corpus-pr2965:"TBL AWS Tests"/Rows_OnePage_OneRow
 APIVersion values	2	corpus-pr2965:"TBL AWS Tests"/Rows_TwoVersionsQuery_RowPerVersion
 APIVersion values	3	corpus-pr2965:"TBL AWS Tests"/Rows_ThreeVersionsPage_RowPerVersion
+ObsoleteState	not set	corpus-pr2965:"TBL AWS Tests"/Rows_OnePage_OneRow
+ObsoleteState	Pending	corpus-pr3006:"TBL AWO Tests"/ApiWebService_ObsoletePending_Page
 namespace	none	corpus-pr2974:"TBL AWF Tests"/ApiWebService_NewFields_Plain_AllAllowed
 namespace	declared	corpus-pr2974:"TBL AWF Tests"/ApiWebService_NewFields_NamespacePage_FullNamespace
 InsertAllowed	not set	corpus-pr2974:"TBL AWF Tests"/ApiWebService_NewFields_Plain_AllAllowed

@@ -2,6 +2,7 @@
 object	cells	API page|API query|Card page|Normal query|codeunit
 app of the object	cells	own app|other app
 APIVersion values	rule	1|2|3
+ObsoleteState	rule
 namespace	rule
 InsertAllowed	rule
 ModifyAllowed	rule
