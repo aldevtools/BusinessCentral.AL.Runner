@@ -33,11 +33,13 @@ enum Code {
 }
 
 /// The text of `value` for `template`, or `None` when the template is not one of this family (the caller refuses or reads it
-/// otherwise). `Some(Err(()))` is the invalid-format error.
+/// otherwise). `Some(Err(()))` is the invalid-format error. A field's `min_decimals` show in `<Decimals>`, its `negative_zero`
+/// in `<Sign>` (assumption `decimal-field-format-string`).
 pub(super) fn format(
     value: Decimal,
     whole_number_type: bool,
     template: &str,
+    (min_decimals, negative_zero): super::FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, ()>> {
     let mut codes = Vec::new();
@@ -112,7 +114,7 @@ pub(super) fn format(
         let mut out = String::new();
         for c in &codes {
             match c {
-                Code::Sign if value.is_sign_negative() && !value.is_zero() => out.push('-'),
+                Code::Sign if negative_zero || (value.is_sign_negative() && !value.is_zero()) => out.push('-'),
                 Code::Sign => {}
                 Code::Integer => out.push_str(&grouped(abs.trunc(), thousand)),
                 Code::IntegerThousand => {
@@ -122,11 +124,11 @@ pub(super) fn format(
                     let digits = abs.fract().normalize().to_string();
                     let digits = digits.strip_prefix("0.").unwrap_or("");
                     match width {
-                        None if !digits.is_empty() => {
+                        None if digits.is_empty() && min_decimals == 0 => {}
+                        None => {
                             out.push(point);
-                            out.push_str(digits);
+                            out.push_str(&format!("{digits:0<width$}", width = min_decimals as usize));
                         }
-                        None => {}
                         Some(w) if digits.len() > w - 1 => out.push_str(&"*".repeat(*w)),
                         Some(w) => {
                             out.push(point);

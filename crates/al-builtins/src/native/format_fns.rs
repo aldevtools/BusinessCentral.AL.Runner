@@ -1,5 +1,6 @@
 use super::format_field_codes::covered_field_template;
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 /// `Format(V, Length, Number)` with `V` declared as a Variant: the standard format numbers 3 to 8 do not exist for a Variant
 /// (corpus:"LT ScT Fmt Decimal Nums" FormatNumbers_*), though a Decimal variable has 3 and 4.
@@ -82,8 +83,8 @@ pub(super) fn format_decimal_field(
     };
     // When the places hold (`al-sema` `decimal_field_places`): mode 1, an amount field without AutoFormatExpression, rounds from
     // BC 28 only; BC 27 writes every digit (format-evaluate/AtPrecisionStandardFormat2.al:684-723, `#else` side, and
-    // :883-967). Mode 2, a unit amount without one, has its places under `FIELD_FORMAT_STRINGS` only (:883-967); elsewhere it
-    // keeps every digit (:684).
+    // :883-967). Mode 2, a unit amount without one, has its places under a format string only (:883-967); a format
+    // number and `<Standard Format,2>` keep every digit (:684).
     let mode = int_arg(args, 4).unwrap_or(0);
     let gated = mode == 1;
     let plain = |ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]| {
@@ -97,16 +98,10 @@ pub(super) fn format_decimal_field(
     if gated && !ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28) {
         return plain(ctx, r, args);
     }
-    let field_string =
-        matches!(args.get(2), Some(Value::Text(t) | Value::Code(t)) if FIELD_FORMAT_STRINGS.contains(&t.as_str()));
-    if mode == 2 && !field_string {
-        return plain(ctx, r, args);
-    }
     // A format string: one with a `<Precision,..>` code formats the value by itself, the field's places do not matter
     // (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `P22S2` and `P2S2` of every field); `<Standard Format,2>` alone is format number 2
-    // with the field's places (`S2`: `1234.6` for the `<Precision,1:1>` field, `1234.57` for the amount from BC 28). The strings
-    // of `FIELD_FORMAT_STRINGS` format the value rounded to the field's places (`format_field_string`). Any other string is not
-    // pinned.
+    // with the field's places (`S2`: `1234.6` for the `<Precision,1:1>` field, `1234.57` for the amount from BC 28). Every other
+    // string with a code formats the value rounded to the field's places (`format_field_string`).
     let std = match args.get(2) {
         Some(Value::Text(t) | Value::Code(t)) => {
             let t = t.as_str();
@@ -114,21 +109,22 @@ pub(super) fn format_decimal_field(
                 return plain(ctx, r, args);
             }
             if t != "<Standard Format,2>" {
-                // The strings of `FIELD_FORMAT_STRINGS` are pinned by corpus:"LT AT Precision Std Format 2"; any other string of the covered digit
-                // codes, on any places, by corpus:"LT R6901 Dec Field Format".
-                return match (&args[0], places) {
-                    (Value::Decimal(d), Some(places)) if covered_field_template(t) => {
-                        format_field_string(ctx, *d, len, t, places)
-                    }
-                    _ => Err(Signal::unsupported(format!(
+                if let (Value::Decimal(d), Some(places), true) = (&args[0], places, t.contains('<')) {
+                    return format_field_string(ctx, *d, len, t, places, mode == 2);
+                }
+                if mode != 2 {
+                    return Err(Signal::unsupported(format!(
                         "Format of a Decimal field with DecimalPlaces or an AutoFormat with the format string `{t}` (not pinned)"
-                    ))),
-                };
+                    )));
+                }
             }
             2
         }
         _ => int_arg(args, 2).unwrap_or(0) as i32,
     };
+    if mode == 2 {
+        return plain(ctx, r, args);
+    }
     if let (Value::Decimal(d), Some(places), 0 | 1 | 2 | 9) = (&args[0], places, std) {
         // The amount field is pinned for formats 0, 2 and 9 on values of two decimals or more (corpus:"LT AT Precision Std Format 2":
         // 663-723: 1234.5678, -0.005), and for format 0 on any value (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord
@@ -177,42 +173,69 @@ pub(super) const FIELD_FORMAT_STRINGS: &[&str] = &[
 /// `max` places (0:0 writes 1234.5678 as `1235` and -0.5 as `-1`, `<Integer>` of it `1`: the integer code drops the sign), then
 /// `<Decimals>` shows at least `min` places (2:2 writes 5 as `.00`, 0:5 as nothing, 3:5 -0.5 as `.500`), and `<Decimals,3>`
 /// keeps its width of two (3:5 1234.5678 is `***`) (corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_DeDe; any places and values: corpus:"LT R6901 Dec Field Format").
-pub(super) fn format_field_string(
+/// `<Sign>` and the standard formats show the minus of a negative value that rounds to zero (`-0`, `-0.00`), no other code does
+/// (`<Sign>`: corpus:"LT R6901 Dec Field Format", v8 of the `<Sign><Integer><Decimal>` and `<Integer><Decimal>` strings). Every
+/// other string that a Decimal variable takes follows the same rule (assumption `decimal-field-format-string`).
+/// `unit_amount`: a field of AutoFormatType 2 without an expression.
+fn format_field_string(
     ctx: &mut dyn Ctx,
     d: rust_decimal::Decimal,
     len: i32,
     template: &str,
     (min, max): (u32, u32),
+    unit_amount: bool,
 ) -> Result<Value, Signal> {
     let rounded = d.round_dp_with_strategy(max, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
-    // Only `<Sign>` shows the minus of a negative value that rounds to zero (`-0`, `-0.00`), no other code does
-    // (corpus:"LT R6901 Dec Field Format", v8 of the `<Sign><Integer><Decimal>` and `<Integer><Decimal>` strings); the standard formats are not measured.
-    if rounded.is_zero() && d.is_sign_negative() && !d.is_zero() && template.starts_with("<Standard Format,") {
-        return Err(Signal::unsupported(format!(
-            "Format of a Decimal field with places {min}:{max} of {d}, a negative value that rounds to zero, with `{template}` (not pinned)"
-        )));
-    }
-    if let Some(std) = template
-        .strip_prefix("<Standard Format,")
-        .and_then(|t| t.strip_suffix('>'))
-    {
+    let negative_zero = rounded.is_zero() && d.is_sign_negative() && !d.is_zero();
+    let lone_standard = matches!(
+        template,
+        "<Standard Format,0>" | "<Standard Format,1>" | "<Standard Format,9>"
+    );
+    if lone_standard && len == 0 {
         let mut text = crate::pagefmt::decimal_text(&rounded, (min, max));
-        if std != "0" {
+        if template != "<Standard Format,0>" {
             text.retain(|c| c != ',');
         }
-        return unmeasured_length("a Decimal field with places", text, len);
+        if negative_zero {
+            assume(Assumption::DecimalFieldFormatString);
+            text.insert(0, '-');
+        }
+        return Ok(Value::Text(text.into()));
     }
     let language = ctx.language();
-    format_string_out(
-        crate::formatstr::format_with_field_places(
-            &Value::Decimal(rounded),
-            len,
-            template,
-            (min, rounded.is_zero() && d.is_sign_negative() && !d.is_zero()),
-            ctx,
-        ),
+    let out = format_string_out(
+        crate::formatstr::format_with_field_places(&Value::Decimal(rounded), len, template, (min, negative_zero), ctx),
         language,
-    )
+    );
+    let pinned = !lone_standard
+        && if unit_amount {
+            FIELD_FORMAT_STRINGS.contains(&template) || formats_like_a_variable(ctx, d, len, template, &out)
+        } else {
+            covered_field_template(template)
+        };
+    if !pinned && !matches!(out, Err(Signal::Unsupported(_))) {
+        assume(Assumption::DecimalFieldFormatString);
+    }
+    out
+}
+
+/// Whether `out`, the text or error of a field's value, is also that of a Decimal variable with the unrounded value: then the
+/// field's places decide nothing.
+fn formats_like_a_variable(
+    ctx: &dyn Ctx,
+    d: rust_decimal::Decimal,
+    len: i32,
+    template: &str,
+    out: &Result<Value, Signal>,
+) -> bool {
+    let (variable, _) = crate::assumptions::with_marks_apart(|| {
+        crate::formatstr::format_with_string(&Value::Decimal(d), len, template, ctx)
+    });
+    match (variable, out) {
+        (Ok(variable), Ok(Value::Text(field))) => variable == field.as_str(),
+        (Err(_), Err(_)) => true,
+        _ => false,
+    }
 }
 
 /// `Format(Rec.Field[, Length, FormatNumber])` of a Decimal table field whose AutoFormatExpression is an expression: the

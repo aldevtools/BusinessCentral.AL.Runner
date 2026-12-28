@@ -12,6 +12,7 @@
 //! Entry points: `format_with_string`.
 
 mod comma_point;
+mod field_places;
 mod second_dec;
 mod separators;
 mod std_comma;
@@ -19,6 +20,7 @@ mod text_codes;
 use crate::describe::Describe;
 use crate::format::{FormatCtx, civil_from_day, date_names, format_value};
 use crate::value::Value;
+use field_places::FieldPlaces;
 use rust_decimal::{Decimal, RoundingStrategy};
 
 /// Marks an error string of [`format_with_string`] as the platform's "invalid field or attribute" error (the caller
@@ -250,15 +252,15 @@ fn format_pieces(
         ));
     }
     if template.contains("<1000Character,") && !template.contains("<Comma") {
-        if let Some(r) = separators_template(v, template, ctx) {
+        if let Some(r) = separators_template(v, template, (min_decimals, negative_zero), ctx) {
             return r;
         }
     }
     if template.contains("<Comma") {
-        if let Some(r) = std_comma::standard_comma(v, template, ctx) {
+        if let Some(r) = std_comma::standard_comma(v, template, (min_decimals, negative_zero), ctx) {
             return r;
         }
-        return comma_template(v, length, template, ctx);
+        return comma_template(v, length, template, (min_decimals, negative_zero), ctx);
     }
     let canon = canonical_template(template, matches!(v, Value::Decimal(_)));
     let template = canon.as_deref().unwrap_or(template);
@@ -468,14 +470,19 @@ fn format_pieces(
 }
 
 /// A template with `<1000Character,x>` or `<Comma,y>` on a number, read by [`separators::format`]; `None` when it is not of that family.
-fn separators_template(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
+fn separators_template(
+    v: &Value,
+    template: &str,
+    places: FieldPlaces,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<String, String>> {
     let (value, whole) = match v {
         Value::Decimal(d) => (*d, false),
         Value::Integer(i) => (Decimal::from(*i), true),
         Value::BigInteger(i) => (Decimal::from(*i), true),
         _ => return None,
     };
-    Some(match separators::format(value, whole, template, ctx)? {
+    Some(match separators::format(value, whole, template, places, ctx)? {
         Ok(out) => Ok(out),
         Err(()) => Err(format!("{INVALID_FORMAT_MARK}{template}")),
     })
@@ -513,7 +520,13 @@ fn element(plain: String, ctx: &dyn FormatCtx) -> String {
 /// (:37-55 Decimal, :59-84 negative, :88-113 zero); `<Comma>` without an argument is an invalid format. `,` is pinned
 /// after `<Decimals>` only. On an Integer, a Text and a Date the element alone writes nothing and every
 /// longer string is an invalid format (:117-200).
-fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -> Result<String, String> {
+fn comma_template(
+    v: &Value,
+    length: i32,
+    template: &str,
+    places: FieldPlaces,
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
     let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
     let pinned_other = [
         "<Sign><Integer><Decimals><Comma,.>",
@@ -552,7 +565,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
         Value::Decimal(_) => {
             // The strings that end in one `<Comma,x>` element: one owner, one scanner (`comma_point::pinned_end`).
             if let Some((plain, point)) = comma_point::pinned_end(template) {
-                let out = format_with_string(v, 0, &plain, &crate::format::WithoutRegion(ctx))?;
+                let out = format_with_field_places(v, 0, &plain, places, &crate::format::WithoutRegion(ctx))?;
                 return Ok(crate::format::pad(write_point(out, Some(point), ctx), length));
             }
             let (plain, point) = match template {
@@ -570,10 +583,11 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                         .find(|(k, _)| *k == t)
                         .map(|(_, p)| *p)
                         .unwrap_or(t);
-                    return Ok(crate::format::pad(format_with_string(v, 0, plain, ctx)?, length));
+                    let out = format_with_field_places(v, 0, plain, places, ctx)?;
+                    return Ok(crate::format::pad(out, length));
                 }
                 _ => {
-                    if let Some(r) = separators_template(v, template, ctx) {
+                    if let Some(r) = separators_template(v, template, places, ctx) {
                         return r;
                     }
                     return Err(format!(
@@ -581,11 +595,11 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                     ));
                 }
             };
-            let out = format_with_string(v, 0, plain, &crate::format::WithoutRegion(ctx))?;
+            let out = format_with_field_places(v, 0, plain, places, &crate::format::WithoutRegion(ctx))?;
             Ok(crate::format::pad(write_point(out, Some(point), ctx), length))
         }
-        Value::Integer(_) if separators_template(v, template, ctx).is_some() => {
-            separators_template(v, template, ctx).expect("checked")
+        Value::Integer(_) if separators_template(v, template, places, ctx).is_some() => {
+            separators_template(v, template, places, ctx).expect("checked")
         }
         Value::Integer(_) | Value::Text(_) | Value::Date(..) => {
             if template == "<Comma,.>" {
@@ -611,8 +625,8 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
             | "<Integer Thousand><Comma,.><Decimals>"
             | "<Integer><Comma,,><Decimals>" => invalid(),
             _ if matches!(v, Value::DateTime(_)) => time_comma(v, length, template, ctx),
-            _ if matches!(v, Value::BigInteger(_)) && separators_template(v, template, ctx).is_some() => {
-                separators_template(v, template, ctx).expect("checked")
+            _ if matches!(v, Value::BigInteger(_)) && separators_template(v, template, places, ctx).is_some() => {
+                separators_template(v, template, places, ctx).expect("checked")
             }
             _ => Err(format!(
                 "format string `{template}`: the `<Comma` element is pinned for six strings only"
@@ -904,7 +918,7 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
         if let (Some((min, max)), Value::Decimal(_)) = (n.precision, v) {
             return precision_standard(n, (min, max), std, code, v, ctx);
         }
-        return format_value(v, 0, std, ctx).map_err(fail);
+        return field_places::standard_format(v, std, (n.min_decimals, n.negative_zero), ctx);
     }
     // A name that is no code at all (`<Decimal Separator>`, `<1000 Separator>`, `<Unknown>`, `<Standard Format>`) is an invalid
     // format (corpus:"LT P86 Format Decimal"/Str_Mid_2 to Str_Mid_5).
@@ -976,16 +990,9 @@ fn precision_standard(
             v.describe()
         ));
     }
-    // The region's own text keeps its refusals; the decimals are padded on the text without a region, which then gets the
-    // separators.
-    let regional = format_value(&Value::Decimal(rounded), 0, std, ctx).map_err(fail)?;
-    let mut text = format_value(&Value::Decimal(rounded), 0, std, &crate::format::WithoutRegion(ctx)).map_err(fail)?;
-    // Formats 3 and 4 end with the sign (a blank or a minus): the decimals are padded before it.
-    let tail = if matches!(std, 3 | 4) { text.pop() } else { None };
-    let have = text.split_once('.').map_or(0, |(_, f)| f.len() as u32);
     let min = if n.precision_single {
         let pinned = (max == 2 && matches!(std, 0 | 1 | 2 | 9)) || (max == 3 && std == 9);
-        if !pinned && have < max {
+        if !pinned && rounded.normalize().scale() < max {
             return Err(format!(
                 "code `<Precision,{max}>` on a value with fewer decimals (not pinned)"
             ));
@@ -994,20 +1001,7 @@ fn precision_standard(
     } else {
         min
     };
-    if have < min {
-        if have == 0 {
-            text.push('.');
-        }
-        text.push_str(&"0".repeat((min - have) as usize));
-    }
-    text.extend(tail);
-    // Padding is pinned (corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_En): assumed only where the region's
-    // separators change the padded text and it is no longer the region's own text.
-    let written = crate::format::in_region_separators(&text, None, ctx);
-    if written != regional {
-        assume_region_text(&written, &text);
-    }
-    Ok(written)
+    field_places::padded(&Value::Decimal(rounded), std, (min, false), ctx)
 }
 
 /// Marks an error string as one to raise with its own code: `<mark><code>\u{2}<message>`.
