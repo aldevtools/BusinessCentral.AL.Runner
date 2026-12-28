@@ -853,8 +853,11 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
 /// The line end between the declaration and a first child that is a text. The indented form writes one after the
 /// document's own declaration, before any such text; the unindented form and the writer's own declaration get none.
 /// A single line end read after a read declaration with an encoding, written indented, is pinned
-/// (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`). Every result that differs from "one line
-/// end there, in both forms, and none elsewhere" is assumed (`xml-declaration-line-break`, corpus PR 3025).
+/// (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`). The same bytes where the declaration was
+/// moved from another read document or its encoding changed or added, or where AL wrote that line end itself, are
+/// measured by corpus PR 3025 (Moved_Lf, Moved_IntoNoDeclaration, Changed_Utf16, Changed_AddedEncoding, the AddedLf
+/// tests) and stay unflagged: they are what the runner wrote before. Every result that differs from "one line end
+/// there, in both forms, and none elsewhere" is assumed (`xml-declaration-line-break`, corpus PR 3025).
 /// A document with a disallowed character keeps that older answer: BC stops such a write elsewhere than the runner does
 /// (corpus PR 3025 measured no document like it).
 fn end_declaration_line(w: &mut Writer, doc: &Handle, own_decl: Option<bool>, text: &str) {
