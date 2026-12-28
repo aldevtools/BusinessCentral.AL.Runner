@@ -100,6 +100,48 @@ fn a_local_text_builder_appends_as_a_global_one() {
     assert_eq!(run(true), global);
 }
 
+/// An appended `CopyStr` that raises leaves the builder as it was, and one that cuts the builder's own text appends the text
+/// as it was before the call.
+#[test]
+fn a_copystr_that_raises_or_reads_the_builder_appends_as_before() {
+    let src = |local: bool| {
+        let (decl, globals) = if local {
+            ("Tb: TextBuilder; ", "")
+        } else {
+            ("", "var Tb: TextBuilder;")
+        };
+        format!(
+            r#"
+codeunit 50196 C
+{{
+    {globals}
+
+    procedure F(): Text
+    var
+        {decl}Zero: Integer; R: Text;
+    begin
+        Tb.Append('abc');
+        asserterror Tb.Append(CopyStr('xyz', Zero, 1));
+        R := Tb.ToText() + ';' + Format(GetLastErrorText() <> '') + ';';
+        asserterror Tb.AppendLine(CopyStr('xyz', 1, Zero - 1));
+        R += Tb.ToText() + ';';
+        Tb.Append(CopyStr(Tb.ToText(), 2, 2));
+        R += Tb.ToText() + ';';
+        Tb.Append(CopyStr('xyz', Tb.Length(), 1));
+        Tb.Append(CopyStr('xyz', Zero + 1, 2));
+        Tb.AppendLine(CopyStr('xyz', 3));
+        exit(R + Tb.ToText());
+    end;
+}}
+"#
+        )
+    };
+    let run = |local| text(al_testkit::run_in(&src(local), "C", "F"));
+    let global = run(false);
+    assert_eq!(global, "abc;Yes;abc;abcbc;abcbcxyz\r\n");
+    assert_eq!(run(true), global);
+}
+
 fn run(local: bool) -> String {
     text(al_testkit::run_in(&src(local), "C", "F"))
 }

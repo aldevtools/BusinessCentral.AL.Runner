@@ -49,6 +49,33 @@ fn an_append_on_a_text_builder_local_takes_the_in_place_path() {
     assert_eq!(at(ids::TEXTBUILDER_APPENDFIELDVALUE_1, 1), None);
 }
 
+/// Only a `CopyStr` of pure arguments, appended to a TextBuilder, leaves the receiver in place.
+#[test]
+fn only_an_appended_copystr_of_pure_arguments_keeps_the_builder_in_place() {
+    use super::{appended_cut, pure};
+    let builtin = |id, args: Vec<ir::Expr>| ir::Expr::Builtin {
+        id,
+        receiver: None,
+        args: args.into_iter().map(ir::Arg::Value).collect(),
+        ret_used: true,
+    };
+    let one = || ir::Expr::Const(ir::Const::Integer(1));
+    let var = || ir::Expr::Load(ir::Place::Local(1));
+    let cut = |text| builtin(ids::TEXT_COPYSTR_1, vec![text, one(), one()]);
+    let value = ir::Arg::Value;
+    assert!(appended_cut(ids::TEXTBUILDER_APPEND_1, &value(cut(var()))));
+    assert!(appended_cut(ids::TEXTBUILDER_APPENDLINE_1, &value(cut(var()))));
+    // Another call that takes the text, and another builtin or a nested one as the text.
+    assert!(!appended_cut(ids::OUTSTREAM_WRITE_1, &value(cut(var()))));
+    assert!(!appended_cut(ids::TEXTBUILDER_APPEND_1, &value(cut(cut(var())))));
+    assert!(!appended_cut(
+        ids::TEXTBUILDER_APPEND_1,
+        &value(builtin(ids::SYSTEM_FORMAT_1, vec![var()]))
+    ));
+    // `pure` itself stays as narrow as its other users need it.
+    assert!(!pure(&cut(var())));
+}
+
 #[test]
 fn a_read_or_write_on_a_stream_local_takes_the_in_place_path() {
     assert_eq!(site(ids::INSTREAM_READ_1, Some(3), Some(&local(3)), 1, &IN), Some(3));

@@ -151,7 +151,6 @@ pub(super) struct Compiler<'a> {
 
 type R<T> = Result<T, ()>;
 
-/// Evaluating `e` cannot write a local or a global: no call, no builtin, no tree node.
 /// An expression whose evaluation cannot fail: a constant or a plain variable.
 fn trivial(e: &ir::Expr) -> bool {
     matches!(
@@ -160,6 +159,7 @@ fn trivial(e: &ir::Expr) -> bool {
     )
 }
 
+/// Evaluating `e` cannot write a local or a global: no call, no builtin, no tree node.
 fn pure(e: &ir::Expr) -> bool {
     use ir::Expr as E;
     match e {
@@ -672,7 +672,7 @@ impl<'a> Compiler<'a> {
                 let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), |i| self.locals_ty.get(i));
                 let page_run_variant = crate::unopened_refs::page_run_names_variant(*id, args, |p| self.variable_ty(p));
                 for (i, a) in all.iter().enumerate() {
-                    let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b));
+                    let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b) || appended_cut(*id, b));
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
                     regs.push(r);
                     kept.push(arg);
@@ -1941,6 +1941,16 @@ fn place_free_of_global(p: &ir::Place, g: usize, depth: u8) -> bool {
         }
         _ => false,
     }
+}
+
+/// `a` is the text of a `TextBuilder.Append` or `AppendLine` and a `CopyStr` whose own arguments are [`pure`]: evaluating it
+/// cuts a text the operands hold, so it neither reads nor writes the builder, runs no AL code and cannot suspend. The
+/// receiver then stays in place as it does for a pure text. Every other builtin keeps the receiver in a temporary.
+fn appended_cut(id: al_builtins::builtin_id::BuiltinId, a: &ir::Arg) -> bool {
+    matches!(id, ids::TEXTBUILDER_APPEND_1 | ids::TEXTBUILDER_APPENDLINE_1)
+        && matches!(a, ir::Arg::Value(e) if matches!(e.unconverted(),
+            ir::Expr::Builtin { id, receiver: None, args, .. } if *id == ids::TEXT_COPYSTR_1
+                && args.iter().all(|x| matches!(x, ir::Arg::Value(v) if pure(v)))))
 }
 
 /// [`BuiltinSite::in_place_local`]: the local register of the receiver of a builtin that keeps its
