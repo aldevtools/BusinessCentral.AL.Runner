@@ -870,6 +870,7 @@ impl Session {
         }
         // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
         let typed = rec.borrow().fields.to_vec();
+        self.note_row_changed_before_modify(st, &rec)?;
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]))?;
         let answered_true = keep == Some(true);
         if keep == Some(false) {

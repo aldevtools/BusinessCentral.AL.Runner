@@ -36,6 +36,30 @@ const CODE: PinnedCode = PinnedCode {
 impl Session {
     /// The answer of the page's own trigger `name` (`routine`), which returned `v`; `None` lets the row be saved. The page's
     /// own call noted in `PageClients::own_exited` whether an `exit(value)` ran.
+    /// Before the modify triggers run: has code changed the stored row since the page read it (xRec)?
+    pub(super) fn note_row_changed_before_modify(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
+        let read = self.page_xrec_fields(st);
+        let stored = self.stored_row(rec)?;
+        self.pages.row_changed_before_modify = stored.is_some_and(|s| !Self::same_values(&s, &read));
+        Ok(())
+    }
+
+    /// The shapes where a Yes from a trigger whose exit(value) did not run ends another way than in BC, which raises an
+    /// error: a row changed by code since the page read it, an earlier call that raised on the page (a SetValue BC
+    /// accepts), and an OnInsertRecord that stored the row itself (BC raises its duplicate as a TestValidation error).
+    /// corpus PR 3020, measured on a 28 series container.
+    fn saves_unlike_bc(&mut self, st: &St, name: &str) -> Result<bool, Signal> {
+        if !st.borrow().errors.is_empty() {
+            return Ok(true);
+        }
+        if name != "oninsertrecord" {
+            return Ok(self.pages.row_changed_before_modify);
+        }
+        let rec = self.page_rec(st);
+        Ok(self.stored_row(&rec)?.is_some())
+    }
+
+
     pub(super) fn own_record_trigger_answer(
         &mut self,
         st: &St,
@@ -61,6 +85,11 @@ impl Session {
             // corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord agrees: its `case` runs no exit and sets Rec to
             // row 2, and the save leaves both rows as they were (`row1` a, `row2` b).
             if !self.probe_cell(st, name, ProbeForm::Cond)? && !self.mod_mode_cell(st, name)? {
+                if self.saves_unlike_bc(st, name)? {
+                    return unsupported(format!(
+                        "the page's {name} trigger ended without running its exit(value) (measured only for the probe's Card)"
+                    ));
+                }
                 assume(Assumption::PageTriggerAnswerStartsYes);
             }
             return Ok(None);

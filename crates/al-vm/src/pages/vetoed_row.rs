@@ -28,6 +28,7 @@ pub struct VetoedRow {
 impl Session {
     /// Notes the veto of the modify of Rec, which held `typed` before the triggers ran.
     pub(super) fn note_vetoed_modify(&mut self, st: &St, typed: Vec<Value>) -> Result<(), Signal> {
+        self.pages.modify_answered_no = true;
         if self.is_card(st) {
             return Ok(());
         }
@@ -46,6 +47,14 @@ impl Session {
         self.forget_vetoed_row(st, &row.key);
         st.borrow_mut().vetoed_rows.push(row);
         Ok(())
+    }
+
+    /// The edit a Next() tried to save and a No vetoed is gone, also when there is no next row to move to: the close
+    /// runs no trigger again. corpus PR 3020 (the last row, a named return value; 28 series container).
+    pub(super) fn vetoed_edit_ends_at_next(&mut self, st: &St, how: PageMethod) {
+        if how == PageMethod::Next && self.pages.modify_answered_no {
+            st.borrow_mut().dirty = false;
+        }
     }
 
     pub(super) fn forget_vetoed_row(&self, st: &St, key: &[Value]) {

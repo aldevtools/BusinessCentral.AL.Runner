@@ -750,6 +750,10 @@ pub(crate) struct PageClients {
     pub(crate) own_exited: bool,
     /// A trigger of the last `page_trigger_answer`, the page's or an extension's, vetoed by its named return value.
     pub(crate) named_vetoed: bool,
+    /// The last save of the page's Rec was vetoed by its modify triggers (`pages/vetoed_row.rs`).
+    pub(crate) modify_answered_no: bool,
+    /// Code changed the stored row after the page read it, seen before the modify triggers ran.
+    pub(crate) row_changed_before_modify: bool,
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,
