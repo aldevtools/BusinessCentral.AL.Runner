@@ -258,6 +258,7 @@ impl Session {
         }
         if instance.is_some() {
             self.note_trap_adopted(to);
+            self.move_page_held(from, to);
         }
         let mut t = to.borrow_mut();
         t.instance = instance;

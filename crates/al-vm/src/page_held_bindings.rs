@@ -142,6 +142,23 @@ enum Fate {
 }
 
 impl Session {
+    /// The page states that may have a page instance: those `page_instance` made (`EventState::pages_with_instance`) and the
+    /// TestPage variables a `Trap()` handed an instance to (`PageClients::trap_adopted`). One state can be in both. Ask here
+    /// "which page holds this instance", never one of the two lists.
+    pub(crate) fn page_states_with_instance(&self) -> impl Iterator<Item = St> + '_ {
+        (self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted)).filter_map(Weak::upgrade)
+    }
+
+    /// The page instance of `from` moved to `to` (`adopt_instance`): so does every binding it still holds. A `Page` variable
+    /// whose codeunit bound before the trapped `Run` ends it at the TestPage's close, as one bound by the open page does.
+    pub(crate) fn move_page_held(&mut self, from: &St, to: &St) {
+        for h in &mut self.events.page_held {
+            if matches!(h.holder, Holder::Page | Holder::Unknown) && h.page.as_ptr() == Rc::as_ptr(from) {
+                h.page = Rc::downgrade(to);
+            }
+        }
+    }
+
     /// A page got its instance: a binding its code makes can be held by the page (`note_page_binding`).
     pub(crate) fn note_page_instance(&mut self, st: &St) {
         let n = self.events.pages_with_instance.len();
@@ -234,10 +251,7 @@ impl Session {
     /// `BindSubscription` bound `inst`: notes the page whose globals reach it, if any.
     pub(crate) fn note_page_binding(&mut self, inst: &Inst) {
         let mut holder = None;
-        for p in &self.events.pages_with_instance {
-            let Some(st) = p.upgrade() else {
-                continue;
-            };
+        for st in self.page_states_with_instance() {
             let root = root_page(&st);
             if Graph::from_page(&root).index(inst).is_some() {
                 holder = Some(Rc::downgrade(&root));
