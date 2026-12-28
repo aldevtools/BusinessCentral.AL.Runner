@@ -15,7 +15,7 @@ pub struct SharedBaseline {
     next_guid: u64,
     next_row_version: i64,
     committed_row_version: i64,
-    autoinc: std::collections::HashMap<(String, u32), i64>,
+    autoinc: crate::autoinc::Counters,
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     last_stamp: i64,

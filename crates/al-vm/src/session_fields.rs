@@ -151,7 +151,7 @@ macro_rules! session_fields {
                 // Row-version counters (state_stamp.rs `counters`; `install_row_version`: `mark_install_end`).
                 next_row_version: i64,
                 install_row_version: i64,
-                autoinc: HashMap<(String, u32), i64>,
+                autoinc: crate::autoinc::Counters,
                 baseline_rows: BTreeSet<u32>,
                 http_policy: Option<&'static str>,
                 tdd_reached: BTreeSet<String>,

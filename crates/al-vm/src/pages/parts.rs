@@ -1471,6 +1471,7 @@ impl Session {
                 }
             }
         }
+        child.borrow_mut().link_names_no_row = !empty.is_empty();
         if !empty.is_empty() {
             self.note_editable_factbox_provider_without_row(host, control, link);
             // The blank value and "no row" differ only while a row is stored under the blank value.
