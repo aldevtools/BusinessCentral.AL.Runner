@@ -34,8 +34,6 @@ const CODE: PinnedCode = PinnedCode {
 };
 
 impl Session {
-    /// The answer of the page's own trigger `name` (`routine`), which returned `v`; `None` lets the row be saved. The page's
-    /// own call noted in `PageClients::own_exited` whether an `exit(value)` ran.
     /// Before the modify triggers run: has code changed the stored row since the page read it (xRec)?
     pub(super) fn note_row_changed_before_modify(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
         let read = self.page_xrec_fields(st);
@@ -49,7 +47,12 @@ impl Session {
     /// accepts), and an OnInsertRecord that stored the row itself (BC raises its duplicate as a TestValidation error).
     /// corpus PR 3020, measured on a 28 series container.
     fn saves_unlike_bc(&mut self, st: &St, name: &str) -> Result<bool, Signal> {
-        if !st.borrow().errors.is_empty() {
+        let earlier_raised = st
+            .borrow()
+            .tree_calls
+            .split_last()
+            .is_some_and(|(_, e)| e.iter().any(|c| c.failed));
+        if earlier_raised {
             return Ok(true);
         }
         if name != "oninsertrecord" {
@@ -59,7 +62,8 @@ impl Session {
         Ok(self.stored_row(&rec)?.is_some())
     }
 
-
+    /// The answer of the page's own trigger `name` (`routine`), which returned `v`; `None` lets the row be saved. The page's
+    /// own call noted in `PageClients::own_exited` whether an `exit(value)` ran.
     pub(super) fn own_record_trigger_answer(
         &mut self,
         st: &St,
@@ -236,14 +240,21 @@ impl Session {
     }
 
     /// Notes what a page extension's trigger `(object, routine)`, the call that just returned, answered with `v`
-    /// (`PageClients::ext_answers`): the rule of the page's own trigger (corpus PR 3020).
-    pub(super) fn note_ext_trigger_answer(&mut self, (object, routine): (usize, usize), v: Value) {
+    /// (`PageClients::ext_answers`): the rule of the page's own trigger (corpus PR 3020). Where that rule refuses an unnamed
+    /// exit not run (`saves_unlike_bc`), an extension keeps the default value it returned, a veto.
+    pub(super) fn note_ext_trigger_answer(
+        &mut self,
+        st: &St,
+        name: &str,
+        (object, routine): (usize, usize),
+        v: Value,
+    ) -> Result<(), Signal> {
         let Value::Boolean(b) = v else {
-            return;
+            return Ok(());
         };
         if self.exited_with_value {
             self.pages.ext_answers.push(Some(b));
-            return;
+            return Ok(());
         }
         let engine = self.engine();
         let routine = &engine.program.objects[object].routines[routine];
@@ -252,10 +263,23 @@ impl Session {
             self.pages.ext_answers.push(None);
             self.pages.named_vetoed = true;
         }
+        let unnamed = routine.ret_local.is_none() && super::has_value_exit(&routine.body);
+        let saves = matches!(name, "oninsertrecord" | "onmodifyrecord");
+        if unnamed && saves && self.saves_unlike_bc(st, name)? {
+            // Main refused that veto at the insert, outside a top-level List.
+            if name == "oninsertrecord" && !(self.is_list(st) && st.borrow().host.is_none()) {
+                return unsupported(format!(
+                    "the page extension's {name} trigger ended without running its exit(value) (not pinned)"
+                ));
+            }
+            self.pages.ext_answers.push(Some(b));
+            return Ok(());
+        }
         // An unnamed return value beside an `exit(value)` that did not run, in the body: Yes, where the default value was read.
-        if vetoes || (routine.ret_local.is_none() && super::has_value_exit(&routine.body)) {
+        if vetoes || unnamed {
             assume(Assumption::PageTriggerAnswerStartsYes);
         }
+        Ok(())
     }
 
     /// A Card over a stored table at the top level, without parts, opened by the test, not modal, not a lookup.

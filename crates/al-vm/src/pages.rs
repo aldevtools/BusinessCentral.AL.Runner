@@ -753,8 +753,9 @@ impl Session {
             for (n, e, r) in &page.ext_triggers {
                 if n == name && self.request_ext_trigger_runs(st, name) {
                     let inst = self.owner_instance(st, Some(*e));
-                    match self.page_call(st, *e, *r, inst, args.clone()) {
-                        Ok((v, _)) => self.note_ext_trigger_answer((*e, *r), v),
+                    let called = self.page_call(st, *e, *r, inst, args.clone());
+                    match called.and_then(|(v, _)| self.note_ext_trigger_answer(st, name, (*e, *r), v)) {
+                        Ok(()) => {}
                         Err(err) => {
                             self.pages.failed_trigger = None;
                             result = Err(err);

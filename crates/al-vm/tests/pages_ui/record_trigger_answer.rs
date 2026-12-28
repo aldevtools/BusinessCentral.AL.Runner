@@ -2,7 +2,7 @@
 //! (al-runner issue 7628; open corpus PR 1367, corpus:"PG6 RT Trigger Return", group G6). The pages copy the probe's
 //! three cards; the neighbors flip one fact each.
 
-use al_builtins::assumptions::take_hits;
+use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};
 
@@ -387,6 +387,27 @@ page 75373 "RT CondTouch Card"
             exit(false);
     end;
 }
+page 75375 "RT Ext Card"
+{
+    PageType = Card; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(General) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+}
+pageextension 75376 "RT Ext Card Ext" extends "RT Ext Card"
+{
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Rec.Insert();
+        if Rec.Name = 'zz' then
+            exit(false);
+    end;
+    trigger OnModifyRecord(): Boolean
+    var Log: Codeunit "RT Log";
+    begin
+        Log.Add('M ' + Rec."Code" + ' ' + Rec.Name);
+        if Rec.Name = 'zz' then
+            exit(false);
+    end;
+}
 codeunit 75374 "RT Mode"
 {
     SingleInstance = true;
@@ -635,6 +656,24 @@ codeunit 75355 T
         Row.Get('R1'); Row.Name := 'other'; Row.Modify(false);
         P.Name.SetValue('edited'); P.Close(); exit(Done());
     end;
+    procedure ExtStoredRowChangedEdit(): Text
+    var P: TestPage "RT Ext Card"; Row: Record "RT Row";
+    begin
+        Setup(); P.OpenEdit(); P.GoToKey('R1');
+        Row.Get('R1'); Row.Name := 'other'; Row.Modify(false);
+        P.Name.SetValue('edited'); P.Close(); exit(Done());
+    end;
+    procedure ExtModifyClose(): Text
+    var P: TestPage "RT Ext Card";
+    begin
+        Setup(); P.OpenEdit(); P.GoToKey('R1'); P.Name.SetValue('edited'); P.Close(); exit(Done());
+    end;
+    procedure ExtInsSelfNew(): Text
+    var P: TestPage "RT Ext Card";
+    begin
+        Setup(); P.OpenNew(); P."Code".SetValue('N1');
+        P.Name.SetValue('new'); exit(Done());
+    end;
     procedure MMFixGoToKeyMiss(): Text
     var P: TestPage "RT MM Fix"; Mode: Codeunit "RT Mode";
     begin
@@ -768,67 +807,116 @@ fn a_named_true_saves_as_on_main() {
     );
 }
 
-/// The neighbors the probe did not measure, where main's answer follows the rule the probe showed wrong: refused.
+/// A value BC shows for the shape, served as a flagged pass (assumption `page-trigger-answer-starts-yes`).
+fn served(proc: &str, want: &str) {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", proc)), want, "{proc}");
+    assert_eq!(take_hits(), vec![Assumption::PageTriggerAnswerStartsYes], "{proc}");
+}
+
+/// Each value is BC's, measured with a standalone app (corpus PR 3020, 28 series container): the cell has the name of the
+/// procedure.
+#[test]
+fn measured_neighbors_are_served() {
+    let start = "R1=start R2=second (2 rows)";
+    let edited = "R1=edited R2=second (2 rows)";
+    let saved = format!("M R1 edited; T-mod R1 edited; | {edited}");
+    let vetoed = format!("M R1 edited; | {start}");
+    let inserted = "I N1 ; T-ins N1 ; M N1 new; T-mod N1 new; | N1=new R1=start R2=second (3 rows)";
+    for (proc, want) in [
+        ("FalseInsertKeyOnlyClose", &*format!("I N1 ; | {start}")),
+        ("CondListModifyNext", &saved),
+        ("CondNamedModifyNext", &vetoed),
+        ("CondModifyAction", &saved),
+        ("CondModifyOpenView", &saved),
+        (
+            "SideCondNew",
+            &inserted
+                .replace("T-ins N1 ", "T-ins N1 touched")
+                .replace("new; T-mod N1 new; | N1=new", "new; T-mod N1 touched; | N1=touched"),
+        ),
+        (
+            "SideCondEdit",
+            "M R1 edited; T-mod R1 touched; | R1=touched R2=second (2 rows)",
+        ),
+        ("InsSelfFalseNew", "I N1 ; | N1=new R1=start R2=second (3 rows)"),
+        ("ModSelfFalseEdit", &format!("| {edited}")),
+        (
+            "ExitTrueInsModifyNew",
+            &inserted.replace("T-ins N1 ", "T-ins N1 by insert"),
+        ),
+        ("ModModeCondEdit", "M R1 edited; | edited"),
+        ("NamedFalseExitEdit", &format!("M R1 veto; | {start}")),
+        (
+            "CondModifyLastNext",
+            "M R2 edited; T-mod R2 edited; | R1=start R2=edited (2 rows)",
+        ),
+        (
+            "CondModifyOnlyRowNext",
+            "M R1 edited; T-mod R1 edited; | R1=edited (1 rows)",
+        ),
+        (
+            "CondInsertLastNext",
+            "I Z1 ; T-ins Z1 ; M Z1 new; T-mod Z1 new; | R1=start R2=second Z1=new (3 rows)",
+        ),
+        ("FalseModifyLastNext", &format!("M R2 edited; | {start}")),
+        (
+            "CondTouchEdit",
+            "M R2 edited; T-mod R2 edited; | R1=cu R2=edited (2 rows)",
+        ),
+        ("MMFixNoBranch", "M mode=0 name=edited; | R1=edited R2=second"),
+        ("MMTrigField", "M mode=4 name=edited; | R1=trig R2=second"),
+        ("MMTrigAssign", "M mode=2 name=edited; | R1=start R2=second"),
+        ("MMOneNoBranch", "M mode=0 name=edited; | R1=edited R2=second"),
+        ("MMArgAssign", "M mode=2 name=Yes; | R1=edited R2=second"),
+        ("CondGoToKeyMissClose", &saved),
+        ("CondGoToKeyMissNext", &saved),
+        ("FalseGoToKeyMissClose", &vetoed),
+        ("MMFixGoToKeyMiss", "M mode=2 name=edited; | R1=start R2=second"),
+        ("MMFixOtherRowChanged", "M mode=2 name=edited; | R1=start R2=other"),
+    ] {
+        served(proc, want);
+    }
+}
+
+/// Where BC ends another way than the runner would, and after a vetoed insert: refused.
 #[test]
 fn unmeasured_neighbors_are_refused() {
     let exit = "ended without running its exit(value)";
-    let named = "ended with its named return value set to false";
     for (proc, why) in [
-        // the insert at Close, with only the key set
-        ("FalseInsertKeyOnlyClose", named),
         // a later call after the veto of the insert
         ("FalseInsertThenAgain", "after its OnInsertRecord vetoed the insert"),
         ("FalseInsertThenClose", "after its OnInsertRecord vetoed the insert"),
-        // a List page
-        ("CondListModifyNext", exit),
-        // the named return value assigned false in a branch
-        ("CondNamedModifyNext", named),
-        // the save of an action
-        ("CondModifyAction", exit),
-        // OpenView
-        ("CondModifyOpenView", exit),
-        // the review's neighbors (al-runner PR 7946, round 1): Rec.Insert() before the condition (N1), a page procedure as the
-        // condition (N2, N2b), Rec.Insert() or Rec.Modify() before `Ok := false` (N6, N6b), a call in the argument of the log
-        // call, and an OnInsertRecord of another form before the OnModifyRecord cell
+        // corpus PR 3020: the trigger stores the row itself and answers Yes, BC raises the duplicate as a TestValidation error
         ("InsSelfCondNew", exit),
-        ("SideCondNew", exit),
-        ("SideCondEdit", exit),
-        ("InsSelfFalseNew", named),
-        ("ModSelfFalseEdit", named),
         ("ArgCallCondNew", exit),
-        ("ExitTrueInsModifyNew", exit),
-        // a Card with one OnModifyRecord of the probe's form on a table without code: not the CcFixtures.al page (N3)
-        ("ModModeCondEdit", exit),
-        // a named return value that ends false after an exit that did not run
-        ("NamedFalseExitEdit", named),
-        // round 2 of the review: a Next that does not move, from the last row (N10), the only row (K10), a new row that sorts
-        // last (K9), and on the False card (K1)
-        ("CondModifyLastNext", exit),
-        ("CondModifyOnlyRowNext", exit),
-        ("CondInsertLastNext", exit),
-        ("FalseModifyLastNext", named),
-        // a log procedure that also writes a stored row (L1)
-        ("CondTouchEdit", exit),
-        // the CcFixtures.al page with no branch run (M1), with a fourth branch, run (M3) or not, with one branch only (M5), and
-        // with a method of Rec in the argument of the log call
-        ("MMFixNoBranch", exit),
-        ("MMTrigField", exit),
-        ("MMTrigAssign", exit),
-        ("MMOneNoBranch", exit),
-        ("MMArgAssign", exit),
-        // round 3 of the review: an earlier call that ended another way than the measured one: a GoToKey that found no row, on
-        // the Cond card (B2, B3), the False card (B5) and the fixture page (A4), and a key SetValue that raised (F1)
-        ("CondGoToKeyMissClose", exit),
-        ("CondGoToKeyMissNext", exit),
-        ("FalseGoToKeyMissClose", named),
+        // corpus PR 3020: BC takes the too-long key SetValue that raises here
         ("CondKeyFailedNew", exit),
-        ("MMFixGoToKeyMiss", exit),
-        // test code that writes a stored row between two calls (K5, A5)
+        // corpus PR 3020: test code changed the stored row, BC raises "not up-to-date"
         ("CondStoredRowChangedEdit", exit),
-        ("MMFixOtherRowChanged", exit),
     ] {
         refused(proc, why);
     }
+}
+
+/// A page extension in those shapes keeps main's answer, the default value: a veto. Elsewhere its Yes saves.
+#[test]
+fn an_extension_keeps_mains_veto_where_bc_ends_another_way() {
+    take_hits();
+    assert_eq!(
+        text(run_in(SRC, "T", "ExtStoredRowChangedEdit")),
+        "M R1 edited; | R1=other R2=second (2 rows)"
+    );
+    assert!(take_hits().is_empty());
+    // Main refused an extension's veto of the insert on a Card.
+    refused(
+        "ExtInsSelfNew",
+        "the page extension's oninsertrecord trigger ended without running its exit(value)",
+    );
+    served(
+        "ExtModifyClose",
+        "M R1 edited; T-mod R1 edited; | R1=edited R2=second (2 rows)",
+    );
 }
 
 /// A named return value that is never assigned keeps main's answer (no veto) and runs no assumption: not measured either way.
