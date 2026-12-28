@@ -26,15 +26,15 @@ pub(crate) enum Step {
     Source,
     /// One case: `GetTestCase(DataSet, index, identifier)` and then the procedure with the context it returns.
     Case { source: Source, index: i32, id: String },
-    /// A result decided without running anything.
-    Decided(Outcome),
+    /// A result decided without running anything, with the marks of the data source it comes from.
+    Decided(Outcome, HitBits),
 }
 
 impl Step {
     /// The result decided without running anything, and the case to run, whichever this step is.
-    pub(crate) fn into_decided_and_case(self) -> (Option<Outcome>, Option<(Source, i32, String)>) {
+    pub(crate) fn into_decided_and_case(self) -> (Option<(Outcome, HitBits)>, Option<(Source, i32, String)>) {
         match self {
-            Step::Decided(o) => (Some(o), None),
+            Step::Decided(o, assumed) => (Some((o, assumed)), None),
             Step::Case { source, index, id } => (None, Some((source, index, id))),
             Step::Plain | Step::Source => (None, None),
         }
@@ -59,9 +59,15 @@ pub(crate) struct Source {
     pub assumed: HitBits,
 }
 
-/// The marks of a data source that its cases carry: that of the group 1 filter served to another variable, whose calls
-/// no run made before the assumption. A source may clear the set again, so no case would set the mark itself. Every
-/// other mark of a source stays out of its cases.
+/// The result of a [`Step::Decided`], its source's marks added to the thread's.
+pub(crate) fn marked((outcome, assumed): (Outcome, HitBits)) -> Outcome {
+    add_hit_bits(assumed);
+    outcome
+}
+
+/// The marks of a data source that its cases, or the result decided from its list, carry: that of the group 1 filter
+/// served to another variable, whose calls no run made before the assumption. A source may clear the set again, so no
+/// case would set the mark itself. Every other mark of a source stays out of its cases.
 fn inherited_by_cases(source: HitBits) -> HitBits {
     let own = Assumption::GroupOneFilterFormsOtherVariable;
     match source.has(own) {
@@ -101,9 +107,8 @@ pub(crate) fn queue(lowered: &Lowered, object: usize, plain: &[usize], data_driv
         step: if pinned {
             Step::Source
         } else {
-            Step::Decided(Outcome::NotRun(
-                "the order of data-driven procedures whose names differ in letter case is not pinned".into(),
-            ))
+            let why = "the order of data-driven procedures whose names differ in letter case is not pinned";
+            Step::Decided(Outcome::NotRun(why.into()), HitBits::EMPTY)
         },
     }));
     items
@@ -258,7 +263,7 @@ pub(crate) fn end_session(
         queue.push_back(Item {
             routine: p,
             name: routines[p].name.clone(),
-            step: Step::Decided(why()),
+            step: Step::Decided(why(), HitBits::EMPTY),
         });
     }
 }
@@ -280,8 +285,10 @@ pub(crate) fn expand_source(
     match listed {
         Listed::Items(items) => {
             for mut it in items.into_iter().rev() {
-                if let Step::Case { source, .. } = &mut it.step {
-                    source.assumed = inherited_by_cases(marks);
+                match &mut it.step {
+                    Step::Case { source, .. } => source.assumed = inherited_by_cases(marks),
+                    Step::Decided(_, assumed) => *assumed = inherited_by_cases(marks),
+                    Step::Plain | Step::Source => {}
                 }
                 queue.push_front(it);
             }
@@ -297,7 +304,7 @@ pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, rout
         Listed::Items(vec![Item {
             routine,
             name: name.to_string(),
-            step: Step::Decided(o),
+            step: Step::Decided(o, HitBits::EMPTY),
         }])
     };
     let source = match source_of(lowered, object, routine) {

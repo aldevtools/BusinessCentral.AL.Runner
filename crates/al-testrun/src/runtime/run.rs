@@ -1029,7 +1029,7 @@ fn run_codeunit_inner(
             if let Some(why) = refused {
                 // What the refused OnRun wrote and the language and WorkDate it set do not reach the tests, nor its marks.
                 session.store_mut().watch(Default::default());
-                crate::stopped_state::roll_back_refused_test(session, carried);
+                crate::stopped_state::roll_back_refused_test(session, carried, Part::OnRun);
                 // A single instance keeps what it wrote.
                 session.take_marks_for_later();
                 on_run_refused = Some(why);
@@ -1114,11 +1114,11 @@ fn run_codeunit_inner(
             let mut runner_refused: Option<String> = None;
             session.clear_fault_site();
             session.report_refusal_after_denial = refusal_after_denial(engine, lowered, &mut reach_index, object, r);
-            session.part_begins(if case.is_some() { Part::Case } else { Part::Method });
+            session.part_begins(Part::of_test(case.is_some()));
             session.take_tdd_reached();
             let mut began = false;
             let mut skipped = false;
-            let outcome = if let Some(o) = decided {
+            let outcome = if let Some(o) = decided.map(data_driven::marked) {
                 o
             } else if let Some(why) = &stopped {
                 scratch.skip(&name, why)
@@ -1355,10 +1355,10 @@ fn run_codeunit_inner(
                                 failure = Some(*e);
                                 Outcome::Fail(message)
                             }
-                            // A refused test did not run: what it wrote before the refusal must not
-                            // reach the next test of the codeunit, nor the session language or WorkDate it set.
+                            // A refused test did not run: its writes, language and WorkDate do not reach the next test.
                             Err(Signal::Unsupported(r)) => {
-                                crate::stopped_state::roll_back_refused_test(session, carried);
+                                let part = Part::of_test(case.is_some());
+                                crate::stopped_state::roll_back_refused_test(session, carried, part);
                                 Outcome::NotRun(not_run_reason(r))
                             }
                             Err(other) => Outcome::Fail(format!("unexpected signal {}", other.describe())),

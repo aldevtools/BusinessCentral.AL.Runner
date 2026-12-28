@@ -470,8 +470,10 @@ impl Session {
 
     /// An app's install session begins, or the test session follows the install sessions: the sets of the install session
     /// before are gone (module documentation). After a set no pinned test has the end of, the table's calls run through the
-    /// assumption. A set made outside an install session stays.
+    /// assumption. A set made outside an install session stays. A refused call of an install routine ends here too: a
+    /// scratch run opens no company, so no other part of its level would end it (`main_rows`).
     pub fn end_group1_install_session(&mut self) {
+        self.group1_part_begins(Part::Open);
         self.global_group1.filters.by_table.retain(|_, e| {
             if e.made_in == MadeIn::Session {
                 return true;

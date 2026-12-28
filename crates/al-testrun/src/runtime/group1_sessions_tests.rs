@@ -384,38 +384,83 @@ fn the_cases_of_a_data_source_that_made_a_refused_call_are_flagged() {
 
 /// A table with a FlowField over it, and a login or company-open subscriber (`event`) that writes the group 1 set
 /// through a variable that does not hold it: main refuses that call and runs no test.
-fn refused_call_before_the_tests(event: &str) -> Vec<(String, Outcome)> {
-    let a = format!(
+/// The app of that shape: `on_run` is the body of the test codeunit's OnRun trigger, `""` for none. The subscriber also
+/// writes `Log`, for an OnRun that the company open refuses.
+fn refused_call_before_the_tests(event: &str, on_run: &str) -> String {
+    let on_run = match on_run {
+        "" => String::new(),
+        body => format!("trigger OnRun() {body}"),
+    };
+    format!(
         "table 60950 Item {{ fields {{ field(1; No; Code[20]) {{ }} field(2; Blocked; Boolean) {{ }} }} }}
         table 60951 Host {{ fields {{ field(1; K; Integer) {{ }}
             field(2; Cnt; Integer) {{ FieldClass = FlowField; CalcFormula = count(Item); }} }} }}
+        table 60952 Log {{ fields {{ field(1; K; Integer) {{ }} }} }}
         codeunit 60951 Setter {{
             [EventSubscriber(ObjectType::Codeunit, {event}, '', false, false)]
             local procedure Login()
-            var Holder, Other: Record Item;
+            var Holder, Other: Record Item; L: Record Log;
             begin
                 Holder.FilterGroup(1); Holder.SetRange(Blocked, false);
                 Other.FilterGroup(1); Other.SetRange(Blocked, true);
+                L.K := 1; if L.Insert() then;
             end; }}
         codeunit 60962 T {{ Subtype = Test;
+            {on_run}
             [Test] procedure First() var H: Record Host; begin H.CalcFields(Cnt); end;
             [Test] procedure Second() var H: Record Host; begin H.CalcFields(Cnt); end; }}"
-    );
-    outcomes_and_hits_of_apps(&[("dep", &[], DEP), ("a", &["dep"], &a)], "T").0
+    )
 }
 
 // The call of the login or company-open code holds for every test of the codeunit, not only the first: each reads rows
-// that ignore the set.
+// that ignore the set. A refused OnRun, also one refused before it began, does not end it.
 #[test]
 fn a_refused_call_of_the_login_or_company_open_holds_for_every_test() {
-    for event in [LOGIN, "Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted'"] {
-        let out = refused_call_before_the_tests(event);
-        assert_eq!(out.len(), 2, "{event}: {out:?}");
+    let company = "Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted'";
+    let at_lowering = "var a: Integer; d: Date; begin a := Date2DMY(d, 6); end;";
+    let company_open_refuses = "var L: Record Log; begin if L.Get(1) then; end;";
+    for (event, on_run) in [
+        (LOGIN, ""),
+        (LOGIN, at_lowering),
+        (company, ""),
+        (company, at_lowering),
+        (company, company_open_refuses),
+    ] {
+        let a = refused_call_before_the_tests(event, on_run);
+        let out = outcomes_and_hits_of_apps(&[("dep", &[], DEP), ("a", &["dep"], &a)], "T").0;
+        assert_eq!(out.len(), 2, "{event} {on_run}: {out:?}");
         for (name, o) in &out {
             assert!(
                 matches!(o, Outcome::NotRun(why) if why.contains("A read of rows by the runtime itself")),
-                "{event} {name}: {o:?}"
+                "{event} {on_run} {name}: {o:?}"
             );
         }
     }
+}
+
+// A data source makes a refused call and returns an identifier twice: the failed result of its list is flagged, as the
+// cases of a list are.
+#[test]
+fn the_failed_list_of_a_data_source_that_made_a_refused_call_is_flagged() {
+    let a = "table 60950 Item { fields { field(1; No; Code[20]) { } field(2; Blocked; Boolean) { } } }
+        codeunit 60951 Ctx implements ITestContext {}
+        codeunit 60952 Source implements ITestDataSource {
+            procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+            var Holder, Other: Record Item; Ids: List of [Text];
+            begin
+                Holder.FilterGroup(1); Holder.SetRange(Blocked, false);
+                Other.FilterGroup(1); Other.SetRange(Blocked, true); Other.SetRange(Blocked);
+                Ids.Add('one'); Ids.Add('one'); exit(Ids);
+            end;
+            procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+            var C: Codeunit Ctx;
+            begin exit(C); end; }
+        codeunit 60962 T { Subtype = Test;
+            [TestDataSource(Codeunit::Source, 'x')] procedure A(Context: Interface ITestContext) begin end; }";
+    let (out, hits) = outcomes_and_hits_of_apps(&[("dep", &[], DATA_DRIVEN), ("a", &["dep"], a)], "T");
+    assert!(matches!(&out[..], [(n, Outcome::Fail(_))] if n == "A"), "{out:?}");
+    assert_eq!(
+        hits.iter().flat_map(|(_, h)| h).collect::<Vec<_>>(),
+        [&"group-one-filter-forms-other-variable"]
+    );
 }

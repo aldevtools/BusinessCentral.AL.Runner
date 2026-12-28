@@ -34,6 +34,13 @@ pub enum Part {
     Case,
 }
 
+impl Part {
+    /// The part a test is: one case of a data-driven procedure, or a test procedure.
+    pub fn of_test(case: bool) -> Part {
+        if case { Part::Case } else { Part::Method }
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 pub(super) struct Facts {
     refused_in: Option<Part>,
@@ -77,10 +84,15 @@ impl MainRows {
         self.facts.set(Facts { refused_in, ..facts });
     }
 
-    fn begin(&self, part: Part) {
+    /// The refused calls of `part`'s level and of the levels in it count for nothing from here; an outer one stays.
+    fn end(&self, part: Part) {
         let facts = self.facts();
         let refused_in = facts.refused_in.filter(|&refused| refused < part);
         self.facts.set(Facts { refused_in, ..facts });
+    }
+
+    fn begin(&self, part: Part) {
+        self.end(part);
         self.part.set(part);
     }
 }
@@ -181,10 +193,10 @@ impl Session {
         self.global_group1.main_rows.begin(part);
     }
 
-    /// The part that ran was refused, also without the assumption: its own call counts for nothing after it.
-    pub fn group1_part_refused(&self) {
-        let main_rows = &self.global_group1.main_rows;
-        main_rows.begin(main_rows.part.get());
+    /// `part` was refused, also without the assumption: its own call counts for nothing after it. The caller names the
+    /// part, as it may be refused before it began, while the part before it still runs.
+    pub fn group1_part_refused(&self, part: Part) {
+        self.global_group1.main_rows.end(part);
     }
 }
 
@@ -228,6 +240,20 @@ mod tests {
                     called as u8,
                     next as u8
                 );
+            }
+        }
+    }
+
+    // A part refused before it began (an OnRun) while the login is still the part that runs.
+    #[test]
+    fn a_refused_part_that_never_began_keeps_the_calls_of_the_part_before_it() {
+        for called in PARTS {
+            for refused in PARTS {
+                let rows = MainRows::default();
+                rows.begin(called);
+                rows.refused_call();
+                rows.end(refused);
+                assert!(rows.facts().refused_in == (called < refused).then_some(called));
             }
         }
     }
