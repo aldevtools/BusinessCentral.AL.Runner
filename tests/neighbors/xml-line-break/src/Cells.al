@@ -268,6 +268,104 @@ codeunit 69860 "Line Break Cells"
         Eq('W=@| <a />;K=@ <a />;F=@ <a />;I=@| <a />;', TextForms(Copy));
     end;
 
+    [Test]
+    procedure Moved_Lf()
+    begin
+        Eq('W=$||<a />;K=$|<a />;', Moved('@^<a/>', '$<b/>'));
+    end;
+
+    [Test]
+    procedure Moved_Space()
+    begin
+        Eq('W=$| <a />;K=$ <a />;', Moved('@ <a/>', '$<b/>'));
+    end;
+
+    [Test]
+    procedure Moved_IntoNoDeclaration_Space()
+    begin
+        Eq('W=$| <a />;K=$ <a />;', Moved(' <a/>', '$<b/>'));
+    end;
+
+    [Test]
+    procedure Moved_WithoutEncoding()
+    begin
+        Eq('W=$|<a />;K=$|<a />;', Moved('@^<a/>', '#<b/>'));
+    end;
+
+    [Test]
+    procedure Changed_Utf16_Space()
+    begin
+        Eq('W=$| <a />;K=$ <a />;', Changed('@ <a/>', 'utf-16'));
+    end;
+
+    [Test]
+    procedure Changed_AddedEncoding_Lf()
+    begin
+        Eq('W=@||<a />;K=@|<a />;', Changed('#^<a/>', 'utf-8'));
+    end;
+
+    // BC writes `encoding=""` for an Encoding that AL set to ''; the runner does not, as on main.
+    [Test]
+    procedure Changed_EmptyEncoding_Lf()
+    begin
+        Eq('W=<?xml version="1.0" encoding=""?>||<a />;K=<?xml version="1.0" encoding=""?>|<a />;', Changed('@^<a/>', ''));
+    end;
+
+    // BC raises for a disallowed character; the runner writes the text, as on main.
+    [Test]
+    procedure Disallowed_KeptWhitespace_Lf()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+        Keep: XmlWriteOptions;
+        Written: Text;
+    begin
+        XmlDocument.ReadFrom(Source('@^<a/>'), Doc);
+        Doc.GetRoot(Root);
+        Root.Add(XmlText.Create(Char(1)));
+        Keep.PreserveWhitespace(true);
+        Doc.WriteTo(Keep, Written);
+        Eq('@||<a></a>', Show(Written).Replace(Char(1), ''));
+    end;
+
+    local procedure Moved(Target: Text; Origin: Text): Text
+    var
+        Doc: XmlDocument;
+        Other: XmlDocument;
+        Declaration: XmlDeclaration;
+    begin
+        XmlDocument.ReadFrom(Source(Target), Doc);
+        XmlDocument.ReadFrom(Source(Origin), Other);
+        Other.GetDeclaration(Declaration);
+        Doc.SetDeclaration(Declaration);
+        exit(TwoForms(Doc));
+    end;
+
+    local procedure Changed(Code: Text; Encoding: Text): Text
+    var
+        Doc: XmlDocument;
+        Declaration: XmlDeclaration;
+    begin
+        XmlDocument.ReadFrom(Source(Code), Doc);
+        Doc.GetDeclaration(Declaration);
+        Declaration.Encoding(Encoding);
+        exit(TwoForms(Doc));
+    end;
+
+    local procedure TwoForms(Doc: XmlDocument): Text
+    var
+        Keep: XmlWriteOptions;
+        Written: Text;
+        Result: Text;
+    begin
+        Keep.PreserveWhitespace(true);
+        Doc.WriteTo(Written);
+        Result := 'W=' + Show(Written) + ';';
+        Doc.WriteTo(Keep, Written);
+        Result += 'K=' + Show(Written) + ';';
+        exit(Result);
+    end;
+
     local procedure Check(Code: Text; Expected: Text)
     var
         Doc: XmlDocument;
