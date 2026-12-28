@@ -7,7 +7,7 @@
 // BC versions: 27-29
 
 // local object: the rows the Lists under test show
-table 53060 "NLF Row"
+table 53069 "NLF Row"
 {
     DataClassification = SystemMetadata;
 
