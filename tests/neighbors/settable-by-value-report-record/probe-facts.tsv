@@ -44,3 +44,17 @@ group the caller stands in	0	corpus-pr3021:"BVRS Tests"/View_Plain
 group the caller stands in	2	corpus:"BVV By Value View Tests"/ByValue_CallerInGroup2_FilterInGroup2
 callee is the calling object	Yes	corpus-pr3021:"BVRS Tests"/View_Plain
 callee is the calling object	No	NOT MEASURED every cell of this probe hands to a procedure of the calling object
+record handed	a data item's through a var parameter	corpus-pr3021:"BVSRTests"/ItemThroughVar_Own
+record handed	a global variable of the report	corpus-pr3021:"BVSRTests"/Global_Own
+record handed	a var parameter handed on	corpus-pr3021:"BVSRTests"/VarParameter_Own
+record handed	a by-value parameter handed on	corpus-pr3021:"BVSRTests"/ValueParameter_Own
+record handed	a record a function returned	corpus-pr3021:"BVSRTests"/Returned_Own
+instance the call runs on	the calling one	corpus-pr3021:"BVSRTests"/Local_Own
+instance the call runs on	another variable of the report	corpus-pr3021:"BVSRTests"/Local_Other
+ReadIsolation level with a filter	Default	corpus-pr3021:"BVSRTests"/Local_Own
+ReadIsolation level with a filter	ReadCommitted	corpus-pr3021:"BVSRTests"/Local_Own
+ReadIsolation level with a filter	ReadUncommitted	corpus-pr3021:"BVSRTests"/Local_Own
+ReadIsolation level with a filter	RepeatableRead	corpus-pr3021:"BVSRTests"/Local_Own
+ReadIsolation level with a filter	UpdLock	corpus-pr3021:"BVSRTests"/Local_Own
+ReadIsolation level with no filter	none set	corpus-pr3021:"BVSRTests"/Local_Own
+ReadIsolation level with no filter	UpdLock	NOT MEASURED in the corpus; a standalone run on Business Central gave the fresh view, the gate keeps main s refusal

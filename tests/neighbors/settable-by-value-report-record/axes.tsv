@@ -17,3 +17,6 @@ SetLoadFields	rule
 marks	rule
 ReadIsolation UpdLock	rule
 callee is the calling object	cells	Yes
+instance the call runs on	rule
+ReadIsolation level with a filter	rule
+ReadIsolation level with no filter	cells	none set
