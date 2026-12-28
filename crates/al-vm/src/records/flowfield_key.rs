@@ -96,23 +96,30 @@ impl Session {
                 .all(|&p| calc(p).is_none() || matches!(t.fields[p].ty, RtType::Code(_)))
     }
 
-    /// A row that `Get`, `GetBySystemId` or `Find` reads under a Code lookup key carries the lookup's value, as the
-    /// rows of the key's walk do, and `Next` goes on from it (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads).
-    pub(super) fn read_lookup_key_values(
+    /// A row that a read by itself loads under a lookup key carries the lookup's value, as the rows of the key's walk do,
+    /// and `Next` goes on from it. `Get` and `Find` run under Code lookups only
+    /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads). `GetBySystemId` of a Record runs
+    /// under Code lookups only too; of a RecordRef it runs under every lookup key, and each type of
+    /// [`Session::measured_lookup_key`] is measured (assumption `flowfield-lookup-key-order`).
+    pub(crate) fn read_lookup_key_values(
         &mut self,
         method: RecordOp,
         rec: &Rec,
-        why: &str,
         answer: &Result<Value, Signal>,
     ) -> Result<(), Signal> {
         let read = matches!(method, RecordOp::Get | RecordOp::GetBySystemId | RecordOp::Find);
-        if why != FLOWFIELD_KEY || !read || !matches!(answer, Ok(Value::Boolean(true))) {
+        if !read || rec.borrow().unpinned_buffer != Some(FLOWFIELD_KEY) || !matches!(answer, Ok(Value::Boolean(true))) {
             return Ok(());
         }
         let t = self.table(rec)?;
-        if !self.code_lookup_key(rec, &t) {
+        let measured = match method {
+            RecordOp::GetBySystemId => self.measured_lookup_key(rec, &t),
+            _ => self.code_lookup_key(rec, &t),
+        };
+        if !measured {
             return Ok(());
         }
+        assume(Assumption::FlowfieldLookupKeyOrder);
         let calc = self.calc_of(&t);
         let key = rec.borrow().key;
         let lookups: Vec<usize> = t.keys[key].iter().copied().filter(|&p| calc(p).is_some()).collect();
