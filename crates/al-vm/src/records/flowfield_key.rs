@@ -255,8 +255,21 @@ impl Session {
         rec: &Rec,
         answer: &Result<Value, Signal>,
     ) -> Result<(), Signal> {
+        // `Count` and `IsEmpty` with a filter on a lookup under a Code lookup key: where the lookup source may not be
+        // read, BC counts (corpus-pr3024:"REC KLC Tests"/Denied_OtherFilter). Not built.
+        if matches!(method, RecordOp::Count | RecordOp::IsEmpty)
+            && matches!(answer, Err(Signal::Error(e)) if e.code == "DB:ClientReadDenied")
+            && rec.borrow().unpinned_buffer == Some(FLOWFIELD_KEY)
+        {
+            let t = self.table(rec)?;
+            let calc = self.calc_of(&t);
+            let lookup = |p| calc(p).is_some_and(|c| c.method == al_ir::CalcMethod::Lookup);
+            if self.code_lookup_key(rec, &t) && rec.borrow().filters.iter().any(|f| lookup(f.field)) {
+                return unsupported(format!("Record.{}(): {FLOWFIELD_KEY}", method.name()));
+            }
+        }
         // `Find` walks (`Session::scan_flowfield_key`) or fills the row itself (`row_at_position`).
-        let read = matches!(method, RecordOp::Get | RecordOp::GetBySystemId);
+        let read =matches!(method, RecordOp::Get | RecordOp::GetBySystemId);
         if !read || rec.borrow().unpinned_buffer != Some(FLOWFIELD_KEY) || !matches!(answer, Ok(Value::Boolean(true))) {
             return Ok(());
         }
