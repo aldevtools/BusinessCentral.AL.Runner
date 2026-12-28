@@ -198,7 +198,7 @@ mod tests {
     /// every part that follows the login keeps.
     #[test]
     fn a_login_image_carries_the_refused_call_to_the_session_it_starts() {
-        let mut login = Group1Filters::default();
+        let login = Group1Filters::default();
         login.main_rows.begin(Part::Open);
         login.main_rows.refused_call();
         let frozen = login.image().and_then(|i| i.map(|f| Some(f.clone())));
