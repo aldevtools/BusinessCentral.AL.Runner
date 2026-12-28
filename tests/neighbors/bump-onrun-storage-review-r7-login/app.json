@@ -1,0 +1,23 @@
+{
+  "id": "0b8f5a41-6d2e-4c97-9a13-78640fe5e072",
+  "name": "Neighbors: isolated storage an OnAfterLogin subscriber of a started session changes",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78710,
+      "to": 78719
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+      "name": "System Application",
+      "publisher": "Microsoft",
+      "version": "29.0.0.0"
+    }
+  ]
+}

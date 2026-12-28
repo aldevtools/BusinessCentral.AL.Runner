@@ -1,0 +1,3 @@
+# key	entry
+# Not run on both; the head result carries one more id.
+SS Login Reader::Reads	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
