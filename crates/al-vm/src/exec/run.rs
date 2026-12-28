@@ -1279,6 +1279,10 @@ impl Session {
         }
         self.note_builtin_call(Some(site.id));
         self.note_stream_write(recv, values);
+        // The steps below look for a record, a reference to one or a TextConstant.
+        if values.iter().all(is_scalar) && recv.is_none_or(|r| is_scalar(r) || holds_in_place_kind(r)) {
+            return Ok(());
+        }
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::records::uncreated_import_end_for_operands(values);
@@ -1761,6 +1765,22 @@ fn holds_in_place_kind(v: &Value) -> bool {
                 | al_builtins::library_kind::LibraryKind::TextBuilder,
             _
         )
+    )
+}
+
+/// A number, a Boolean or a text: it leads to no record and is no TextConstant.
+#[inline(always)]
+pub(super) fn is_scalar(v: &Value) -> bool {
+    matches!(
+        v,
+        Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Decimal(_)
+            | Value::Boolean(_)
+            | Value::Byte(_)
+            | Value::Char(_)
+            | Value::Text(_)
+            | Value::Code(_)
     )
 }
 

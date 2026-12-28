@@ -23,6 +23,21 @@ fn site(
     in_place_local(id, reg, recv, n, |_| Some(ty))
 }
 
+/// The operands that skip the record and TextConstant steps of `builtin_prologue` are none those steps look for.
+#[test]
+fn an_operand_the_prologue_looks_at_is_no_scalar() {
+    use super::super::run::is_scalar;
+    use al_builtins::value::{TextConstFrom, Value};
+    for t in [RtType::Integer, RtType::Boolean, RtType::Decimal, RtType::Char] {
+        assert!(is_scalar(&Value::default_for(&t)));
+    }
+    assert!(is_scalar(&Value::Text("a".into())));
+    assert!(!is_scalar(&Value::TextConst("a".into(), TextConstFrom::Label)));
+    for kind in [LibraryKind::RecordRef, LibraryKind::FieldRef, LibraryKind::KeyRef] {
+        assert!(!is_scalar(&Value::default_for(&RtType::Library(kind))));
+    }
+}
+
 #[test]
 fn an_append_on_a_text_builder_local_takes_the_in_place_path() {
     const TB: RtType = RtType::Library(LibraryKind::TextBuilder);
