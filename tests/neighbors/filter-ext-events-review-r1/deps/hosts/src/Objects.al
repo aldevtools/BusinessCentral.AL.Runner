@@ -94,3 +94,67 @@ page 86690 "XA HXW Host"
         }
     }
 }
+
+// A host with rows from OnOpenPage and a page variable control that an extension extends with OnAfterValidate.
+page 86691 "XA HXW Pick Host"
+{
+    PageType = Worksheet;
+    SourceTable = "XA HXW Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(PickCtl; Pick)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                begin
+                end;
+            }
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    var
+        Pick: Enum "XA HXW Doc";
+
+    trigger OnOpenPage()
+    var
+        I: Integer;
+    begin
+        for I := 1 to 6 do begin
+            Rec.Init();
+            Rec.Id := I;
+            Rec.IsHist := I mod 3 = 0;
+            Rec.Insert();
+        end;
+        Rec.FindFirst();
+    end;
+}

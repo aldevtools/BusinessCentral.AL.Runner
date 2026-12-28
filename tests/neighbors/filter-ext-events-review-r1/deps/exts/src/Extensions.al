@@ -108,3 +108,31 @@ codeunit 52440 "XB HXW Subscribers"
         Log.Add('X' + Format(Line.Id));
     end;
 }
+
+pageextension 52441 "XB HXW Pick Ext" extends "XA HXW Pick Host"
+{
+    layout
+    {
+        modify(PickCtl)
+        {
+            trigger OnAfterValidate()
+            begin
+                OnPicked(Rec);
+            end;
+        }
+    }
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPicked(var Line: Record "XA HXW Line")
+    begin
+    end;
+}
+
+codeunit 52441 "XB HXW Pick Subscribers"
+{
+    [EventSubscriber(ObjectType::Page, Page::"XA HXW Pick Host", 'OnPicked', '', false, false)]
+    local procedure OnPickedMove(var Line: Record "XA HXW Line")
+    begin
+        Line.FindLast();
+    end;
+}
