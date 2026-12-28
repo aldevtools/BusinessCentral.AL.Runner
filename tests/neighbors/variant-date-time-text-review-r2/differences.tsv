@@ -15,3 +15,7 @@ VDS Unlisted::UnlistedShapeStatement	REFUSED the error of the statement Evaluate
 VDS Point Before PM Used::PointBetweenMinutesAndPMUsed	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
 VDS TableFilter::TableFilterFieldIsNoDate	ASSUMED variant-to-date-time-contents (corpus PR 2963)
 VDS Trailing::TrailingPointAfterSeconds	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Hour 0::HourZeroPointBeforePM	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Lower p::LowerCasePAfterPoint	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Lower pm 12::LowerCasePMAfterPoint	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Lower pm 13::LowerCasePMHourAbove12	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
