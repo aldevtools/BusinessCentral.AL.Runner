@@ -1007,7 +1007,9 @@ fn unsourced_objects(
     for s in skipped {
         if let SelectError::Missing { dep, .. } = s
             && !dep.id.eq_ignore_ascii_case(APPLICATION_APP_ID)
-            && wanted.get(&dep.id.to_ascii_lowercase()).is_some_and(|&min| best(&dep.id, min).is_none())
+            && wanted
+                .get(&dep.id.to_ascii_lowercase())
+                .is_some_and(|&min| best(&dep.id, min).is_none())
         {
             out.unlisted.push(unlisted(&dep.name, &dep.publisher));
         }
@@ -1668,7 +1670,11 @@ mod tests {
             .finish();
         std::fs::write(dir.path().join("other.app"), navx(&other)).unwrap();
         let loaded = load_dependencies(&Request {
-            project: &project(&[("damaged", "damaged", "1.0.0.0"), ("other", "other", "1.0.0.0")]),
+            project: &project(&[
+                ("damaged", "damaged", "1.0.0.0"),
+                ("other", "other", "1.0.0.0"),
+                ("gone", "gone", "1.0.0.0"),
+            ]),
             workspace_apps: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Skip,
@@ -1681,7 +1687,7 @@ mod tests {
         // Their objects are not known, which is not the same as none; so are those of a dependency with no package.
         assert_eq!(
             loaded.unsourced.unlisted,
-            ["`damaged` by Test", "`other` by Test"]
+            ["`gone` by P", "`damaged` by Test", "`other` by Test"]
         );
         for file in ["damaged.app", "other.app"] {
             assert!(

@@ -97,13 +97,7 @@ fn put_text(t: &TableDef, r: &mut Row, id: u32, text: &str) -> bool {
 }
 
 /// The rows of API object `o`, or the one row that stands for its unmeasured ones.
-fn rows_of(
-    c: &Catalog,
-    t: &TableDef,
-    o: &ObjectHead,
-    mut row: Row,
-    target: Option<&al_version::Target>,
-) -> Vec<Entry> {
+fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row, target: Option<&al_version::Target>) -> Vec<Entry> {
     let mut known = vec![OBJECT_TYPE, OBJECT_ID, PACKAGE_ID];
     let mut missing = None;
     for (id, property) in FROM_PROPERTY {
@@ -129,16 +123,19 @@ fn rows_of(
         set!(row, t, id, Value::Boolean(o.kind == ObjKind::Page && !denied));
     }
     // Not set was measured by corpus PR 2965; Pending on one major alone (corpus PR 3006); No was not measured.
-    let obsolete = prop(o, "ObsoleteState").map(ident).filter(|state| {
-        !(state.eq_ignore_ascii_case("Pending") && al_version::api_obsolete_pending_measured(target))
-    });
+    let obsolete = prop(o, "ObsoleteState")
+        .map(ident)
+        .filter(|state| !(state.eq_ignore_ascii_case("Pending") && al_version::api_obsolete_pending_measured(target)));
     let versions = prop(o, "APIVersion").and_then(|_| api_versions(o));
     let microsoft = (c.apps.get(o.app as usize)).is_some_and(|a| a.publisher.eq_ignore_ascii_case("Microsoft"));
     let why = match (microsoft, missing, &versions) {
         (true, ..) => "it belongs to an app of Microsoft".to_string(),
         (_, Some(property), _) => format!("its {property} is not declared, or is longer than the column"),
         (_, _, None) => "its APIVersion is not declared".to_string(),
-        _ if obsolete.is_some() => format!("its ObsoleteState = {} is not measured here", obsolete.unwrap_or_default()),
+        _ if obsolete.is_some() => format!(
+            "its ObsoleteState = {} is not measured here",
+            obsolete.unwrap_or_default()
+        ),
         (false, None, Some(versions)) => {
             let rows: Option<Vec<Entry>> = (versions.iter())
                 .map(|version| {

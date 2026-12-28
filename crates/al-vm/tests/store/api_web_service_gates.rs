@@ -362,12 +362,7 @@ fn shapes(bc: &str) -> Built {
 
 #[test]
 fn a_positioned_search_from_inside_the_keys_of_an_unmeasured_object_is_refused() {
-    for cell in [
-        "AfterBlankKey",
-        "AfterNamedKey",
-        "BeforeBlankKey",
-        "AfterByName",
-    ] {
+    for cell in ["AfterBlankKey", "AfterNamedKey", "BeforeBlankKey", "AfterByName"] {
         refusal(scans(&[(ObjKind::Page, 50300)]).run_in("C", cell));
     }
     // Keys of another object decide: nothing of page 50300 is before page 50101 or after its own keys.
@@ -404,13 +399,7 @@ fn a_package_whose_objects_are_not_known_hides_an_unknown_number_of_rows() {
 
 #[test]
 fn a_column_nobody_measured_for_an_object_cannot_leave_its_row_out() {
-    for cell in [
-        "ByObjectName",
-        "ByNamespace",
-        "ByInsert",
-        "ByModify",
-        "ByDelete",
-    ] {
+    for cell in ["ByObjectName", "ByNamespace", "ByInsert", "ByModify", "ByDelete"] {
         let why = refusal(shapes("29.0").run_in("D", cell));
         assert!(why.contains("'No Publisher'"), "{cell}: {why}");
     }
