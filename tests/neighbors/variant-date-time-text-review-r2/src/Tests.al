@@ -1,0 +1,194 @@
+// One codeunit per shape: a refused test flags the tests after it in the same codeunit.
+table 78660 "VDS Row"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; F; TableFilter) { }
+    }
+}
+
+report 78661 "VDS Report"
+{
+    ProcessingOnly = true;
+}
+
+xmlport 78662 "VDS Port"
+{
+    schema
+    {
+        textelement(root) { }
+    }
+}
+
+interface "VDS Shape"
+{
+    procedure Size(): Integer;
+}
+
+codeunit 78663 "VDS Square" implements "VDS Shape"
+{
+    procedure Size(): Integer
+    begin
+        exit(1);
+    end;
+}
+
+enum 78664 "VDS Shapes" implements "VDS Shape"
+{
+    value(0; Square)
+    {
+        Implementation = "VDS Shape" = "VDS Square";
+    }
+}
+
+codeunit 78665 "VDS Report Variable"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReportVariableIsNoDate()
+    var
+        Rep: Report "VDS Report";
+        V: Variant;
+    begin
+        V := Rep;
+        asserterror Variant2Date(V);
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78666 "VDS XmlPort Variable"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure XmlPortVariableIsNoTime()
+    var
+        Port: XmlPort "VDS Port";
+        V: Variant;
+    begin
+        V := Port;
+        asserterror Variant2Time(V);
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78667 "VDS Interface"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure InterfaceIsNoDate()
+    var
+        Shape: Interface "VDS Shape";
+        V: Variant;
+    begin
+        Shape := "VDS Shapes"::Square;
+        V := Shape;
+        asserterror Variant2Date(V);
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78668 "VDS List"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListIsNoTime()
+    var
+        L: List of [Date];
+        V: Variant;
+    begin
+        V := L;
+        asserterror Variant2Time(V);
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78669 "VDS TableFilter"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableFilterFieldIsNoDate()
+    var
+        Row: Record "VDS Row";
+        V: Variant;
+    begin
+        V := Row.F;
+        asserterror Variant2Date(V);
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78670 "VDS 13 PM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OneFieldHourAbove12()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 13 PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78671 "VDS Point 13 PM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LeadingPointHourAbove12()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 .13 PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78672 "VDS Hyphen PM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure HyphenHourAbove12()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 13-05 PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78673 "VDS Trailing"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TrailingPointAfterSeconds()
+    var
+        T: Time;
+    begin
+        asserterror Evaluate(T, '12.34.56.');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78674 "VDS 2305 PM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure BareDigitsHourAbove12()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 2305 PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}

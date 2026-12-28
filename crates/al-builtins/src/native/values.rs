@@ -98,6 +98,8 @@ fn not_of_variant_type(
     let measured = match content {
         // A codeunit variable and an interface variable hold one; a report and an XmlPort variable do too.
         Some(Codeunit(instance)) => c.is_codeunit_instance(instance.borrow().object),
+        // A TableFilter field's value.
+        Some(Library(K::Other(name), _)) if name == "TableFilter" => true,
         // Measured for Variant2Date only.
         Some(Library(K::WebServiceActionContext, _)) => class == "NavDate",
         content => matches!(
