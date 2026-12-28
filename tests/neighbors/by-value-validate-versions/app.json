@@ -1,0 +1,14 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-105860000001",
+  "name": "Neighbors 10586 by value validate",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [
+    {
+      "from": 59070,
+      "to": 59099
+    }
+  ]
+}
