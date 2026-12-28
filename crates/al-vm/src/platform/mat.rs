@@ -38,6 +38,8 @@ pub(crate) struct Entry {
     pub also_in: Vec<(al_builtins::assumptions::Assumption, Vec<usize>)>,
     /// The row is not listed, and a read that would have reached it marks ([`Entry::left_out`]).
     pub left_out: Option<al_builtins::assumptions::Assumption>,
+    /// Where the row sorts among the keys with its known prefix is not known ([`Entry::seek_by_prefix`]).
+    pub open_tail: bool,
 }
 
 impl Entry {
@@ -56,6 +58,7 @@ impl Entry {
             assumed_cols: Vec::new(),
             also_in: Vec::new(),
             left_out: None,
+            open_tail: false,
         }
     }
     pub(crate) fn poisoned(key_only: Row, why: String) -> Entry {
@@ -73,6 +76,7 @@ impl Entry {
             assumed_cols: Vec::new(),
             also_in: Vec::new(),
             left_out: None,
+            open_tail: false,
         }
     }
     /// A row the listing does not have, on the word of assumption `a`: no read returns or counts it, and a count, a `Get`
@@ -98,7 +102,15 @@ impl Entry {
             assumed_cols: Vec::new(),
             also_in: Vec::new(),
             left_out: None,
+            open_tail: false,
         }
+    }
+    /// The positions of the columns of a poisoned row that hold real values.
+    /// A poisoned row whose unknown key columns can sort anywhere within its known prefix: a positioned scan from a key
+    /// with that prefix (any position, for a secondary key) cannot say that its rows are not the next ones.
+    pub(crate) fn seek_by_prefix(mut self) -> Entry {
+        self.open_tail = true;
+        self
     }
     /// The positions of the columns of a poisoned row that hold real values.
     pub(crate) fn with_known_cols(mut self, cols: Vec<usize>) -> Entry {
@@ -256,6 +268,8 @@ pub(crate) struct Mat {
     assumed_rows: Vec<ColumnMark>,
     /// The rows left out on an assumption's word ([`Entry::left_out`]), each with it.
     left_out: Vec<(Row, al_builtins::assumptions::Assumption)>,
+    /// The rows of [`Entry::seek_by_prefix`].
+    open_tail: Vec<usize>,
     /// The columns of `assumed_rows`, each once, and how many different assumptions those rows rest on: a scan that reads
     /// none of the columns, or has marked every assumption, looks at no more of them (`seen_filtered`).
     assumed_cols: Box<[usize]>,
@@ -444,7 +458,11 @@ impl Mat {
         let mut assumed_rows = Vec::new();
         let mut unmarked_rows = Vec::new();
         let mut also_assumed = Vec::new();
+        let mut open_tail = Vec::new();
         for (i, (_, e)) in keyed.into_iter().enumerate() {
+            if e.open_tail {
+                open_tail.push(i);
+            }
             if let (false, Some(a)) = (e.assumed_cols.is_empty(), e.assumed) {
                 assumed_rows.push((i as u32, a, e.assumed_cols.clone().into_boxed_slice()));
             }
@@ -495,6 +513,7 @@ impl Mat {
             unmarked_rows,
             assumed_rows,
             left_out,
+            open_tail,
             assumed_cols,
             assumed_kinds,
             clean,
@@ -664,6 +683,7 @@ impl Mat {
             unmarked_rows: self.unmarked_rows.clone(),
             assumed_rows: self.assumed_rows.clone(),
             left_out: self.left_out.clone(),
+            open_tail: self.open_tail.clone(),
             assumed_cols: self.assumed_cols.clone(),
             assumed_kinds: self.assumed_kinds,
             clean: self.clean,
@@ -703,6 +723,7 @@ impl Mat {
                 .map(|(_, a, c)| (*a, c.to_vec()))
                 .collect(),
             left_out: None,
+            open_tail: self.open_tail.contains(&i),
         })
     }
 
@@ -902,6 +923,18 @@ impl Mat {
                 }
             }
         };
+        if let Some(a) = scan.after {
+            // The position of such a row is not known: the comparisons below, on its placeholder key, would skip it.
+            for &i in &self.open_tail {
+                let known = self.known[i].min(a.len());
+                if (scan.key != 0 || key_cmp(&t.primary_key(&self.rows[i])[..known], &a[..known]) == Ordering::Equal)
+                    && self.poisoned_may_pass(t, i, scan.filters)
+                    && let Some(why) = &self.poison[i]
+                {
+                    return Err(refusal(t, why));
+                }
+            }
+        }
         if scan.key == 0 {
             // Sorted by this very key: start where the position says and walk.
             let start = match scan.after {

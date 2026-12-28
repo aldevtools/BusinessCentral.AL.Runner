@@ -2,8 +2,9 @@
 //!
 //! Every read rests on assumption `api-web-service-rows` (corpus PRs 2965 and 2974). A Card page, a Normal query and a codeunit have
 //! no row. An API object whose rows nobody measured (one of Microsoft's apps, or one that declares no publisher, group or
-//! version) is one row that refuses each read its known columns do not exclude, and so is each page and query of a package
-//! without AL source (it can be an API object). Install code is not served: there the table has no provider.
+//! version, or has an ObsoleteState that was not measured) is one row that refuses each read its known columns do not
+//! exclude, and so is each page and query of a package without AL source (it can be an API object), and so are the pages
+//! and queries of a dependency whose objects cannot be read. Install code is not served: there the table has no provider.
 //!
 //! Entry points: `rows`, `as_served`.
 
@@ -96,7 +97,13 @@ fn put_text(t: &TableDef, r: &mut Row, id: u32, text: &str) -> bool {
 }
 
 /// The rows of API object `o`, or the one row that stands for its unmeasured ones.
-fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row) -> Vec<Entry> {
+fn rows_of(
+    c: &Catalog,
+    t: &TableDef,
+    o: &ObjectHead,
+    mut row: Row,
+    target: Option<&al_version::Target>,
+) -> Vec<Entry> {
     let mut known = vec![OBJECT_TYPE, OBJECT_ID, PACKAGE_ID];
     let mut missing = None;
     for (id, property) in FROM_PROPERTY {
@@ -106,28 +113,32 @@ fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row) -> Vec<Entry
         }
     }
     // Facts of the object, the same in each of its rows: its name without the namespace, its full namespace (blank
-    // without one) and the write columns (corpus PR 2974, "TBL AWF Tests").
+    // without one) and the write columns (corpus PR 2974, "TBL AWF Tests"). They are never in `known`: of an object
+    // whose rows are not measured, a filter on them cannot leave the row out.
     let namespace = o.namespace.as_deref().unwrap_or_default();
     for (id, column, text) in [
         (OBJECT_NAME, "Object Name", o.name.as_str()),
         (AL_NAMESPACE, "AL Namespace", namespace),
     ] {
-        match put_text(t, &mut row, id, text) {
-            true => known.push(id),
-            false => missing = Some(column),
+        if !put_text(t, &mut row, id, text) {
+            missing = Some(column);
         }
     }
     for (id, property) in WRITE_ALLOWED {
         let denied = prop(o, property).is_some_and(|v| ident(v).eq_ignore_ascii_case("false"));
         set!(row, t, id, Value::Boolean(o.kind == ObjKind::Page && !denied));
-        known.push(id);
     }
+    // Not set was measured by corpus PR 2965; Pending on one major alone (corpus PR 3006); No was not measured.
+    let obsolete = prop(o, "ObsoleteState").map(ident).filter(|state| {
+        !(state.eq_ignore_ascii_case("Pending") && al_version::api_obsolete_pending_measured(target))
+    });
     let versions = prop(o, "APIVersion").and_then(|_| api_versions(o));
     let microsoft = (c.apps.get(o.app as usize)).is_some_and(|a| a.publisher.eq_ignore_ascii_case("Microsoft"));
     let why = match (microsoft, missing, &versions) {
         (true, ..) => "it belongs to an app of Microsoft".to_string(),
         (_, Some(property), _) => format!("its {property} is not declared, or is longer than the column"),
         (_, _, None) => "its APIVersion is not declared".to_string(),
+        _ if obsolete.is_some() => format!("its ObsoleteState = {} is not measured here", obsolete.unwrap_or_default()),
         (false, None, Some(versions)) => {
             let rows: Option<Vec<Entry>> = (versions.iter())
                 .map(|version| {
@@ -142,7 +153,15 @@ fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row) -> Vec<Entry
         }
     };
     let why = format!("the rows of API {} '{}' are not measured: {why}", o.kind, o.name);
-    vec![Entry::poisoned_prefix(row, 2, why).with_known_cols(columns(t, &known))]
+    vec![unmeasured(row, 2, why, columns(t, &known))]
+}
+
+/// The one row for rows nobody measured: the first `prefix` key columns and the columns `known` are real, and its other
+/// key columns can sort anywhere, so a positioned search from inside the prefix refuses too.
+fn unmeasured(row: Row, prefix: usize, why: String, known: Vec<usize>) -> Entry {
+    Entry::poisoned_prefix(row, prefix, why)
+        .with_known_cols(known)
+        .seek_by_prefix()
 }
 
 /// The rows of table `t`, in no order (the listing sorts them by the primary key).
@@ -161,7 +180,7 @@ pub(super) fn rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         set!(row, t, OBJECT_ID, Value::Integer(id as i32));
         set!(row, t, PUBLISHED, Value::Boolean(true));
         set!(row, t, PACKAGE_ID, Value::Guid(package_ids(&c, o).0));
-        out.extend(rows_of(&c, t, o, row));
+        out.extend(rows_of(&c, t, o, row, engine.target.as_ref()));
     }
     out.extend(unsourced_rows(&engine.unsourced_objects, t, &blank));
     out
@@ -183,7 +202,17 @@ fn unsourced_rows(unsourced: &UnsourcedObjects, t: &TableDef, blank: &Blank) -> 
             set!(row, t, OBJECT_ID, Value::Integer(o.id));
             let why = format!("its rows are not measured: {}", declared_in(package, o));
             let known = columns(t, &[OBJECT_TYPE, OBJECT_ID]);
-            out.push(Entry::poisoned_prefix(row, 2, why).with_known_cols(known));
+            out.push(unmeasured(row, 2, why, known));
+        }
+    }
+    // A dependency whose objects nobody can list: any id, as a page or as a query.
+    if !unsourced.unlisted.is_empty() {
+        let names = unsourced.unlisted.join(" and ");
+        for object_type in [8, 9] {
+            let mut row = blank.row();
+            set!(row, t, OBJECT_TYPE, option(t, OBJECT_TYPE, object_type));
+            let why = format!("its rows are not measured: the objects of the dependency {names} cannot be read");
+            out.push(unmeasured(row, 1, why, columns(t, &[OBJECT_TYPE])));
         }
     }
     out

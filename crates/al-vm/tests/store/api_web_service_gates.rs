@@ -102,6 +102,7 @@ codeunit 50110 C
 
 fn package(objects: &[(ObjKind, i32)]) -> UnsourcedObjects {
     UnsourcedObjects {
+        unlisted: Vec::new(),
         packages: vec![UnsourcedPackage {
             app_id: "22222222-0000-0000-0000-000000000031".into(),
             name: "Sym Lib".into(),
@@ -211,4 +212,220 @@ fn a_read_that_cannot_reach_an_object_of_a_package_without_source_is_answered() 
     // A package that declares no page and no query hides no row.
     let mut b = built(&[(ObjKind::Codeunit, 50301), (ObjKind::Table, 50302)]);
     assert_eq!(text(b.run_in("C", "Count_")), "1");
+}
+
+/// Searches that start at a key of page 50300, of which only Object Type and Object ID are known: its unmeasured rows
+/// can sort on either side of any such position.
+const SCANS: &str = r#"
+    procedure At(Id: Integer; Name: Text; Which: Text): Text
+    begin
+        A.Init();
+        A."Object Type" := A."Object Type"::Page;
+        A."Object ID" := Id;
+        A."Service Name" := Name;
+        exit(Format(A.Find(Which)));
+    end;
+
+    procedure AfterBlankKey(): Text
+    begin
+        A.SetRange("Object Type", A."Object Type"::Page);
+        A.SetRange("Object ID", 50300);
+        exit(At(50300, '', '>'));
+    end;
+
+    procedure AfterNamedKey(): Text
+    begin
+        A.SetRange("Object ID", 50300);
+        exit(At(50300, 'x', '>'));
+    end;
+
+    procedure BeforeBlankKey(): Text
+    begin
+        A.SetRange("Object ID", 50300);
+        exit(At(50300, '', '<'));
+    end;
+
+    procedure AfterByName(): Text
+    begin
+        A.SetCurrentKey("Service Name");
+        A.SetRange("Object ID", 50300);
+        exit(At(50300, 'x', '>'));
+    end;
+
+    procedure BeforeOwnKey(): Text
+    begin
+        A.SetRange("Object ID", 50101);
+        exit(At(50101, '', '<'));
+    end;
+
+    procedure AfterPackage(): Text
+    begin
+        A.SetRange("Object ID", 50101);
+        exit(At(50300, '', '>'));
+    end;
+"#;
+
+/// The rows of API objects nobody measured, on a build that declares the newer columns.
+const SHAPES: &str = r#"
+page 50102 "No Publisher"
+{
+    PageType = API;
+    SourceTable = Row;
+    EntityName = 'nopub';
+    EntitySetName = 'nopubs';
+    ODataKeyFields = SystemId;
+    layout { area(Content) { repeater(R) { field(id; Rec.SystemId) { } } } }
+}
+page 50103 "Old Pending"
+{
+    PageType = API;
+    SourceTable = Row;
+    APIPublisher = 'own';
+    APIGroup = 'grp';
+    APIVersion = 'v1.0';
+    EntityName = 'pending';
+    EntitySetName = 'pendings';
+    ODataKeyFields = SystemId;
+    ObsoleteState = Pending;
+    layout { area(Content) { repeater(R) { field(id; Rec.SystemId) { } } } }
+}
+page 50104 "Old No"
+{
+    PageType = API;
+    SourceTable = Row;
+    APIPublisher = 'own';
+    APIGroup = 'grp';
+    APIVersion = 'v1.0';
+    EntityName = 'kept';
+    EntitySetName = 'kepts';
+    ODataKeyFields = SystemId;
+    ObsoleteState = No;
+    layout { area(Content) { repeater(R) { field(id; Rec.SystemId) { } } } }
+}
+codeunit 50111 D
+{
+    var A: Record "Api Web Service";
+
+    local procedure One(Id: Integer): Text
+    begin
+        A.Reset();
+        A.SetRange("Object ID", Id);
+        exit(Format(A.Count()));
+    end;
+
+    procedure Plain(): Text begin exit(One(50101)); end;
+    procedure NoPublisher(): Text begin exit(One(50102)); end;
+    procedure Pending(): Text begin exit(One(50103)); end;
+    procedure ExplicitNo(): Text begin exit(One(50104)); end;
+
+    local procedure Without(Id: Integer; FieldNo: Integer): Text
+    var R: RecordRef; F: FieldRef; G: FieldRef;
+    begin
+        R.Open(2000000193);
+        F := R.Field(6);
+        F.SetRange(Id);
+        G := R.Field(FieldNo);
+        if FieldNo >= 24 then G.SetRange(false) else G.SetRange('nothing');
+        exit(Format(R.Count()));
+    end;
+
+    procedure ByObjectName(): Text begin exit(Without(50102, 22)); end;
+    procedure ByNamespace(): Text begin exit(Without(50102, 23)); end;
+    procedure ByInsert(): Text begin exit(Without(50102, 24)); end;
+    procedure ByModify(): Text begin exit(Without(50102, 25)); end;
+    procedure ByDelete(): Text begin exit(Without(50102, 26)); end;
+}
+"#;
+
+const NEW_COLUMNS: &str = r#"field(22; "Object Name"; Text[30]) { }
+        field(23; "AL Namespace"; Text[500]) { }
+        field(24; "Insert Allowed"; Boolean) { }
+        field(25; "Modify Allowed"; Boolean) { }
+        field(26; "Delete Allowed"; Boolean) { }
+    }
+    keys {"#;
+
+fn scans(objects: &[(ObjKind, i32)]) -> Built {
+    let at = SRC.rfind('}').expect("the codeunit ends");
+    let src = format!("{}{SCANS}}}\n", &SRC[..at]);
+    Built::with(al_testkit::compile(&src), |e| {
+        e.unsourced_objects = Arc::new(package(objects))
+    })
+}
+
+fn shapes(bc: &str) -> Built {
+    let src = SRC.replacen("}\n    keys {", NEW_COLUMNS, 1);
+    let src = format!("{src}{SHAPES}");
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap());
+    Built::with(al_testkit::compile(&src), |e| e.target = Some(target))
+}
+
+#[test]
+fn a_positioned_search_from_inside_the_keys_of_an_unmeasured_object_is_refused() {
+    for cell in [
+        "AfterBlankKey",
+        "AfterNamedKey",
+        "BeforeBlankKey",
+        "AfterByName",
+    ] {
+        refusal(scans(&[(ObjKind::Page, 50300)]).run_in("C", cell));
+    }
+    // Keys of another object decide: nothing of page 50300 is before page 50101 or after its own keys.
+    for (cell, expected) in [("BeforeOwnKey", "No"), ("AfterPackage", "No")] {
+        let got = scans(&[(ObjKind::Page, 50300)]).run_in("C", cell);
+        assert_eq!(text(got), expected, "{cell}");
+    }
+}
+
+#[test]
+fn a_package_whose_objects_are_not_known_hides_an_unknown_number_of_rows() {
+    let unlisted = || {
+        Built::with(al_testkit::compile(SRC), |e| {
+            e.unsourced_objects = Arc::new(UnsourcedObjects {
+                packages: Vec::new(),
+                unlisted: vec!["`Lost Lib` by Test".into()],
+            })
+        })
+    };
+    for cell in [
+        "Count_",
+        "Empty",
+        "First",
+        "OwnPage",
+        "OwnId",
+        "Queries",
+        "PackagePageKey",
+        "GetRow",
+    ] {
+        let why = refusal(unlisted().run_in("C", cell));
+        assert!(why.contains("`Lost Lib` by Test"), "{cell}: {why}");
+    }
+}
+
+#[test]
+fn a_column_nobody_measured_for_an_object_cannot_leave_its_row_out() {
+    for cell in [
+        "ByObjectName",
+        "ByNamespace",
+        "ByInsert",
+        "ByModify",
+        "ByDelete",
+    ] {
+        let why = refusal(shapes("29.0").run_in("D", cell));
+        assert!(why.contains("'No Publisher'"), "{cell}: {why}");
+    }
+}
+
+#[test]
+fn obsolete_state_is_served_as_far_as_it_was_measured() {
+    for bc in ["27.5", "28.5", "29.0"] {
+        let mut b = shapes(bc);
+        assert_eq!(text(b.run_in("D", "Plain")), "1", "{bc}");
+        let why = refusal(b.run_in("D", "ExplicitNo"));
+        assert!(why.contains("ObsoleteState"), "{bc}: {why}");
+    }
+    assert_eq!(text(shapes("28.5").run_in("D", "Pending")), "1");
+    for bc in ["27.5", "29.0"] {
+        refusal(shapes(bc).run_in("D", "Pending"));
+    }
 }
