@@ -3290,7 +3290,7 @@ codeunit 50993 T {
 }
 
 #[test]
-fn extension_save_record_still_calls_the_base_procedure() {
+fn extension_save_record_beside_an_internal_base_procedure_runs_the_platform_method() {
     let outcomes = run_with_deps(
         &[],
         r###"
@@ -3323,10 +3323,8 @@ codeunit 50995 T {
 }
 "###,
     );
-    assert!(
-        matches!(outcomes.as_slice(), [(_, Outcome::Fail(reason))] if reason == "base SaveRecord procedure"),
-        "{outcomes:?}"
-    );
+    // The base procedure raises, so a pass says the platform method ran (corpus-pr3022:"OPM2 Own Method Tests"/BasePageInternal).
+    assert!(matches!(outcomes.as_slice(), [(_, Outcome::Pass)]), "{outcomes:?}");
 }
 
 /// A test that invokes `action` of the page and passes with the assumption mark. The own procedure raises an error,
