@@ -84,7 +84,7 @@ pub(crate) enum Opened {
 struct Before {
     saved: crate::isolated_commit::Saved,
     committed_row_version: i64,
-    isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
+    isolated: crate::IsolatedLeft,
     isolated_committed: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     autoinc: std::collections::HashMap<(String, u32), i64>,
@@ -196,7 +196,7 @@ impl Session {
         let before = Before {
             saved: self.isolated_subscriber_save(),
             committed_row_version: self.tx.committed_row_version,
-            isolated_storage: self.isolated_storage.clone(),
+            isolated: self.isolated_left(),
             isolated_committed: self.isolated_committed.clone(),
             sequences: self.sequences.clone(),
             autoinc: self.autoinc.clone(),
@@ -291,7 +291,7 @@ impl Session {
             self.started_open.asks = asks | marks;
         }
         self.mark_tables_changed_since(counter, marks);
-        if self.isolated_storage != before.isolated_storage {
+        if self.isolated_storage != before.isolated.storage {
             self.store.write_kept(KeptState::IsolatedStorage, marks);
         }
         if self.sequences != before.sequences {
@@ -374,7 +374,7 @@ impl Session {
             .borrow_mut()
             .retain(|id, _| before.media.contains(id));
         *self.media.sets.borrow_mut() = before.media_sets;
-        self.isolated_storage = before.isolated_storage;
+        self.undo_isolated(&before.isolated);
         self.isolated_committed = before.isolated_committed;
         self.sequences = before.sequences;
         self.autoinc = before.autoinc;

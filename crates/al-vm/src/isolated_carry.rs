@@ -22,7 +22,7 @@ pub(crate) enum OneChange {
 
 /// The isolated storage of a session at one moment ([`Session::isolated_left`]) and the changes that led to it.
 pub struct IsolatedLeft {
-    storage: HashMap<Slot, (String, bool, bool)>,
+    pub(crate) storage: HashMap<Slot, (String, bool, bool)>,
     one_change: HashMap<Slot, Option<OneChange>>,
     outside_tests: u64,
 }
@@ -115,6 +115,13 @@ impl Session {
     /// method body (`ListTestCases`), in a data source method, or in a started session.
     pub fn isolated_changed_outside_tests_since(&self, left: &IsolatedLeft) -> bool {
         self.access_notes.isolated_outside_tests != left.outside_tests
+    }
+
+    /// Takes back everything since `left`, as if the code that ran since then had not: [`Session::restore_isolated`], and
+    /// the count of changes that no test made (the undo of a company open that is not served).
+    pub(crate) fn undo_isolated(&mut self, left: &IsolatedLeft) {
+        self.restore_isolated(left);
+        self.access_notes.isolated_outside_tests = left.outside_tests;
     }
 
     /// Puts the isolated storage back to `left`: what changed it since then is not there and is not counted as a change.
