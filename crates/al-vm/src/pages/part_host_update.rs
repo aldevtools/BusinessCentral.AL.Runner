@@ -428,7 +428,8 @@ impl Session {
     /// OnAfterGetCurrRecord only copies fields of Rec into variables, without OnAfterGetRecord, subscriber or hidden
     /// part; a scan control with OnValidate; the drilldown's part (control `link`) and exactly two other part controls,
     /// one before and one after it, showing the same page, each shown, linked without a provider and open as a ListPart.
-    /// All three parts are quiet (`quiet_part`). Any other host keeps its old row (al-runner issue 12295).
+    /// No control of the host has a computed property; all three parts are quiet (`quiet_part`), the ListParts also
+    /// `quiet_list`. Any other host keeps its old row (al-runner issue 12295).
     fn saved_scan_document(&self, host: &St, link: usize, scan: usize) -> bool {
         let engine = self.engine();
         let object = host.borrow().object as usize;

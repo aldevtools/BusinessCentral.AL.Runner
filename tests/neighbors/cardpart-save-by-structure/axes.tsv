@@ -6,13 +6,18 @@ place of the other parts	cells	one before, one after
 pages the other parts show	cells	the same ListPart
 host OnAfterGetCurrRecord	cells	assigns variables from fields of Rec
 who modifies the host row in the scan	cells	the Rec of the validation
-row the scan modifies	cells	the row Rec stands on at CurrPage.Update
+row the scan modifies	cells	the row Rec stood on when the validation started
 CardPart and ListPart page extensions	cells	absent
 CardPart and ListPart page subscribers	cells	absent
-CardPart and ListPart OnOpenPage, OnFindRecord, OnNextRecord, OnAfterGetRecord, OnAfterGetCurrRecord	cells	absent
+CardPart and ListPart page triggers	cells	absent
 host OnAfterGetRecord	cells	absent
 CardPart UpdatePropagation	cells	Both
 host opened by	cells	OpenNew, saved
 test write after the drilldown	cells	Value
 object and member names	no-shape	the gate reads no name; issue 11612 asks for the same structure under other names
 CurrPage.Update in the scan	cells	false
+computed control property on the host, the CardPart and the ListParts	cells	absent
+ListPart control triggers	cells	absent
+ListPart line table code	cells	absent
+ListPart line table extensions	cells	absent
+ListPart line table subscribers	cells	absent
