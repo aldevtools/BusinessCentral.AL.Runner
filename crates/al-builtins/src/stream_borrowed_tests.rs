@@ -282,3 +282,24 @@ fn a_blob_copied_into_itself_is_not_cut() {
     assert!(cuts(&b, &blob(b"xy")));
     clear_hits();
 }
+
+#[test]
+fn a_port_drops_its_mark_only_behind_a_measured_write() {
+    let marked: &[u8] = &[0xFF, 0xFE, b'<', 0];
+    let b = blob(b"ab");
+    b.borrow_mut().write_pos = 2;
+    assert_eq!(
+        unmarked_behind_bytes(&b, marked),
+        marked,
+        "behind another port's bytes"
+    );
+    b.borrow_mut()
+        .line_breaks
+        .note_text_write(Encoding::MsDos);
+    assert_eq!(unmarked_behind_bytes(&b, marked), &marked[2..]);
+    let xml = blob(b"ab");
+    xml.borrow_mut().write_pos = 2;
+    xml.borrow_mut().xml_position = true;
+    assert_eq!(unmarked_behind_bytes(&xml, marked), &marked[2..]);
+    clear_hits();
+}
