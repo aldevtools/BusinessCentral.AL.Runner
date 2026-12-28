@@ -313,7 +313,10 @@ impl Session {
     /// part its own alone (TP3R/F_G_PACT_OK_3).
     pub(super) fn landed_parts_before_call(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         let Some(call) = call else { return Ok(()) };
-        if matches!(Self::tree_root(st).0.borrow().lookup_reads, LookupReads::Closing | LookupReads::Ending) {
+        if matches!(
+            Self::tree_root(st).0.borrow().lookup_reads,
+            LookupReads::Closing | LookupReads::Ending
+        ) {
             self.end_landings(st)?;
         }
         Self::selection_before_call(st, call, Self::invokes_close(st));
@@ -547,7 +550,10 @@ impl Session {
 
     /// Whether an Update is measured from the OnValidate of the control `control` of the host `st`: bound to a page variable.
     fn update_measured_from(&self, st: &St, control: usize) -> bool {
-        matches!(page_of(&self.engine(), st).controls[control].binding, ir::Binding::Var(_))
+        matches!(
+            page_of(&self.engine(), st).controls[control].binding,
+            ir::Binding::Var(_)
+        )
     }
 
     /// The host `st` asks its own `CurrPage.Update`: from the OnValidate of a control no Update is measured in, the rule ends
