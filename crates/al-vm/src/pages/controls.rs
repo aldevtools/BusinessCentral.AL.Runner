@@ -267,6 +267,7 @@ impl Session {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
             self.read_parts_that_asked_update(st, &part_updates, &mut start)?;
+            self.reread_rebuilt_parts(st, idx, &part_updates, &start.temporary_parts, update_asked || saved)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
