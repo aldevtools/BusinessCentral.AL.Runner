@@ -22,3 +22,7 @@ page type	ConfirmationDialog	corpus-pr3012:"PTX Held Binding Type Tests"/Confirm
 binder	page extension OnOpenPage	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtOnOpen_RunWithRecordTrapped_CloseEndsBinding
 binder	page extension action	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtAction_RunWithRecordTrapped_CloseEndsBinding
 binder	page extension procedure before Run	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtProcedure_VarBoundBeforeTrappedRun_CloseEndsBinding
+holder of the bound instance	page global	corpus-pr3012:"PTH Held Binding Tests"/VarBoundBeforeTrappedRun_CloseEndsBinding
+holder of the bound instance	page extension global	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtOnOpen_RunWithRecordTrapped_CloseEndsBinding
+end of the trapped page	TestPage.Close	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+end of the trapped page	page left open, variables gone	corpus-pr3012:"PTX Held Binding Type Tests"/Document_HelperReturnsWithTrappedPageOpen_EndsBinding

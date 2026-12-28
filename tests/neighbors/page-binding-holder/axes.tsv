@@ -5,3 +5,5 @@ binder	rule
 close	rule
 page type	cells	Card|List|NavigatePage|Document|ListPlus|Worksheet|StandardDialog|ConfirmationDialog
 holder before the trapped Run	cells	Page
+holder of the bound instance	rule
+end of the trapped page	rule
