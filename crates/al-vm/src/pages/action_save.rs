@@ -18,7 +18,7 @@
 
 use super::pinned_shape::TestCall;
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{assume, Assumption};
 use al_builtins::page_op::PageMethod;
 use al_ir::PageType;
 
@@ -67,7 +67,8 @@ impl Session {
 
     /// Whether the client saves a typed edit before the action's trigger and reads nothing in between, on a Document that
     /// declares OnAfterGetCurrRecord alone, or OnFindRecord with OnNextRecord. The caller handles the other trigger sets.
-    /// Measured with and without parts, and with OnModifyRecord on a page with parts and OnAfterGetCurrRecord
+    /// Measured with and without parts, on a real and on a temporary Rec, and with OnModifyRecord on a page with
+    /// OnAfterGetCurrRecord: with parts, or without parts on a temporary Rec
     /// (document-part-action-calculated-field-not-dirty).
     pub(super) fn saves_edit_before_action(&mut self, st: &St) -> bool {
         let measured = self.edit_saved_first_measured(st);
@@ -202,10 +203,13 @@ impl Session {
         }
         if modify_trigger {
             return matches!(page_type, PageType::Card | PageType::Document)
-                && matches!(
+                && (matches!(
                     (edit, change),
                     (true, Nothing) | (false, OtherRecord { committed: true })
-                );
+                )
+                    // OpenView, on a Document with parts and one of the measured row trigger sets
+                    // (corpus-pr3000:"APH Matrix Tests"/Curr_Modify_OpenView_CalcOnly and its three siblings).
+                    || (!edit && change == Nothing && self.row_triggered(st)));
         }
         match page_type {
             PageType::Document => match change {
@@ -272,7 +276,11 @@ impl Session {
         let modify = self.declares_or_ext_declares(st, "onmodifyrecord");
         self.edited_document(st)
             && match self.row_triggers(st) {
-                [false, true, false, false] => !modify || !st.borrow().parts.is_empty(),
+                // With OnModifyRecord and no part, measured on a temporary Rec only
+                // (corpus-pr3000:"APH Matrix Tests"/Temp_GuardSolo).
+                [false, true, false, false] => {
+                    !modify || !st.borrow().parts.is_empty() || self.page_rec(st).borrow().temporary
+                }
                 [false, false, true, true] => !modify,
                 _ => false,
             }
@@ -318,13 +326,17 @@ impl Session {
 
     /// No row trigger, or on a Document with parts one of the measured sets.
     fn row_triggers_measured(&self, st: &St) -> bool {
-        match self.row_triggers(st) {
-            [false, false, false, false] => true,
-            [_, _, false, false] | [false, false, true, true] => {
-                self.page_type(st) == Some(&PageType::Document) && !st.borrow().parts.is_empty()
-            }
-            _ => false,
-        }
+        matches!(self.row_triggers(st), [false, false, false, false]) || self.row_triggered(st)
+    }
+
+    /// A Document with parts that declares OnAfterGetRecord, OnAfterGetCurrRecord, both, or OnFindRecord with
+    /// OnNextRecord.
+    fn row_triggered(&self, st: &St) -> bool {
+        matches!(
+            self.row_triggers(st),
+            [true, _, false, false] | [false, true, false, false] | [false, false, true, true]
+        ) && self.page_type(st) == Some(&PageType::Document)
+            && !st.borrow().parts.is_empty()
     }
 
     fn modify_record_subscribed(&self, st: &St) -> bool {
