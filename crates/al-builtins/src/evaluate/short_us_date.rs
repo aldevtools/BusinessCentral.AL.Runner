@@ -117,11 +117,8 @@ enum Cell {
     /// The date part reads, the tail is not read: the Date, or the DateTime at midnight.
     DateOnly,
     /// Rejected; with the result used it leaves a last error of this code whose text is not measured. The statement form
-    /// raises the type's own error (measured), unless `statement_measured` is false: then it refuses.
-    LastError {
-        code: &'static str,
-        statement_measured: bool,
-    },
+    /// raises the type's own error, or `The date is not valid.` for the code `DateInvalid`.
+    LastError { code: &'static str },
 }
 
 fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
@@ -132,29 +129,19 @@ fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
     match (datetime, s.tail) {
         // EvalShortUsDate.al Date_ShortDate_*_Return `13/01/25`, `02/30/25`, `00/01/25` (lasterr=Evaluate) and DateTime_ShortDate_*;
         // the statement form is pinned already (Date_Statement_*, DateTime_Statement_* answer as main does).
-        (_, Tail::None) if s.bad && ret_used => Some(Cell::LastError {
-            code: "Evaluate",
-            statement_measured: true,
-        }),
+        (_, Tail::None) if s.bad && ret_used => Some(Cell::LastError { code: "Evaluate" }),
         (_, Tail::None) => None,
         // Date_WithTime_*_Return `13/04/25 12:00 PM` (lasterr=Evaluate), Date_Statement_* (the Date error with the whole text);
         // DateTime_WithTime_* and DateTime_Statement_* (the DateTime error).
-        (_, Tail::Pm1200) if s.bad => Some(Cell::LastError {
-            code: "Evaluate",
-            statement_measured: true,
-        }),
+        (_, Tail::Pm1200) if s.bad => Some(Cell::LastError { code: "Evaluate" }),
         // A day that does not exist with another tail is not measured.
         _ if s.bad => None,
-        // DateTime_WithTime_*_Return `01/04/25 13:00 PM`: lasterr=DateInvalid; the statement form is not measured.
+        // DateTime_WithTime_*_Return `01/04/25 13:00 PM`: lasterr=DateInvalid.
         (true, Tail::Pm1300) => Some(Cell::LastError {
             code: "DateInvalid",
-            statement_measured: false,
         }),
         // DateTime_WithTime_*_Return `01/04/25 25:00` (lasterr=Evaluate), DateTime_Statement_* (the DateTime error).
-        (true, Tail::H2500) => Some(Cell::LastError {
-            code: "Evaluate",
-            statement_measured: true,
-        }),
+        (true, Tail::H2500) => Some(Cell::LastError { code: "Evaluate" }),
         // DateTime_WithTime_* `01/04/25T12:00`: midnight.
         (true, Tail::T1200) => Some(Cell::DateOnly),
         (true, _) => None,
@@ -210,15 +197,17 @@ pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed
             _ => return unsupported(format!("Evaluate of `{text}`: a date part not measured")),
         },
         Cell::LastError { code, .. } if ret_used => Parsed::RejectedUsedCode(code),
+        // The statement form of `13:00 PM` raises the date error (FMEvalTimeForms.al, corpus PR 2990).
         Cell::LastError {
-            statement_measured: true,
-            ..
-        } => Parsed::Rejected,
-        Cell::LastError { .. } => {
-            return unsupported(format!(
-                "the error of the statement Evaluate of `{text}` into a DateTime (not measured)"
+            code: "DateInvalid",
+        } => {
+            assume(Assumption::EvaluateTimeSeparatedForms);
+            return Ok(Parsed::RejectedWith(
+                "The date is not valid.",
+                "DateInvalid",
             ));
         }
+        Cell::LastError { .. } => Parsed::Rejected,
     };
     if !pinned(datetime, ret_used, &s) {
         assume(Assumption::EvaluateDateVariableTimeDropped);
@@ -303,9 +292,10 @@ mod tests {
         }
     }
 
-    /// The statement form of `13:00 PM` into a DateTime is not measured; the form with the result used leaves `DateInvalid`.
+    /// `13:00 PM` into a DateTime: the statement form raises the date error (FMEvalTimeForms.al, corpus PR 2990), the form with
+    /// the result used leaves `DateInvalid`.
     #[test]
-    fn the_statement_form_of_13_pm_into_a_datetime_refuses() {
+    fn the_statement_form_of_13_pm_into_a_datetime_raises_the_date_error() {
         let mut ctx = TestCtx::default();
         assert!(matches!(
             read(&mut ctx, true, "01/04/25 13:00 PM"),
@@ -314,7 +304,10 @@ mod tests {
         ctx.result_ignored = true;
         assert!(matches!(
             read(&mut ctx, true, "01/04/25 13:00 PM"),
-            Err(Signal::Unsupported(_))
+            Ok(Parsed::RejectedWith(
+                "The date is not valid.",
+                "DateInvalid"
+            ))
         ));
     }
 
