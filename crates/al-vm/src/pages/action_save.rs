@@ -238,22 +238,32 @@ impl Session {
         }
     }
 
-    /// The page of the cells with a typed edit: a top-level Document the test opened in Edit mode, with no subscriber to
-    /// OnModifyRecord.
+    /// The page of the cells with a typed edit: a top-level Document the test opened, with no subscriber to
+    /// OnModifyRecord. BC takes a typed value on a page opened with OpenView too and saves it the same way; that is measured
+    /// with parts, OnAfterGetCurrRecord alone and no OnModifyRecord.
     fn edited_document(&self, st: &St) -> bool {
         let opened = {
             let s = st.borrow();
             s.opened_by_test && !s.modal && !s.caught_by_trap && s.host.is_none()
         };
         opened
-            && Self::open_mode(st) == Some(true)
             && self.page_type(st) == Some(&PageType::Document)
             && !self.modify_record_subscribed(st)
+            && match Self::open_mode(st) {
+                Some(true) => true,
+                Some(false) => {
+                    !st.borrow().parts.is_empty()
+                        && !self.declares_or_ext_declares(st, "onmodifyrecord")
+                        && self.row_triggers(st) == [false, true, false, false]
+                }
+                None => false,
+            }
     }
 
-    /// The cells where an action writes after a typed edit: parts and no OnModifyRecord.
+    /// The cells where an action writes after a typed edit: Edit mode, parts and no OnModifyRecord.
     fn edited_document_measured(&self, st: &St) -> bool {
         self.edited_document(st)
+            && Self::open_mode(st) == Some(true)
             && !st.borrow().parts.is_empty()
             && !self.declares_or_ext_declares(st, "onmodifyrecord")
     }
