@@ -44,3 +44,5 @@ return value of the own procedure	another type	corpus-pr3022:"OPM2 Own Method Te
 procedures of the name	0	corpus:"LT TC Bare Page Methods"/SaveRecordAction_BareMatchesCurrPage
 procedures of the name	1	corpus-pr3022:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
 procedures of the name	2	corpus-pr3022:"OPM2 Own Method Tests"/TwoProcedures
+procedures of the name	3	corpus-pr3022:"OPM3 Own Method Count Tests"/PageThree
+procedures of the name	5	corpus-pr3022:"OPM3 Own Method Count Tests"/PageFive

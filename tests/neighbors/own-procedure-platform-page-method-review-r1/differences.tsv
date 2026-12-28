@@ -51,3 +51,4 @@ OPM2 Own Method Tests::ReturnB	ASSUMED own-procedure-beside-page-method,ran-afte
 OPM2 Own Method Tests::ReturnB_Runs	REFUSED running a page that is already open
 OPM2 Own Method Tests::TwoProcedures	ASSUMED own-procedure-beside-page-method
 OPM2 Own Method Tests::TwoProcedures_Runs	REFUSED running a page that is already open
+OPM3 Own Method Count Tests::PageFive	ASSUMED own-procedure-beside-page-method
