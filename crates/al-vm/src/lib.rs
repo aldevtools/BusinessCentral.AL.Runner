@@ -1458,8 +1458,8 @@ pub struct Session {
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
     pub(crate) find_load: Option<VersionHow>,
-    /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
-    pub(crate) find_through_recordref: bool,
+    /// The buffer of the find that runs through a RecordRef, by address (`empty_find_origin.rs`, `FindVia::of`).
+    pub(crate) find_through_recordref: Option<usize>,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
     /// are not a Record variable's (`assigned_audit.rs`).
     pub(crate) through_recordref: bool,
@@ -1584,7 +1584,7 @@ impl Session {
             get_load: false,
             sysid_load: false,
             find_load: None,
-            find_through_recordref: false,
+            find_through_recordref: None,
             through_recordref: false,
             relation_field_no_refs: Default::default(),
             assumed_values_stored: Default::default(),

@@ -2441,7 +2441,7 @@ impl Session {
         if !(rekeys && r.is_ok()) {
             rec.borrow_mut().unpinned_buffer = flag;
         }
-        self.read_lookup_key_values(method, rec, args, &r)?;
+        self.read_lookup_key_values(method, rec, &r)?;
         r
     }
 

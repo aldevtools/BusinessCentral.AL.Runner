@@ -1099,7 +1099,7 @@ impl Session {
                 }
             }
             RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast | RecordOp::Find => {
-                let via = empty_find_origin::FindVia::take(self);
+                let via = empty_find_origin::FindVia::of(self, rec);
                 crate::recmeta::note_find_for_update(rec, method, args);
                 let asc = {
                     let r = rec.borrow();
@@ -1144,7 +1144,9 @@ impl Session {
                             .get(&cx, &t, &pk)
                             .map_err(|e| Signal::unsupported(format!("{e}")))?;
                         match row {
-                            Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => Some(row),
+                            Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => {
+                                self.row_of_find_equal(rec, &t, row)?
+                            }
                             _ => None,
                         }
                     }

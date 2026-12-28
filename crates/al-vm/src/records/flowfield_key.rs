@@ -190,14 +190,31 @@ impl Session {
         Ok(Some(filled))
     }
 
-    /// Whether the scan that runs is a find that AL calls on a Record whose filters leave one primary key: BC then sorts
-    /// nothing, and the lookups of the key stay blank in the row it reads (`3`, `3|3` and `3&3`, not `3..3`).
+    /// `row`, the row that `Find()` or `Find('=')` read by the primary key of the buffer: under a measured lookup key it has
+    /// to stand at the position of the buffer too ([`Session::row_at_position`]), so the blank lookups that a find of one
+    /// key left find nothing. Any other key finds the row by its primary key.
+    pub(super) fn row_of_find_equal(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        row: Vec<Value>,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        if !self.measured_lookup_key(rec, t) {
+            return Ok(Some(row));
+        }
+        let pos = position(t, rec.borrow().key, &rec.borrow().fields);
+        self.row_at_position(rec, t, row, &pos)
+    }
+
+    /// Whether the scan that runs is a find that AL calls on a Record or a RecordRef whose filters leave one primary key: BC
+    /// then sorts nothing, and the lookups of the key stay blank in the row it reads (`3`, `3|3` and `3&3`, not `3..3`).
     fn finds_one_key(&self, rec: &Rec, t: &TableDef) -> bool {
         use RecordOp::{Find, FindFirst, FindLast, FindSet};
         Self::filters_one_key(rec, t)
-            && [Find, FindFirst, FindLast, FindSet]
-                .into_iter()
-                .any(|m| self.is_al_record_call(m, rec))
+            && (empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::RecordRef
+                || [Find, FindFirst, FindLast, FindSet]
+                    .into_iter()
+                    .any(|m| self.is_al_record_call(m, rec)))
     }
 
     /// Whether a filter of `rec` leaves one value of a primary key of one field.
@@ -216,28 +233,18 @@ impl Session {
     }
 
     /// A row that a read by itself loads under a lookup key carries the lookup's value, as the rows of the key's walk do,
-    /// and `Next` goes on from it. `Get` and `Find` run under Code lookups only
+    /// and `Next` goes on from it. `Get` runs under Code lookups only
     /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads). `GetBySystemId` of a Record or a
     /// RecordRef runs under every [`Session::measured_lookup_key`] (assumption `flowfield-lookup-key-order`). With a
-    /// lookup source that may not be read, the row stays loaded and the lookup's read error is raised, as measured. `Find`
-    /// with `-` or `+` is a walk: its row already has the values ([`Session::lookup_walk_asked`]).
+    /// lookup source that may not be read, the row stays loaded and the lookup's read error is raised, as measured.
     pub(crate) fn read_lookup_key_values(
         &mut self,
         method: RecordOp,
         rec: &Rec,
-        args: &[Value],
         answer: &Result<Value, Signal>,
     ) -> Result<(), Signal> {
-        let read = match method {
-            RecordOp::Get | RecordOp::GetBySystemId => true,
-            // The other forms walk (`Session::scan_flowfield_key`) or fill the row themselves (`row_at_position`).
-            RecordOp::Find => match args {
-                [] => true,
-                [Value::Text(which)] => which.as_str() == "=",
-                _ => false,
-            },
-            _ => false,
-        };
+        // `Find` walks (`Session::scan_flowfield_key`) or fills the row itself (`row_at_position`).
+        let read = matches!(method, RecordOp::Get | RecordOp::GetBySystemId);
         if !read || rec.borrow().unpinned_buffer != Some(FLOWFIELD_KEY) || !matches!(answer, Ok(Value::Boolean(true))) {
             return Ok(());
         }
