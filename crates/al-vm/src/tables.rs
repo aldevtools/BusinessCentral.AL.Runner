@@ -213,6 +213,12 @@ impl Session {
         hits
     }
 
+    /// [`Session::take_marks_for_later`] at the end of a test codeunit's OnRun, whose tests follow in this session.
+    pub fn take_marks_of_on_run(&mut self) -> HitBits {
+        self.group1_on_run_ended();
+        self.take_marks_for_later()
+    }
+
     /// Per single instance of the session: what a later codeunit that uses it carries. One this session did not use keeps
     /// what it came with.
     pub(crate) fn marks_of_singles(&self) -> BTreeMap<usize, HitBits> {

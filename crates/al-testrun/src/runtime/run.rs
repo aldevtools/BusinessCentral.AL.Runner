@@ -1021,7 +1021,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = session.take_marks_for_later();
+                on_run_marks = session.take_marks_of_on_run();
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };

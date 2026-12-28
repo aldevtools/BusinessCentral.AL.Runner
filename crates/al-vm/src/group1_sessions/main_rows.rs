@@ -1,8 +1,9 @@
 //! Two facts of a test session about filter group 1, and the refusal where both hold. Assumption
 //! `group-one-filter-forms-other-variable` serves calls that are refused without it. After one, the test has no answer without
 //! the assumption, so a read that ignores the table's set (main's answer) must not stand beside it: its rows are not BC's.
-//! - Fact A, `refused_call`: such a call ran. It holds until the test, OnRun or install routine ends
-//!   ([`Session::group1_part_ended`]).
+//! - Fact A, `refused_call`: such a call ran. It holds until the test or install routine ends ([`Session::group1_part_ended`]).
+//!   One of a test codeunit's OnRun holds for all its tests, which do not run without the assumption either
+//!   ([`Session::group1_on_run_ended`]).
 //! - Fact B, `kept_rows`: the runtime read rows without the set of their table, or an export goes on after its set changed. What
 //!   it read can stay in a global, a single instance or a table, so it holds for the rest of the session.
 //!
@@ -17,15 +18,17 @@ use std::cell::Cell;
 #[derive(Default)]
 pub(super) struct MainRows {
     refused_call: Cell<bool>,
+    /// Fact A at the end of the codeunit's OnRun: what each of its tests starts with.
+    refused_call_in_on_run: Cell<bool>,
     kept_rows: Cell<bool>,
 }
 
 impl MainRows {
     pub(super) fn as_new(&self) -> bool {
-        !self.refused_call.get() && !self.kept_rows.get()
+        !self.refused_call.get() && !self.refused_call_in_on_run.get() && !self.kept_rows.get()
     }
 
-    /// Fact B: what a session image and the next test codeunit's session take over. Fact A ends before either.
+    /// Fact B: what a session image and the next test codeunit's session take over. Fact A reaches neither.
     pub(super) fn kept(&self) -> bool {
         self.kept_rows.get()
     }
@@ -116,8 +119,15 @@ impl Session {
             .try_for_each(|t| self.group1_table_read(t.object))
     }
 
-    /// The test, OnRun or install routine that ran has ended: fact A ends with it.
+    /// The test or install routine that ran has ended: fact A is again what the codeunit's OnRun left.
     pub fn group1_part_ended(&self) {
-        self.global_group1.main_rows.refused_call.set(false);
+        let facts = &self.global_group1.main_rows;
+        facts.refused_call.set(facts.refused_call_in_on_run.get());
+    }
+
+    /// The OnRun of the test codeunit has ended and its tests follow in this session.
+    pub(crate) fn group1_on_run_ended(&self) {
+        let facts = &self.global_group1.main_rows;
+        facts.refused_call_in_on_run.set(facts.refused_call.get());
     }
 }

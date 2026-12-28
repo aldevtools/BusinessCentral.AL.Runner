@@ -193,6 +193,6 @@ fn forms_call(op: Group1Op, temporary: bool, args: usize) -> Option<FormsCall> {
             ("Count" | "IsEmpty" | "FindFirst" | "FindSet" | "Next" | "DeleteAll" | "Reset" | "Close", 0) => Some(Rows),
             _ => None,
         },
-        Group1Op::Page | Group1Op::RowRead => None,
+        Group1Op::Page | Group1Op::RowRead | Group1Op::OwnRead => None,
     }
 }
