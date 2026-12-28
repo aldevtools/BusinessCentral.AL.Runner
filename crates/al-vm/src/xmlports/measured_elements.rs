@@ -77,7 +77,8 @@ pub(super) fn key_order(r: &al_builtins::value::RecordState) -> KeyOrder {
 
 /// The text of the mark `XP_ORDER_KEY`: table element `node`, and the filters, key and direction the export left on its record `r`.
 pub(super) fn order_key_mark(node: usize, r: &al_builtins::value::RecordState) -> String {
-    format!("{node} {:?} {:?}", r.filters, key_order(r))
+    let state = UnlinkedPass::of(r);
+    format!("{node} {} {}", state.filters, state.first_key)
 }
 
 /// `None` when the export's [`order_gives_key`] did not say yes for table element `node` of `inst`, else whether its record `r`
