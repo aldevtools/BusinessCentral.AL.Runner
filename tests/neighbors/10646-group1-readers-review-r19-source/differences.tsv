@@ -1,9 +1,1 @@
 # key	entry
-G1D Served::A	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers"): main refuses the data source call and lists no case; head lists the cases under their own names
-G1D Taken Back::A	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers"): main refuses the data source call and lists no case; head lists the cases under their own names
-G1D Served::A[flowfield]	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers"): the source call is served, the case reads past the set and is not run
-G1D Taken Back::A[flowfield]	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers"): the source cleared the set again, so the case passes; flagged because its source made the call
-G1D Served::A[query]	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers"): the source call is served, the case reads past the set and is not run
-G1D Taken Back::A[query]	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers"): the source cleared the set again, so the case passes; flagged because its source made the call
-G1D Served::A[relation]	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers"): the source call is served, the case reads past the set and is not run
-G1D Taken Back::A[relation]	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers"): the source cleared the set again, so the case passes; flagged because its source made the call

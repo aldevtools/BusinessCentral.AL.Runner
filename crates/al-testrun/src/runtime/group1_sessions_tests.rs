@@ -349,6 +349,39 @@ fn a_first_write_under_a_set_with_the_global_trigger_on_is_not_run() {
     );
 }
 
+/// The interfaces of a data-driven test, which the harness apps have no System app for.
+const DATA_DRIVEN: &str = "interface ITestContext {}
+    interface ITestDataSource {
+        procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text];
+        procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext; }";
+
+// A data source makes a refused call and takes its filter back: main lists no case, and no case sets the mark itself.
+// The cases carry it all the same.
+#[test]
+fn the_cases_of_a_data_source_that_made_a_refused_call_are_flagged() {
+    let a = "table 60950 Item { fields { field(1; No; Code[20]) { } field(2; Blocked; Boolean) { } } }
+        codeunit 60951 Ctx implements ITestContext {}
+        codeunit 60952 Source implements ITestDataSource {
+            procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+            var Holder, Other: Record Item; Ids: List of [Text];
+            begin
+                Holder.FilterGroup(1); Holder.SetRange(Blocked, false);
+                Other.FilterGroup(1); Other.SetRange(Blocked, true); Other.SetRange(Blocked);
+                Ids.Add('one'); exit(Ids);
+            end;
+            procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+            var C: Codeunit Ctx;
+            begin exit(C); end; }
+        codeunit 60962 T { Subtype = Test;
+            [TestDataSource(Codeunit::Source, 'x')] procedure A(Context: Interface ITestContext) begin end; }";
+    let (out, hits) = outcomes_and_hits_of_apps(&[("dep", &[], DATA_DRIVEN), ("a", &["dep"], a)], "T");
+    assert_eq!(out, [("A[one]".to_string(), Outcome::Pass)]);
+    assert_eq!(
+        hits.iter().flat_map(|(_, h)| h).collect::<Vec<_>>(),
+        [&"group-one-filter-forms-other-variable"]
+    );
+}
+
 /// A table with a FlowField over it, and a login or company-open subscriber (`event`) that writes the group 1 set
 /// through a variable that does not hold it: main refuses that call and runs no test.
 fn refused_call_before_the_tests(event: &str) -> Vec<(String, Outcome)> {

@@ -85,20 +85,13 @@ codeunit 97962 "G1D Source" implements ITestDataSource
 }
 
 // 'After' is the next method, whose own source makes no such call: main runs it.
+// A source that main refuses lists no case there, so its own cases have no row the two runs share: they are Rust tests
+// (group1_sessions_tests.rs).
 codeunit 97970 "G1D Served"
 {
     Subtype = Test;
 
-    [TestDataSource(97962, 'served')] procedure A(Context: Interface ITestContext) var R: Interface "G1D Reader"; begin R := Context as "G1D Reader"; R.Read(); end;
     [TestDataSource(97962, 'nothing')] procedure After(Context: Interface ITestContext) var R: Interface "G1D Reader"; begin R := Context as "G1D Reader"; R.Read(); end;
-}
-
-// The set has no filter left when the cases read: the rows are Business Central's.
-codeunit 97971 "G1D Taken Back"
-{
-    Subtype = Test;
-
-    [TestDataSource(97962, 'taken back')] procedure A(Context: Interface ITestContext) var R: Interface "G1D Reader"; begin R := Context as "G1D Reader"; R.Read(); end;
 }
 
 codeunit 97972 "G1D Main"
