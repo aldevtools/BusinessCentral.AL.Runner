@@ -54,13 +54,16 @@ codeunit 50101 "Counter Flag Tests"
         Row: Record "Counted Row";
         Assert: Codeunit Assert;
     begin
+        // The tests of a codeunit share the counter: an explicit key above it puts both readings together first.
+        Row."No." := 100;
+        Row.Insert();
         Seed(Row);
         Row.Truncate();
-        Row."No." := 10;
+        Row."No." := 200;
         Row.Insert();
         Row."No." := 0;
         Row.Insert();
-        Assert.AreEqual(11, Row."No.", 'both counters follow the explicit key');
+        Assert.AreEqual(201, Row."No.", 'both counters follow the explicit key');
     end;
 }
 "#;
@@ -70,7 +73,7 @@ fn only_an_insert_that_takes_a_changed_number_is_flagged() {
     let o = outcomes(SRC, "Counter Flag Tests");
     let marks = |test: &str| {
         let (_, r, marks) = o.iter().find(|(n, _, _)| n == test).expect("the test");
-        assert!(matches!(r, Outcome::Passed), "{test}: {r:?}");
+        assert!(matches!(r, Outcome::Pass), "{test}: {r:?}");
         marks.clone()
     };
     assert_eq!(marks("TruncateWithoutInsert"), []);
