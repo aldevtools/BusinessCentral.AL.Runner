@@ -187,3 +187,58 @@ impl Session {
         main_rows.begin(main_rows.part.get());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PARTS: [Part; 4] = [Part::Open, Part::OnRun, Part::Method, Part::Case];
+
+    /// The login is frozen, stored and thawed (`map` twice): the session it starts has the login's refused call, which
+    /// every part that follows the login keeps.
+    #[test]
+    fn a_login_image_carries_the_refused_call_to_the_session_it_starts() {
+        let mut login = Group1Filters::default();
+        login.main_rows.begin(Part::Open);
+        login.main_rows.refused_call();
+        let frozen = login.image().and_then(|i| i.map(|f| Some(f.clone())));
+        let thawed = frozen.and_then(|i| i.map(|f| Some(f.clone())));
+        let mut session = Group1Filters::default();
+        assert!(session.main_rows.as_new());
+        session.give(&thawed.expect("the login holds no reader"));
+        assert!(!session.main_rows.as_new());
+        for part in [Part::OnRun, Part::Method, Part::Case] {
+            session.main_rows.begin(part);
+            assert!(session.main_rows.facts().refused_in == Some(Part::Open));
+        }
+    }
+
+    #[test]
+    fn a_part_ends_the_refused_call_of_its_own_level_and_of_the_levels_in_it() {
+        for called in PARTS {
+            for next in PARTS {
+                let rows = MainRows::default();
+                rows.begin(called);
+                rows.refused_call();
+                rows.begin(next);
+                let kept = (called < next).then_some(called);
+                assert!(
+                    rows.facts().refused_in == kept,
+                    "called in {}, then {}",
+                    called as u8,
+                    next as u8
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_outermost_refused_call_counts() {
+        let rows = MainRows::default();
+        rows.begin(Part::Method);
+        rows.refused_call();
+        rows.begin(Part::Case);
+        rows.refused_call();
+        assert!(rows.facts().refused_in == Some(Part::Method));
+    }
+}

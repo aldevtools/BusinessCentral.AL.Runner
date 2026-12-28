@@ -11,6 +11,7 @@
 //! `Procedure[identifier]`. Entry points: `queue`, `list`, `run_case` (called from the test loop of
 //! `run.rs`).
 use super::*;
+use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, with_marks_apart};
 use al_builtins::value::{Instance, LibraryValue, Value};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
@@ -54,6 +55,19 @@ pub(crate) struct Source {
     pub list: usize,
     pub get: usize,
     pub data_set: String,
+    /// The mark of a refused call `ListTestCases` made ([`inherited_by_cases`]): every case rests on its list.
+    pub assumed: HitBits,
+}
+
+/// The marks of a data source that its cases carry: that of the group 1 filter served to another variable, whose calls
+/// no run made before the assumption. A source may clear the set again, so no case would set the mark itself. Every
+/// other mark of a source stays out of its cases.
+fn inherited_by_cases(source: HitBits) -> HitBits {
+    let own = Assumption::GroupOneFilterFormsOtherVariable;
+    match source.has(own) {
+        true => HitBits::EMPTY.with(own),
+        false => HitBits::EMPTY,
+    }
 }
 
 /// Why a session ends on BC: the data-driven procedures of the codeunit report nothing there (BiDataDriven.al:29-34,
@@ -167,6 +181,7 @@ fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source,
         list,
         get,
         data_set,
+        assumed: HitBits::EMPTY,
     })
 }
 
@@ -259,9 +274,15 @@ pub(crate) fn expand_source(
     queue: &mut VecDeque<Item>,
 ) -> bool {
     session.group1_part_begins(al_vm::group1_sessions::Part::Method);
-    match list(session, lowered, object, routine, name) {
+    // The marks stay on the thread for the caller; the cases take their share of the ones `ListTestCases` made.
+    let (listed, marks) = with_marks_apart(|| list(session, lowered, object, routine, name));
+    add_hit_bits(marks);
+    match listed {
         Listed::Items(items) => {
-            for it in items.into_iter().rev() {
+            for mut it in items.into_iter().rev() {
+                if let Step::Case { source, .. } = &mut it.step {
+                    source.assumed = inherited_by_cases(marks);
+                }
                 queue.push_front(it);
             }
             false
@@ -376,6 +397,7 @@ pub(crate) fn run_case(
     index: i32,
     id: &str,
 ) -> Result<(Value, Vec<Value>), Signal> {
+    add_hit_bits(source.assumed);
     let instance = session.codeunit_instance(source.object);
     let args = vec![
         Value::Text(source.data_set.clone().into()),
