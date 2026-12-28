@@ -1079,6 +1079,8 @@ pub(crate) struct ReportState {
     pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// For each report body running, innermost last: how it was started, which says what `CurrReport.Preview()` answers.
     pub(crate) report_preview_pinned: Vec<ReportStart>,
+    /// For each of those bodies started by a start method, what `CurrReport.TargetFormat()` answers (`target_format.rs`).
+    pub(crate) target_formats: Vec<crate::reports::target_format::RunFormat>,
     /// The report running now was started by `RunModal` (its request page's Preview and Print are not pinned).
     pub(crate) run_modal: bool,
     /// The report running now was started by the static `Report.Run` or `Report.RunModal` with the report id as its only
