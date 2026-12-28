@@ -261,3 +261,100 @@ codeunit 78679 "VDS Point Before PM Used"
         Error('returned %1', Evaluate(DT, '06/15/25 12:00. PM'));
     end;
 }
+
+codeunit 78680 "VDS Hyphen Point PM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure HyphenBeforeHourPointBeforePM()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 -12:00. PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78681 "VDS Colon Before PM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ColonBetweenMinutesAndPM()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 12:00: PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78682 "VDS Point 9 PM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LeadingPointHourUpTo12()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 .9 PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78683 "VDS Point At End"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PointAfterMinutes()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 12:00.');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78684 "VDS Unlisted"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure UnlistedShapeStatement()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 12.34.56.. PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78685 "VDS Point Hyphen PM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PointThenHyphenStatement()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 .-12 PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78686 "VDS Point Hyphen PM Used"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PointThenHyphenUsed()
+    var
+        DT: DateTime;
+    begin
+        Error('returned %1', Evaluate(DT, '06/15/25 .-12 PM'));
+    end;
+}
