@@ -5,7 +5,7 @@ OwnProcedureBesidePageMethod => {
     probe: "Corpus PR 3022, codeunit 54741 \"OPM Own Method Tests\": measured on a local container with a standalone app, with Card, CardPart, List, Document, Worksheet, NavigatePage and hosted ListPart pages.",
     awaiting: Awaiting {
         issues: &[12339],
-        cases: &["corpus-pr3022:\"OPM Own Method Tests\""],
+        cases: &[r#"corpus-pr3022:"OPM Own Method Tests""#],
         since: "2026-12-28",
     },
 }
