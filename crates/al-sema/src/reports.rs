@@ -1757,10 +1757,9 @@ pub(crate) fn dependency_dataset_items(ws: &Workspace, extension: usize, base: u
     }
 }
 
-/// The items extensions of directly depended-on apps add with addbefore or addafter of a nested base item, each judged alone,
-/// whatever the number of extensions. Measured by corpus pull request 2717, RMIModifyAddedDataItems.Codeunit.al: reports 302 and 35
-/// (assumption `report-dependency-sibling-items`). An item with a name another item or a variable of the consumer has, a temporary
-/// item, and an item nested in an added item are not measured: the consumer's reference to one refuses.
+/// The items extensions of the consumer's own app and of the apps it depends on, directly or through others, add at any place,
+/// each judged alone, whatever the number of extensions (assumption `report-dependency-sibling-items`). An item with a name
+/// another item or a variable of the consumer has is not measured: the consumer's reference to one refuses.
 fn sibling_dependency_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
     let obj = ws.object_ast(extension);
     let own = ext_layout(&obj).items;
@@ -1788,31 +1787,17 @@ fn sibling_dependency_items(ws: &Workspace, extension: usize, base: usize) -> Ve
     let unique = |item: &RawItem| taken.iter().filter(|name| **name == item.name.to_lowercase()).count() == 1;
     let mut found = Vec::new();
     for (owner, items) in owners {
-        if direct_report_dependency(ws, extension, owner) {
-            let measured = |item: &RawItem| {
-                is_nested_base_sibling(item, &base_items) && !uses_temporary(&item.section) && unique(item)
-            };
+        if ws.app_sees(ws.objects[extension].app, ws.objects[owner].app) {
             found.extend(
                 items
                     .into_iter()
                     .enumerate()
-                    .filter(|(_, item)| measured(item))
+                    .filter(|(_, item)| unique(item))
                     .map(|(index, item)| (owner, index, item)),
             );
         }
     }
     found
-}
-
-/// Whether an extension adds `item` with addbefore or addafter of a base item that is nested in another base item.
-fn is_nested_base_sibling(item: &RawItem, base_items: &[RawItem]) -> bool {
-    item.parent.is_none()
-        && matches!(item.place, Place::Before | Place::After)
-        && item.target.as_ref().is_some_and(|target| {
-            base_items
-                .iter()
-                .any(|base| base.name.eq_ignore_ascii_case(target) && base.parent.is_some())
-        })
 }
 
 /// The owner extension's data items a consumer extension may name (ADR-075), all or none. Pinned shape
@@ -1908,15 +1893,6 @@ fn measured_sibling_modify(sec: &ast::Section) -> bool {
     sec.properties().next().is_none() && sec.triggers().next().is_some()
 }
 
-/// Whether a consumer's `modify` of another extension's item at `place` is measured.
-fn measured_foreign_modify(place: ir::AddedPlace, sec: &ast::Section) -> bool {
-    if place.is_beside_base_item() {
-        measured_sibling_modify(sec)
-    } else {
-        measured_dependency_modify(sec)
-    }
-}
-
 /// Everything `build_ext` needs to know about the reportextension being lowered.
 pub struct ExtContext<'a> {
     pub ws: &'a Workspace,
@@ -1966,9 +1942,10 @@ fn has_explicit_reference(raw: &RawItem) -> bool {
 
 // addbefore and addafter of the owner's item nested in its top item: pinned at
 // corpus:"RPT Dependency Tests"/AssertDependencyDataset (`before|footer|after=2`). The pinned addafter item carries
-// DataItemLinkReference (corpus:reportextension:"RPT Dependency Uses Added Rows"); one without it refuses. An addbefore
-// item with one refuses in `pinned_link_anchor` (the pinned one has none, corpus:reportextension:"RPT Dependency Uses Added Rows").
-fn measured_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> bool {
+// DataItemLinkReference (corpus:reportextension:"RPT Dependency Uses Added Rows"); one without it rests on the assumption
+// `report-dependency-sibling-items`. An addbefore item with one refuses in `pinned_link_anchor` (the pinned one has none,
+// corpus:reportextension:"RPT Dependency Uses Added Rows").
+fn pinned_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> bool {
     let ir::ItemAnchor::Foreign(item) = anchor else {
         return true;
     };
@@ -2014,8 +1991,9 @@ fn target_table(base_items: &[ir::ReportItem], item: ir::ItemAnchor) -> Option<u
     }
 }
 
-/// The IR of the reportextension `cx.oi`, and why it cannot run if it cannot.
-pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<String>) {
+/// The IR of the reportextension `cx.oi`, why it cannot run if it cannot, and whether it rests on the assumption
+/// `report-dependency-sibling-items`.
+pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<String>, bool) {
     let o = Owner::new(cx.ws, cx.members, cx.file, cx.oi, cx.routine_at, obj);
     let mut reasons = cx.layout.reasons.clone();
     let base_index = |name: &str| {
@@ -2058,22 +2036,25 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             .expect("a foreign item was resolved")
             .added[item.item]
     };
-    let target_index = |name: &str| {
-        placement_index(name).filter(|item| match item {
-            ir::ItemAnchor::Foreign(p) => {
-                let item = foreign_item(*p);
-                item.base_parent.is_some() && item.item.parent.is_none() && item.foreign_parent.is_none()
-            }
-            _ => true,
-        })
+    // The pinned uses of another extension's item (`addlast_dependency_items`): a `modify` of its top item with the one trigger,
+    // added columns there, and `pinned_sibling`. Every other use sets `assumed`.
+    let pinned_owner = !foreign.is_empty() && !addlast_dependency_items(cx.ws, cx.oi, cx.base).is_empty();
+    let pinned_target = |anchor: ir::ItemAnchor| match anchor {
+        ir::ItemAnchor::Foreign(p) => {
+            let item = foreign_item(p);
+            pinned_owner && item.base_parent.is_some() && item.item.parent.is_none() && item.foreign_parent.is_none()
+        }
+        _ => true,
     };
+    let is_foreign = |anchor: ir::ItemAnchor| matches!(anchor, ir::ItemAnchor::Foreign(_));
+    let mut assumed = false;
     let mut modifies = Vec::new();
     for (name, sec) in &cx.layout.modifies {
-        match target_index(name).filter(|item| match item {
-            ir::ItemAnchor::Foreign(p) => measured_foreign_modify(foreign_item(*p).place, sec),
-            _ => true,
-        }) {
-            Some(item) => modifies.push(modify_ir(cx, item, sec)),
+        match placement_index(name).filter(|item| !is_foreign(*item) || measured_sibling_modify(sec)) {
+            Some(item) => {
+                assumed |= is_foreign(item) && !(pinned_target(item) && measured_dependency_modify(sec));
+                modifies.push(modify_ir(cx, item, sec));
+            }
             None => reasons.push(format!("modify({name}): the report has no such data item")),
         }
     }
@@ -2098,9 +2079,17 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
                     .iter()
                     .position(|x| x.name.eq_ignore_ascii_case(target))
                     .map(ir::ItemAnchor::Added)
-                    .or_else(|| placement_index(target).filter(|anchor| measured_sibling(cx, raw, *anchor)))
+                    .or_else(|| placement_index(target))
             };
+            assumed |= anchor.is_some_and(|a| is_foreign(a) && !(pinned_owner && pinned_sibling(cx, raw, a)));
             match (&raw.place, anchor) {
+                (Place::First | Place::Last, Some(ir::ItemAnchor::Foreign(item))) => {
+                    foreign_parent = Some(item);
+                    if raw.place == Place::First {
+                        place = ir::AddedPlace::First;
+                    }
+                    item.table
+                }
                 // `addfirst(Parent)` and `addlast(Parent)` name the parent.
                 (Place::First | Place::Last, Some(ir::ItemAnchor::Base(i))) => {
                     base_parent = Some(i);
@@ -2177,6 +2166,18 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             .section
             .properties()
             .any(|p| p.name().eq_ignore_ascii_case("DataItemLink"));
+        // The item of the report above the parent that DataItemLinkReference names, at every place beside or in a nested item of
+        // the report (assumption `report-dependency-sibling-items`).
+        let ancestor = raw
+            .section
+            .properties()
+            .find(|p| has_link && p.name().eq_ignore_ascii_case("DataItemLinkReference"))
+            .and_then(|p| {
+                let name = crate::scan::unquote_double(p.value_text().trim());
+                std::iter::successors(base_parent, |&p| cx.base_items[p].parent)
+                    .skip(1)
+                    .find(|&p| cx.base_items[p].name.eq_ignore_ascii_case(&name))
+            });
         let enclosing = |name: &str| {
             // Issue #7904 and corpus PR #1358: corpus:reportextension:"RPT Parent Link Extension".
             let anchor = base_parent
@@ -2186,9 +2187,14 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             anchor
                 .filter(|(_, parent)| has_link && parent.eq_ignore_ascii_case(name))
                 .map(|(index, _)| (index, parent_table))
+                .or_else(|| ancestor.map(|p| (Some(p), cx.base_items[p].table)))
         };
         let item = item_ir(&o, raw, Some(n + j), parent, parent_table, &enclosing, &mut reasons);
-        if has_explicit_reference(raw) && !pinned_link_anchor(raw, &place, base_parent, parent, foreign_parent) {
+        assumed |= ancestor.is_some();
+        if has_explicit_reference(raw)
+            && ancestor.is_none()
+            && !pinned_link_anchor(raw, &place, base_parent, parent, foreign_parent)
+        {
             reasons.push(format!(
                 "dataitem {}: DataItemLinkReference on an item added by addfirst, addlast or addafter is not pinned",
                 raw.name
@@ -2213,7 +2219,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
                             .layout
                             .adds
                             .iter()
-                            .any(|(name, _)| target_index(name) == Some(ir::ItemAnchor::Foreign(*item)))
+                            .any(|(name, _)| placement_index(name) == Some(ir::ItemAnchor::Foreign(*item)))
                 })
                 .enumerate()
                 .map(|(i, (_, item))| (ir::ItemAnchor::Foreign(*item), n + cx.layout.items.len() + i)),
@@ -2221,11 +2227,14 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
         .collect();
     let mut adds = Vec::new();
     for (name, sec) in &cx.layout.adds {
-        match target_index(name) {
-            Some(item) => adds.push(ir::ReportExtAdd {
-                item,
-                columns: o.columns(sec, target_table(cx.base_items, item)),
-            }),
+        match placement_index(name) {
+            Some(item) => {
+                assumed |= !pinned_target(item);
+                adds.push(ir::ReportExtAdd {
+                    item,
+                    columns: o.columns(sec, target_table(cx.base_items, item)),
+                });
+            }
             None => reasons.push(format!("add({name}): the report has no such data item")),
         }
     }
@@ -2242,6 +2251,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             labels: cx.layout.labels.clone(),
         },
         reasons,
+        assumed,
     )
 }
 

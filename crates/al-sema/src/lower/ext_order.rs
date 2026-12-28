@@ -16,11 +16,10 @@
 //! Assumed (assumption `report-ext-independent-app-order`, a flagged pass, corpus pull request 2134,
 //! SeveralExtensionsOrder.al TwoApps_*, ThreeApps_*, FourApps_*, DependencyPath_A2B1_*, DependencyPath_A2B2D1_*): apps
 //! with no dependency path, at least one with several extensions, apply by app id (text, ascending), each app's extensions by
-//! object id. Apps on one dependency path apply dependency first, whatever the object ids, so one app holding the report's
-//! extensions that the other apps depend on applies first. Object ids never decide between apps.
+//! object id. Before each app come the extending apps it depends on, directly or through other apps (`apps_in_order`), whatever
+//! the object ids. Object ids never decide between apps.
 //!
-//! Everything else is refused: apps where only some pairs have a path (beside the one holder), and an extension without an
-//! object id. The refusal stops the report's run, not a variable of the report: it is kept in `ir::Report::extension_order`, apart from `unsupported` (the reasons a variable is refused for), and
+//! An extension without an object id is refused. The refusal stops the report's run, not a variable of the report: it is kept in `ir::Report::extension_order`, apart from `unsupported` (the reasons a variable is refused for), and
 //! `ir::Report::run_refusal` reads both where the report runs (al-vm `Session::report_schema`, al-testrun `written.rs`).
 //!
 //! The order report extensions that change a run apply in (dataset, triggers, Report.WordXmlPart):
@@ -78,10 +77,10 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     if by_id.len() < 2 {
         return Ok(pinned(by_id));
     }
-    let refused =
-        || "reportextensions of different apps change the run (their order across apps is not pinned)".to_string();
     if by_id.iter().any(|&e| ws.objects[e].id.is_none()) {
-        return Err(refused());
+        return Err(
+            "reportextensions of different apps change the run (their order across apps is not pinned)".to_string(),
+        );
     }
     let app = |e: usize| ws.objects[e].app;
     let mut apps: Vec<usize> = by_id.iter().map(|&e| app(e)).collect();
@@ -113,39 +112,13 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
             },
         });
     }
-    // Apps with no dependency path between any two of them (corpus:"RPT Order Rule Tests", corpus:"RPT Indep Ext Tests"), or one app
-    // that holds the report's extensions with the others depending on it and not on each other (probe cells `DependencyPath_A2B1_*`,
-    // `DependencyPath_A2B2D1_*`). Apps where only some other pairs have a path stay refused.
-    let holder = apps
-        .iter()
-        .copied()
-        .find(|&p| apps.iter().any(|&q| q != p && ws.app_sees(q, p)));
-    let others: Vec<usize> = apps.iter().copied().filter(|&a| Some(a) != holder).collect();
-    if others
-        .iter()
-        .any(|&a| others.iter().any(|&b| a != b && ws.app_sees(a, b)))
-        || holder.is_some_and(|p| others.iter().any(|&q| !ws.app_sees(q, p)))
-    {
-        return Err(refused());
-    }
-    // The apps' ids as text, lower case: the order between apps that no path orders.
-    let ids: Option<Vec<(usize, String)>> = apps
-        .iter()
-        .map(|&a| ws.apps.get(a).map(|x| (a, x.id.to_lowercase())))
-        .collect();
-    let Some(ids) = ids else {
-        return Err(refused());
-    };
-    let rank = |e: usize| {
-        let a = app(e);
-        let id = ids.iter().find(|(x, _)| *x == a).map(|(_, id)| id.clone());
-        (holder != Some(a), id, ws.objects[e].id, e)
-    };
-    let one_each = holder.is_none() && apps.len() == by_id.len();
-    by_id.sort_by_key(|&e| rank(e));
+    // Only the shape of corpus:"RPT Order Rule Tests" and corpus:"RPT Indep Ext Tests" is pinned: one extension in each app and no
+    // path between any two apps. Every other set rests on the assumption and keeps the request page gate at main's answer.
+    let one_each =
+        apps.len() == by_id.len() && !apps.iter().any(|&a| apps.iter().any(|&b| a != b && ws.app_sees(a, b)));
+    let order = apps_in_order(ws, &apps);
+    by_id.sort_by_key(|&e| (order.iter().position(|&a| a == app(e)), ws.objects[e].id, e));
     Ok(ExtOrder {
-        // Only the one-extension-per-app shape of the pinned cells; a holder app or several extensions of one app rest on the
-        // assumption and keep the request page gate at main's answer.
         independent_apps: one_each,
         assumes: if one_each {
             Vec::new()
@@ -154,6 +127,58 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         },
         exts: by_id,
     })
+}
+
+/// The apps `extending`, whose extensions change one report, in the order they apply: by app id (text, ascending), before each
+/// app the extending apps it depends on, each app once. The walk also goes through apps that do not extend the report: with
+/// P2 -> P1, Q2 -> Q1 and D -> P2, Q2 the set P1, Q1, D applies as P1, Q1, D although Q1 has the lower id (assumption
+/// `report-ext-independent-app-order`).
+fn apps_in_order(ws: &Workspace, extending: &[usize]) -> Vec<usize> {
+    let mut by_id: Vec<usize> = (0..ws.apps.len()).collect();
+    by_id.sort_by_cached_key(|&a| ws.apps[a].id.to_lowercase());
+    let mut walk = AppWalk {
+        ws,
+        extending,
+        by_id: &by_id,
+        seen: Vec::new(),
+        order: Vec::new(),
+    };
+    for &app in by_id.iter().filter(|a| extending.contains(a)) {
+        walk.visit(app);
+    }
+    walk.order
+}
+
+struct AppWalk<'a> {
+    ws: &'a Workspace,
+    extending: &'a [usize],
+    /// Every app of the workspace by app id.
+    by_id: &'a [usize],
+    seen: Vec<usize>,
+    order: Vec<usize>,
+}
+
+impl AppWalk<'_> {
+    fn visit(&mut self, app: usize) {
+        if self.seen.contains(&app) {
+            return;
+        }
+        self.seen.push(app);
+        for &dependency in self.by_id {
+            let leads_to_an_extending_app = || self.extending.iter().any(|&e| self.ws.app_sees(dependency, e));
+            if dependency != app
+                && !self.seen.contains(&dependency)
+                && self.ws.app_sees(app, dependency)
+                && leads_to_an_extending_app()
+                && self.ws.declares_dependency(app, &self.ws.apps[dependency].id)
+            {
+                self.visit(dependency);
+            }
+        }
+        if self.extending.contains(&app) {
+            self.order.push(app);
+        }
+    }
 }
 
 /// A consumer with a lower object ID than the owner whose item it modifies runs after the owner: pinned at
