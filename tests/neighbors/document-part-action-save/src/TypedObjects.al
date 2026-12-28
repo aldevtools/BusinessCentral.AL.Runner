@@ -30,12 +30,13 @@ page 55235 "Neutral Rule Guarded Document"
 
     trigger OnModifyRecord(): Boolean
     begin
-        exit(true);
+        Guards += 1;
     end;
 
     var
         RowAction: Codeunit "Neutral Rule Actions";
         Reads: Integer;
+        Guards: Integer;
 
     local procedure StoredTitle(): Text
     var

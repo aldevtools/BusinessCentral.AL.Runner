@@ -6,10 +6,10 @@ page OnModifyRecord	cells	absent|present
 typed value before the action	cells	none|header field
 host record triggers, typed value	cells	none|OnAfterGetCurrRecord|OnAfterGetRecord|both|OnFindRecord and OnNextRecord
 action after a typed value	cells	calculates only|writes another field|writes the typed field
-typed value, page OnModifyRecord	cells	absent
-typed value, open mode	cells	OpenEdit
+typed value, page OnModifyRecord	cells	absent|present
+typed value, open mode	cells	OpenEdit|OpenView
 typed value, page type	cells	Document
-typed value, page parts	cells	with parts
+typed value, page parts	cells	with parts|without parts
 changed field on List, Worksheet, ListPlus	no-shape	not served: an assigned field on these pages keeps main's answer
 ListPart action that changes a field	no-shape	not served: the gate takes a hosted ListPart only where the action changed nothing
 calls before the action	rule

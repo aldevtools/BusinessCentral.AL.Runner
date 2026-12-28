@@ -38,11 +38,12 @@ action after a typed value	writes the typed field	corpus-pr3000:"APH Host Trigge
 action after a typed value	assigns a field without Modify	NOT MEASURED not in the run
 changed field on List, Worksheet, ListPlus	any	NOT MEASURED not in the run
 ListPart action that changes a field	any	NOT MEASURED not in the run
-typed value, page OnModifyRecord	present	NOT MEASURED not in the run
+typed value, page OnModifyRecord	present	corpus-pr3000:"APH Host Trigger Save Tests"/Guard_Idle_Description
 typed value, open mode	OpenNew	NOT MEASURED not in the run
 typed value, page type	other than Document	NOT MEASURED not in the run
-typed value, page parts	no part	NOT MEASURED not in the run
+typed value, page parts	without parts	corpus-pr3000:"APH Host Trigger Save Tests"/SoloCurr_Idle_Description
 typed value, page OnModifyRecord	absent	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
 typed value, open mode	OpenEdit	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
 typed value, page type	Document	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
 typed value, page parts	with parts	corpus-pr3000:"APH Host Trigger Save Tests"/None_CalcOnly
+typed value, open mode	OpenView	corpus-pr3000:"APH Host Trigger Save Tests"/Curr_OpenView_Idle_Description
