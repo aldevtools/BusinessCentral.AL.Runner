@@ -1,0 +1,5 @@
+# key	entry
+STB Doc Tests::SaveAsRecordRef	ASSUMED by-value-report-procedure (corpus PR 3021)
+STB Doc Tests::SaveAsNestedCall	ASSUMED by-value-report-procedure (corpus PR 3021)
+STB Doc Tests::SaveAsDescending	ASSUMED by-value-report-procedure (corpus PR 3021)
+STB Doc Tests::CodeunitGroupThree	ASSUMED by-value-report-procedure (corpus PR 3021)

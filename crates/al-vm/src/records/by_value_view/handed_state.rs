@@ -11,7 +11,7 @@ use al_ir::ObjKind;
 impl Session {
     /// Whether the copy of `s` (the state of `source`), handed by `call` to a callee `measured_callee` names, gets the view
     /// of `fresh_copy`: the caller and the callee are each a report or a codeunit, the call is by name, and the state is one
-    /// of record/filters/ByValueRefSetTable.al (the corpus PR of the `by-value-report-procedure` entry): the data item's
+    /// of record/filters/ByValueRefSetTable.al (corpus PR 3021, open): the data item's
     /// `where()` handed from a procedure below its `OnAfterGetRecord`, a field sorted descending by SetAscending, a filter in
     /// filter group 3, or a report's data item with SetAutoCalcFields (`measured_auto_calc`; the copy keeps the value) or a
     /// SetLoadFields and a fetched row in the plain view `declared_view` names (the copy keeps the loaded fields). Filters

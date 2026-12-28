@@ -117,17 +117,45 @@ codeunit 50134 "STB Doc Tests"
         Check();
     end;
 
+    // A codeunit hands its own record, filter in group 3: served.
     [Test]
-    procedure ExecuteRecordRef()
+    procedure CodeunitGroupThree()
     var
+        Doc: Record "STB Doc";
         RecRef: RecordRef;
     begin
         Seed(RecRef);
-        Report.Execute(Report::"STB Doc", '', RecRef);
+        Doc.FilterGroup(3);
+        Doc.SetRange(Kind, 1);
+        Doc.FilterGroup(0);
+        Doc.Get('A');
+        Hand(Doc);
         Check();
     end;
 
-    // Handed from a procedure the trigger calls, not from OnAfterGetRecord itself: main's answer.
+    // A SetLoadFields and a read together with SetAscending: no cell, the refusal stays.
+    [Test]
+    procedure CodeunitLoadedDescending()
+    var
+        Doc: Record "STB Doc";
+        RecRef: RecordRef;
+    begin
+        Seed(RecRef);
+        Doc.SetLoadFields(Kind);
+        Doc.SetAscending("No.", false);
+        Doc.FindLast();
+        Hand(Doc);
+        Check();
+    end;
+
+    local procedure Hand(Doc: Record "STB Doc")
+    var
+        Reader: Codeunit "STB Reader";
+    begin
+        Reader.Read(Doc);
+    end;
+
+    // Handed from a procedure the trigger calls, not from OnAfterGetRecord itself.
     [Test]
     procedure SaveAsNestedCall()
     var
@@ -156,6 +184,22 @@ codeunit 50134 "STB Doc Tests"
         TempBlob.Work.CreateOutStream(OutStr);
         Rep.SetDescending();
         Rep.SaveAs('', ReportFormat::Xml, OutStr, RecRef);
+        Check();
+    end;
+
+    // Last: a filter in group 1 stays on the table for the session.
+    [Test]
+    procedure CodeunitGroupOne()
+    var
+        Doc: Record "STB Doc";
+        RecRef: RecordRef;
+    begin
+        Seed(RecRef);
+        Doc.FilterGroup(1);
+        Doc.SetRange(Kind, 1);
+        Doc.FilterGroup(0);
+        Doc.Get('A');
+        Hand(Doc);
         Check();
     end;
 

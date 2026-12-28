@@ -235,7 +235,7 @@ impl Session {
     /// item's own `OnAfterGetRecord` on the report instance of the run, however the run started: a SaveAs run is not in
     /// `report_running` (al-runner issue 12371). The cells hand it from there (record/filters/ByValueRecordView.al:1675 and
     /// :1690 of corpus PR 1450, record/filters/ByValueDataItemView.al:220, :234, :248, :476, :490 and :504 of corpus
-    /// PR 1544; SaveAs: the corpus PR of the `by-value-report-procedure` entry).
+    /// PR 1544; SaveAs: record/filters/ByValueRefSetTable.al of corpus PR 3021, open).
     pub(crate) fn own_item_view_handed(&self, rec: &Rec) -> bool {
         self.kept_item_view(rec).is_some_and(|v| {
             self.frames.last() == Some(&v.object)
@@ -248,8 +248,7 @@ impl Session {
 
     /// Whether `rec` holds its data item's view and is handed by the report instance of the run while that item's
     /// `OnAfterGetRecord` is on the call stack: from the trigger itself, or from a procedure it called (cells
-    /// `DataItem_NestedView` and `View_NestedView`, record/filters/ByValueRefSetTable.al of the corpus PR of the
-    /// `by-value-report-procedure` entry).
+    /// `DataItem_NestedView` and `View_NestedView`, record/filters/ByValueRefSetTable.al of corpus PR 3021, open).
     pub(crate) fn item_view_handed_below(&self, rec: &Rec) -> bool {
         self.kept_item_view(rec).is_some_and(|v| {
             let of_run = |f: &crate::CallFrame| std::ptr::eq(f.instance, v.report.as_ptr());
