@@ -57,3 +57,6 @@ HR Above Tests::FirstKeepsOnlyTheStoredRow	REFUSED CurrPage.Update on a page tha
 HR Above Tests::NewStoresOutsideTheViewAtAPlaceNotHeld	REFUSED CurrPage.Update on a page that shows no row
 HR Above Tests::FirstDropsTheOnlyRowAndTheLineShows	REFUSED CurrPage.Update on a page that shows no row
 HR Above Tests::NextOntoADeletedHeldRow	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstDropsEveryRowBesideAnInsertedRow	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstDropsEveryRowFromARow	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstDropsEveryRowAndOneWasDeleted	REFUSED CurrPage.Update on a page that shows no row

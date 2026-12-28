@@ -568,6 +568,56 @@ codeunit 50165 "HR Above Tests"
         P.First();
     end;
 
+    // The next three: the series where Next does not go back has no cell, so it refuses; the other one shows the line.
+    [Test]
+    procedure FirstDropsEveryRowBesideAnInsertedRow()
+    var
+        P: TestPage "HR Ranked";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepOut.Invoke();
+        Insert('A0', 1);
+        Row.SetFilter("No.", 'K*');
+        Row.ModifyAll(Batch, 2);
+        Check(Format(P.First()), 'No');
+    end;
+
+    [Test]
+    procedure FirstDropsEveryRowFromARow()
+    var
+        P: TestPage "HR Ranked";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepOut.Invoke();
+        P.Previous();
+        Row.SetFilter("No.", 'K*');
+        Row.ModifyAll(Batch, 2);
+        Check(Format(P.First()), 'No');
+    end;
+
+    [Test]
+    procedure FirstDropsEveryRowAndOneWasDeleted()
+    var
+        P: TestPage "HR Ranked";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepOut.Invoke();
+        Row.Get('K002');
+        Row.Delete();
+        Row.SetFilter("No.", 'K*');
+        Row.ModifyAll(Batch, 2);
+        Check(Format(P.First()), 'No');
+    end;
+
     // Next onto a held row that is gone: refused where Next does not go back.
     [Test]
     procedure NextOntoADeletedHeldRow()
