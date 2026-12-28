@@ -344,14 +344,28 @@ pub fn write_routed(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Si
 
 /// [`write_routed`] of an XMLport or a query as Xml, which leaves its byte order mark out where [`unmarked_behind_bytes`] says.
 pub fn write_export(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Signal> {
-    let unmarked = unmarked_behind_bytes(blob, bytes);
+    let unmarked = if file_without_a_cell(blob, route) {
+        bytes
+    } else {
+        unmarked_behind_bytes(blob, bytes)
+    };
     write_placed(blob, unmarked, route, unmarked.len() == bytes.len())
+}
+
+/// A query, a report as Xml and `Media.ExportStream` ([`Route::Stays`]) into a `File` are measured by no cell (the `File_*` cells are a
+/// `WriteText`, a second document and an `XmlElement`): main's answer, also behind an XML document.
+fn file_without_a_cell(blob: &BlobRef, route: Route) -> bool {
+    let buf = blob.borrow();
+    route == Route::Stays && buf.file && !buf.dotnet_ahead
 }
 
 /// `mains`: main writes the same bytes.
 fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Result<(), Signal> {
     let ahead = blob.borrow().dotnet_ahead;
-    if route == Route::Unmeasured || (route, ahead) == (Route::StaysAfterCopy, false) {
+    if route == Route::Unmeasured
+        || (route, ahead) == (Route::StaysAfterCopy, false)
+        || file_without_a_cell(blob, route)
+    {
         to_mains_place(blob)?;
     }
     if matches!(route, Route::Unmeasured | Route::BehindItself) {
@@ -372,8 +386,7 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
             buf.write_pos = buf.bytes.len();
             buf.dotnet_ahead = false;
         }
-        // A `File` is measured only behind an XML document (`File_*`); before one main's answer stays.
-        (Route::Stays, false) if kept || !buf.file => {
+        (Route::Stays, false) if !buf.file => {
             let end = buf.write_pos;
             keep_position(&mut buf, at, (mains && !kept).then_some(end));
         }

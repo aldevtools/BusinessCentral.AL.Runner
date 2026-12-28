@@ -251,6 +251,31 @@ fn out_on(b: &BlobRef) -> Value {
 }
 
 #[test]
+fn a_query_a_report_and_a_media_behind_an_xml_document_in_a_file_keep_mains_answer() {
+    clear_hits();
+    // A document that left its stream at `at`, `main_end` being where main's write of the same bytes would be.
+    let file_behind_a_document = |at, main_end| {
+        let b = blob(b"DOC");
+        b.borrow_mut().file = true;
+        keep_position(&mut b.borrow_mut(), at, main_end);
+        b
+    };
+    let b = file_behind_a_document(0, Some(3));
+    write_routed(&b, b"Q", Route::Stays).expect("main's bytes");
+    assert_eq!((&b.borrow().bytes[..], b.borrow().write_pos), (&b"DOCQ"[..], 4));
+    // A query as Xml keeps its byte order mark there, as main writes it.
+    let b = file_behind_a_document(1, Some(3));
+    write_export(&b, b"\xEF\xBB\xBFQ", Route::Stays).expect("main's bytes");
+    assert_eq!(&b.borrow().bytes[..], b"DOC\xEF\xBB\xBFQ");
+    assert!(!marked());
+    // Behind a document main writes with other bytes there is no answer of main's to keep.
+    let b = file_behind_a_document(0, None);
+    let refused = write_routed(&b, b"Q", Route::Stays);
+    assert!(matches!(refused, Err(Signal::Unsupported(_))), "{refused:?}");
+    clear_hits();
+}
+
+#[test]
 fn an_unmeasured_writer_goes_behind_everything_written_since_the_first_copy() {
     // A longer export over the copy, and a short copy over a long one.
     let b = new_blob();
