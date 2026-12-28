@@ -35,8 +35,8 @@ exit not run: save by	action	corpus-pr3020:"PTA Trigger Answer Tests"/CondModify
 exit not run: GoToKey found no row	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
 exit not run: GoToKey found no row	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondGoToKeyMissClose
 exit not run: body writes a record	no	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyAction
-exit not run: body writes a record	changes Rec	corpus-pr3020:"PTA Trigger Answer Tests"/ModModeCondCodeEdit
-exit not run: body writes a record	another row	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: body writes a record	changes Rec	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: body writes a record	another row	corpus-pr3020:"PTA Trigger Answer Tests"/CondTouchEdit
 exit not run: stored row changed by test code	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
 exit not run: stored row changed by test code	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondStoredRowChangedEdit
 exit not run: earlier call raised	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
