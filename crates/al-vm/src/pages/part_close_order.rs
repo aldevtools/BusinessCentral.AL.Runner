@@ -1,20 +1,23 @@
-//! The order in which a close asks and closes the open parts of a page (al-runner issue 11616), and what a refusal of a part
-//! does to that close. Entry points: `ask_parts_at_close`, called by `close_with`, and `close_route`, the one condition
-//! of the measured order.
+//! The order in which a close asks and closes the open parts of a page (al-runner issue 11616), and what a refusal or an
+//! error of a part does to that close. Entry points: `ask_parts_at_close`, called by `close_with`, and `close_route`, the
+//! one condition of the measured routes.
 //!
 //! - Measured, assumption `part-close-order-last-first`: BC walks the layout from its end. The parts of the FactBoxes area
 //!   are asked before those of the content area, each area last declared first, then the page, and closed in the same order.
-//!   Per part: its trigger, its page extensions' triggers, its subscribers. A refusal ends the walk after that part.
+//!   Per part: its trigger, its page extensions' triggers, its subscribers, always. The first part that answers false or
+//!   raises ends the walk; no write is undone and nothing is swallowed.
 //! - Every other close keeps the declared order, except the Card over no table (`no_source_host_part_close_order`).
 //!
 //! The close after an error of the ModalPageHandler is another walk, in `modal_close_outside_lookup.rs`.
 
-use super::modal_close_outside_lookup::run_form_measured;
-use super::page_run_close::PageRunPhase;
+use super::modal_close_outside_lookup::{is_empty_error, run_form_measured};
+use super::page_run_close::{PageRunClose, PageRunPhase};
 use super::platform_close::action_value;
-use super::state::{ModalRun, PageMode};
+use super::state::{ModalRun, PageMode, veto_error};
 use super::*;
+use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::AlError;
 
 /// Who asks the close, as `close_with` knows it.
 pub(in crate::pages) struct CloseAsked<'a> {
@@ -23,6 +26,7 @@ pub(in crate::pages) struct CloseAsked<'a> {
     pub test_close: bool,
     /// The close before this one was a measured OK that a false answer refused (`CloseOutcome::close_started`).
     pub after_refused_ok: bool,
+    pub page_run: Option<PageRunClose>,
 }
 
 impl CloseAsked<'_> {
@@ -55,15 +59,19 @@ enum Route {
 }
 
 impl Session {
+    /// The PageType of `page`; a page that declares none is a Card.
+    fn declared_page_type(&self, page: &St) -> &str {
+        let object = page.borrow().object as usize;
+        match self.engine.object_facts[object].page_type_lower() {
+            "" => "card",
+            other => other,
+        }
+    }
+
     /// The measured route of this close of `st`, `parts` its open parts; `None` for every other host, run form, action or
     /// part, which keep the earlier order.
     fn close_route(&self, st: &St, parts: &[St], asked: &CloseAsked) -> Option<Route> {
-        let engine = self.engine();
-        // A page that declares no PageType is a Card.
-        let page_type = |page: &St| match engine.object_facts[page.borrow().object as usize].page_type_lower() {
-            "" => "card",
-            other => other,
-        };
+        let page_type = |page: &St| self.declared_page_type(page);
         let part_kinds_measured = parts
             .iter()
             .all(|part| matches!(page_type(part), "listpart" | "cardpart") && part.borrow().parts.is_empty());
@@ -107,8 +115,24 @@ impl Session {
         (host.opened_by_test && (close || ok)).then_some(Route::TestOpened)
     }
 
+    /// Whether an error a part raises on `route` is measured: a Card host, which the test opened with OpenEdit, ran modally,
+    /// or ran with Page.Run for a handler that returns while a MessageHandler is bound (corpus PR 2985: SubscriberRaises_*,
+    /// TriggerRaises_*, PageRun_SubscriberRaises_HandlerReturns).
+    fn part_raise_measured(&self, st: &St, route: Route) -> bool {
+        let host = st.borrow();
+        self.declared_page_type(st) == "card"
+            && match route {
+                Route::ModalOk => true,
+                Route::TestOpened => host.mode == PageMode::Edit,
+                Route::PageRun => {
+                    host.page_run.is_some_and(|run| run.phase == PageRunPhase::Returned)
+                        && self.has_ui_handler(UiKind::Message)
+                }
+            }
+    }
+
     /// Puts the open `parts` of `st` into the order the close asks and closes them, and asks each one with the action None.
-    /// `false`: a part refused, the page stays open.
+    /// `false`: a part refused or raised, the page stays open.
     pub(in crate::pages) fn ask_parts_at_close(
         &mut self,
         st: &St,
@@ -125,85 +149,88 @@ impl Session {
             let mut ordered = parts.to_vec();
             ordered.sort_by_key(|part| self.part_in_factboxes(st, part));
             ordered.reverse();
-            // Parts that are all one page at a test-opened close stay clean: the pinned case of that shape runs with either
-            // order (corpus:"Probe Part Close Link").
-            let one_page = route == Some(Route::TestOpened)
-                && parts
-                    .iter()
-                    .all(|part| part.borrow().object == parts[0].borrow().object);
-            if !one_page && self.main_close_order_differs(st, parts, &ordered) {
+            if self.main_close_order_differs(st, parts, &ordered) {
                 assume(Assumption::PartCloseOrderLastFirst);
             }
             parts.clone_from_slice(&ordered);
         } else {
             self.no_source_host_part_close_order(st, parts)?;
         }
+        let raise_measured = route.is_some_and(|route| self.part_raise_measured(st, route));
+        let modal = st.borrow().modal;
         for part in parts.iter() {
             if !part.borrow().parts.is_empty() {
                 return unsupported("closing a host whose part page has parts of its own (close order not pinned)");
             }
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
+                Err(Signal::Error(e)) if raise_measured && !is_empty_error(&e) => {
+                    return self.part_close_raised(st, e, asked.page_run);
+                }
                 Err(Signal::Error(_)) => {
                     return unsupported("an error in a part's OnQueryClosePage (not pinned)");
                 }
                 other => other? == Some(false),
             };
-            // A refusal is measured by a ListPart of the content area only: for a modal OK (corpus PR 2401, no probe cell refuses
-            // from a CardPart) and for a test-opened page (corpus PR 2985: RefuseTrigger1_Close, VetoSubscriber1_Ok).
-            let list_part = self.engine().object_facts[part.borrow().object as usize].page_type_lower() == "listpart";
-            let mut refusal_measured = matches!(route, Some(Route::ModalOk | Route::TestOpened))
-                && list_part
-                && !self.part_in_factboxes(st, part);
-            // The subscribers of a part that refused itself run too (corpus PR 2401, ModalCloseEventsParts.al, the header);
-            // an unmeasured close ends before them.
-            if refused && refusal_measured && self.query_close_subscribed(part) {
+            // The measured rule applies to this part. A CardPart or a FactBox part whose subscriber refuses the test's own OK
+            // of a test-opened or Page.Run page has no cell.
+            let mut serves = route.is_some()
+                && (refused
+                    || route == Some(Route::ModalOk)
+                    || !asked.by_ok()
+                    || (self.declared_page_type(part) == "listpart" && !self.part_in_factboxes(st, part)));
+            // A part is asked as the page is: the subscribers run after a trigger that refused, too.
+            let after_refusal = refused && serves && self.query_close_subscribed(part);
+            if after_refusal {
                 assume(Assumption::PartCloseOrderLastFirst);
-                refusal_measured = self.subscribers_after_refusal(part)?;
             }
-            let subscribers_allow = !refused && self.page_event(part, "onqueryclosepageevent", Some(true), None)?;
-            if !refused && subscribers_allow {
+            let mut vetoed = false;
+            if !refused || after_refusal {
+                match self.page_event(part, "onqueryclosepageevent", Some(true), None) {
+                    Ok(allowed) => vetoed = !allowed,
+                    Err(Signal::Error(e)) if raise_measured && !is_empty_error(&e) => {
+                        return self.part_close_raised(st, e, asked.page_run);
+                    }
+                    // An unmeasured error after the refusal: the close answers as it does without the subscribers.
+                    Err(Signal::Error(_)) if refused => serves = false,
+                    Err(other) => return Err(other),
+                }
+            }
+            if !refused && !vetoed {
                 continue;
             }
             // A modal page whose part's own OnQueryClosePage answers false is refused like the host's own veto, and the host
             // is not asked (pages/triggers/PageModalQueryCloseVeto.al:530 RP_ListWithFactBox_PartVetoes_HostAllows:
             // `part_noinvoke_hostcount` 0, None, FormCloseNotAllowed).
-            let modal = st.borrow().modal;
-            if modal && (refused || refusal_measured) {
-                if !refused {
-                    // corpus-pr2401:"LT MX Close Events A"/HTNN_LTBN_LTBN_Ok_VarAct_V2LTBN
-                    assume(Assumption::PartCloseOrderLastFirst);
-                }
-                self.refuse_veto_after_previous_on_top_row(st)?;
-                st.borrow_mut().close.vetoed_by_part();
-                return Ok(false);
+            if !(serves || modal && refused) {
+                return unsupported("a part's OnQueryClosePage that refuses the close (not pinned)");
             }
-            // `TestPage.Close()` and `OK().Invoke()` raise nothing and the walk ends here (corpus PR 2985: RefuseTrigger2_Close,
-            // VetoSubscriber1_Close, RefuseTrigger1_Ok). The last error it leaves is not measured.
-            if refusal_measured {
+            // corpus-pr2401:"LT MX Close Events A"/HTNN_LTBN_LTBN_Ok_VarAct_V2LTBN
+            if !refused || !modal {
                 assume(Assumption::PartCloseOrderLastFirst);
-                self.refuse_veto_after_previous_on_top_row(st)?;
-                self.refuse_relation_close_veto(st)?;
-                st.borrow_mut().close.vetoed_by_part();
-                self.last_error = al_builtins::native::unpinned_error();
-                return Ok(false);
             }
-            return unsupported("a part's OnQueryClosePage that refuses the close (not pinned)");
+            self.refuse_veto_after_previous_on_top_row(st)?;
+            if !modal {
+                self.refuse_relation_close_veto(st)?;
+                // corpus PR 2985: RefusedClose_LastError, RefusedOk_LastError.
+                self.last_error = veto_error();
+            }
+            st.borrow_mut().close.vetoed_by_part();
+            return Ok(false);
         }
         Ok(true)
     }
 
-    /// Runs the subscribers of a `part` whose trigger refused, as the measured cells have them: they only log and answer.
-    /// `false`: one raised an error or asked for a dialog, which no handler sees; the close then keeps the answer it has
-    /// without them.
-    fn subscribers_after_refusal(&mut self, part: &St) -> Result<bool, Signal> {
-        let before = std::mem::replace(&mut self.ui_state.dialogs_blocked, true);
-        let answer = self.page_event(part, "onqueryclosepageevent", Some(true), None);
-        self.ui_state.dialogs_blocked = before;
-        match answer {
-            Ok(_) => Ok(true),
-            Err(Signal::Error(_) | Signal::Unsupported(_) | Signal::Uncatchable(_)) => Ok(false),
-            Err(other) => Err(other),
+    /// An error `e` a part's OnQueryClosePage or its subscriber raised ends the walk. A Confirm or a Message statement no
+    /// handler answers comes out as it is; every other error is shown as the page's own is (corpus PR 2985:
+    /// SubscriberConfirm_NoHandler, SubscriberRaises_MessageHandler).
+    fn part_close_raised(&mut self, st: &St, mut e: Box<AlError>, run: Option<PageRunClose>) -> Result<bool, Signal> {
+        assume(Assumption::PartCloseOrderLastFirst);
+        if self.unhandled_ui_is(&e, UiKind::Confirm) || self.unhandled_ui_is(&e, UiKind::Message) {
+            st.borrow_mut().close.refused_by_error(&e.code);
+            e.code = "TestWrapped".into();
+            return Err(Signal::Error(e));
         }
+        self.show_query_close_error(st, e, run).map(|_| false)
     }
 
     /// A subscriber listens to the OnQueryClosePageEvent of page `st`.

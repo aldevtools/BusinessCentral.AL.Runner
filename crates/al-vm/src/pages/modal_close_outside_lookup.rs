@@ -277,6 +277,6 @@ const EMPTY_ERROR_TEXT: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
 /// `Error('')`.
-fn is_empty_error(e: &AlError) -> bool {
+pub(super) fn is_empty_error(e: &AlError) -> bool {
     e.message.is_empty() && e.code == "Dialog"
 }

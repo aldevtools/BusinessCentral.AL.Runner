@@ -45,8 +45,11 @@ page 78728 "NPC Part D"
         Log: Codeunit "NPC Log";
     begin
         Log.Note('D.q');
-        exit(false);
+        exit(Mode.GetAllows());
     end;
+
+    var
+        Mode: Codeunit "NPC Mode";
 }
 
 page 78729 "NPC Card Part D"
@@ -91,10 +94,22 @@ codeunit 78731 "NPC Mode"
 
     var
         Mode: Text;
+        Allows: Boolean;
 
     procedure SetMode(NewMode: Text)
     begin
         Mode := NewMode;
+        Allows := false;
+    end;
+
+    procedure SetAllows()
+    begin
+        Allows := true;
+    end;
+
+    procedure GetAllows(): Boolean
+    begin
+        exit(Allows);
     end;
 
     procedure GetMode(): Text
@@ -259,8 +274,205 @@ codeunit 78733 "NPC Route Tests"
     begin
         Mode.SetMode(NewMode);
         Log.Start('');
-        P.RunModal();
+        asserterror P.RunModal();
+        if NewMode = 'confirm' then
+            CheckError('Unhandled UI: Confirm from the subscriber')
+        else
+            CheckError('Unhandled UI: Message from the subscriber');
+        Log.Check('D.q');
+    end;
+
+    local procedure CheckError(Expected: Text)
+    begin
+        if GetLastErrorText() <> Expected then
+            Error('expected <%1>, got <%2> (%3)', Expected, GetLastErrorText(), GetLastErrorCode());
+    end;
+
+    local procedure CheckErrorCode(Expected: Text)
+    begin
+        if GetLastErrorCode() <> Expected then
+            Error('expected code <%1>, got <%2> (%3)', Expected, GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    local procedure OpenPartD(var P: TestPage "NPC Card Part D"; NewMode: Text)
+    var
+        Row: Record "NPC Row";
+    begin
+        Mode.SetMode(NewMode);
+        Mode.SetAllows();
+        Log.Start('');
+        Row.DeleteAll();
+        Row.Id := 5;
+        Row.Insert();
+        P.OpenEdit();
+    end;
+
+    local procedure CheckKeptRow()
+    var
+        Row: Record "NPC Row";
+    begin
+        if not Row.Get(5) then
+            Error('the row written before the close is gone');
+    end;
+
+    [Test]
+    [HandlerFunctions('Shown')]
+    procedure PartSubscriberRaises_Close()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, 'error');
+        P.Close();
+        CheckError('from the subscriber');
+        CheckKeptRow();
+        Log.Check('D.q');
+        asserterror P.OK().Invoke();
+        CheckError('The TestPage is not open.');
+    end;
+
+    [Test]
+    [HandlerFunctions('Shown')]
+    procedure PartSubscriberRaises_Ok_PageStaysOpen()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, 'error');
+        P.OK().Invoke();
+        CheckError('from the subscriber');
+        CheckKeptRow();
+        Mode.SetMode('');
+        Mode.SetAllows();
+        P.Close();
         Log.Check('D.q|D.q');
+    end;
+
+    [Test]
+    procedure PartSubscriberRaises_Close_NoMessageHandler()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, 'error');
+        asserterror P.Close();
+        CheckError('Unhandled UI: Message from the subscriber');
+        CheckErrorCode('MissingUIHandler');
+    end;
+
+    [Test]
+    procedure PartSubscriberRaises_Ok_NoMessageHandler()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, 'error');
+        asserterror P.OK().Invoke();
+        CheckError('Unhandled UI: Message from the subscriber');
+        CheckErrorCode('TestWrapped:MissingUIHandler');
+    end;
+
+    [Test]
+    procedure PartSubscriberConfirm_Close_NoHandler()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, 'confirm');
+        asserterror P.Close();
+        CheckError('Unhandled UI: Confirm from the subscriber');
+        CheckErrorCode('TestWrapped');
+    end;
+
+    [Test]
+    procedure PartSubscriberMessage_Ok_NoHandler()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, 'message');
+        asserterror P.OK().Invoke();
+        CheckError('Unhandled UI: Message from the subscriber');
+        CheckErrorCode('TestWrapped');
+    end;
+
+    [Test]
+    procedure PartRefuses_Close_LastError()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, '');
+        Mode.SetMode('');
+        P.Close();
+        CheckError('The page cannot be closed at this time.');
+        CheckKeptRow();
+        asserterror P.OK().Invoke();
+        CheckError('The TestPage is not open.');
+    end;
+
+    [Test]
+    procedure PartRefuses_Ok_ThenClose()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, '');
+        Mode.SetMode('');
+        P.OK().Invoke();
+        CheckError('The page cannot be closed at this time.');
+        P.Close();
+        Log.Check('D.q|D.q');
+    end;
+
+    [Test]
+    procedure PartRefuses_Ok_ThenTestEnds()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, '');
+        Mode.SetMode('');
+        P.OK().Invoke();
+        Log.Check('D.q');
+    end;
+
+    [Test]
+    [HandlerFunctions('PartDReturns,Shown')]
+    procedure PageRun_PartSubscriberRaises_HandlerReturns()
+    var
+        P: Page "NPC Card Part D";
+    begin
+        OpenRunPartD('error');
+        P.Run();
+        CheckError('from the subscriber');
+        Log.Check('D.q');
+    end;
+
+    // No cell for a raise on a View page: main's answer, the subscriber's error as it is.
+    [Test]
+    [HandlerFunctions('Shown')]
+    procedure PartSubscriberRaises_ViewPage_Close()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenRunPartD('error');
+        P.OpenView();
+        asserterror P.Close();
+        CheckError('from the subscriber');
+    end;
+
+    local procedure OpenRunPartD(NewMode: Text)
+    var
+        Row: Record "NPC Row";
+    begin
+        Mode.SetMode(NewMode);
+        Mode.SetAllows();
+        Log.Start('');
+        Row.DeleteAll();
+        Row.Id := 5;
+        Row.Insert();
+    end;
+
+    [MessageHandler]
+    procedure Shown(Msg: Text[1024])
+    begin
+    end;
+
+    [PageHandler]
+    procedure PartDReturns(var P: TestPage "NPC Card Part D")
+    begin
     end;
 
     [PageHandler]
@@ -316,7 +528,18 @@ codeunit 78735 "NPC Refused Tests"
     begin
         Log.Start('B');
         P.Run();
-        Log.Check('B.q');
+        Log.Check('B.q|B.q');
+    end;
+
+    // A CardPart its subscriber refuses at the OK of a test-opened page: no cell, main's refusal.
+    [Test]
+    procedure CardPart_SubscriberRefuses_TestOpenedOk()
+    var
+        P: TestPage "NPC Card Part E";
+    begin
+        P.OpenEdit();
+        Log.Start('E');
+        P.OK().Invoke();
     end;
 
     [Test]

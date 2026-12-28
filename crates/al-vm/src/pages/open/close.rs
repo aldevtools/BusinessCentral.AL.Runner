@@ -404,6 +404,7 @@ impl Session {
             via_action,
             test_close,
             after_refused_ok,
+            page_run,
         };
         if !self.ask_parts_at_close(st, &mut open_parts, &asked)? {
             return Ok(Value::Null);
@@ -434,28 +435,7 @@ impl Session {
                     st.borrow_mut().close.refused_by_error(&e.code);
                     return Err(raised);
                 }
-                if let Some(r) = self.page_run_query_close_error(page_run, st, &e) {
-                    return r;
-                }
-                al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
-                st.borrow_mut().close.refused_by_error(&e.code);
-                // The error stays the last error once a MessageHandler consumed it: GetLastErrorText after Close() is its text, with
-                // its code (corpus master corpus:"LT QCM Close Error Tests": clean row, row dirty from another
-                // field, row dirty after a confirmed OnValidate; al-runner issue 7457).
-                self.hold_error((*e).clone())?;
-                let shown = self.ui_message(e.message);
-                let mut shown = self.request_ext_query_error_shown(st, shown);
-                if let Err(Signal::Error(delivery)) = &mut shown {
-                    st.borrow_mut()
-                        .close
-                        .query_message_failed(delivery, &mut self.pages.query_message_deliveries);
-                }
-                shown?;
-                // With a MessageHandler, Close() returns and the variable is not open (corpus:"QCV Close Veto Tests"/ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen
-                // ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen, corpus:"QCM Query Close Msg Tests"/ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl
-                // ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl, corpus:"TPNO Never Opened Tests"/ErrorConsumedClose_VariableOpensAgain
-                // ErrorConsumedClose_VariableOpensAgain).
-                return Ok(Value::Null);
+                return self.show_query_close_error(st, e, page_run);
             }
             other => other?,
         };
