@@ -647,7 +647,7 @@ impl Session {
                 Some(ir::PageType::Document | ir::PageType::Card)
             )
             && !self.any_chain_part(&host, |_, extension, _| extension);
-        if !(matches_nothing && measured_host) {
+        if !(matches_nothing && measured_host && self.measured_part_without_provider_row(st, &host, idx)) {
             return None;
         }
         let engine = self.engine();
@@ -660,6 +660,30 @@ impl Session {
                 })
                 .collect(),
         )
+    }
+
+    /// The linked parts `link_without_provider_row` covers: a ListPart nobody can edit (`Editable = false`, or insert, modify
+    /// and delete all not allowed, as Microsoft's page "Workflow Response FactBox") or a CardPart, without an action and without
+    /// a control trigger. BC runs OnAfterGetRecord before an action's body there and OnNewRecord and
+    /// OnAfterGetCurrRecord after it, which the runner does not. In the Content area only under a host that is not new: the
+    /// part's first read there runs OnAfterGetCurrRecord once more than BC does.
+    fn measured_part_without_provider_row(&self, st: &St, host: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let part_type = match self.engine.object_facts[st.borrow().object as usize].page_type_lower() {
+            "listpart" => {
+                self.says_editable_false(st)
+                    || ["InsertAllowed", "ModifyAllowed", "DeleteAllowed"]
+                        .iter()
+                        .all(|p| self.page_property_is(st, p, "false"))
+            }
+            "cardpart" => true,
+            _ => false,
+        };
+        let runs_only_page_triggers = page_of(&engine, st)
+            .controls
+            .iter()
+            .all(|c| c.kind != ir::ControlKind::Action && c.triggers.is_empty() && c.ext_triggers.is_empty());
+        part_type && runs_only_page_triggers && (page_of(&engine, host).controls[idx].factbox || !host.borrow().draft)
     }
 
     /// The AL code of a part whose Provider passes no row sees no link filter: `GetFilter`, `GetRangeMax`, `Count` and every
