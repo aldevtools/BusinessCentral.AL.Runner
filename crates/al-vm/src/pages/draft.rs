@@ -1214,15 +1214,16 @@ impl Session {
             return Ok(());
         }
         if go == Some(false) {
-            // An `exit(false)` of the page saved by a move or Close, and a named return value in its pinned cells, are clean.
-            if self.pages.ext_vetoed || (by_write && self.pages.own_exited) {
+            let fails = by_write && self.stored_row(&rec)?.is_none();
+            // An `exit(false)` of the page that raises nothing, and a named return value in its pinned cells, are clean.
+            if self.pages.ext_vetoed || (fails && self.pages.own_exited) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageTriggerAnswerStartsYes);
             }
             // The insert of a SetValue: the SetValue raises the filtered-view error and nothing is stored
             // (corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose `end|text`, `log` `I N1 ; `; the other page
             // types and forms of No corpus PR 3020). The save of a move or Close raises nothing.
             // What the page does afterwards is not served: every later call on it, Close too, is refused.
-            if by_write && self.stored_row(&rec)?.is_none() {
+            if fails {
                 let mut s = st.borrow_mut();
                 s.unpinned_state =
                     Some("a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)".into());

@@ -133,6 +133,7 @@ impl Lowerer<'_> {
                 body.extend(guard);
                 return body;
             }
+            body = guard_exits(body, &[ir::Stmt::Assume(mark), ir::Stmt::Exit(Some(yes()))]);
             body.push(ir::Stmt::Exit(Some(yes())));
         }
         if let Some(local) = self.named_ret {
