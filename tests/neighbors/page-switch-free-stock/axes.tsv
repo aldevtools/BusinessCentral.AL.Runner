@@ -1,0 +1,14 @@
+# gate: al-vm/src/pages/part_reread_after_host_rebuild.rs, rebuild_host_measured and rebuild_part_measured
+host page type	cells	Card
+open route	cells	OpenEdit|trapped Page.Run(Id, Rec)|trapped variable Run after SetTableView and SetRecord
+control binding	cells	page variable
+part source	cells	temporary
+part triggers	cells	OnAfterGetRecord only
+part link	cells	none|SubPageLink
+part extension	cells	none|controls only
+other part on the host	no-shape	the gate reads each part on its own; a part that was neither written nor asked is left alone
+Update calls of the part	cells	none|one false|one true|two false
+calls before the change	cells	value reads and First|Next|SetValue of the host|action Invoke
+rows after the change	rule	0|1|3
+part stands	cells	on the first row|below the first row
+rows written	cells	written|kept

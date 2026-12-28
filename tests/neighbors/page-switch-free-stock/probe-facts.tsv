@@ -1,0 +1,35 @@
+# axis	value	cell
+host page type	Card	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+open route	OpenEdit	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+open route	trapped Page.Run(Id, Rec)	corpus-pr3010:"PAG VR Tests"/LinkedCard_Trap_RereadsTheNewRow
+open route	trapped variable Run after SetTableView and SetRecord	corpus-pr3010:"PAG VR Tests"/Full_RunVariable_RereadsTheNewRow
+control binding	page variable	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+part source	temporary	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+part triggers	OnAfterGetRecord only	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+part link	none	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+part link	SubPageLink	corpus-pr3010:"PAG VR Tests"/LinkedCard_OneUpdate_RereadsTheNewRow
+part extension	none	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+part extension	controls only	corpus-pr3010:"PAG VR Tests"/Full_OpenEdit_RereadsTheNewRow
+other part on the host	none	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+other part on the host	an empty part	corpus-pr3010:"PAG VR Tests"/Full_OpenEdit_RereadsTheNewRow
+Update calls of the part	none	corpus-pr3010:"PAG VR Tests"/OpenCard_NoUpdate_RereadsTheNewRow
+Update calls of the part	one false	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+Update calls of the part	one true	corpus-pr3010:"PAG VR Tests"/OpenCard_UpdateTrue_RereadsTheNewRow
+Update calls of the part	two false	corpus-pr3010:"PAG VR Tests"/OpenCard_TwoUpdates_ReadsTheNewRowOnce
+calls before the change	value reads and First	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+calls before the change	Next	corpus-pr3010:"PAG VR Tests"/OpenCard_OnSecondRow_StaysOnIt
+calls before the change	SetValue of the host	corpus-pr3010:"PAG VR Tests"/Full_SetTwice_RereadsTheNewRowEachTime
+calls before the change	action Invoke	corpus-pr3010:"PAG VR Tests"/Full_ActionBeforeSet_RereadsTheNewRow
+rows after the change	0	corpus-pr3010:"PAG VR Tests"/OpenCard_OneRowBecomesNone_ShowsNoRow
+rows after the change	1	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+rows after the change	3	corpus-pr3010:"PAG VR Tests"/OpenCard_OneRowBecomesThree_ReadsAllThree
+part stands	on the first row	corpus-pr3010:"PAG VR Tests"/OpenCard_ThreeRows_ReadsAllThenTheFirst
+part stands	below the first row	corpus-pr3010:"PAG VR Tests"/OpenCard_OnSecondRow_StaysOnIt
+rows written	written	corpus-pr3010:"PAG VR Tests"/OpenCard_NoUpdate_RereadsTheNewRow
+rows written	kept	corpus-pr3010:"PAG VR Tests"/OpenCard_KeptRowsNoUpdate_KeepsTheOldFigure
+host page type	other than a Card	NOT MEASURED not in the probe
+part source	stored	NOT MEASURED not in the probe
+part triggers	OnFindRecord, OnNextRecord or OnAfterGetCurrRecord	NOT MEASURED not in the probe
+other part on the host	two parts that are both filled	NOT MEASURED not in the probe
+control binding	other than a page variable control	NOT MEASURED not in the probe
+part link	SubPageView on the part control	NOT MEASURED not in the probe
