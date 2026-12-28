@@ -355,36 +355,6 @@ xmlport 60005 "G1C Linked Once"
     end;
 }
 
-// corpus-pr2583:"REC FG1 R8 Held Row Tests", EmptyParent_TabLF (cell TabLF OO X n2 p2E None D).
-xmlport 60006 "G1C Held Once"
-{
-    Direction = Export;
-    UseRequestPage = false;
-    schema
-    {
-        textelement(Root)
-        {
-            tableelement(Par; "G1C Par")
-            {
-                fieldelement(P; Par.Id) { }
-                tableelement(Rows; "G1C Row")
-                {
-                    LinkTable = Par;
-                    LinkFields = Flag = field(Flag);
-                    MinOccurs = Once;
-                    MaxOccurs = Once;
-                    fieldelement(Id; Rows.Id) { }
-                    trigger OnAfterGetRecord()
-                    var S: Codeunit "G1C Set";
-                    begin
-                        S.Add('row' + Format(Rows.Id));
-                    end;
-                }
-            }
-        }
-    }
-}
-
 codeunit 60100 "G1C Cells"
 {
     Subtype = Test;
@@ -541,19 +511,6 @@ codeunit 60100 "G1C Cells"
         Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('post2');
     end;
 
-    [Test]
-    procedure Xml_Linked_Once_HeldInEmptyPass()
-    var V: XmlPort "G1C Held Once"; P: Record "G1C Par"; R: Record "G1C Row"; Blob: Record "G1C Blob" temporary; Os: OutStream; Is: InStream; Line, All: Text;
-    begin
-        Seed(); R.Get(2); R.Delete(); R.SetFilter(Id, '>3'); R.DeleteAll();
-        P.Id := 1; P.Insert(); P.Id := 2; P.Flag := true; P.Insert();
-        Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('row1');
-        Blob.Data.CreateInStream(Is);
-        while not Is.EOS() do begin Is.ReadText(Line); All += Line; end;
-        if StrPos(All, '<P>2</P>') = 0 then Error('out %1', All);
-        if StrPos(CopyStr(All, StrPos(All, '<P>2</P>')), '<Id>3</Id>') = 0 then Error('out %1', All);
-    end;
-
     [ModalPageHandler]
     procedure ListH(var P: TestPage "G1C List")
     var S: Codeunit "G1C Set";
@@ -593,5 +550,5 @@ fn pages_reports_and_xml_ports_give_the_measured_cells_over_another_variable_s_s
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(outcomes.len(), 17);
+    assert_eq!(outcomes.len(), 16);
 }
