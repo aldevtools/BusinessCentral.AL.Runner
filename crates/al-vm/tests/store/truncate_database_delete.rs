@@ -2,7 +2,6 @@
 //! Real BC deletes every row and raises no database or global delete event: corpus
 //! corpus:"W4 GT Tests"/Truncate_WithDatabaseDeleteEnabled Truncate_WithDatabaseDeleteEnabled passes on BC 27.5, 28.5 and 29 (oracle/*/junit.xml).
 
-use al_builtins::native::Signal;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -63,7 +62,8 @@ codeunit 69798 C
         Seed(MyIndex);
         MyIndex.SetRange(Id, 1);
         MyIndex.Truncate();
-        exit(Format(MyIndex.Count()));
+        MyIndex.Reset();
+        exit('[' + Log.Take() + '] ' + Format(MyIndex.Count()));
     end;
 
     local procedure Seed(var MyIndex: Record "TDD Index")
@@ -83,11 +83,10 @@ fn truncate_runs_without_delete_events_when_database_delete_is_enabled() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "Plain")), "[] 0");
 }
 
-/// Only the shape the corpus pins runs: Truncate with a filter on such a table is still refused.
+/// A filter deletes its rows only and raises no event either
+/// (corpus-pr3011:"LT Marks Trunc Global"/Global_OffFilter; this table and its subscribers on a BC server of the 28
+/// series, standalone app).
 #[test]
-fn truncate_with_a_filter_stays_refused_when_database_delete_is_enabled() {
-    match al_testkit::run_in(SRC, "C", "Filtered") {
-        Err(Signal::Unsupported(why)) => assert!(why.contains("OnDatabaseDelete"), "{why}"),
-        other => panic!("{other:?}"),
-    }
+fn truncate_with_a_filter_runs_without_delete_events_when_database_delete_is_enabled() {
+    assert_eq!(text(al_testkit::run_in(SRC, "C", "Filtered")), "[] 2");
 }
