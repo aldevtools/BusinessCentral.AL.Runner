@@ -39,13 +39,26 @@ impl Session {
     }
 
     /// After a Worksheet opened: whether it shows no row because its view has none. A stored table is not counted (the count
-    /// would move the SQL counters): the open stands on a row whenever its view has one.
+    /// would move the SQL counters): the open stands on a row whenever its view has one. A page with a filter and
+    /// OnAfterGetCurrRecord does not count: BC runs that trigger on the blank record at the open and the runner does not, so
+    /// a refill of it stays refused.
     pub(super) fn note_open_without_rows(&mut self, st: &St) -> Result<(), Signal> {
-        let none = st.borrow().cursor == Cursor::None
-            && self.has_source(st)
-            && self.is_worksheet(st)
-            && (!self.page_rec(st).borrow().temporary || self.view_row_count(st)? == 0);
-        st.borrow_mut().client_arrival.opened_without_rows = none;
+        let shows_none = st.borrow().cursor == Cursor::None && self.has_source(st) && self.is_worksheet(st);
+        let none = shows_none && {
+            let rec = self.page_rec(st);
+            let (temporary, unfiltered) = {
+                let r = rec.borrow();
+                (r.temporary, r.filters.is_empty())
+            };
+            if temporary {
+                unfiltered && self.view_row_count(st)? == 0
+            } else {
+                unfiltered || !self.declares(st, "onaftergetcurrrecord")
+            }
+        };
+        let mut s = st.borrow_mut();
+        s.client_arrival.opened_without_rows = none;
+        s.client_arrival.refilled_stored = false;
         Ok(())
     }
 

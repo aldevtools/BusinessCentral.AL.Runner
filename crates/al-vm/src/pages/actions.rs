@@ -2439,6 +2439,9 @@ impl Session {
             return self.code_inserted_refresh(st, without_curr, without_parts);
         }
         let validate_start = filters_before.clone();
+        if by_update && validate_start.is_some() && st.borrow().client_arrival.refilled_stored {
+            return self.refuse_row_after_update();
+        }
         if by_update && self.refresh_after_validate_filter(st, filters_before, without_curr, without_parts)? {
             return Ok(());
         }
@@ -2459,9 +2462,7 @@ impl Session {
             if validate_start.is_some() && self.reread_refill_of_page_empty_at_open(st)? {
                 return Ok(());
             }
-            return unsupported(
-                "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)",
-            );
+            return self.refuse_row_after_update();
         }
         // A page without a source table refreshes its parts on CurrPage.Update: an unlinked ListPart reads its rows again and
         // shows what its OnAfterGetRecord computes now (corpus:"LT Y15 Part Refresh Tests"/Y15_PartRefresh_ReporterShape the Worksheet of al-runner
