@@ -1,5 +1,6 @@
 //! Lowering of calls.
 use super::*;
+use crate::own_named_page_methods::selection_beside_own;
 use al_syntax::ast::NodeText;
 
 /// Whether `r` is the bare name `CurrPage`.
@@ -1182,14 +1183,8 @@ impl Lowerer<'_> {
                     out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Text(places))));
                     out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(mode))));
                 }
-                // `CurrPage.SetSelectionFilter` beside an own one: a second argument says so to the VM, whose answer for
-                // a record of another table is measured there only (al-vm `selection_table_mismatch_measured`).
-                if id == "Page.SetSelectionFilter#1"
-                    && receiver_node.as_ref().is_some_and(is_currpage_name)
-                    && crate::own_named_page_methods::beside_own_gate(self.ws, self.oi, &id, true, node)?.is_some()
-                {
-                    out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(true))));
-                }
+                let currpage = receiver_node.as_ref().is_some_and(is_currpage_name);
+                out.extend(selection_beside_own(self.ws, self.oi, &id, currpage, node)?);
                 let lowered = ir::Expr::Builtin {
                     id: builtin_id(&emit_id)?,
                     receiver,

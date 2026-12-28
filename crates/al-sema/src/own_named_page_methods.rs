@@ -311,6 +311,20 @@ pub(crate) fn beside_own_gate(
     })
 }
 
+/// The second argument of builtin `id` where it is `CurrPage.SetSelectionFilter` beside an own one: it says so to the
+/// VM, whose answer for a record of another table is measured there only (al-vm `selection_table_mismatch_measured`).
+pub(crate) fn selection_beside_own(
+    ws: &Workspace,
+    code_obj: usize,
+    id: &str,
+    currpage: bool,
+    node: &SyntaxNode,
+) -> Result<Option<al_ir::Arg>, String> {
+    let beside =
+        id == "Page.SetSelectionFilter#1" && currpage && beside_own_gate(ws, code_obj, id, true, node)?.is_some();
+    Ok(beside.then(|| al_ir::Arg::Value(al_ir::Expr::Const(al_ir::Const::Boolean(true)))))
+}
+
 /// Whether page `page` declares an `internal` parameterless `SaveRecord`.
 fn has_internal_save_record(ws: &Workspace, page: usize) -> bool {
     ws.object_ast(page).routines().any(|r| {
