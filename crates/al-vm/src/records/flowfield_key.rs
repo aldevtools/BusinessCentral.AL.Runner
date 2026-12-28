@@ -236,7 +236,7 @@ impl Session {
     }
 
     /// Whether the denied read of source table `source` (object id; `table` its index) for the FlowFields on `stack` goes
-    /// on: one lookup asked as [`Asked::KeyWalk`], an app table, and no license cap on the read.
+    /// on: one lookup asked as [`Asked::KeyWalk`], an app table, and the license caps do not stop the read.
     pub(crate) fn lookup_walk_reads(&mut self, access: Access, table: usize, stack: &[CalcFrame]) -> bool {
         access.id < 2_000_000_000
             && matches!(stack, [f] if f.asked == Asked::KeyWalk)
