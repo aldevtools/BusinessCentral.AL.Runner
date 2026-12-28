@@ -7,7 +7,11 @@ VDS List::ListIsNoTime	ASSUMED variant-to-date-time-contents (corpus PR 2963)
 VDS Point 13 PM::LeadingPointHourAbove12	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
 VDS Minute Range::MinuteOutOfRangeHourAbove12	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
 VDS Point After::PointAfterHourAbove12	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
-VDS Point Before PM::PointBetweenMinutesAndPM	REFUSED the error of the statement Evaluate of `12:00. PM`
+VDS Point Before PM::PointBetweenMinutesAndPM	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Colon Before PM::ColonBetweenMinutesAndPM	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Point 9 PM::LeadingPointHourUpTo12	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Point At End::PointAfterMinutes	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
+VDS Unlisted::UnlistedShapeStatement	REFUSED the error of the statement Evaluate of `12.34.56.. PM`
 VDS Point Before PM Used::PointBetweenMinutesAndPMUsed	ASSUMED evaluate-time-separated-forms (corpus PR 2990)
 VDS TableFilter::TableFilterFieldIsNoDate	ASSUMED variant-to-date-time-contents (corpus PR 2963)
 VDS Trailing::TrailingPointAfterSeconds	ASSUMED evaluate-time-separated-forms (corpus PR 2990)

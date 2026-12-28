@@ -2823,12 +2823,16 @@ mod tests {
         assert_eq!(ms("0:30:00\u{202F}AM", 0), Ok(Some(30 * 60_000)));
         assert_eq!(ms("13:00:00\u{202F}PM", 0), Ok(None));
         assert_eq!(ms("12:00:00\u{202F}PM", 9), Ok(None));
-        // FMEvalTimeForms.al (corpus PR 2990): hour 0 with PM, mixed case, hours above 12 with AM or PM.
+        // FMEvalTimeForms.al (corpus PR 2990): hour 0 with PM, `Pm`, hours above 12 with AM or PM.
         assert_eq!(ms("0:30:00 PM", 0), Ok(Some(45_000_000)));
-        assert_eq!(ms("12:00:00 pM", 0), Ok(Some(43_200_000)));
+        assert_eq!(ms("12:00:00 Pm", 0), Ok(Some(43_200_000)));
         assert_eq!(ms("23:00:00 PM", 0), Ok(None));
         assert_eq!(ms("13:00:00 AM", 0), Ok(None));
-        // Not pinned: mixed case or a second narrow no-break space at U+202F.
+        // Not pinned: the spellings `Am`, `aM` and `pM`, and at U+202F a mixed case, an hour above 13 or a second one.
+        assert!(ms("9:05 Am", 0).is_err());
+        assert!(ms("9:05 aM", 0).is_err());
+        assert!(ms("12:00:00 pM", 0).is_err());
+        assert!(ms("14:00:00\u{202F}PM", 0).is_err());
         assert!(ms("12:00:00\u{202F}Pm", 0).is_err());
         assert!(ms("12:00:00\u{202F}PM\u{202F}\u{202F}", 0).is_err());
         // corpus:"LT AJ Scalars"/Evaluate_Time_FromDateText.

@@ -67,6 +67,10 @@ enum Reading {
 
 const SEPARATORS: [char; 6] = ['.', '-', ',', ';', ':', ' '];
 
+/// The spellings of AM and PM with a measured reading: FMEvalTimeForms.al (corpus PR 2990), and lower case `a` and `p` in
+/// EvaluateMixedTime.al of the corpus. `Am`, `aM` and `pM` have no cell.
+const READ_SPELLINGS: [&str; 9] = ["AM", "am", "PM", "pm", "Pm", "A", "a", "P", "p"];
+
 /// Whether the AM or PM at the end of a text, in any casing, is a PM one, and the text before it without its blanks.
 fn suffix(t: &str) -> (&str, Option<bool>) {
     for (spelling, pm) in [("AM", false), ("PM", true), ("A", false), ("P", true)] {
@@ -172,6 +176,9 @@ fn read(t: &str) -> Option<Reading> {
     }
     // Bare digits with an hour up to 12: five and more than six are not measured.
     if bare && (body.len() == 5 || body.len() > 6) {
+        return None;
+    }
+    if !READ_SPELLINGS.contains(&t[body.len()..].trim_start_matches(' ')) {
         return None;
     }
     Some(Reading::Time(

@@ -61,6 +61,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: a condition's field.
 - `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: a filter value.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field with translated captions.
+- `evaluate/separated_time.rs`: Clock texts with separated fields. Entries: `separated_time`, `clock_after_date`.
+- `evaluate/separated_time/after_date.rs`: The statement error after a date, by measured text. Entry: `statement_error`.
 - `metadata_not_found.rs`: MetadataNotFound error text. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
