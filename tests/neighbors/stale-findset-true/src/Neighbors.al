@@ -48,6 +48,10 @@ codeunit 60300 "NF Lib"
                 Second.FindSet(true);
             'plain wait':
                 Second.FindSet(true, true);
+            'plain own no key':
+                Second.FindSet(true, false);
+            'plain other no key':
+                Other.FindSet(true, false);
             'temporary':
                 begin
                     TempRow.Insert();
@@ -282,5 +286,29 @@ codeunit 60315 "NF Repeatable Dash"
         Lib: Codeunit "NF Lib";
     begin
         Lib.StaleWrite('repeatable dash');
+    end;
+}
+
+codeunit 60316 "NF Plain Own No Key"
+{
+    Subtype = Test;
+    [Test]
+    procedure PlainOwnNoKey()
+    var
+        Lib: Codeunit "NF Lib";
+    begin
+        Lib.StaleWrite('plain own no key');
+    end;
+}
+
+codeunit 60317 "NF Plain Other No Key"
+{
+    Subtype = Test;
+    [Test]
+    procedure PlainOtherNoKey()
+    var
+        Lib: Codeunit "NF Lib";
+    begin
+        Lib.StaleWrite('plain other no key');
     end;
 }

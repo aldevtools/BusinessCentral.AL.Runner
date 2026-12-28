@@ -1,6 +1,7 @@
 # axis	value	cell
 call	FindSet(true)	corpus-pr3018:"REC StaleFst Probe"/StaleFst_OtherTable_1C_Refused
 call	FindSet(true, true)	corpus-pr3019:"REC StaleFsX Probe"/StaleFsX_WaitForm_1C
+call	FindSet(true, false)	corpus-pr3019:"REC StaleFsX Probe"/StaleFsX_NoKeyForm_1C
 call	Find('-')	corpus-pr3019:"REC StaleFsX Probe"/StaleFsX_UpdLockFindDash_1C
 level	none	corpus-pr3018:"REC StaleFst Probe"/StaleFst_OwnTable_1C_Refused
 level	UpdLock	corpus-pr3019:"REC StaleFsX Probe"/StaleFsX_UpdLockFindSet_1C

@@ -40,10 +40,11 @@ pub(crate) enum LockingRead {
 
 /// A database `FindSet(true)` without a locking ReadIsolation since the last Commit or rollback (`TxLocks::find_for_updates`).
 /// It changes nothing beside the locking reads (corpus PR 3018 StaleFindSetTrueLockingReads.Codeunit.al; corpus PR 3019
-/// StaleFindSetForms.Codeunit.al: on the buffer's table or another, with or without a row found, also with Wait).
+/// StaleFindSetForms.Codeunit.al: on the buffer's table or another, with or without a row found, also `FindSet(true, true)`
+/// and `FindSet(true, false)`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ForUpdateRead {
-    /// Of a Record with no level assigned and no MarkedOnly, in this company.
+    /// `FindSet(true)`, `(true, true)` or `(true, false)` of a Record with no level assigned and no MarkedOnly, in this company.
     Measured(Option<String>),
     /// Through a RecordRef, with MarkedOnly, or with a level that does not lock assigned: no cell has it.
     Unmeasured,
@@ -99,16 +100,24 @@ impl Session {
         ) {
             self.note_locking_read_cold(method, rec, args, result);
         } else if method == RecordOp::FindSet && matches!(args.first(), Some(Value::Boolean(true))) {
-            self.note_for_update_read(rec);
+            self.note_for_update_read(rec, args);
         }
     }
 
-    fn note_for_update_read(&mut self, rec: &Rec) {
+    fn note_for_update_read(&mut self, rec: &Rec, args: &[Value]) {
         let r = rec.borrow();
         if r.temporary {
             return;
         }
-        let measured = !self.through_recordref && !r.marked_only && r.read_isolation.assigned() == 0;
+        // Each argument list a cell has.
+        let measured_args = matches!(
+            args,
+            [Value::Boolean(true)]
+                | [Value::Boolean(true), Value::Boolean(true)]
+                | [Value::Boolean(true), Value::Boolean(false)]
+        );
+        let measured =
+            measured_args && !self.through_recordref && !r.marked_only && r.read_isolation.assigned() == 0;
         let read = match measured {
             true => ForUpdateRead::Measured(r.company.clone()),
             false => ForUpdateRead::Unmeasured,
