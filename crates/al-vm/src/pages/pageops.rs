@@ -1131,7 +1131,11 @@ impl Session {
                 let Value::Record(src) = inst.borrow().globals[slot].clone() else {
                     return unsupported("Page.SetSelectionFilter: the page's Rec is no record");
                 };
+                let beside_own = args.len() == 2;
                 if src.borrow().table != dst.borrow().table {
+                    if !(beside_own && self.selection_table_mismatch_measured(st, &src, dst)) {
+                        return unsupported("Page.SetSelectionFilter into a record of another table (not pinned)");
+                    }
                     // Measured beside an own `SetSelectionFilter`, where BC runs this method (corpus PR 3022).
                     assume(Assumption::OwnProcedureBesidePageMethod);
                     return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
@@ -1512,6 +1516,19 @@ impl Session {
     }
 
     /// Whether the open page `st` hands its selection to a record `dst` without filters whose table holds no row.
+    fn selection_table_mismatch_measured(&mut self, st: &St, src: &Rec, dst: &Rec) -> bool {
+        // The measured page state (corpus PR 3022, codeunit "OPM2 Own Method Tests"): a Card opened for view, its
+        // source table and the other table empty, a record without filters.
+        let object = st.borrow().object as usize;
+        self.engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
+            && st.borrow().host.is_none()
+            && st.borrow().mode == super::state::PageMode::View
+            && st.borrow().cursor != Cursor::Row
+            && !src.borrow().temporary
+            && self.selection_into_empty_table(st, src)
+            && self.selection_into_empty_table(st, dst)
+    }
+
     fn selection_into_empty_table(&mut self, st: &St, dst: &Rec) -> bool {
         st.borrow().open
             && dst.borrow().filters.is_empty()

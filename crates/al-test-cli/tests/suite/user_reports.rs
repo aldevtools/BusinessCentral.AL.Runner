@@ -3408,6 +3408,88 @@ fn currpage_close_in_extension_code_beside_an_own_close_runs_the_platform_method
     );
 }
 
+/// Runs the one test of a source with a table, a second table and a Card over the first.
+fn own_method_outcome(
+    action: &str,
+    own: &str,
+    test: &str,
+) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
+    let source = format!(
+        r#"
+table 50995 "Own Src" {{ fields {{ field(1; PK; Integer) {{ }} }} keys {{ key(PK; PK) {{ }} }} }}
+table 50994 "Own Other" {{ fields {{ field(1; PK; Integer) {{ }} }} keys {{ key(PK; PK) {{ }} }} }}
+page 50996 "Own Beside Page" {{ PageType = Card; SourceTable = "Own Src"; layout {{ area(Content) {{ }} }} }}
+pageextension 50998 "Own Beside Ext" extends "Own Beside Page" {{
+    actions {{ addlast(Processing) {{ action(Check) {{ ApplicationArea = All; {action} }} }} }}
+    {own}
+}}
+codeunit 50997 T {{
+    Subtype = Test;
+    [Test] procedure CurrPageCall() var P: TestPage "Own Beside Page";
+    begin
+        P.OpenView();
+        {test}
+    end;
+}}
+"#
+    );
+    let mut outcomes = al_testkit::outcomes_and_marks_alone_in(&source, "T");
+    let (_, outcome, marks) = outcomes.remove(0);
+    (outcome, marks)
+}
+
+/// al-runner issue 12339: the table mismatch error is measured beside an own `SetSelectionFilter` only.
+#[test]
+fn selection_into_another_table_without_an_own_declaration_is_refused() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetSelectionFilter(R); end;",
+        "",
+        "asserterror P.Check.Invoke();",
+    );
+    assert!(
+        matches!(&outcome, Outcome::NotRun(why) if why.contains("another table (not pinned)")),
+        "{outcome:?}"
+    );
+    assert!(marks.is_empty(), "{marks:?}");
+}
+
+/// al-runner issue 12339: a call the own procedure cannot take reached the platform method before, mark-free.
+#[test]
+fn selection_beside_an_own_parameterless_procedure_carries_no_mark() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() var R: Record \"Own Src\"; begin CurrPage.SetSelectionFilter(R); end;",
+        "local procedure SetSelectionFilter() begin Error('the own procedure ran'); end;",
+        "P.Check.Invoke();",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert!(marks.is_empty(), "{marks:?}");
+}
+
+/// al-runner issue 12339: `SetRecord` is measured with records of the page's table only; another record table keeps
+/// the own procedure.
+#[test]
+fn extension_set_record_of_another_table_keeps_the_own_procedure() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetRecord(R); end;",
+        "local procedure SetRecord(var R: Record \"Own Other\") begin Error('the own procedure ran'); end;",
+        "asserterror P.Check.Invoke(); if GetLastErrorText() <> 'the own procedure ran' then Error(GetLastErrorText());",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert!(marks.is_empty(), "{marks:?}");
+}
+
+/// al-runner issue 12339: the runner does not run the platform `Activate()`, so an extension's own one keeps running.
+#[test]
+fn extension_public_activate_still_runs_the_own_procedure() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() begin CurrPage.Activate(); end;",
+        "procedure Activate() begin Error('the own procedure ran'); end;",
+        "asserterror P.Check.Invoke(); if GetLastErrorText() <> 'the own procedure ran' then Error(GetLastErrorText());",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert!(marks.is_empty(), "{marks:?}");
+}
+
 #[test]
 fn measured_card_new_skips_empty_part_current_record() {
     all_pass(run_with_deps(&[], include_str!("../fixtures/card-new-empty-part.al")));

@@ -20,10 +20,9 @@ impl Lowerer<'_> {
             self.coverage_test_id_call(id, receiver, args)?;
             self.moved_stub_method(id, receiver, args.len())?;
             let currpage = receiver.is_some_and(is_currpage_name);
-            let count = crate::own_named_page_methods::call_args(node);
             // A variable receiver runs the own procedure, so only `CurrPage` and bare names are asked.
             if (currpage || receiver.is_none())
-                && let Some(a) = crate::own_named_page_methods::beside_own_gate(self.ws, self.oi, id, currpage, count)?
+                && let Some(a) = crate::own_named_page_methods::beside_own_gate(self.ws, self.oi, id, currpage, node)?
             {
                 self.assume(a);
             }
@@ -1182,6 +1181,14 @@ impl Lowerer<'_> {
                     }
                     out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Text(places))));
                     out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(mode))));
+                }
+                // `CurrPage.SetSelectionFilter` beside an own one: a second argument says so to the VM, whose answer for
+                // a record of another table is measured there only (al-vm `selection_table_mismatch_measured`).
+                if id == "Page.SetSelectionFilter#1"
+                    && receiver_node.as_ref().is_some_and(is_currpage_name)
+                    && crate::own_named_page_methods::beside_own_gate(self.ws, self.oi, &id, true, node)?.is_some()
+                {
+                    out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(true))));
                 }
                 let lowered = ir::Expr::Builtin {
                     id: builtin_id(&emit_id)?,

@@ -13,27 +13,27 @@ use crate::workspace::{ObjKind, Workspace};
 //
 // A procedure named like a platform method does not hide it from `CurrPage` in the code of the page or of a page
 // extension, whatever its access modifier, attributes, return value or the number of procedures of the name. In page
-// code `Close`, `SetTableView`, `SetRecord`, `GetRecord` and `Activate` run the own procedure. Bare calls and page
-// variables run the procedure (bare `Update(false)` apart). The cells are those of assumption
-// own-procedure-beside-page-method; the page type never changed an answer.
+// code `Close`, `SetTableView`, `SetRecord` and `GetRecord` run the own procedure. Bare calls and page variables run
+// the procedure (bare `Update(false)` apart). The cells are those of assumption own-procedure-beside-page-method; the
+// page type never changed an answer. `Activate` keeps the procedure lookup: the runner does not run the platform form.
 
-/// The methods `CurrPage` runs beside an own procedure of the name, each with its platform form's argument count.
-const PLATFORM_IN_ALL_CODE: [(&str, usize); 6] = [
-    ("saverecord", 0),
-    ("update", 0),
-    ("setselectionfilter", 1),
-    ("objectid", 0),
-    ("run", 0),
-    ("runmodal", 0),
+/// The methods `CurrPage` runs beside an own procedure of the name, each with the fewest and most arguments the
+/// platform method takes.
+const PLATFORM_IN_ALL_CODE: [(&str, usize, usize); 6] = [
+    ("saverecord", 0, 0),
+    ("update", 0, 1),
+    ("setselectionfilter", 1, 1),
+    ("objectid", 0, 1),
+    ("run", 0, 0),
+    ("runmodal", 0, 0),
 ];
 
 /// Those `CurrPage` runs so in page extension code only; page code runs the own procedure.
-const PLATFORM_IN_EXTENSION_CODE: [(&str, usize); 5] = [
-    ("close", 0),
-    ("settableview", 1),
-    ("setrecord", 1),
-    ("getrecord", 1),
-    ("activate", 0),
+const PLATFORM_IN_EXTENSION_CODE: [(&str, usize, usize); 4] = [
+    ("close", 0, 0),
+    ("settableview", 1, 1),
+    ("setrecord", 1, 1),
+    ("getrecord", 1, 1),
 ];
 
 /// How a site beside an own procedure of the same name reaches the platform method.
@@ -49,17 +49,17 @@ pub(crate) enum BesideOwn {
 }
 
 /// Whether `member` named in the code of `code_obj` (a page or page extension) beside own procedures of that name
-/// reaches the platform method. `args` is the call's argument count, None without parentheses; `currpage` whether the
-/// receiver is `CurrPage` (else the name is bare). None keeps the procedure lookup.
+/// reaches the platform method. `node` is the call, its callee, or a name read without parentheses; `currpage` whether
+/// the receiver is `CurrPage` (else the name is bare). None keeps the procedure lookup.
 pub(crate) fn platform_beside_own(
     ws: &Workspace,
     code_obj: usize,
     member: &str,
-    args: Option<usize>,
+    node: &SyntaxNode,
     currpage: bool,
 ) -> Option<BesideOwn> {
     let pinned = currpage
-        && args == Some(0)
+        && call_args(node) == Some(0)
         && ws.objects[code_obj].kind == ObjKind::Page
         && member.eq_ignore_ascii_case("SaveRecord")
         && has_internal_save_record(ws, code_obj)
@@ -67,7 +67,7 @@ pub(crate) fn platform_beside_own(
     if pinned {
         return Some(BesideOwn::Pinned);
     }
-    measured_beside_own(ws, code_obj, member, args, currpage)
+    measured_beside_own(ws, code_obj, member, node, currpage)
 }
 
 /// The measured cells of [`platform_beside_own`].
@@ -75,19 +75,20 @@ fn measured_beside_own(
     ws: &Workspace,
     code_obj: usize,
     member: &str,
-    args: Option<usize>,
+    node: &SyntaxNode,
     currpage: bool,
 ) -> Option<BesideOwn> {
+    let args = call_args(node);
     let (page, extension) = match ws.objects[code_obj].kind {
         ObjKind::Page => (code_obj, false),
         ObjKind::PageExtension => (ws.extension_target(code_obj)?, true),
         _ => return None,
     };
     // Every bare call of a page asks: a name no cell measured skips the routine scan.
-    let &(name, arity) = PLATFORM_IN_ALL_CODE
+    let &(name, fewest, most) = PLATFORM_IN_ALL_CODE
         .iter()
         .chain(PLATFORM_IN_EXTENSION_CODE.iter().filter(|_| extension))
-        .find(|(m, _)| member.eq_ignore_ascii_case(m))?;
+        .find(|(m, ..)| member.eq_ignore_ascii_case(m))?;
     // The procedures of the name the code sees.
     let own: Vec<(usize, ast::Routine)> = std::iter::once(code_obj)
         .chain(extension.then_some(page))
@@ -100,10 +101,11 @@ fn measured_beside_own(
                 .collect::<Vec<_>>()
         })
         .collect();
-    // Without an own parameterless procedure, a call with no argument already reaches the platform method by its
-    // parameter count: main's answer, no mark. No own procedure at all is the same case.
-    let parameterless = own.iter().any(|(_, r)| r.params().next().is_none());
-    if own.is_empty() || (args.unwrap_or(0) == 0 && !parameterless) {
+    // Where no own procedure takes a count the platform method takes, the platform forms are already candidates
+    // (`Checker`'s member lookup), and a call with no argument does so without an own parameterless procedure: main's
+    // answer, no mark. No own procedure at all is the same case.
+    let takes = |least: usize, most: usize| own.iter().any(|(_, r)| (least..=most).contains(&r.params().count()));
+    if !takes(fewest, most) || (args.unwrap_or(0) == 0 && !takes(0, 0)) {
         return None;
     }
     let one_param: Vec<&(usize, ast::Routine)> = own.iter().filter(|(_, r)| r.params().count() == 1).collect();
@@ -143,17 +145,57 @@ fn measured_beside_own(
         return typed.then_some(BesideOwn::Overload);
     }
     let platform_form = match args {
-        Some(n) => n == arity,
+        Some(n) => n == fewest,
         // Without parentheses: the argumentless methods a cell writes that way.
-        None => arity == 0 && name != "activate",
+        None => fewest == 0,
     };
     // An own one-parameter procedure of another type than `var Record` was not measured.
-    let records = arity == 0
+    let records = fewest == 0
         || one_param.iter().all(|(_, r)| {
             r.params().all(|p| p.is_var())
                 && param_type(r).is_some_and(|t| t.to_ascii_lowercase().starts_with("record "))
         });
-    (currpage && platform_form && records).then_some(BesideOwn::Platform)
+    // `SetTableView`, `SetRecord` and `GetRecord` were measured with the page's table only, not temporary, in the own
+    // declaration and in the argument.
+    let page_records = !matches!(name, "settableview" | "setrecord" | "getrecord")
+        || of_page_table(ws, page, node, &one_param);
+    (currpage && platform_form && records && page_records).then_some(BesideOwn::Platform)
+}
+
+/// Whether every own one-parameter procedure in `own` takes, and the one argument of the call at `node` is, a record
+/// of page `page`'s source table that is not temporary. The argument is a local variable.
+fn of_page_table(ws: &Workspace, page: usize, node: &SyntaxNode, own: &[&(usize, ast::Routine)]) -> bool {
+    let Some(source) = ws
+        .object_ast(page)
+        .properties()
+        .find(|p| p.name().eq_ignore_ascii_case("SourceTable"))
+        .map(|p| crate::types::property_object_name(p.value_text().trim()))
+    else {
+        return false;
+    };
+    let of_source = |t: ast::TypeRef| {
+        t.type_name().eq_ignore_ascii_case("Record")
+            && !t.is_temporary()
+            && t.object_name_parts()
+                .join(crate::types::QUAL_SEP)
+                .eq_ignore_ascii_case(&source)
+    };
+    let argument = call_of(node)
+        .and_then(|call| call.children().find(|n| n.kind() == SyntaxKind::ArgList))
+        .and_then(|list| list.first_child())
+        .filter(|a| a.kind() == SyntaxKind::NameRef)
+        .map(|a| a.text().to_string().trim().trim_matches('"').to_string());
+    let local = argument.and_then(|name| {
+        node.ancestors()
+            .find_map(ast::Routine::cast)?
+            .local_var_decls()
+            .find(|d| d.names().iter().any(|n| n.eq_ignore_ascii_case(&name)))?
+            .type_ref()
+    });
+    local.is_some_and(of_source)
+        && own
+            .iter()
+            .all(|(_, r)| r.params().next().and_then(|p| p.type_ref()).is_some_and(of_source))
 }
 
 // ---- Caption ----
@@ -241,7 +283,7 @@ pub(crate) fn beside_own_gate(
     code_obj: usize,
     id: &str,
     currpage: bool,
-    args: Option<usize>,
+    node: &SyntaxNode,
 ) -> Result<Option<Assumption>, String> {
     let Some(member) = id.strip_prefix("Page.").and_then(|m| m.split('#').next()) else {
         return Ok(None);
@@ -250,7 +292,7 @@ pub(crate) fn beside_own_gate(
     // CardPart (assumption own-procedure-beside-page-method). No cell has another page type.
     if member.eq_ignore_ascii_case("SaveRecord")
         && currpage
-        && args == Some(0)
+        && call_args(node) == Some(0)
         && ws.objects[code_obj].kind == ObjKind::Page
         && has_internal_save_record(ws, code_obj)
         && !["ListPart", "CardPart"]
@@ -263,7 +305,7 @@ pub(crate) fn beside_own_gate(
                 .to_string(),
         );
     }
-    Ok(match platform_beside_own(ws, code_obj, member, args, currpage) {
+    Ok(match platform_beside_own(ws, code_obj, member, node, currpage) {
         None | Some(BesideOwn::Pinned) => None,
         Some(BesideOwn::Platform | BesideOwn::Overload) => Some(Assumption::OwnProcedureBesidePageMethod),
     })
@@ -278,17 +320,22 @@ fn has_internal_save_record(ws: &Workspace, page: usize) -> bool {
 
 /// The argument count of call `node`, or of the call whose callee `node` is; None for a form without parentheses.
 pub(crate) fn call_args(node: &SyntaxNode) -> Option<usize> {
-    let call = match node.kind() {
-        SyntaxKind::CallExpr => node.clone(),
-        _ => node
-            .parent()
-            .filter(|p| p.kind() == SyntaxKind::CallExpr && p.first_child().as_ref() == Some(node))?,
-    };
     Some(
-        call.children()
+        call_of(node)?
+            .children()
             .find(|n| n.kind() == SyntaxKind::ArgList)
             .map_or(0, |a| a.children().count()),
     )
+}
+
+/// `node` itself where it is a call, else the call whose callee it is.
+fn call_of(node: &SyntaxNode) -> Option<SyntaxNode> {
+    match node.kind() {
+        SyntaxKind::CallExpr => Some(node.clone()),
+        _ => node
+            .parent()
+            .filter(|p| p.kind() == SyntaxKind::CallExpr && p.first_child().as_ref() == Some(node)),
+    }
 }
 
 /// What the lowering does with a `Caption` site.

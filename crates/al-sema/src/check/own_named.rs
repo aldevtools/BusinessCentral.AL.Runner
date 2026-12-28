@@ -45,7 +45,7 @@ impl<'a> Checker<'a> {
         if receiver != CaptionReceiver::CurrPage || assigned {
             return None;
         }
-        let found = platform_beside_own(self.ws, sc.oi, mname, args, true)?;
+        let found = platform_beside_own(self.ws, sc.oi, mname, node, true)?;
         Some(E::Callable(self.beside_own_cands(sc, mname, base_ty, found)))
     }
 
@@ -67,7 +67,7 @@ impl<'a> Checker<'a> {
             }
             return Some(self.catalog_cands("Page", "Caption", true, me));
         }
-        let found = platform_beside_own(self.ws, sc.oi, n, call_args(call), false)?;
+        let found = platform_beside_own(self.ws, sc.oi, n, call, false)?;
         Some(self.beside_own_cands(sc, n, me, found))
     }
 
