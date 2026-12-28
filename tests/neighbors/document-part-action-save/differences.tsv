@@ -29,3 +29,10 @@ Neutral Rule Tests::ServedDocument_Typed_Calculate	ASSUMED document-part-action-
 Neutral Rule Tests::SoloDocument_Typed_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
 Neutral Rule Tests::SoloServedDocument_Typed_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
 Neutral Kept Rule Tests::Kept_ServedDocument_Typed_Update	REFUSED reading a row after CurrPage.Update on a page with OnFindRecord
+Neutral Matrix Tests::Both_OnModifyRecord_View_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Matrix Tests::Current_OnModifyRecord_View_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Matrix Tests::Find_OnModifyRecord_View_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Matrix Tests::Record_OnModifyRecord_View_Calculate	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Matrix Tests::Temporary_Current_Typed	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Matrix Tests::Temporary_GuardSolo_Typed	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)
+Neutral Matrix Tests::Temporary_Solo_Typed	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 3000)

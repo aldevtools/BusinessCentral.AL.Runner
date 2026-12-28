@@ -13,3 +13,5 @@ typed value, page parts	cells	with parts|without parts
 changed field on List, Worksheet, ListPlus	no-shape	not served: an assigned field on these pages keeps main's answer
 ListPart action that changes a field	no-shape	not served: the gate takes a hosted ListPart only where the action changed nothing
 calls before the action	rule
+source table of Rec, typed value	cells	real|temporary
+host record triggers, no typed value	cells	none|OnAfterGetCurrRecord|OnAfterGetRecord|both|OnFindRecord and OnNextRecord
