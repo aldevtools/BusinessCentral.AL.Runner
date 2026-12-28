@@ -461,10 +461,7 @@ impl Session {
     /// Sets aside what the running session holds of its own and leaves what a new session `id` starts with. The company open of a
     /// started session is undone by the same list (`started_open.rs`).
     pub(crate) fn park_session(&mut self, id: Option<i32>) -> Parked {
-        let tx = TxState {
-            committed_row_version: self.tx.committed_row_version,
-            ..TxState::fresh()
-        };
+        let tx = self.tx.of_next_session();
         Parked {
             singletons: std::mem::take(&mut self.singletons),
             si_track: self.si_track.take(),
