@@ -11,12 +11,14 @@
 //! Entry points: `RequestClosed`, `run_request_page`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageOp;
 
 type Inst = Rc<RefCell<al_builtins::value::Instance>>;
 
+use super::request_ext_triggers::raised_by_error;
 pub(crate) use super::request_options::ParamsCall;
 use super::request_options::{PARAMETERS_DECLARATION, UnknownField};
 
@@ -305,6 +307,22 @@ impl Session {
         })
     }
 
+    /// The instance each reportextension `extensions` of a request page runs its triggers on: the one the run uses when the
+    /// extension changes the run (`run_ext`), else a fresh one.
+    pub(crate) fn request_page_extension_instances(
+        &mut self,
+        extensions: &[usize],
+        run_ext: &[(usize, Inst)],
+    ) -> Vec<(usize, Inst)> {
+        extensions
+            .iter()
+            .map(|&e| match run_ext.iter().find(|(re, _)| *re == e) {
+                Some((_, i)) => (e, i.clone()),
+                None => (e, self.instance(e)),
+            })
+            .collect()
+    }
+
     fn open_request_page(
         &mut self,
         inst: &Inst,
@@ -355,14 +373,7 @@ impl Session {
         // Each reportextension that extends the request page runs on an instance of its own: the
         // one the run uses when it is the extension that changes the run, so that what a handler
         // writes into the extension's variables is what its triggers read.
-        let mut exts = Vec::new();
-        for &e in &page.extensions {
-            let ext = match run_ext.iter().find(|(re, _)| *re == e) {
-                Some((_, i)) => i.clone(),
-                None => self.instance(e),
-            };
-            exts.push((e, ext));
-        }
+        let exts = self.request_page_extension_instances(&page.extensions, &run_ext);
         // A parameters string is loaded after the page's OnInit and before its OnOpenPage: OnInit sets a variable,
         // OnOpenPage and the handler read the seeded value (corpus:"LT AQ Req Page Tests"/Seeded_OnInitSetsControl_HandlerReads,
         // Seeded_OnInitSetsControl_HandlerReads: `OnInit int=5 opt=Alpha;OnOpenPage int=9 opt=Gamma;`).
@@ -426,7 +437,9 @@ impl Session {
     /// stores nothing (corpus:"W3 Order Probe"/Run_HandlerLeavesThePageOpen, corpus:"W3 Order Probe"/RunRequestPage_HandlerLeavesThePageOpen
     /// RunRequestPage_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage;
     /// corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_ProcessingOnly, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue, corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing_Layout, corpus:"LT Y42 Rq Left Open"/NotProcHandler, corpus:"LT Y42 Rq Left Open"/ProcHandler, al-runner issue 6996). Those pins hold no source table, parts, refused
-    /// entries, OnAfterGetCurrRecord, close triggers of an extension or close event subscribers: such a page is refused. An
+    /// entries, OnAfterGetCurrRecord or close event subscribers: such a page is refused. Close triggers of an extension run only
+    /// on a page `platform_closes_ext_triggers` names (assumption `rpext-request-page-steps`). An OnQueryClosePage that raises
+    /// here shows its message and the report runs as after OK where `left_open_query_error` holds (same assumption). An
     /// OnQueryClosePage that answers false is pinned (corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, the report then runs) but not implemented: refused.
     fn close_left_open_request_page(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
@@ -440,7 +453,7 @@ impl Session {
             .ext_triggers
             .iter()
             .any(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage");
-        if ext_closes {
+        if ext_closes && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
         if self.has_source(st) {
@@ -462,7 +475,15 @@ impl Session {
             return refuse("subscribers to the request page's close events");
         }
         // Closed as the Cancel action closes it: no SaveValues store.
-        self.close_with(st, "Cancel", false, true)?;
+        st.borrow_mut().close.handler_left_it_open();
+        let closed = self.close_with(st, "Cancel", false, true);
+        if closed.is_ok() && self.left_open_query_error(st) {
+            return Ok(());
+        }
+        if ext_closes && st.borrow().close.error() {
+            return refuse("an OnQueryClosePage that raises, on a page an extension adds close triggers to");
+        }
+        closed?;
         // A veto after the handler's own OK or Cancel was vetoed: assumption `request-page-query-close-false-handler`.
         if st.borrow().open && !self.left_open_veto(st) {
             return refuse("an OnQueryClosePage that answers false or raises");
@@ -473,8 +494,10 @@ impl Session {
     /// An AL error the handler does not catch closes the still open request page with Cancel before it leaves the run:
     /// OnQueryClosePage(Cancel), then OnClosePage, and the handler's error is the one raised
     /// (corpus:"LT RpT Request Page"/Defaults_SeenByHandler, corpus:"LT RpT Request Page"/Field_VisibleEditableEnabledCaption, corpus:"LT RpT Request Page"/SetValue_HiddenField). The corpus pins this for a page without a
-    /// source table, parts, close triggers of an extension or refused entries; any other shape, an answer or an error of
-    /// those triggers, and the page events are not pinned and are refused. With SaveValues the values are not stored,
+    /// source table, parts, close triggers of an extension or refused entries; any other shape, an answer of those triggers,
+    /// and the page events are not pinned and are refused. Close triggers of an extension, and their errors, run on a page
+    /// `platform_closes_ext_triggers` names; an error of a close trigger on a page without them is served where
+    /// `request_close_error_measured` holds (both assumption `rpext-request-page-steps`). With SaveValues the values are not stored,
     /// as after a Cancel action (corpus:"Page SaveValues Tests"); whether BC stores them here is not pinned, and the
     /// earlier behavior is kept for corpus:"Rpt Multi-Line DataItem View"/GetDemandToReserve_HandlerError_ReachesTheTest.
     fn close_after_handler_error(&mut self, st: &St, err: &al_builtins::native::AlError) -> Result<(), Signal> {
@@ -485,7 +508,7 @@ impl Session {
             .ext_triggers
             .iter()
             .any(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage");
-        if ext_closes {
+        if ext_closes && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
         if self.has_source(st) {
@@ -525,16 +548,45 @@ impl Session {
         {
             return refuse("subscribers to the request page's close events");
         }
+        // An `Error` of OnQueryClosePage at the handler's own OK or Cancel whose message no handler took ends the handler: the
+        // platform asks no second time and runs no OnClosePage (corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK, _Cancel). A handler that
+        // caught that error and ends with another one is not measured, also after a later query answered.
+        let close = st.borrow().close.clone();
+        if ext_closes && (close.query_message_delivered() || close.failed_query_code().is_some()) {
+            return match close.failed_query_code().is_some_and(raised_by_error) && close.query_message_raised(err) {
+                true => Ok(()),
+                false => refuse("an error in OnQueryClosePage"),
+            };
+        }
+        // An error of a close trigger at this close is measured with code Dialog on both sides, the handler's and the trigger's
+        // (corpus PR 2966 `*HandlerRaises`); without close triggers of an extension also only at a page no earlier close failed.
+        let errors_measured = raised_by_error(&err.code)
+            && (ext_closes || (!st.borrow().close.error() && self.request_close_error_measured(st)));
         match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
             Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
             Ok(_) => {}
+            // The handler's error stays the one raised, and no OnClosePage runs (corpus PR 2391 N1_End_HandlerRaises_Ext1QueryRaises).
+            // The error of OnQueryClosePage is shown as a message (corpus PR 2966 `*QueryCloseError_HandlerRaises`).
+            Err(Signal::Error(e)) if errors_measured && raised_by_error(&e.code) => {
+                assume(Assumption::RpextRequestPageSteps);
+                al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
+                return match self.ui_message(e.message) {
+                    Ok(()) | Err(Signal::Error(_)) => Ok(()),
+                    Err(other) => Err(other),
+                };
+            }
             Err(Signal::Error(_)) => return refuse("an error in OnQueryClosePage"),
             Err(other) => return Err(other),
         }
         match self.page_trigger(st, "onclosepage", vec![]) {
             Ok(_) => Ok(()),
+            // The handler's error stays the one raised (corpus PR 2391 N1_End_HandlerRaises_Ext1CloseRaises).
+            Err(Signal::Error(e)) if errors_measured && raised_by_error(&e.code) => {
+                assume(Assumption::RpextRequestPageSteps);
+                Ok(())
+            }
             Err(Signal::Error(_)) => refuse("an error in OnClosePage"),
             Err(other) => Err(other),
         }

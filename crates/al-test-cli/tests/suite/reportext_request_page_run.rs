@@ -1,7 +1,6 @@
 //! A reportextension that changes the run (a modified data item trigger) and adds a field to the request page (al-runner issue
 //! 6302): the value a request page handler sets reaches the extension's trigger. Mirrors corpus reports/
-//! corpus:"LT WD Report Ext Request Page". A field bound to a report variable and a trigger on the extension's request page that
-//! writes a variable are not pinned with such an extension and stay refused. SaveValues: what each close stores.
+//! corpus:"LT WD Report Ext Request Page". A trigger on the extension's request page runs as ordinary code (al-runner issue 10580). SaveValues: what each close stores.
 
 use al_test_cli::report::Outcome;
 
@@ -63,9 +62,13 @@ codeunit 62790 T
         A.Get('B'); if (A.Note <> 'hello') or (A.Seen <> 1) then Error('B: %1 %2', A.Note, A.Seen);
     end;
     [RequestPageHandler] procedure H(var P: TestRequestPage "RX Statement")
-    begin P.NoteText.SetValue('hello'); P.OK().Invoke(); end;
+    begin
+        if P.NoteText.Value <> '{}' then Error('after open: %1', P.NoteText.Value);
+        P.NoteText.SetValue('hello'); P.OK().Invoke();
+    end;
 }}"#,
-        objects(save_values, ext_trigger)
+        objects(save_values, ext_trigger),
+        if ext_trigger { "x" } else { "" }
     );
     let o = al_testkit::outcomes_in(&src, "T");
     o[0].1.clone()
@@ -76,13 +79,10 @@ fn a_request_page_field_of_an_extension_that_changes_the_run_reaches_its_trigger
     assert_eq!(outcome(false, false), Outcome::Pass);
 }
 
+/// The extension's OnOpenPage writes the variable before the handler reads it (BC 28.5 cell 46).
 #[test]
-fn a_trigger_on_the_extension_request_page_stays_refused() {
-    let o = outcome(false, true);
-    assert!(
-        matches!(&o, Outcome::NotRun(why) if why.contains("changes the run and extends the request page")),
-        "{o:?}"
-    );
+fn a_trigger_on_the_extension_request_page_runs_next_to_the_changed_run() {
+    assert_eq!(outcome(false, true), Outcome::Pass);
 }
 
 // corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun and corpus-pr2736:"RPT SVX Close Tests"/Caller_RunModal_AfterOk:
