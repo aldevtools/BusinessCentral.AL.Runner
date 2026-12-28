@@ -627,20 +627,29 @@ impl Session {
 
     /// The fields of part `st`'s link while the link stands for "the Provider passes no row" (`link_filters`): the filter that
     /// matches nothing is the runner's own, BC sets no link filter then. `None` for every other part, and while the part still
-    /// holds the link of the Provider row before.
+    /// holds the link of the Provider row before. The part keeps "no row" until its link is built again, also when the
+    /// Provider stands on a row already. Measured on a top-level Document or Card host that declares the chain itself.
     pub(super) fn link_without_provider_row(&self, st: &St) -> Option<Vec<usize>> {
+        if !st.borrow().link_names_no_row {
+            return None;
+        }
         let matches_nothing = self
             .page_rec(st)
             .borrow()
             .filters
             .iter()
             .any(|f| f.group == LINK_GROUP && matches!(&f.expr, FilterExpr::Or(terms) if terms.is_empty()));
-        if !matches_nothing {
+        let (host, idx, _) = self.linked_provider_passes(st)?;
+        let object = host.borrow().object as usize;
+        let measured_host = host.borrow().host.is_none()
+            && matches!(
+                self.engine.object_facts[object].page_type,
+                Some(ir::PageType::Document | ir::PageType::Card)
+            )
+            && !self.any_chain_part(&host, |_, extension, _| extension);
+        if !(matches_nothing && measured_host) {
             return None;
         }
-        let Some((host, idx, ProviderPass::NoRow)) = self.linked_provider_passes(st) else {
-            return None;
-        };
         let engine = self.engine();
         let link = page_of(&engine, &host).controls[idx].part_link.as_ref()?;
         Some(

@@ -1174,7 +1174,9 @@ impl Session {
         args: &mut [Value],
     ) -> Result<(), Signal> {
         self.pages.page_events_running += 1;
+        let link = self.hide_link_without_provider_row(st);
         let raised = self.with_released_row(st, |s| s.raise(call, args));
+        self.restore_link_without_provider_row(st, link);
         self.pages.page_events_running -= 1;
         raised
     }
