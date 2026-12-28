@@ -99,7 +99,15 @@ pub(super) fn copystr(c: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]
     ) {
         return v;
     }
-    let whole = text_arg(args, 0)?;
+    let owned;
+    let whole = match args.first() {
+        // `text_arg` gives a copy of just this text.
+        Some(Value::Text(t) | Value::Code(t)) if !t.has_marker() => t,
+        _ => {
+            owned = text_arg(args, 0)?;
+            &owned
+        }
+    };
     // A Decimal position or length: `textfns::decimal_as_int`, the position first (corpus:"LT TxB CopyStr" CopyStrDecimalPosLen1
     // `c2_2.5_3.4` names 2.5, on writer TG's branch).
     let num = |i: usize| -> Result<Option<i64>, Signal> {
@@ -113,7 +121,7 @@ pub(super) fn copystr(c: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]
         }
     };
     let pos = num(1)?.unwrap_or(1);
-    copystr_of(&whole, pos, num(2)?)
+    copystr_of(whole, pos, num(2)?)
 }
 
 /// `CopyStr` of a text the caller holds by reference (the VM's fast path reads a variable without copying it).
@@ -160,7 +168,7 @@ pub fn copystr_of(whole: &crate::text::Txt, pos: i64, len: Option<i64>) -> Resul
         None => total,
     };
     if ascii {
-        return Ok(Value::Text(whole[start..end].to_string().into()));
+        return Ok(Value::Text(whole.ascii_part(start..end)));
     }
     // A cut through a pair keeps the half, and a half of the text stays (ADR-068; corpus:"LT TxA Index 1"/LT_BU_Index_SurrogatePairs
     // LT_BU_Index_SurrogatePairs: `CopyStr('😀a', 1, 1)[1]` is 55357; corpus:"LT CR Text Leads"/Utf16_SurrogatePairs).
@@ -300,3 +308,7 @@ pub(super) fn array_len_of(args: &[Value]) -> Result<Value, Signal> {
         other => Err(Signal::unsupported(format!("ArrayLen of {}", other.describe()))),
     }
 }
+
+#[cfg(test)]
+#[path = "copystr_tests.rs"]
+mod copystr_tests;

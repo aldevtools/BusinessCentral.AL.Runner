@@ -2006,6 +2006,7 @@ impl Session {
     /// (ADR-020 amendment).
     pub fn set_install_scope(&mut self, on: bool) {
         self.install_scope = on;
+        self.events.event_stats.install_scope.set(on);
         self.store.record_restored_changes(on);
     }
 
