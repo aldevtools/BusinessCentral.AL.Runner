@@ -192,5 +192,10 @@ fn read(t: &str) -> Option<Reading> {
     if bare && (body.len() == 5 || body.len() > 6) {
         return None;
     }
-    Some(Reading::Time(h % 12 + if pm { 12 } else { 0 }, m, s, clock.milliseconds))
+    Some(Reading::Time(
+        h % 12 + if pm { 12 } else { 0 },
+        m,
+        s,
+        clock.milliseconds,
+    ))
 }

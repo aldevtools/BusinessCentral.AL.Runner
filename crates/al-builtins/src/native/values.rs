@@ -87,12 +87,7 @@ pub(super) fn variant_2_time(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut 
 /// other: among them a report or XmlPort, which BC does not store in a Variant, a page, a DotNet object and a test action.
 #[cold]
 #[inline(never)]
-fn not_of_variant_type(
-    c: &dyn Ctx,
-    function: &str,
-    class: &str,
-    content: Option<&Value>,
-) -> Result<Value, Signal> {
+fn not_of_variant_type(c: &dyn Ctx, function: &str, class: &str, content: Option<&Value>) -> Result<Value, Signal> {
     use LibraryKind as K;
     use Value::*;
     let measured = match content {
@@ -106,68 +101,68 @@ fn not_of_variant_type(
             content,
             Some(
                 Null | Date(..)
-                | Time(_)
-                | Integer(_)
-                | BigInteger(_)
-                | Decimal(_)
-                | Duration(_)
-                | Text(_)
-                | Code(_)
-                | TextConst(_, TextConstFrom::Label)
-                | Boolean(_)
-                | Guid(_)
-                | DateFormula(_)
-                | Option(..)
-                | CaptionedOption(_)
-                | Enum(..)
-                | Char(_)
-                | Byte(_)
-                | Record(_)
-                | List(_)
-                | Dictionary(_)
-                | Blob(_)
-                | Library(
-                    K::RecordId
-                        | K::RecordRef
-                        | K::FieldRef
-                        | K::KeyRef
-                        | K::JsonObject
-                        | K::JsonArray
-                        | K::JsonToken
-                        | K::JsonValue
-                        | K::InStream
-                        | K::OutStream
-                        | K::File
-                        | K::BigText
-                        | K::TextBuilder
-                        | K::Notification
-                        | K::ErrorInfo
-                        | K::FilterPageBuilder
-                        | K::Version
-                        | K::ModuleInfo
-                        | K::ModuleDependencyInfo
-                        | K::SessionSettings
-                        | K::HttpHeaders
-                        | K::Cookie
-                        | K::XmlDocument
-                        | K::XmlElement
-                        | K::XmlNode
-                        | K::XmlAttribute
-                        | K::XmlAttributeCollection
-                        | K::XmlCData
-                        | K::XmlComment
-                        | K::XmlDeclaration
-                        | K::XmlDocumentType
-                        | K::XmlNameTable
-                        | K::XmlNamespaceManager
-                        | K::XmlNodeList
-                        | K::XmlProcessingInstruction
-                        | K::XmlText
-                        | K::Media
-                        | K::MediaSet
-                        | K::Blob,
-                    _
-                )
+                    | Time(_)
+                    | Integer(_)
+                    | BigInteger(_)
+                    | Decimal(_)
+                    | Duration(_)
+                    | Text(_)
+                    | Code(_)
+                    | TextConst(_, TextConstFrom::Label)
+                    | Boolean(_)
+                    | Guid(_)
+                    | DateFormula(_)
+                    | Option(..)
+                    | CaptionedOption(_)
+                    | Enum(..)
+                    | Char(_)
+                    | Byte(_)
+                    | Record(_)
+                    | List(_)
+                    | Dictionary(_)
+                    | Blob(_)
+                    | Library(
+                        K::RecordId
+                            | K::RecordRef
+                            | K::FieldRef
+                            | K::KeyRef
+                            | K::JsonObject
+                            | K::JsonArray
+                            | K::JsonToken
+                            | K::JsonValue
+                            | K::InStream
+                            | K::OutStream
+                            | K::File
+                            | K::BigText
+                            | K::TextBuilder
+                            | K::Notification
+                            | K::ErrorInfo
+                            | K::FilterPageBuilder
+                            | K::Version
+                            | K::ModuleInfo
+                            | K::ModuleDependencyInfo
+                            | K::SessionSettings
+                            | K::HttpHeaders
+                            | K::Cookie
+                            | K::XmlDocument
+                            | K::XmlElement
+                            | K::XmlNode
+                            | K::XmlAttribute
+                            | K::XmlAttributeCollection
+                            | K::XmlCData
+                            | K::XmlComment
+                            | K::XmlDeclaration
+                            | K::XmlDocumentType
+                            | K::XmlNameTable
+                            | K::XmlNamespaceManager
+                            | K::XmlNodeList
+                            | K::XmlProcessingInstruction
+                            | K::XmlText
+                            | K::Media
+                            | K::MediaSet
+                            | K::Blob,
+                        _
+                    )
             )
         ),
     };
