@@ -1,10 +1,18 @@
 // What a writer other than OutStream.Write does behind the last write into the Blob, and an XML WriteTo over the stored content of
-// a Blob field that was read without CalcFields. One rule per test; every expected value is BC's (corpus PR 2976), except the last
-// two tests: no cell measures those writers.
+// a Blob field that was read without CalcFields. One rule per test; every expected value is BC's (corpus PR 2976), except in the
+// first test and the last three: no cell measures those writers.
 codeunit 79610 "WDE Writers Behind"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+
+    // Main's bytes so far, so main's answer. First, so that no refused test of main's runs before it.
+    [Test]
+    procedure UnmeasuredWriter_BehindMainsBytes_MainsAnswer()
+    begin
+        Cell('D8,64', '51:' + Utf8() + '<r />abc');
+        Cell('Q,64', '876:~EF~BB~BF[Q]abc');
+    end;
 
     [Test]
     procedure PortBehindText_NoMark()
@@ -136,14 +144,6 @@ codeunit 79610 "WDE Writers Behind"
     begin
         StoredTemp(20, 'D8', '48:' + Utf8() + '<r />');
         StoredTemp(20, 'Dw', '52:' + W1252() + '<r />');
-    end;
-
-    // Main's bytes so far, so main's answer.
-    [Test]
-    procedure UnmeasuredWriter_BehindMainsBytes_MainsAnswer()
-    begin
-        Cell('D8,64', '51:' + Utf8() + '<r />abc');
-        Cell('Q,64', '876:~EF~BB~BF[Q]abc');
     end;
 
     // Main wrote the second query behind the first, BC over it: no answer of main's is left to give.

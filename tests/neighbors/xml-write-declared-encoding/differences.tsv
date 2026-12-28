@@ -262,4 +262,3 @@ WDE Writers Behind::TemporaryStoredContent_IsNoOldContent	ASSUMED xml-write-decl
 WDE Writers Behind::Base64BehindTwoQueries_Refused	REFUSED a write into a stream behind an XML document or an export, by a writer whose place there is not measured
 WDE Writers Behind::Base64BehindWindows1252Document_Refused	REFUSED a write into a stream behind an XML document or an export, by a writer whose place there is not measured
 WDE Writers Behind::XmlCommentBehindWindows1252Document_Refused	REFUSED a write into a stream behind an XML document or an export, by a writer whose place there is not measured
-WDE Writers Behind::UnmeasuredWriter_BehindMainsBytes_MainsAnswer	ASSUMED ran-after-refused-step main's answer, kept
