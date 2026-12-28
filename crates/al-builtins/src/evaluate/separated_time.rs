@@ -6,6 +6,7 @@
 
 use super::Parsed;
 use crate::assumptions::{Assumption, assume};
+use crate::native::Signal;
 use crate::value::Value;
 
 /// The reading of `t` (outer blanks dropped), or `None` for a text the cells do not measure.
@@ -20,7 +21,7 @@ pub(super) fn separated_time(t: &str) -> Option<Parsed> {
 
 /// The clock part after a date in a DateTime text, read as a Time is. PM with an hour from 13 raises the date error where every
 /// other refusal raises the type error (FMEvalTimeForms.al, corpus PR 2990).
-pub(super) fn clock_after_date(clock: &str, number: i64) -> Result<Parsed, crate::Signal> {
+pub(super) fn clock_after_date(clock: &str, number: i64) -> Result<Parsed, Signal> {
     let parsed = super::time_reading(clock, 0, number == 0)?;
     if number == 0 && matches!(parsed, Parsed::Rejected) && matches!(read(clock.trim_matches(' ')), Some(Reading::PmHourAbove12))
     {
