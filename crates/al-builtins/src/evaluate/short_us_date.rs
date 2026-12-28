@@ -137,9 +137,7 @@ fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
         // A day that does not exist with another tail is not measured.
         _ if s.bad => None,
         // DateTime_WithTime_*_Return `01/04/25 13:00 PM`: lasterr=DateInvalid.
-        (true, Tail::Pm1300) => Some(Cell::LastError {
-            code: "DateInvalid",
-        }),
+        (true, Tail::Pm1300) => Some(Cell::LastError { code: "DateInvalid" }),
         // DateTime_WithTime_*_Return `01/04/25 25:00` (lasterr=Evaluate), DateTime_Statement_* (the DateTime error).
         (true, Tail::H2500) => Some(Cell::LastError { code: "Evaluate" }),
         // DateTime_WithTime_* `01/04/25T12:00`: midnight.
@@ -198,14 +196,9 @@ pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed
         },
         Cell::LastError { code, .. } if ret_used => Parsed::RejectedUsedCode(code),
         // The statement form of `13:00 PM` raises the date error (FMEvalTimeForms.al, corpus PR 2990).
-        Cell::LastError {
-            code: "DateInvalid",
-        } => {
+        Cell::LastError { code: "DateInvalid" } => {
             assume(Assumption::EvaluateTimeSeparatedForms);
-            return Ok(Parsed::RejectedWith(
-                "The date is not valid.",
-                "DateInvalid",
-            ));
+            return Ok(Parsed::RejectedWith("The date is not valid.", "DateInvalid"));
         }
         Cell::LastError { .. } => Parsed::Rejected,
     };
@@ -304,10 +297,7 @@ mod tests {
         ctx.result_ignored = true;
         assert!(matches!(
             read(&mut ctx, true, "01/04/25 13:00 PM"),
-            Ok(Parsed::RejectedWith(
-                "The date is not valid.",
-                "DateInvalid"
-            ))
+            Ok(Parsed::RejectedWith("The date is not valid.", "DateInvalid"))
         ));
     }
 

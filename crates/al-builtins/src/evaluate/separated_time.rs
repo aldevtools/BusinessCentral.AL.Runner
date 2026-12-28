@@ -23,7 +23,9 @@ pub(super) fn separated_time(t: &str) -> Option<Parsed> {
 /// other refusal raises the type error (FMEvalTimeForms.al, corpus PR 2990).
 pub(super) fn clock_after_date(clock: &str, number: i64) -> Result<Parsed, Signal> {
     let parsed = super::time_reading(clock, 0, number == 0)?;
-    if number == 0 && matches!(parsed, Parsed::Rejected) && matches!(read(clock.trim_matches(' ')), Some(Reading::PmHourAbove12))
+    if number == 0
+        && matches!(parsed, Parsed::Rejected)
+        && matches!(read(clock.trim_matches(' ')), Some(Reading::PmHourAbove12))
     {
         assume(Assumption::EvaluateTimeSeparatedForms);
         return Ok(Parsed::RejectedWith("The date is not valid.", "DateInvalid"));
@@ -96,7 +98,9 @@ fn read(t: &str) -> Option<Reading> {
     }
     // A separator before the time: `.34`.
     if let Some(rest) = body.strip_prefix(SEPARATORS) {
-        return field(rest).filter(|(_, left)| left.is_empty()).map(|_| Reading::Refused);
+        return field(rest)
+            .filter(|(_, left)| left.is_empty())
+            .map(|_| Reading::Refused);
     }
     let (h, mut rest) = field(body)?;
     let mut parts = [h, 0, 0];

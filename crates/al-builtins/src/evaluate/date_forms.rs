@@ -162,7 +162,8 @@ pub(super) fn datetime_text(t: &str, today: Option<i32>, number: i64) -> Option<
         return Some(Ok(datetime_from(day, 1)));
     };
     // Three colons reject, except as `12:34:56:789` (FMEvalTimeForms.al, corpus PR 2990).
-    let many_colons = clock_text.matches(':').count() > 2 && !(number == 0 && super::separated_time::is_time(clock_text));
+    let many_colons =
+        clock_text.matches(':').count() > 2 && !(number == 0 && super::separated_time::is_time(clock_text));
     if clock_text.ends_with('T') || many_colons {
         return Some(Ok(Parsed::Rejected));
     }
