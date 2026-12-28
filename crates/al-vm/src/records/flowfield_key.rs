@@ -98,9 +98,9 @@ impl Session {
 
     /// A row that a read by itself loads under a lookup key carries the lookup's value, as the rows of the key's walk do,
     /// and `Next` goes on from it. `Get` and `Find` run under Code lookups only
-    /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads). `GetBySystemId` of a Record runs
-    /// under Code lookups only too; of a RecordRef it runs under every lookup key, and each type of
-    /// [`Session::measured_lookup_key`] is measured (assumption `flowfield-lookup-key-order`).
+    /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads). `GetBySystemId` of a Record or a
+    /// RecordRef runs under every [`Session::measured_lookup_key`] (assumption `flowfield-lookup-key-order`). With a
+    /// lookup source that may not be read, the row stays loaded and the lookup's read error is raised, as measured.
     pub(crate) fn read_lookup_key_values(
         &mut self,
         method: RecordOp,
@@ -280,7 +280,8 @@ impl Session {
     fn runs_on_code_lookup_key(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<bool, Signal> {
         // A read by the SystemId is measured under every lookup key (`read_lookup_key_values`), not only a Code one.
         if method == RecordOp::GetBySystemId {
-            let measured = self.measured_lookup_key(rec, &self.table(rec)?);
+            let t = self.table(rec)?;
+            let measured = self.measured_lookup_key(rec, &t);
             if measured {
                 assume(Assumption::FlowfieldLookupKeyOrder);
             }
@@ -296,7 +297,6 @@ impl Session {
             | RecordOp::SetPosition
             | RecordOp::RecordId
             | RecordOp::Get
-            | RecordOp::GetBySystemId
             | RecordOp::CalcSums
             | RecordOp::Mark
             | RecordOp::MarkedOnly
