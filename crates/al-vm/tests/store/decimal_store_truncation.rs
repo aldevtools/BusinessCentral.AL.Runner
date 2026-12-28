@@ -27,13 +27,15 @@ codeunit 69966 T
         DT.CopyRows();
     end;
 
-    procedure CopyFiltered()
+    procedure CopyFiltered(): Integer
     var S: Record "DS Source"; D: Record "DS Target"; DT: DataTransfer;
     begin
+        S.Id := 1; S.Amt := 0.0000000000123456789199999999; S.Insert();
         DT.SetTables(Database::"DS Source", Database::"DS Target");
         DT.AddFieldValue(S.FieldNo(Id), D.FieldNo(Id));
         DT.AddSourceFilter(S.FieldNo(Amt), '=%1', 0.0000000000123456789199999999);
         DT.CopyRows();
+        exit(D.Count());
     end;
 
     procedure Walk(): Integer
@@ -246,16 +248,13 @@ fn a_walk_over_rows_data_transfer_wrote_ends() {
     assert_eq!(int(b.run_in("T", "Walk")), 1);
 }
 
-// No corpus case measures a DataTransfer filter of more than 20 decimals: on a field alone in one plain key it stays refused.
+// The DataTransfer cell table in the description of corpus PR 2981, CopyRows_SourceFilter_SecondaryKey: a source filter `=%1` with
+// 28 decimals on a field alone in a secondary key without properties copies the row written from that value.
 #[test]
-fn a_long_data_transfer_filter_on_a_plain_key_field_is_refused() {
+fn a_long_data_transfer_filter_on_a_plain_key_field_copies_the_row() {
     let mut b = al_testkit::Built::from_source(TRANSFER);
     b.session.set_install_scope(true);
-    let refused = b.run_in("T", "CopyFiltered");
-    assert!(
-        matches!(&refused, Err(Signal::Unsupported(why)) if why.contains("filter on field Amt")),
-        "{refused:?}"
-    );
+    assert_eq!(int(b.run_in("T", "CopyFiltered")), 1);
 }
 
 // RcAGetFind.al Record_SetFilter_HighScaleDecimal_UsesStoredPrecision: FindFirst reads the filter value cut as Count does.
