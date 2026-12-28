@@ -1,0 +1,14 @@
+# gate: al-sema/src/own_named_page_methods.rs, platform_beside_own
+# The gate serves combinations narrower than the product: its method list depends on where the procedure is declared,
+# and the Update arity rows depend on the receiver. The assumption entry states each combination.
+caller	cells	page|page extension
+own declared in	cells	the page|the calling extension|the extended page
+own access	rule
+receiver	cells	CurrPage|bare
+method	cells	SaveRecord|Update|SetSelectionFilter|ObjectId|Run|RunModal|Close
+parentheses	cells	yes|no
+own signature	cells	the platform method's|one Integer parameter more
+call arguments beside a parameterless own Update	cells	none|one Boolean
+page type	rule
+attributes on the own procedure	cells	none
+procedures of the name	cells	1

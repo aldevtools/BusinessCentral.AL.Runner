@@ -293,25 +293,3 @@ page 50111 "NB12339 Integer Argument"
         Log.Add('own');
     end;
 }
-
-report 50100 "NB12339 Request"
-{
-    ProcessingOnly = true;
-    ApplicationArea = All;
-
-    requestpage
-    {
-        trigger OnOpenPage()
-        begin
-            SaveRecord();
-        end;
-    }
-
-    var
-        Log: Codeunit "NB12339 Log";
-
-    local procedure SaveRecord()
-    begin
-        Log.Add('own');
-    end;
-}

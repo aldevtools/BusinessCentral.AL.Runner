@@ -1,0 +1,36 @@
+# axis	value	cell
+caller	page	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+caller	page extension	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnInExtension_Observed
+own declared in	the page	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+own declared in	the calling extension	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnInExtension_Observed
+own declared in	the extended page	corpus-prCORPUSPR:"OPM Own Method Tests"/ProtectedInBasePage_CalledFromExtension_Observed
+own access	local	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+own access	public	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnByAccess_CurrPageAndPageVariable_Observed
+own access	internal	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnByAccess_CurrPageAndPageVariable_Observed
+own access	protected	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnByAccess_CurrPageAndPageVariable_Observed
+receiver	CurrPage	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+receiver	bare	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+receiver	page variable	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnByAccess_CurrPageAndPageVariable_Observed
+method	SaveRecord	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+method	Update	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+method	SetSelectionFilter	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+method	ObjectId	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+method	Run	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+method	RunModal	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+method	Close	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnInExtension_Observed
+method	SetTableView	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+method	SetRecord	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+method	GetRecord	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+parentheses	yes	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+parentheses	no	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_ListPageWithoutParentheses_Observed
+own signature	the platform method's	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+own signature	one Integer parameter more	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnWithOtherSignature_PlatformArguments_Observed
+call arguments beside a parameterless own Update	none	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+call arguments beside a parameterless own Update	one Boolean	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+page type	Card	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+page type	List	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_ListPageWithoutParentheses_Observed
+page type	CardPart	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnByAccess_CurrPageAndPageVariable_Observed
+attributes on the own procedure	none	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+attributes on the own procedure	one	NOT MEASURED no probe page has an attributed procedure
+procedures of the name	1	corpus-prCORPUSPR:"OPM Own Method Tests"/OwnLocal_SameSignature_Observed
+procedures of the name	2	NOT MEASURED no probe page has two procedures of the name

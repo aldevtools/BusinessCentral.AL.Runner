@@ -61,20 +61,6 @@ codeunit 50120 "NB12339 Tests"
     end;
 
     [Test]
-    [HandlerFunctions('LocalPageHandler')]
-    procedure Local_06_CurrPage_Run()
-    begin
-        Check(RunLocal(6), 'ui');
-    end;
-
-    [Test]
-    [HandlerFunctions('LocalModalPageHandler')]
-    procedure Local_07_CurrPage_RunModal()
-    begin
-        Check(RunLocal(7), 'ui');
-    end;
-
-    [Test]
     procedure Local_08_CurrPage_Close()
     begin
         Check(RunLocal(8), 'own');
@@ -263,13 +249,6 @@ codeunit 50120 "NB12339 Tests"
     end;
 
     [Test]
-    [HandlerFunctions('ExtensionPageHandler')]
-    procedure Extension_07_CurrPage_Run()
-    begin
-        Check(RunExtension(7), 'ui');
-    end;
-
-    [Test]
     procedure Extension_08_Bare_SaveRecord()
     begin
         Check(RunExtension(8), 'own');
@@ -404,15 +383,6 @@ codeunit 50120 "NB12339 Tests"
         Check(RunIntegerArgument(2), 'own');
     end;
 
-    [Test]
-    [HandlerFunctions('RequestHandler')]
-    procedure Unmeasured_ReportRequestPage_Bare()
-    begin
-        Prepare(0);
-        Report.RunModal(Report::"NB12339 Request", true);
-        Check(Log.Take(), 'own');
-    end;
-
     // Declared last: main refuses these three calls, and a refused test flags the tests that run after it.
     [Test]
     procedure Local_03_CurrPage_UpdateFalse()
@@ -447,6 +417,65 @@ codeunit 50120 "NB12339 Tests"
         Check(Log.Take(), '');
     end;
 
+}
+
+// The platform Run and RunModal of an open page: a codeunit of their own, the runner refuses them.
+codeunit 50121 "NB12339 Run Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB12339 Log";
+
+    local procedure RunLocal(Cell: Integer)
+    var
+        Page_: TestPage "NB12339 Local";
+    begin
+        Log.Take();
+        Log.SetCell(Cell);
+        Page_.OpenView();
+        Page_.Go.Invoke();
+    end;
+
+    local procedure CheckUi()
+    var
+        Actual: Text;
+    begin
+        Actual := Log.Take();
+        if Actual <> 'ui' then
+            Error('got [%1] expected [ui]', Actual);
+    end;
+
+    [Test]
+    [HandlerFunctions('LocalPageHandler')]
+    procedure Local_06_CurrPage_Run()
+    begin
+        RunLocal(6);
+        CheckUi();
+    end;
+
+    [Test]
+    [HandlerFunctions('LocalModalPageHandler')]
+    procedure Local_07_CurrPage_RunModal()
+    begin
+        RunLocal(7);
+        CheckUi();
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtensionPageHandler')]
+    procedure Extension_07_CurrPage_Run()
+    var
+        Page_: TestPage "NB12339 In Extension";
+    begin
+        Log.Take();
+        Log.SetCell(7);
+        Page_.OpenView();
+        Page_.GoExt.Invoke();
+        CheckUi();
+    end;
+
     [PageHandler]
     procedure LocalPageHandler(var Opened: TestPage "NB12339 Local")
     begin
@@ -463,11 +492,5 @@ codeunit 50120 "NB12339 Tests"
     procedure ExtensionPageHandler(var Opened: TestPage "NB12339 In Extension")
     begin
         Log.Add('ui');
-    end;
-
-    [RequestPageHandler]
-    procedure RequestHandler(var Opened: TestRequestPage "NB12339 Request")
-    begin
-        Opened.OK().Invoke();
     end;
 }
