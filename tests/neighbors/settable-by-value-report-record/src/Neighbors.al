@@ -133,21 +133,6 @@ codeunit 50134 "STB Doc Tests"
         Check();
     end;
 
-    // A SetLoadFields and a read together with SetAscending: no cell, the refusal stays.
-    [Test]
-    procedure CodeunitLoadedDescending()
-    var
-        Doc: Record "STB Doc";
-        RecRef: RecordRef;
-    begin
-        Seed(RecRef);
-        Doc.SetLoadFields(Kind);
-        Doc.SetAscending("No.", false);
-        Doc.FindLast();
-        Hand(Doc);
-        Check();
-    end;
-
     local procedure Hand(Doc: Record "STB Doc")
     var
         Reader: Codeunit "STB Reader";
@@ -171,7 +156,7 @@ codeunit 50134 "STB Doc Tests"
         Check();
     end;
 
-    // A field sorted descending by SetAscending: main's answer.
+    // A field sorted descending by SetAscending, in a SaveAs run.
     [Test]
     procedure SaveAsDescending()
     var
@@ -184,6 +169,22 @@ codeunit 50134 "STB Doc Tests"
         TempBlob.Work.CreateOutStream(OutStr);
         Rep.SetDescending();
         Rep.SaveAs('', ReportFormat::Xml, OutStr, RecRef);
+        Check();
+    end;
+
+    // A SetLoadFields and a read together with SetAscending: no cell, the refusal stays. After the served shapes, so
+    // that its refusal does not flag them.
+    [Test]
+    procedure CodeunitLoadedDescending()
+    var
+        Doc: Record "STB Doc";
+        RecRef: RecordRef;
+    begin
+        Seed(RecRef);
+        Doc.SetLoadFields(Kind);
+        Doc.SetAscending("No.", false);
+        Doc.FindLast();
+        Hand(Doc);
         Check();
     end;
 
