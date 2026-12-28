@@ -1,0 +1,12 @@
+# gate: al-vm/src/pages/client_xor.rs, client_xor_property
+property	cells	Editable|Enabled|Visible
+ApplicationArea	cells	All|Basic
+action count	rule	0|1|2
+open mode	cells	OpenEdit|OpenView|OpenNew
+source table	cells	none|one
+row count	cells	1
+page type	cells	Card|Document|List
+container	cells	content|group|repeater
+expression	cells	A xor B|B xor A|A xor true|(A xor B) and A
+OnOpenPage	cells	A|A then B|none
+second property	cells	none|Enabled A or B

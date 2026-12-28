@@ -1,0 +1,30 @@
+# axis	value	cell
+property	Editable	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+property	Enabled	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Enabled_OpenEdit_RaisesExpressionParse
+property	Visible	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Visible_OpenEdit_RaisesBefore29ReadsYesFrom29
+ApplicationArea	All	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+ApplicationArea	Basic	corpus-pr2933:"PGC XorShape Tests"/XorShape_Basic_OpenEdit_RaisesExpressionParse
+action count	0	corpus-pr2933:"PGC XorShape Tests"/XorShape_NoActions_OpenEdit_RaisesExpressionParse
+action count	1	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+action count	2	corpus-pr2933:"PGC XorShape Tests"/XorShape_TwoActions_OpenEdit_RaisesExpressionParse
+open mode	OpenEdit	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+open mode	OpenView	corpus-pr2933:"PGC XorShape Tests"/XorShape_View_OpenView_RaisesExpressionParse
+open mode	OpenNew	corpus-pr2933:"PGC XorShape Tests"/XorShape_New_OpenNew_RaisesExpressionParse
+source table	none	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+source table	one	corpus-pr2933:"PGC XorShape Tests"/XorShape_Source_OpenEdit_RaisesExpressionParse
+row count	1	corpus-pr2933:"PGC XorShape Tests"/XorShape_Source_OpenEdit_RaisesExpressionParse
+page type	Card	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+page type	Document	corpus-pr2933:"PGC XorShape Tests"/XorShape_Document_OpenEdit_RaisesExpressionParse
+page type	List	corpus-pr2933:"PGC XorShape Tests"/XorShape_Repeater_OpenEdit_RaisesExpressionParse
+container	content	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+container	group	corpus-pr2933:"PGC XorShape Tests"/XorShape_Group_OpenEdit_RaisesExpressionParse
+container	repeater	corpus-pr2933:"PGC XorShape Tests"/XorShape_Repeater_OpenEdit_RaisesExpressionParse
+expression	A xor B	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+expression	B xor A	corpus-pr2933:"PGC XorShape Tests"/XorShape_Reversed_OpenEdit_RaisesExpressionParse
+expression	A xor true	corpus-pr2933:"PGC XorShape Tests"/XorShape_Literal_OpenEdit_RaisesExpressionParse
+expression	(A xor B) and A	corpus-pr2933:"PGC XorShape Tests"/XorShape_Nested_OpenEdit_RaisesExpressionParse
+OnOpenPage	A	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+OnOpenPage	A then B	corpus-pr2933:"PGC XorShape Tests"/XorShape_BothTrue_OpenEdit_RaisesExpressionParse
+OnOpenPage	none	corpus-pr2933:"PGC XorShape Tests"/XorShape_NoOpen_OpenEdit_RaisesExpressionParse
+second property	none	corpus-pr2921:"PGC XorExpr Tests"/XorExpr_Editable_OpenEdit_RaisesExpressionParse
+second property	Enabled A or B	corpus-pr2933:"PGC XorShape Tests"/XorShape_Second_OpenEdit_RaisesExpressionParse
