@@ -7,3 +7,6 @@ NB1 Tests::A5_List_VarBound_TrappedRun	ASSUMED page-binding-trap-close,ran-after
 NB1 Tests::B2_Card_VarRunModalHandled_ThenTrap	ASSUMED page-binding-trap-close,ran-after-refused-step (corpus PR 3012, corpus PR 3017)
 NB1 Tests::B5_Wizard_VarBound_TrappedRun	ASSUMED page-binding-trap-close,ran-after-refused-step (corpus PR 3012, corpus PR 3017)
 NB1 Tests::B6_Wizard_OnOpen_RunRec_Trap	ASSUMED page-binding-trap-close,ran-after-refused-step (corpus PR 3012, corpus PR 3017)
+NB1 Tests::B1_Card_VarRunHandled_ThenTrap	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB1 Tests::B3_Card_VarRunHandlerError_ThenTrap	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB1 Tests::B4_Wizard_VarRunHandled_ThenTrap	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)

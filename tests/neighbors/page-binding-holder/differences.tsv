@@ -5,3 +5,7 @@ NB Tests::Card_RunRec_Trap_Twice	ASSUMED page-binding-trap-close (corpus PR 3012
 NB Tests::Var_HoldBeforeTrappedRun	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
 NB Tests::RunRec_Trap_ActionHolds	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
 NB Tests::Var_PartHoldBeforeTrappedRun	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB Tests::Card_RunRec_Trap_Refused	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB Tests::RunNoRec_Trap_ActionHolds	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB Tests::RunRec_Trap_PartOpenHolds	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
+NB Tests::Var_HoldBeforeTrappedRun_Refused	ASSUMED page-binding-trap-close (corpus PR 3012, corpus PR 3017)
