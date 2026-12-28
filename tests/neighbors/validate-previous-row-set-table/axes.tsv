@@ -1,5 +1,5 @@
 # gate: al-vm/src/records/by_value_view/hand_on.rs, validate_row_set_table
-RowSource	cells	FindEqual|NextTwo|Rename|TransferFields
+RowSource	cells	FindEqual|CountedNext|Rename|TransferFields
 Caller	cells	TestCodeunit
 Validate	cells	ExplicitValue
 Field	cells	NonKeyInteger
@@ -11,3 +11,5 @@ View	cells	PrimaryAscending
 Filter	cells	CodeKeyEquality
 FilterGroup	cells	0
 FilterCount	cells	1
+ForwardRead	cells	FindFirst|FindSet
+NextCount	rule	-1|3|1000

@@ -1,6 +1,6 @@
 # axis	value	cell
 RowSource	FindEqual	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindEqual_KeepsBothRows
-RowSource	NextTwo	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_NextTwo_KeepsBothRows
+RowSource	CountedNext	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_NextTwo_KeepsBothRows
 RowSource	Rename	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_Rename_KeepsBothRows
 RowSource	TransferFields	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_TransferFields_KeepsBothRows
 Caller	TestCodeunit	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindEqual_KeepsBothRows
@@ -14,3 +14,11 @@ View	PrimaryAscending	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindEqu
 Filter	CodeKeyEquality	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindEqual_KeepsBothRows
 FilterGroup	0	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindEqual_KeepsBothRows
 FilterCount	1	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindEqual_KeepsBothRows
+ForwardRead	FindFirst	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindFirstNextOne_KeepsBothRows
+ForwardRead	FindSet	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindSetNextOne_KeepsBothRows
+NextCount	-1	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindFirstNextBack_KeepsBothRows
+NextCount	1	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindFirstNextOne_KeepsBothRows
+NextCount	2	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindSetNextTwo_KeepsBothRows
+NextCount	3	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindFirstNextThree_KeepsBothRows
+NextCount	64	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindFirstNextLarge_KeepsBothRows
+NextCount	1000	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindFirstNextPastEnd_KeepsBothRows

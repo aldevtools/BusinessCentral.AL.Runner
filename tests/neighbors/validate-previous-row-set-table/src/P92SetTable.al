@@ -1649,6 +1649,241 @@ codeunit 72213 "LT P92 SetTable"
         Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
     end;
 
+    [Test]
+    procedure RecordRef_SetTable_FindFirstNextOne_KeepsBothRows()
+    // CLAIM: After FindFirst and Next(1), both transfers retain row 5 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindFirst();
+        if Row.Next(1) <> 1 then
+            Error('Expected a displacement of 1.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=5/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=5/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindFirstNextThree_KeepsBothRows()
+    // CLAIM: After FindFirst and Next(3), both transfers retain row 7 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindFirst();
+        if Row.Next(3) <> 3 then
+            Error('Expected a displacement of 3.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=7/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=7/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindFirstNextLarge_KeepsBothRows()
+    // CLAIM: After FindFirst and Next(64), both transfers retain row 68 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 65);
+        Row.FindFirst();
+        if Row.Next(64) <> 64 then
+            Error('Expected a displacement of 64.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=68/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=68/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindFirstNextPastEnd_KeepsBothRows()
+    // CLAIM: After FindFirst and Next(1000), both transfers retain row 7 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindFirst();
+        if Row.Next(1000) <> 3 then
+            Error('Expected a displacement of 3.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=7/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=7/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindFirstNextBack_KeepsBothRows()
+    // CLAIM: After FindFirst and Next(-1), both transfers retain row 4 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindFirst();
+        if Row.Next() <> 1 then
+            Error('Expected to move off the first row.');
+        if Row.Next(-1) <> -1 then
+            Error('Expected a displacement of -1.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindSetNextOne_KeepsBothRows()
+    // CLAIM: After FindSet and Next(1), both transfers retain row 5 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindSet();
+        if Row.Next(1) <> 1 then
+            Error('Expected a displacement of 1.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=5/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=5/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindSetNextTwo_KeepsBothRows()
+    // CLAIM: After FindSet and Next(2), both transfers retain row 6 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindSet();
+        if Row.Next(2) <> 2 then
+            Error('Expected a displacement of 2.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=6/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=6/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindSetNextThree_KeepsBothRows()
+    // CLAIM: After FindSet and Next(3), both transfers retain row 7 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindSet();
+        if Row.Next(3) <> 3 then
+            Error('Expected a displacement of 3.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=7/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=7/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindSetNextLarge_KeepsBothRows()
+    // CLAIM: After FindSet and Next(64), both transfers retain row 68 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 65);
+        Row.FindSet();
+        if Row.Next(64) <> 64 then
+            Error('Expected a displacement of 64.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=68/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=68/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindSetNextPastEnd_KeepsBothRows()
+    // CLAIM: After FindSet and Next(1000), both transfers retain row 7 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindSet();
+        if Row.Next(1000) <> 3 then
+            Error('Expected a displacement of 3.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=7/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=7/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_FindSetNextBack_KeepsBothRows()
+    // CLAIM: After FindSet and Next(-1), both transfers retain row 4 with fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindSet();
+        if Row.Next() <> 1 then
+            Error('Expected to move off the first row.');
+        if Row.Next(-1) <> -1 then
+            Error('Expected a displacement of -1.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_RenameAfterUnmeasuredRead()
+    // CLAIM: After a GetBySystemId and Rename, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Row);
+        Row.GetBySystemId(Row.SystemId);
+        Row.Rename(6, 'A', 'B', 3.5);
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=6/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=6/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_TransferFieldsFromPage()
+    // CLAIM: After TransferFields from a page, SetTable returns both validation images and fresh views.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Card: Page "Pair Source Card";
+        Source: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Source);
+        Card.TransferTo(Row);
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    local procedure PrepareForwardRows(var Row: Record "REC SetTable Pair Row"; ExtraRows: Integer)
+    var
+        Offset: Integer;
+    begin
+        PreparePair(Row);
+        for Offset := 1 to ExtraRows do begin
+            Row.Id := 4 + Offset;
+            Row.Insert();
+        end;
+    end;
+
     local procedure ValidateParameter(Row: Record "REC SetTable Pair Row")
     begin
         Row.SetRange(GroupKey, 'A');
