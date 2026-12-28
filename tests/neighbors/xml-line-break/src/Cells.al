@@ -476,7 +476,7 @@ codeunit 69860 "Line Break Cells"
     begin
         LoadRoot('@ <a/>', Doc, Root);
         Root.AddBeforeSelf(XmlDocumentType.Create('a', '', Char(1), ''));
-        Eq('@ <!DOCTYPE a PUBLIC "" ""[]><a />', Stripped(Doc, false));
+        Eq('@ <!DOCTYPE a PUBLIC "" ""[]>|<a />', Stripped(Doc, false));
     end;
 
     [Test]
