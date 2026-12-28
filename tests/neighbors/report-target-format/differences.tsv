@@ -1,0 +1,6 @@
+TFN Tests::ProcedureFromOnPreReport	ASSUMED error-text-procedure-result,ran-after-refused-step,report-target-format
+TFN Tests::RunInsideSaveAs	ASSUMED error-text-procedure-result,report-target-format
+TFN Tests::SaveAsInsideSaveAs	ASSUMED error-text-procedure-result,report-target-format
+TFN Tests::BaseProcedureFromExtensionOnPreReport	ASSUMED error-text-procedure-result,report-target-format
+TFN Tests::BaseProcedureFromExtensionOnPreRendering	ASSUMED error-text-procedure-result,report-target-format
+TFN Tests::BaseProcedureFromExtensionOnPostReport	ASSUMED error-text-procedure-result,report-target-format
