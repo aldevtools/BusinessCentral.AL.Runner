@@ -638,17 +638,18 @@ fn set_table_carries_the_lookup_key_mark() {
 }
 
 #[test]
-fn find_equal_of_a_recordref_with_blank_lookups_in_the_buffer_stays_refused() {
-    for routine in [
-        "RefFindEqualOnABlankRow",
-        "RefFindOnABlankRow",
-        "RefFindEqualOnAFilledRow",
-    ] {
+fn find_equal_of_a_recordref_with_blank_lookups_refuses_only_a_found_row() {
+    for routine in ["RefFindEqualOnABlankRow", "RefFindOnABlankRow"] {
         let r = numbered(routine);
         assert!(
             matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
             "{routine}: {r:?}"
         );
     }
+    let r = numbered("RefFindEqualOnAFilledRow");
+    assert!(
+        matches!(r, Ok(al_builtins::value::Value::Boolean(false))),
+        "a row with a looked up value does not stand at the blank position: {r:?}"
+    );
     assert_eq!(text(numbered("RefFindEqualAfterAWalk")), "X 1");
 }

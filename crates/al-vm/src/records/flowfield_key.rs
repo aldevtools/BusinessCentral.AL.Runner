@@ -193,8 +193,8 @@ impl Session {
     /// `row`, the row that `Find()` or `Find('=')` read by the primary key of the buffer: under a measured lookup key it has
     /// to stand at the position of the buffer too ([`Session::row_at_position`]), so the blank lookups that a find of one
     /// key left find nothing. Any other key finds the row by its primary key. Through a RecordRef whose lookups of the key
-    /// are all blank it refuses: BC finds nothing after a find of one key also when the looked up value is blank itself, and
-    /// the buffer does not say which of the two left the blank.
+    /// are all blank it refuses a row it would find: BC finds nothing after a find of one key also when the looked up value
+    /// is blank itself, and the buffer does not say which of the two left the blank.
     pub(super) fn row_of_find_equal(
         &mut self,
         rec: &Rec,
@@ -204,16 +204,18 @@ impl Session {
         if !self.measured_lookup_key(rec, t) {
             return Ok(Some(row));
         }
-        if empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::RecordRef {
+        let blank_ref = empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::RecordRef && {
             let calc = self.calc_of(t);
             let r = rec.borrow();
             let mut lookups = t.keys[r.key].iter().filter(|&&p| calc(p).is_some());
-            if lookups.all(|&p| crate::recmeta::is_blank(&r.fields[p]).unwrap_or(true)) {
-                return unsupported(format!("Record.Find(): {FLOWFIELD_KEY}"));
-            }
-        }
+            lookups.all(|&p| crate::recmeta::is_blank(&r.fields[p]).unwrap_or(true))
+        };
         let pos = position(t, rec.borrow().key, &rec.borrow().fields);
-        self.row_at_position(rec, t, row, &pos)
+        let found = self.row_at_position(rec, t, row, &pos)?;
+        if blank_ref && found.is_some() {
+            return unsupported(format!("Record.Find(): {FLOWFIELD_KEY}"));
+        }
+        Ok(found)
     }
 
     /// Whether the scan that runs is a find that AL calls on a Record or a RecordRef whose filters leave one primary key: BC

@@ -107,16 +107,28 @@ codeunit 71607 "REC KLC Tests"
     begin
         Observer.Observe('none', Data.FindFrom(Carrier, KeyName, Which, 5, '-', ''));
         Observer.Observe('inside', Data.FindFrom(Carrier, KeyName, Which, 5, 'G2', ''));
-        Observer.Observe('blank', Data.FindFrom(Carrier, KeyName, Which, 7, '', ''));
+        if Blank <> '' then
+            Observer.Observe('blank', Data.FindFrom(Carrier, KeyName, Which, 7, '', ''));
         Observer.Observe('outside', Data.FindFrom(Carrier, KeyName, Which, 1, 'G2', ''));
         Observer.Observe('changed', Data.FindFrom(Carrier, KeyName, Which, 5, '-', 'A1'));
         Observer.Observe('changed inside', Data.FindFrom(Carrier, KeyName, Which, 5, 'G2', 'A1'));
         Observer.Expect('none', NoFilter);
         Observer.Expect('inside', Inside);
-        Observer.Expect('blank', Blank);
+        if Blank <> '' then
+            Observer.Expect('blank', Blank);
         Observer.Expect('outside', Outside);
         Observer.Expect('changed', Changed);
         Observer.Expect('changed inside', ChangedInside);
+        Observer.Verify();
+    end;
+
+    // The row whose lookup is blank itself, on its own.
+    local procedure FindsBlankRow(Carrier: Integer; Expected: Text)
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('blank', Data.FindFrom(Carrier, 'Code', '=', 7, '', ''));
+        Observer.Expect('blank', Expected);
         Observer.Verify();
     end;
 
@@ -796,19 +808,31 @@ codeunit 71607 "REC KLC Tests"
         Finds(1, 'Code', '=', '1 5 G2 0: 6 9', '1 5 G2 0: 6 9', '1 7  0: 8', '0 1 AB 0: 5 6 9', '0 5 G2 0: 6 9', '0 5 G2 0: 6 9');
     end;
 
-    // The looked up value of row 7 is blank itself: after a find of one key the row is not found either.
     [Test]
     procedure Equal_Ref_View()
     begin
-        Finds(2, 'Code', '=', '0 5  0: 7 8 10 2 4 3 1 5 6 9', '0 5  0: 5 6 9', '0 7  0: 8', '0 1  0: 5 6 9',
+        Finds(2, 'Code', '=', '0 5  0: 7 8 10 2 4 3 1 5 6 9', '0 5  0: 5 6 9', '', '0 1  0: 5 6 9',
             '0 5  0: 7 8 10 2 4 5 3 1 6 9', '0 5  0: 6 9');
     end;
 
     [Test]
     procedure Equal_Ref_GetTable()
     begin
-        Finds(3, 'Code', '=', '0 5  0: 7 8 10 2 4 3 1 5 6 9', '0 5  0: 5 6 9', '0 7  0: 8', '0 1  0: 5 6 9',
+        Finds(3, 'Code', '=', '0 5  0: 7 8 10 2 4 3 1 5 6 9', '0 5  0: 5 6 9', '', '0 1  0: 5 6 9',
             '0 5  0: 7 8 10 2 4 5 3 1 6 9', '0 5  0: 6 9');
+    end;
+
+    // The looked up value of row 7 is blank itself: after a find of one key the row is not found either.
+    [Test]
+    procedure Equal_Ref_View_Blank()
+    begin
+        FindsBlankRow(2, '0 7  0: 8');
+    end;
+
+    [Test]
+    procedure Equal_Ref_GetTable_Blank()
+    begin
+        FindsBlankRow(3, '0 7  0: 8');
     end;
 
     local procedure RecFind(var L: Record "REC KLC Line"; Which: Text): Text
