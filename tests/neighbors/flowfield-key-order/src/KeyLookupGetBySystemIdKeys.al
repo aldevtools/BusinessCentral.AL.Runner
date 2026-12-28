@@ -451,6 +451,186 @@ codeunit 71599 "REC GBM Data"
         if not WasStarted then
             Mock.Stop();
     end;
+
+    local procedure State(var L: Record "REC GBM Line"; var Ref: RecordRef; Carrier: Integer): Text
+    begin
+        if Carrier = 1 then
+            exit(Format(L.Id) + '[' + Values(L) + ']');
+        exit(Format(Ref.Field(1).Value()) + '[' + Values(Ref) + ']');
+    end;
+
+    local procedure Move(var L: Record "REC GBM Line"; var Ref: RecordRef; Carrier: Integer; Way: Integer): Text
+    var
+        Moved: Integer;
+    begin
+        if not TryNext(L, Ref, Carrier, Way, Moved) then
+            exit(Failure() + ' ' + State(L, Ref, Carrier));
+        exit(Format(Moved) + ':' + State(L, Ref, Carrier));
+    end;
+
+    [TryFunction]
+    local procedure TryGet(var L: Record "REC GBM Line")
+    begin
+        L.Get(3);
+    end;
+
+    [TryFunction]
+    local procedure TryWhich(var L: Record "REC GBM Line"; Which: Text)
+    begin
+        L.Find(Which);
+    end;
+
+    // Rows walked under the None set. Mode 0: FindSet, Count Next, one Next(-1). 1: FindSet before the set, Count Next.
+    // 3: FindLast. 4: as 0 with a filter on the Text lookup.
+    procedure Walked(Carrier: Integer; KeyName: Text; Mode: Integer; Count: Integer) Result: Text
+    var
+        L: Record "REC GBM Line";
+        Ref: RecordRef;
+        Mock: Codeunit "Permissions Mock";
+        No: Integer;
+    begin
+        if Carrier = 1 then begin
+            SetKey(L, KeyName);
+            if Mode = 4 then
+                L.SetRange("Group Text", 'G2');
+        end else
+            KeyRef(Ref, Carrier, KeyName, Mode = 4);
+        if Mode = 1 then
+            TryFind(L, Ref, Carrier);
+        Mock.Start();
+        Mock.Set('REC GBM None');
+        case Mode of
+            0, 4:
+                if not TryFind(L, Ref, Carrier) then
+                    Result := Failure() + ' ';
+            3:
+                if Carrier = 1 then
+                    L.FindLast()
+                else
+                    Ref.FindLast();
+        end;
+        Result += State(L, Ref, Carrier);
+        for No := 1 to Count do
+            Result += ' ' + Move(L, Ref, Carrier, 1);
+        if Mode = 0 then
+            Result += ' p ' + Move(L, Ref, Carrier, -1);
+        Mock.ClearAssignments();
+        Mock.Stop();
+    end;
+
+    // Get(3) (Which empty) or Find(Which) of row 3 under the Code lookup key and the None set, then one Next.
+    procedure RowRead(Which: Text) Result: Text
+    var
+        L: Record "REC GBM Line";
+        Ref: RecordRef;
+        Mock: Codeunit "Permissions Mock";
+        Ok: Boolean;
+    begin
+        SetKey(L, '10');
+        if Which <> '' then
+            L.Get(3);
+        Mock.Start();
+        Mock.Set('REC GBM None');
+        if Which = '' then
+            Ok := TryGet(L)
+        else
+            Ok := TryWhich(L, Which);
+        if Ok then
+            Result := 'ok '
+        else
+            Result := Failure() + ' ';
+        Result += State(L, Ref, 1) + ' ' + Move(L, Ref, 1, 1);
+        Mock.ClearAssignments();
+        Mock.Stop();
+    end;
+}
+
+codeunit 71602 "REC GBM Walk Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "REC GBM Data";
+        Observer: Codeunit "Probe Observer";
+
+    local procedure Cell(Carrier: Integer; KeyName: Text; Mode: Integer; Count: Integer; Expected: Text)
+    begin
+        Data.Initialize(false);
+        Observer.Observe('walk', Data.Walked(Carrier, KeyName, Mode, Count));
+        Observer.Expect('walk', Expected);
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SourceNotReadable_TextAndCodeWalk_FillsTheLookups()
+    var
+        Carrier: Integer;
+    begin
+        for Carrier := 1 to 2 do
+            Cell(Carrier, '11', 0, 7,
+              '4[,,0,0,false,,] 1:2[,10,0,0,false,,] 1:6[,9,0,0,false,,] 1:5[,G10,0,0,false,,] 1:1[,G2,0,0,false,,] 1:3[,G2,0,0,false,,] 1:7[,G2,0,0,false,,] 0:7[,G2,0,0,false,,] p -1:3[,G2,0,0,false,,]');
+        Cell(3, '10', 0, 7,
+          '4[,,0,0,false,,] 1:2[10,,0,0,false,,] 1:6[9,,0,0,false,,] 1:5[G10,,0,0,false,,] 1:1[G2,,0,0,false,,] 1:3[G2,,0,0,false,,] 1:7[G2,,0,0,false,,] 0:7[G2,,0,0,false,,] p -1:3[G2,,0,0,false,,]');
+    end;
+
+    [Test]
+    procedure SourceNotReadable_OtherTypesWalk_FillsTheLookup()
+    begin
+        Cell(1, '12', 0, 7,
+          '4[,,0,0,false,,] 1:1[,,2,0,false,,] 1:3[,,2,0,false,,] 1:7[,,2,0,false,,] 1:6[,,9,0,false,,] 1:2[,,10,0,false,,] 1:5[,,30,0,false,,] 0:5[,,30,0,false,,] p -1:2[,,10,0,false,,]');
+        Cell(1, '13', 0, 7,
+          '4[,,0,0.5,false,,] 1:1[,,0,2.5,false,,] 1:3[,,0,2.5,false,,] 1:7[,,0,2.5,false,,] 1:6[,,0,9.5,false,,] 1:2[,,0,10.5,false,,] 1:5[,,0,30.5,false,,] 0:5[,,0,30.5,false,,] p -1:2[,,0,10.5,false,,]');
+        Cell(1, '14', 0, 7,
+          '1[,,0,0,false,,] 1:3[,,0,0,false,,] 1:4[,,0,0,false,,] 1:6[,,0,0,false,,] 1:7[,,0,0,false,,] 1:2[,,0,0,true,,] 1:5[,,0,0,true,,] 0:5[,,0,0,true,,] p -1:2[,,0,0,true,,]');
+        Cell(1, '15', 0, 3,
+          '4[,,0,0,false,2026-01-01,] 1:1[,,0,0,false,2026-01-03,] 1:3[,,0,0,false,2026-01-03,] 1:7[,,0,0,false,2026-01-03,] p -1:3[,,0,0,false,2026-01-03,]');
+        Cell(1, '16', 0, 3,
+          '4[,,0,0,false,,2026-01-01T12:00:00] 1:1[,,0,0,false,,2026-01-03T12:00:00] 1:3[,,0,0,false,,2026-01-03T12:00:00] 1:7[,,0,0,false,,2026-01-03T12:00:00] p -1:3[,,0,0,false,,2026-01-03T12:00:00]');
+    end;
+
+    [Test]
+    procedure SourceNotReadable_SeveralAndStoredFirstWalk_FillsTheLookups()
+    begin
+        Cell(1, 'S3', 0, 3, '4[,,0,0,false,,] 1:2[,10,10,0,false,,] 1:6[,9,9,0,false,,] 1:5[,G10,30,0,false,,] p -1:6[,9,9,0,false,,]');
+        Cell(1, 'S2', 0, 3, '4[,,0,0,false,,] 1:2[,10,0,0,false,,] 1:6[,9,0,0,false,,] 1:5[,G10,0,0,false,,] p -1:6[,9,0,0,false,,]');
+    end;
+
+    [Test]
+    procedure SourceNotReadable_FilteredWalk_SelectsAndFills()
+    var
+        Carrier: Integer;
+    begin
+        for Carrier := 1 to 2 do
+            Cell(Carrier, '11', 4, 3, '1[,G2,0,0,false,,] 1:3[,G2,0,0,false,,] 1:7[,G2,0,0,false,,] 0:7[,G2,0,0,false,,]');
+    end;
+
+    [Test]
+    procedure SourceNotReadable_FindSetBeforeAndFindLast_FillTheLookup()
+    begin
+        Cell(1, '11', 1, 2, '4[,,0,0,false,,] 1:2[,10,0,0,false,,] 1:6[,9,0,0,false,,]');
+        Cell(1, '11', 3, 0, '7[,G2,0,0,false,,]');
+    end;
+
+    [Test]
+    procedure SourceNotReadable_GetAndFindEquals_RaiseAndNextGoesOn()
+    begin
+        Data.Initialize(false);
+        Observer.Observe('get', Data.RowRead(''));
+        Observer.Observe('find', Data.RowRead('='));
+        Observer.Expect('get', 'ERR DB:ClientReadDenied 3[,,0,0,false,,] 1:4[,,0,0,false,,]');
+        Observer.Expect('find', 'ERR DB:ClientReadDenied 3[,,0,0,false,,] 1:4[,,0,0,false,,]');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SourceNotReadable_FindMinus_ReadsTheFirstRow()
+    begin
+        Data.Initialize(false);
+        Observer.Observe('first', Data.RowRead('-'));
+        Observer.Expect('first', 'ok 4[,,0,0,false,,] 1:2[10,,0,0,false,,]');
+        Observer.Verify();
+    end;
 }
 
 codeunit 71600 "REC GBM Tests"

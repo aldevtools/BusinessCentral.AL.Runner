@@ -15,6 +15,8 @@
 //! points: `runs`, `scan_flowfield_key`, `measured_lookup_key`, `write_on_lookup_key`.
 
 use super::*;
+use crate::flowfields::{Asked, CalcFrame};
+use crate::permissions::{Access, Verdict};
 use al_builtins::assumptions::{Assumption, assume};
 use al_data::CodeStorage;
 
@@ -96,19 +98,52 @@ impl Session {
                 .all(|&p| calc(p).is_none() || matches!(t.fields[p].ty, RtType::Code(_)))
     }
 
+    /// [`Asked::KeyWalk`] when `field` is a lookup of the measured lookup key of `rec` and an AL call walks the rows
+    /// (`Find`, `FindSet`, `FindFirst`, `FindLast`, `Next` of a Record or a RecordRef): BC orders, filters and fills such
+    /// rows also when the lookup source may not be read (assumption `flowfield-lookup-key-order`).
+    pub(crate) fn lookup_walk_asked(&self, rec: &Rec, t: &TableDef, field: usize) -> Option<Asked> {
+        let walks = [
+            RecordOp::Find,
+            RecordOp::FindSet,
+            RecordOp::FindFirst,
+            RecordOp::FindLast,
+            RecordOp::Next,
+        ];
+        let measured = self.measured_lookup_key(rec, t)
+            && t.keys[rec.borrow().key].contains(&field)
+            && self.calc_of(t)(field).is_some()
+            && walks.into_iter().any(|m| self.is_al_record_call(m, rec));
+        measured.then_some(Asked::KeyWalk)
+    }
+
+    /// Whether the denied read of source table `source` (object id; `table` its index) for the FlowFields on `stack` goes
+    /// on: one lookup asked as [`Asked::KeyWalk`], an app table, and no license cap on the read.
+    pub(crate) fn lookup_walk_reads(&mut self, access: Access, table: usize, stack: &[CalcFrame]) -> bool {
+        access.id < 2_000_000_000
+            && matches!(stack, [f] if f.asked == Asked::KeyWalk)
+            && (!self.engine.license_caps()
+                || matches!(self.license_verdict(access, Some(table), true), Verdict::Allow))
+    }
+
     /// A row that a read by itself loads under a lookup key carries the lookup's value, as the rows of the key's walk do,
     /// and `Next` goes on from it. `Get` and `Find` run under Code lookups only
     /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads). `GetBySystemId` of a Record or a
     /// RecordRef runs under every [`Session::measured_lookup_key`] (assumption `flowfield-lookup-key-order`). With a
-    /// lookup source that may not be read, the row stays loaded and the lookup's read error is raised, as measured.
+    /// lookup source that may not be read, the row stays loaded and the lookup's read error is raised, as measured. `Find`
+    /// with `-` or `+` is a walk: its row already has the values ([`Session::lookup_walk_asked`]).
     pub(crate) fn read_lookup_key_values(
         &mut self,
         method: RecordOp,
         rec: &Rec,
+        args: &[Value],
         answer: &Result<Value, Signal>,
     ) -> Result<(), Signal> {
-        let read = matches!(method, RecordOp::Get | RecordOp::GetBySystemId | RecordOp::Find);
-        if !read || rec.borrow().unpinned_buffer != Some(FLOWFIELD_KEY) || !matches!(answer, Ok(Value::Boolean(true))) {
+        let read = match method {
+            RecordOp::Get | RecordOp::GetBySystemId => true,
+            RecordOp::Find => !matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-" || w.as_str() == "+"),
+            _ => false,
+        };
+        if !read ||rec.borrow().unpinned_buffer != Some(FLOWFIELD_KEY) || !matches!(answer, Ok(Value::Boolean(true))) {
             return Ok(());
         }
         let t = self.table(rec)?;
@@ -491,7 +526,8 @@ impl Session {
             let table = rec.borrow().table as usize;
             for &ff in &ffs {
                 self.check_calc_field(table, ff)?;
-                row[ff] = self.calc_value(&probe, ff)?;
+                let asked = self.lookup_walk_asked(rec, t, ff).unwrap_or(Asked::Other);
+                row[ff] = self.calc_value_in(&probe, ff, &mut Vec::new(), asked)?;
             }
             rows.push((position(t, key, &row), row));
         }
