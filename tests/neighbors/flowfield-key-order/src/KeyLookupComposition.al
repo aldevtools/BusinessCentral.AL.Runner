@@ -1,5 +1,10 @@
+// BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/record/record-setcurrentkey-method
+// Scope: in-scope
+// Fixtures used: own tables 71603 and 71609, permission set 71603, codeunits 71605 and 71606
+// local object: the keys and CalcFormula definitions are what the tests measure.
 // A key with lookup FlowFields: how its places compose, what Find('=>') and its siblings compare, a filter moved between
-// two reads, Delete in the trigger of a write, and SetTable onto a record that has such a key already.
+// two reads, Delete in the trigger of a write, and SetTable onto a record that has such a key already (al-runner 10555).
+// BC versions: measured on a local BC 28.5 only.
 table 71603 "REC KLC Source"
 {
     DataClassification = CustomerContent;
