@@ -293,3 +293,165 @@ page 50111 "NB12339 Integer Argument"
         Log.Add('own');
     end;
 }
+
+// The internal SaveRecord forms outside the measured signature keep what the runner did before: the platform method
+// on a ListPart, a refusal on any other page type.
+page 50112 "NB12339 Return Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB12339 Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(PK; Rec.PK) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Go)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.SaveRecord();
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB12339 Log";
+
+    internal procedure SaveRecord(): Boolean
+    begin
+        Log.Add('own');
+    end;
+}
+
+page 50113 "NB12339 Return Host"
+{
+    PageType = Card;
+    SourceTable = "NB12339 Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(PK; Rec.PK) { ApplicationArea = All; }
+            part(Lines; "NB12339 Return Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50114 "NB12339 Two Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB12339 Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(PK; Rec.PK) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Go)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.SaveRecord();
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB12339 Log";
+
+    internal procedure SaveRecord()
+    begin
+        Log.Add('own');
+    end;
+
+    internal procedure SaveRecord(Number: Integer)
+    begin
+        Log.Add('own');
+    end;
+}
+
+page 50115 "NB12339 Two Host"
+{
+    PageType = Card;
+    SourceTable = "NB12339 Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(PK; Rec.PK) { ApplicationArea = All; }
+            part(Lines; "NB12339 Two Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50116 "NB12339 Return Card"
+{
+    PageType = Card;
+    SourceTable = "NB12339 Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(PK; Rec.PK) { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Go)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.SaveRecord();
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB12339 Log";
+
+    internal procedure SaveRecord(): Boolean
+    begin
+        Log.Add('own');
+    end;
+}

@@ -3257,10 +3257,10 @@ codeunit 50993 T {
     all_pass(run_with_deps(&[], source));
 }
 
-/// The pin calls `CurrPage.SaveRecord()` on a ListPart (corpus:page:"Probe Auto Split Lines"); on a Card the
-/// same collision is not measured and refuses.
+/// The pin calls `CurrPage.SaveRecord()` on a ListPart (corpus:page:"Probe Auto Split Lines"); on a Card the platform
+/// method runs too, under an assumption (al-runner issue 12339).
 #[test]
-fn currpage_save_record_collision_on_a_card_refuses() {
+fn currpage_save_record_collision_on_a_card_runs_the_platform_method() {
     let source = r#"
 page 50992 "Save Collision Control" {
     PageType = Card;
@@ -3282,11 +3282,11 @@ codeunit 50993 T {
     end;
 }
 "#;
-    let outcomes = run_with_deps(&[], source);
-    assert!(
-        matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why))] if why.contains("internal SaveRecord")),
-        "{outcomes:?}"
-    );
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(source, "T");
+    let [(_, Outcome::Pass, marks)] = outcomes.as_slice() else {
+        panic!("{outcomes:?}");
+    };
+    assert!(marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod));
 }
 
 #[test]

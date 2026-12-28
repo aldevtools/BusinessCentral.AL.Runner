@@ -361,6 +361,28 @@ codeunit 50120 "NB12339 Tests"
         Check(Log.Take(), '');
     end;
 
+    [Test]
+    procedure Kept_ListPartInternalReturnValue_SaveRecord()
+    var
+        Host: TestPage "NB12339 Return Host";
+    begin
+        Prepare(0);
+        Host.OpenView();
+        Host.Lines.Go.Invoke();
+        Check(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Kept_ListPartInternalTwoProcedures_SaveRecord()
+    var
+        Host: TestPage "NB12339 Two Host";
+    begin
+        Prepare(0);
+        Host.OpenView();
+        Host.Lines.Go.Invoke();
+        Check(Log.Take(), '');
+    end;
+
     local procedure RunIntegerArgument(Cell: Integer): Text
     var
         Page_: TestPage "NB12339 Integer Argument";
@@ -492,5 +514,21 @@ codeunit 50121 "NB12339 Run Tests"
     procedure ExtensionPageHandler(var Opened: TestPage "NB12339 In Extension")
     begin
         Log.Add('ui');
+    end;
+}
+
+// Refused before and after: a codeunit of its own, so that no other cell runs after a refused test.
+codeunit 50122 "NB12339 Kept Refusal Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Kept_CardInternalReturnValue_SaveRecord()
+    var
+        Page_: TestPage "NB12339 Return Card";
+    begin
+        Page_.OpenView();
+        Page_.Go.Invoke();
     end;
 }

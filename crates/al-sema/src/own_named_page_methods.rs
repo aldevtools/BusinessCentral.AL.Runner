@@ -26,6 +26,9 @@ pub(crate) enum BesideOwn {
     Platform,
     /// `Update` with one argument beside an own `Update(Integer)`: the argument type picks between the two.
     Overload,
+    /// `CurrPage.SaveRecord()` beside an internal procedure in a form nothing measured, on another page type than
+    /// ListPart: the lowering refuses it.
+    Unmeasured,
 }
 
 /// Where the own procedure is declared, seen from the calling code.
@@ -41,7 +44,34 @@ enum OwnPlace {
 /// Whether `member` named in the code of `code_obj` (a page or page extension) beside exactly one own procedure of that
 /// name reaches the platform method. `args` is the call's argument count, None without parentheses; `currpage` whether
 /// the receiver is `CurrPage` (else the name is bare). None keeps the procedure lookup.
+///
+/// `CurrPage.SaveRecord()` in page code beside an internal parameterless `SaveRecord` names the platform method whatever
+/// else the page declares: pinned on a ListPart, and outside the measured cells refused on other page types.
 pub(crate) fn platform_beside_own(
+    ws: &Workspace,
+    code_obj: usize,
+    member: &str,
+    args: Option<usize>,
+    currpage: bool,
+) -> Option<BesideOwn> {
+    let internal = currpage
+        && args == Some(0)
+        && ws.objects[code_obj].kind == ObjKind::Page
+        && member.eq_ignore_ascii_case("SaveRecord")
+        && ws.object_ast(code_obj).routines().any(|r| {
+            !r.is_trigger()
+                && r.name().eq_ignore_ascii_case("SaveRecord")
+                && r.is_internal()
+                && r.params().next().is_none()
+        });
+    if internal && page_type(ws, code_obj).eq_ignore_ascii_case("ListPart") {
+        return Some(BesideOwn::Pinned);
+    }
+    measured_beside_own(ws, code_obj, member, args, currpage).or_else(|| internal.then_some(BesideOwn::Unmeasured))
+}
+
+/// The measured cells of [`platform_beside_own`].
+fn measured_beside_own(
     ws: &Workspace,
     code_obj: usize,
     member: &str,
@@ -121,12 +151,7 @@ pub(crate) fn platform_beside_own(
     if !(same_signature && arity && listed.contains(&name.as_str())) {
         return None;
     }
-    let pinned = place == OwnPlace::Page
-        && name == "saverecord"
-        && args == Some(0)
-        && r.is_internal()
-        && page_type(ws, page).eq_ignore_ascii_case("ListPart");
-    Some(if pinned { BesideOwn::Pinned } else { BesideOwn::Platform })
+    Some(BesideOwn::Platform)
 }
 
 // ---- Caption ----
@@ -207,18 +232,28 @@ fn sees(ws: &Workspace, receiver: CaptionReceiver, code_obj: usize, o: &OwnCapti
     }
 }
 
-/// The assumption the lowering marks for builtin `id` called from `code_obj`: a platform page method reached beside an
-/// own procedure of the name, in a form no pin covers yet.
-pub(crate) fn beside_own_assumption(
+/// The lowering's gate for builtin `id` called from `code_obj`: the assumption it marks where a platform page method is
+/// reached beside an own procedure of the name, or the refusal of [`BesideOwn::Unmeasured`].
+pub(crate) fn beside_own_gate(
     ws: &Workspace,
     code_obj: usize,
     id: &str,
     currpage: bool,
     args: Option<usize>,
-) -> Option<Assumption> {
-    let member = id.strip_prefix("Page.")?.split('#').next()?;
-    let found = platform_beside_own(ws, code_obj, member, args, currpage)?;
-    (found != BesideOwn::Pinned).then_some(Assumption::OwnProcedureBesidePageMethod)
+) -> Result<Option<Assumption>, String> {
+    let found = id
+        .strip_prefix("Page.")
+        .and_then(|rest| rest.split('#').next())
+        .and_then(|member| platform_beside_own(ws, code_obj, member, args, currpage));
+    match found {
+        None | Some(BesideOwn::Pinned) => Ok(None),
+        Some(BesideOwn::Platform | BesideOwn::Overload) => Ok(Some(Assumption::OwnProcedureBesidePageMethod)),
+        Some(BesideOwn::Unmeasured) => Err(
+            "CurrPage.SaveRecord() on a page other than a ListPart that declares an internal SaveRecord \
+             procedure (which one BC calls is pinned on a ListPart only)"
+                .to_string(),
+        ),
+    }
 }
 
 /// The argument count of call `node`, or of the call whose callee `node` is; None for a form without parentheses.
