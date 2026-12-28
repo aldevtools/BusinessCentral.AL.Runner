@@ -71,11 +71,12 @@ codeunit 78980 "NB3 Log"
         T += S;
     end;
 
-    // A close trigger of the current cell's page. BC 28 also runs the triggers of the pages a test left open (end 4)
-    // after that test; that is not the binding's result, so it is not logged.
+    // A close trigger of the current cell's page, logged for TestPage.Close() (end 1) only. BC 28 also runs both
+    // triggers at Clear, at the helper's return and after a test that left pages open; the runner does not run them
+    // there (main too), which is not the binding's result.
     procedure Trig(Letter: Text; PageCell: Integer)
     begin
-        if (PageCell = Cell) and (Cell mod 10 <> 4) then
+        if (PageCell = Cell) and (Cell mod 10 = 1) then
             T += Letter;
     end;
 
@@ -101,8 +102,12 @@ codeunit 78980 "NB3 Log"
         for C := 1 to 10 do
             if not (Dialog and (C in [3, 4, 8, 9])) then
                 for EndNo := 1 to 3 do
-                    if EndNo <> 2 then
-                        Expected += Format(Base + C * 10 + EndNo, 0, 9) + ':oSqcx;';
+                    case EndNo of
+                        1:
+                            Expected += Format(Base + C * 10 + EndNo, 0, 9) + ':oSqcx;';
+                        3:
+                            Expected += Format(Base + C * 10 + EndNo, 0, 9) + ':oSx;';
+                    end;
         for C := 1 to 10 do
             if not (Dialog and (C in [3, 4, 8, 9])) then
                 Expected += Format(Base + C * 10 + 4, 0, 9) + ':oS;';

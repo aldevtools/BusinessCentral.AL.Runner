@@ -234,7 +234,7 @@ codeunit 78991 "NB3 Card Tests"
         Mark(1, 2);
         CloseOrClear(1, false);
         Result := Log.TakeText();
-        if Result <> '1012:oSqcx' then
+        if Result <> '1012:oSx' then
             Error('GOT %1', Result);
     end;
 }
