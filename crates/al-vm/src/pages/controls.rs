@@ -1934,7 +1934,7 @@ impl Session {
         from_validation: &std::cell::Cell<bool>,
     ) -> Result<(), Signal> {
         for (e, r) in triggers {
-            self.noting_moved_row(st, |s| s.owner_routine(st, Some(*e), *r))
+            self.noting_validation(st, |s| s.owner_routine(st, Some(*e), *r))
                 .inspect_err(|_| from_validation.set(true))?;
         }
         Ok(())

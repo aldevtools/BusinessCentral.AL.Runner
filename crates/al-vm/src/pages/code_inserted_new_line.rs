@@ -707,20 +707,6 @@ impl Session {
         })
     }
 
-    /// Runs `code`, a trigger of the validation of a control of `st` (its own OnValidate, or an OnBeforeValidate or
-    /// OnAfterValidate that an extension adds), and marks `PageState::onvalidate_moved_row` when it left Rec on another row.
-    pub(super) fn noting_moved_row<T>(&mut self, st: &St, code: impl FnOnce(&mut Self) -> T) -> T {
-        let row = |s: &Self| {
-            let row = s.has_source(st).then(|| s.row_key(&s.page_rec(st)).ok());
-            row.flatten()
-        };
-        let row_before = row(self);
-        let result = code(self);
-        let moved = row_before.zip(row(self)).is_some_and(|(a, b)| !Self::same_key(&a, &b));
-        st.borrow_mut().onvalidate_moved_row |= moved;
-        result
-    }
-
     /// The page control's own OnValidate trigger `r` of control `idx`, recorded in `PageState::control_onvalidate` while it runs
     /// (`inserted_by_table_field` and `refresh_new_line.rs` `found_row_cell` read it).
     pub(super) fn run_control_onvalidate(&mut self, st: &St, idx: usize, r: usize) -> Result<Value, Signal> {
@@ -733,7 +719,7 @@ impl Session {
         let start = Some(begun);
         let outer = std::mem::replace(&mut st.borrow_mut().control_onvalidate, start);
         self.pages.onvalidate_pages.push(st.clone());
-        let result = self.noting_moved_row(st, |s| s.control_routine(st, idx, r));
+        let result = self.noting_validation(st, |s| s.control_routine(st, idx, r));
         self.pages.onvalidate_pages.pop();
         let mut s = st.borrow_mut();
         let inner = std::mem::replace(&mut s.control_onvalidate, outer);

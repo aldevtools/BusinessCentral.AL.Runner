@@ -14,6 +14,7 @@
 
 use super::filter_enum_text::new_row_of_the_test;
 use super::pinned_shape::{NextEnd, PinnedEnd, Reads, TestCall};
+use super::validation_left::ValidationLeft;
 use super::*;
 use al_builtins::assumptions::Assumption;
 use al_builtins::page_op::PageMethod;
@@ -395,11 +396,10 @@ impl Session {
                     | TestCall::Other(PageMethod::GetFilter)
             ) || self.writes_extension_variable(st, *c)
         };
-        // Such a write after a validation that moved Rec to another row is not served: BC keeps the row the test page shows
-        // ("XA HXW Tests" `Move_Bool`, `Move_Enum` of corpus PR 2919), the runner shows Rec's.
-        let moved = st.borrow().onvalidate_moved_row;
+        // Such a write is served only while the runner's page is BC's after the validations (`validation_left.rs`).
+        let unserved = st.borrow().validation_left == ValidationLeft::Unserved;
         matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..]
-            if steps.iter().all(step) && !(moved && steps.iter().any(|c| self.writes_extension_variable(st, *c))))
+            if steps.iter().all(step) && !(unserved && steps.iter().any(|c| self.writes_extension_variable(st, *c))))
     }
 
     /// Whether page `st` with Rec `rec` is as the Worksheets of corpus PR 2822 (`HxfXaObjects.al`, extended by
@@ -450,8 +450,8 @@ impl Session {
     /// - an event subscriber of the page, static or `Manual`, on a host with InsertAllowed = false, listens to an event of
     ///   `events_outside_filters` (`SetFilter` raises none of them: corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919
     ///   "XA HXS Tests", corpus PR 2923 "XA HXE Tests"); no event subscriber of a FactBox. A page whose subscribers are static
-    ///   and listen only to its own events is served whatever a validation did; any other one only while no trigger of a
-    ///   validation moved Rec to another row (corpus PR 2919 "XA HXW Tests" `Move_*`).
+    ///   and listen only to its own events is served whatever a validation did; any other one only while the
+    ///   validations left the runner's page as BC's (`validation_left.rs`).
     pub(super) fn extended_reads_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let within =
@@ -462,13 +462,13 @@ impl Session {
             true => &["onaftergetcurrrecord", "onopenpage"],
             false => &["onaftergetcurrrecord"],
         };
-        let row_kept = !st.borrow().onvalidate_moved_row;
+        let page_as_bc = st.borrow().validation_left != ValidationLeft::Unserved;
         let events_no_filter_raises = || {
             let outside = super::event_raise_sites::events_outside_filters(&engine, object);
             let own: Vec<&str> = outside.own.iter().map(String::as_str).collect();
             let all: Vec<&str> = outside.all.iter().map(String::as_str).collect();
             engine.events.only_subscribed_to(object, &own, |s| !s.manual)
-                || (row_kept && engine.events.only_subscribed_to(object, &all, |_| true))
+                || (page_as_bc && engine.events.only_subscribed_to(object, &all, |_| true))
         };
         let host = page_of(&engine, st);
         let mut parts = host.controls.iter().filter_map(|c| c.part_page);

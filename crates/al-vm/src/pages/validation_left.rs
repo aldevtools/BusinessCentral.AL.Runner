@@ -1,0 +1,115 @@
+//! What the validation triggers of the controls of a page over a temporary table left behind, by the state of Rec before and
+//! after each trigger and not by its statements. `filter_eq_text.rs` reads it for a filter text that starts with `=`. Measured
+//! by corpus PR 2919 "XA HXW Tests" and the matrix of tests/neighbors/filter-ext-events-review-r2: Business Central keeps the row
+//! the test page shows when a trigger leaves Rec on another stored row, the runner shows Rec's until the test lands on a row.
+//! Entry points: `noting_validation` (around each trigger), field `PageState::validation_left`.
+
+use super::pinned_shape::TestCall;
+use super::*;
+use al_builtins::page_op::PageMethod;
+
+/// The worst state since the page opened, in this order.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ValidationLeft {
+    /// Rec, its view and its row are as before the triggers, or as the test's landing after them left them.
+    #[default]
+    AsBefore,
+    /// Rec stands on another stored row, and the test has not looked at the page since.
+    OtherRow,
+    /// Rec has another view or unsaved values, its row is gone, or the test looked at the page while it was on `OtherRow`: the
+    /// runner's page differs from Business Central's.
+    Unserved,
+}
+
+impl ValidationLeft {
+    /// The test starts `call` on the page. On `OtherRow` only an action's Invoke, a landing and the filter are measured.
+    pub fn call_started(&mut self, call: TestCall) {
+        let measured = matches!(
+            call,
+            TestCall::Page(PageMethod::First | PageMethod::GoToKey | PageMethod::Filter)
+                | TestCall::Other(PageMethod::Invoke | PageMethod::GetFilter | PageMethod::SetFilter)
+        );
+        if !measured {
+            self.looked_at();
+        }
+    }
+
+    /// The test read or changed something of the page, or of a part of it, that follows the row it shows.
+    pub fn looked_at(&mut self) {
+        if *self == ValidationLeft::OtherRow {
+            *self = ValidationLeft::Unserved;
+        }
+    }
+
+    /// The test's `call` on the page ended; `landed`: it raised no error and did not answer No.
+    pub fn call_ended(&mut self, call: TestCall, landed: bool) {
+        let landing = matches!(call, TestCall::Page(PageMethod::First | PageMethod::GoToKey));
+        if *self == ValidationLeft::OtherRow && landing {
+            *self = match landed {
+                true => ValidationLeft::AsBefore,
+                false => ValidationLeft::Unserved,
+            };
+        }
+    }
+}
+
+impl Session {
+    /// Runs `code`, a trigger of the validation of a control of `st` (its own OnValidate, or an OnBeforeValidate or
+    /// OnAfterValidate that an extension adds), and notes in `PageState::validation_left` what it left. Only for a temporary Rec:
+    /// `filter_eq_text.rs` serves no other page after a validation.
+    pub(super) fn noting_validation<T>(&mut self, st: &St, code: impl FnOnce(&mut Self) -> T) -> T {
+        if !self.has_source(st) || !self.page_rec(st).borrow().temporary {
+            return code(self);
+        }
+        let before = self.page_rec(st).borrow().clone();
+        let stored = self.stored_as(&before);
+        let result = code(self);
+        let left = match stored {
+            Ok(stored) => self.left_by_trigger(st, before, stored),
+            Err(e) => Err(e),
+        }
+        .unwrap_or(ValidationLeft::Unserved);
+        let mut s = st.borrow_mut();
+        s.validation_left = left.max(s.validation_left);
+        drop(s);
+        result
+    }
+
+    /// What a trigger left that found Rec as `before`, whose row in the table was `stored`.
+    fn left_by_trigger(
+        &mut self,
+        st: &St,
+        before: RecordState,
+        stored: Option<Vec<Value>>,
+    ) -> Result<ValidationLeft, Signal> {
+        let identical = |a: &[Value], b: &[Value]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y));
+        let rec = self.page_rec(st);
+        let now = rec.borrow().clone();
+        let same_marks = now.marks.len() == before.marks.len()
+            && now.marks.iter().zip(&before.marks).all(|(a, b)| Self::same_key(a, b));
+        if !Self::same_view(&now, &before) || !same_marks {
+            return Ok(ValidationLeft::Unserved);
+        }
+        let unchanged = identical(&now.fields, &before.fields);
+        let row = self.stored_as(&now)?;
+        Ok(match (stored, row) {
+            (None, None) if unchanged => ValidationLeft::AsBefore,
+            (Some(_), Some(row)) if unchanged || identical(&now.fields, &row) => {
+                match self.on_saved_row(&rec, &before)? {
+                    true => ValidationLeft::AsBefore,
+                    false if self.stored_as(&before)?.is_some() => ValidationLeft::OtherRow,
+                    false => ValidationLeft::Unserved,
+                }
+            }
+            _ => ValidationLeft::Unserved,
+        })
+    }
+
+    /// The stored row with the primary key of `rec`. The trigger around it sees nothing of the lookup.
+    fn stored_as(&mut self, rec: &RecordState) -> Result<Option<Vec<Value>>, Signal> {
+        let ret_used = self.ret_used;
+        let row = self.stored_row(&Rc::new(RefCell::new(rec.clone())));
+        self.ret_used = ret_used;
+        row
+    }
+}
