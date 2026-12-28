@@ -1297,6 +1297,11 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A Provider part whose last read passed no row of its own (`provider_keeps_no_row`); every read of the part sets it again.
     pub provider_loaded_no_row: bool,
+    /// A linked part whose link was last built while its Provider passed no row (`link_without_provider_row`); every build of
+    /// the link sets it again.
+    pub link_names_no_row: bool,
+    /// A linked part whose AL code ran without its link since it opened (`link_without_provider_row`).
+    pub ran_without_provider_row: std::cell::Cell<bool>,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
     /// A part: AL code took its page (`CurrPage.<part>.Page`) since its host opened (`open/load_lines_which.rs`).

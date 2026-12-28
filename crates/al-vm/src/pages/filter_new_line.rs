@@ -179,8 +179,9 @@ pub(super) enum AfterFilterLine {
     Served,
     /// On the line, as after any action on a new-row line.
     OnLine,
-    /// On the row it stood on before these rules, whose values these are: the action goes on as one on that row.
-    OnRow(Vec<Value>),
+    /// On the row it stood on before these rules: the action goes on as one that began on that row
+    /// (`Session::filter_line_row_start`).
+    OnRow,
 }
 
 /// The keys of the rows the page holds, in their order.

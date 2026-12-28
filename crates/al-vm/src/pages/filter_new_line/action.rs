@@ -2,6 +2,7 @@
 //! trigger's code did to Rec and `CurrPage`. An action that assigns fields of Rec is `assigned.rs`.
 
 use super::*;
+use crate::pages::action_save::ActionStart;
 
 impl Session {
     /// After an action on the line whose code moved Rec onto a stored row of the view, by record calls alone: the page reads
@@ -25,6 +26,21 @@ impl Session {
         };
         self.client_stays_on(st, line, &row, true)?;
         Ok(true)
+    }
+
+    /// The start of an action on the line, for the case that no rule serves it (`AfterFilterLine::OnRow`): the row the page
+    /// stood on before these rules, compared with the store before the trigger as for an action that begins on that row.
+    pub(in crate::pages) fn filter_line_row_start(&mut self, st: &St) -> Result<Option<ActionStart>, Signal> {
+        let row = match &st.borrow().filter_line {
+            Some(FilterLine {
+                stood: Stood::Row(row),
+                cursor: None,
+                ..
+            }) => row.clone(),
+            _ => return Ok(None),
+        };
+        // The line holds no typed value (`on_filter_line`).
+        self.action_start_on(&row.rec, false).map(Some)
     }
 
     /// Before the trigger of an action on the line: a page that holds rows reads the blank Rec once (corpus pull request
@@ -108,14 +124,10 @@ impl Session {
             return unsupported(UPDATE_ON_NO_ROW);
         }
         if held && line.below_rows() {
-            let row = match &line.stood {
-                Stood::Row(row) => row.rec.borrow().fields.to_vec(),
-                _ => Vec::new(),
-            };
             line.at_call = Some(start);
             st.borrow_mut().filter_line = Some(line);
             self.leave_filter_line(st)?;
-            return Ok(AfterFilterLine::OnRow(row));
+            return Ok(AfterFilterLine::OnRow);
         }
         no_rule(&line)?;
         if line.bookmark.is_some() && now == 0 {
