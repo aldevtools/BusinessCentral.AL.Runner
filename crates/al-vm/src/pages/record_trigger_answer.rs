@@ -38,7 +38,12 @@ impl Session {
     /// ListPart opened by the test, not modal or a lookup, without AutoSplitKey and DelayedInsert, over a temporary source
     /// only on a Card, with the key typed by the test. Every other new row keeps main's answer to a veto.
     pub(super) fn vetoed_insert_measured(&mut self, st: &St) -> Result<bool, Signal> {
-        let top = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()).unwrap_or_else(|| st.clone());
+        let top = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, _)| h.upgrade())
+            .unwrap_or_else(|| st.clone());
         let opened = {
             let t = top.borrow();
             t.opened_by_test && !t.modal && !t.lookup
