@@ -437,7 +437,10 @@ codeunit 78733 "NPC Route Tests"
         OpenRunPartD('error');
         asserterror P.Run();
         CheckError('from the subscriber');
+        // The page stays open here and closes at test end when its row is stored (an earlier test may have committed it):
+        // its part must allow that close.
         Mode.SetMode('');
+        Mode.SetAllows();
     end;
 
     // No cell for a raise on a View page: main's answer, the subscriber's error as it is.
