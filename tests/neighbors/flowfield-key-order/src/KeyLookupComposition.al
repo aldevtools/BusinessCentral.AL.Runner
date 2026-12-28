@@ -18,7 +18,7 @@ table 71603 "REC KLC Source"
     keys { key(PK; "Line No.") { } }
 }
 
-table 71604 "REC KLC Line"
+table 71609 "REC KLC Line"
 {
     DataClassification = CustomerContent;
 
