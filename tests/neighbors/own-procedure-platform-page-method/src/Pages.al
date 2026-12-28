@@ -270,6 +270,8 @@ page 50102 "NB12339 List"
                 ApplicationArea = All;
 
                 trigger OnAction()
+                var
+                    Id: Text;
                 begin
                     case Log.GetCell() of
                         1:
@@ -277,7 +279,7 @@ page 50102 "NB12339 List"
                         2:
                             CurrPage.Update;
                         3:
-                            CurrPage.ObjectId;
+                            Id := CurrPage.ObjectId;
                         4:
                             CurrPage.Close;
                     end;
