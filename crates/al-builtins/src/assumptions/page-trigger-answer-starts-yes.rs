@@ -6,5 +6,6 @@ PageTriggerAnswerStartsYes => {
     awaiting: Awaiting {
         issues: &[12341],
         cases: &[r#"corpus-pr3020:"PTA Trigger Answer Tests""#],
+        since: "2026-12-28",
     },
 }
