@@ -224,12 +224,13 @@ impl Session {
     }
 
     /// Whether the list filters its rows, from the first instance, and only in the measured way: an OnOpenPage (no OnInit)
-    /// that leaves a `SetRange` of one value on a Boolean field, shows a row and moves neither key, order nor record, on a list that is no tree, over a held value
+    /// that leaves `SetRange`s of one value on normal Boolean fields, shows a row and moves neither key, order nor record, on a list that is no tree, over a held value
     /// (TestField_Lookup_FilteredListHeldAfterLast_OpensOnFirstShownRow). `related` is the second instance before its open:
     /// it is told the filters each of its triggers has to leave.
     fn filtered_as_measured(&mut self, first: &St, related: &St, blank: bool, tree: bool) -> Result<bool, Signal> {
         let opened = self.page_rec(first);
         let fresh = self.page_rec(related);
+        let table = self.table(&opened)?;
         let (opened, fresh) = (opened.borrow(), fresh.borrow());
         let filtered = !opened.filters.is_empty();
         let unmoved = opened.key == fresh.key
@@ -237,6 +238,7 @@ impl Session {
             && Self::same_values(&opened.fields, &fresh.fields);
         let measured_kind = opened.filters.iter().all(|f| {
             f.group == 0
+                && table.fields.get(f.field).is_some_and(|d| d.stored)
                 && matches!(
                     &f.expr,
                     FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b))) if a == b

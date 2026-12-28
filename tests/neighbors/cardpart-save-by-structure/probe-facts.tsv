@@ -1,0 +1,41 @@
+# axis	value	cell
+host page extensions	1	corpus-pr2104:page:"Probe Packing Document"
+host page extensions	0	NOT MEASURED al-runner issue 12295
+fields the extension adds	1 field bound to a table field	corpus-pr2104:page:"Probe Packing Document"
+other parts beside the CardPart	2	corpus-pr2104:page:"Probe Packing Document"
+other parts beside the CardPart	0	NOT MEASURED al-runner issue 12295
+other parts beside the CardPart	1	NOT MEASURED al-runner issue 12295
+other parts beside the CardPart	3	NOT MEASURED al-runner issue 12295
+place of the other parts	one before, one after	corpus-pr2104:page:"Probe Packing Document"
+pages the other parts show	the same ListPart	corpus-pr2104:page:"Probe Packing Document"
+host OnAfterGetCurrRecord	assigns variables from fields of Rec	corpus-pr2104:page:"Probe Packing Document"
+host OnAfterGetCurrRecord	absent	NOT MEASURED al-runner issue 12295
+host OnAfterGetCurrRecord	writes a table row	NOT MEASURED al-runner issue 12295
+host OnAfterGetCurrRecord	calls a procedure	NOT MEASURED al-runner issue 12295
+who modifies the host row in the scan	the Rec of the validation	corpus-pr2104:page:"Probe Packing Document"
+who modifies the host row in the scan	another record variable	NOT MEASURED al-runner issue 12295
+row the scan modifies	the row Rec stood on when the validation started	corpus-pr2104:page:"Probe Packing Document"
+row the scan modifies	another row	NOT MEASURED al-runner issue 12295
+CardPart and ListPart page extensions	absent	corpus-pr2104:page:"Probe Packing Document"
+CardPart and ListPart page extensions	present	NOT MEASURED al-runner issue 12295
+CardPart and ListPart page subscribers	absent	corpus-pr2104:page:"Probe Packing Document"
+CardPart and ListPart page subscribers	present	NOT MEASURED al-runner issue 12295
+CardPart and ListPart page triggers	absent	corpus-pr2104:page:"Probe Packing Document"
+CardPart and ListPart page triggers	declared	NOT MEASURED al-runner issue 12295
+host OnAfterGetRecord	absent	corpus-pr2104:page:"Probe Packing Document"
+CardPart UpdatePropagation	Both	corpus-pr2104:page:"Probe Packing Document"
+host opened by	OpenNew, saved	corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoFieldRead_UsesSecondPackage
+test write after the drilldown	Value	corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoFieldRead_UsesSecondPackage
+object and member names	corpus names	corpus-pr2104:page:"Probe Packing Document"
+CurrPage.Update in the scan	false	corpus-pr2104:page:"Probe Packing Document"
+CurrPage.Update in the scan	true	NOT MEASURED not in corpus PRs 2104 and 2373
+computed control property on the host, the CardPart and the ListParts	absent	corpus-pr2104:page:"Probe Packing Document"
+computed control property on the host, the CardPart and the ListParts	present	NOT MEASURED al-runner issue 12295
+ListPart control triggers	absent	corpus-pr2104:page:"Probe Packing Document"
+ListPart control triggers	present	NOT MEASURED al-runner issue 12295
+ListPart line table code	absent	corpus-pr2104:page:"Probe Packing Document"
+ListPart line table code	present	NOT MEASURED al-runner issue 12295
+ListPart line table extensions	absent	corpus-pr2104:page:"Probe Packing Document"
+ListPart line table extensions	present	NOT MEASURED al-runner issue 12295
+ListPart line table subscribers	absent	corpus-pr2104:page:"Probe Packing Document"
+ListPart line table subscribers	present	NOT MEASURED al-runner issue 12295
