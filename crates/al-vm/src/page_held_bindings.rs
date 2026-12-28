@@ -49,6 +49,8 @@ pub(crate) struct PageHeld {
     /// The root page of the page tree (a part maps to the page that hosts it).
     page: Weak<RefCell<PageState>>,
     holder: Holder,
+    /// Only a `Trap()`'s adoption of the page instance leads to the holder (`move_page_held`, `note_page_binding`).
+    by_trap: bool,
 }
 
 /// What a binding a page made lives as long as.
@@ -156,6 +158,7 @@ impl Session {
         for h in &mut self.events.page_held {
             if matches!(h.holder, Holder::Page | Holder::Unknown) && h.page.as_ptr() == Rc::as_ptr(from) {
                 h.page = Rc::downgrade(to);
+                h.by_trap = true;
             }
         }
     }
@@ -255,17 +258,19 @@ impl Session {
         for st in self.page_states_with_instance() {
             let root = root_page(&st);
             if Graph::from_page(&root).index(inst).is_some() {
-                holder = Some(Rc::downgrade(&root));
+                let made_here = (self.events.pages_with_instance.iter()).any(|p| p.as_ptr() == Rc::as_ptr(&st));
+                holder = Some((Rc::downgrade(&root), !made_here));
                 break;
             }
         }
         self.drop_finished_pages();
-        if let Some(page) = holder {
+        if let Some((page, by_trap)) = holder {
             self.events.page_held.push(PageHeld {
                 instance: Rc::downgrade(inst),
                 page,
                 subscriber: inst.borrow().object as usize,
                 holder: Holder::Page,
+                by_trap,
             });
         }
     }
@@ -319,6 +324,11 @@ impl Session {
                 continue;
             }
             if h.instance.strong_count() == 0 {
+                continue;
+            }
+            // A refused close of a page only a `Trap()` gave the binding: it stays in the session like any unheld one,
+            // which passes no assumption.
+            if h.by_trap && st.borrow().close.refused() {
                 continue;
             }
             let fate = self.page_fate(&st);

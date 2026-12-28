@@ -4,7 +4,3 @@ NB Tests::Card_RunRec_Trap_Twice	PINNED corpus:"Test Event Manual Binding" (Cont
 NB Tests::Var_HoldBeforeTrappedRun	PINNED corpus:"Test Event Manual Binding" (Contract 11); BC 28 minor 5: same
 NB Tests::RunRec_Trap_ActionHolds	PINNED corpus:"Test Event Manual Binding" (Contract 11); BC 28 minor 5: same
 NB Tests::Var_PartHoldBeforeTrappedRun	PINNED corpus:"Test Event Manual Binding" (Contract 11); BC 28 minor 5: same
-NB Tests::Card_RunRec_Trap_Refused	ASSUMED dialog-close-refused (corpus PR 2655)
-NB Tests::Var_HoldBeforeTrappedRun_Refused	ASSUMED dialog-close-refused (corpus PR 2655)
-NB Tests::RunNoRec_Trap_ActionHolds	ASSUMED dialog-close-refused (corpus PR 2655), flag from the refused tests of the same codeunit
-NB Tests::RunRec_Trap_PartOpenHolds	ASSUMED dialog-close-refused (corpus PR 2655), flag from the refused tests of the same codeunit

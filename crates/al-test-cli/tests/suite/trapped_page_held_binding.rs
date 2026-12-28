@@ -3,7 +3,7 @@
 //! instance before the trap takes it, and so does a `Page` variable that bound before its `Run()`.
 
 use al_test_cli::report::Outcome;
-use al_testkit::outcomes_in;
+use al_testkit::{outcomes_and_marks_in, outcomes_in};
 
 const SRC: &str = r#"
 table 99710 "TB Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
@@ -62,6 +62,36 @@ codeunit 99717 T
         if Log.Hits() <> 1 then Error('hits %1', Log.Hits());
     end;
 }
+page 99718 "TB Stays"
+{
+    PageType = Card; SourceTable = "TB Row";
+    layout { area(Content) { field(IdF; Rec.Id) { } } }
+    var Holder: Codeunit "TB Holder";
+    trigger OnOpenPage() begin Holder.Hold(); end;
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(false); end;
+}
+codeunit 99719 R
+{
+    Subtype = Test;
+    var Pub: Codeunit "TB Pub"; Log: Codeunit "TB Log";
+
+    [Test]
+    procedure CloseRefused()
+    var Row: Record "TB Row"; P: TestPage "TB Stays";
+    begin
+        Log.Reset();
+        P.Trap();
+        Page.Run(Page::"TB Stays", Row);
+        if TryClose(P) then;
+        Pub.Raise();
+        Clear(P);
+        Pub.Raise();
+        if Log.Hits() <> 2 then Error('hits %1', Log.Hits());
+    end;
+
+    [TryFunction]
+    local procedure TryClose(var P: TestPage "TB Stays") begin P.Close(); end;
+}
 "#;
 
 #[test]
@@ -70,5 +100,14 @@ fn a_trapped_page_ends_what_it_holds_at_the_testpage_close() {
     assert_eq!(outcomes.len(), 2);
     for (name, outcome) in outcomes {
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+    }
+}
+
+/// A refused close leaves the binding of such a page as any unheld binding: a clean pass.
+#[test]
+fn a_refused_close_of_a_trapped_page_keeps_the_binding_without_a_mark() {
+    for (name, outcome, marks) in outcomes_and_marks_in(SRC, "R") {
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
