@@ -31,3 +31,11 @@ NPC Tests::List_FactBoxPart_Ok	ASSUMED part-close-order-last-first (corpus PR 29
 NPC Tests::OnePart_SubscriberRefuses_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
 NPC Tests::OnePart_TriggerRefuses_SubscriberRuns_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
 NPC Unseen Tests::TwoInstances_CloseCodeReadsRec	ASSUMED part-close-order-last-first (corpus PR 2985): cell SamePartTwice_ModalOk: the close code reads Rec, so the order is seen
+NPC Raise Tests::Card_Empty_ModalOk	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_AN_No
+NPC Raise Tests::List_Empty_ModalOk	ASSUMED part-close-order-last-first (corpus PR 2985): cell List_AN_No
+NPC Raise Tests::Card_Empty_TestClose	ASSUMED part-close-order-last-first (corpus PR 2985): cell CardClose_AN_No
+NPC Raise Tests::Card_Empty_TestOk	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
+NPC Raise Tests::Card_Raise_HandlerCatches_Returns	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_S_AN_return
+NPC Raise Tests::Card_Raise_HandlerCatches_Cancels	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_S_AN_cancel
+NPC Raise Tests::Card_Raise_HandlerCatches_RaisesOwn	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_S_AN_own
+NPC Raise Tests::List_Raise_HandlerCatches_Returns	ASSUMED part-close-order-last-first (corpus PR 2985): cell List_S_AN_return is not served: the walk has the measured order and RunModal gives OK, but the caught error comes out as it is, where BC shows it as a message

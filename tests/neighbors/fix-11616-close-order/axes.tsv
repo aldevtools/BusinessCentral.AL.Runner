@@ -15,7 +15,12 @@ part area	rule
 same part page twice	rule
 refusal source	rule
 handler after refused OK	cells	returns
-subscriber after a refusing trigger	cells	logs and answers|asks a Confirm
+subscriber after a refusing trigger	cells	logs and answers|asks a Confirm|raises
+part kind raising after a refusal	cells	ListPart in content|ListPart in FactBoxes|CardPart in content
+error text of a part subscriber	cells	non-empty|empty
+close call with an empty error	cells	handler OK|TestPage.Close
+modal handler after a part's error reached it	cells	returns|raises its own error|invokes Cancel|invokes OK|calls Close()
+modal host of an error with a text after an allowing trigger	cells	Card
 part with parts of its own	cells	no
 hidden part	cells	no
 host is itself a part or a request page	cells	no

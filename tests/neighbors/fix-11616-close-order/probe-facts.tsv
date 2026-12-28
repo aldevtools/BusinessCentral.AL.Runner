@@ -49,7 +49,22 @@ handler after refused OK	returns	corpus-pr2401:"LT MX Close Events B"/LH2_Var_Ok
 handler after refused OK	raises an error	NOT MEASURED no probe cell raises after a refused OK
 subscriber after a refusing trigger	logs and answers	corpus-pr2401:"LT MX Close Events A"/HTNN_LTBN_LTBN_Err_VarPlain_R1LTBN
 subscriber after a refusing trigger	asks a Confirm	corpus-pr2985:"LT MXR Close Routes"/SubscriberConfirm_AfterRefusingTrigger
-subscriber after a refusing trigger	raises	NOT MEASURED no cell runs the refusal and the raise in one close; each step has its cell
+subscriber after a refusing trigger	raises	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_Close
+part kind raising after a refusal	ListPart in content	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_Close
+part kind raising after a refusal	ListPart in FactBoxes	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_FactBox_Close
+part kind raising after a refusal	CardPart in content	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_CardPart_Close
+error text of a part subscriber	non-empty	corpus-pr2985:"LT MXR Close Routes"/SubscriberRaises_Close_NoHandler
+error text of a part subscriber	empty	corpus-pr2985:"LT MXE Caught Raise"/Card_RN_No
+close call with an empty error	handler OK	corpus-pr2985:"LT MXE Caught Raise"/Card_AN_No
+close call with an empty error	TestPage.Close	corpus-pr2985:"LT MXE Caught Raise"/CardClose_AN_No
+close call with an empty error	TestPage OK	corpus-pr2985:"LT MXE Caught Raise"/CardOk_AN_No
+modal handler after a part's error reached it	returns	corpus-pr2985:"LT MXE Caught Raise"/Card_S_AN_return
+modal handler after a part's error reached it	raises its own error	corpus-pr2985:"LT MXE Caught Raise"/Card_S_AN_own
+modal handler after a part's error reached it	invokes Cancel	corpus-pr2985:"LT MXE Caught Raise"/Card_S_AN_cancel
+modal handler after a part's error reached it	invokes OK	corpus-pr2985:"LT MXE Caught Raise"/Card_S_AN_ok
+modal handler after a part's error reached it	calls Close()	corpus-pr2985:"LT MXE Caught Raise"/Card_S_AN_close
+modal host of an error with a text after an allowing trigger	Card	corpus-pr2985:"LT MXE Caught Raise"/Card_S_AN_return
+modal host of an error with a text after an allowing trigger	List	corpus-pr2985:"LT MXE Caught Raise"/List_S_AN_return
 part with parts of its own	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 hidden part	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 host is itself a part or a request page	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close

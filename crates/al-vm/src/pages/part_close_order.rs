@@ -196,8 +196,9 @@ impl Session {
                     Err(Signal::Error(e)) if (raise_measured || raises_after_refusal) && !is_empty_error(&e) => {
                         return self.part_close_raised(st, e, asked, refused);
                     }
-                    // Error('') is shown to nobody and stays the last error (runner issue 11616, standalone app: modal Card
-                    // and List, TestPage.Close). The OK of a test-opened page asks once more, which this close cannot do.
+                    // Error('') is shown to nobody and stays the last error: a modal Card and List and TestPage.Close
+                    // (corpus PR 2985, "LT MXE Caught Raise": Card_RN_No, List_AN_No, CardClose_RN_No). The OK of a
+                    // test-opened page asks once more (CardOk_RN_No), which this close cannot do.
                     Err(Signal::Error(e))
                         if is_empty_error(&e)
                             && (modal || !asked.by_ok())
@@ -287,8 +288,8 @@ impl Session {
             }
         };
         // The error reached the ModalPageHandler: its page is closed and nothing is asked again, whatever the handler does
-        // next. A handler that catches the error and returns gives RunModal the action of its OK (runner issue 11616,
-        // standalone app; corpus PR 2985, "LT MXR Close Routes", SubscriberConfirm_Modal_NoHandler).
+        // next. A handler that catches the error and returns gives RunModal the action of its OK (corpus PR 2985,
+        // "LT MXE Caught Raise": Card_S_AN_return, List_S_AN_return, CardLookup_S_A1_return).
         if modal && test_ok {
             self.mark_closed(st);
             st.borrow_mut().result = Some(asked.action.to_string());
