@@ -124,7 +124,9 @@ impl Session {
     fn note_locking_read_cold(&mut self, method: RecordOp, rec: &Rec, args: &[Value], result: &Result<Value, Signal>) {
         let form = match method {
             RecordOp::Get => LockingRead::Get,
-            RecordOp::Find if matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-") => LockingRead::FindDash,
+            RecordOp::Find if matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-") => {
+                LockingRead::FindDash
+            }
             RecordOp::Find if matches!(args.first(), Some(Value::Text(w)) if w.as_str() != "=") => LockingRead::Other,
             RecordOp::Find => LockingRead::Find,
             RecordOp::FindLast => LockingRead::FindLast,
