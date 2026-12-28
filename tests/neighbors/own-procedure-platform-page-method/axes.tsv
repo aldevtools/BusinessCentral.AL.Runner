@@ -15,4 +15,4 @@ page type, internal SaveRecord of page code	cells	ListPart|CardPart
 record a SetSelectionFilter takes	rule
 attributes on the own procedure	rule
 return value of the own procedure	rule
-procedures of the name	rule
+procedures of the name	rule	0|1|2
