@@ -655,11 +655,9 @@ impl Session {
 
     /// The open record of a RecordRef method that is no early arm of `recordref_op_inner`, past the by-value view gate
     /// (`records/by_value_view.rs` `by_value_ref_runs`). The appended-key gate ran before, at the top of `recordref_op_inner`.
-    fn open_ref_by_value(&self, lib: &Lib, method: &str, args: &[Value]) -> Result<Rec, Signal> {
+    fn open_ref_by_value(&self, lib: &Lib, method: &str) -> Result<Rec, Signal> {
         let rec = Self::open_ref(lib, &format!("RecordRef.{method}"))?;
-        if !(method == "SetTable" && self.by_value_set_table_measured(&rec, args)) {
-            Self::by_value_ref_runs("RecordRef", method, &rec)?;
-        }
+        Self::by_value_ref_runs("RecordRef", method, &rec)?;
         Ok(rec)
     }
 
@@ -1376,7 +1374,7 @@ impl Session {
                 "RecordRef.{method} by this overload on a RecordRef that is not open (not pinned)"
             ));
         }
-        let rec = self.open_ref_by_value(lib, method, args)?;
+        let rec = self.open_ref_by_value(lib, method)?;
         let t = self.table(&rec)?;
         match method {
             "Number" => Ok(Value::Integer(crate::object_ids::declared_id(
@@ -1734,7 +1732,6 @@ impl Session {
             d.ascending = s.ascending;
             d.position = s.position.clone();
             d.take_buffer_marks(&s);
-            self.by_value_set_table_handed(&s, &mut d);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;

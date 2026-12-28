@@ -85,7 +85,6 @@ mod fresh_call;
 mod fresh_copy;
 mod hand_on;
 mod ref_source;
-mod set_table;
 pub(crate) use fresh_copy::fresh_copy;
 pub(crate) use ref_source::RefStep;
 
@@ -913,7 +912,10 @@ impl Session {
             .objects
             .get(s.table as usize)
             .and_then(|o| o.table.as_ref());
-        by_run && self.own_item_view_handed(rec) && item_row_view(table, &s, self.item_view_key(rec))
+        by_run
+            && self.item_view_of_running_report(rec)
+            && self.own_item_view_handed(rec)
+            && item_row_view(table, &s, self.item_view_key(rec))
     }
 
     /// The publisher of one raise (`publisher`: the routine `publish` raises; `None` for an event the platform raises) and

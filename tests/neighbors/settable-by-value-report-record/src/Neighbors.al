@@ -1,315 +1,189 @@
-// The by-value copy here holds the view of a field sorted descending by SetAscending, which no probe pins: main and head
-// mark it. Each test is one shape next to the served `RecordRef.SetTable(Rec)` from a codeunit.
-codeunit 50110 "STB Shapes"
+// Shapes next to the gate of al-runner issue 12371: a data item with a filtering `DataItemTableView`, its record handed
+// by value in a `Report.SaveAs` run.
+table 50130 "STB Doc"
 {
-    procedure Count(RecVariant: Variant)
-    var
-        Header: Record "STB Header";
-        RecRef: RecordRef;
-    begin
-        RecRef.GetTable(RecVariant);
-        RecRef.SetTable(Header);
-        Header.Count();
-    end;
-
-    procedure HandOnByValue(RecVariant: Variant)
-    var
-        Header: Record "STB Header";
-        RecRef: RecordRef;
-    begin
-        RecRef.GetTable(RecVariant);
-        RecRef.SetTable(Header);
-        Filters(Header);
-    end;
-
-    local procedure Filters(Header: Record "STB Header")
-    begin
-        Header.GetFilters();
-    end;
-
-    procedure HandBackToRef(RecVariant: Variant)
-    var
-        Header: Record "STB Header";
-        RecRef: RecordRef;
-        Second: RecordRef;
-    begin
-        RecRef.GetTable(RecVariant);
-        RecRef.SetTable(Header);
-        Second.GetTable(Header);
-        Second.Count();
-    end;
-
-    procedure ResetThenCount(RecVariant: Variant)
-    var
-        Header: Record "STB Header";
-        RecRef: RecordRef;
-    begin
-        RecRef.GetTable(RecVariant);
-        RecRef.SetTable(Header);
-        Header.Reset();
-        if Header.Count() <> 1 then
-            Error('count %1', Header.Count());
-    end;
-
-    procedure VariantTarget(RecVariant: Variant)
-    var
-        Target: Variant;
-        Header: Record "STB Header";
-        RecRef: RecordRef;
-    begin
-        RecRef.GetTable(RecVariant);
-        Target := Header;
-        RecRef.SetTable(Target);
-    end;
-
-    procedure RefInVariant(RecVariant: Variant)
-    var
-        RecRef: RecordRef;
-        Second: RecordRef;
-        Target: Variant;
-    begin
-        RecRef.GetTable(RecVariant);
-        Target := Second;
-        RecRef.SetTable(Target);
-    end;
-
-    procedure ShareTable(RecVariant: Variant)
-    var
-        Header: Record "STB Header";
-        RecRef: RecordRef;
-    begin
-        RecRef.GetTable(RecVariant);
-        RecRef.SetTable(Header, false);
-    end;
-
-    procedure TemporaryTarget(RecVariant: Variant)
-    var
-        Header: Record "STB Header" temporary;
-        RecRef: RecordRef;
-    begin
-        RecRef.GetTable(RecVariant);
-        RecRef.SetTable(Header);
-    end;
-
-    procedure OtherTable(RecVariant: Variant)
-    var
-        Line: Record "STB Line";
-        RecRef: RecordRef;
-    begin
-        RecRef.GetTable(RecVariant);
-        RecRef.SetTable(Line);
-    end;
-}
-
-page 50120 "STB Page"
-{
-    PageType = Card;
-    SourceTable = "STB Header";
-
-    layout
+    fields
     {
-        area(Content)
-        {
-            field("No."; Rec."No.") { ApplicationArea = All; }
-        }
+        field(1; "No."; Code[20]) { }
+        field(2; "Kind"; Integer) { }
+        field(3; "Work"; Blob) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
     }
 }
 
-report 50121 "STB Own SetTable"
+codeunit 50131 "STB Log"
 {
-    ProcessingOnly = true;
-    UseRequestPage = false;
+    SingleInstance = true;
 
+    var
+        Text: Text;
+
+    procedure Set(Value: Text)
+    begin
+        Text += Value;
+    end;
+
+    procedure Take() Result: Text
+    begin
+        Result := Text;
+        Text := '';
+    end;
+}
+
+codeunit 50132 "STB Reader"
+{
+    procedure Read(RecVariant: Variant)
+    var
+        Doc: Record "STB Doc";
+        RecRef: RecordRef;
+        Log: Codeunit "STB Log";
+    begin
+        RecRef.GetTable(RecVariant);
+        RecRef.SetTable(Doc);
+        Log.Set(StrSubstNo('no=%1 f={%2} n=%3;', Doc."No.", Doc.GetFilters(), Doc.Count()));
+    end;
+}
+
+report 50133 "STB Doc"
+{
     dataset
     {
-        dataitem(Header; "STB Header")
+        dataitem(Header; "STB Doc")
         {
-            trigger OnPreDataItem()
-            begin
-                SetCurrentKey(Kind);
-                SetAscending(Kind, false);
-            end;
+            CalcFields = Work;
+            DataItemTableView = sorting("No.") where(Kind = const(1));
+
+            column(No; "No.") { }
 
             trigger OnAfterGetRecord()
             begin
-                ByValue(Header);
+                if Nested then
+                    Outer()
+                else
+                    if Descending then begin
+                        SetAscending("No.", false);
+                        ByValue(Header);
+                    end else
+                        ByValue(Header);
             end;
         }
     }
 
-    local procedure ByValue(Rec: Record "STB Header")
     var
-        Filled: Record "STB Header";
-        RecRef: RecordRef;
+        Nested: Boolean;
+        Descending: Boolean;
+
+    procedure SetNested()
     begin
-        RecRef.GetTable(Rec);
-        RecRef.SetTable(Filled);
+        Nested := true;
+    end;
+
+    procedure SetDescending()
+    begin
+        Descending := true;
+    end;
+
+    local procedure Outer()
+    begin
+        ByValue(Header);
+    end;
+
+    local procedure ByValue(Rec: Record "STB Doc")
+    var
+        Reader: Codeunit "STB Reader";
+    begin
+        Reader.Read(Rec);
     end;
 }
 
-codeunit 50111 "STB Shape Tests"
+codeunit 50134 "STB Doc Tests"
 {
     Subtype = Test;
 
-    local procedure Source(var Header: Record "STB Header")
+    // The reporter's shape: SaveAs with a RecordRef that holds SetRecFilter.
+    [Test]
+    procedure SaveAsRecordRef()
+    var
+        RecRef: RecordRef;
+        TempBlob: Record "STB Doc" temporary;
+        OutStr: OutStream;
     begin
-        Header.DeleteAll();
-        Header.Init();
-        Header."No." := 'A';
-        Header.Kind := 1;
-        Header.Insert();
-        Header.SetCurrentKey(Kind);
-        Header.SetAscending("Customer No.", false);
-        Header.FindFirst();
+        Seed(RecRef);
+        TempBlob.Work.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"STB Doc", '', ReportFormat::Xml, OutStr, RecRef);
+        Check();
     end;
 
     [Test]
-    procedure ViewReadRefuses()
+    procedure ExecuteRecordRef()
     var
-        Header: Record "STB Header";
+        RecRef: RecordRef;
     begin
-        Source(Header);
-        CountByValue(Header);
+        Seed(RecRef);
+        Report.Execute(Report::"STB Doc", '', RecRef);
+        Check();
     end;
 
-    local procedure CountByValue(Rec: Record "STB Header")
-    var
-        Shapes: Codeunit "STB Shapes";
-    begin
-        Shapes.Count(Rec);
-    end;
-
+    // Handed from a procedure the trigger calls, not from OnAfterGetRecord itself: main's answer.
     [Test]
-    procedure HandedOnByValueRefuses()
+    procedure SaveAsNestedCall()
     var
-        Header: Record "STB Header";
+        Rep: Report "STB Doc";
+        TempBlob: Record "STB Doc" temporary;
+        RecRef: RecordRef;
+        OutStr: OutStream;
     begin
-        Source(Header);
-        HandOn(Header);
+        Seed(RecRef);
+        TempBlob.Work.CreateOutStream(OutStr);
+        Rep.SetNested();
+        Rep.SaveAs('', ReportFormat::Xml, OutStr, RecRef);
+        Check();
     end;
 
-    local procedure HandOn(Rec: Record "STB Header")
-    var
-        Shapes: Codeunit "STB Shapes";
-    begin
-        Shapes.HandOnByValue(Rec);
-    end;
-
+    // A field sorted descending by SetAscending: main's answer.
     [Test]
-    procedure BackIntoRefRefuses()
+    procedure SaveAsDescending()
     var
-        Header: Record "STB Header";
+        Rep: Report "STB Doc";
+        TempBlob: Record "STB Doc" temporary;
+        RecRef: RecordRef;
+        OutStr: OutStream;
     begin
-        Source(Header);
-        BackIntoRef(Header);
+        Seed(RecRef);
+        TempBlob.Work.CreateOutStream(OutStr);
+        Rep.SetDescending();
+        Rep.SaveAs('', ReportFormat::Xml, OutStr, RecRef);
+        Check();
     end;
 
-    local procedure BackIntoRef(Rec: Record "STB Header")
+    local procedure Seed(var RecRef: RecordRef)
     var
-        Shapes: Codeunit "STB Shapes";
+        Doc: Record "STB Doc";
+        Log: Codeunit "STB Log";
     begin
-        Shapes.HandBackToRef(Rec);
+        Doc.DeleteAll();
+        Doc.Init();
+        Doc."No." := 'A';
+        Doc.Kind := 1;
+        Doc.Insert();
+        Doc."No." := 'B';
+        Doc.Insert();
+        Log.Take();
+        Doc.Get('A');
+        Doc.SetRecFilter();
+        RecRef.GetTable(Doc);
     end;
 
-    [Test]
-    procedure ResetGivesAFreshView()
+    local procedure Check()
     var
-        Header: Record "STB Header";
+        Log: Codeunit "STB Log";
+        Got: Text;
     begin
-        Source(Header);
-        ResetIt(Header);
-    end;
-
-    local procedure ResetIt(Rec: Record "STB Header")
-    var
-        Shapes: Codeunit "STB Shapes";
-    begin
-        Shapes.ResetThenCount(Rec);
-    end;
-
-    [Test]
-    procedure VariantTargetShape()
-    var
-        Header: Record "STB Header";
-    begin
-        Source(Header);
-        ToVariant(Header);
-    end;
-
-    local procedure ToVariant(Rec: Record "STB Header")
-    var
-        Shapes: Codeunit "STB Shapes";
-    begin
-        Shapes.VariantTarget(Rec);
-    end;
-
-    [Test]
-    procedure RefInVariantShape()
-    var
-        Header: Record "STB Header";
-    begin
-        Source(Header);
-        ToRefInVariant(Header);
-    end;
-
-    local procedure ToRefInVariant(Rec: Record "STB Header")
-    var
-        Shapes: Codeunit "STB Shapes";
-    begin
-        Shapes.RefInVariant(Rec);
-    end;
-
-    [Test]
-    procedure ShareTableShape()
-    var
-        Header: Record "STB Header";
-    begin
-        Source(Header);
-        Share(Header);
-    end;
-
-    local procedure Share(Rec: Record "STB Header")
-    var
-        Shapes: Codeunit "STB Shapes";
-    begin
-        Shapes.ShareTable(Rec);
-    end;
-
-    [Test]
-    procedure TemporaryTargetRefuses()
-    var
-        Header: Record "STB Header";
-    begin
-        Source(Header);
-        ToTemporary(Header);
-    end;
-
-    local procedure ToTemporary(Rec: Record "STB Header")
-    var
-        Shapes: Codeunit "STB Shapes";
-    begin
-        Shapes.TemporaryTarget(Rec);
-    end;
-
-    [Test]
-    procedure OtherTableShape()
-    var
-        Header: Record "STB Header";
-    begin
-        Source(Header);
-        ToOther(Header);
-    end;
-
-    local procedure ToOther(Rec: Record "STB Header")
-    var
-        Shapes: Codeunit "STB Shapes";
-    begin
-        Shapes.OtherTable(Rec);
-    end;
-
-    [Test]
-    procedure SetTableByReportCodeRefuses()
-    begin
-        Report.RunModal(Report::"STB Own SetTable", false, false);
+        Got := Log.Take();
+        if Got <> 'no=A f={} n=2;' then
+            Error('got %1', Got);
     end;
 }
