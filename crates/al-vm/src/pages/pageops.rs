@@ -746,6 +746,7 @@ impl Session {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
+        self.note_saved_scan_update(st, save);
         st.borrow_mut().saving_update_asked |= save;
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);

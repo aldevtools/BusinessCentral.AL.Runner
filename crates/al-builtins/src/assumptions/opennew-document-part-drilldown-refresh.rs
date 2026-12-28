@@ -1,10 +1,10 @@
 OpenNewDocumentPartDrilldownRefresh => {
     id: "opennew-document-part-drilldown-refresh",
-    assumed: "One successful Value scan on a saved OpenNew Document with a single Code key precedes the linked CardPart drilldown. Successful Value reads and AssertEquals on No, PackageCode, Description, Scan or ScannedPackage are optional. First may keep the header or move to another. The scan uses the current linked header regardless of row count. Intervening writes or failed reads end it. The measured cue modifies the header and requests Update(false) with propagation Both. The next test page call must be Value on that same editable, enabled, visible Text scan. The measured host row trigger, validation and worker, table triggers, field-only layout extension, two ListParts and unsubscribed pages and tables match the corpus bodies.",
+    assumed: "A Document host the test opened with OpenNew, saved, with a clean stored row, not modal, with one Code key and no OnFindRecord or OnNextRecord. The scan is its first write to a page-variable control, a Value write to one with OnValidate, and that validation's own Rec variable modified the row it stands on, the same row as when the validation started (a row another variable stored does not count), and then called CurrPage.Update(false), never an update that saves, and left no unsaved edit. Then only successful reads or AssertEquals on the host's field controls or that variable control, First, a drilldown of a CardPart linked key to key over the same table with UpdatePropagation Both that changed the stored header and called Update(false), and Value on the same editable, enabled, visible control. The host reads its row again before that write. The host has exactly one page extension, which has no code, property or subscriber, modifies no control and adds exactly one field bound to a table field. The host's OnAfterGetCurrRecord has statements and each assigns a local or global variable from a field of Rec; the host has no OnAfterGetRecord, subscriber or hidden part. Beside the CardPart it has exactly two parts, one before and one after it, showing the same page; each is shown (neither it nor a group around it sets Visible to anything but true) and is a linked ListPart. No control of the host, the CardPart or the ListParts has a computed property (every control property is a literal). The CardPart and both ListParts have no page extension, no subscriber and no page trigger. The ListParts have no control trigger, and their source table has no trigger or procedure, no table extension and no subscriber.",
     tests: "Corpus PRs 2104 and 2373 measure zero, one, two and 257 assertions, reads through 257, all five controls, First on views with 1, 2 and 257 headers, and intervening writes.",
     probe: "Corpus PRs 2104 and 2373, tests/al-language/datatypes/testpage/data-type/PAGONRefreshWorker.Codeunit.al.",
     awaiting: Awaiting {
-        issues: &[10663],
+        issues: &[11612],
         cases: &[
             r#"corpus-pr2104:"PAG OpenNew Drilldown Tests"/LinkedDrilldownRefreshesHostBeforeValueWrite"#,
             r#"corpus-pr2104:"PAG OpenNew Drilldown Tests"/ValueWriteWithoutDrilldownUsesInitialPackage"#,
@@ -32,10 +32,10 @@ OpenNewDocumentPartDrilldownRefresh => {
             r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_DescriptionSetValueBeforeDrilldown_KeepsFirstPackage"#,
             r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_FirstBeforeDrilldown_UsesSecondPackage"#,
             r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_ReadsWithoutDrilldown_KeepFirstPackage"#,
-            r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoRead_UsesSecondPackage"#,
+            r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoFieldRead_UsesSecondPackage"#,
             r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_PackageCodeRead_UsesSecondPackage"#,
             r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_ScannedPackageRead_UsesSecondPackage"#,
-            r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoAssertion_UsesSecondPackage"#,
+            r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoFieldAssertion_UsesSecondPackage"#,
             r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_ScannedPackageAssertion_UsesSecondPackage"#,
             r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_ScanAssertion_UsesSecondPackage"#,
             r#"corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_FirstAlone_UsesSecondPackage"#,
