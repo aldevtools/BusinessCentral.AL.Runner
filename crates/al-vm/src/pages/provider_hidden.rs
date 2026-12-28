@@ -650,6 +650,7 @@ impl Session {
         if !(matches_nothing && measured_host && self.measured_part_without_provider_row(st, &host, idx)) {
             return None;
         }
+        st.borrow().ran_without_provider_row.set(true);
         let engine = self.engine();
         let link = page_of(&engine, &host).controls[idx].part_link.as_ref()?;
         Some(
