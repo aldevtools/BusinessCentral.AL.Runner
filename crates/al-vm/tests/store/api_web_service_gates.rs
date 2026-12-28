@@ -265,6 +265,63 @@ const SCANS: &str = r#"
     end;
 "#;
 
+/// Every kind and direction of search over the rows of page 50101 and query 50120. `From` stands before ('') or after
+/// ('zz') the row of an object, without a read.
+const SEARCHES: &str = r#"
+query 50120 "Two"
+{
+    QueryType = API;
+    APIPublisher = 'own';
+    APIGroup = 'grp';
+    APIVersion = 'v1.0';
+    EntityName = 'two';
+    EntitySetName = 'twos';
+    elements { dataitem(R; Row) { column(Id; Id) { } } }
+}
+codeunit 50112 E
+{
+    var A: Record "Api Web Service";
+
+    local procedure Found(Ok: Boolean): Text
+    begin
+        if not Ok then exit('none');
+        exit(Format(A."Object ID"));
+    end;
+
+    local procedure From(Id: Integer; Name: Text)
+    begin
+        A."Object Type" := A."Object Type"::Page;
+        if Id = 50120 then A."Object Type" := A."Object Type"::Query;
+        A."Object ID" := Id;
+        A."Service Name" := Name;
+    end;
+
+    local procedure Pages() begin A.SetRange("Object Type", A."Object Type"::Page); end;
+
+    procedure First(): Text begin exit(Found(A.FindFirst())); end;
+    procedure Last(): Text begin exit(Found(A.FindLast())); end;
+    procedure FirstPage(): Text begin Pages(); exit(Found(A.FindFirst())); end;
+    procedure LastPage(): Text begin Pages(); exit(Found(A.FindLast())); end;
+    procedure SetUp(): Text begin exit(Found(A.FindSet())); end;
+    procedure SetDown(): Text begin A.Ascending(false); exit(Found(A.FindSet())); end;
+    procedure FirstDown(): Text begin A.Ascending(false); exit(Found(A.FindFirst())); end;
+    procedure LastDown(): Text begin A.Ascending(false); exit(Found(A.FindLast())); end;
+    procedure PageToQuery(): Text begin From(50101, 'zz'); exit(Found(A.Next() <> 0)); end;
+    procedure QueryToPage(): Text begin From(50120, ''); exit(Found(A.Next(-1) <> 0)); end;
+    procedure QueryToPageFiltered(): Text begin Pages(); From(50120, ''); exit(Found(A.Next(-1) <> 0)); end;
+    procedure PageToStart(): Text begin From(50101, ''); exit(Found(A.Next(-1) <> 0)); end;
+    procedure QueryToEnd(): Text begin From(50120, 'zz'); exit(Found(A.Next() <> 0)); end;
+    procedure FindUp(): Text begin From(50101, 'zz'); exit(Found(A.Find('>'))); end;
+    procedure FindDown(): Text begin From(50120, ''); exit(Found(A.Find('<'))); end;
+    procedure NameLast(): Text begin A.SetCurrentKey("Service Name"); exit(Found(A.FindLast())); end;
+    procedure IdFirst(): Text begin A.SetCurrentKey("Object ID"); exit(Found(A.FindFirst())); end;
+    procedure IdLast(): Text begin A.SetCurrentKey("Object ID"); exit(Found(A.FindLast())); end;
+    procedure CountAll(): Text begin exit(Format(A.Count())); end;
+    procedure CountPages(): Text begin Pages(); exit(Format(A.Count())); end;
+    procedure EmptyPages(): Text begin Pages(); exit(Format(A.IsEmpty())); end;
+}
+"#;
+
 /// The rows of API objects nobody measured, on a build that declares the newer columns.
 const SHAPES: &str = r#"
 page 50102 "No Publisher"
@@ -372,16 +429,82 @@ fn a_positioned_search_from_inside_the_keys_of_an_unmeasured_object_is_refused()
     }
 }
 
+/// One row of the table of searches: the search, its answer, and the unknown objects that refuse it, by their place next
+/// to page 50101 and query 50120 (page 50000, page 50300, query 50050, query 50300 in key order).
+type Search = (&'static str, &'static str, [bool; 4]);
+
+const SEARCHES_REFUSED: &[Search] = &[
+    ("First", "50101", [true, false, false, false]),
+    ("SetUp", "50101", [true, false, false, false]),
+    ("LastDown", "50101", [true, false, false, false]),
+    ("Last", "50120", [false, false, false, true]),
+    ("SetDown", "50120", [false, false, false, true]),
+    ("FirstDown", "50120", [false, false, false, true]),
+    ("FirstPage", "50101", [true, false, false, false]),
+    ("LastPage", "50101", [false, true, false, false]),
+    ("PageToQuery", "50120", [false, true, true, false]),
+    ("FindUp", "50120", [false, true, true, false]),
+    ("QueryToPage", "50101", [false, true, true, false]),
+    ("FindDown", "50101", [false, true, true, false]),
+    ("QueryToPageFiltered", "50101", [false, true, false, false]),
+    ("PageToStart", "none", [true, false, false, false]),
+    ("QueryToEnd", "none", [false, false, false, true]),
+    // The place in an order by a column nobody knows can be any; the object ID is known.
+    ("NameLast", "50120", [true, true, true, true]),
+    ("IdFirst", "50101", [true, false, true, false]),
+    ("IdLast", "50120", [false, true, false, true]),
+    ("CountAll", "2", [true, true, true, true]),
+    ("CountPages", "1", [true, true, false, false]),
+    ("EmptyPages", "No", [true, true, false, false]),
+];
+
+fn searches(unsourced: UnsourcedObjects) -> Built {
+    Built::with(al_testkit::compile(&format!("{SRC}{SEARCHES}")), |e| {
+        e.unsourced_objects = Arc::new(unsourced)
+    })
+}
+
+fn unlisted() -> UnsourcedObjects {
+    UnsourcedObjects {
+        packages: Vec::new(),
+        unlisted: vec!["`Lost Lib` by Test".into()],
+    }
+}
+
+/// A search of any kind and direction is answered only when no unknown row can lie in the part of the key it passed.
+#[test]
+fn a_search_is_refused_exactly_when_an_unknown_row_can_lie_where_it_passed() {
+    let places = [
+        (ObjKind::Page, 50000),
+        (ObjKind::Page, 50300),
+        (ObjKind::Query, 50050),
+        (ObjKind::Query, 50300),
+    ];
+    let mut wrong = Vec::new();
+    for &(cell, answer, refused) in SEARCHES_REFUSED {
+        assert_eq!(text(searches(package(&[])).run_in("E", cell)), answer, "{cell}");
+        for (place, refused) in places.iter().zip(refused) {
+            let got = searches(package(&[*place])).run_in("E", cell);
+            let right = match &got {
+                Ok(_) => !refused && text(got) == answer,
+                Err(_) => refused && refusal(got).contains("the skipped dependency `Sym Lib` by Test"),
+            };
+            if !right {
+                wrong.push(format!("{cell} with {} {}", place.0, place.1));
+            }
+        }
+        // The objects of a dependency that cannot be listed can have any ID.
+        let got = searches(unlisted()).run_in("E", cell);
+        if got.is_ok() || !refusal(got).contains("`Lost Lib` by Test") {
+            wrong.push(format!("{cell} with a dependency that cannot be listed"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn a_package_whose_objects_are_not_known_hides_an_unknown_number_of_rows() {
-    let unlisted = || {
-        Built::with(al_testkit::compile(SRC), |e| {
-            e.unsourced_objects = Arc::new(UnsourcedObjects {
-                packages: Vec::new(),
-                unlisted: vec!["`Lost Lib` by Test".into()],
-            })
-        })
-    };
+    let unlisted = || Built::with(al_testkit::compile(SRC), |e| e.unsourced_objects = Arc::new(unlisted()));
     for cell in [
         "Count_",
         "Empty",

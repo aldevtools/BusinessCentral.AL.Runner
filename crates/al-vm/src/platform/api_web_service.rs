@@ -154,11 +154,11 @@ fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row, target: Opti
 }
 
 /// The one row for rows nobody measured: the first `prefix` key columns and the columns `known` are real, and its other
-/// key columns can sort anywhere, so a positioned search from inside the prefix refuses too.
+/// key columns can hold anything, so each search that passes a key with this prefix refuses.
 fn unmeasured(row: Row, prefix: usize, why: String, known: Vec<usize>) -> Entry {
     Entry::poisoned_prefix(row, prefix, why)
         .with_known_cols(known)
-        .seek_by_prefix()
+        .anywhere_in_prefix()
 }
 
 /// The rows of table `t`, in no order (the listing sorts them by the primary key).
