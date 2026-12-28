@@ -173,6 +173,8 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
     let engine = p.engine();
     let c = Catalog::new(&engine);
     let mut out = Vec::new();
+    // Per kind, the ids of the loaded objects: what an unknown publisher's id is none of.
+    let mut loaded = std::collections::HashMap::new();
     for o in c.objects {
         let Some(id) = o.id else { continue };
         if o.is_shell_of(al_ir::ObjKind::Codeunit) {
@@ -209,8 +211,17 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
                 Ok(Some((a, cols))) => out.push(Entry::ok(row).assuming_in(a, columns(t, &cols))),
                 // The columns worked out before the refusal are real: a filter on the publisher's
                 // object type rules the row out without reading the part that is not pinned.
-                Err(Unworked { why, known, assumed }) => {
-                    let entry = Entry::poisoned(row, why).with_known_cols(columns(t, &known));
+                Err(Unworked {
+                    why,
+                    known,
+                    assumed,
+                    unknown_publisher,
+                }) => {
+                    let mut entry = Entry::poisoned(row, why).with_known_cols(columns(t, &known));
+                    if let (Some(kind), Some(&col)) = (unknown_publisher, columns(t, &[5]).first()) {
+                        let ids = loaded.entry(kind).or_insert_with(|| c.loaded_ids(kind));
+                        entry = entry.with_none_of(col, ids.clone());
+                    }
                     out.push(match assumed {
                         Some((a, cols)) => entry.assuming_in(a, columns(t, &cols)),
                         None => entry,
@@ -279,10 +290,24 @@ fn subscription_row(
     };
     set!(r, t, 4, option(t, 4, object_type));
     known.push(4);
-    let (target, _) = crate::events::publisher_name(args[1].rsplit("::").next().unwrap_or(""));
-    let publisher_id = c
-        .id_of(kind, &target)
-        .map_err(|e| Unworked::new(format!("{}: publisher {e}", what()), known.clone()))?;
+    let parts = crate::events::publisher_parts(args[1].rsplit("::").next().unwrap_or(""));
+    let target = parts.last().cloned().unwrap_or_default();
+    // The publisher as `<Kind>::"Name"` in the subscriber's file names it: a loaded object its app sees, else the object a
+    // dependency package without AL source lists (ADR-013, amendment 2026-12-26; al-runner issue 12091). The compile
+    // already searched the loaded half (`NotVisible`: it found none). With neither, the name is looked up in every loaded
+    // app. With no id, or two that declare the name, it is not known, but it is the id of no loaded object of its type:
+    // the row is left out only of a read it cannot match.
+    let listed = matches!(a.publisher, al_ir::PublisherRef::NotVisible)
+        .then(|| c.unsourced_id(o.app, kind, &parts))
+        .flatten();
+    let publisher_id = match listed.map_or_else(|| c.id_of_from(kind, &target, Some(o.app)), Ok) {
+        Ok(id) => id,
+        Err(e) => {
+            let mut unworked = Unworked::new(format!("{}: publisher {e}", what()), known);
+            unworked.unknown_publisher = c.names_no(kind, &target).then_some(kind);
+            return Err(unworked);
+        }
+    };
     set!(r, t, 5, Value::Integer(publisher_id as i32));
     known.push(5);
     let event = crate::events::unquote(&args[2]);
@@ -434,11 +459,18 @@ fn subscription_row(
                             al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive,
                             vec![7, 9],
                         )),
+                        unknown_publisher: None,
                     });
                 }
                 None => {
                     return Err(Unworked::new(
-                        format!("{}: the kind of event `{event}` is not known", what()),
+                        match publisher {
+                            Some(_) => format!("{}: the kind of event `{event}` is not known", what()),
+                            None => format!(
+                                "{}: the kind of event `{event}` of {kind} `{target}`, which is not loaded, is not known",
+                                what()
+                            ),
+                        },
                         known,
                     ));
                 }
@@ -460,6 +492,8 @@ struct Unworked {
     why: String,
     known: Vec<u32>,
     assumed: Option<Assumed>,
+    /// No loaded app and no one package without source gives the publisher's id: its kind.
+    unknown_publisher: Option<al_ir::ObjKind>,
 }
 
 /// An assumption and the field ids of a subscriber row whose values rest on it (a filter on one of them marks it).
@@ -471,6 +505,7 @@ impl Unworked {
             why,
             known,
             assumed: None,
+            unknown_publisher: None,
         }
     }
 }

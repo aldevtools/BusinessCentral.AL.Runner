@@ -21,6 +21,7 @@ pub mod render_set;
 pub mod select;
 pub mod service_runtime;
 pub mod service_tier;
+pub mod symbols;
 pub mod test_apps;
 pub mod version;
 pub mod xliff;

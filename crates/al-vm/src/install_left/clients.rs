@@ -69,7 +69,6 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         caption_write_guard,
         bg_drain_after_call,
         page_xrec,
-        saved_row_xrec,
         card_insert,
         modify_record_xrec,
         curr_field_no,
@@ -80,6 +79,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         own_exited,
         named_false_insert,
         insert_keeps_parts,
+        parts_read_past_insert,
+        early_stored_hosts,
         test_open,
         run_page_link_open_moved,
         run_page_link_opening,
@@ -122,7 +123,6 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && caption_write_guard.is_none()
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
-        && saved_row_xrec.strong_count() == 0
         && card_insert.is_none()
         && modify_record_xrec.is_empty()
         && weaks.none(curr_field_no, |(w, _)| reads::lives(w))
@@ -133,6 +133,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !own_exited
         && !named_false_insert
         && !insert_keeps_parts
+        && parts_read_past_insert.is_none()
+        && early_stored_hosts.is_empty()
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
@@ -196,6 +198,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         login_bindings: _,
         page_held,
         pages_with_instance,
+        // Read only by the `CurrPage.Run()` gate, and only to refuse the pinned serve.
+        gone_parts: _,
         page_var_runs,
         event_stats,
         publish_frame,

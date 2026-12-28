@@ -2,12 +2,12 @@
 //! modules share: `top_card_or_document`, `key_typed_since_draft_start` (`PageState::draft_start`).
 //! Close of the OpenNew row whose key was typed leaves the parts that show no row unread
 //! (`quiet_parts_at_new_host_close`).
-use super::new_row_focus::TypedRow;
 use super::part_held_row::HeldXRec;
 use super::pinned_shape::TestCall;
 use super::state::ModalRun;
 use super::*;
 use crate::hostvalues::same_value;
+use crate::state::ImmediateErrors;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::FieldSet;
@@ -490,10 +490,16 @@ impl Session {
         probe.borrow_mut().filters.clear();
         let mut pk = table.primary_key(&rec.borrow().fields);
         self.ret_used = true;
-        Ok(match self.record_op(RecordOp::Get, &probe, &mut pk)? {
-            Value::Boolean(true) => Some(probe.borrow().fields.to_vec()),
-            _ => None,
-        })
+        self.look_up_past_early_stored(
+            table.object,
+            |s| {
+                Ok(match s.record_op(RecordOp::Get, &probe, &mut pk)? {
+                    Value::Boolean(true) => Some(probe.borrow().fields.to_vec()),
+                    _ => None,
+                })
+            },
+            |row| table.primary_key(row),
+        )
     }
 
     /// A new record on the page: xRec stays on the row the cursor was on, Rec starts from the table's
@@ -591,6 +597,9 @@ impl Session {
             s.new_by_call = true;
             s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;
+            s.new_record_changed_line = false;
+            s.blank_line_update_true = false;
+            s.update_kept_line = false;
             s.refused = false;
             if !keep_focus {
                 s.focus = first;
@@ -613,8 +622,10 @@ impl Session {
             self.held_into_xrec(st, &seen);
         }
         st.borrow_mut().new_row_inserted_by_trigger = false;
+        let stamped = rec.borrow().fields.clone();
         self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
         self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        st.borrow_mut().new_record_changed_line = !Self::same_values(&rec.borrow().fields, &stamped);
         st.borrow_mut().draft_start = Some(rec.borrow().fields.to_vec());
         st.borrow_mut().new_line_writes = Some(self.write_mark());
         st.borrow_mut().new_line_record_writes = Some(self.tx.write_log_mark());
@@ -652,6 +663,11 @@ impl Session {
             // The same for a ListPart in a Document page: OnNewRecord sees the last row as xRec, OnAfterGetCurrRecord the blank new
             // row (pages/parts/QjPartPropagation.al:763 QJ_SubformSaveRecord_NewRow
             // `S.NEW(x=1 x.ln=10000) S.AGCR(0 r=0 x=0)`).
+            self.set_xrec(st);
+        } else if self.blank_xrec_on_list_host(st)? {
+            if !Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewPartRowUpdate);
+            }
             self.set_xrec(st);
         }
         // A new row nobody has saved raises OnAfterGetCurrRecord but no OnAfterGetRecord (corpus
@@ -755,11 +771,16 @@ impl Session {
 
     /// `save_row`, with what it did to a stored row: `Some` when the page's own Modify of the row ran, after OnModifyRecord.
     pub(super) fn save_row_outcome(&mut self, st: &St) -> Result<Option<PageModify>, Signal> {
+        self.early_store_ends(st);
         let (cursor, draft, dirty) = {
             let s = st.borrow();
             (s.cursor, s.draft, s.dirty)
         };
         if cursor == Cursor::None || !dirty || !self.has_source(st) {
+            return Ok(None);
+        }
+        if Self::stores_nothing_after_swallow(st) {
+            st.borrow_mut().dirty = false;
             return Ok(None);
         }
         // BC stores nothing typed on a line of a FactBoxes part whose Provider passes no row (`part_takes_no_line`).
@@ -778,11 +799,14 @@ impl Session {
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
-        // So does the part read after the typed insert after New(): a Name set back to '' still runs OnModify (corpus PR
-        // 2610 "NSI Tests"/*_NameBlank_PartValue).
-        let set_value_held = std::mem::take(&mut st.borrow_mut().set_value_held)
-            && (st.borrow().running_action.is_some() || st.borrow().typed_new_row == TypedRow::Saving);
-        if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !set_value_held {
+        // The first call on a part saves it only when the value was changed and set back (`part_call_stores_pending.rs`).
+        let saves_stored_values = {
+            let mut s = st.borrow_mut();
+            let held = std::mem::take(&mut s.set_value_held);
+            let changed = std::mem::take(&mut s.set_value_changed);
+            (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
+        };
+        if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !saves_stored_values {
             st.borrow_mut().dirty = false;
             return Ok(None);
         }
@@ -896,11 +920,15 @@ impl Session {
             // In the save at the first call on a part, a row still stored means a trigger raised it (a Get of
             // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound). The same
             // holds at a TestPage.Close() (assumption `close-save-error-page-types`, GE_GetMissing_*).
-            let saving = {
+            // The line `save_part_line_at_close` modifies was never stored.
+            let (saving, never_stored) = {
                 let st = st.borrow();
-                st.part_call_saving || st.close.saving
+                (
+                    st.part_call_saving == Some(state::SavesAtPartCall::Host) || st.close.saving,
+                    st.close.saving && st.blank_line_update_true,
+                )
             };
-            let from_trigger = saving && self.stored_row(&rec)?.is_some();
+            let from_trigger = never_stored || saving && self.stored_row(&rec)?.is_some();
             if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger && self.refill_drops_renamed_row(st)? {
                 st.borrow_mut().dirty = false;
                 return Ok(None);
@@ -1230,9 +1258,14 @@ impl Session {
             return Ok(());
         }
         self.ret_used = false;
-        self.tx.immediate_errors = true;
+        // A duplicate Insert of the triggers waits as after a stored row's save (`save_at_part_call`; D_Card_NewDup_LinesValue,
+        // E_Card_NewDup_LinesValue of corpus PR 2805).
+        self.tx.immediate_errors = match st.borrow().part_call_saving {
+            Some(_) => ImmediateErrors::OwnInsert(self.call_stack.len()),
+            None => ImmediateErrors::All,
+        };
         let inserted = self.insert_typed_card_row(st, &rec);
-        self.tx.immediate_errors = false;
+        self.tx.immediate_errors = ImmediateErrors::No;
         inserted?;
         {
             let mut s = st.borrow_mut();
@@ -1313,6 +1346,7 @@ impl Session {
             let s = st.borrow();
             (s.focus, s.focus_in_row)
         };
+        Self::focus_left_saved_control(st, idx);
         if setting_value {
             self.insert_document_before_variable_validation(st, idx, in_row && prev.is_some() && prev != Some(idx))?;
         }

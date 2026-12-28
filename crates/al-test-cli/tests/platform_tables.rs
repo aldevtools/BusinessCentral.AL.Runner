@@ -187,11 +187,7 @@ fn engine_on_platform(
         kinds.push(AppKind::Dependency);
     }
     let (_, l) = al_sema::lower::compile_apps_with(apps, kinds, &symbols(), None, roots);
-    let blocked = l
-        .unsupported
-        .iter()
-        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
-        .collect();
+    let blocked = engine_blocked(&l);
     // The two sources above carry no manifest, so no version; the app tables list an app only with one.
     let mut program = (*l.program).clone();
     for a in program.apps.iter_mut().filter(|a| a.version.is_empty()) {
@@ -220,6 +216,14 @@ fn engine_on_platform(
         Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap())),
     );
     (engine, l)
+}
+
+/// The routines of `l` that are not run, as the engine takes them.
+fn engine_blocked(l: &al_sema::lower::Lowered) -> Vec<Vec<Option<String>>> {
+    l.unsupported
+        .iter()
+        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
+        .collect()
 }
 
 /// [`engine_over`] (BC 27.5, no dependency) with the manifest description of the app under test.
@@ -785,6 +789,248 @@ codeunit 50000 "T" { Subtype = Test;
   end; }"#,
     );
     passes(&o, "CopyNothing");
+}
+
+/// Corpus PR 2687, codeunit "WB6 Rename Company Tests": a `Rename` of a record that `ChangeCompany` or
+/// `RecordRef.Open` moved to another company moves that company's links of a per-company table, and every link of
+/// another table. Every pass is flagged.
+#[test]
+fn a_rename_in_another_company_moves_that_companys_links() {
+    let src = r#"table 50001 "Host" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50002 "Shared" { DataPerCompany = false; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+codeunit 50000 "T" { Subtype = Test;
+  local procedure Company() var C: Record Company; L: Record "Record Link"; H: Record "Host"; S: Record "Shared"; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end;
+    L.DeleteAll(); H.DeleteAll(); S.DeleteAll(); H.ChangeCompany('OTHER CO'); H.DeleteAll(); end;
+  local procedure Other(var H: Record "Host") begin H.ChangeCompany('OTHER CO'); H."No." := 1; H.Insert(); end;
+  local procedure Link(Id: RecordId; Tag: Text; Co: Text) var L: Record "Record Link"; begin
+    L."Record ID" := Id; L.URL1 := Tag; L.Company := Co; L."Link ID" := 0; L.Insert(); end;
+  local procedure Keys() T: Text var L: Record "Record Link"; begin
+    if L.FindSet() then repeat T += L.URL1 + '@' + Format(L."Record ID") + ';'; until L.Next() = 0; end;
+  local procedure Expect(Want: Text) begin if Keys() <> Want then Error('links %1', Keys()); end;
+  [Test] procedure NoLinks() var H: Record "Host"; begin Company(); Other(H); H.Rename(2); Expect(''); end;
+  [Test] procedure EveryCompany() var H, Home: Record "Host"; begin Company(); Other(H); Home."No." := 1; Home.Insert();
+    Link(H.RecordId(), 'o1', 'OTHER CO'); Link(Home.RecordId(), 'h', CompanyName()); Link(H.RecordId(), 'blank', ''); Link(H.RecordId(), 'o2', 'OTHER CO');
+    H.Rename(2); Expect('o1@Host: 2;h@Host: 1;blank@Host: 1;o2@Host: 2;'); H.Rename(3); Expect('o1@Host: 3;h@Host: 1;blank@Host: 1;o2@Host: 3;'); end;
+  [Test] procedure OnlyHomeLinks() var H, Home: Record "Host"; begin Company(); Other(H); Home."No." := 1; Home.Insert(); Home.AddLink('h', 'H');
+    H.Rename(2); Expect('h@Host: 1;'); end;
+  [Test] procedure SharedTable() var S: Record "Shared"; begin Company(); S.ChangeCompany('OTHER CO'); S."No." := 1; S.Insert();
+    Link(S.RecordId(), 'h', CompanyName()); Link(S.RecordId(), 'o', 'OTHER CO'); Link(S.RecordId(), 'blank', '');
+    S.Rename(2); Expect('h@Shared: 2;o@Shared: 2;blank@Shared: 2;'); end;
+  [Test] procedure ByRecordRef() var H: Record "Host"; R: RecordRef; K: FieldRef; begin Company(); Other(H); Link(H.RecordId(), 'o', 'OTHER CO');
+    R.Open(Database::"Host", false, 'OTHER CO'); K := R.Field(1); K.Value := 1; R.Find('='); R.Rename(2); Expect('o@Host: 2;'); R.Close();
+    R.Open(Database::"Host"); R.ChangeCompany('OTHER CO'); K := R.Field(1); K.Value := 2; R.Find('='); R.Rename(3); Expect('o@Host: 3;'); end;
+  [Test] procedure TemporaryNoLinks() var H: Record "Host" temporary; begin Company(); H.ChangeCompany('OTHER CO'); H."No." := 1; H.Insert(); H.Rename(2); Expect(''); end;
+  [Test] procedure TemporaryWithLinks() var H: Record "Host" temporary; begin Company(); H.ChangeCompany('OTHER CO'); H."No." := 1; H.Insert();
+    Link(H.RecordId(), 'o', 'OTHER CO'); H.Rename(2); end; }"#;
+    let out = ext_event_hits(src, None);
+    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    const ID: &str = "rename-other-company-moves-links";
+    for t in [
+        "NoLinks",
+        "TemporaryNoLinks",
+        "EveryCompany",
+        "OnlyHomeLinks",
+        "SharedTable",
+        "ByRecordRef",
+    ] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert!(ids.contains(&ID), "{t} not flagged");
+    }
+    let (_, o, _) = get("TemporaryWithLinks");
+    assert!(
+        matches!(&o, Outcome::NotRun(why) if why.contains("Rename of a temporary record in another company")),
+        "{o:?}"
+    );
+}
+
+/// Corpus PR 2687, codeunit "WB7 Rename Cascade Tests": a `Rename` of a `DataPerCompany = false` row reaches the
+/// related rows of every company, and a related row whose primary key the rename changes takes its record links along,
+/// those of its own company for a per-company table and every one for another. A pass is flagged only when rows of
+/// another company exist, or a link moved.
+#[test]
+fn a_rename_takes_related_rows_of_every_company_and_their_links_along() {
+    let src = r#"table 50001 "Shared" { DataPerCompany = false; fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50002 "Line" { fields { field(1; Ref; Code[10]) { TableRelation = "Shared"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50003 "Host" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50004 "Sub" { fields { field(1; Ref; Code[10]) { TableRelation = "Host"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50005 "SharedSub" { DataPerCompany = false; fields { field(1; Ref; Code[10]) { TableRelation = "Host"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50006 "Wide" { DataPerCompany = false; fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50007 "Narrow" { fields { field(1; E; Integer) { } field(2; Ref; Code[2]) { TableRelation = "Wide"; } } keys { key(PK; E) { Clustered = true; } } }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure KeyDoesNotConvert() var W: Record "Wide"; N: Record "Narrow"; C: Record Company; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end;
+    W.DeleteAll(); W."No." := 'A'; W.Insert(); N.ChangeCompany('OTHER CO'); N.DeleteAll(); N.E := 1; N.Ref := 'A'; N.Insert(); W.Rename('LONGKEY'); end;
+  local procedure Company() var C: Record Company; L: Record "Record Link"; P: Record "Shared"; N: Record "Line"; H: Record "Host"; S: Record "Sub"; X: Record "SharedSub"; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end;
+    L.DeleteAll(); P.DeleteAll(); N.DeleteAll(); H.DeleteAll(); S.DeleteAll(); X.DeleteAll();
+    N.ChangeCompany('OTHER CO'); N.DeleteAll(); H.ChangeCompany('OTHER CO'); H.DeleteAll(); S.ChangeCompany('OTHER CO'); S.DeleteAll(); end;
+  local procedure Link(Id: RecordId; Tag: Text; Co: Text) var L: Record "Record Link"; begin
+    L."Record ID" := Id; L.URL1 := Tag; L.Company := Co; L."Link ID" := 0; L.Insert(); end;
+  local procedure Keys() T: Text var L: Record "Record Link"; begin
+    if L.FindSet() then repeat T += L.URL1 + '@' + Format(L."Record ID") + ';'; until L.Next() = 0; end;
+  local procedure Line(Co: Text) var N: Record "Line"; begin N.ChangeCompany(Co); N.Ref := 'A'; N."No." := 1; N.Insert(); end;
+  local procedure RefOf(Co: Text): Text var N: Record "Line"; begin N.ChangeCompany(Co); if N.FindFirst() then exit(N.Ref); end;
+  local procedure Shared(Switched: Boolean; Home: Boolean; Other: Boolean) var P: Record "Shared"; begin
+    Company(); P."No." := 'A'; P.Insert();
+    if Home then Line(CompanyName()); if Other then Line('OTHER CO');
+    if Switched then P.ChangeCompany('OTHER CO');
+    P.Get('A'); P.Rename('B');
+    if Home and (RefOf(CompanyName()) <> 'B') then Error('home %1', RefOf(CompanyName()));
+    if Other and (RefOf('OTHER CO') <> 'B') then Error('other %1', RefOf('OTHER CO')); end;
+  [Test] procedure SwitchedBoth() begin Shared(true, true, true); end;
+  [Test] procedure PlainHomeOnly() begin Shared(false, true, false); end;
+  local procedure ChildLinks(Switched: Boolean) var H: Record "Host"; S: Record "Sub"; X: Record "SharedSub"; Want: Text; begin
+    Company();
+    if Switched then begin H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); end;
+    H."No." := 'A'; H.Insert(); S.Ref := 'A'; S."No." := 1; S.Insert(); X.Ref := 'A'; X."No." := 1; X.Insert();
+    Link(S.RecordId(), 'h', CompanyName()); Link(S.RecordId(), 'o', 'OTHER CO'); Link(S.RecordId(), 'b', '');
+    Link(X.RecordId(), 'xh', CompanyName()); Link(X.RecordId(), 'xo', 'OTHER CO'); Link(X.RecordId(), 'xb', '');
+    H.Rename('B');
+    if Switched then Want := 'h@Sub: A,1;o@Sub: B,1;b@Sub: A,1;xh@SharedSub: B,1;xo@SharedSub: B,1;xb@SharedSub: B,1;'
+    else Want := 'h@Sub: A,1;o@Sub: A,1;b@Sub: A,1;xh@SharedSub: A,1;xo@SharedSub: A,1;xb@SharedSub: A,1;';
+    if Keys() <> Want then Error('links %1', Keys()); end;
+  [Test] procedure ChildLinksOwn() begin ChildLinks(false); end;
+  [Test] procedure ChildLinksSwitched() begin ChildLinks(true); end;
+  [Test] procedure ChildWithoutLinks() var H: Record "Host"; S: Record "Sub"; begin
+    Company(); H."No." := 'A'; H.Insert(); S.Ref := 'A'; S."No." := 1; S.Insert(); H.Rename('B');
+    if not S.Get('B', 1) then Error('not followed'); end;
+  [Test] procedure PlainBoth() begin Shared(false, true, true); end;
+  [Test] procedure PlainOtherOnly() begin Shared(false, false, true); end; }"#;
+    let out = ext_event_hits(src, None);
+    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    const WALK: &str = "rename-shared-row-walks-every-company";
+    const LINKS: &str = "rename-followed-row-moves-links";
+    for t in ["PlainBoth", "PlainOtherOnly"] {
+        let (_, o, _) = get(t);
+        assert!(
+            matches!(&o, Outcome::NotRun(why) if why.contains("holds rows in another company")),
+            "{t}: {o:?}"
+        );
+    }
+    for (t, walk, links) in [
+        ("SwitchedBoth", true, false),
+        ("PlainHomeOnly", false, false),
+        ("ChildLinksOwn", false, false),
+        ("ChildLinksSwitched", false, true),
+        ("ChildWithoutLinks", false, false),
+    ] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert_eq!((ids.contains(&WALK), ids.contains(&LINKS)), (walk, links), "{t}");
+    }
+    let (_, o, _) = get("KeyDoesNotConvert");
+    assert!(
+        matches!(&o, Outcome::NotRun(why) if why.contains("holds rows in another company")),
+        "{o:?}"
+    );
+}
+
+/// Corpus PR 2687, codeunit "WB7 Rename Cascade Tests" (Triggers_*): a table extension's `OnAfterRename` runs while the
+/// related rows still hold the old value; then each related row raises `OnAfterModifyEvent` (xRec with the new value) or,
+/// when its key changes, `OnAfterRenameEvent` (xRec with the old key), RunTrigger false; then the renamed table's
+/// `OnAfterRenameEvent`. The Before events of related rows are not measured: none is raised, and only a subscriber of one flags the pass.
+#[test]
+fn a_rename_raises_the_related_rows_events_after_the_extensions_on_after_rename() {
+    let src = r#"table 50001 "Host" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50002 "Sub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Host"; } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50003 "Line" { fields { field(1; Ref; Code[10]) { TableRelation = "Host"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50004 "Log" { fields { field(1; "No."; Integer) { AutoIncrement = true; } field(2; T; Text[100]) { } } keys { key(PK; "No.") { } } }
+table 50005 "Quiet" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50006 "QuietSub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Quiet"; } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50007 "Early" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50008 "EarlySub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Early"; } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50009 "Both" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50010 "BothLine" { fields { field(1; Ref; Code[10]) { TableRelation = "Both"; } } keys { key(PK; Ref) { Clustered = true; } } }
+tableextension 50000 "Host Ext" extends "Host" {
+  trigger OnAfterRename() var S: Record "Sub"; L: Codeunit "Logs"; begin S.ChangeCompany(Rec.CurrentCompany()); if S.FindFirst() then L.Add('ext ' + S.Ref) else L.Add('ext'); end; }
+codeunit 50001 "Logs" {
+  procedure Add(T: Text) var L: Record "Log"; begin L.T := CopyStr(T, 1, 100); L.Insert(); end;
+  [EventSubscriber(ObjectType::Table, Database::"Sub", OnAfterModifyEvent, '', false, false)] local procedure Modified(var Rec: Record "Sub"; var xRec: Record "Sub"; RunTrigger: Boolean)
+  begin if RunTrigger then Add('trigger'); Add('modify ' + xRec.Ref + '>' + Rec.Ref + ' ' + Format(Rec."No.")); end;
+  [EventSubscriber(ObjectType::Table, Database::"Line", OnAfterRenameEvent, '', false, false)] local procedure Renamed(var Rec: Record "Line"; var xRec: Record "Line"; RunTrigger: Boolean)
+  begin if RunTrigger then Add('trigger'); Add('rename ' + xRec.Ref + '>' + Rec.Ref); end;
+  [EventSubscriber(ObjectType::Table, Database::"Host", OnAfterRenameEvent, '', false, false)] local procedure Hosted(var Rec: Record "Host"; var xRec: Record "Host")
+  begin Add('after ' + xRec."No." + '>' + Rec."No."); end;
+  [EventSubscriber(ObjectType::Table, Database::"EarlySub", OnBeforeModifyEvent, '', false, false)] local procedure Before(var Rec: Record "EarlySub")
+  begin Add('before'); end;
+  [EventSubscriber(ObjectType::Table, Database::"BothLine", OnBeforeRenameEvent, '', false, false)] local procedure BeforeKey(var Rec: Record "BothLine")
+  begin Add('before'); end;
+  [EventSubscriber(ObjectType::Table, Database::"BothLine", OnAfterRenameEvent, '', false, false)] local procedure AfterKey(var Rec: Record "BothLine"; var xRec: Record "BothLine")
+  begin Add('rename ' + xRec.Ref + '>' + Rec.Ref); end; }
+codeunit 50000 "T" { Subtype = Test;
+  local procedure Log() T: Text var L: Record "Log"; begin if L.FindSet() then repeat T += L.T + ';'; until L.Next() = 0; L.DeleteAll(); end;
+  local procedure Company() var C: Record Company; L: Record "Log"; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end; L.DeleteAll(); end;
+  local procedure Run(Switched: Boolean; Rows: Boolean; Want: Text) var H: Record "Host"; S: Record "Sub"; N: Record "Line"; Got: Text; begin
+    Company(); if Switched then begin H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); N.ChangeCompany('OTHER CO'); end;
+    H.DeleteAll(); S.DeleteAll(); N.DeleteAll(); H."No." := 'A'; H.Insert();
+    if Rows then begin S."No." := 1; S.Ref := 'A'; S.Insert(); S."No." := 2; S.Insert(); N.Ref := 'A'; N."No." := 1; N.Insert(); end;
+    H.Rename('B'); Got := Log(); if Got <> Want then Error('%1', Got); end;
+  [Test] procedure Own() begin Run(false, true, 'ext B;after A>B;'); end;
+  [Test] procedure Switched() var L: Record "Record Link"; begin Run(true, true, 'ext A;modify B>B 1;modify B>B 2;rename A>B;after A>B;'); end;
+  local procedure Shape(Switched: Boolean; NewNo: Code[10]) var H: Record "Acting"; S: Record "ActingSub"; begin
+    Company(); if Switched then begin H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); end;
+    H.DeleteAll(); S.DeleteAll(); H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename(NewNo); end;
+  [Test] procedure OwnRewrite() begin Shape(false, 'REWRITE'); end;
+  [Test] procedure OwnDelete() begin Shape(false, 'DELETE'); end;
+  [Test] procedure OwnRaise() begin Shape(false, 'RAISE'); end;
+  [Test] procedure SwitchedRaise() begin asserterror Shape(true, 'RAISE'); if GetLastErrorText() <> 'found' then Error('%1', GetLastErrorText()); end;
+  [Test] procedure SwitchedRead() begin Shape(true, 'READ'); end;
+  [Test] procedure NoRows() begin Run(false, false, 'ext;after A>B;'); end;
+  [Test] procedure NoListeners() var H: Record "Quiet"; S: Record "QuietSub"; begin
+    H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename('B'); S.Get(1); if S.Ref <> 'B' then Error('not followed'); end;
+  [Test] procedure BeforeAndAfter() var H: Record "Both"; N: Record "BothLine"; Got: Text; begin
+    Company(); H."No." := 'A'; H.Insert(); N.Ref := 'A'; N.Insert(); H.Rename('B'); Got := Log(); if Got <> '' then Error('%1', Got); end;
+  [Test] procedure OnlyBefore() var H: Record "Early"; S: Record "EarlySub"; begin
+    Company(); H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename('B'); if Log() <> '' then Error('raised'); end;
+  [Test] procedure SwitchedRewrite() begin Shape(true, 'REWRITE'); end;
+  [Test] procedure SwitchedDelete() begin Shape(true, 'DELETE'); end;
+  [Test] procedure SwitchedAgain() begin Shape(true, 'AGAIN'); end;
+  [Test] procedure SwitchedWriteRaise() begin asserterror Shape(true, 'WRITERAISE'); end; }
+table 50011 "Acting" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50012 "ActingSub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Acting"; } field(3; Note; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+tableextension 50001 "Acting Ext" extends "Acting" {
+  trigger OnAfterRename() var S: Record "ActingSub"; begin S.ChangeCompany(Rec.CurrentCompany()); S.SetRange(Ref, xRec."No.");
+    case Rec."No." of 'REWRITE': S.ModifyAll(Note, 'X'); 'DELETE': S.DeleteAll(); 'RAISE': if not S.IsEmpty() then Error('found'); 'AGAIN': Rec.Rename('C');
+      'WRITERAISE': begin S.ModifyAll(Note, 'X'); Error('found'); end; end; end; }"#;
+    let out = ext_event_hits(src, None);
+    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    const EVENTS: &str = "rename-raises-related-row-events";
+    const ORDER: &str = "rename-ext-after-runs-before-related-rows";
+    // The session company keeps what it did: clean, the related rows first and no event of theirs.
+    for t in [
+        "Own",
+        "OwnRewrite",
+        "OwnDelete",
+        "OwnRaise",
+        "NoRows",
+        "NoListeners",
+        "OnlyBefore",
+        "BeforeAndAfter",
+    ] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert!(ids.is_empty(), "{t}: {ids:?}");
+    }
+    for (t, events) in [("Switched", true), ("SwitchedRaise", false), ("SwitchedRead", false)] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert_eq!((ids.contains(&EVENTS), ids.contains(&ORDER)), (events, true), "{t}");
+    }
+    for t in [
+        "SwitchedRewrite",
+        "SwitchedDelete",
+        "SwitchedAgain",
+        "SwitchedWriteRaise",
+    ] {
+        let (_, o, _) = get(t);
+        assert!(
+            matches!(&o, Outcome::NotRun(why) if why.contains("OnAfterRename wrote")),
+            "{t}: {o:?}"
+        );
+    }
 }
 
 #[test]
@@ -5827,5 +6073,357 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
         "RecordRefGetOfUnknownId",
     ] {
         passes(&o, t);
+    }
+}
+
+/// The objects a package without AL source lists: kind, name (`Namespace.Name` for one in a namespace), id.
+type Listed<'a> = &'a [(al_ir::ObjKind, &'a str, i32)];
+
+/// A run whose app under test depends on the packages without AL source `packages` (name, their objects).
+fn engine_beside_packages(
+    main_source: &str,
+    packages: &[(&str, Listed)],
+) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
+    engine_beside_packages_and(main_source, packages, &[])
+}
+
+/// [`engine_beside_packages`] with the loaded apps `loaded` (app id, source, whether the app under test depends on it).
+/// The compile knows
+/// the packages, as the compile of a run does (`Workspace::set_unsourced`).
+fn engine_beside_packages_and(
+    main_source: &str,
+    packages: &[(&str, Listed)],
+    loaded: &[(&str, &str, bool)],
+) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
+    use al_sema::workspace::{AppKind, AppSource, Workspace};
+    let mut unsourced = al_ir::UnsourcedObjects::default();
+    for (name, objects) in packages {
+        unsourced.packages.push(al_ir::UnsourcedPackage {
+            app_id: (*name).into(),
+            name: (*name).into(),
+            publisher: "Vendor".into(),
+            objects: objects
+                .iter()
+                .map(|&(kind, full, id)| {
+                    let (namespace, name) = full.rsplit_once('.').unwrap_or(("", full));
+                    al_ir::UnsourcedObject {
+                        kind,
+                        namespace: namespace.into(),
+                        name: name.into(),
+                        id,
+                    }
+                })
+                .collect(),
+        });
+    }
+    let app = |id: &str, deps: Vec<String>, files: Vec<(String, String)>| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps,
+        files,
+    };
+    let depends = packages
+        .iter()
+        .map(|(name, _)| (*name).to_string())
+        .chain(loaded.iter().filter(|l| l.2).map(|l| l.0.to_string()))
+        .collect();
+    let mut apps = vec![
+        app("main", depends, vec![("main.al".into(), main_source.into())]),
+        app(al_sema::workspace::PLATFORM_APP_ID, Vec::new(), system_app_files()),
+    ];
+    let mut kinds = vec![AppKind::Workspace, AppKind::Dependency];
+    for (id, source, _) in loaded {
+        apps.push(app(id, Vec::new(), vec![(format!("{id}.al"), (*source).into())]));
+        kinds.push(AppKind::Dependency);
+    }
+    let unsourced = std::sync::Arc::new(unsourced);
+    let mut ws = Workspace::load_apps(apps, kinds, &symbols());
+    ws.set_unsourced(unsourced.clone());
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("27.5.0.0").unwrap());
+    let catalog = al_builtins::catalog::Catalog::for_target(&target);
+    let (_, l) = al_sema::lower::compile_loaded(ws, Default::default(), &catalog, Default::default());
+    let blocked = engine_blocked(&l);
+    let mut engine = Engine::with_target(l.program.clone(), blocked, Some(target));
+    std::sync::Arc::get_mut(&mut engine)
+        .expect("a new engine")
+        .unsourced_objects = unsourced;
+    (engine, l)
+}
+
+/// Subscribers to a publisher of the run (`Own`), to a codeunit and a table no loaded app has (`Far`, `Row`).
+const BESIDE_A_PACKAGE: &str = r#"codeunit 50001 "Pub" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }
+page 50003 "Own Page" { PageType = Card; }
+codeunit 50002 "Sub" {
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Pub", 'OnThing', '', false, false)] local procedure Own() begin end;
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Vendor Events", 'OnThing', '', false, false)] local procedure Far() begin end; }
+"#;
+
+/// Al-runner issue 12091 (ADR-013, amendment 2026-12-26): the publisher's ID comes from the package's symbol file.
+#[test]
+fn an_event_subscription_row_has_the_publisher_id_of_a_package_without_source() {
+    let main = format!(
+        r#"{BESIDE_A_PACKAGE}
+codeunit 50004 "Sub Rows" {{
+  [EventSubscriber(ObjectType::Table, Database::"Vendor Rows", 'OnAfterInsertEvent', '', false, false)] local procedure Row() begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure Trigger() var E: Record "Event Subscription"; begin
+    E.Get(50004, 'Row'); if E."Publisher Object ID" <> 50341 then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByOwnId() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Codeunit::"Pub"); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure ByItsId() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", 50340); if E.FindFirst() then; end; }}"#
+    );
+    let objects: Listed = &[
+        (al_ir::ObjKind::Codeunit, "Vendor Events", 50340),
+        (al_ir::ObjKind::Table, "Vendor Rows", 50341),
+    ];
+    let (engine, l) = engine_beside_packages(&main, &[("Vendor", objects)]);
+    let o = run_all(&engine, &l);
+    passes(&o, "Trigger");
+    passes(&o, "ByOwnId");
+    assert!(not_run(&o, "ByItsId").contains("Vendor Events"), "{o:?}");
+
+    // The same program in a run with no package: the listing of the run before is not this run's.
+    let e = Engine::with_target(engine.program.clone(), engine_blocked(&l), engine.target.clone());
+    let o = run_all(&e, &l);
+    assert!(not_run(&o, "Trigger").contains("Vendor Rows"), "{o:?}");
+}
+
+/// Al-runner issue 12091: a publisher no package declares, or that two declare, has no known ID. An equality on the ID
+/// of an object the run holds cannot match its row; every other read that reaches the row is refused.
+#[test]
+fn a_filter_on_a_loaded_object_leaves_out_the_row_of_an_unknown_publisher() {
+    let filters: &[(&str, &str)] = &[
+        ("Own", r#"E.SetRange("Publisher Object ID", Codeunit::"Pub");"#),
+        (
+            "Typed",
+            r#"E.SetRange("Publisher Object Type", E."Publisher Object Type"::Codeunit); E.SetRange("Publisher Object ID", 50001);"#,
+        ),
+        ("Text", r#"E.SetFilter("Publisher Object ID", '50001');"#),
+    ];
+    let refused: &[(&str, &str)] = &[
+        ("All", ""),
+        (
+            "TypeOnly",
+            r#"E.SetRange("Publisher Object Type", E."Publisher Object Type"::Codeunit);"#,
+        ),
+        ("NotLoaded", r#"E.SetRange("Publisher Object ID", 50999);"#),
+        ("PageId", r#"E.SetRange("Publisher Object ID", Page::"Own Page");"#),
+        ("Either", r#"E.SetFilter("Publisher Object ID", '50001|50999');"#),
+        ("Range", r#"E.SetRange("Publisher Object ID", 50000, 50001);"#),
+        ("Not", r#"E.SetFilter("Publisher Object ID", '<>50340');"#),
+    ];
+    let tests: String = filters
+        .iter()
+        .map(|(name, f)| {
+            format!(
+                r#"[Test] procedure {name}() var E: Record "Event Subscription"; begin {f}
+  if E.Count() <> 1 then Error('count %1', E.Count()); if not E.FindSet() then Error('none'); E.TestField("Subscriber Function", 'Own'); if E.Next() <> 0 then Error('next'); end;
+"#
+            )
+        })
+        .chain(refused.iter().map(|(name, f)| {
+            format!(r#"[Test] procedure {name}() var E: Record "Event Subscription"; begin {f} if E.Count() = 0 then; end;
+"#)
+        }))
+        .collect();
+    let main = format!(
+        r#"{BESIDE_A_PACKAGE}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure ByKey() var E: Record "Event Subscription"; begin E.Get(50002, 'Far'); end;
+{tests} }}"#
+    );
+    let twice: Listed = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50340)];
+    let again: Listed = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50343)];
+    for packages in [&[][..], &[("One", twice), ("Two", again)][..]] {
+        let (engine, l) = engine_beside_packages(&main, packages);
+        let o = run_all(&engine, &l);
+        for (name, _) in filters {
+            passes(&o, name);
+        }
+        for name in refused.iter().map(|r| r.0).chain(["ByKey"]) {
+            let why = not_run(&o, name);
+            assert!(
+                why.contains("publisher no codeunit named `Vendor Events`"),
+                "{name}: {why}"
+            );
+        }
+    }
+}
+
+/// Al-runner issue 12091: the row and `Codeunit::"X"` name one publisher. A loaded app that the subscriber's app does not
+/// depend on declares a codeunit of the same name as the package the app depends on: the app's code, and so BC's binding,
+/// sees only the package's (ADR-013, amendment 2026-12-26).
+#[test]
+fn an_event_subscription_row_names_the_publisher_the_subscribers_app_sees() {
+    let tests = r#"codeunit 50002 "Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"X", 'OnAfterInsertEvent', '', false, false)] local procedure Row() begin end; }
+codeunit 50004 "Own Events Sub" {
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Y", 'OnThing', '', false, false)] local procedure Far() begin end; }
+table 50005 "Z" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 50006 "Own Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"Z", 'OnAfterInsertEvent', '', false, false)] local procedure Own() begin end; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure OwnBesideNamesake() var E: Record "Event Subscription"; begin
+    E.Get(50006, 'Own'); if E."Publisher Object ID" <> Database::"Z" then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure Literal() var Id: Integer; begin
+    Id := Database::"X"; if Id <> 50341 then Error('id %1', Id); end;
+  [Test] procedure Row() var E: Record "Event Subscription"; begin
+    E.Get(50002, 'Row'); if E."Publisher Object ID" <> Database::"X" then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByLiteral() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Database::"X"); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure UnknownKind() var E: Record "Event Subscription"; begin E.Get(50004, 'Far'); end; }"#;
+    let objects: Listed = &[
+        (al_ir::ObjKind::Table, "X", 50341),
+        (al_ir::ObjKind::Codeunit, "Y", 50340),
+    ];
+    let other = r#"table 60000 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 60001 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }
+table 60002 "Z" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }"#;
+    let (engine, l) = engine_beside_packages_and(tests, &[("Vendor", objects)], &[("other", other, false)]);
+    let o = run_all(&engine, &l);
+    for t in ["Literal", "Row", "ByLiteral", "OwnBesideNamesake"] {
+        passes(&o, t);
+    }
+    // The row is the package's codeunit's, so the loaded namesake's event attribute does not answer for it.
+    let why = not_run(&o, "UnknownKind");
+    assert!(why.contains("the kind of event `OnThing` of codeunit `Y`"), "{why}");
+}
+
+/// A loaded app with a table and a codeunit whose names a subscriber writes in another namespace.
+const NAMESAKES: &str = r#"namespace Other;
+table 60000 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 60001 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }"#;
+
+/// Subscribers to `Vendor.X` and `Vendor.Y`, the second `manual` or not, which write what they were raised by.
+fn subscribers_to_vendor(manual: &str) -> String {
+    format!(
+        r#"table 50008 "Log" {{ fields {{ field(1; "No."; Integer) {{ }} }} keys {{ key(PK; "No.") {{ }} }} }}
+codeunit 50002 "Sub" {{ {manual}
+  [EventSubscriber(ObjectType::Table, Database::Vendor.X, 'OnAfterInsertEvent', '', false, false)] local procedure Row() var L: Record "Log"; begin L."No." := 1; L.Insert(); end;
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::Vendor.Y, 'OnThing', '', false, false)] local procedure Far() var L: Record "Log"; begin L."No." := 2; L.Insert(); end; }}"#
+    )
+}
+
+/// Al-runner issue 12091: a written namespace names the publisher, as it does in `Database::Vendor.X`. A loaded object of
+/// the same name in another namespace is not the package's: its events do not reach the subscriber, and the row has the
+/// package's ID (ADR-013, amendment 2026-12-26).
+#[test]
+fn a_qualified_publisher_of_a_package_is_not_a_loaded_namesake() {
+    let main = format!(
+        r#"{}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure Row() var E: Record "Event Subscription"; begin
+    E.Get(50002, 'Row'); if E."Publisher Object ID" <> 50341 then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByLiteral() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Database::Vendor.X); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure CodeunitRow() var E: Record "Event Subscription"; begin E.Get(50002, 'Far'); end;
+  [Test] procedure NotRun() var R: Record Other.X; C: Codeunit Other.Y; L: Record "Log"; begin
+    R.Insert(true); C.OnThing(); if not L.IsEmpty() then Error('ran'); end; }}"#,
+        subscribers_to_vendor("")
+    );
+    let objects: Listed = &[
+        (al_ir::ObjKind::Table, "Vendor.X", 50341),
+        (al_ir::ObjKind::Codeunit, "Vendor.Y", 50340),
+    ];
+    let (engine, l) = engine_beside_packages_and(&main, &[("Vendor", objects)], &[("other", NAMESAKES, true)]);
+    let o = run_all(&engine, &l);
+    for t in ["Row", "ByLiteral", "NotRun"] {
+        passes(&o, t);
+    }
+    // The package's codeunit is the publisher, so the kind of its event is not known.
+    let why = not_run(&o, "CodeunitRow");
+    assert!(why.contains("the kind of event `OnThing` of codeunit `Y`"), "{why}");
+}
+
+/// The same program with `Vendor` loaded from source: the written namespace picks among the two objects of each name
+/// (corpus:"LT SN Using Tests"/SubscriberViaUsing_PingAlpha, qualified names of codeunits; a table's pick is the
+/// assumption the twin cells run through).
+#[test]
+fn a_qualified_publisher_loaded_from_source_is_not_run_by_its_namesake() {
+    let vendor = r#"namespace Vendor;
+table 50341 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 50340 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }"#;
+    let main = format!(
+        r#"{}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure NotRun() var S: Codeunit "Sub"; R: Record Other.X; C: Codeunit Other.Y; L: Record "Log"; begin
+    BindSubscription(S); R.Insert(true); C.OnThing(); if not L.IsEmpty() then Error('ran'); end;
+  [Test] procedure Runs() var S: Codeunit "Sub"; R: Record Vendor.X; C: Codeunit Vendor.Y; L: Record "Log"; begin
+    BindSubscription(S); R.Insert(true); C.OnThing(); if L.Count() <> 2 then Error('ran %1', L.Count()); end; }}"#,
+        subscribers_to_vendor("EventSubscriberInstance = Manual;")
+    );
+    let loaded = &[("vendor", vendor, true), ("other", NAMESAKES, true)];
+    let (engine, l) = engine_beside_packages_and(&main, &[], loaded);
+    let o = run_all(&engine, &l);
+    passes(&o, "NotRun");
+    passes(&o, "Runs");
+}
+
+/// Al-runner issue 12091: the page trigger, field validate and action event rows of a page only a package lists. Each
+/// column that is served is what the same subscriber gives for a loaded page; the control number in Published Function
+/// is not in a symbol file, so that column is refused.
+#[test]
+fn the_page_event_rows_of_a_package_page_match_a_loaded_page() {
+    let events: &[(&str, &str, &str)] = &[
+        ("Open", "OnOpenPageEvent", ""),
+        ("Validate", "OnAfterValidateEvent", "Name"),
+        ("Action", "OnAfterActionEvent", "Act"),
+    ];
+    let subscribers: String = events
+        .iter()
+        .flat_map(|(name, event, element)| {
+            [("Own", "Own Card"), ("Far", "Vendor Card")].map(|(side, page)| {
+                format!(
+                    r#"  [EventSubscriber(ObjectType::Page, Page::"{page}", '{event}', '{element}', false, false)] local procedure {name}{side}() begin end;
+"#
+                )
+            })
+        })
+        .collect();
+    let tests: String = events
+        .iter()
+        .map(|(name, _, _)| {
+            format!(
+                r#"[Test] procedure {name}Columns() var L, P: Record "Event Subscription"; begin
+  L.Get(50002, '{name}Own'); P.Get(50002, '{name}Far');
+  if P."Publisher Object ID" <> 50350 then Error('id %1', P."Publisher Object ID");
+  P.TestField("Publisher Object Type", L."Publisher Object Type"); P.TestField("Event Type", L."Event Type");
+  P.TestField(Active, L.Active); P.TestField("Error Information", L."Error Information");
+  P.TestField("Subscriber Instance", L."Subscriber Instance");
+  P.TestField("Originating App Name", L."Originating App Name");
+  P.TestField("Originating Package ID", L."Originating Package ID");
+  P.TestField("Number of Calls", L."Number of Calls");
+  P.TestField("Active Manual Instances", L."Active Manual Instances"); end;
+[Test] procedure {name}Function() var P: Record "Event Subscription"; T: Text; begin
+  P.Get(50002, '{name}Far'); T := P."Published Function"; Error('%1', T); end;
+"#
+            )
+        })
+        .collect();
+    let main_source = format!(
+        r#"table 50010 "Row" {{ fields {{ field(1; "Name"; Text[10]) {{ }} }} keys {{ key(PK; "Name") {{ }} }} }}
+page 50003 "Own Card" {{ PageType = Card; SourceTable = "Row";
+  layout {{ area(Content) {{ field(Name; Rec."Name") {{ }} }} }}
+  actions {{ area(Processing) {{ action(Act) {{ }} }} }} }}
+codeunit 50002 "Sub" {{
+{subscribers} }}
+codeunit 50000 "T" {{ Subtype = Test;
+{tests} }}"#
+    );
+    let objects: Listed = &[(al_ir::ObjKind::Page, "Vendor Card", 50350)];
+    let (engine, l) = engine_beside_packages(&main_source, &[("Vendor", objects)]);
+    let o = run_all(&engine, &l);
+    for (name, _, _) in events {
+        passes(&o, &format!("{name}Columns"));
+    }
+    let failed = |test: &str| match o.iter().find(|(n, _)| n == test) {
+        Some((_, Outcome::Fail(why))) => why.clone(),
+        other => panic!("{test}: {other:?}"),
+    };
+    assert!(failed("OpenFunction").starts_with("OnOpenPageEvent"), "{o:?}");
+    for test in ["ValidateFunction", "ActionFunction"] {
+        let why = not_run(&o, test);
+        assert!(why.contains("the number in `"), "{test}: {why}");
     }
 }

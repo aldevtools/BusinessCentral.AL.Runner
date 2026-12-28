@@ -12,6 +12,7 @@ use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::key_enabled::KeyUse;
 use crate::option_captions::CaptionRead;
+use crate::permission_temporary_flowfield::temporary_field_ref_asked;
 use crate::state::UnpinnedLock;
 use crate::table_keys::TableKeys;
 use crate::unopened_refs::record_not_open;
@@ -1725,7 +1726,7 @@ impl Session {
             }
             Session::blobs_of_other_record(&d, &s.fields);
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
-            d.filters = s.filters.clone();
+            d.filters.assign(s.filters.clone());
             d.key = s.key;
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
@@ -1990,7 +1991,7 @@ impl Session {
                     }
                     let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v, written)?;
                     if let Value::Decimal(d) = &v {
-                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
+                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::Other, || false)?;
                     }
                     let mut r = rec.borrow_mut();
                     let kind = || self.blob_field_kind(t.object as usize, pos);
@@ -2079,7 +2080,7 @@ impl Session {
                     RecordOp::CalcFields,
                     &rec,
                     &[Value::Integer(pos as i32)],
-                    crate::flowfields::Asked::Other,
+                    temporary_field_ref_asked(&rec),
                 );
                 self.unmark_al_record_read(read);
                 r

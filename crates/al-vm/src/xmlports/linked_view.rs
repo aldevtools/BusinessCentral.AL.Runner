@@ -274,9 +274,8 @@ fn expr_names_global(e: &ir::Expr, slot: usize) -> bool {
 
 /// The global slot a place starts from.
 fn root_global(p: &ir::Place) -> Option<usize> {
-    match p {
+    match crate::capture::root_place(p) {
         ir::Place::Global(g) => Some(*g),
-        ir::Place::Index(b, _) | ir::Place::Field(b, _) | ir::Place::RecGlobal(b, ..) => root_global(b),
-        ir::Place::Local(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => None,
+        _ => None,
     }
 }

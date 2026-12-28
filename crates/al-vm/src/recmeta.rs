@@ -607,7 +607,7 @@ impl Session {
                             self.tx.open.locks.note_isolation_lock(key.0, key.1);
                         }
                         // In the company open it starts nothing: no write transaction, and a set of the transaction
-                        // type takes effect (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+                        // type takes effect (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).
                         (ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK, true) if self.opening_company => {
                             al_builtins::assumptions::assume(
                                 al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction,
@@ -946,8 +946,8 @@ impl Session {
                 let group = rec.borrow().filter_group;
                 let pk = &rec_filter_fields(t, rec.borrow().key);
                 let mut r = rec.borrow_mut();
-                r.filters.retain(|f| !(pk.contains(&f.field) && f.group == group));
                 for &p in pk {
+                    r.filters.remove_key(p, group);
                     let v = r.fields[p].clone();
                     r.filters.push(al_builtins::filter::FieldFilter {
                         equal_ends: None,
@@ -1084,7 +1084,7 @@ impl Session {
         };
         self.move_blobs(table, &mut d.fields, None, how, holder)?;
         Session::blobs_of_other_record(&d, &src.borrow().fields);
-        d.filters = s.filters;
+        d.filters.assign(s.filters);
         // The page's view mark comes over with Record.Copy (`R.Copy(PageRec)`, corpus PR 1622 ConsistentGuardedRunPageConst.al
         // :945-:1020), not with RecordRef.Copy; `s` is a clone, which never carries it (`PageViewMark`).
         d.page_view = match by_record {
@@ -1651,7 +1651,7 @@ impl Session {
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
-        self.note_fields_from_other_record(rec, &mut r, crate::records::WholeWriter::TransferFields);
+        self.note_fields_from_other_record(rec, &mut r);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
         // Modify after a failed Insert keeps its raise (corpus PR 1523,
         // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
@@ -2184,6 +2184,12 @@ impl Session {
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
+        // Over no row the cell has a stored record and no RunTrigger; the other two forms keep main's answer.
+        if let Value::Decimal(d) = &value
+            && (!rows.is_empty() || !(run_trigger || rec.borrow().temporary))
+        {
+            self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
+        }
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);

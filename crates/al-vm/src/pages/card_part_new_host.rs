@@ -80,6 +80,9 @@ impl Session {
         let rec = self.page_rec(st);
         let fresh = self.initial_fields(rec.borrow().table as usize);
         rec.borrow_mut().fields = fresh;
+        for (pos, value) in self.sheet_blank_stamps(st)? {
+            rec.borrow_mut().fields[pos] = value;
+        }
         self.populate_expressions(st)?;
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;

@@ -1,0 +1,17 @@
+# axis	value	cell
+held row against the filtered view	shown	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_FilteredListHeldShown_OpensOnHeldRow
+held row against the filtered view	hidden	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_FilteredListHeldHidden_OpensOnFirstShownRow
+held row against the filtered view	hidden after the last shown	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_FilteredListHeldAfterLast_OpensOnFirstShownRow
+variable on a filtering list	held	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_FilteredListHeldShown_OpensOnHeldRow
+variable on a filtering list	blank	NOT MEASURED a blank variable on a list whose OnOpenPage filters
+where the list filters	OnOpenPage	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_FilteredListHeldShown_OpensOnHeldRow
+TreeInitialState	CollapseAll	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_TreeBlankWalk_ReachesTopRowsOnly
+TreeInitialState	ExpandAll	NOT MEASURED a tree with TreeInitialState = ExpandAll
+variable on a tree	blank	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_TreeBlankWalk_ReachesTopRowsOnly
+variable on a tree	a later top row	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_TreeHeldTop_OpensOnFirstRow
+variable on a tree	a child row	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_TreeHeldChild_OpensOnFirstRow
+Text host	Card without a source table	corpus-pr2881:"VLK Variable Lookup"/TestField_Lookup_TextVariable_WritesTheRow
+Text host	Card with a source table	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_TextOnSourceCard_WritesRow
+Text host	Worksheet	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_TextOnWorksheet_WritesRow
+Text variable state	blank	corpus-pr2881:"VLS Lookup Shapes"/TestField_Lookup_TextOnSourceCard_WritesRow
+Text variable state	holds a value	NOT MEASURED a Text variable that holds a value

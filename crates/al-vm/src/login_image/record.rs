@@ -66,8 +66,10 @@ pub(crate) struct RecordNode {
     unpinned_buffer: Option<&'static str>,
     view_assumptions: std::collections::BTreeSet<al_builtins::assumptions::Assumption>,
     buffer_assumption: Option<al_builtins::value::BufferAssumption>,
+    innermost_xrec_assumed: bool,
     auto_calc_dropped: bool,
     row_source: RowSource,
+    request_page_source: bool,
     methods: al_builtins::record_op::MethodTrail,
 }
 
@@ -263,6 +265,7 @@ impl Walker<'_> {
             unpinned_buffer,
             view_assumptions,
             buffer_assumption,
+            innermost_xrec_assumed,
             failed_insert_id,
             run_page_link,
             page_view,
@@ -272,6 +275,7 @@ impl Walker<'_> {
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
             row_source,
+            request_page_source,
             // The image thaws it unset: the mark in `unpinned_buffer` then refuses every use.
             uncreated_import: _,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
@@ -393,8 +397,10 @@ impl Walker<'_> {
             unpinned_buffer: *unpinned_buffer,
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: buffer_assumption.clone(),
+            innermost_xrec_assumed: *innermost_xrec_assumed,
             auto_calc_dropped: *auto_calc_dropped,
             row_source: *row_source,
+            request_page_source: *request_page_source,
             methods: *methods,
         })
     }
@@ -592,8 +598,10 @@ impl Maker<'_> {
             unpinned_buffer,
             view_assumptions,
             buffer_assumption,
+            innermost_xrec_assumed,
             auto_calc_dropped,
             row_source,
+            request_page_source,
             methods,
         } = n;
         let temp_id = temp.and_then(|t| self.temp_id(t));
@@ -664,11 +672,13 @@ impl Maker<'_> {
             unpinned_buffer: *unpinned_buffer,
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: buffer_assumption.clone(),
+            innermost_xrec_assumed: *innermost_xrec_assumed,
             uncreated_import: Default::default(),
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
             row_source: *row_source,
+            request_page_source: *request_page_source,
             value_marks: Default::default(),
             rolled_read: Default::default(),
             failed_insert_id: false,
