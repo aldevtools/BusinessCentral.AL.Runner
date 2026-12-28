@@ -348,3 +348,41 @@ fn a_first_write_under_a_set_with_the_global_trigger_on_is_not_run() {
         "{out:?}"
     );
 }
+
+/// A table with a FlowField over it, and a login or company-open subscriber (`event`) that writes the group 1 set
+/// through a variable that does not hold it: main refuses that call and runs no test.
+fn refused_call_before_the_tests(event: &str) -> Vec<(String, Outcome)> {
+    let a = format!(
+        "table 60950 Item {{ fields {{ field(1; No; Code[20]) {{ }} field(2; Blocked; Boolean) {{ }} }} }}
+        table 60951 Host {{ fields {{ field(1; K; Integer) {{ }}
+            field(2; Cnt; Integer) {{ FieldClass = FlowField; CalcFormula = count(Item); }} }} }}
+        codeunit 60951 Setter {{
+            [EventSubscriber(ObjectType::Codeunit, {event}, '', false, false)]
+            local procedure Login()
+            var Holder, Other: Record Item;
+            begin
+                Holder.FilterGroup(1); Holder.SetRange(Blocked, false);
+                Other.FilterGroup(1); Other.SetRange(Blocked, true);
+            end; }}
+        codeunit 60962 T {{ Subtype = Test;
+            [Test] procedure First() var H: Record Host; begin H.CalcFields(Cnt); end;
+            [Test] procedure Second() var H: Record Host; begin H.CalcFields(Cnt); end; }}"
+    );
+    outcomes_and_hits_of_apps(&[("dep", &[], DEP), ("a", &["dep"], &a)], "T").0
+}
+
+// The call of the login or company-open code holds for every test of the codeunit, not only the first: each reads rows
+// that ignore the set.
+#[test]
+fn a_refused_call_of_the_login_or_company_open_holds_for_every_test() {
+    for event in [LOGIN, "Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted'"] {
+        let out = refused_call_before_the_tests(event);
+        assert_eq!(out.len(), 2, "{event}: {out:?}");
+        for (name, o) in &out {
+            assert!(
+                matches!(o, Outcome::NotRun(why) if why.contains("A read of rows by the runtime itself")),
+                "{event} {name}: {o:?}"
+            );
+        }
+    }
+}
