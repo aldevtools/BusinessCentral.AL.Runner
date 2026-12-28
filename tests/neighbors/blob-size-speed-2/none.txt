@@ -1,0 +1,1 @@
+speed only: the same mark search and the same whole number conversions with fewer instructions; each has a Rust test against the general path

@@ -205,8 +205,10 @@ pub(crate) struct TxLocks {
     /// The tables (object index, company) a locking ReadIsolation locked since the last Commit: UpdLock set on a database
     /// table, or a read under RepeatableRead or UpdLock.
     pub(crate) isolation_lock_tables: Vec<(u32, Option<String>)>,
-    /// The database reads under a locking ReadIsolation since the last Commit or rollback (`Session::locking_read_cell`).
+    /// The database reads under a locking ReadIsolation since the last Commit or rollback (`records/locking_reads.rs`).
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
+    /// A `FindSet(true)` without a locking ReadIsolation read the database since the last Commit or rollback.
+    pub(crate) find_for_update: bool,
     /// How many database reads (record methods that read a table that is not temporary) ran since the last Commit or rollback.
     pub(crate) db_reads: u32,
     /// The one read seen while classifying a failed-Insert database callback, absent outside that callback.
@@ -815,6 +817,8 @@ pub(crate) struct PageClients {
     /// The pages whose control OnValidate runs now, innermost last (`Session::run_control_onvalidate`): page code's record calls
     /// on their Rec are recorded in that OnValidate (`Session::note_page_rec_call`).
     pub(crate) onvalidate_pages: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// How many unhandled OnQueryClosePage messages got an id (`CloseOutcome::query_message_failed`): only compared.
+    pub(crate) query_message_deliveries: u64,
 }
 
 /// Event subscriptions and what the Event Subscription table reports.
@@ -835,6 +839,9 @@ pub(crate) struct EventState {
     pub(crate) page_held: Vec<crate::page_held_bindings::PageHeld>,
     /// The pages that have an instance and may still run code (`page_held_bindings.rs`).
     pub(crate) pages_with_instance: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
+    /// The closed pages `pages_with_instance` dropped although a part list still holds them. Read only by
+    /// `Session::only_live_page_of_its_object`, which still counts them.
+    pub(crate) gone_parts: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// The pages a Page variable's non-modal `Run` showed last (`page_held_bindings.rs`).
     pub(crate) page_var_runs: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// What the Event Subscription table reports (calls handled, bound instances).
@@ -1076,6 +1083,8 @@ pub(crate) struct ReportState {
     pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// For each report body running, innermost last: how it was started, which says what `CurrReport.Preview()` answers.
     pub(crate) report_preview_pinned: Vec<ReportStart>,
+    /// For each of those bodies started by a start method, what `CurrReport.TargetFormat()` answers (`target_format.rs`).
+    pub(crate) target_formats: Vec<crate::reports::target_format::RunFormat>,
     /// The report running now was started by `RunModal` (its request page's Preview and Print are not pinned).
     pub(crate) run_modal: bool,
     /// The report running now was started by the static `Report.Run` or `Report.RunModal` with the report id as its only
@@ -1430,6 +1439,7 @@ impl OpenTx {
                     isolation_lock,
                     isolation_lock_tables,
                     locking_reads,
+                    find_for_update,
                     db_reads,
                     failed_insert_hook_get,
                     locking_read_tx_unpinned,
@@ -1464,6 +1474,7 @@ impl OpenTx {
             && !isolation_lock
             && isolation_lock_tables.is_empty()
             && locking_reads.is_empty()
+            && !find_for_update
             && *db_reads == 0
             && failed_insert_hook_get.is_none()
             && !locking_read_tx_unpinned

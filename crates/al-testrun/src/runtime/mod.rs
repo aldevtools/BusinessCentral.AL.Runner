@@ -773,7 +773,7 @@ pub(crate) struct Unit {
     /// Why runner 130450 carries what it leaves to the later codeunits (`chain::carry_why`); see `Scratch::onrun_carry`.
     carry: Option<chain::ChainWhy>,
     /// See `Scratch::leak`.
-    leak: Option<Arc<std::collections::BTreeSet<u32>>>,
+    leak: carry_after::Leak,
     /// See `RunOptions::on_run_rows`.
     on_run_rows: OnRunRows,
     /// See `session_flags.rs`.
@@ -849,7 +849,7 @@ pub(crate) struct Scratch {
     /// See `Unit::hub_leg`. Not set (a run outside the corpus routing): runner 130450, as before the hub leg existed.
     hub_leg: bool,
     /// The tables an earlier codeunit with RequiredTestIsolation = Disabled left rows in; reading one notes it in `leak_hits`.
-    leak: Option<Arc<std::collections::BTreeSet<u32>>>,
+    leak: carry_after::Leak,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
     /// The tables the run's one held login wrote, when this codeunit's session holds it (`held_login.rs` `login_tables`):
@@ -1334,7 +1334,8 @@ fn test_workers() -> usize {
         .clamp(1, 64)
 }
 
-/// Stack of a test thread: the VM recurses on the native stack per AL call (`MAX_CALL_DEPTH`).
+/// Stack of a test thread: the VM recurses on the native stack per AL call, up to `MAX_CALL_DEPTH` in one session and up to
+/// `MAX_OPEN_CALLS` in all sessions of a chain of started sessions.
 pub(crate) const TEST_STACK: usize = 256 << 20;
 
 /// Drops `value` on another thread. The process does not wait for it when it ends.
@@ -1487,6 +1488,8 @@ mod runner_reset;
 pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
+#[cfg(test)]
+mod started_open_tests;
 mod stop;
 mod strict_walk;
 mod suite_rows;

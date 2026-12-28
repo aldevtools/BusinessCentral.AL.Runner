@@ -359,6 +359,22 @@ pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, rout
     )
 }
 
+/// A test method with no data source: one run of the runner (ADR-087, `effect_log.rs`).
+pub(crate) fn run_plain(
+    session: &mut Session,
+    object: usize,
+    routine: usize,
+    test_instance: Rc<RefCell<Instance>>,
+) -> Result<(Value, Vec<Value>), Signal> {
+    session.call_as(
+        al_vm::EffectRole::RunnerStep,
+        object,
+        routine,
+        test_instance,
+        Vec::new(),
+    )
+}
+
 /// One case: `GetTestCase` (BiDataDriven.al:13-18: called right before the case runs, with the 1-based index and the
 /// identifier unchanged), then the test procedure with the context it returned. An error in GetTestCase fails the case
 /// and the procedure does not run for it (:27-28, :623-629).
