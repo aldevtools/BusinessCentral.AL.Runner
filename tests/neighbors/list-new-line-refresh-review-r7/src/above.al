@@ -30,6 +30,12 @@ page 50164 "HR Above"
     {
         area(Processing)
         {
+            action(Nothing)
+            {
+                trigger OnAction()
+                begin
+                end;
+            }
             action(KeepNote)
             {
                 trigger OnAction()
@@ -144,7 +150,7 @@ codeunit 50165 "HR Above Tests"
         P.KeepNote.Invoke();
         Insert('A0', 1);
         P.First();
-        Check(P.NoCtl.Value(), 'A0');
+        Check(P.NoCtl.Value(), 'K001');
     end;
 
     [Test]
@@ -155,7 +161,7 @@ codeunit 50165 "HR Above Tests"
         Store(P, 3);
         Insert('A0', 1);
         P.First();
-        Check(P.NoCtl.Value(), 'A0');
+        Check(P.NoCtl.Value(), 'K001');
     end;
 
     [Test]
@@ -167,7 +173,7 @@ codeunit 50165 "HR Above Tests"
         P.Previous();
         Insert('K002A', 1);
         P.Previous();
-        Check(P.NoCtl.Value(), 'K002A');
+        Check(P.NoCtl.Value(), 'K002');
     end;
 
     [Test]
@@ -179,7 +185,7 @@ codeunit 50165 "HR Above Tests"
         P.First();
         Insert('K001A', 1);
         P.Next();
-        Check(P.NoCtl.Value(), 'K001A');
+        Check(P.NoCtl.Value(), 'K002');
     end;
 
     [Test]
@@ -190,7 +196,7 @@ codeunit 50165 "HR Above Tests"
         Store(P, 3);
         Insert('ZZ', 1);
         P.Last();
-        Check(P.NoCtl.Value(), 'ZZ');
+        Check(P.NoCtl.Value(), 'Z9');
     end;
 
     [Test]
@@ -201,7 +207,7 @@ codeunit 50165 "HR Above Tests"
         Store(P, 3);
         Insert('ZZ', 1);
         P.Next();
-        Check(P.NoCtl.Value(), 'ZZ');
+        Check(P.NoCtl.Value(), 'Y9');
     end;
 
     [Test]
@@ -214,7 +220,7 @@ codeunit 50165 "HR Above Tests"
         Row.Get('K002');
         Row.Rename('A0');
         P.First();
-        Check(P.NoCtl.Value(), 'A0');
+        Check(P.NoCtl.Value(), 'K001');
     end;
 
     [Test]
@@ -249,7 +255,7 @@ codeunit 50165 "HR Above Tests"
         Row.Batch := 1;
         Row.Modify();
         P.First();
-        Check(P.NoCtl.Value(), 'A0');
+        Check(P.NoCtl.Value(), 'K001');
     end;
 
     [Test]
@@ -404,7 +410,7 @@ codeunit 50165 "HR Above Tests"
         Insert('A0', 1);
         Commit();
         P.First();
-        Check(P.NoCtl.Value(), 'A0');
+        Check(P.NoCtl.Value(), 'K001');
     end;
 
     [Test]
@@ -456,6 +462,107 @@ codeunit 50165 "HR Above Tests"
         Check(P.NoCtl.Value(), 'K001');
         P.Next();
         Check(P.NoCtl.Value() + P.NoteCtl.Value(), 'K002');
+    end;
+
+    [Test]
+    procedure TheSameActionAgainThenFirst()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        P.KeepLast.Invoke();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure AnotherActionOnTheStoredRowThenFirst()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        P.KeepNote.Invoke();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure AnActionThatDoesNothingThenFirst()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        P.Nothing.Invoke();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure SetValueAfterAHeldRowLeft()
+    var
+        P: TestPage "HR Above";
+    begin
+        KeepNoteStore(P);
+        MoveOut('K002');
+        P.NoteCtl.SetValue('t');
+        Check(P.NoteCtl.Value(), 't');
+    end;
+
+    [Test]
+    procedure MoveOntoTheLeftRowAfterAStoreThatKeepsTheKey()
+    var
+        P: TestPage "HR Above";
+    begin
+        KeepNoteStore(P);
+        MoveOut('K002');
+        P.First();
+        P.Next();
+        Check(P.NoCtl.Value(), 'K003');
+    end;
+
+    [Test]
+    procedure FirstDropsEveryRowAndTheLineShows()
+    var
+        P: TestPage "HR Ranked";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepLast.Invoke();
+        Row.SetFilter("No.", 'K*');
+        Row.ModifyAll(Batch, 2);
+        P.First();
+    end;
+
+    [Test]
+    procedure NewStoresOutsideTheViewAtAPlaceNotHeld()
+    var
+        P: TestPage "HR Ranked New";
+    begin
+        Seed(45);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.New();
+        P.KeepOnlyStored.Invoke();
+        P.First();
+    end;
+
+    local procedure KeepNoteStore(var P: TestPage "HR Above")
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepNote.Invoke();
+    end;
+
+    local procedure MoveOut(No: Code[20])
+    var
+        Row: Record "HR Ranked Row";
+    begin
+        Row.Get(No);
+        Row.Batch := 2;
+        Row.Modify();
     end;
 
     local procedure FirstFromTheStoredRow(Count: Integer)
