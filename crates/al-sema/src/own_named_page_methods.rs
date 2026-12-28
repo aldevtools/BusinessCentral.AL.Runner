@@ -83,6 +83,19 @@ fn measured_beside_own(
         ObjKind::PageExtension => (ws.extension_target(code_obj)?, true),
         _ => return None,
     };
+    // Every bare call of a page asks: a name no cell measured skips the routine scan.
+    const MEASURED: [&str; 7] = [
+        "saverecord",
+        "update",
+        "setselectionfilter",
+        "objectid",
+        "run",
+        "runmodal",
+        "close",
+    ];
+    if !MEASURED.iter().any(|m| member.eq_ignore_ascii_case(m)) {
+        return None;
+    }
     let own: Vec<(usize, ast::Routine)> = std::iter::once(code_obj)
         .chain(extension.then_some(page))
         .flat_map(|o| {
