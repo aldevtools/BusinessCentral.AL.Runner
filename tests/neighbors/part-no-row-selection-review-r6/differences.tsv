@@ -23,3 +23,7 @@ LT R8 Ro Tests::KD_LAST_M2_OK_3	ASSUMED linked-part-filter-landing (corpus PR 29
 #   LT R8 Ro Tests::K_LAST_M3_OK_3    BC M3[hVal R3 R3 R2 R1] then OK[R3]; here M3[hVal] then OK[]
 #   LT R8 Ro Tests::KD_LAST_M3_OK_3   BC M3[hVal R1 R1 R2 R3] then OK[R1]; here M3[hVal] then OK[]
 LT R8 Ro Tests::K_LAST_M3_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+# Round 10: the part's own Update from a control bound to a table field (F3). Local cells, 28 series.
+LT R8 Ro Tests::PK_F3_OK_2	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::K_F3_OK_2	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::K_LAST_F3_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
