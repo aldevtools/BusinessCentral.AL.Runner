@@ -206,7 +206,7 @@ codeunit 50134 "STB Doc Tests"
         Check();
     end;
 
-    // A codeunit hands its own record, sorted descending with Ascending(false) and a filter: no cell, the refusal stays.
+    // A codeunit hands its own record, sorted descending with Ascending(false) and a filter: main's rules serve it.
     [Test]
     procedure CodeunitAscendingFalse()
     var
@@ -216,7 +216,7 @@ codeunit 50134 "STB Doc Tests"
         Seed(RecRef);
         Doc.SetAscending("No.", false);
         Doc.Ascending(false);
-        Doc.SetRange(Kind, 1);
+        Doc.SetRange("No.", 'A');
         Doc.FindFirst();
         Hand(Doc);
         Check();
