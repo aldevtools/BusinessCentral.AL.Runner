@@ -1,0 +1,26 @@
+# axis	value	cell
+caller object	Report	corpus-pr3021:"BVRS Tests"/View_Plain
+caller object	Codeunit	corpus-pr3021:"BVRS Tests"/CodeunitProcedure_SetAscending
+callee object	Report	corpus-pr3021:"BVRS Tests"/View_Plain
+callee object	Codeunit	corpus-pr3021:"BVRS Tests"/CodeunitProcedure_SetAscending
+filter group of a filter	0	corpus-pr3021:"BVRS Tests"/View_Plain
+filter group of a filter	3	corpus-pr3021:"BVRS Tests"/View_FilterGroupThree
+data item where() handed from	OnAfterGetRecord	corpus-pr3021:"BVRS Tests"/View_Plain
+data item where() handed from	procedure below OnAfterGetRecord	corpus-pr3021:"BVRS Tests"/View_NestedView
+run started by	RunModal	corpus-pr3021:"BVRS Tests"/View_Plain
+run started by	SaveAs	corpus-pr3021:"BVRS Tests"/View_SaveAsRecordRefDataItemView
+SetAscending false	No	corpus-pr3021:"BVRS Tests"/View_Plain
+SetAscending false	Yes	corpus-pr3021:"BVRS Tests"/View_SetAscending
+SetAutoCalcFields	No	corpus-pr3021:"BVRS Tests"/View_Plain
+SetAutoCalcFields	Yes	corpus-pr3021:"BVRS Tests"/View_SetAutoCalcFields
+SetLoadFields and fetched row	No	corpus-pr3021:"BVRS Tests"/View_Plain
+SetLoadFields and fetched row	Yes	corpus-pr3021:"BVRS Tests"/View_SetLoadFields
+marks with MarkedOnly	No	corpus-pr3021:"BVRS Tests"/View_Plain
+marks with MarkedOnly	Yes	corpus-pr3021:"BVRS Tests"/View_MarkedOnly
+ReadIsolation UpdLock	Yes	NOT MEASURED no cell of this probe sets a level; the gate keeps the rule of the existing by-value cells (a level needs a filter)
+filter group of a filter	-1	corpus:"BVV By Value View Tests"/ByValue_GroupMinus1Filter
+filter group of a filter	2	corpus:"BVV By Value View Tests"/ByValue_Group2Filter
+filter group of a filter	4	corpus:"BVV By Value View Tests"/ByValue_Group4Filter
+filter group of a filter	1	corpus:"BVV By Value View Tests"/ByValue_Group1Filter_OtherInstance
+group the caller stands in	0	corpus-pr3021:"BVRS Tests"/View_Plain
+group the caller stands in	2	corpus:"BVV By Value View Tests"/ByValue_CallerInGroup2_FilterInGroup2
