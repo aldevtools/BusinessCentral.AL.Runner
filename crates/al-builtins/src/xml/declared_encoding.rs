@@ -180,7 +180,10 @@ pub(super) fn line_feed_after_read_declaration(h: &Handle) -> bool {
         _ => None,
     });
     let read = decl.is_some_and(|d| {
-        with(&d, |x| matches!(x, XData::Declaration { encoding, explicit: false, .. } if !encoding.is_empty()))
+        with(
+            &d,
+            |x| matches!(x, XData::Declaration { encoding, explicit: false, .. } if !encoding.is_empty()),
+        )
     });
     read && children_of(h)
         .first()
