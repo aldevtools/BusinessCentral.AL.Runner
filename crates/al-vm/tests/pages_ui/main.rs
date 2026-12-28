@@ -193,6 +193,7 @@ mod temp_list_gone_middle_row;
 mod temp_list_refill_unpinned;
 mod temp_refill_to_fewer_rows;
 mod temp_refill_to_one_row;
+mod temp_refill_without_update;
 mod test_filter_enum_range;
 mod trap_reopen;
 mod tree_expand_indented_leaf;
