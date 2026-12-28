@@ -286,8 +286,30 @@ impl Session {
             self.pages.ext_answers.push(false);
         } else {
             assume(Assumption::PageTriggerAnswerStartsYes);
+            self.pages.silent_ext_default |= name == "oninsertrecord";
         }
         Ok(())
+    }
+
+    /// Runs the insert a write makes; the insert trigger's answer can depend on that route.
+    pub(super) fn insert_draft_by_write(&mut self, st: &St) -> Result<(), Signal> {
+        self.pages.insert_by_write = true;
+        let inserted = self.insert_draft(st);
+        self.pages.insert_by_write = false;
+        inserted
+    }
+
+    /// The page's own unnamed No beside an extension trigger that states nothing, off a list: main refused the extension's
+    /// default veto, and that stays unless the runner's silent veto is BC's. It is for a key-only entry that a Card over a
+    /// stored table leaves by Close (corpus PR 3020, standalone run, cell `exitfalse+none:N k1 C`). A write raises an error
+    /// in BC that nothing here serves (cell `exitfalse+none:N k1 nb`).
+    pub(super) fn own_no_keeps_mains_ext_veto(&self, st: &St) -> bool {
+        self.pages.silent_ext_default
+            && !self.pages.named_false_insert
+            && (!self.is_list(st) || st.borrow().host.is_some())
+            && (self.pages.insert_by_write
+                || self.page_property_true(st, "DelayedInsert")
+                || !self.top_card_of_test(st))
     }
 
     /// A Card over a stored table at the top level, without parts, opened by the test, not modal, not a lookup.

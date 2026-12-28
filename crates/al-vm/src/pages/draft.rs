@@ -1386,7 +1386,7 @@ impl Session {
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
-            self.insert_draft(st)?;
+            self.insert_draft_by_write(st)?;
             self.inserted_outside_view(st, idx)?;
         }
         Ok(())

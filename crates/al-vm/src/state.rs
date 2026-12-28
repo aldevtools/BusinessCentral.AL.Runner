@@ -783,6 +783,10 @@ pub(crate) struct PageClients {
     pub(crate) ext_answers: Vec<bool>,
     /// The last `page_trigger_answer` was a veto by a page extension's trigger.
     pub(crate) ext_vetoed: bool,
+    /// An extension's OnInsertRecord of the last trigger call stated nothing and was not taken as a veto.
+    pub(crate) silent_ext_default: bool,
+    /// The insert that runs now is the one a write makes (`insert_draft_by_write`).
+    pub(crate) insert_by_write: bool,
     /// How the page's own trigger of the last `page_trigger` call ended.
     pub(crate) own_end: RoutineEnd,
     /// Code changed the stored row after the page read it, seen before the modify triggers ran.

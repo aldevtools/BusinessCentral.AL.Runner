@@ -507,6 +507,24 @@ pageextension 75385 "RT Named Modes Ext" extends "RT Named Modes Base"
             Ok := false;
     end;
 }
+page 75386 "RT Own No Card"
+{
+    PageType = Card; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(General) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        if Rec."Code" = 'N1' then
+            exit(false);
+    end;
+}
+pageextension 75387 "RT Own No Card Ext" extends "RT Own No Card"
+{
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        if Rec.Name = 'zz' then
+            exit(false);
+    end;
+}
 codeunit 75374 "RT Mode"
 {
     SingleInstance = true;
@@ -795,6 +813,17 @@ codeunit 75355 T
         Setup(); P.OpenNew(); P."Code".SetValue('N1');
         P.Name.SetValue('new'); exit(Done());
     end;
+    procedure OwnNoSilentExtWrite(): Text
+    var P: TestPage "RT Own No Card";
+    begin
+        Setup(); P.OpenNew(); P."Code".SetValue('N1');
+        P.Name.SetValue('new'); exit(Done());
+    end;
+    procedure OwnNoSilentExtClose(): Text
+    var P: TestPage "RT Own No Card";
+    begin
+        Setup(); P.OpenNew(); P."Code".SetValue('N1'); P.Close(); exit(Done());
+    end;
     procedure ExtListInsSelfNew(): Text
     var P: TestPage "RT Ext List";
     begin
@@ -1075,6 +1104,18 @@ fn an_extension_keeps_mains_veto_where_bc_ends_another_way() {
         "ExtModifyClose",
         "M R1 edited; T-mod R1 edited; | R1=edited R2=second (2 rows)",
     );
+}
+
+/// The page's own trigger says No on a Card and the extension states nothing: the row is not stored. At the write BC
+/// raises the filtered-view error, which no pin serves here, so main's refusal stays. At Close BC raises nothing (BC 28
+/// series, standalone run, cells `exitfalse+none:N k1 nb` and `N k1 C`).
+#[test]
+fn an_own_no_beside_a_silent_extension_keeps_mains_refusal_at_the_write() {
+    refused(
+        "OwnNoSilentExtWrite",
+        "answered false on a page that is not a top-level list",
+    );
+    served("OwnNoSilentExtClose", "| R1=start R2=second (2 rows)");
 }
 
 /// A named return value that is never assigned keeps main's answer (no veto) and runs no assumption: not measured either way.

@@ -1020,8 +1020,12 @@ impl Session {
         self.pages.ext_vetoed = false;
         self.pages.own_end = Default::default();
         self.pages.named_false_insert = false;
+        self.pages.silent_ext_default = false;
         let v = self.page_trigger(st, name, args)?;
         let own = self.own_record_trigger_answer(st, name, routine, v)?;
+        if own == Some(false) && self.own_no_keeps_mains_ext_veto(st) {
+            self.pages.ext_answers.push(false);
+        }
         // OnInsertRecord and OnModifyRecord of the page extensions: all of them run, the page's first, whatever the others
         // answered, and one false answer of an extension vetoes the insert or the modify (testpage/
         // corpus:"LT UE Trigger Tests" NewRow_FirstExtensionAnswersFalse, ModifyRow_SecondExtensionAnswersFalse; awaiting the corpus pin).

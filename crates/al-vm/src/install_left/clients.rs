@@ -79,6 +79,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         own_end,
         row_changed_before_modify,
         named_false_insert,
+        silent_ext_default,
+        insert_by_write,
         insert_keeps_parts,
         parts_read_past_insert,
         early_stored_hosts,
@@ -136,6 +138,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && *own_end == crate::state::RoutineEnd::Plain
         && !row_changed_before_modify
         && !named_false_insert
+        && !silent_ext_default
+        && !insert_by_write
         && !insert_keeps_parts
         && parts_read_past_insert.is_none()
         && early_stored_hosts.is_empty()
