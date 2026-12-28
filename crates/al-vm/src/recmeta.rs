@@ -1099,7 +1099,6 @@ impl Session {
         d.key = s.key;
         d.adhoc = s.adhoc;
         d.get_table_lookup_key = false;
-        d.one_key_find = s.one_key_find;
         if lookup_key_mark.is_some() {
             d.unpinned_buffer = lookup_key_mark;
         }

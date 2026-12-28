@@ -559,7 +559,7 @@ codeunit 69965 "NK Probe"
         R2.Delete();
     end;
 
-    // A row whose lookup is blank and one whose lookup holds a value, each found by its primary key alone.
+    // A row whose lookup is blank and one whose lookup holds a value, each with the lookup blank in the buffer.
     local procedure AfterOneKey(No: Code[20]; var Ref: RecordRef)
     var S: Record "NK Setup"; R: Record "NK Line";
     begin
@@ -568,9 +568,8 @@ codeunit 69965 "NK Probe"
         R."No." := '2'; R."Setup Code" := 'X'; R.Insert();
         R.SetCurrentKey(Known);
         Ref.GetTable(R);
-        Ref.Field(1).SetRange(No);
-        Ref.FindFirst();
-        Ref.Field(1).SetRange();
+        if No = '1' then Ref.FindFirst() else Ref.FindLast();
+        Ref.Field(8).Value := '';
     end;
 
     procedure RefFindEqualOnABlankRow(): Boolean
@@ -602,93 +601,8 @@ codeunit 69965 "NK Probe"
         exit(Format(Ref.Field(8).Value()) + ' ' + Format(Ref.Find('='), 0, 2));
     end;
 
-    // Row 2 found by its primary key alone, the filter kept, then Between, then Next.
-    local procedure KeptFilter(CodeKey: Boolean; Which: Text; Between: Text): Text
-    var S: Record "NK Setup"; R: Record "NK Line"; Moved: Record "NK Line"; Steps: Integer;
-    begin
-        S."Code" := 'X'; S.Amount := 5; S.Insert();
-        R."No." := '2'; R."Setup Code" := 'X'; R.Insert();
-        Clear(R);
-        if CodeKey then R.SetCurrentKey(Known) else R.SetCurrentKey(Nr);
-        R.SetRange("No.", '2');
-        if Which = 'FindFirst' then R.FindFirst() else R.FindSet();
-        case Between of
-            'Assign':
-                begin
-                    // Assignment copies the fields; the variable takes the key itself.
-                    Moved := R;
-                    Moved.SetCurrentKey(Nr);
-                    Moved.SetRange("No.", '2');
-                    Steps := Moved.Next();
-                    exit(Format(Steps) + ' ' + Moved.Known + ' ' + Format(Moved.Nr));
-                end;
-            'Modify': R.Modify();
-            'Validate': R.Validate("Setup Code");
-            'SetKey': R.SetCurrentKey(Nr);
-            'Filter': R.SetRange("No.", '2');
-            'Next': R.Next();
-        end;
-        Steps := R.Next();
-        exit(Format(Steps) + ' ' + R.Known + ' ' + Format(R.Nr));
-    end;
-
-    // A loop whose body only reads the variable, after FindSet under the one-key filter.
-    procedure CodeLoopReadingTheFilters(): Text
-    var S: Record "NK Setup"; R: Record "NK Line"; Read: Text; Turns: Integer;
-    begin
-        S."Code" := 'X'; S.Insert();
-        R."No." := '2'; R."Setup Code" := 'X'; R.Insert();
-        Clear(R);
-        R.SetCurrentKey(Known);
-        R.SetRange("No.", '2');
-        R.FindSet();
-        repeat
-            Turns += 1;
-            Read := R.GetFilters();
-        until R.Next() = 0;
-        exit(Format(Turns) + ' ' + Read);
-    end;
-
-    procedure CodeFindFirst(): Text begin exit(KeptFilter(true, 'FindFirst', '')); end;
-    procedure CodeFindSet(): Text begin exit(KeptFilter(true, 'FindSet', '')); end;
-    procedure CodeModify(): Text begin exit(KeptFilter(true, 'FindFirst', 'Modify')); end;
-    procedure CodeFilter(): Text begin exit(KeptFilter(true, 'FindFirst', 'Filter')); end;
-    procedure CodeNext(): Text begin exit(KeptFilter(true, 'FindFirst', 'Next')); end;
-    procedure NumberFindFirst(): Text begin exit(KeptFilter(false, 'FindFirst', '')); end;
-    procedure NumberFindSet(): Text begin exit(KeptFilter(false, 'FindSet', '')); end;
-    procedure NumberModify(): Text begin exit(KeptFilter(false, 'FindFirst', 'Modify')); end;
-    procedure NumberValidate(): Text begin exit(KeptFilter(false, 'FindFirst', 'Validate')); end;
-    procedure NumberSetKey(): Text begin exit(KeptFilter(false, 'FindFirst', 'SetKey')); end;
-    procedure NumberFilter(): Text begin exit(KeptFilter(false, 'FindFirst', 'Filter')); end;
-    procedure NumberNext(): Text begin exit(KeptFilter(false, 'FindFirst', 'Next')); end;
-    procedure NumberAssign(): Text begin exit(KeptFilter(false, 'FindFirst', 'Assign')); end;
 }
 "#;
-
-#[test]
-fn next_after_a_find_of_one_key_depends_on_the_find() {
-    assert_eq!(text(numbered("CodeFindFirst")), "1 X 0");
-    assert_eq!(text(numbered("CodeFindSet")), "0  0");
-    assert_eq!(text(numbered("NumberFindFirst")), "1  5");
-    assert_eq!(text(numbered("NumberFindSet")), "0  0");
-    assert_eq!(text(numbered("CodeLoopReadingTheFilters")), "1 No.: 2");
-}
-
-/// No cell measures these: a Code key refuses, as before the key ran at all. Any other key keeps the answer it had then,
-/// which after a write was a refusal: the write itself did not run.
-#[test]
-fn next_not_directly_after_a_find_of_one_key_is_not_guessed() {
-    for routine in ["CodeModify", "CodeFilter", "CodeNext", "NumberModify", "NumberValidate"] {
-        let r = numbered(routine);
-        assert!(
-            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
-            "{routine}: {r:?}"
-        );
-    }
-    for routine in ["NumberFilter", "NumberNext", "NumberAssign", "NumberSetKey"] {
-        assert_eq!(text(numbered(routine)), "0  5", "{routine}");
-    }
-}
 
 fn numbered(routine: &str) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
     al_testkit::run_in(NUMBERED, "NK Probe", routine)

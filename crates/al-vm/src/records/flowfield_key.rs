@@ -90,7 +90,7 @@ impl Session {
     }
 
     /// A [`Session::measured_lookup_key`] whose lookups are all Code.
-    pub(super) fn code_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
+    fn code_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
         let calc = self.calc_of(t);
         self.measured_lookup_key(rec, t)
             && t.keys[rec.borrow().key]
@@ -191,10 +191,10 @@ impl Session {
     }
 
     /// `row`, the row that `Find()` or `Find('=')` read by the primary key of the buffer: under a measured lookup key it has
-    /// to stand at the position of the buffer too ([`Session::row_at_position`]), so the blank lookups that a find of one
-    /// key left find nothing. Any other key finds the row by its primary key. Through a RecordRef whose lookups of the key
-    /// are all blank it refuses a row it would find: BC finds nothing after a find of one key also when the looked up value
-    /// is blank itself, and the buffer does not say which of the two left the blank.
+    /// to stand at the position of the buffer too ([`Session::row_at_position`]). Any other key finds the row by its primary
+    /// key. Through a RecordRef whose lookups of the key are all blank it refuses a row it would find: BC finds nothing
+    /// there after a find of one primary key (corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank), and no other way to a
+    /// blank buffer is measured.
     pub(super) fn row_of_find_equal(
         &mut self,
         rec: &Rec,
@@ -218,21 +218,14 @@ impl Session {
         Ok(found)
     }
 
-    /// Whether the scan that runs is a find that AL calls on a Record or a RecordRef whose filters leave one primary key: BC
-    /// then sorts nothing, and the lookups of the key stay blank in the row it reads (`3`, `3|3` and `3&3`, not `3..3`).
-    fn finds_one_key(&self, rec: &Rec, t: &TableDef) -> bool {
-        use RecordOp::{Find, FindFirst, FindLast, FindSet};
-        Self::filters_one_key(rec, t)
-            && (empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::RecordRef
-                || [Find, FindFirst, FindLast, FindSet]
-                    .into_iter()
-                    .any(|m| self.is_al_record_call(m, rec)))
-    }
-
-    /// Whether a filter of `rec` leaves one value of a primary key of one field.
-    pub(super) fn filters_one_key(rec: &Rec, t: &TableDef) -> bool {
-        matches!(t.keys[0][..], [pk]
-            if rec.borrow().filters.iter().any(|f| f.field == pk && one_value(&f.expr).is_some()))
+    /// Whether a filter of `rec` leaves one value of a primary key field (`3`, `3|3` and `3&3`, not `3..3`). When that is
+    /// the whole primary key, BC sorts nothing and the lookups of the key stay blank in the row a find reads
+    /// (corpus-pr3024:"REC KLC Tests"/Single_Code), which is not built; a part of a composite one is not measured.
+    fn filters_primary_key_value(rec: &Rec, t: &TableDef) -> bool {
+        rec.borrow()
+            .filters
+            .iter()
+            .any(|f| t.keys[0].contains(&f.field) && one_value(&f.expr).is_some())
     }
 
     /// Whether the denied read of source table `source` (object id; `table` its index) for the FlowFields on `stack` goes
@@ -306,10 +299,17 @@ impl Session {
             .and_then(|at| self.engine.tables[c.table].as_ref().map(|s| &s.fields[at]))
     }
 
+    /// Whether `rec` is served under assumption `flowfield-lookup-key-order`: its key is a
+    /// [`Session::lookup_key_of_measured_types`], and no filter leaves one value of a primary key field. Everything else
+    /// runs or refuses as it did before that assumption.
+    fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
+        self.lookup_key_of_measured_types(rec, t) && !Self::filters_primary_key_value(rec, t)
+    }
+
     /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
     /// that is not temporary: the keys whose rows `order_lookup_key` measures. No lookup of a Code field stored as a
     /// number (`SQLDataType`) is measured (issue 12277).
-    pub(crate) fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
+    fn lookup_key_of_measured_types(&self, rec: &Rec, t: &TableDef) -> bool {
         let r = rec.borrow();
         if r.temporary {
             return false;
@@ -430,8 +430,14 @@ impl Session {
         if d.unpinned_buffer == Some(FLOWFIELD_KEY) {
             d.unpinned_buffer = None;
         }
-        if s.get_table_lookup_key && !d.temporary {
-            d.unpinned_buffer = d.unpinned_buffer.or(self.lookup_key_copy_mark(src)?);
+        // Whatever the filters are: without the mark, every method would run on the key.
+        if s.get_table_lookup_key
+            && !d.temporary
+            && s.unpinned_buffer == Some(FLOWFIELD_KEY)
+            && self.lookup_key_of_measured_types(src, &*self.table(src)?)
+        {
+            assume(Assumption::FlowfieldLookupKeyOrder);
+            d.unpinned_buffer = d.unpinned_buffer.or(Some(FLOWFIELD_KEY));
         }
         Ok(())
     }
@@ -662,22 +668,9 @@ impl Session {
         // (corpus:"LT Y82 Pk Tests", record/keys-sorting/KeyPunctuationOrder.al:194-251; lookup values: corpus PR 2964).
         // Any other FlowField key keeps the plain order.
         let measured = self.measured_lookup_key(rec, t);
-        let one_key = measured && self.finds_one_key(rec, t);
-        let after = match measured {
-            true => &self.position_after_one_key(rec, t, after),
-            false => after,
-        };
         while let Some(stored) = self.scan_plain(rec, t, true, cursor.take())? {
-            let at = position(t, key, &stored);
-            let row = self.fill_key(rec, t, stored.clone(), None)?;
-            if one_key && after.is_none() {
-                if !Self::same_key_values(t, key, &row, &at) {
-                    assume(Assumption::FlowfieldLookupKeyOrder);
-                    self.note_one_key_find(rec, t, &stored, &row);
-                }
-                return Ok(Some(Some(stored)));
-            }
-            cursor = Some(at);
+            cursor = Some(position(t, key, &stored));
+            let row = self.fill_key(rec, t, stored, None)?;
             rows.push((position(t, key, &row), row));
         }
         let mask = rec.borrow().field_descending;
@@ -716,11 +709,7 @@ impl Session {
         if measured && hit != nearest(false) {
             assume(Assumption::FlowfieldLookupKeyOrder);
         }
-        let row = hit.map(|hit| rows.swap_remove(hit).1);
-        if measured && after.is_some() {
-            return self.next_after_one_key(rec, t, forward, row).map(Some);
-        }
-        Ok(Some(row))
+        Ok(Some(hit.map(|hit| rows.swap_remove(hit).1)))
     }
 }
 
@@ -737,7 +726,7 @@ fn selects_by_order(e: &FilterExpr) -> bool {
 }
 
 /// The one value `e` leaves: `3`, `3|3` or `3&3`. The text `3..3` counts as a range in BC.
-pub(super) fn one_value(e: &FilterExpr) -> Option<&Value> {
+fn one_value(e: &FilterExpr) -> Option<&Value> {
     let equal = |a: &Value, b: &Value| ops::compare(a, b).is_ok_and(|o| o == std::cmp::Ordering::Equal);
     match e {
         FilterExpr::Eq(v) => Some(v),

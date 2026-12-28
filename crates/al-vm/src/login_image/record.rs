@@ -7,7 +7,6 @@ use super::freeze::{Holder, Walker};
 use super::plain::PlainFilter;
 use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
-use al_builtins::one_key_find::{FoundBy, OneKeyFind};
 use al_builtins::value::{
     Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt,
     ProbedSource, RecordState, RowOrigin, RowSource, TableGlobals, Value, VersionEntry, VersionSource,
@@ -66,8 +65,6 @@ pub(crate) struct RecordNode {
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
     get_table_lookup_key: bool,
-    /// The looked up values a find of one key left out, by position; which find it was does not survive a copy.
-    one_key_find: Option<(Vec<usize>, Vec<Frozen>)>,
     view_assumptions: std::collections::BTreeSet<al_builtins::assumptions::Assumption>,
     buffer_assumption: Option<al_builtins::value::BufferAssumption>,
     innermost_xrec_assumed: bool,
@@ -268,7 +265,6 @@ impl Walker<'_> {
             globals,
             unpinned_buffer,
             get_table_lookup_key,
-            one_key_find,
             view_assumptions,
             buffer_assumption,
             innermost_xrec_assumed,
@@ -344,13 +340,6 @@ impl Walker<'_> {
         let dirty_base = rows(self, dirty_base, "dirty base")?;
         let last_modify = rows(self, last_modify, "last modify")?;
         let is_dirty_base = self.dirty(is_dirty_base, path)?;
-        let one_key_find = match one_key_find.get() {
-            Some(left) => {
-                let (places, values): (Vec<usize>, Vec<Value>) = left.looked_up.iter().cloned().unzip();
-                Some((places, self.field_values(&values, &format!("{path} looked up values"))?))
-            }
-            None => None,
-        };
         let load = self.load(load, path)?;
         let own_read = match &own_read.0 {
             Some(m) => Some(self.own_read(m, temp_id.as_ref().map(|t| t.id()), path)?),
@@ -409,7 +398,6 @@ impl Walker<'_> {
             globals,
             unpinned_buffer: *unpinned_buffer,
             get_table_lookup_key: *get_table_lookup_key,
-            one_key_find,
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: buffer_assumption.clone(),
             innermost_xrec_assumed: *innermost_xrec_assumed,
@@ -612,7 +600,6 @@ impl Maker<'_> {
             globals,
             unpinned_buffer,
             get_table_lookup_key,
-            one_key_find,
             view_assumptions,
             buffer_assumption,
             innermost_xrec_assumed,
@@ -688,13 +675,6 @@ impl Maker<'_> {
             globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g)),
             unpinned_buffer: *unpinned_buffer,
             get_table_lookup_key: *get_table_lookup_key,
-            one_key_find: match one_key_find {
-                Some((places, values)) => OneKeyFind::new(
-                    FoundBy::Unknown,
-                    places.iter().copied().zip(self.field_values(values)).collect(),
-                ),
-                None => OneKeyFind::default(),
-            },
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: buffer_assumption.clone(),
             innermost_xrec_assumed: *innermost_xrec_assumed,

@@ -352,7 +352,6 @@ pub(crate) mod tests {
             globals: Default::default(),
             unpinned_buffer: None,
             get_table_lookup_key: false,
-            one_key_find: Default::default(),
             uncreated_import: Default::default(),
             view_assumptions: Default::default(),
             buffer_assumption: None,

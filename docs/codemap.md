@@ -90,7 +90,6 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
-- `one_key_find.rs`: What a find of one primary key under a lookup FlowField key left in a record variable. Entry: `OneKeyFind`.
 - `ops.rs`: Value operations: conversion, arithmetic, comparison. Entry: `convert`.
 - `ops_marked_text_tests.rs`: Tests of `ops::compare` on marked texts. Entry: none.
 - `ops/quotient.rs`: `/` of two numbers; `/`, `div`, `mod` with a Duration. Entry: `whole_quotient`, `duration_divide`.
