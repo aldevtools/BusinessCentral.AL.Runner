@@ -53,6 +53,30 @@ fn the_unindented_form_writes_no_added_line_end() {
     assert_eq!(write(UTF8, &[32], true), (format!("{UTF8} <a />"), false));
 }
 
+/// A character XML 1.0 does not allow: the runner writes it where BC raises, so the text keeps what it was.
+#[test]
+fn a_document_with_a_disallowed_character_keeps_one_line_end_in_both_forms() {
+    for (code, expected) in [(10u8, "\r\n\r\n"), (32, " ")] {
+        let src = format!(
+            "codeunit 50100 C {{ procedure F(): Text var W: XmlWriteOptions; Doc: XmlDocument; Root: XmlElement; C: Text[1]; B: Text[1]; T: Text;
+                begin
+                    C[1] := {code};
+                    B[1] := 1;
+                    W.PreserveWhitespace(true);
+                    XmlDocument.ReadFrom('{UTF8}' + C + '<a/>', Doc);
+                    Doc.GetRoot(Root);
+                    Root.Add(XmlText.Create(B));
+                    Doc.WriteTo(W, T);
+                    exit(T);
+                end; }}"
+        );
+        take_hits();
+        let written = text(al_testkit::run_with(&src, "C", "F", vec![]).map(|(v, _)| v));
+        assert_eq!(written, format!("{UTF8}{expected}<a>\u{1}</a>"), "{code}");
+        assert!(!take_hits().contains(&Assumption::XmlDeclarationLineBreak), "{code}");
+    }
+}
+
 #[test]
 fn without_a_read_encoding_nothing_is_added() {
     for declaration in ["", "<?xml version=\"1.0\"?>", "<?xml version=\"1.0\" encoding=\"\"?>"] {

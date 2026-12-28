@@ -800,7 +800,7 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
             }) {
                 Some(s) => {
                     if i == 0 {
-                        end_declaration_line(w, own_decl, &s);
+                        end_declaration_line(w, h, own_decl, &s);
                     }
                     let mut esc = String::new();
                     escape_dom_text(&s, &mut esc);
@@ -820,14 +820,25 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
 /// A single line end read after a read declaration with an encoding, written indented, is pinned
 /// (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`). Every result that differs from "one line
 /// end there, in both forms, and none elsewhere" is assumed (`xml-declaration-line-break`, corpus PR 3025).
-fn end_declaration_line(w: &mut Writer, own_decl: Option<bool>, text: &str) {
-    let ends = w.indent && own_decl.is_some();
-    if ends != (own_decl == Some(false) && text == "\n") {
+/// A document with a disallowed character keeps that older answer: BC stops such a write elsewhere than the runner does
+/// (corpus PR 3025 measured no document like it).
+fn end_declaration_line(w: &mut Writer, doc: &Handle, own_decl: Option<bool>, text: &str) {
+    let older = own_decl == Some(false) && text == "\n";
+    let differs = (w.indent && own_decl.is_some()) != older && !holds_disallowed(doc);
+    if differs {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlDeclarationLineBreak);
     }
-    if ends {
+    if older != differs {
         w.push_text("\n");
     }
+}
+
+/// Whether a value of `h` or of a node below it holds a character XML 1.0 does not allow, or half of a surrogate pair.
+fn holds_disallowed(h: &Handle) -> bool {
+    let own = with(h, |d| checked_values(d))
+        .iter()
+        .any(|(value, ..)| value.has_lone() || value.chars().any(parse::is_invalid_xml_char));
+    own || children_of(h).iter().any(holds_disallowed)
 }
 
 /// The content of `h` without indentation (`InnerXml`).
