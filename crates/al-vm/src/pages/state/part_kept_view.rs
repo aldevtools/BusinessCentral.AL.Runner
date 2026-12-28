@@ -22,6 +22,9 @@ pub struct PartKeptView {
     client: Option<KeptPartView>,
     /// The row the client stands on, while code of the part moved Rec off it.
     client_row: Option<Vec<Value>>,
+    /// The part opened with a filter of filter group 0 that no cell has for a temporary Worksheet
+    /// (`temp_sheet_parts.rs` `sheet_drop_open_filters`).
+    open_filters_unmeasured: bool,
 }
 
 /// What the test did to a part since it opened, beyond moves and reads.
@@ -59,6 +62,7 @@ impl PartKeptView {
             arrived_by_goto,
             client,
             client_row,
+            open_filters_unmeasured,
         } = self;
         kept.is_none()
             && !*untouched
@@ -68,6 +72,17 @@ impl PartKeptView {
             && !*arrived_by_goto
             && client.is_none()
             && client_row.is_none()
+            && !*open_filters_unmeasured
+    }
+
+    /// The part opened with a group 0 filter no cell has.
+    pub fn note_unmeasured_open_filters(&mut self) {
+        self.open_filters_unmeasured = true;
+    }
+
+    /// Whether `note_unmeasured_open_filters` ran.
+    pub fn open_filters_unmeasured(&self) -> bool {
+        self.open_filters_unmeasured
     }
 
     /// The part's Update kept `view`; a later Update keeps its own.

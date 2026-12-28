@@ -1,0 +1,23 @@
+{
+  "id": "6b1f0c44-8230-4e0a-8d11-2870aa000003",
+  "name": "Neighbors filter eq text hosts B",
+  "publisher": "al-runner probes",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 52400,
+      "to": 52499
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "6b1f0c44-8230-4e0a-8d11-2870aa000002",
+      "name": "Neighbors filter eq text hosts A",
+      "publisher": "al-runner probes",
+      "version": "1.0.0.0"
+    }
+  ]
+}
