@@ -742,10 +742,10 @@ impl Session {
     /// corpus:"ALT Page Update Test": ValidateBegin;ValidateEnd;HostAGCR).
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
+        self.end_landings_at_update(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
         self.note_saved_scan_update(st, save);
-        self.note_landed_host_update(st);
         st.borrow_mut().saving_update_asked |= save;
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);

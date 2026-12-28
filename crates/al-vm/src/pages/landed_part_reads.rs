@@ -32,10 +32,8 @@ pub enum LookupReads {
     Followed,
     /// The test's OK or Cancel ran the pending reads; the close saves the row the test typed next. The next call ends it.
     Closing,
-    /// The host's own `CurrPage.Update` was asked from the OnValidate of a control that is not bound to a page variable. No
-    /// cell measures that: the rule ends where the parts would read, or at the next call.
-    Ending,
-    /// The page closed, or the test made a call the matrix does not hold.
+    /// The page closed, or the test made a call the matrix does not hold, or an Update was asked for that it does not hold
+    /// (`end_landings_at_update`).
     Ended,
 }
 
@@ -68,8 +66,7 @@ impl Session {
 
     /// The page facts of the rule, on a host whose test made no call that ends it.
     pub(super) fn lookup_part_reads(&self, host: &St, part: &St, control: usize) -> bool {
-        let follows = matches!(host.borrow().lookup_reads, LookupReads::Followed | LookupReads::Ending)
-            && !host.borrow().tree_calls_unknown;
+        let follows = host.borrow().lookup_reads == LookupReads::Followed && !host.borrow().tree_calls_unknown;
         follows && self.linked_part_of_lookup(host, part, control)
     }
 
@@ -300,12 +297,14 @@ impl Session {
     /// makes, so each part with such a landing runs its pending read first, the last part first; the open of a descending part keeps
     /// main's reads.
     fn end_landings(&mut self, st: &St) -> Result<(), Signal> {
-        for part in self.landed_parts(st).iter().rev() {
+        let landed = self.landed_parts(st);
+        // First, so an Update asked for by a read below does not end the rule again.
+        Self::tree_root(st).0.borrow_mut().lookup_reads = LookupReads::Ended;
+        for part in landed.iter().rev() {
             if part.borrow().find_window_at_view_start {
                 self.read_pending_row(part)?;
             }
         }
-        Self::tree_root(st).0.borrow_mut().lookup_reads = LookupReads::Ended;
         Ok(())
     }
 
@@ -313,10 +312,8 @@ impl Session {
     /// part its own alone (TP3R/F_G_PACT_OK_3).
     pub(super) fn landed_parts_before_call(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         let Some(call) = call else { return Ok(()) };
-        if matches!(
-            Self::tree_root(st).0.borrow().lookup_reads,
-            LookupReads::Closing | LookupReads::Ending
-        ) {
+        let closing = Self::tree_root(st).0.borrow().lookup_reads == LookupReads::Closing;
+        if closing {
             self.end_landings(st)?;
         }
         Self::selection_before_call(st, call, Self::invokes_close(st));
@@ -524,25 +521,16 @@ impl Session {
 
     /// The SetValue `call` of a control of the host `st` ran: each part its OnValidate asked for an Update reads again. The other
     /// parts keep their pending read (ULP3R/F_M2_OK_3, UOP3R/F_M2_OK_3 `M2[hVal 2F=>:11 2R1 ...] OK[R1]`).
-    ///
-    /// A control bound to anything but a page variable ends the rule, for the part's own Update and for the host's.
     pub(super) fn landed_parts_after_write(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         let Some(TestCall::Write(control)) = call else {
             return Ok(());
         };
-        if st.borrow().host.is_some() {
+        if st.borrow().host.is_some() || !self.update_measured_from(st, control) {
             return Ok(());
         }
-        if st.borrow().lookup_reads == LookupReads::Ending {
-            return self.end_landings(st);
-        }
         for part in self.landed_parts(st) {
-            if !part.borrow().refresh.asked_by_update() {
-                continue;
-            }
-            match self.update_measured_from(st, control) {
-                true => _ = self.landed_part_after_update(&part)?,
-                false => self.end_landings(&part)?,
+            if part.borrow().refresh.asked_by_update() {
+                self.landed_part_after_update(&part)?;
             }
         }
         Ok(())
@@ -556,18 +544,18 @@ impl Session {
         )
     }
 
-    /// The host `st` asks its own `CurrPage.Update`: from the OnValidate of a control no Update is measured in, the rule ends
-    /// (`LookupReads::Ending`). The trigger still runs, so nothing is read here.
-    pub(super) fn note_landed_host_update(&self, st: &St) {
-        if st.borrow().host.is_some() || self.landed_parts(st).is_empty() {
-            return;
+    /// The page `st`, a host or its part, asks for `CurrPage.Update` while the test sets a control of the host: a control no Update
+    /// is measured from ends the rule here, before the refresh reads anything, for every part, also one that shows no stored row.
+    pub(super) fn end_landings_at_update(&mut self, st: &St) -> Result<(), Signal> {
+        let (host, _) = Self::tree_root(st);
+        if !host.borrow().lookup || host.borrow().lookup_reads != LookupReads::Followed {
+            return Ok(());
         }
-        let call = st.borrow().tree_calls.last().copied();
+        let call = host.borrow().tree_calls.last().copied();
         // The index is one of the host's controls only when the call was made on the host.
-        if let Some(TestCall::Write(control)) = call.filter(|c| c.part.is_none()).map(|c| c.call)
-            && !self.update_measured_from(st, control)
-        {
-            st.borrow_mut().lookup_reads = LookupReads::Ending;
+        match call.filter(|c| c.part.is_none()).map(|c| c.call) {
+            Some(TestCall::Write(control)) if !self.update_measured_from(&host, control) => self.end_landings(&host),
+            _ => Ok(()),
         }
     }
 
@@ -576,10 +564,6 @@ impl Session {
     /// before the action (QP3R/F_SFLD_HACT_OK_3) and the same value in the linked field (QP3R/F_SLNK_SLNK_OK_3) read nothing.
     pub(super) fn landed_part_keeps_link(&mut self, host: &St, part: &St) -> Result<bool, Signal> {
         if !self.is_landed_part(part) {
-            return Ok(false);
-        }
-        if Self::tree_root(part).0.borrow().lookup_reads == LookupReads::Ending {
-            self.end_landings(part)?;
             return Ok(false);
         }
         let (call, on_host) = match host.borrow().tree_calls.last() {
