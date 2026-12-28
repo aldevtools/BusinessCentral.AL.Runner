@@ -126,7 +126,8 @@ fn a_method_no_cell_has_keeps_the_answer_of_the_read_list() {
     );
     // Each pass rests on whether the read started the transaction, so each is flagged; the open that the read list decides the
     // same way, or that catches the error of the set, leaves nothing a test sees.
-    let flagged = |r: &al_testrun::runtime::TestResult| r.assumptions.contains(&Assumption::CompanyOpenPendingTransaction);
+    let flagged =
+        |r: &al_testrun::runtime::TestResult| r.assumptions.contains(&Assumption::CompanyOpenPendingTransaction);
     let outcomes: Vec<_> = (rt.results().iter())
         .map(|r| (r.test.as_str(), &r.outcome, flagged(r)))
         .collect();
