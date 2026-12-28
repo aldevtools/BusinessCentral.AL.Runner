@@ -88,11 +88,7 @@ fn a_disallowed_character_in_an_element_value_keeps_the_older_line_end() {
         "Root.Add(XmlElement.Create('c', B));",
     ] {
         for (code, indented, line_end) in [(10u8, false, "\r\n\r\n"), (32, true, " ")] {
-            let again = if indented {
-                "W.PreserveWhitespace(false);"
-            } else {
-                ""
-            };
+            let again = if indented { "W.PreserveWhitespace(false);" } else { "" };
             let src = format!(
                 "codeunit 50100 C {{ procedure F(): Text var W: XmlWriteOptions; Doc: XmlDocument; Root: XmlElement; C: Text[1]; B: Text[1]; T: Text;
                     begin
