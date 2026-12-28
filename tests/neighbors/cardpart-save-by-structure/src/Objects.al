@@ -43,6 +43,12 @@ codeunit 78620 "Nb Worker"
                     Own.Modify();
                     Header.Get('Z');
                 end;
+            // Rec moves to another header and stores that one.
+            'MODOTHER':
+                begin
+                    Header.Get('Z');
+                    Header.Modify();
+                end;
             else begin
                 Header."Scanned Package" := Header."Package Code";
                 if ScanText <> 'NOMODIFY' then

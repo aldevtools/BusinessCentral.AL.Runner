@@ -455,6 +455,123 @@ codeunit 78622 "Nb Tests"
         Expect(Page.ScannedPackage.Value(), 'FIRST');
     end;
 
+    [Test]
+    procedure Main_ModifiesAnotherRow()
+    var
+        Header: Record "Nb Header";
+        Page: TestPage "Nb Served";
+    begin
+        if not Header.Get('Z') then begin
+            Header."No." := 'Z';
+            Header.Insert(true);
+        end;
+        Page.OpenNew();
+        Page.No.SetValue('MO');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('MODOTHER');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_ListOnNewRecord()
+    var
+        Page: TestPage "Nb List New Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('NR');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_ListControlTrigger()
+    var
+        Page: TestPage "Nb List Control Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('CT');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_LineTableValidate()
+    var
+        Page: TestPage "Nb List Validate Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('TV');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_LineTableSubscriber()
+    var
+        Page: TestPage "Nb List Sub Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('TS');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_LineTableExtension()
+    var
+        Page: TestPage "Nb List Extd Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('TE');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_HostCaptionClass()
+    var
+        Page: TestPage "Nb Caption Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('HK');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_ListCaptionClass()
+    var
+        Page: TestPage "Nb Line Caption Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('LC');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
     local procedure Expect(Actual: Text; Wanted: Text)
     begin
         if Actual <> Wanted then
