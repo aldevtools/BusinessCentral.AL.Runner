@@ -208,7 +208,7 @@ impl Session {
                     (true, Nothing) | (false, OtherRecord { committed: true })
                 )
                     // OpenView, on a Document with parts and one of the measured row trigger sets
-                    // (corpus-pr3000:"APH Matrix Tests"/Curr_Modify_OpenView_CalcOnly and its three siblings).
+                    // (corpus-pr3000:"APH Matrix Tests"/CM_View_Calc and the RM, RCM and FM cells of the same name).
                     || (!edit && change == Nothing && self.row_triggered(st)));
         }
         match page_type {
