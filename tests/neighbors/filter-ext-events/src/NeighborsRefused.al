@@ -29,3 +29,21 @@ codeunit 50100 "HXV Refused Tests"
         P.Close();
     end;
 }
+
+// The interface is called in an app that does not depend on the app of the implementation
+codeunit 50101 "HXV Iface Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RaisedThroughInterfaceOfLowerApp_EqOne()
+    var
+        P: TestPage "HXV Host Iface";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=1');
+        P.Close();
+    end;
+}

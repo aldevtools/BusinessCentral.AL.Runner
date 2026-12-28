@@ -31,6 +31,12 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::LibraryValue;
 use std::rc::Weak;
 
+/// Whether codeunit `object` lists an interface after `implements` ([`al_ir::IMPLEMENTS_INTERFACE`]).
+pub(crate) fn lists_interface(program: &al_ir::Program, object: usize) -> bool {
+    let properties = &program.objects.heads()[object].properties;
+    properties.iter().any(|(k, _)| k == al_ir::IMPLEMENTS_INTERFACE)
+}
+
 impl Session {
     /// Whether object `object` is a codeunit that is not SingleInstance: a variable of it holds an instance of its own,
     /// which `Clear` replaces and an assignment shares (ClearSharedCodeunit.al codeunit 75580 "CLX Store"). A SingleInstance
@@ -958,7 +964,7 @@ impl Session {
             .is_some_and(|o| measured(o, store, holding, hold))
             && (holding != Holding::SharedUncalled
                 || !five_stores(store)
-                || self.implements_no_interface(rc.borrow().object as usize))
+                || !lists_interface(&self.engine.program, rc.borrow().object as usize))
     }
 
     /// The cells of `ClearAll()` in owner kind `o` that open corpus PR 2867 measures beside [`measured`]'s, for
@@ -980,12 +986,6 @@ impl Session {
             && five_stores(store)
             && !hold.shared()
             && (holding != Holding::Written || self.wrapped_store_shared(rc))
-    }
-
-    /// Whether codeunit `object` lists no interface after `implements` ([`al_ir::IMPLEMENTS_INTERFACE`]).
-    fn implements_no_interface(&self, object: usize) -> bool {
-        let o = &self.engine.program.objects[object];
-        o.properties.iter().all(|(k, _)| k != al_ir::IMPLEMENTS_INTERFACE)
     }
 
     /// Whether a global of instance `rc`, or of an instance a codeunit global of it holds, holds a scalar other than its

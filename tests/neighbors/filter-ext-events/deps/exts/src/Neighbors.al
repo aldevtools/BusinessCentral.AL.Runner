@@ -75,3 +75,45 @@ codeunit 52436 "HXV Subscribers"
         Log.Add('X');
     end;
 }
+
+// The procedure that raises the event is called by an implementation of an interface of the lower app
+pageextension 52437 "HXV Iface Ext" extends "HXV Host Iface"
+{
+    trigger OnOpenPage()
+    var
+        Impl: Codeunit "HXV Iface Impl";
+    begin
+        Impl.Raise();
+    end;
+
+    procedure "HXV Raise Iface"()
+    begin
+        OnExtRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnExtRaise(var Line: Record "XA HXE Line")
+    begin
+    end;
+}
+
+codeunit 52437 "HXV Iface Impl" implements "HXV IRaise"
+{
+    procedure Raise()
+    var
+        Host: Page "HXV Host Iface";
+    begin
+        Host."HXV Raise Iface"();
+    end;
+}
+
+codeunit 52438 "HXV Iface Subscribers"
+{
+    [EventSubscriber(ObjectType::Page, Page::"HXV Host Iface", 'OnExtRaise', '', false, false)]
+    local procedure OnIface(var Line: Record "XA HXE Line")
+    var
+        Log: Codeunit "XA HXE Log";
+    begin
+        Log.Add('X');
+    end;
+}

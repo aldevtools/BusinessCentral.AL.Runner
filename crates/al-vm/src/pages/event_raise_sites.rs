@@ -154,7 +154,8 @@ impl Callers {
 }
 
 /// The objects whose code can call one of `routines`: the object of a `local` one, else those of its app and of the apps
-/// that depend on it.
+/// that depend on it. A procedure of a codeunit that implements an interface can be called through the interface from
+/// any app, also one that does not depend on the codeunit's app: then every compiled object.
 fn objects_that_can_call(
     program: &ir::Program,
     apps: &crate::app_graph::AppGraph,
@@ -163,11 +164,13 @@ fn objects_that_can_call(
     let heads = program.objects.heads();
     let mut own = HashSet::new();
     let mut declaring = HashSet::new();
+    let mut through_interface = false;
     for &(o, r) in routines {
         let routine = &program.objects[o].routines[r];
         own.insert(o);
         if !routine.local && !routine.is_trigger {
             declaring.insert(heads[o].app as usize);
+            through_interface |= crate::clear_shared_codeunit::lists_interface(program, o);
         }
     }
     let can = |app: usize| declaring.iter().any(|&d| d == app || apps.view_all().depends(app, d));
@@ -179,7 +182,8 @@ fn objects_that_can_call(
             .unwrap_or(!declaring.is_empty())
     };
     let all = heads.iter().enumerate();
-    all.filter(|(o, h)| own.contains(o) || (!h.uncompiled && h.routine_count > 0 && in_app(h.app)))
+    let scanned = |h: &ir::ObjectHead| !h.uncompiled && h.routine_count > 0 && (through_interface || in_app(h.app));
+    all.filter(|(o, h)| own.contains(o) || scanned(h))
         .map(|(o, _)| o)
         .collect()
 }
