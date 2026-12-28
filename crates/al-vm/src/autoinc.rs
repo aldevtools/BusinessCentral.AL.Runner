@@ -129,8 +129,8 @@ impl Session {
         }
     }
 
-    /// `Truncate`: deletes every row without triggers and, with `reset`, restarts the
-    /// AutoIncrement counter (corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue). Guards the
+    /// `Truncate`: deletes the rows of the view without triggers and, with `reset` (no argument or `true`), restarts the
+    /// AutoIncrement counter after the highest value left (`restart_truncated`). Guards the
     /// corpus pins raise their message; the rest of the guards BC runs are refused.
     pub(crate) fn truncate(
         &mut self,
@@ -227,10 +227,15 @@ impl Session {
         if (self.ret_used || !filters.is_empty() || !flow_field_filters.is_empty())
             && self.global_enabled(t, crate::globaltriggers::GlobalOp::Delete)?
         {
-            return unsupported(format!(
-                "Truncate on {}, which has the OnDatabaseDelete event enabled (whether BC refuses it is not pinned)",
-                t.name
-            ));
+            if !flow_field_filters.is_empty() {
+                return unsupported(format!(
+                    "Truncate on {}, which has the OnDatabaseDelete event enabled (whether BC refuses it is not pinned)",
+                    t.name
+                ));
+            }
+            // A filter or a used result deletes the same rows and raises no event either
+            // (corpus-pr3011:"LT Marks Trunc Global"/GlobalAssigned_OffFilter).
+            al_builtins::assumptions::assume(Assumption::TruncateDatabaseDeleteEnabled);
         }
         if !flow_field_filters.is_empty() {
             return error("Truncate does not support filters on FlowFields.");
@@ -241,14 +246,46 @@ impl Session {
         let slot = Self::counter_slot(t, &cx.company);
         let counter = self.counter(t, &slot);
         self.truncate_undo.entry(slot.clone()).or_insert(counter);
-        if reset {
-            self.autoinc.insert(slot, 0);
-        }
         self.writes.delete();
-        self.truncate_rows(t, rec, &cx, &filters, argument)?;
+        let restarts = self.truncate_rows(t, rec, &cx, &filters)?;
+        // The value `Truncate(true)` alone restarted at 0 and every other call kept: what no corpus pin covers is assumed
+        // where the counter differs from it.
+        let unrestarted = if argument && reset { 0 } else { counter };
+        self.restart_truncated(t, rec, &cx, reset && restarts, counter, unrestarted)?;
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
         Ok(Value::Boolean(true))
+    }
+
+    /// The AutoIncrement counter after a `Truncate`. One that `restarts` it continues after the highest value the table
+    /// still holds, filtered or unmarked rows included, and at 1 with none above 0; any other keeps `counter`
+    /// (corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue,
+    /// corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Last, Counter_ResetTrue_FilterLast, Counter_Gap_Negative).
+    /// `assumed_from`: the value to compare with, a difference from it is flagged.
+    fn restart_truncated(
+        &mut self,
+        t: &TableDef,
+        rec: &crate::records::Rec,
+        cx: &al_data::AccessContext,
+        restarts: bool,
+        counter: i64,
+        assumed_from: i64,
+    ) -> Result<(), Signal> {
+        // A table whose AutoIncrement fields are refused takes no value from the counter.
+        let Some(field) = self.auto_increment_field(t).ok().flatten() else {
+            return Ok(());
+        };
+        let next_from = if restarts {
+            let highest = (self.store_for(rec)?).read_silently(|s| s.highest_of(cx, t, |row| number(&row[field])));
+            highest.unwrap_or(0).max(0)
+        } else {
+            counter
+        };
+        if next_from != assumed_from {
+            al_builtins::assumptions::assume(Assumption::TruncateReseedsCounter);
+        }
+        self.autoinc.insert(Self::counter_slot(t, &cx.company), next_from);
+        Ok(())
     }
 
     /// `Truncate` inside a TryFunction whose result is used raises its own error (corpus:"Test Record Truncate Try"), also

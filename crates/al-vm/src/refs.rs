@@ -1467,9 +1467,8 @@ impl Session {
                 // A RecordRef.Insert of AL code is queued as a Record's (`insert_buffer.rs`).
                 self.recordref_record_op(method, &rec, args)
             }
-            // As Record.Truncate: every row the filters select goes, with or without the argument
-            // (corpus:"LT P92 Counts"/Truncate_Unfiltered, corpus:"LT P92 Counts"/Truncate_WithFilter, corpus:"LT P92 Counts"/Truncate_WithoutTriggerArgument, Truncate_Unfiltered, Truncate_WithFilter,
-            // Truncate_WithoutTriggerArgument).
+            // The Record operation itself: the rows of the filters, of them only the marked ones with MarkedOnly on
+            // (corpus:"LT P92 Counts"/Truncate_WithFilter, corpus-pr3011:"LT Marks Trunc RecRef"/RR_Some_Plain).
             "Truncate" => {
                 self.recordref_permission_call();
                 self.recordref_record_op(method, &rec, args)

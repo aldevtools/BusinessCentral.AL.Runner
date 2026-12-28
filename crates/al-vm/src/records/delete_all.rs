@@ -81,21 +81,22 @@ impl Session {
         out
     }
 
-    /// The rows a `Truncate` of `rec` removes, without triggers: those of `filters`, and of them only the marked ones for
-    /// `Truncate()` with MarkedOnly on, its result not used and no OnDatabaseDelete event
-    /// (corpus-pr3011:"LT Marks CalcSums"/Truncate_OneMarked_MarkedOnly, Truncate_NoneMarked_MarkedOnly and
-    /// Truncate_MarkedOnly_AndFilter). Every other Truncate removes all of `filters`.
+    /// The rows a `Truncate` of `rec` removes, without triggers: those of `filters`, and with MarkedOnly on only the marked
+    /// ones of them, whatever the argument, a used result or the OnDatabaseDelete event
+    /// (corpus-pr3011:"LT Marks Trunc Result"/ResetTrue_Some, ResetFalse_Some, IfResult_Some, Assigned_None;
+    /// corpus-pr3011:"LT Marks Trunc Global"/Global_Some, GlobalAssigned_Filter).
+    /// Returns whether the AutoIncrement counter may restart: not for MarkedOnly on a variable without any mark
+    /// (corpus-pr3011:"LT Marks Trunc RecRef"/Rec_None_True), but with a mark outside the filters, which removes no row
+    /// (Rec_Outside_True).
     pub(crate) fn truncate_rows(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         cx: &al_data::AccessContext,
         filters: &[al_builtins::filter::FieldFilter],
-        argument: bool,
-    ) -> Result<(), Signal> {
-        let marked =
-            rec.borrow().marked_only && !argument && !self.ret_used && !self.global_enabled(t, GlobalOp::Delete)?;
-        if marked {
+    ) -> Result<bool, Signal> {
+        let restarts = !(rec.borrow().marked_only && rec.borrow().marks.is_empty());
+        if rec.borrow().marked_only {
             // The scan passes the marked rows only (`Session::mark_passes`); `read` counts no read of AL code.
             let rows = self.rows_in_order(rec, t, true, false)?;
             let in_filters = (self.store_for(rec)?)
@@ -106,10 +107,11 @@ impl Session {
                 for row in rows {
                     self.store_delete(rec, cx, t, &t.primary_key(&row))?;
                 }
-                return Ok(());
+                return Ok(restarts);
             }
         }
-        self.store_delete_all(rec, cx, t, filters)
+        self.store_delete_all(rec, cx, t, filters)?;
+        Ok(restarts)
     }
 
     /// The rows of `delete_all_selected` one by one, each a `Delete` of `run` with its triggers and events, on one fresh set of
