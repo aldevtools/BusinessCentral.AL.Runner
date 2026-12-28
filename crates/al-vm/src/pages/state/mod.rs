@@ -1492,7 +1492,7 @@ pub struct PageState {
     pub control_failed_as_measured: bool,
     /// The page control's own OnValidate while it runs (`code_inserted_new_line.rs` `run_control_onvalidate`).
     pub control_onvalidate: Option<ControlOnValidate>,
-    /// A control's own OnValidate left Rec on another row (primary key) since the page opened.
+    /// A trigger of a control's validation left Rec on another row (primary key) since the page opened.
     pub onvalidate_moved_row: bool,
     /// `CurrPage.SaveRecord()` saved the row page code found from the new-row line through assumption
     /// `new-line-saverecord-found-row` in the running test call; taken when that call ends (`refresh_new_line.rs`).

@@ -395,7 +395,7 @@ impl Session {
                     | TestCall::Other(PageMethod::GetFilter)
             ) || self.writes_extension_variable(st, *c)
         };
-        // Such a write whose OnValidate moved Rec to another row is not served: BC keeps the row the test page shows
+        // Such a write after a validation that moved Rec to another row is not served: BC keeps the row the test page shows
         // ("XA HXW Tests" `Move_Bool`, `Move_Enum` of corpus PR 2919), the runner shows Rec's.
         let moved = st.borrow().onvalidate_moved_row;
         matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..]
@@ -450,7 +450,7 @@ impl Session {
     /// - an event subscriber of the page, static or `Manual`, on a host with InsertAllowed = false, listens to an event of
     ///   `events_outside_filters` (`SetFilter` raises none of them: corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919
     ///   "XA HXS Tests", corpus PR 2923 "XA HXE Tests"); no event subscriber of a FactBox. Such a page is served only while no
-    ///   OnValidate moved Rec to another row (corpus PR 2919 "XA HXW Tests" `Move_*`).
+    ///   trigger of a validation moved Rec to another row (corpus PR 2919 "XA HXW Tests" `Move_*`).
     pub(super) fn extended_reads_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let within =

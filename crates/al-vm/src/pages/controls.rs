@@ -1083,7 +1083,7 @@ impl Session {
                     .inspect_err(|_| from_validation.set(true))?;
             }
             for (e, r) in &ext_before {
-                self.owner_routine(st, Some(*e), *r)
+                self.noting_moved_row(st, |s| s.owner_routine(st, Some(*e), *r))
                     .inspect_err(|_| from_validation.set(true))?;
             }
             if let Some(r) = ctl.trigger("onvalidate") {
@@ -1097,7 +1097,7 @@ impl Session {
                 }
             }
             for (e, r) in &ext_after {
-                self.owner_routine(st, Some(*e), *r)
+                self.noting_moved_row(st, |s| s.owner_routine(st, Some(*e), *r))
                     .inspect_err(|_| from_validation.set(true))?;
             }
             if rec_bound {

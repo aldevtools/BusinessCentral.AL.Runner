@@ -15,7 +15,23 @@ page 51561 "XW Host"
     SourceTableTemporary = true;
     InsertAllowed = false;
     DeleteAllowed = false;
-    layout { area(Content) { repeater(R) { field(IdCtl; Rec.Id) { } field(HistCtl; Rec.IsHist) { } field(KindCtl; Rec.Kind) { } } } }
+    layout
+    {
+        area(Content)
+        {
+            field(PickCtl; Pick) { trigger OnValidate() begin end; }
+            repeater(R) { field(IdCtl; Rec.Id) { } field(HistCtl; Rec.IsHist) { } field(KindCtl; Rec.Kind) { } }
+        }
+    }
+    var Pick: Enum "XW Kind";
+    trigger OnOpenPage()
+    var I: Integer;
+    begin
+        for I := 1 to 6 do begin
+            Rec.Id := I; Rec.IsHist := I mod 3 = 0; if Rec.Insert() then;
+        end;
+        Rec.FindFirst();
+    end;
     actions
     {
         area(Processing)
@@ -26,7 +42,7 @@ page 51561 "XW Host"
                 var I: Integer;
                 begin
                     for I := 1 to 6 do begin
-                        Rec.Id := I; Rec.IsHist := I mod 3 = 0; Rec.Insert();
+                        Rec.Id := I; Rec.IsHist := I mod 3 = 0; if Rec.Insert() then;
                     end;
                     Rec.FindFirst();
                     CurrPage.Update(false);
@@ -45,6 +61,7 @@ pageextension 51562 "XW Ext" extends "XW Host"
             field(MoveCtl; MoveText) { trigger OnValidate() begin Rec.FindLast(); end; }
             field(RaiseCtl; RaiseText) { trigger OnValidate() begin OnExtCriterion(Rec); end; }
         }
+        modify(PickCtl) { trigger OnAfterValidate() begin Rec.FindLast(); end; }
     }
     var NoneText: Text; MoveText: Text; RaiseText: Text;
     [IntegrationEvent(false, false)]
@@ -71,6 +88,13 @@ codeunit 51564 C
         P.Filter.SetFilter(IsHist, '=1');
         exit(P.IdCtl.Value());
     end;
+    procedure MovesAfterValidate(): Text
+    var P: TestPage "XW Host";
+    begin
+        P.OpenEdit(); P.PickCtl.SetValue('B'); P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=1');
+        exit(P.IdCtl.Value());
+    end;
     procedure MovesEnum(): Text
     var P: TestPage "XW Host";
     begin
@@ -91,6 +115,13 @@ fn an_enum_text_after_a_write_that_moved_rec_is_not_served() {
 #[test]
 fn a_write_that_keeps_the_row_is_served() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "Stays")), "1");
+}
+
+// The same when the trigger that moved Rec is an OnAfterValidate an extension adds (no cell measures it).
+#[test]
+fn an_extension_after_validate_that_moved_rec_is_not_served() {
+    let why = refusal(al_testkit::run_in(SRC, "C", "MovesAfterValidate"));
+    assert!(why.contains("SetFilter"), "{why}");
 }
 
 #[test]
