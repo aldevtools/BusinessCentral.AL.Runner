@@ -175,6 +175,10 @@ impl Session {
                 .and_then(|e| pair(&e, ir::BinOp::Or))
                 .is_some_and(|(a, b)| slots.len() == 2 && slots.contains(&a) && slots.contains(&b));
         let measured_props = c.props.len() == 2 + usize::from(second) && c.props.iter().any(|(n, _)| n == prop);
+        // OnOpenPage as the cells have it: none, `A := true` for the variable declared first, or that and `B := true`.
+        let mut declared = slots.clone();
+        declared.sort_unstable();
+        let opens = page.triggers.is_empty() || assigned == declared[..1] || assigned == declared;
         // What only the cells of an Editable vary.
         let base = *page_type == Some(Card)
             && !source
@@ -185,7 +189,7 @@ impl Session {
             && pair(&expression, ir::BinOp::Xor).is_some()
             && assigned == slots[..1]
             && actions.len() == 1;
-        let measured = (base || (editable && message.is_some() && (area("all") || area("basic"))))
+        let measured = (base || (editable && message.is_some() && opens && (area("all") || area("basic"))))
             && test_open
             && placed
             && on_row

@@ -1070,7 +1070,127 @@ page 60126 "XT AndOnly"
         VarText: Text[30];
 }
 
-page 60127 "XT NestedEnabled"
+page 60127 "XT OnOpenOtherVar"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = VarA xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarB := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        VarText: Text[30];
+}
+
+page 60128 "XT OnOpenTwice"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = VarA xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true; VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        VarText: Text[30];
+}
+
+page 60129 "XT OnOpenEmpty"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = VarA xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        ;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        VarText: Text[30];
+}
+
+page 60130 "XT NestedEnabled"
 {
     PageType = Card;
 
@@ -1110,7 +1230,7 @@ page 60127 "XT NestedEnabled"
         VarText: Text[30];
 }
 
-page 60128 "XT NestedVisible"
+page 60131 "XT NestedVisible"
 {
     PageType = Card;
 
@@ -1150,7 +1270,7 @@ page 60128 "XT NestedVisible"
         VarText: Text[30];
 }
 
-page 60129 "XT XorNot"
+page 60132 "XT XorNot"
 {
     PageType = Card;
 
@@ -1190,7 +1310,7 @@ page 60129 "XT XorNot"
         VarText: Text[30];
 }
 
-page 60130 "XT XorCompare"
+page 60133 "XT XorCompare"
 {
     PageType = Card;
 
@@ -1230,7 +1350,7 @@ page 60130 "XT XorCompare"
         VarText: Text[30];
 }
 
-page 60131 "XT SecondXorInside"
+page 60134 "XT SecondXorInside"
 {
     PageType = Card;
 
@@ -1270,7 +1390,7 @@ page 60131 "XT SecondXorInside"
         VarText: Text[30];
 }
 
-page 60132 "XT SecondOtherVar"
+page 60135 "XT SecondOtherVar"
 {
     PageType = Card;
 
@@ -1310,7 +1430,7 @@ page 60132 "XT SecondOtherVar"
         VarText: Text[30];
 }
 
-page 60133 "XT Grid"
+page 60136 "XT Grid"
 {
     PageType = Card;
 
@@ -1353,7 +1473,7 @@ page 60133 "XT Grid"
         VarText: Text[30];
 }
 
-page 60134 "XT Fixed"
+page 60137 "XT Fixed"
 {
     PageType = Card;
 
@@ -1396,7 +1516,7 @@ page 60134 "XT Fixed"
         VarText: Text[30];
 }
 
-page 60135 "XT TwoRows"
+page 60138 "XT TwoRows"
 {
     PageType = Card;
     SourceTable = "XT Row";
@@ -1437,7 +1557,7 @@ page 60135 "XT TwoRows"
         VarText: Text[30];
 }
 
-page 60136 "XT DocumentView"
+page 60139 "XT DocumentView"
 {
     PageType = Document;
 
@@ -1477,7 +1597,7 @@ page 60136 "XT DocumentView"
         VarText: Text[30];
 }
 
-page 60137 "XT ServedEnabled"
+page 60140 "XT ServedEnabled"
 {
     PageType = Card;
 
@@ -1838,6 +1958,39 @@ codeunit 60199 "XT Tests"
     var
         Row: Record "XT Row";
         P: TestPage "XT AndOnly";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure OnOpenOtherVar()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT OnOpenOtherVar";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure OnOpenTwice()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT OnOpenTwice";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure OnOpenEmpty()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT OnOpenEmpty";
     begin
         Row.DeleteAll();
         P.OpenEdit();
