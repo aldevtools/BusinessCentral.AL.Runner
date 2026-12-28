@@ -517,16 +517,45 @@ impl Session {
 
     /// The SetValue `call` of a control of the host `st` ran: each part its OnValidate asked for an Update reads again. The other
     /// parts keep their pending read (ULP3R/F_M2_OK_3, UOP3R/F_M2_OK_3 `M2[hVal 2F=>:11 2R1 ...] OK[R1]`).
+    ///
+    /// A control bound to a table field is measured on a part standing on its first row (cells "LT R11 E Tests" and
+    /// "LT R11 R Tests" of tests/neighbors/part-no-row-selection-review-r6). On another row BC reads what it reads for a page
+    /// variable, but saves the host's row before the pending read at the close, which the runner does not: the rule ends.
     pub(super) fn landed_parts_after_write(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
-        if st.borrow().host.is_some() || !matches!(call, Some(TestCall::Write(_))) {
+        let Some(TestCall::Write(control)) = call else {
+            return Ok(());
+        };
+        if st.borrow().host.is_some() {
             return Ok(());
         }
         for part in self.landed_parts(st) {
-            if part.borrow().refresh.asked_by_update() {
-                self.landed_part_after_update(&part)?;
+            if !part.borrow().refresh.asked_by_update() {
+                continue;
+            }
+            let measured = self.writes_page_variable(st, control)
+                || self.writes_table_field(st, control) && self.stands_on(&part, part.borrow().window.first())?;
+            match measured {
+                true => _ = self.landed_part_after_update(&part)?,
+                false => self.end_landings(&part)?,
             }
         }
         Ok(())
+    }
+
+    /// Whether the control `control` of the host `st` is bound to a page variable.
+    fn writes_page_variable(&self, st: &St, control: usize) -> bool {
+        matches!(
+            page_of(&self.engine(), st).controls[control].binding,
+            ir::Binding::Var(_)
+        )
+    }
+
+    /// Whether the control `control` of the host `st` is bound to a field of its table.
+    fn writes_table_field(&self, st: &St, control: usize) -> bool {
+        matches!(
+            page_of(&self.engine(), st).controls[control].binding,
+            ir::Binding::Field(_)
+        )
     }
 
     /// The host hands its row to the part `part`, whose link stays the same: true when the part follows the rule, which then says
@@ -541,9 +570,7 @@ impl Session {
             None => (None, false),
         };
         // The index is one of the host's controls only when the call was made on the host.
-        let updated = on_host
-            && matches!(call, Some(TestCall::Write(i))
-                if matches!(page_of(&self.engine(), host).controls[i].binding, ir::Binding::Var(_)));
+        let updated = on_host && matches!(call, Some(TestCall::Write(i)) if self.writes_page_variable(host, i));
         let acted = host.borrow().running_action.is_some() && !host.borrow().action_saves_first;
         match call {
             Some(TestCall::Write(_)) if updated => self.landed_part_after_update(part),
