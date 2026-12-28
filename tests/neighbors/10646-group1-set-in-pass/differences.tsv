@@ -1,0 +1,20 @@
+# key	entry
+G1P Xml Stays::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": XmlPort over a live set)
+G1P Text Stays::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": XmlPort over a live set)
+G1P Fixed Stays::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": XmlPort over a live set)
+G1P Xml Stays Modify::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": XmlPort over a live set)
+G1P Xml Same Again::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": XmlPort over a live set)
+G1P Xml Other Table::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": XmlPort over a live set)
+G1P Xml Holder::T	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1P Text Holder::T	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1P Xml Holder And Back::T	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1P Xml Other Untag::T	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1P Xml Inner::T	REFUSED SetRange on a record of a table with a filter in filter group 1
+G1P Xml Again::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": the first export is over a live set)
+G1P Text Again::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": the first export is over a live set)
+G1P Xml Again Break::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": the first export is over a live set)
+G1P Text Again Break::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": the first export is over a live set)
+G1P Xml Again Error::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": the first export is over a live set)
+G1P Text Again Error::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": the first export is over a live set)
+G1P Xml Again Own::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": the first export is over a live set)
+G1P Text Again Own::T	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 SL Readers": the first export is over a live set)

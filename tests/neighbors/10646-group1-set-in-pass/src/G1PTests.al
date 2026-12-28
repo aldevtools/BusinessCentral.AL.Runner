@@ -38,7 +38,8 @@ codeunit 97994 "G1P Xml First Then Other" { Subtype = Test; [Test] procedure T()
 codeunit 97995 "G1P Xml First After Take" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-flag,other-unflag', 'other-flag', '', 97960, '124'); end; }
 codeunit 97996 "G1P Xml First After Count" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-flag,other-count,hold-none', 'hold-flag', '', 97960, '124'); end; }
 codeunit 97997 "G1P Text First After Count" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-flag,other-count,hold-none', 'hold-flag', '', 97961, '124'); end; }
-codeunit 97998 "G1P Xml Stale Other Back" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-tag,copy,other-untag', 'copy-tag', '', 97960, '135'); end; }
+// Main runs all of this: the take-back of one Integer filter, then the set of a variable that got its record by assignment.
+codeunit 97998 "G1P Xml Stale Other Back" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.Rows('hold-tag,copy,other-untag', 'copy-tag', '', 97960, '12345'); end; }
 
 // Two exports of one instance, the second over a set in a form that no cell has. Expected: main's rows of the second.
 codeunit 97999 "G1P Xml Again" { Subtype = Test; [Test] procedure T() var H: Codeunit "G1P Run"; begin H.AgainXml('', false, '12345'); end; }
