@@ -18,9 +18,12 @@
 //! A run ends its page's bindings when it returns, not at a `TestPage.Close()` in its handler, and a page whose close
 //! OnQueryClosePage refused never ends them (`Holder`; assumption `dialog-close-refused`, cells P7_*).
 //!
-//! Where only a `Trap()` leads to the page instance (`PageHeld::by_trap`), the end at the TestPage's close is assumption
-//! `page-binding-trap-close`, and a refused close keeps the binding without any mark. An unknown holder does not move with
-//! the instance.
+//! Where only a `Trap()` leads to the page instance (`PageHeld::by_trap`), one rule is assumption
+//! `page-binding-trap-close`: the binding ends when that page ends. That is the TestPage's close, or the drop of the open
+//! page with its last variables (a helper returns, the test method ends). Measured: the eight root page types of
+//! `trap_end_measured`, a global of the page or of a page extension, bound by OnOpenPage, an action (no TestPage finds one
+//! on the two dialog types) or a procedure before the Run; a part's global with a Card host. `Clear` of an open TestPage is
+//! refused. A refused close keeps the binding without any mark. An unknown holder does not move with the instance.
 //!
 //! The runtime's page values form a reference cycle (`CurrPage` in the page's globals holds the page), so a page never
 //! drops by itself: the binding is ended here, by one rule (`page_fate`). Refused when an event would reach the binding: a

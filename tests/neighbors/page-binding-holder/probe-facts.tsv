@@ -26,3 +26,5 @@ holder of the bound instance	page global	corpus-pr3012:"PTH Held Binding Tests"/
 holder of the bound instance	page extension global	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtOnOpen_RunWithRecordTrapped_CloseEndsBinding
 end of the trapped page	TestPage.Close	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
 end of the trapped page	page left open, variables gone	corpus-pr3012:"PTX Held Binding Type Tests"/Document_HelperReturnsWithTrappedPageOpen_EndsBinding
+end of the trapped page	the test method ends with the page open	corpus-pr3012:"PTX Held Binding Type Tests"/Document_TestEndsWithTrappedPageOpen_B_NextTestHasNoBinding
+holder of the bound instance	page extension global on the other page types	corpus-pr3012:"PTX Held Binding Type Tests"/Document_ExtProcedure_VarBoundBeforeTrappedRun_CloseEndsBinding
