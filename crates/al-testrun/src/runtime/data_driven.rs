@@ -30,9 +30,12 @@ pub(crate) enum Step {
     Decided(Outcome, HitBits),
 }
 
+/// A [`Step::Decided`]'s result and marks.
+pub(crate) type Decided = (Outcome, HitBits);
+
 impl Step {
     /// The result decided without running anything, and the case to run, whichever this step is.
-    pub(crate) fn into_decided_and_case(self) -> (Option<(Outcome, HitBits)>, Option<(Source, i32, String)>) {
+    pub(crate) fn into_decided_and_case(self) -> (Option<Decided>, Option<(Source, i32, String)>) {
         match self {
             Step::Decided(o, assumed) => (Some((o, assumed)), None),
             Step::Case { source, index, id } => (None, Some((source, index, id))),
