@@ -319,6 +319,62 @@ page 50305 "NWN CurrTrigger"
     end;
 }
 
+page 50306 "NWN Saving"
+{
+    PageType = Worksheet;
+    SourceTable = "NWN Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    ModifyAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Zone; Zone)
+            {
+                trigger OnValidate()
+                begin
+                    Refill();
+                    CurrPage.SaveRecord();
+                end;
+            }
+            repeater(Lines)
+            {
+                Editable = false;
+                field(RowKey; Rec."Key") { }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Cfg.Log('R' + Format(Rec."Key"));
+    end;
+
+    var
+        Cfg: Codeunit "NWN Cfg";
+        Zone: Code[10];
+
+    local procedure Refill()
+    var
+        I: Integer;
+    begin
+        Cfg.Log('T');
+        Rec.Reset();
+        Rec.DeleteAll();
+        for I := 1 to Cfg.After() do begin
+            Rec."Key" := 100 + Cfg.BaseKey() + I;
+            Rec.Insert();
+        end;
+        if Rec.FindFirst() then;
+        if Cfg.Last() then
+            if Rec.FindLast() then;
+        if Cfg.Filtered() then
+            Rec.SetFilter("Key", '>0');
+    end;
+}
 codeunit 50310 "NWN Tests"
 {
     Subtype = Test;
@@ -452,6 +508,20 @@ codeunit 50310 "NWN Tests"
     begin
         Cfg.Setup(2);
         Cfg.SetFiltered();
+        Ws.OpenEdit();
+        Cfg.Take();
+        Ws.Zone.SetValue('X');
+        Cfg.Take();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Kept_SaveRecord()
+    var
+        Ws: TestPage "NWN Saving";
+    begin
+        Cfg.Setup(2);
         Ws.OpenEdit();
         Cfg.Take();
         Ws.Zone.SetValue('X');

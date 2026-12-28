@@ -81,3 +81,8 @@ fn more_rows_than_a_load_or_a_page_with_inserts_keep_the_empty_page() {
 fn rows_left_under_marked_only_keep_the_empty_page() {
     assert_eq!(page(false, "Rec.Mark(true); Rec.MarkedOnly(true);", "Two"), "|");
 }
+
+#[test]
+fn a_trigger_that_saves_the_record_keeps_the_empty_page() {
+    assert_eq!(page(false, "CurrPage.SaveRecord();", "Two"), "|");
+}

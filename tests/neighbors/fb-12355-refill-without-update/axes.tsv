@@ -11,4 +11,5 @@ RowsAtOpen	cells	0
 ViewOfRec	cells	unfiltered primary key
 PageShape	cells	plain
 Refill	cells	first
-MoreThan45Rows	cells	no
+PastALoad	cells	no
+TriggerSaves	cells	no
