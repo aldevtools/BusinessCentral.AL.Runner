@@ -224,19 +224,26 @@ impl Session {
                 Some(Item::Line) if shows > 0 => {
                     // Also on BC 29.0: a Next after an older drop, and a First that dropped its way to the line (the
                     // q_NRC_45_R9*_FNN cells).
-                    let drops_here = list.items.len() < len;
-                    let unmeasured = how == PageMethod::Next && dropped_before && !drops_here
-                        || how == PageMethod::First && drops_here;
+                    let dropped = len - list.items.len();
+                    let none_left = how == PageMethod::First && dropped > 0 && st.borrow().window.eof;
+                    // A First that drops every row of the view shows the line once more than it dropped rows on BC 28.5
+                    // (corpus-pr3016:"NLS Store Then Drop All Tests", 1, 2, 3 and 10 rows). On the series where Next does not go
+                    // back only three rows are measured, with three shows (corpus-pr2937:"NLA Leaving Rows Tests", v_TM_3_3S). No
+                    // cell has a page with OnNewRecord.
+                    let none_left_shows = match (none_left, self.stays_on_left_row()) {
+                        (false, _) => None,
+                        (true, true) => Some(dropped + 1),
+                        (true, false) => (dropped == 3).then_some(3),
+                    };
+                    if none_left && (none_left_shows.is_none() || self.runs_row_trigger(st, "onnewrecord")) {
+                        return unsupported(UPDATE_ON_NO_ROW);
+                    }
+                    let unmeasured = how == PageMethod::Next && dropped_before && dropped == 0
+                        || how == PageMethod::First && dropped > 0 && !none_left;
                     if unmeasured && !self.stays_on_left_row() {
                         return unsupported(UPDATE_ON_NO_ROW);
                     }
-                    // A First that drops every row of the view shows the line four times (the v_TM_3_3S cell). No cell has that on
-                    // a page with OnNewRecord.
-                    let none_left = how == PageMethod::First && drops_here && st.borrow().window.eof;
-                    if none_left && self.runs_row_trigger(st, "onnewrecord") {
-                        return unsupported(UPDATE_ON_NO_ROW);
-                    }
-                    for _ in 0..if none_left { 4 } else { shows } {
+                    for _ in 0..none_left_shows.unwrap_or(shows) {
                         self.client_line(st, line)?;
                     }
                     list.at = to;
@@ -279,7 +286,9 @@ impl Session {
                 return unsupported(UPDATE_ON_NO_ROW);
             }
             let Some(left) = self.row_by_key(&rec, &key)? else {
-                if list.items.len() < len {
+                // Where Next does not go back, a move onto a row that is gone reads other rows (the Z3_D, K3_RN and K3_D cells
+                // of corpus-pr3016:"NLS Store Then Write Tests" and "NLS Store Then Step Tests"): no rule.
+                if list.items.len() < len || !self.stays_on_left_row() {
                     return unsupported(UPDATE_ON_NO_ROW);
                 }
                 self.read_current_again(st, line)?;
@@ -293,8 +302,12 @@ impl Session {
                 return unsupported(UPDATE_ON_NO_ROW);
             }
             if self.stays_on_left_row() || how == PageMethod::First {
-                let left = left.borrow().fields.to_vec();
-                self.client_read(st, line, &left)?;
+                // Where Next does not go back, a First reads only the first row it drops (the v_TM_3_3S cell); where it
+                // drops one row and lands on another it reads that one row anyway.
+                if self.stays_on_left_row() || list.items.len() == len {
+                    let left = left.borrow().fields.to_vec();
+                    self.client_read(st, line, &left)?;
+                }
                 list.items.remove(to);
                 list.dropped = true;
                 to = to.saturating_sub(1);
