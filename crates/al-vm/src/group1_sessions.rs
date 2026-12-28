@@ -195,6 +195,8 @@ pub(crate) struct Group1Filters {
     worker_parked: Option<Vec<u32>>,
     /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
     sharing: bool,
+    /// A call ran that is refused without the assumption ([`Self::serve_refused_call`]).
+    refused_call_ran: std::cell::Cell<bool>,
 }
 
 impl Entry {
@@ -227,8 +229,10 @@ impl Group1Filters {
             worker_ended,
             worker_parked,
             sharing,
+            refused_call_ran,
         } = self;
-        filters.by_table.is_empty()
+        !refused_call_ran.get()
+            && filters.by_table.is_empty()
             && filters.exports.is_empty()
             && worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
@@ -248,8 +252,10 @@ impl Group1Filters {
             worker_ended,
             worker_parked,
             sharing,
+            refused_call_ran,
         } = self;
-        let alone = filters.exports.is_empty()
+        let alone = !refused_call_ran.get()
+            && filters.exports.is_empty()
             && worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
@@ -751,7 +757,7 @@ impl Session {
         let by_record = self.is_al_record_call(method, rec);
         let r = self.record_op(method, rec, args)?;
         if matches!(set, Group1Set::Field(_)) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
+            self.global_group1.serve_refused_call();
         }
         if matches!(set, Group1Set::TemporaryNotAtSet) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
@@ -841,8 +847,8 @@ impl Session {
     fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
         let entry = self.global_group1.filters.read(table);
         let in_export = self.global_group1.filters.export_runs(table);
-        if entry.is_some_and(|e| e.taken_back() && !(in_export && e.cleared_by_another)) {
-            drop_old_group1(rec);
+        if let Some(e) = entry.filter(|e| e.taken_back() && !(in_export && e.cleared_by_another)) {
+            self.global_group1.drop_old_group1_for_call(rec, e);
         }
         let (temporary, own) = {
             let r = rec.borrow();
@@ -1091,9 +1097,7 @@ impl Session {
             !shared && !taken_back && (step != LoopStep::Next || in_loop()) && self.forms_read(rec, entry, op, args);
         if shared || forms {
             if forms {
-                al_builtins::assumptions::assume(
-                    al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable,
-                );
+                self.global_group1.serve_refused_call();
             } else if matches!(op, Group1Op::RecordRef(m) if rr_probe_call(m, args.len())) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefMetadataGlobalFilter);
             }
@@ -1115,7 +1119,7 @@ impl Session {
             return Ok(Group1Use::Own);
         }
         if taken_back {
-            drop_old_group1(rec);
+            self.global_group1.drop_old_group1_for_call(rec, entry);
             return Ok(Group1Use::Own);
         }
         self.group1_refusal(taken_back, op)
