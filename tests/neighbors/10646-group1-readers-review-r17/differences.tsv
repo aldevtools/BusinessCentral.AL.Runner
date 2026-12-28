@@ -32,7 +32,6 @@ G1P Xml Other And Back::T	REFUSED SetRange on a record of a table with a filter 
 G1P Xml Other Modify::T	REFUSED SetRange on a record of a table with a filter in filter group 1
 G1P Xml Other::T	REFUSED SetRange on a record of a table with a filter in filter group 1
 G1P Xml Subscriber::T	REFUSED SetRange on a record of a table with a filter in filter group 1
-G1P Count In OnRun::T	REFUSED A read of rows by the runtime itself on a record of a table with a filter in filter group 1
 G1P Text Late After Count::T	REFUSED A read of rows by the runtime itself on a record of a table with a filter in filter group 1
 G1P Xml Late After Count::T	REFUSED A read of rows by the runtime itself on a record of a table with a filter in filter group 1
 # Main passes too, flagged because its T1 is refused.
