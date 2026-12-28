@@ -1135,7 +1135,7 @@ page 60126 "XT ServedUnderscore"
 
     trigger OnOpenPage()
     begin
-        VarA := true;
+        VarB := true;
     end;
 
     var
@@ -1178,7 +1178,7 @@ page 60127 "XT ServedQuoted"
 
     trigger OnOpenPage()
     begin
-        VarA := true;
+        VarB := true;
     end;
 
     var
