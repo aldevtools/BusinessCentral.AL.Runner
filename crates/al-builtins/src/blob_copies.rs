@@ -46,6 +46,12 @@ impl BlobBuf {
         }
     }
 
+    /// How many other buffers are one with this one but for the copy a second holder took ([`own_content`]).
+    pub fn split_holders(&self) -> usize {
+        let linked = self.shared_before.as_ref().map(|s| Arc::strong_count(&s.writes));
+        linked.map_or(0, |n| n - 1)
+    }
+
     /// Every look at a buffer comes here ([`BlobCell::borrow`], [`BlobCell::borrow_mut`]). Where another buffer of the link
     /// was written, the one shared buffer would show that write and this one does not: the copy is what
     /// `blob-compare-record-states` assumes, so the test is flagged here, and nowhere while the two states are the same.
