@@ -440,6 +440,10 @@ impl Session {
         if let Some(v) = self.answer_after_swallowed_part_save(st, name, None, args)? {
             return Ok(v);
         }
+        // The page's own calls (`CurrPage.Update`) come through here too and are not the client's.
+        if method.recv() != PageRecv::Page && !matches!(name, PageMethod::First | PageMethod::Next) {
+            st.borrow_mut().client_arrival.step = super::state::client_arrival::Step::Other;
+        }
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             return super::open::part_call_after_link_validate_failed(name);
         }
@@ -849,7 +853,10 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
-                self.page_move(st, m)
+                let before = st.borrow().triggers_run;
+                let r = self.page_move(st, m)?;
+                Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
+                Ok(r)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;

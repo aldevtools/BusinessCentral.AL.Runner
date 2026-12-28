@@ -7,13 +7,22 @@ use al_builtins::record_op::RecordOp;
 impl Session {
     /// The reads of the row before the trigger of an action that reads rows. `true`: the row was gone and was read
     /// (`gone_row_before_action`), so the refresh after the action starts from it.
-    pub(super) fn read_row_before_action(&mut self, st: &St, read_after_goto: bool) -> Result<bool, Signal> {
+    pub(super) fn read_row_before_action(
+        &mut self,
+        st: &St,
+        read_after_goto: bool,
+        read_unread_row: bool,
+    ) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         if self.stored_row(&rec)?.is_some() {
             // A GoToKey that moved a list without OnAfterGetCurrRecord: the row is read once more first
             // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain `R:R1002;R:R1002;A:...`; corpus:"LT QG GoToKey Next Call").
             if read_after_goto {
                 self.read_after_goto_move(st, false)?;
+            }
+            // A later row the client reached by `Next` alone (`note_client_row_at_action`).
+            if read_unread_row {
+                self.populate_current(st)?;
             }
             self.sync_marked_row(st)?;
             self.populate_current(st)?;
