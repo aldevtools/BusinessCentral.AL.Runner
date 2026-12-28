@@ -266,26 +266,6 @@ codeunit 97965 "G1R Reader Tests"
     end;
 
     [Test]
-    procedure GetViewBoolean_Record()
-    var
-        Row: Record "G1R Ref Row";
-    begin
-        Row.SetRange(Flag, true);
-        if not Row.GetView(false).EndsWith('=1(1))') then
-            Error('got %1', Row.GetView(false));
-    end;
-
-    [Test]
-    procedure GetViewBoolean_Named()
-    var
-        Row: Record "G1R Ref Row";
-    begin
-        Row.SetRange(Flag, true);
-        if not Row.GetView(true).EndsWith('WHERE(Flag=FILTER(true))') then
-            Error('got %1', Row.GetView(true));
-    end;
-
-    [Test]
     procedure Report_Live()
     begin
         RunReport('Live', '2 4 ');

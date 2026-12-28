@@ -1402,7 +1402,7 @@ impl Session {
                     Some(v) => ops::truthy(v)?,
                     None => true,
                 };
-                self.get_view(&rec, &t, use_names, true).map(|s| Value::Text(s.into()))
+                self.get_view(&rec, &t, use_names).map(|s| Value::Text(s.into()))
             }
             "SetView" => {
                 let view = al_builtins::native::text_of(args.first().unwrap_or(&Value::Null)).unwrap_or_default();

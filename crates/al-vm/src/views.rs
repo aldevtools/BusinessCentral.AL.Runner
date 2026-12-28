@@ -672,16 +672,10 @@ impl Session {
     /// `GetView(UseNames)`: `SORTING(keyfields) [ORDER(Descending)] [WHERE(f=FILTER(x),...)]`.
     /// Record and RecordRef views start with `VERSION(1) ` (corpus
     /// corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts).
-    pub(crate) fn get_view(
-        &self,
-        rec: &Rec,
-        t: &TableDef,
-        use_names: bool,
-        record_ref: bool,
-    ) -> Result<String, Signal> {
+    pub(crate) fn get_view(&self, rec: &Rec, t: &TableDef, use_names: bool) -> Result<String, Signal> {
         Ok(format!(
             "VERSION(1) {}",
-            self.get_view_with(rec, t, use_names, false, record_ref)?
+            self.get_view_with(rec, t, use_names, false, true)?
         ))
     }
 
@@ -694,7 +688,7 @@ impl Session {
         t: &TableDef,
         use_names: bool,
         option_ordinals: bool,
-        record_ref: bool,
+        record_form: bool,
     ) -> Result<String, Signal> {
         let name = |pos: usize| {
             if use_names {
@@ -727,11 +721,15 @@ impl Session {
             // numeric form is not pinned.
             if mask == key_bits {
                 // Every field descending reads as the one direction (corpus:"LT SA Edges"/GetView_AllKeyFieldsDescending).
-                out.push_str(if use_names { " ORDER(Descending)" } else { " ORDER(1)" });
+                out.push_str(if use_names || !record_form {
+                    " ORDER(Descending)"
+                } else {
+                    " ORDER(1)"
+                });
             } else {
                 // The numeric form of a record: 1 descending, 0 ascending (corpus:"LT SA Edges"/GetView_MixedDirections).
                 let dirs: Vec<&str> = (0..fields)
-                    .map(|i| match (mask & (1 << i) != 0, use_names) {
+                    .map(|i| match (mask & (1 << i) != 0, use_names || !record_form) {
                         (true, true) => "Descending",
                         (false, true) => "Ascending",
                         (true, false) => "1",
@@ -741,7 +739,11 @@ impl Session {
                 out.push_str(&format!(" ORDER({})", dirs.join(",")));
             }
         } else if !ascending && !only_ties_descending {
-            out.push_str(if use_names { " ORDER(Descending)" } else { " ORDER(1)" });
+            out.push_str(if use_names || !record_form {
+                " ORDER(Descending)"
+            } else {
+                " ORDER(1)"
+            });
         }
         al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
         let filters = Self::filters_in_field_order(rec);
@@ -751,18 +753,13 @@ impl Session {
                 // The numeric form of a record writes an Option filter as its ordinal (record/keys-sorting/
                 // corpus:"LT Y43 SA FlowField Tests"/Y43_G415_SetAscendingFalse_FindSetOrder `WHERE(Field1=1(1))`), and an Enum filter too, from a Record and a RecordRef
                 // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
-                let boolean = matches!(t.fields[f.field].ty, RtType::Boolean);
-                let numeric_value = !use_names
-                    && match t.fields[f.field].ty {
-                        RtType::Option(_) | RtType::Enum(_) => true,
-                        RtType::Boolean => boolean_by_number(&f.expr, record_ref),
-                        _ => false,
-                    };
-                let text = if option_ordinals || numeric_value {
+                let numeric_option =
+                    !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Option(_) | RtType::Enum(_));
+                let text = if option_ordinals || numeric_option {
                     // A Date or DateTime value takes the XML form here too (corpus:"LT W Pt Observe"/FilterPageBuilder_Run
                     // `WHERE(Field5=1(2020-01-01..))`). A Boolean filter of a FilterPageBuilder's GetView(Name, false) is not
                     // pinned (al-runner issue 7632).
-                    if option_ordinals && boolean {
+                    if matches!(t.fields[f.field].ty, RtType::Boolean) {
                         return unsupported(format!(
                             "FilterPageBuilder.GetView(Name, false) with a filter on the Boolean field {}: the text is not pinned",
                             t.fields[f.field].name
@@ -774,7 +771,7 @@ impl Session {
                     self.filter_text_with(&f.expr, true)?
                 };
                 // The numeric form writes the kind as a number: FILTER is 1, CONST is 0.
-                items.push(if use_names {
+                items.push(if use_names || !record_form {
                     format!("{}=FILTER({text})", name(f.field))
                 } else {
                     format!("{}=1({text})", name(f.field))
@@ -1177,38 +1174,10 @@ pub(crate) fn invalid_view(view: &str) -> Signal {
     }))
 }
 
-/// Whether `GetView(false)` writes the values of the Boolean filter `e` as numbers, 1 and 0. A filter form that no run on BC
-/// shows keeps the words.
-fn boolean_by_number(e: &FilterExpr, record_ref: bool) -> bool {
-    use FilterExpr::{And, Eq, Ge, Gt, Le, Lt, Ne, Or, Range};
-    let values = |xs: &[FilterExpr]| matches!(xs, [Eq(_), Eq(_)]);
-    let pinned = match e {
-        // corpus:"LT FRM Scalar Tests"/Filter_Bool_View, a RecordRef: `0`, `<>0`, `>0`, `0..1` and `0|1`.
-        Eq(_) | Ne(_) | Gt(_) => record_ref,
-        Range(Some(Value::Boolean(false)), Some(Value::Boolean(true))) => record_ref,
-        Or(xs) => record_ref && values(xs),
-        _ => false,
-    };
-    // Measured on BC 28.5 (corpus PR 2583, Group1_StaleReaders_GetViewBoolean_*): the same forms of a Record, one value set by
-    // SetRange, the other comparisons, an open range and `<>0&<>1`.
-    let measured = match e {
-        Eq(_) | Ne(_) | Gt(_) | Ge(_) | Lt(_) | Le(_) => true,
-        Range(a, b) => a.is_some() || b.is_some(),
-        Or(xs) => values(xs),
-        And(xs) => matches!(&xs[..], [Ne(_), Ne(_)]),
-        _ => false,
-    };
-    if measured && !pinned {
-        assume(Assumption::RecordGetViewBooleanNumber);
-    }
-    measured
-}
-
-/// `e` with every Option, Enum and Boolean value replaced by its number.
+/// `e` with every Option and Enum value replaced by its ordinal.
 fn ordinals(e: &FilterExpr) -> FilterExpr {
     let v = |x: &Value| match x {
         Value::Option(o, _) | Value::Enum(_, o) => Value::Integer(*o),
-        Value::Boolean(b) => Value::Integer(i32::from(*b)),
         other => other.clone(),
     };
     match e {

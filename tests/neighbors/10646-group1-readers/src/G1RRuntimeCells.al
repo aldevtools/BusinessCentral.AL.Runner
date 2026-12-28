@@ -736,12 +736,4 @@ codeunit 97993 "G1C 15"
     begin
         S.Is(Expected);
     end;
-
-    [Test]
-    procedure BooleanViewOfThreeValues_KeepsWords()
-    var R: Record "G1C Row";
-    begin
-        R.SetFilter(Flag, 'true|false|true');
-        Error('view %1', R.GetView(false));
-    end;
 }

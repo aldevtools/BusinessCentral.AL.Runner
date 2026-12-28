@@ -930,7 +930,7 @@ impl Session {
                     Some(v) => ops::truthy(v)?,
                     None => true,
                 };
-                self.get_view(rec, t, use_names, false).map(|s| Value::Text(s.into()))
+                self.get_view(rec, t, use_names).map(|s| Value::Text(s.into()))
             }
             RecordOp::SetView => {
                 let view = al_builtins::native::text_of(args.first().unwrap_or(&Value::Null)).unwrap_or_default();
