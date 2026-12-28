@@ -7,6 +7,17 @@ table 60100 "XT Row"
     keys { key(PK; "No.") { Clustered = true; } }
 }
 
+table 60101 "XT Temp"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
 page 60101 "XT ServedEditable"
 {
     PageType = Card;
@@ -1929,7 +1940,98 @@ page 60143 "XT ServedTwoRows"
         VarText: Text[30];
 }
 
-page 60144 "XT DocumentView"
+page 60144 "XT TempCard"
+{
+    PageType = Card;
+    SourceTable = "XT Temp";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = VarA xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
+        VarText: Text[30];
+}
+
+page 60145 "XT TempRepeater"
+{
+    PageType = List;
+    SourceTable = "XT Temp";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(W)
+            {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = VarA xor VarB; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarC: Boolean;
+        Var_A: Boolean;
+        "Var Q": Boolean;
+        "Var.D": Boolean;
+        VarText: Text[30];
+}
+
+page 60146 "XT DocumentView"
 {
     PageType = Document;
 
@@ -1972,7 +2074,7 @@ page 60144 "XT DocumentView"
         VarText: Text[30];
 }
 
-page 60145 "XT ServedEnabled"
+page 60147 "XT ServedEnabled"
 {
     PageType = Card;
 
@@ -2553,6 +2655,28 @@ codeunit 60199 "XT Tests"
     var
         Row: Record "XT Row";
         P: TestPage "XT Fixed";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure TempCard()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT TempCard";
+    begin
+        Row.DeleteAll();
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure TempRepeater()
+    var
+        Row: Record "XT Row";
+        P: TestPage "XT TempRepeater";
     begin
         Row.DeleteAll();
         P.OpenEdit();

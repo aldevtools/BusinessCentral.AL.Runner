@@ -1,7 +1,8 @@
 //! A control expression written with `xor`, which the AL compiler accepts and BC compiles on the client when the page
 //! opens, with a compiler that has no `xor` (al-runner issue 12096; assumption `control-expr-xor`;
 //! tests/al-language/pages/controls/ControlExpressionXor.al, corpus pull request 2921, and
-//! ControlExpressionXorShapes.al, corpus pull request 2933). Only the measured shapes are answered; every other shape
+//! ControlExpressionXorShapes.al, corpus pull request 2933, and ControlExpressionXorCounts.al, corpus pull request
+//! 3026). Only the measured shapes are answered; every other shape
 //! keeps main's way (the expression runs as AL code). The message is written by al-sema `xor_client_error`
 //! (`Control::client_xor`).
 //! Entry point: `client_xor_open`.
@@ -12,7 +13,7 @@ use al_builtins::value::RtType;
 impl Session {
     /// While page `st` opens in `mode`, opened by the test itself (`test_open`). A page with no source table is checked
     /// before its implicit row (`row_loaded` false), so that OpenNew fails here and not at the insert it may not do; a
-    /// page with one after its first row (`row_loaded`), to know it stands on a row. On a measured
+    /// page with one after its first row (`row_loaded`), over any row count. On a measured
     /// page the open fails with code Expression:Parse and BC's message (for a written form no cell has, a message
     /// `GetLastErrorText` refuses); a Visible from 29 opens and reads Yes, as main
     /// answers it (XorExpr_Visible_OpenEdit_RaisesBefore29ReadsYesFrom29). HideValue keeps main's refusal of a computed
@@ -189,6 +190,8 @@ impl Session {
         let measured = (base || (editable && message.is_some() && opens && (area("all") || area("basic"))))
             && test_open
             && placed
+            // No cell has a temporary source table.
+            && !(source && self.page_rec(st).borrow().temporary)
             && others_are_actions
             && measured_props
             && c.owner.is_none()
