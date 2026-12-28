@@ -405,7 +405,7 @@ impl Session {
 
     /// Notes a by-reference write into `place` while a Validate runs: when `place` is a field of a record, each running
     /// Validate of that record counts as touched. The one note for every by-reference write-back of a native call: a
-    /// builtin's operands (`interp.rs` `builtin_write_back`, shared by `run_native` and `run_stream_builtin`: `Evaluate`,
+    /// builtin's operands (`interp.rs` `builtin_write_back`, shared by `run_native` and `run_in_place_builtin`: `Evaluate`,
     /// `Clear`, `InStream.ReadText`, `Dictionary.Get` into a field and the like), a builtin's receiver
     /// (`note_builtin_field_write`), and a DotNet member's `var` arguments (`dotnet/mod.rs`: a registry member with
     /// `call_ref` such as `Dictionary.TryGetValue`, and the by-reference values the .NET sidecar returns such as

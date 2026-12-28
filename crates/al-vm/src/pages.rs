@@ -463,6 +463,7 @@ pub(crate) mod state;
 mod table_values_allowed;
 mod temp_list_gone_row;
 mod temp_list_refill;
+mod temp_sheet_parts;
 mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
@@ -750,7 +751,7 @@ impl Session {
         self.pages.ext_answers.clear();
         if result.is_ok() {
             for (n, e, r) in &page.ext_triggers {
-                if n == name {
+                if n == name && self.request_ext_trigger_runs(st, name) {
                     let inst = self.owner_instance(st, Some(*e));
                     match self.page_call(st, *e, *r, inst, args.clone()) {
                         Ok((Value::Boolean(b), _)) if has_value_exit(&engine.program.objects[*e].routines[*r].body) => {
