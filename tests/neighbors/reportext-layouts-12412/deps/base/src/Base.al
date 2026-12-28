@@ -1,0 +1,71 @@
+codeunit 50400 "RLN Log"
+{
+    SingleInstance = true;
+
+    var
+        Items: Text;
+
+    procedure Add(Item: Text)
+    begin
+        if Items <> '' then
+            Items += ',';
+        Items += Item;
+    end;
+
+    procedure Take(): Text
+    var
+        Result: Text;
+    begin
+        Result := Items;
+        Items := '';
+        exit(Result);
+    end;
+}
+
+// The base report of another app, as the document reports of the Base Application: a request page with SaveValues, a rendering
+// section with several layouts, a Word default.
+report 50400 "RLN Other App"
+{
+    DefaultRenderingLayout = W1;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = filter(1 .. 2));
+            column(Number; Number) { }
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add('Row');
+            end;
+        }
+    }
+    requestpage
+    {
+        SaveValues = true;
+
+        layout
+        {
+            area(Content)
+            {
+                field(Opt; Opt) { ApplicationArea = All; }
+            }
+        }
+    }
+    rendering
+    {
+        layout(W1) { Type = Word; LayoutFile = './l/o1.docx'; }
+        layout(W2) { Type = Word; LayoutFile = './l/o2.docx'; }
+        layout(R1) { Type = RDLC; LayoutFile = './l/o1.rdlc'; }
+    }
+
+    trigger OnPreReport()
+    begin
+        Log.Add('Pre' + Format(Opt, 0, 9));
+    end;
+
+    var
+        Log: Codeunit "RLN Log";
+        Opt: Integer;
+}
