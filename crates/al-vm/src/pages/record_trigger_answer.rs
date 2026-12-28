@@ -59,11 +59,7 @@ impl Session {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         if name != "oninsertrecord" {
-            let stored_before = st
-                .borrow()
-                .stored_before_insert
-                .iter()
-                .any(|k| Self::same_key(k, &key));
+            let stored_before = st.borrow().stored_before_insert.iter().any(|k| Self::same_key(k, &key));
             return Ok(stored_before || self.pages.row_changed_before_modify);
         }
         let stored = self.stored_row(&rec)?.is_some();
