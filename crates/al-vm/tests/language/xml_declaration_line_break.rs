@@ -122,9 +122,18 @@ fn a_disallowed_character_in_an_element_value_keeps_the_older_line_end() {
 fn a_disallowed_character_in_a_document_type_or_declaration_keeps_the_older_line_end() {
     // The second value is what one LF gives: the added line end belongs to a read declaration, not one AL sets.
     for (edit, after_lf) in [
-        ("Root.AddBeforeSelf(XmlDocumentType.Create('a', '', B, ''));", "\r\n\r\n"),
-        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0' + B, 'utf-8', ''));", "\r\n"),
-        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8' + B, ''));", "\r\n"),
+        (
+            "Root.AddBeforeSelf(XmlDocumentType.Create('a', '', B, ''));",
+            "\r\n\r\n",
+        ),
+        (
+            "Doc.SetDeclaration(XmlDeclaration.Create('1.0' + B, 'utf-8', ''));",
+            "\r\n",
+        ),
+        (
+            "Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8' + B, ''));",
+            "\r\n",
+        ),
         ("Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', B));", "\r\n"),
     ] {
         for (code, indented, line_end) in [(10u8, false, after_lf), (32, true, " ")] {
@@ -146,10 +155,7 @@ fn a_disallowed_character_in_a_document_type_or_declaration_keeps_the_older_line
             take_hits();
             let written = text(al_testkit::run_with(&src, "C", "F", vec![]).map(|(v, _)| v));
             let after = written.split_once("?>").map_or("", |(_, rest)| rest);
-            assert!(
-                after.starts_with(&format!("{line_end}<")),
-                "{edit} {code}: {written:?}"
-            );
+            assert!(after.starts_with(&format!("{line_end}<")), "{edit} {code}: {written:?}");
             assert!(
                 !take_hits().contains(&Assumption::XmlDeclarationLineBreak),
                 "{edit} {code}"
