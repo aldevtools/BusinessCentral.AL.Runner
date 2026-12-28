@@ -366,8 +366,8 @@ impl Session {
         self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
         let mut r = rec.borrow_mut();
         let key = clauses.sorting.then(|| (r.key, r.adhoc.clone()));
-        if order_gives_key(schema, node, &r, &kept_order, kept.is_empty()) {
-            inst.borrow_mut().xp_text.push((XP_ORDER_KEY, node.to_string()));
+        let ordered = order_gives_key(schema, node, &r, &kept_order, kept.is_empty());
+        if ordered {
             (r.key, r.adhoc) = (0, None);
             if (0, None, r.ascending, r.field_descending) != kept_order {
                 assume(Assumption::GroupOneFilterFormsOtherVariable);
@@ -383,6 +383,9 @@ impl Session {
         let mut filters = kept;
         filters.extend(r.filters.iter().filter(|f| f.group == XP_VIEW_GROUP).cloned());
         r.filters = filters;
+        if ordered {
+            inst.borrow_mut().xp_text.push((XP_ORDER_KEY, order_key_mark(node, &r)));
+        }
         Ok(key)
     }
 

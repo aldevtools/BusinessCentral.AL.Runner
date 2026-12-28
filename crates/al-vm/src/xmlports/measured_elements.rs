@@ -75,17 +75,22 @@ pub(super) fn key_order(r: &al_builtins::value::RecordState) -> KeyOrder {
     (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
 }
 
-/// Whether the export's [`order_gives_key`] said yes for table element `node` of `inst`, and its record `r` is still of the
-/// company of the cells. A later pass asks this and decides nothing again: by then the record holds the view's filters and the
-/// direction the view or the decision left on it.
-pub(super) fn order_gave_key(inst: &Inst, node: usize, r: &al_builtins::value::RecordState) -> bool {
-    let node = node.to_string();
-    r.company.is_none()
-        && inst
-            .borrow()
-            .xp_text
-            .iter()
-            .any(|(k, v)| *k == XP_ORDER_KEY && *v == node)
+/// The text of the mark `XP_ORDER_KEY`: table element `node`, and the filters, key and direction the export left on its record `r`.
+pub(super) fn order_key_mark(node: usize, r: &al_builtins::value::RecordState) -> String {
+    format!("{node} {:?} {:?}", r.filters, key_order(r))
+}
+
+/// `None` when the export's [`order_gives_key`] did not say yes for table element `node` of `inst`, else whether its record `r`
+/// is still as the export left it, in the company of the cells. A later reader asks this and decides nothing again. No cell has
+/// a parent's trigger that sets a key or a filter on the record before the first pass, so that gives `false`.
+pub(super) fn order_gave_key(inst: &Inst, node: usize, r: &al_builtins::value::RecordState) -> Option<bool> {
+    let prefix = format!("{node} ");
+    let inst = inst.borrow();
+    let (_, mark) = inst
+        .xp_text
+        .iter()
+        .find(|(k, v)| *k == XP_ORDER_KEY && v.starts_with(&prefix))?;
+    Some(r.company.is_none() && *mark == order_key_mark(node, r))
 }
 
 /// Whether the SourceTableView of table element `node`, just applied to its record `r`, has an ORDER without a sorting that gives

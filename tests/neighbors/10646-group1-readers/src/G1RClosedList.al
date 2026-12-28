@@ -233,6 +233,51 @@ codeunit 98019 "G1L Tests"
     end;
 
     [Test]
+    procedure KeptAsMain_OrderNestedParentTriggerKey()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Parent Sets Key";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob), 'none: a key set by the parent before the first pass was not measured');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderNestedParentTriggerFilter()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Parent Sets Filter";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob), 'none: a filter set by the parent before the first pass was not measured');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderLinkNoFieldsParentTriggerFilter()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Link Parent Filter";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob), 'none: a filter set by the parent before the first pass was not measured');
+    end;
+
+    [Test]
     procedure KeptAsMain_OrderMarkedOnlyInPreXmlPort()
     var
         Blob: Record "G1C Blob" temporary;
@@ -629,6 +674,116 @@ xmlport 98030 "G1L Nested Asc"
                         S.Add('pre(' + C.CurrentKey() + ' ' + Format(C.Ascending()) + ')');
                     end;
                 }
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98031 "G1L Parent Sets Key"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    SourceTableView = order(descending);
+                    fieldelement(I; C.Id) { }
+
+                    trigger OnPreXmlItem()
+                    begin
+                        S.Add('pre(' + C.CurrentKey() + ')');
+                    end;
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    C.SetCurrentKey(Flag);
+                end;
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98032 "G1L Parent Sets Filter"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    SourceTableView = order(descending);
+                    fieldelement(I; C.Id) { }
+
+                    trigger OnPreXmlItem()
+                    begin
+                        S.Add('pre');
+                    end;
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    C.FilterGroup(5);
+                    C.SetRange(Id, 11, 22);
+                    C.FilterGroup(0);
+                end;
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98033 "G1L Link Parent Filter"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    LinkTable = P;
+                    SourceTableView = order(descending);
+                    fieldelement(I; C.Id) { }
+
+                    trigger OnPreXmlItem()
+                    begin
+                        S.Add('pre');
+                    end;
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    C.FilterGroup(5);
+                    C.SetRange(Id, 11, 22);
+                    C.FilterGroup(0);
+                end;
             }
         }
     }

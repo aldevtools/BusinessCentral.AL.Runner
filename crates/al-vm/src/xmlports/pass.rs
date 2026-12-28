@@ -97,7 +97,7 @@ impl Session {
                     // With an ORDER instead of a sorting it is measured for passes that change nothing on the record.
                     let ordered = {
                         let r = rec.borrow();
-                        last.start.reads_as(&r) && order_gave_key(inst, node, &r)
+                        last.start.reads_as(&r) && order_gave_key(inst, node, &r) == Some(true)
                     };
                     if ordered {
                         assume(Assumption::GroupOneFilterFormsOtherVariable);
@@ -370,7 +370,7 @@ impl Session {
                     .iter()
                     .any(|(i, (k, a))| *i == node && *k == r.key && *a == r.adhoc);
             let primary = !view.sorting && r.key == 0 && r.adhoc.is_none() && ascending;
-            let ordered = order_gave_key(inst, node, &r);
+            let ordered = order_gave_key(inst, node, &r) == Some(true);
             if ordered {
                 assume(Assumption::GroupOneFilterFormsOtherVariable);
             }
@@ -494,7 +494,11 @@ impl Session {
                 n.name
             ));
         }
-        if r.marked_only || r.filters.iter().any(|f| f.group != XP_VIEW_GROUP) {
+        // A record whose ORDER gave the key holds what the export left: a filter of the view's group number added since is the code's.
+        if r.marked_only
+            || r.filters.iter().any(|f| f.group != XP_VIEW_GROUP)
+            || order_gave_key(inst, node, &r) == Some(false)
+        {
             return unsupported(format!(
                 "XmlPort export of table element {} (LinkTable without LinkFields below another table element) whose record has filters or marks of the code's own (not pinned)",
                 n.name
