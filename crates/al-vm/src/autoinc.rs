@@ -37,7 +37,11 @@ impl Counter {
 
     /// The value without the unmeasured restart after one more Truncate. `restarted`: by `Truncate(true)`.
     fn unrestarted_after(self, restarted: bool) -> i64 {
-        if restarted { 0 } else { self.unrestarted.unwrap_or(self.last) }
+        if restarted {
+            0
+        } else {
+            self.unrestarted.unwrap_or(self.last)
+        }
     }
 }
 
@@ -70,10 +74,12 @@ impl Session {
     /// tables whose rows differ (runner issue 10078).
     pub fn auto_increment_tables_differing(&self, other: &Session) -> std::collections::BTreeSet<u32> {
         let (mine, theirs) = (&self.autoinc, &other.autoinc);
-        (mine.iter().filter(|(k, v)| theirs.get(*k).map(|c| c.last) != Some(v.last)))
-            .chain(theirs.iter().filter(|(k, _)| !mine.contains_key(*k)))
-            .map(|((_, t), _)| *t)
-            .collect()
+        (mine
+            .iter()
+            .filter(|(k, v)| theirs.get(*k).map(|c| c.last) != Some(v.last)))
+        .chain(theirs.iter().filter(|(k, _)| !mine.contains_key(*k)))
+        .map(|((_, t), _)| *t)
+        .collect()
     }
 
     /// The AutoIncrement field of the table, if it has one this runtime can drive.
@@ -280,7 +286,14 @@ impl Session {
         self.writes.delete();
         let restarts = self.truncate_rows(t, rec, &cx, &filters)?;
         let restarts = reset && restarts;
-        self.restart_truncated(t, rec, &cx, restarts, counter.last, counter.unrestarted_after(argument && reset))?;
+        self.restart_truncated(
+            t,
+            rec,
+            &cx,
+            restarts,
+            counter.last,
+            counter.unrestarted_after(argument && reset),
+        )?;
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
         Ok(Value::Boolean(true))
@@ -311,7 +324,8 @@ impl Session {
         } else {
             kept
         };
-        self.autoinc.insert(Self::counter_slot(t, &cx.company), Counter::new(next_from, unrestarted));
+        self.autoinc
+            .insert(Self::counter_slot(t, &cx.company), Counter::new(next_from, unrestarted));
         Ok(())
     }
 

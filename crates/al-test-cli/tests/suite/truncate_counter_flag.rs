@@ -77,9 +77,6 @@ fn only_an_insert_that_takes_a_changed_number_is_flagged() {
         marks.clone()
     };
     assert_eq!(marks("TruncateWithoutInsert"), []);
-    assert_eq!(
-        marks("TruncateThenInsert"),
-        [Assumption::TruncateReseedsCounter]
-    );
+    assert_eq!(marks("TruncateThenInsert"), [Assumption::TruncateReseedsCounter]);
     assert_eq!(marks("TruncateThenExplicitKeyAboveBoth"), []);
 }
