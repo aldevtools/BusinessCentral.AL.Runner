@@ -532,8 +532,8 @@ impl Session {
             if !part.borrow().refresh.asked_by_update() {
                 continue;
             }
-            let measured = self.writes_page_variable(st, control)
-                || self.writes_table_field(st, control) && self.stands_on(&part, part.borrow().window.first())?;
+            let on_first_row = self.stands_on(&part, part.borrow().window.first())?;
+            let measured = self.update_measured_from(st, control, on_first_row);
             match measured {
                 true => _ = self.landed_part_after_update(&part)?,
                 false => self.end_landings(&part)?,
@@ -542,20 +542,14 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the control `control` of the host `st` is bound to a page variable.
-    fn writes_page_variable(&self, st: &St, control: usize) -> bool {
-        matches!(
-            page_of(&self.engine(), st).controls[control].binding,
-            ir::Binding::Var(_)
-        )
-    }
-
-    /// Whether the control `control` of the host `st` is bound to a field of its table.
-    fn writes_table_field(&self, st: &St, control: usize) -> bool {
-        matches!(
-            page_of(&self.engine(), st).controls[control].binding,
-            ir::Binding::Field(_)
-        )
+    /// Whether an Update is measured from the OnValidate of the control `control` of the host `st`: bound to a page variable,
+    /// or to a table field where `field_measured`.
+    fn update_measured_from(&self, st: &St, control: usize, field_measured: bool) -> bool {
+        match page_of(&self.engine(), st).controls[control].binding {
+            ir::Binding::Var(_) => true,
+            ir::Binding::Field(_) => field_measured,
+            _ => false,
+        }
     }
 
     /// The host hands its row to the part `part`, whose link stays the same: true when the part follows the rule, which then says
@@ -570,7 +564,7 @@ impl Session {
             None => (None, false),
         };
         // The index is one of the host's controls only when the call was made on the host.
-        let updated = on_host && matches!(call, Some(TestCall::Write(i)) if self.writes_page_variable(host, i));
+        let updated = on_host && matches!(call, Some(TestCall::Write(i)) if self.update_measured_from(host, i, false));
         let acted = host.borrow().running_action.is_some() && !host.borrow().action_saves_first;
         match call {
             Some(TestCall::Write(_)) if updated => self.landed_part_after_update(part),
