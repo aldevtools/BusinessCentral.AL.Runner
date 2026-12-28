@@ -140,7 +140,7 @@ page 78626 "NPR Editable"
     end;
 }
 
-// Not served: only two of the three Allowed properties are false.
+// Served: two of the three Allowed properties are false (the pairs are measured).
 page 78627 "NPR Two Allowed"
 {
     PageType = ListPart;

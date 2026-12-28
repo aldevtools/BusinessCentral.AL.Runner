@@ -664,8 +664,8 @@ impl Session {
     }
 
     /// The linked parts `link_without_provider_row` covers: a ListPart with `Editable = false` or with any of
-    /// `InsertAllowed`, `ModifyAllowed`, `DeleteAllowed` false (BC answers the same for one as for all three, as
-    /// Microsoft's page "Workflow Response FactBox" says them) or a CardPart, without an action and without
+    /// `InsertAllowed`, `ModifyAllowed`, `DeleteAllowed` false (BC answers the same for one, two and all three, as
+    /// Microsoft's page "Workflow Response FactBox" says all three) or a CardPart, without an action and without
     /// a control trigger. BC runs OnAfterGetRecord before an action's body there and OnNewRecord and
     /// OnAfterGetCurrRecord after it, which the runner does not. In the Content area only under a host that is not new: the
     /// part's first read there runs OnAfterGetCurrRecord once more than BC does.
