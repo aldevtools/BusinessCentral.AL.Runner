@@ -1089,6 +1089,7 @@ impl Session {
                     let start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
                     st.borrow_mut().filters_before_validate = Some(start);
                 }
+                self.note_saved_scan_validating(st);
                 if let Err(e) = self.run_control_onvalidate(st, idx, r) {
                     from_page_trigger.set(true);
                     return Err(e);
