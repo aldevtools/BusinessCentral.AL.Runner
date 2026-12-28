@@ -1,6 +1,6 @@
 # key	entry
-NPC Kind Tests::CardPartInFactBoxes_SubscriberRefuses_Close	REFUSED a part's OnQueryClosePage that refuses the close (not pinned): a CardPart in the FactBoxes area has no cell
-NPC Refused Tests::CardPart_SubscriberRefuses_Ok	ASSUMED part-close-order-last-first (corpus PR 2985): cell VetoCardPart_ModalOk
+NPC Kind Tests::CardPartInFactBoxes_SubscriberRefuses_Close	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
+NPC Refused Tests::CardPart_SubscriberRefuses_Ok	ASSUMED part-close-order-last-first,ran-after-refused-step (corpus PR 2985): cell VetoCardPart_ModalOk
 NPC Refused Tests::FactBoxLast_FactBoxRefuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefuseFactBox_Close
 NPC Refused Tests::PageRun_PartRefuses_Ok	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
 NPC Route Tests::Card_OkRefused_HandlerRaises	ASSUMED part-close-order-last-first (corpus PR 2401): the refused OK alone; the close after the handler's error keeps the declared order
@@ -9,7 +9,6 @@ NPC Route Tests::FactBoxLast_OpenEdit_Close	ASSUMED part-close-order-last-first 
 NPC Route Tests::NoPageType_OpenEdit_Close	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Route Tests::PageRun_HandlerReturns	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Route Tests::PageRun_Ok	ASSUMED part-close-order-last-first (corpus PR 2985)
-NPC Route Tests::PageRun_PartSubscriberRaises_HandlerReturns	ASSUMED part-close-order-last-first (corpus PR 2985): main's answer; an earlier test of the codeunit runs now, so only the ran-after-refused-step flag goes
 NPC Route Tests::PartRefuses_Close_LastError	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefusedClose_LastError
 NPC Route Tests::PartRefuses_Ok_ThenClose	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefusedOk_LastError
 NPC Route Tests::PartRefuses_Ok_ThenTestEnds	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefusedOk_LastError; the page left open asks the part again

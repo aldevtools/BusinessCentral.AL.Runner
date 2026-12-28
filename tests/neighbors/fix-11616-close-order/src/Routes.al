@@ -201,6 +201,21 @@ codeunit 78733 "NPC Route Tests"
         Log.Check('B.q|A.q|B.c|A.c');
     end;
 
+    // Declared before every test main does not run, so main's result carries no ran-after-refused-step.
+    [Test]
+    [HandlerFunctions('PartDReturns')]
+    procedure PageRun_PartSubscriberRaises_HandlerReturns()
+    var
+        P: Page "NPC Card Part D";
+    begin
+        OpenRunPartD('error');
+        asserterror P.Run();
+        CheckError('from the subscriber');
+        // The page stays open here and closes at test end when its row is stored: its part must allow that close.
+        Mode.SetMode('');
+        Mode.SetAllows();
+    end;
+
     [Test]
     procedure SubscriberPart_Refuses_Close()
     var
@@ -426,21 +441,6 @@ codeunit 78733 "NPC Route Tests"
         Mode.SetMode('');
         P.OK().Invoke();
         Log.Check('D.q');
-    end;
-
-    [Test]
-    [HandlerFunctions('PartDReturns')]
-    procedure PageRun_PartSubscriberRaises_HandlerReturns()
-    var
-        P: Page "NPC Card Part D";
-    begin
-        OpenRunPartD('error');
-        asserterror P.Run();
-        CheckError('from the subscriber');
-        // The page stays open here and closes at test end when its row is stored (an earlier test may have committed it):
-        // its part must allow that close.
-        Mode.SetMode('');
-        Mode.SetAllows();
     end;
 
     // No cell for a raise on a View page: main's answer, the subscriber's error as it is.
