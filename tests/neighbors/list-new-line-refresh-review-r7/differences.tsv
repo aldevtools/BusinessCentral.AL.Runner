@@ -54,3 +54,5 @@ HR Above Tests::AnActionThatDoesNothingThenFirst	REFUSED TestPage.First() after 
 HR Above Tests::PreviousOntoADeletedFirstHeldRowWith41RowsAbove	REFUSED CurrPage.Update on a page that shows no row
 HR Above Tests::FirstDropsEveryRowAndTheLineShows	REFUSED CurrPage.Update on a page that shows no row
 HR Above Tests::NewStoresOutsideTheViewAtAPlaceNotHeld	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstDropsTheOnlyRowAndTheLineShows	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::NextOntoADeletedHeldRow	REFUSED CurrPage.Update on a page that shows no row
