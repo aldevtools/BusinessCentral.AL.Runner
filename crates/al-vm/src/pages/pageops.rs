@@ -811,20 +811,6 @@ impl Session {
         copy
     }
 
-    /// A part of a Page-typed modal handler's page: `SetRecord` gives its Rec the record's values and Blobs, and a temporary
-    /// record's rows (`blob-compare-record-states`, corpus PR 2574).
-    pub(super) fn part_takes_set_record(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
-        if !(self.part_of_a_handlers_page(st) && self.has_source(st)) {
-            return Ok(());
-        }
-        let rec = self.page_rec(st);
-        if rec.borrow().table != r.borrow().table {
-            return Ok(());
-        }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobCompareRecordStates);
-        self.typed_handler_record(&rec, r)
-    }
-
     pub(super) fn test_page_op_inner(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         if method.recv() == PageRecv::TestPage
             && self.is_request_page(st)

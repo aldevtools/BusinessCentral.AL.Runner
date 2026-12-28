@@ -325,7 +325,6 @@ impl Session {
         if !st.borrow().typed_handler && !st.borrow().open {
             self.construct_page(st)?;
         }
-        self.part_takes_set_record(st, r)?;
         // Inside a Page-typed modal handler the page holds the record already
         // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
         if st.borrow().typed_handler && self.has_source(st) {
