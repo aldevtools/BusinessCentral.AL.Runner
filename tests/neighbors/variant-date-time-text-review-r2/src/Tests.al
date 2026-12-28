@@ -192,3 +192,72 @@ codeunit 78674 "VDS 2305 PM"
         Error('raised %1', GetLastErrorText());
     end;
 }
+
+codeunit 78675 "VDS Minute Range"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MinuteOutOfRangeHourAbove12()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 14:60 PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78676 "VDS Second Range"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure SecondOutOfRangeHourAbove12()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 13:00:60 PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78677 "VDS Point After"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PointAfterHourAbove12()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 13. PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78678 "VDS Point Before PM"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PointBetweenMinutesAndPM()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '06/15/25 12:00. PM');
+        Error('raised %1', GetLastErrorText());
+    end;
+}
+
+codeunit 78679 "VDS Point Before PM Used"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PointBetweenMinutesAndPMUsed()
+    var
+        DT: DateTime;
+    begin
+        Error('returned %1', Evaluate(DT, '06/15/25 12:00. PM'));
+    end;
+}

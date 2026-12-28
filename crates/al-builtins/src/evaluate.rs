@@ -81,6 +81,8 @@ enum Parsed {
     /// Rejected; with the result used a last error of this code is left whose text is not measured, the statement form raises the
     /// type's own error (`short_us_date`).
     RejectedUsedCode(&'static str),
+    /// Rejected; the statement form's error is not measured, so that form is refused with this reason.
+    RejectedStatementRefused(String),
 }
 
 /// The DateTime at the start of the day `d` (UTC, one millisecond into it as the readers answer a date).
@@ -1407,7 +1409,9 @@ fn datetime(text: &str, number: i64, today: Option<i32>) -> Result<Parsed, Signa
         if d.contains('/') {
             let time = separated_time::clock_after_date(clock, number)?;
             return Ok(match (date(d, 0, None, None, false)?, time) {
-                (Parsed::Value(Value::Date(..)), refused @ Parsed::RejectedWith(..)) => refused,
+                (Parsed::Value(Value::Date(..)), refused @ (Parsed::RejectedWith(..) | Parsed::RejectedStatementRefused(_))) => {
+                    refused
+                }
                 (Parsed::Value(Value::Date(day, _)), Parsed::Value(Value::Time(ms))) => {
                     Parsed::Value(Value::DateTime((i64::from(day) - 1) * 86_400_000 + ms))
                 }
@@ -1489,7 +1493,8 @@ pub fn read_text(ty: &crate::value::RtType, text: &str) -> Option<Value> {
         | Parsed::RejectedWith(..)
         | Parsed::RejectedLastError(..)
         | Parsed::RejectedUsedRefused(_)
-        | Parsed::RejectedUsedCode(_) => None,
+        | Parsed::RejectedUsedCode(_)
+        | Parsed::RejectedStatementRefused(_) => None,
     }
 }
 
@@ -2406,7 +2411,10 @@ fn evaluate_with_max(
             a[0] = v;
             Ok(Value::Boolean(true))
         }
-        Parsed::Rejected | Parsed::RejectedWith(..) if c.ret_used() => Ok(Value::Boolean(false)),
+        Parsed::Rejected | Parsed::RejectedWith(..) | Parsed::RejectedStatementRefused(_) if c.ret_used() => {
+            Ok(Value::Boolean(false))
+        }
+        Parsed::RejectedStatementRefused(why) => unsupported(why),
         Parsed::RejectedUsedCode(code) if c.ret_used() => {
             c.set_last_error(crate::native::unpinned_text_error(
                 code,

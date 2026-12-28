@@ -23,14 +23,48 @@ pub(super) fn separated_time(t: &str) -> Option<Parsed> {
 /// where every other refusal raises the type error (FMEvalTimeForms.al, corpus PR 2990).
 pub(super) fn clock_after_date(clock: &str, number: i64) -> Result<Parsed, Signal> {
     let parsed = super::time_reading(clock, 0, number == 0)?;
-    if number == 0
-        && matches!(parsed, Parsed::Rejected)
-        && matches!(read(clock.trim_matches(' ')), Some(Reading::DateError))
-    {
-        assume(Assumption::EvaluateTimeSeparatedForms);
-        return Ok(Parsed::RejectedWith("The date is not valid.", "DateInvalid"));
+    if number != 0 || !matches!(parsed, Parsed::Rejected) {
+        return Ok(parsed);
     }
-    Ok(parsed)
+    let text = clock.trim_matches(' ');
+    Ok(match read(text) {
+        Some(Reading::DateError) => {
+            assume(Assumption::EvaluateTimeSeparatedForms);
+            Parsed::RejectedWith("The date is not valid.", "DateInvalid")
+        }
+        Some(_) if statement_error_unmeasured(text) => Parsed::RejectedStatementRefused(format!(
+            "the error of the statement Evaluate of `{text}` after a date into a DateTime (not measured)"
+        )),
+        _ => parsed,
+    })
+}
+
+/// A separator before a spelled `PM` has the type error after a date in these forms only: one field (`13. PM`), `13:00:` and
+/// `13.05.` with an hour above 12 (FMEvalTimeForms.al, corpus PR 2990). `12:00. PM` has the date error there, so every other
+/// form refuses the statement; the form with a used result returns false.
+fn statement_error_unmeasured(text: &str) -> bool {
+    let (body, suffix) = suffix(text);
+    if !suffix.is_some_and(|x| x.spelled_pm) || !body.ends_with(SEPARATORS) {
+        return false;
+    }
+    let rest = body.trim_start_matches(SEPARATORS);
+    let Some(last) = rest.chars().last() else {
+        return false;
+    };
+    let before = &rest[..rest.len() - 1];
+    let digits = |s: &str| s.len() <= 2 && s.bytes().all(|b| b.is_ascii_digit());
+    let two_fields = |at: char| {
+        before
+            .split_once(at)
+            .filter(|(h, m)| h.len() == 2 && m.len() == 2 && digits(h) && digits(m))
+    };
+    let measured = match last {
+        '.' | ',' | ':' if digits(before) => true,
+        ':' => two_fields(':').is_some(),
+        '.' => two_fields('.').is_some_and(|(h, _)| h >= "13"),
+        _ => false,
+    };
+    !measured
 }
 
 /// Whether `clock` is a time of day here, so that the colons of `12:34:56:789` do not reject it in a DateTime text.
@@ -198,4 +232,31 @@ fn read(t: &str) -> Option<Reading> {
         s,
         clock.milliseconds,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Parsed, clock_after_date};
+
+    fn plain_type_error(clock: &str) -> bool {
+        matches!(clock_after_date(clock, 0), Ok(Parsed::Rejected))
+    }
+
+    #[test]
+    fn a_point_after_the_minutes_has_the_type_error_only_where_measured() {
+        for clock in [
+            "13. PM",
+            "12, PM",
+            "12: PM",
+            ".13. PM",
+            "13:00: PM",
+            "13.05. PM",
+            "14:60 PM",
+        ] {
+            assert!(plain_type_error(clock), "{clock}");
+        }
+        for clock in ["12:00. PM", "13:00. PM", "12.00. PM"] {
+            assert!(!plain_type_error(clock), "{clock}");
+        }
+    }
 }
