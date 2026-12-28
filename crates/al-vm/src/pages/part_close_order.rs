@@ -167,7 +167,7 @@ impl Session {
             let raise_measured = host_raise_measured && list_part && !in_factboxes;
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
                 Err(Signal::Error(e)) if raise_measured && !is_empty_error(&e) => {
-                    return self.part_close_raised(st, e, asked.page_run, asked.by_ok());
+                    return self.part_close_raised(st, e, asked.page_run, asked.by_ok(), false);
                 }
                 Err(Signal::Error(_)) => {
                     return unsupported("an error in a part's OnQueryClosePage (not pinned)");
@@ -184,12 +184,16 @@ impl Session {
             if after_refusal {
                 assume(Assumption::PartCloseOrderLastFirst);
             }
+            // A raise after the trigger refused is measured on every served host and part kind, not only where a raise
+            // after an allowing trigger is (corpus PR 2985: Refused{Card,Document,List,ListPlus,Worksheet}_Raises_Close);
+            // at the test's OK only on a page opened for editing.
+            let raises_after_refusal = after_refusal && (modal || !asked.by_ok() || st.borrow().mode == PageMode::Edit);
             let mut vetoed = false;
             if !refused || after_refusal {
                 match self.page_event(part, "onqueryclosepageevent", Some(true), None) {
                     Ok(allowed) => vetoed = !allowed,
-                    Err(Signal::Error(e)) if raise_measured && !is_empty_error(&e) => {
-                        return self.part_close_raised(st, e, asked.page_run, asked.by_ok());
+                    Err(Signal::Error(e)) if (raise_measured || raises_after_refusal) && !is_empty_error(&e) => {
+                        return self.part_close_raised(st, e, asked.page_run, asked.by_ok(), refused);
                     }
                     // An unmeasured error after the refusal: the close answers as it does without the subscribers.
                     Err(Signal::Error(_)) if refused => serves = false,
@@ -230,8 +234,10 @@ impl Session {
         mut e: Box<AlError>,
         run: Option<PageRunClose>,
         test_ok: bool,
+        refused: bool,
     ) -> Result<bool, Signal> {
         assume(Assumption::PartCloseOrderLastFirst);
+        let unshown = e.clone();
         let modal = st.borrow().modal;
         let raised = if self.unhandled_ui_is(&e, UiKind::Confirm) || self.unhandled_ui_is(&e, UiKind::Message) {
             st.borrow_mut().close.refused_by_error(&e.code);
@@ -239,6 +245,13 @@ impl Session {
             e
         } else {
             match self.show_query_close_error(st, e, run) {
+                // At the OK of a test-opened page BC fails the test with the error although a MessageHandler took the
+                // message (runner issue 11616), which this close cannot do: the earlier answer stays, not run after a
+                // refusal, else the error as it comes.
+                Ok(_) if test_ok && !modal && refused => {
+                    return unsupported("a part's OnQueryClosePage that refuses the close (not pinned)");
+                }
+                Ok(_) if test_ok && !modal => return Err(Signal::Error(unshown)),
                 Ok(_) => return Ok(false),
                 // At the OK of a test-opened page the code is wrapped (corpus PR 2985: SubscriberRaises_Ok_NoHandler).
                 Err(Signal::Error(mut shown)) if test_ok && !modal && shown.code == "MissingUIHandler" => {
