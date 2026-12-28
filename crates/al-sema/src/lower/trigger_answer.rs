@@ -1,72 +1,153 @@
-//! What a page's Boolean close and record triggers answer when no `exit(value)` states it (al-runner issue 12341):
-//! the client presets their return value to Yes. A bare `exit;` and the end of the trigger hand that preset back.
-//! The other Boolean triggers (OnFindRecord, a control's OnLookup) start as No, the type's default, and OnNextRecord
-//! as 0: the plain rule of a procedure, so they need nothing here (corpus PR TBD).
+//! What a page's Boolean close and record triggers answer when nothing states it (al-runner issue 12341): the client
+//! presets their return value to Yes, named or not. A bare `exit;`, the end of the trigger and a read of the named
+//! return value before an assignment all give that preset. The other Boolean triggers (OnFindRecord, a control's
+//! OnLookup) start as No, the type's default, and OnNextRecord as 0: the plain rule of a procedure, so they need
+//! nothing here (corpus PR TBD). OnDeleteRecord is not measured (no TestPage call deletes a row) and keeps the plain
+//! rule.
 //!
-//! Entry points: `named_close_answer` (before the body is lowered) and `answer_preset` (after).
+//! Entry points: `before_body` (before the body is lowered) and `answer_preset` (after).
 
 use super::stmt::guard_exits;
 use super::*;
 use al_builtins::assumptions::Assumption;
+use al_syntax::ast::NodeText;
 
-/// The triggers whose return value the client presets to Yes. OnDeleteRecord is not among them: no TestPage call
-/// deletes a row, so the client never reads its answer here.
-const PRESET_YES: [&str; 3] = ["onqueryclosepage", "oninsertrecord", "onmodifyrecord"];
+const CLOSE: &str = "onqueryclosepage";
+const RECORD: [&str; 2] = ["oninsertrecord", "onmodifyrecord"];
+
+/// How an OnInsertRecord or OnModifyRecord meets its named return value before the value is surely assigned.
+#[derive(Default, Clone, Copy, PartialEq)]
+pub(super) enum NamedUse {
+    /// Not named at all, or assigned by a `:=` of the trigger's own statement list before any other use: the preset
+    /// cannot be seen.
+    #[default]
+    Unused,
+    /// Read before such an assignment: the preset is what it reads.
+    Read,
+    /// Only assigned, inside a branch or loop: the preset is the answer when that assignment does not run.
+    AssignedInBranch,
+}
 
 fn yes() -> ir::Expr {
     ir::Expr::Const(ir::Const::Boolean(true))
 }
 
+/// The preset of an unassigned named return value, behind the `flag` that notes an assignment.
+fn unless_assigned(flag: usize, local: usize, mark: Option<Assumption>) -> Vec<ir::Stmt> {
+    let mut preset: Vec<ir::Stmt> = mark.map(ir::Stmt::Assume).into_iter().collect();
+    preset.push(ir::Stmt::Assign(ir::Place::Local(local), yes()));
+    vec![ir::Stmt::If(
+        ir::Expr::Unary(ir::UnOp::Not, Box::new(ir::Expr::Load(ir::Place::Local(flag)))),
+        preset,
+        Vec::new(),
+    )]
+}
+
+/// Every mention of `name` in `n` as (`n` node, whether it is only the target of a `:=`).
+fn mentions(n: &SyntaxNode, name: &str) -> impl Iterator<Item = bool> {
+    n.descendants()
+        .filter(move |d| {
+            d.kind() == SyntaxKind::NameRef && ast::unquote_ident(&d.text_string()).eq_ignore_ascii_case(name)
+        })
+        .map(|d| {
+            d.parent().is_some_and(|p| {
+                p.kind() == SyntaxKind::AssignStmt && !is_compound_assign(&p) && p.children().next() == Some(d.clone())
+            })
+        })
+}
+
+fn named_use(body: &SyntaxNode, name: &str) -> NamedUse {
+    let mut found = NamedUse::Unused;
+    for statement in body.children() {
+        let uses: Vec<bool> = mentions(&statement, name).collect();
+        if uses.iter().any(|target| !target) {
+            return NamedUse::Read;
+        }
+        if uses.is_empty() {
+            continue;
+        }
+        if statement.kind() == SyntaxKind::AssignStmt {
+            return found;
+        }
+        found = NamedUse::AssignedInBranch;
+    }
+    found
+}
+
 impl Lowerer<'_> {
+    /// Sets up what the body's lowering needs for a named return value, and says how a record trigger uses its name.
+    ///
     /// OnQueryClosePage with a named Boolean return value (corpus:"LT QCR Named Tests"): never assigned, the trigger
     /// answers Yes and the page closes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerCancel_Observed);
     /// read before an assignment it reads as Yes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, see the Load in
     /// lower/expr.rs); assigned false and ending without `exit`, the page stays open (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed). The `__assigned` flag
     /// tells an unassigned value from an assigned one.
-    pub(super) fn named_close_answer(
+    pub(super) fn before_body(
         &mut self,
         trigger: Option<&str>,
-        ret_local: Option<usize>,
+        ret: Option<(usize, String)>,
+        body: Option<&SyntaxNode>,
         locals: &mut Vec<ir::Slot>,
-    ) {
-        if trigger != Some("onqueryclosepage") {
-            return;
-        }
-        if let Some(l) = ret_local {
+    ) -> NamedUse {
+        let (Some(trigger), Some((local, name))) = (trigger, ret) else {
+            return NamedUse::Unused;
+        };
+        let used = match body {
+            Some(b) if RECORD.contains(&trigger) => named_use(b, &name),
+            _ => NamedUse::Unused,
+        };
+        if trigger == CLOSE || used == NamedUse::AssignedInBranch {
             let flag = locals.len();
             locals.push(ir::Slot::new("__assigned", RtType::Boolean));
-            self.qcp_ret = Some((l, flag));
+            self.preset_ret = Some((local, flag));
         }
+        used
     }
 
-    /// The body of the Boolean trigger `trigger` with the client's preset answer where no `exit(value)` states one.
-    pub(super) fn answer_preset(&mut self, trigger: Option<&str>, mut body: Vec<ir::Stmt>) -> Vec<ir::Stmt> {
-        let Some(name) = trigger.filter(|n| PRESET_YES.contains(n)) else {
+    /// The body of the Boolean trigger `trigger` with the client's preset answer where nothing states one.
+    pub(super) fn answer_preset(
+        &mut self,
+        trigger: Option<&str>,
+        used: NamedUse,
+        mut body: Vec<ir::Stmt>,
+    ) -> Vec<ir::Stmt> {
+        let Some(name) = trigger.filter(|n| *n == CLOSE || RECORD.contains(n)) else {
             return body;
         };
-        if name == "onqueryclosepage" {
+        let mark = Assumption::PageTriggerAnswerStartsYes;
+        if name == CLOSE {
             // A Boolean OnQueryClosePage that reaches its end without a value lets the page close
             // (corpus:"LT QCR Branch Tests"/OnQueryClosePage_NamedTrueIfFlagFlagFalseHandlerOk_Observed and its siblings).
-            if let Some((l, flag)) = self.qcp_ret.take() {
-                let guard = vec![ir::Stmt::If(
-                    ir::Expr::Unary(ir::UnOp::Not, Box::new(ir::Expr::Load(ir::Place::Local(flag)))),
-                    vec![ir::Stmt::Assign(ir::Place::Local(l), yes())],
-                    Vec::new(),
-                )];
+            if let Some((l, flag)) = self.preset_ret.take() {
+                let guard = unless_assigned(flag, l, None);
                 body = guard_exits(body, &guard);
                 body.extend(guard);
                 return body;
             }
             body.push(ir::Stmt::Exit(Some(yes())));
         }
-        // A named return value of OnInsertRecord and OnModifyRecord answers with the value it ends with
-        // (al-vm pages/record_trigger_answer.rs). Without any `exit(value)` their client saves the row, so a bare
-        // `exit;` needs the preset only beside one (in a page extension's trigger too).
-        if self.named_ret.is_none() && ir::walk::any_exit(&body, true) {
-            let preset = [
-                ir::Stmt::Assume(Assumption::TriggerBareExitAnswersYes),
-                ir::Stmt::Exit(Some(yes())),
-            ];
+        if let Some(local) = self.named_ret {
+            // The client reads the value the named return value ends with (al-vm pages/record_trigger_answer.rs).
+            // A trigger that only assigns it in its own statement list keeps its body as it is (`NamedUse::Unused`).
+            match used {
+                NamedUse::Unused => {}
+                NamedUse::Read => {
+                    let preset = [ir::Stmt::Assume(mark), ir::Stmt::Assign(ir::Place::Local(local), yes())];
+                    body.splice(0..0, preset);
+                }
+                NamedUse::AssignedInBranch => {
+                    if let Some((l, flag)) = self.preset_ret.take() {
+                        let guard = unless_assigned(flag, l, Some(mark));
+                        body = guard_exits(body, &guard);
+                        body.extend(guard);
+                    }
+                }
+            }
+        } else if ir::walk::any_exit(&body, true) {
+            // Without any `exit(value)` the client saves the row whatever the trigger returns (al-vm
+            // pages/record_trigger_answer.rs, a page extension's trigger in al-vm pages.rs), so a bare `exit;`
+            // needs the preset only beside one; without one it would only flag a pass.
+            let preset = [ir::Stmt::Assume(mark), ir::Stmt::Exit(Some(yes()))];
             body = guard_exits(body, &preset);
         }
         body

@@ -200,11 +200,13 @@ impl Lowerer<'_> {
         }
         let trigger =
             (r.is_trigger() && matches!(ret, Some(RtType::Boolean))).then(|| r.name().to_ascii_lowercase());
-        self.named_close_answer(trigger.as_deref(), ret_local, &mut locals);
+        let source = r.body();
+        let named = ret_local.zip(r.return_name());
+        let used = self.before_body(trigger.as_deref(), named, source.as_ref(), &mut locals);
         self.hidden_base = locals.len();
         self.hidden_locals.clear();
-        let mut body = match r.body() {
-            Some(b) => self.stmts_of(&b),
+        let mut body = match &source {
+            Some(b) => self.stmts_of(b),
             None => Vec::new(),
         };
         // `--tdd` (ADR-051 decision 10): a routine with a variable of a stub object instantiates the object.
@@ -213,7 +215,7 @@ impl Lowerer<'_> {
             body.splice(0..0, marks);
         }
         locals.append(&mut self.hidden_locals);
-        body = self.answer_preset(trigger.as_deref(), body);
+        body = self.answer_preset(trigger.as_deref(), used, body);
         // The service tier implements a `[Native]` procedure; its AL body is empty. Running that body
         // would answer the default value of the return type, which is not what the platform answers.
         // A few have an implementation here (`platform_native`, pinned by the corpus); the others are refused.
@@ -1818,9 +1820,9 @@ impl Lowerer<'_> {
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
-        if let Some((l, flag)) = self.qcp_ret {
+        if let Some((l, flag)) = self.preset_ret {
             if place == ir::Place::Local(l) {
-                // An assignment to the named return value of an OnQueryClosePage notes that it has one.
+                // An assignment to a named return value with a preset notes that it has one.
                 return Ok(ir::Stmt::If(
                     ir::Expr::Const(ir::Const::Boolean(true)),
                     vec![

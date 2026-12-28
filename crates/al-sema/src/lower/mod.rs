@@ -340,8 +340,9 @@ pub(crate) struct Lowerer<'a> {
     memo: &'a Memo,
     /// Return type of the routine being lowered (a DotNet result in `exit` is coerced to it).
     ret_ty: Option<RtType>,
-    /// While an OnQueryClosePage with a named Boolean return is lowered: its return local and the local that notes an assignment to it.
-    qcp_ret: Option<(usize, usize)>,
+    /// Set by lower/trigger_answer.rs for a page trigger whose named return value needs to know whether it was
+    /// assigned: its return local and the local that notes an assignment to it.
+    preset_ret: Option<(usize, usize)>,
     /// Locals the lowering adds to the routine being lowered (after its declared ones, from `hidden_base`).
     hidden_locals: Vec<ir::Slot>,
     hidden_base: usize,
