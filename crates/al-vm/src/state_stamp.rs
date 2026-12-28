@@ -790,7 +790,7 @@ impl Session {
             self.next_row_version,
             self.tx.committed_row_version
         ));
-        let autoinc: BTreeMap<&(String, u32), &i64> = self.autoinc.iter().collect();
+        let autoinc: BTreeMap<_, _> = self.autoinc.iter().collect();
         out.lines.push(format!("autoincrement {}", content(&autoinc)));
         out.lines.push(format!("last error {}", content(&self.last_error)));
         self.fact_lines(&mut out.lines, &mut out.opaque);
