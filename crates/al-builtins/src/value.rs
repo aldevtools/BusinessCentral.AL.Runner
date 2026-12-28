@@ -1392,6 +1392,12 @@ impl RecordState {
         self.take_buffer_marks(src);
     }
 
+    /// `src`'s marked rows (`Mark`) and `MarkedOnly`, in place of the record's own.
+    pub fn take_mark_set(&mut self, src: &RecordState) {
+        self.marks = src.marks.clone();
+        self.marked_only = src.marked_only;
+    }
+
     /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`). The own walk does not
     /// go on from another variable's row (`key_walk`).
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
