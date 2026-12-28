@@ -111,6 +111,7 @@ mod lone_range_filter;
 pub(crate) use locking_reads::{LockingReadNote, StaleWrite};
 mod blob_in_hand;
 use blob_in_hand::InHand;
+mod read_only_writes;
 mod uncreated_import;
 mod write_notes;
 pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
@@ -459,20 +460,6 @@ impl Session {
             })));
         }
         Ok(())
-    }
-
-    /// The error of a write `method` that a read-only platform table raises (`read_only_tables::raises`).
-    fn read_only_platform_table(&self, t: &TableDef, rec: &Rec, method: RecordOp) -> Option<AlError> {
-        let id = self.engine.program.objects[t.object as usize].id?;
-        if rec.borrow().temporary || !crate::read_only_tables::raises(id, method) {
-            return None;
-        }
-        Some(AlError {
-            message: format!("The {} table is read-only.", t.name),
-            code: "DB:Ok".into(),
-            call_stack: String::new(),
-            ..Default::default()
-        })
     }
 
     /// A Modify of a Feature Key row that changes one read-only column (every column but Enabled) raises the error naming the

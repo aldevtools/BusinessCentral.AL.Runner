@@ -28,6 +28,13 @@ pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
 }
 
+/// Whether the row of an API page or API query with ObsoleteState = Pending in Api Web Service is measured (al-vm
+/// `platform/api_web_service.rs`, assumption `api-web-service-rows`, corpus PR 3006, open): on the 28 series alone, by a
+/// local run. Every other version, and no target, refuse it (owner decision for al-runner pull request 12288).
+pub fn api_obsolete_pending_measured(target: Option<&Target>) -> bool {
+    target.is_some_and(|t| t.bc.major == 28)
+}
+
 /// Whether a `Clear(xRec)` in a delete trigger of a row of a filtered `DeleteAll(true)` lets the statement go on to the rows
 /// after the filtered ones (al-vm `records/insert_delete_xrec.rs` `row_view_cleared`, assumption `xrec-insert-delete-call`,
 /// corpus PR 2478, open): it does on the 28 series, minor 5, and on the 29 series, minor 0. On the 27 series, minor 5, the

@@ -1020,14 +1020,26 @@ fn tb_text(a: &[Value], i: usize) -> Result<crate::text::Txt, Signal> {
 }
 
 fn tb_append(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let (h, t) = (string_of(r)?, tb_text(a, 0)?);
-    // A lone half is appended as it is (LtSurrogateHalves.al Ops_tb_1).
-    with_string(&h, |s| {
-        crate::text::half_kept(&[s, &t]);
-        s.push_txt(&t)
-    });
-    grow_capacity(&h);
+    let h = string_of(r)?;
+    match a.first() {
+        // `tb_text` gives a copy of just this text.
+        Some(Value::Text(t) | Value::Code(t)) if !t.has_marker() => tb_push(&h, t, ""),
+        _ => tb_push(&h, &tb_text(a, 0)?, ""),
+    }
     Ok(Value::Boolean(true))
+}
+
+/// Puts `t` and then `end` at the end of the text.
+fn tb_push(h: &Rc<RefCell<LibraryValue>>, t: &crate::text::Txt, end: &str) {
+    with_string(h, |s| {
+        // A lone half is appended as it is (LtSurrogateHalves.al Ops_tb_1).
+        crate::text::half_kept(&[s, t]);
+        s.push_txt(t);
+        if !end.is_empty() {
+            s.push_str(end);
+        }
+    });
+    grow_capacity(h);
 }
 
 /// `Append(FieldRef.Value())` written directly as the argument appends the value as `Format` shows it, for the field types the
@@ -1076,13 +1088,7 @@ fn tb_append_line(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     } else {
         tb_text(a, 0)?
     };
-    with_string(&h, |s| {
-        // A lone half is appended as it is (LtSurrogateHalves.al Ops_tb_1).
-        crate::text::half_kept(&[s, &t]);
-        s.push_txt(&t);
-        s.push_str("\r\n");
-    });
-    grow_capacity(&h);
+    tb_push(&h, &t, "\r\n");
     Ok(Value::Boolean(true))
 }
 
