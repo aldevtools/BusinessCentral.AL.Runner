@@ -219,6 +219,7 @@ impl Session {
         };
         self.finish_empty_card_part_assist_edit(st, linked_key, result.is_ok())?;
         let v = result?;
+        self.request_ext_assist_edit_done(st, method)?;
         let pk_shown = self.drilldown_marked_only_refresh(st, method, marked_only_before, shown_before);
         // The client refreshes the page after an AssistEdit trigger: OnAfterGetRecord runs again
         // (corpus:"LT P82 Lookups"/AssistEdit_Trigger, `OnAssistEdit;OnAfterGetRecord(L1)`). A DrillDown and a Lookup are not pinned to.
@@ -832,7 +833,9 @@ impl Session {
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
         let was_running = st.borrow_mut().running_action.replace(idx);
+        let outer_log = st.borrow_mut().log_before_action.replace(self.tx.write_log_mark());
         let r = self.moved_rec_action_around(st, idx);
+        st.borrow_mut().log_before_action = outer_log;
         st.borrow_mut().view_before_action = outer_view;
         let r = match r {
             // The part read the rows the action left (`land_empty_tree_part_after_action`).
@@ -956,21 +959,23 @@ impl Session {
         // A top-level card with OnAfterGetCurrRecord and without OnAfterGetRecord saves the edit before the action and reads
         // nothing before its trigger (corpus master 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card
         // PgSave_ActionDeletesEditedRow_Card `invoke log` `P.OnModifyRecord:A/edited;T.OnModify:A/edited/No;P.Finish:A/edited;...`).
-        let card_saves_first = was_dirty
+        // The Documents that do the same: `saves_edit_before_action`.
+        let saves_first = was_dirty
             && !dirty_reread_only
             && st.borrow().host.is_none()
-            && self.is_card(st)
             && self.has_source(st)
             && st.borrow().open
             && st.borrow().cursor == Cursor::Row
             && !st.borrow().draft
-            && self.declares(st, "onaftergetcurrrecord")
-            && !self.declares(st, "onaftergetrecord")
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord")
             && page_of(&engine, st).controls[idx].run_object.is_none()
-            && page_of(&engine, st).controls[idx].trigger("onaction").is_some();
-        if card_saves_first {
+            && page_of(&engine, st).controls[idx].trigger("onaction").is_some()
+            && (self.is_card(st)
+                && self.declares(st, "onaftergetcurrrecord")
+                && !self.declares(st, "onaftergetrecord")
+                && !self.declares(st, "onfindrecord")
+                && !self.declares(st, "onnextrecord")
+                || self.saves_edit_before_action(st));
+        if saves_first {
             self.save_row(st)?;
         } else if was_dirty
             && !self.declares(st, "onfindrecord")
@@ -1021,7 +1026,8 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
-        let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto)?;
+        let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
+        let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
         // action without one, with no subscriber to the action's events (see `run_ext_after_action`). Where it runs against
         // OnAfterActionEvent, after a RunObject, and what an action without OnAction does to the row of a page with a source
@@ -1131,8 +1137,8 @@ impl Session {
                 other => other,
             };
         } else if let Some(r) = page_of(&engine, st).controls[idx].trigger("onaction") {
-            let before = (self.has_source(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft)
-                .then(|| self.page_rec(st).borrow().fields.to_vec());
+            let start = self.action_start(st, was_dirty)?;
+            let before = start.as_ref().map(|start| &start.fields);
             // A card whose row was never stored (a temporary source nothing inserted into: Tasks over "RM Matrix
             // Management") has no row for the action to delete, so it stays open. `writes_before`: `held_rows_changed`.
             let (stored_before, writes_before) = (!st.borrow().never_stored, self.write_mark().0);
@@ -1291,20 +1297,14 @@ impl Session {
                 };
             // What the action left in Rec is saved when the client leaves the row (corpus
             // corpus:"PW Table Globals Probe"/PageModify_AfterActionChangedRec_NoValidation, PageModify_AfterActionChangedRec_NoValidation).
-            if let Some(before) = before
+            if let Some(start) = start
+                .as_ref()
                 .filter(|_| st.borrow().cursor == Cursor::Row && !st.borrow().draft && !st.borrow().refresh.asked())
             {
                 let rec = self.page_rec(st);
-                // A change the action saved itself (`Rec.Modify()` in the action) is not saved again: the
-                // page runs no OnModify for it (corpus:"W2 Glob Tests"/Modify_ActionCallsModifyItself).
                 let stored_now = self.stored_row_after_action(st, &rec)?;
-                let saved_by_action = self.saved_by_action(st, &rec, stored_now.as_deref())?;
-                // A deleted row and Blobs no stream wrote: `rec_changed_by_action` (pages/action_blob_change.rs).
                 let deleted_by_action = stored_before && !moved_other && stored_now.is_none();
-                if self.rec_changed_by_action(st, &before, deleted_by_action, was_dirty)?
-                    && !saved_by_action
-                    && !deleted_by_action
-                {
+                if self.client_saves_after_action(st, start, stored_now.as_deref(), deleted_by_action)? {
                     // Another row in Rec saves nothing on the pinned list (above; Tests-ERM 134918 Apply Customer Entries' Post
                     // Application `Rec := TempApplyingCustLedgEntry`). On another page that is not pinned.
                     if moved_other {
@@ -2456,6 +2456,9 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && self.view_row_count(st)? > 0
         {
+            if validate_start.is_some() && self.reread_refill_of_page_empty_at_open(st)? {
+                return Ok(());
+            }
             return unsupported(
                 "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)",
             );
@@ -3158,6 +3161,9 @@ impl Session {
             st.borrow_mut().cursor = Cursor::Row;
             let r = self.arrive(st);
             self.torn_down_on_error(st, r)?;
+            if self.sheet_filled_by_action(st)? {
+                self.sync_parts(st)?;
+            }
         }
         Ok(())
     }

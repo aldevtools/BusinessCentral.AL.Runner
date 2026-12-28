@@ -428,33 +428,13 @@ impl Session {
             // Reading it in a report with the property is pinned: empty in OnInitReport, the property's region in OnPreReport and
             // OnAfterGetRecord (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_NotSet_DatasetAndFormat `init=... region=[];pre=... region=[de-DE]`).
             ids::REPORT_FORMATREGION_1 => self.report_format_region(args),
-            // `ObjectId(UseNames)`: `Report 69730`, or with names (the default) `Report <Caption>`, the object name
-            // when the report has no Caption (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport, corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInReportWithoutCaption, corpus:"PW Refused Builtins Probe"/ReportObjectId_ReportVariable, BC 27.5; also through a Report
-            // variable).
+            // `CurrReport.ObjectId` has no receiver value: it is the running report
+            // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
             ids::REPORT_OBJECTID_1 => {
-                // `CurrReport.ObjectId` has no receiver value: it is the running report
-                // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
-                let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
-                let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema(&inst)?;
-                let o = &schema.engine.program.objects[schema.object];
-                let names = match args.first() {
-                    None => true,
-                    Some(Value::Boolean(b)) => *b,
-                    Some(other) => return unsupported(format!("Report.ObjectId with {}", other.describe())),
-                };
-                if !names {
-                    return crate::object_ids::object_id_text("Report", o.id);
-                }
-                let caption = match o.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case("Caption")) {
-                    Some((_, v)) => match crate::recmeta::string_literal(v) {
-                        Some(c) => c,
-                        None => return unsupported("Report.ObjectId of a report whose Caption is not a literal"),
-                    },
-                    None => o.name.clone(),
-                };
-                Ok(Value::Text(format!("Report {caption}").into()))
+                let receiver = receiver.unwrap_or_else(|| Value::Codeunit(report_of_running()));
+                self.report_object_id(receiver, args)
             }
+            ids::REPORT_TARGETFORMAT_1 if receiver.is_none() => self.report_target_format(&running),
             // `CurrReport.Preview()` is false in a report run by `Report.Run` (with and without the request
             // page) and `RunModal` (corpus:"Probe Report RPU":
             // RequestPageUpdate_RefreshesTheOtherControls, ObjectIdAndPreview_WithoutTheRequestPage_AndWithRunModal).
@@ -505,7 +485,7 @@ impl Session {
                 self.variable_run_again(id, &inst, &running)?;
                 let schema = self.report_variable_run_schema(&inst)?;
                 let window = self.variable_run_window(&inst, &report_of_running(), &schema)?;
-                self.request_ext_triggers_call(schema.object, window && !quit)?;
+                self.request_ext_triggers_call(schema.object, window && !quit && id == ids::REPORT_RUN_1);
                 let result = if quit {
                     Ok(())
                 } else {
@@ -1114,7 +1094,9 @@ impl Session {
     ) -> Result<Option<Flow>, Signal> {
         let saved = self.report.report_trigger.replace((self.depth + 1, kind));
         self.report.report_flow = None;
+        let owner = self.enter_trigger(&inst);
         let r = self.call(object, routine, inst, Vec::new());
+        self.leave_trigger(owner);
         self.note_trigger_end(object, kind, &r);
         self.report.report_trigger = saved;
         self.report.flow_unwind = None;
@@ -1301,8 +1283,7 @@ impl Session {
         t.ascending = v.ascending;
         t.field_descending = v.field_descending;
         if !v.temporary {
-            t.marks = v.marks.clone();
-            t.marked_only = v.marked_only;
+            t.take_mark_set(&v);
         }
         drop(t);
         self.callers_item_view(inst, &target);
@@ -1357,6 +1338,7 @@ impl Session {
             Entry::Run => crate::state::ReportStart::Run,
             Entry::Execute(_) | Entry::Print => crate::state::ReportStart::Execute,
         });
+        self.push_run_format(inst, &entry, shows_page);
         // The language and region a trigger sets belong to this run (corpus:"LT PnC Report Language"/Language_Invalid starts three
         // runs with no language set after Language_SetAndRead set one).
         let outer_region = self.report.format_region.take();
@@ -1399,6 +1381,7 @@ impl Session {
         self.report.region_property = outer_property;
         self.end_report_language(outer_language);
         self.report.report_preview_pinned.pop();
+        self.pop_format();
         self.ext_close_run_ended(inst, &ran)?;
         ran.map(|_| ())
     }
@@ -1585,7 +1568,7 @@ impl Session {
             let opens = record_ref.is_some();
             self.apply_run_parameters(inst, schema, &run, xml, ParamsCall::SaveAs, record_ref)?;
             if opens {
-                self.request_page_open_close_unshown(inst, schema, ParamsCall::SaveAs)?;
+                self.request_page_open_close_unshown(inst, schema, ParamsCall::SaveAs, &[])?;
             }
         } else if let Some(xml) = &execute_parameters {
             // An Execute skips a field name no control has (WdReportExecuteParams.al:69-77 WD_ReportExecute_UnknownField).
@@ -1596,7 +1579,7 @@ impl Session {
             // neither (corpus:"LT Y12 Execute OnInit"/Y12_Execute_EmptyParameters_OnInitValues): `execute_parameters` holds no empty string. A page without OnInit runs its
             // OnOpenPage too, also for the parameters of another report (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerB
             // `B-rp-open`, `A-rp-open`, corpus master).
-            self.request_page_open_close_unshown(inst, schema, ParamsCall::Execute)?;
+            self.request_page_open_close_unshown(inst, schema, ParamsCall::Execute, &run.exts)?;
             crate::report_no_layout_file::execute_check(self, schema)?;
         }
         // The request page opens once the items' views are in force; what the handler filters is
@@ -1747,7 +1730,7 @@ impl Session {
         for k in 0..run.exts.len() {
             let (ext_inst, e) = &run.exts[k];
             if let Some(r) = run.ext_ir(k).and_then(|x| x.on_post) {
-                self.call(*e, r, ext_inst.clone(), Vec::new())?;
+                self.call_ext_post_report(*e, r, ext_inst.clone())?;
             }
         }
         Ok(true)
@@ -2502,6 +2485,7 @@ impl Session {
         self.report
             .report_preview_pinned
             .push(crate::state::ReportStart::SaveAs);
+        self.push_save_format(&inst, &format, &target, at != 0);
         let outer_region = std::mem::replace(&mut self.report.format_region, region.as_ref().map(|(r, _)| r.clone()));
         let outer_property = std::mem::replace(
             &mut self.report.region_property,
@@ -2523,6 +2507,7 @@ impl Session {
         self.end_report_language(outer_language);
         self.report.variable_region = outer_variable_region;
         self.report.report_preview_pinned.pop();
+        self.pop_format();
         let written = std::mem::replace(&mut self.report.dataset, outer);
         match ran {
             Ok(true) => {
@@ -3636,10 +3621,12 @@ pub(crate) mod format_region;
 mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
+mod object_id;
 mod permission_gates;
 mod pre_rendering;
 mod property_gates;
 mod quit_in_init;
+pub(crate) mod target_format;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
 mod request_caption;
 mod request_flag;
