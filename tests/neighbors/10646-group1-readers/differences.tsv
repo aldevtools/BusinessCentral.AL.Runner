@@ -107,3 +107,6 @@ G1L Tests::Break_FieldAfterIsNotPassed	ASSUMED group-one-filter-forms-other-vari
 G1L Tests::Order_WithWhereAtTop	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583; BC 28.5 cell V_TopWhere_KeyVal)
 G1L Tests::Order_WithWhereLinked	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583; BC 28.5 cell V_LinkWhere_KeyVal)
 G1L Tests::Order_LinkedOnce	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R10 Element Row Tests" Linked_DescV_None, its TabLF_OO rows)
+G1L Tests::KeptAsMain_OrderLinkNoFieldsParentTriggerFilter	ASSUMED group-one-filter-forms-other-variable (refused as on main; only the flag differs, from the ORDER the export applied before the refusal; corpus PR 2583)
+G1L Tests::KeptAsMain_OrderNestedParentTriggerFilter	ASSUMED group-one-filter-forms-other-variable (refused as on main; only the flag differs, from the ORDER the export applied before the refusal; corpus PR 2583)
+G1L Tests::KeptAsMain_OrderNestedParentTriggerKey	ASSUMED group-one-filter-forms-other-variable (refused as on main; only the flag differs, from the ORDER the export applied before the refusal; corpus PR 2583)
