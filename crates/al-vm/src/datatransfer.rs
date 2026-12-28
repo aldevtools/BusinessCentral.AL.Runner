@@ -219,11 +219,6 @@ impl Session {
                 "DataTransfer with {named} on a Code field as a filter (not measured)"
             ));
         }
-        let schema = self.engine.program.objects[object].table.as_ref();
-        let long = schema.and_then(|s| crate::decimal_column::transfer_filter_refused(&t, s, &rec.borrow().filters));
-        if let Some(why) = long {
-            return refuse(why);
-        }
         // The reads answer as when their result is used: an empty table answers false, it does not raise.
         let used = std::mem::replace(&mut self.ret_used, true);
         // DataTransfer copies the rows of its filters as one set (`decimal_column::fetch_filters`).

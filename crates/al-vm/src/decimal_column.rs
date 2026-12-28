@@ -50,17 +50,6 @@ fn unique_alone(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
         Some([(n, v)]) if n.eq_ignore_ascii_case("Unique") && v.trim().eq_ignore_ascii_case("true"))
 }
 
-/// The refusal of a DataTransfer source or destination filter that no corpus case measures: a value of more than 20 decimals on a field
-/// alone in one key without properties. On every other field the filter is compared with the stored rows as any database filter.
-pub(crate) fn transfer_filter_refused(t: &TableDef, schema: &al_ir::Table, filters: &FilterSet) -> Option<String> {
-    let f = (filters.iter())
-        .find(|f| long_filter(t, f) && alone_in_one_key(t, schema, f.field).is_some_and(<[_]>::is_empty))?;
-    Some(format!(
-        "DataTransfer with a filter on field {} of table {} by a Decimal value of more than 20 decimals (how the column compares it is not measured)",
-        t.fields[f.field].name, t.name
-    ))
-}
-
 /// The primary key `pk` of a stored table as the column holds it: `Get`, `Find('=')`, `Modify`, `Rename` and `Delete` look for the cut value
 /// (corpus-pr2547:"Dec Key PK Tests"/AfterInsert_MarkPositionModifyDelete, corpus-pr2547:"Dec Key PK Tests"/AfterRename_NextAndFind).
 pub(crate) fn stored_key(t: &TableDef, pk: Vec<Value>) -> Vec<Value> {
@@ -138,7 +127,7 @@ fn whole_key_value(t: &TableDef, f: &FieldFilter) -> bool {
 /// filter with more than 20 decimals on the field that is the whole primary key finds no row (corpus-pr2547:"Dec Key PK Tests"/Read_SetRange_28Decimals,
 /// corpus-pr2655:"DKR FlowField Tests"/FlowFieldLookup_WholePrimaryKeyFindsNothing). A read of the rows as a set finds the row by the cut value.
 /// Report, request page and XmlPort fetches, and query, TableRelation, CalcFormula, CalcSum, CountApprox and Truncate set reads are in open
-/// corpus PR 2981; the assumption entry names them. DataTransfer is not measured by a corpus case ([`transfer_filter_refused`]).
+/// corpus PR 2981; the assumption entry names them. DataTransfer reads its filtered rows as a set (same corpus PR, "DKVT Transfer Tests").
 pub(crate) fn fetch_filters(t: &TableDef, filters: &mut [FieldFilter]) {
     for f in filters.iter_mut().filter(|f| whole_key_value(t, f)) {
         assume(Assumption::DecimalColumnCutsTwentyPlaces);
