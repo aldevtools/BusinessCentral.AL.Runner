@@ -93,10 +93,8 @@ impl Session {
         filters: &[al_builtins::filter::FieldFilter],
         argument: bool,
     ) -> Result<(), Signal> {
-        let marked = rec.borrow().marked_only
-            && !argument
-            && !self.ret_used
-            && !self.global_enabled(t, GlobalOp::Delete)?;
+        let marked =
+            rec.borrow().marked_only && !argument && !self.ret_used && !self.global_enabled(t, GlobalOp::Delete)?;
         if marked {
             // The scan passes the marked rows only (`Session::mark_passes`); `read` counts no read of AL code.
             let rows = self.rows_in_order(rec, t, true, false)?;
