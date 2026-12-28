@@ -240,9 +240,10 @@ impl Session {
         self.kept_item_view(rec).is_some_and(|v| {
             self.frames.last() == Some(&v.object)
                 && v.on_after_get.is_some()
-                && self.call_stack.last().is_some_and(|f| {
-                    Some(f.routine) == v.on_after_get && std::ptr::eq(f.instance, v.report.as_ptr())
-                })
+                && self
+                    .call_stack
+                    .last()
+                    .is_some_and(|f| Some(f.routine) == v.on_after_get && std::ptr::eq(f.instance, v.report.as_ptr()))
         })
     }
 
