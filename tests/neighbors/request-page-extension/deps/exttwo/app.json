@@ -1,0 +1,4 @@
+{ "id": "10580000-7a11-4c5e-9b01-0000000000b1", "name": "N10580 Second Ext App", "publisher": "al-runner neighbors", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0", "target": "Cloud",
+  "idRanges": [ { "from": 72080, "to": 72089 }, { "from": 72280, "to": 72289 } ],
+  "dependencies": [ { "id": "10580000-7a11-4c5e-9b01-0000000000b0", "name": "N10580 Base App", "publisher": "al-runner neighbors", "version": "1.0.0.0" } ] }
