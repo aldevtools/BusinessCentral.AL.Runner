@@ -2,75 +2,46 @@
 //! number 0: fields of up to two digits, a field ending after its second digit or at one of `. - , ; :` or a blank, then a
 //! fraction of up to three digits, then an optional AM, PM, A or P. All of it runs through the assumption
 //! `evaluate-time-separated-forms` (datatypes/system/evaluate/FMEvalTimeForms.al, corpus PR 2990; FMEvalTimeDotted.al,
-//! corpus PR 2963).
+//! corpus PR 2963). Which error the statement form raises for a rejected text after a date is `after_date`'s list.
+
+mod after_date;
 
 use super::Parsed;
 use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
 use crate::value::Value;
+use after_date::StatementError;
 
 /// The reading of `t` (outer blanks dropped), or `None` for a text the cells do not measure.
 pub(super) fn separated_time(t: &str) -> Option<Parsed> {
     let parsed = match read(t)? {
         Reading::Time(h, m, s, f) => time_of_day(h, m, s, f),
-        Reading::Refused | Reading::DateError => Parsed::Rejected,
+        Reading::Refused => Parsed::Rejected,
     };
     assume(Assumption::EvaluateTimeSeparatedForms);
     Some(parsed)
 }
 
-/// The clock part after a date in a DateTime text, read as a Time is. Some PM texts with an hour above 12 raise the date error
-/// where every other refusal raises the type error (FMEvalTimeForms.al, corpus PR 2990).
+/// The clock part after a date in a DateTime text, read as a Time is. A rejected text of this reader has the date error or
+/// the type error in the statement form as measured, and refuses that form otherwise; with a used result it returns false.
 pub(super) fn clock_after_date(clock: &str, number: i64) -> Result<Parsed, Signal> {
     let parsed = super::time_reading(clock, 0, number == 0)?;
-    if number != 0 || !matches!(parsed, Parsed::Rejected) {
+    let text = clock.trim_matches(' ');
+    if number != 0 || !matches!(parsed, Parsed::Rejected) || !matches!(read(text), Some(Reading::Refused)) {
         return Ok(parsed);
     }
-    let text = clock.trim_matches(' ');
-    Ok(match read(text) {
-        Some(Reading::DateError) => {
+    Ok(match after_date::statement_error(text) {
+        Some(StatementError::DateInvalid) => {
             assume(Assumption::EvaluateTimeSeparatedForms);
             Parsed::RejectedWith("The date is not valid.", "DateInvalid")
         }
+        Some(StatementError::Type) => parsed,
         // A text the other readers reject by themselves (`:12:00. PM`, `-12:00. PM`) keeps their error.
-        Some(_)
-            if statement_error_unmeasured(text)
-                && !matches!(super::time_reading(clock, 0, false), Ok(Parsed::Rejected)) =>
-        {
-            Parsed::RejectedStatementRefused(format!(
-                "the error of the statement Evaluate of `{text}` after a date into a DateTime (not measured)"
-            ))
-        }
-        _ => parsed,
+        None if matches!(super::time_reading(clock, 0, false), Ok(Parsed::Rejected)) => parsed,
+        None => Parsed::RejectedStatementRefused(format!(
+            "the error of the statement Evaluate of `{text}` after a date into a DateTime (not measured)"
+        )),
     })
-}
-
-/// A separator before a spelled `PM` has the type error after a date in these forms only: one field (`13. PM`), `13:00:` and
-/// `13.05.` with an hour above 12 (FMEvalTimeForms.al, corpus PR 2990). `12:00. PM` has the date error there, so every other
-/// form refuses the statement; the form with a used result returns false.
-fn statement_error_unmeasured(text: &str) -> bool {
-    let (body, suffix) = suffix(text);
-    if !suffix.is_some_and(|x| x.spelled_pm) || !body.ends_with(SEPARATORS) {
-        return false;
-    }
-    let rest = body.trim_start_matches(SEPARATORS);
-    let Some(last) = rest.chars().last() else {
-        return false;
-    };
-    let before = &rest[..rest.len() - 1];
-    let digits = |s: &str| s.len() <= 2 && s.bytes().all(|b| b.is_ascii_digit());
-    let two_fields = |at: char| {
-        before
-            .split_once(at)
-            .filter(|(h, m)| h.len() == 2 && m.len() == 2 && digits(h) && digits(m))
-    };
-    let measured = match last {
-        '.' | ',' | ':' if digits(before) => true,
-        ':' => two_fields(':').is_some(),
-        '.' => two_fields('.').is_some_and(|(h, _)| h >= "13"),
-        _ => false,
-    };
-    !measured
 }
 
 /// Whether `clock` is a time of day here, so that the colons of `12:34:56:789` do not reject it in a DateTime text.
@@ -92,27 +63,16 @@ enum Reading {
     /// Hours (0 to 23), minutes, seconds and milliseconds.
     Time(i64, i64, i64, i64),
     Refused,
-    /// Refused, and after a date the error is `The date is not valid.`.
-    DateError,
 }
 
 const SEPARATORS: [char; 6] = ['.', '-', ',', ';', ':', ' '];
 
-/// The AM or PM at the end of a text in any casing.
-#[derive(Clone, Copy)]
-struct Suffix {
-    pm: bool,
-    /// Written `PM`, not `P`: only that spelling raises the date error.
-    spelled_pm: bool,
-}
-
-/// The suffix of `t`, and the text before it without its blanks.
-fn suffix(t: &str) -> (&str, Option<Suffix>) {
+/// Whether the AM or PM at the end of a text, in any casing, is a PM one, and the text before it without its blanks.
+fn suffix(t: &str) -> (&str, Option<bool>) {
     for (spelling, pm) in [("AM", false), ("PM", true), ("A", false), ("P", true)] {
         let n = t.len().checked_sub(spelling.len());
         if let Some(n) = n.filter(|n| t.as_bytes()[*n..].eq_ignore_ascii_case(spelling.as_bytes())) {
-            let spelled_pm = pm && spelling.len() == 2;
-            return (t[..n].trim_end_matches(' '), Some(Suffix { pm, spelled_pm }));
+            return (t[..n].trim_end_matches(' '), Some(pm));
         }
     }
     (t, None)
@@ -124,41 +84,34 @@ fn field(s: &str) -> Option<(i64, &str)> {
     Some((s[..n].parse().ok()?, &s[n..]))
 }
 
-/// The separators at the start of `s`: none, one, or one of the measured doubles `..`, two blanks and `. `, and the rest.
-fn separators(s: &str) -> (&str, &str) {
+/// `s` without the separator at its start: none, one, or one of the measured doubles `..`, two blanks and `. `.
+fn after_separator(s: &str) -> &str {
     if ["..", "  ", ". "].iter().any(|double| s.starts_with(double)) {
-        return s.split_at(2);
+        return &s[2..];
     }
-    s.split_at(usize::from(s.starts_with(SEPARATORS)))
+    &s[usize::from(s.starts_with(SEPARATORS))..]
 }
 
 /// The fields of a clock text without its AM or PM.
 struct Clock {
     hms: [i64; 3],
     milliseconds: i64,
-    /// The boundaries are of a form whose PM with an hour above 12 raises the date error after a date: `:` at each, or each
-    /// one of `.`, `,`, a blank or a measured double; a fraction only as `.ddd` behind colons.
-    dated: bool,
 }
 
 /// `Err` for a text the reader rejects, `None` for one it does not measure.
 fn fields(body: &str) -> Option<Result<Clock, ()>> {
     let (h, mut rest) = field(body)?;
     let mut hms = [h, 0, 0];
-    let (mut count, mut colons, mut plain) = (1, true, true);
+    let mut count = 1;
     let mut milliseconds = 0;
     while count < 3 && !rest.is_empty() {
         // `12.` and `12.34.`: separators after the time.
         if rest.trim_start_matches(SEPARATORS).is_empty() {
             return Some(Err(()));
         }
-        let (boundary, after) = separators(rest);
-        colons &= boundary == ":";
-        plain &= [".", ",", " ", "..", "  ", ". "].contains(&boundary);
-        (hms[count], rest) = field(after)?;
+        (hms[count], rest) = field(after_separator(rest))?;
         count += 1;
     }
-    let mut dated = colons || plain;
     if !rest.is_empty() {
         if rest.trim_start_matches(SEPARATORS).is_empty() {
             return Some(Err(()));
@@ -174,16 +127,11 @@ fn fields(body: &str) -> Option<Result<Clock, ()>> {
             return None;
         }
         milliseconds = fraction.parse::<i64>().ok()? * 10_i64.pow(3 - n as u32);
-        dated = colons && n == 3 && rest.starts_with('.');
     }
     if !in_range(hms[0], hms[1], hms[2]) {
         return Some(Err(()));
     }
-    Some(Ok(Clock {
-        hms,
-        milliseconds,
-        dated,
-    }))
+    Some(Ok(Clock { hms, milliseconds }))
 }
 
 fn read(t: &str) -> Option<Reading> {
@@ -199,34 +147,24 @@ fn read(t: &str) -> Option<Reading> {
     if bare && suffix.is_none() {
         return None;
     }
-    // Separators before the time: `.34`, `.13 PM`.
+    // Separators before the time: `.34`, `.13 PM`. With a `-` among them BC can read a value (`.-12 PM`): not this reader's.
     let rest = body.trim_start_matches(SEPARATORS);
     let leading = &body[..body.len() - rest.len()];
-    if !leading.is_empty() && suffix.is_none() && rest.len() > 2 && digits(rest) {
+    if leading.contains('-') || (!leading.is_empty() && suffix.is_none() && rest.len() > 2 && digits(rest)) {
         return None;
     }
     let Ok(clock) = fields(rest)? else {
         return Some(Reading::Refused);
     };
     let [h, m, s] = clock.hms;
-    let date_error = |from: i64| suffix.is_some_and(|x| x.spelled_pm) && h >= from && clock.dated;
     if !leading.is_empty() {
-        let dated = leading.starts_with(['.', ',']) && leading.chars().all(|c| ['.', ',', ' '].contains(&c));
-        return Some(if dated && date_error(12) {
-            Reading::DateError
-        } else {
-            Reading::Refused
-        });
+        return Some(Reading::Refused);
     }
-    let Some(Suffix { pm, .. }) = suffix else {
+    let Some(pm) = suffix else {
         return Some(Reading::Time(h, m, s, clock.milliseconds));
     };
     if h > 12 {
-        return Some(if date_error(13) {
-            Reading::DateError
-        } else {
-            Reading::Refused
-        });
+        return Some(Reading::Refused);
     }
     // Bare digits with an hour up to 12: five and more than six are not measured.
     if bare && (body.len() == 5 || body.len() > 6) {
@@ -242,35 +180,44 @@ fn read(t: &str) -> Option<Reading> {
 
 #[cfg(test)]
 mod tests {
+    use super::after_date::{DATE_INVALID, TYPE_ERROR};
     use super::{Parsed, clock_after_date};
 
-    fn plain_type_error(clock: &str) -> bool {
-        matches!(clock_after_date(clock, 0), Ok(Parsed::Rejected))
+    fn answer(clock: &str) -> &'static str {
+        match clock_after_date(clock, 0) {
+            Ok(Parsed::Rejected) => "type",
+            Ok(Parsed::RejectedWith(..)) => "date",
+            Ok(Parsed::RejectedStatementRefused(_)) => "refused",
+            _ => "other",
+        }
+    }
+
+    #[test]
+    fn every_listed_text_has_the_listed_error() {
+        for (texts, listed) in [(DATE_INVALID, "date"), (TYPE_ERROR, "type")] {
+            let wrong: Vec<&str> = texts.split('|').filter(|clock| answer(clock) != listed).collect();
+            assert!(wrong.is_empty(), "{listed}: {wrong:?}");
+        }
+    }
+
+    #[test]
+    fn a_text_of_a_listed_shape_has_its_error_and_any_other_refuses_the_statement() {
+        for (clock, error) in [
+            ("14:30. PM", "date"),
+            ("14:30: PM", "type"),
+            (".13:00:00: PM", "refused"),
+            ("12:00?. PM", "other"),
+            ("12.34.56.. PM", "refused"),
+        ] {
+            assert_eq!(answer(clock), error, "{clock}");
+        }
     }
 
     /// The reader of the other forms rejects these itself, so they keep its error.
     #[test]
     fn a_text_the_other_readers_reject_keeps_the_type_error() {
         for clock in [":12:00. PM", "-12:00. PM", "-13:00: PM"] {
-            assert!(plain_type_error(clock), "{clock}");
-        }
-    }
-
-    #[test]
-    fn a_point_after_the_minutes_has_the_type_error_only_where_measured() {
-        for clock in [
-            "13. PM",
-            "12, PM",
-            "12: PM",
-            ".13. PM",
-            "13:00: PM",
-            "13.05. PM",
-            "14:60 PM",
-        ] {
-            assert!(plain_type_error(clock), "{clock}");
-        }
-        for clock in ["12:00. PM", "13:00. PM", "12.00. PM"] {
-            assert!(!plain_type_error(clock), "{clock}");
+            assert_eq!(answer(clock), "type", "{clock}");
         }
     }
 }
