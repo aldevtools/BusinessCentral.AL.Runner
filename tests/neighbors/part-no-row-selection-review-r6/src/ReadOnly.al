@@ -39,6 +39,11 @@ page 50150 "LT R8 Ro P"
         Log.Add('R' + Format(Rec."Line No."));
     end;
 
+    procedure Upd()
+    begin
+        CurrPage.Update(false);
+    end;
+
     var
         Log: Codeunit "LT R6 Log";
 }
@@ -67,6 +72,8 @@ page 50151 "LT R8 Ro H"
                         Log.Add('hVal');
                         if Menu = 2 then
                             CurrPage.Update(false);
+                        if Menu = 3 then
+                            CurrPage.Lines.Page.Upd();
                     end;
                 }
             }
@@ -121,6 +128,8 @@ codeunit 50152 "LT R8 Ro Tests"
             case Step of
                 'M2':
                     Host.MenuCtl.SetValue(2);
+                'M3':
+                    Host.MenuCtl.SetValue(3);
                 'HACT':
                     Host.HostAct.Invoke();
                 'LAST':
@@ -234,5 +243,57 @@ codeunit 50152 "LT R8 Ro Tests"
     procedure U_LAST_M2_OK_2()
     begin
         Run('U', 2, 'LAST,M2,OK');
+    end;
+
+    // Review round 8: the row counts between 2 and a load (HOKAP1R and HOKDP1R/LAST_M2_SEL_OK_3, _10 and _19).
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure KD_LAST_M2_OK_3()
+    begin
+        Run('KD', 3, 'LAST,M2,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure K_LAST_M2_OK_19()
+    begin
+        Run('K', 19, 'LAST,M2,OK');
+    end;
+
+    // The part's own Update reads what the host's reads (HOKAP1R and HOKDP1R/LAST_M3_SEL_OK_3 and _21).
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure K_LAST_M3_OK_3()
+    begin
+        Run('K', 3, 'LAST,M3,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure KD_LAST_M3_OK_3()
+    begin
+        Run('KD', 3, 'LAST,M3,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure K_LAST_M3_OK_21()
+    begin
+        Run('K', 21, 'LAST,M3,OK');
+    end;
+
+    // Without a cell: the part's own Update on another row, or sorted by a key the link does not bind. The Update ends the rule.
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure K_LAST_PREV_M3_OK_3()
+    begin
+        Run('K', 3, 'LAST,PREV,M3,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure U_LAST_M3_OK_3()
+    begin
+        Run('U', 3, 'LAST,M3,OK');
     end;
 }
