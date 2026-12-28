@@ -1,6 +1,6 @@
-//! Which builtin sites run on the stream path (`stream_local`); every other site keeps `run_builtin`.
+//! Which builtin sites run on the in-place path (`in_place_local`); every other site keeps `run_builtin`.
 
-use super::stream_local;
+use super::in_place_local;
 use al_builtins::builtin_id::ids;
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::RtType;
@@ -20,11 +20,22 @@ fn site(
     n: usize,
     ty: &RtType,
 ) -> Option<u16> {
-    stream_local(id, reg, recv, n, |_| Some(ty))
+    in_place_local(id, reg, recv, n, |_| Some(ty))
 }
 
 #[test]
-fn a_read_or_write_on_a_stream_local_in_place_takes_the_stream_path() {
+fn an_append_on_a_text_builder_local_takes_the_in_place_path() {
+    const TB: RtType = RtType::Library(LibraryKind::TextBuilder);
+    let at = |id, n| site(id, Some(4), Some(&local(4)), n, &TB);
+    assert_eq!(at(ids::TEXTBUILDER_APPEND_1, 1), Some(4));
+    assert_eq!(at(ids::TEXTBUILDER_APPENDLINE_1, 0), Some(4));
+    assert_eq!(at(ids::TEXTBUILDER_APPENDLINE_1, 1), Some(4));
+    // The FieldRef form has steps of its own.
+    assert_eq!(at(ids::TEXTBUILDER_APPENDFIELDVALUE_1, 1), None);
+}
+
+#[test]
+fn a_read_or_write_on_a_stream_local_takes_the_in_place_path() {
     assert_eq!(site(ids::INSTREAM_READ_1, Some(3), Some(&local(3)), 1, &IN), Some(3));
     assert_eq!(site(ids::INSTREAM_READ_9, Some(3), Some(&local(3)), 2, &IN), Some(3));
     assert_eq!(site(ids::OUTSTREAM_WRITE_1, Some(2), Some(&local(2)), 1, &OUT), Some(2));

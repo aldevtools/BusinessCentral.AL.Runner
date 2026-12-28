@@ -680,7 +680,7 @@ impl<'a> Compiler<'a> {
                 let receiver_reg = if receiver.is_some() { Some(regs.remove(0)) } else { None };
                 let receiver_arg = if receiver.is_some() { Some(kept.remove(0)) } else { None };
                 let plain = !page_run_variant && plain_builtin(*id, vm, native.is_some(), receiver_arg.as_ref(), &kept);
-                let stream_local = native.and(stream_local(
+                let in_place_local = native.and(in_place_local(
                     *id,
                     receiver_reg,
                     receiver_arg.as_ref(),
@@ -700,7 +700,7 @@ impl<'a> Compiler<'a> {
                     args: kept,
                     ret_used: *ret_used,
                     plain,
-                    stream_local,
+                    in_place_local,
                     temp_blob,
                     page_run_variant,
                 });
@@ -1943,10 +1943,10 @@ fn place_free_of_global(p: &ir::Place, g: usize, depth: u8) -> bool {
     }
 }
 
-/// [`BuiltinSite::stream_local`]: the local register of the receiver of an `InStream.Read` or `OutStream.Write` with at most
-/// two arguments (`al_builtins::stream::keeps_receiver`), when the receiver is that local in place (`arg_reg`) and its
-/// declared type is the stream type.
-fn stream_local<'t>(
+/// [`BuiltinSite::in_place_local`]: the local register of the receiver of a builtin that keeps its
+/// receiver (`al_builtins::stream::keeps_receiver`) with at most two arguments, when the receiver is that local in place
+/// (`arg_reg`) and its declared type is a stream or a TextBuilder.
+fn in_place_local<'t>(
     id: al_builtins::builtin_id::BuiltinId,
     receiver_reg: Option<u16>,
     receiver: Option<&ir::Arg>,
@@ -1957,12 +1957,14 @@ fn stream_local<'t>(
     let Some(ir::Arg::Ref(ir::Place::Local(i))) = receiver else {
         return None;
     };
-    let stream = matches!(
+    let handle = matches!(
         local_ty(*i),
-        Some(RtType::Library(LibraryKind::InStream | LibraryKind::OutStream))
+        Some(RtType::Library(
+            LibraryKind::InStream | LibraryKind::OutStream | LibraryKind::TextBuilder
+        ))
     );
     let r = u16::try_from(*i).ok()?;
-    (stream && receiver_reg == Some(r) && n_args <= 2 && al_builtins::stream::keeps_receiver(id)).then_some(r)
+    (handle && receiver_reg == Some(r) && n_args <= 2 && al_builtins::stream::keeps_receiver(id)).then_some(r)
 }
 
 /// A registered native whose receiver and arguments are all values and that `run_builtin` does not handle itself
@@ -1984,5 +1986,5 @@ fn plain_builtin(
 
 mod discarded_operand;
 #[cfg(test)]
-#[path = "stream_local_tests.rs"]
-mod stream_local_tests;
+#[path = "in_place_local_tests.rs"]
+mod in_place_local_tests;

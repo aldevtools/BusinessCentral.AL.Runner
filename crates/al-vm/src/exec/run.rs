@@ -1229,13 +1229,13 @@ impl Session {
         result.map_err(|e| Self::name_builtin_refusal(site, e))
     }
 
-    /// A call on [`BuiltinSite::stream_local`] while local `i` holds a stream: the call sequence of `run_builtin` and
+    /// A call on [`BuiltinSite::in_place_local`] while local `i` holds a stream or a TextBuilder: the call sequence of `run_builtin` and
     /// `run_native` (the shared `builtin_prologue`, `value_builtin_guards` and `builtin_write_back`), with the native run on
     /// the local in place and the arguments on the stack. The write-back of the receiver is left out: it would put the same
-    /// stream back into the local (`write_as` of a stream handle into a local stores it as it is), and `in_read` and
-    /// `out_write` never put another value in their receiver (`al_builtins::stream::keeps_receiver`).
+    /// handle back into the local (`write_as` of such a handle into a local stores it as it is), and these natives never
+    /// put another value in their receiver (`al_builtins::stream::keeps_receiver`).
     #[inline(never)]
-    fn run_stream_builtin(
+    fn run_in_place_builtin(
         &mut self,
         site: &BuiltinSite,
         native: al_builtins::native::NativeFn,
@@ -1255,7 +1255,7 @@ impl Session {
         self.ret_used = site.ret_used;
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let ret = native(self, Some(&mut f.locals[i]), values).map_err(|e| Self::name_builtin_refusal(site, e))?;
-        debug_assert!(holds_stream(&f.locals[i]));
+        debug_assert!(holds_in_place_kind(&f.locals[i]));
         self.builtin_write_back(site.id, site.class, None, &site.args, values, drain_pending, f)
             .map_err(|e| Self::name_builtin_refusal(site, e))?;
         Ok(ret)
@@ -1263,7 +1263,7 @@ impl Session {
 
     /// The steps every builtin call takes on its evaluated operands before the guards: the
     /// audits, the record and Blob bookkeeping and the TextConstant arguments. Shared by `run_builtin`, `run_plain_builtin`
-    /// and `run_stream_builtin`.
+    /// and `run_in_place_builtin`.
     #[inline]
     fn builtin_prologue(
         &mut self,
@@ -1314,7 +1314,7 @@ impl Session {
         Ok(None)
     }
 
-    /// The guards of a builtin none of whose operands is by reference (`run_plain_builtin`, `run_stream_builtin`):
+    /// The guards of a builtin none of whose operands is by reference (`run_plain_builtin`, `run_in_place_builtin`):
     /// `temp_blob_share_guard` checks a Blob field only through a by-reference operand, so only the OutStreams the call
     /// takes are checked, then [`Self::builtin_guards`].
     #[inline]
@@ -1485,10 +1485,10 @@ impl Session {
     /// profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
-        let v = match (site.plain, site.native, site.stream_local) {
+        let v = match (site.plain, site.native, site.in_place_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
-            (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {
-                self.run_stream_builtin(site, native, i as usize, f, nl)
+            (_, Some(native), Some(i)) if holds_in_place_kind(&f.locals[i as usize]) => {
+                self.run_in_place_builtin(site, native, i as usize, f, nl)
             }
             _ => self.run_builtin(site, f, nl),
         };
@@ -1750,13 +1750,15 @@ fn mark_assigned_stream(v: &Value) {
     crate::dotnet::unstamp_out_stream(v);
 }
 
-/// A value [`Session::run_stream_builtin`] runs on: an InStream or OutStream handle.
+/// A value [`Session::run_in_place_builtin`] runs on: an InStream, OutStream or TextBuilder handle.
 #[inline(always)]
-fn holds_stream(v: &Value) -> bool {
+fn holds_in_place_kind(v: &Value) -> bool {
     matches!(
         v,
         Value::Library(
-            al_builtins::library_kind::LibraryKind::InStream | al_builtins::library_kind::LibraryKind::OutStream,
+            al_builtins::library_kind::LibraryKind::InStream
+                | al_builtins::library_kind::LibraryKind::OutStream
+                | al_builtins::library_kind::LibraryKind::TextBuilder,
             _
         )
     )
