@@ -1,0 +1,31 @@
+# key	entry
+LT R6 K1E Tests::NEXT_SEL_OK_1	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 K1E Tests::O3_SLNK_M2_SEL_OK_2	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 K1E Tests::O3_SLNK_M2_SEL_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 Q1E Tests::O3_SLNK_HACT_SEL_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 Q1E Tests::O3_SLNK_M2_SEL_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 Q3E Tests::O3_FE_SLNK_OK_1	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Two Tests::F2_LAST_M3_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Two Tests::F2_LAST_M2_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Two Tests::F1_NEXT_M3_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Two Tests::F2_NEXT_PACT_OK_1	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::Q_LAST_HACT_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::K_LAST_M2_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::KD_LAST_M2_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::KD_NX19_M2_OK_20	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::K_LAST_M2_OK_2	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::K_LAST_PREV_M2_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::U_LAST_M2_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::K_LAST_M2_OK_19	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R8 Ro Tests::KD_LAST_M2_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
+# The same log as main from the Update on; the filter before it ran under the entry, so the test is flagged.
+LT R12 Tests::G_HUPD_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R12 Tests::G_PUPD_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R12 Tests::G_NEXT_HUPD_OK_2	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R12 Tests::G_NEXT_HUPD_OK_3	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R12 Tests::G_NEXT_HUPD_OK_20	ASSUMED linked-part-filter-landing (corpus PR 2922)
+# Not served, the head answers as main (follow-up issue: the part's own CurrPage.Update as one matrix). Real BC, local 28 series,
+# local cells HOKAP1R and HOKDP1R/LAST_M3_SEL_OK_3; the log after the part's own Update, then what main and the head log:
+#   LT R8 Ro Tests::K_LAST_M3_OK_3    BC M3[hVal R3 R3 R2 R1] then OK[R3]; here M3[hVal] then OK[]
+#   LT R8 Ro Tests::KD_LAST_M3_OK_3   BC M3[hVal R1 R1 R2 R3] then OK[R1]; here M3[hVal] then OK[]
+LT R8 Ro Tests::K_LAST_M3_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)

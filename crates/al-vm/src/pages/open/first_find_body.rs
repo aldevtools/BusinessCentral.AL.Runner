@@ -326,7 +326,7 @@ fn constant(a: &ir::Arg) -> bool {
 }
 
 /// `e` without the conversions the compiler inserts.
-fn bare(e: &ir::Expr) -> &ir::Expr {
+pub(in crate::pages) fn bare(e: &ir::Expr) -> &ir::Expr {
     match e {
         ir::Expr::Convert(_, inner) => bare(inner),
         _ => e,

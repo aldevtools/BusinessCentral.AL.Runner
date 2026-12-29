@@ -405,6 +405,8 @@ mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod host_moved_part_rec;
+mod landed_part_loads;
+mod landed_part_reads;
 mod list_card_action;
 mod moved_rec_actions;
 mod moved_rec_linked;
@@ -457,6 +459,7 @@ mod rows;
 mod rows_above;
 mod rows_client;
 mod runobject;
+mod selected_rows;
 mod server_row_lag;
 mod shown;
 mod sourceless_host_filter;
@@ -792,6 +795,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.agr_rows.insert(key.clone(), ());
             s.agr_row = Some(key);
+            s.row_unread = false;
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
         // the current row after OnAfterGetCurrRecord (pages/row-page-variable/QiRowPageVar.al:208 QI_RV_List_Navigation, :312

@@ -605,6 +605,14 @@ pub struct PageState {
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).
     pub landed_from_view_start: bool,
+    /// Whether the parts of this lookup host still follow the rule of `landed_part_reads.rs`.
+    pub lookup_reads: crate::pages::landed_part_reads::LookupReads,
+    /// `Last()` left a read of the row such a part stands on pending, though OnAfterGetRecord ran for it last.
+    pub row_unread: bool,
+    /// The keys of the rows the test client holds selected on such a part (`selected_rows.rs`); empty where no cell says which.
+    pub selected_rows: Vec<Vec<Value>>,
+    /// The read of the host's row between the save of its edit and the body of its action is running.
+    pub action_saves_first: bool,
     /// The window the page holds starts at the first row of the view: such a landing read, or the open read of the same part
     /// whose OnNextRecord(-1) answered 0 (`part_filter_find.rs`); cleared by the next window read.
     pub find_window_at_view_start: bool,
@@ -1018,6 +1026,9 @@ pub struct PageState {
     /// `tree_calls` does not tell what happened to the page: more calls than it keeps, a call on a part of a part, or a write
     /// to the store between two calls (the test changed rows the page shows).
     pub tree_calls_unknown: bool,
+    /// The test set a filter on a part with OnFindRecord that no cell measures (`linked_part_lands_at_start`): the part's
+    /// triggers ran in another order than on BC.
+    pub part_filter_unmeasured: bool,
     /// The store's write mark when the last call on the page or its parts ended; `None` before the first one ended.
     pub tree_calls_mark: Option<(i64, u64)>,
     /// The store when the last call on the page or its parts ended (`tree_gap.rs`).

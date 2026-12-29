@@ -952,6 +952,10 @@ impl Session {
         triggers_before: u64,
         from: Option<Vec<Value>>,
     ) -> Result<(), Signal> {
+        // A linked part of a lookup holds its own pending read (`landed_part_reads.rs`; NAPP1E/GTKL_SEL2_OK_3 `SEL2[2R3 2R3 2sel`).
+        if self.is_landed_part(st) {
+            return Ok(());
+        }
         let stayed = match from {
             Some(from) => Self::same_key(&self.row_key(&self.page_rec(st))?, &from),
             None => false,

@@ -323,6 +323,24 @@ impl Session {
         Ok(!fills_a_load(self.view_rows(&rec, load_size())?.len()))
     }
 
+    /// Whether the part control `control` of `host` has a SubPageLink, every entry of it `PartField = field(HostField)`.
+    pub(super) fn linked_by_fields_only(&self, host: &St, control: usize) -> bool {
+        let engine = self.engine();
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        link.is_some_and(|l| l.entries.iter().all(|e| matches!(e, al_ir::LinkEntry::Field(..))))
+    }
+
+    /// Whether the page of a part control of `host`, visible or not, declares trigger `name` (lower case). The part controls are
+    /// asked and not the open parts: a closed host holds none.
+    pub(super) fn any_part_declares(&self, host: &St, name: &str) -> bool {
+        let engine = self.engine();
+        let mut parts = page_of(&engine, host).controls.iter().filter_map(|c| c.part_page);
+        parts.any(|o| {
+            let page = engine.program.objects[o].page.as_ref();
+            page.is_some_and(|p| p.triggers.iter().any(|(n, _)| n == name))
+        })
+    }
+
     /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`).
     pub(super) fn clear_write_marks(host: &St) {
         let h = host.borrow();

@@ -123,7 +123,7 @@ impl Session {
         Ok(())
     }
 
-    fn init_one_part(&mut self, child: &St) -> Result<(), Signal> {
+    pub(super) fn init_one_part(&mut self, child: &St) -> Result<(), Signal> {
         if !std::mem::replace(&mut child.borrow_mut().inited, true) {
             self.page_oninit(child)?;
         }
@@ -398,22 +398,12 @@ impl Session {
         // `CurrPage.IncomingDocAttachFactBox.Page.LoadDataFromRecord(Rec)` in OnAfterGetCurrRecord. It is created on the first such reach, not opened, and kept out of the tree (corpus:"LT HP Editable Tests": Editable_LiteralInvisible_OpenEdit, Editable_ExprInvisible_OpenEdit).
         let found = match found {
             None if runtime => {
-                let engine = self.engine();
-                let part_page = page_of(&engine, st).controls[control].part_page;
-                match part_page {
-                    Some(pp) => {
-                        let child = Rc::new(RefCell::new(PageState::closed(pp as u32)));
-                        child.borrow_mut().host = Some((Rc::downgrade(st), control));
-                        self.page_instance(&child)?;
-                        st.borrow_mut().hidden_parts.push((control, child.clone()));
-                        self.init_one_part(&child)?;
-                        // It is not opened: its OnOpenPage and OnAfterGetRecord do not run, only the call that reached it
-                        // (corpus:"LT P99 InvisiblePart"/P99_StaticInvisible, the log is
-                        // `host-OnAfterGetCurrRecord | part-Ping | host-after-Ping`).
-                        Some(child)
-                    }
-                    None => None,
+                let created = self.create_part(st, control)?;
+                if let Some(child) = &created {
+                    st.borrow_mut().hidden_parts.push((control, child.clone()));
+                    self.init_one_part(child)?;
                 }
+                created
             }
             other => other,
         };
@@ -1249,31 +1239,17 @@ impl Session {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
-            if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
-                                }
-                        })
-                };
-                if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return Ok(());
-                }
+            let same = Self::same_link_filters(&rec, &fields, &fresh);
+            // A linked part of a lookup reads again from its row, not from the open (`landed_part_reads.rs`).
+            if same && self.landed_part_keeps_link(host, child)? {
+                return Ok(());
+            }
+            if same
+                && keeps_link.is_some()
+                && !child.borrow().dirty
+                && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true))
+            {
+                return Ok(());
             }
             self.replace_link_filters(child, &fields, fresh);
         }
@@ -1282,6 +1258,7 @@ impl Session {
         // out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2` after CurrPage.Update). The part
         // still holds the rows of the host's row before, which the cell's facts read (`moved_rec_linked_return`).
         let linked_return = self.moved_rec_linked_return(host, control, child)?;
+        let read_last = self.link_finds_part_from(host, child)?;
         let inserted_before = std::mem::take(&mut child.borrow_mut().inserted_before_host_action);
         let from_row = {
             let c = child.borrow();
@@ -1318,9 +1295,10 @@ impl Session {
             c.part_first_fill = first_fill;
         }
         self.held_row_into_xrec(child)?;
-        let loaded = match linked_return {
-            Some(rows) => self.load_moved_rec_linked_return(child, rows),
-            None => self.load_first_row(child, mode, from_row),
+        let loaded = match (linked_return, read_last) {
+            (Some(rows), _) => self.load_moved_rec_linked_return(child, rows),
+            (None, Some(row)) => self.landed_part_from_row(child, row),
+            (None, None) => self.load_first_row(child, mode, from_row),
         };
         let no_row =
             self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;
@@ -1334,7 +1312,30 @@ impl Session {
         if no_row && loaded.is_ok() {
             self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
-        loaded
+        loaded.and_then(|()| self.link_reads_second_load(host, child))
+    }
+
+    /// Whether the link filters `rec` holds on `fields` are those of `fresh`.
+    fn same_link_filters(rec: &Rec, fields: &[usize], fresh: &[FieldFilter]) -> bool {
+        let r = rec.borrow();
+        let old: Vec<&FieldFilter> = r
+            .filters
+            .iter()
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .collect();
+        let same = |x: &Value, y: &Value| Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y));
+        old.len() == fresh.len()
+            && old.iter().zip(fresh).all(|(a, b)| {
+                a.field == b.field
+                    && match (&a.expr, &b.expr) {
+                        (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                            same(x1, x2) && same(y1, y2)
+                        }
+                        // Both name no row: the Provider still passes none.
+                        (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                        _ => false,
+                    }
+            })
     }
 
     /// A link filter on part field `field`.

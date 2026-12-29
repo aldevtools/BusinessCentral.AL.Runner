@@ -101,7 +101,16 @@ impl Session {
                 return Ok(Value::Null);
             }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
-            if !src_blank && !pinned_no_row {
+            let blank = src_blank || pinned_no_row;
+            let by_filters = self.part_get_record_after_lookup(st, &src)?;
+            // The blank record needs no assumption where the pins below give it.
+            if let Some(fields) = by_filters.filter(|f| !(blank && Self::same_values(f, &initial))) {
+                assume(Assumption::PartSelectionAfterLookup);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
+                return Ok(Value::Null);
+            }
+            if !blank {
+                // `modal_record_rule` needs a page run modal itself, so it never covers the part above.
                 if !self.modal_record_rule(st) || self.unmeasured_set_record(st) {
                     return unsupported(
                         "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",

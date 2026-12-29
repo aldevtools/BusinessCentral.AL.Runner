@@ -18,7 +18,9 @@ impl Session {
         if let Some(answer) = self.previous_on_code_inserted_row(st, how)? {
             return Ok(Some(answer));
         }
-        if how == PageMethod::Previous && self.unlinked_part_previous_at_open(st)? {
+        if how == PageMethod::Previous
+            && (self.unlinked_part_previous_at_open(st)? || self.landed_part_on_first_row(st)?)
+        {
             return Ok(Some(false));
         }
         if !matches!(how, PageMethod::First | PageMethod::Last) {

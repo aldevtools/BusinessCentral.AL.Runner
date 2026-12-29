@@ -837,7 +837,9 @@ impl Session {
         let r = self.moved_rec_action_around(st, idx);
         st.borrow_mut().log_before_action = outer_log;
         st.borrow_mut().view_before_action = outer_view;
+        let landed_read = r.is_ok() && self.landed_part_after_own_action(st)?;
         let r = match r {
+            Ok(v) if landed_read => Ok(v),
             // The part read the rows the action left (`land_empty_tree_part_after_action`).
             Ok(v) if std::mem::take(&mut st.borrow_mut().empty_tree_part_landed) => Ok(v),
             Ok(_) if empty_tree_part_in_key && self.view_row_count(st)? > 0 => self.refuse_empty_tree_part_action(),
@@ -991,7 +993,9 @@ impl Session {
                 st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
             }
             self.save_edit_before_action_read(st)?;
+            st.borrow_mut().action_saves_first = true;
             let r = self.run_refresh(st);
+            st.borrow_mut().action_saves_first = false;
             if doc {
                 st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
             }
@@ -2445,6 +2449,12 @@ impl Session {
             }
             return Ok(());
         };
+        // The own action of such a part reads after its body, with an Update or without (`landed_part_after_own_action`).
+        let own_action = st.borrow().running_action.is_some() && self.is_landed_part(st);
+        self.landed_parts_asked_in_action(st)?;
+        if own_action || (by_update && self.landed_part_reads_again(st)?) {
+            return Ok(());
+        }
         if self.code_inserted_refresh_due(st, code_inserted_line, by_update)? {
             return self.code_inserted_refresh(st, without_curr, without_parts);
         }
