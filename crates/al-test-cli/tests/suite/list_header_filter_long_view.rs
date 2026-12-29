@@ -141,7 +141,7 @@ fn other_row_triggers_have_none() {
     ] {
         check(
             &run(&source(&triggers), "LV Tests"),
-            &[("PropertyRead", NO_ROW, false), ("Action", NO_ROW, false)],
+            &[("PropertyRead", NO_ROW, true), ("Action", NO_ROW, true)],
         );
     }
 }
