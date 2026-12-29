@@ -23,4 +23,4 @@ items: the item the consumer names	rule
 items: owner object id in the consumer app	cells	lower
 save from the page: requestpage section of the extension	rule
 order: apps between a dependent and its dependencies	rule
-order: number of extending apps	rule
+order: number of extending apps	rule	2|4|9

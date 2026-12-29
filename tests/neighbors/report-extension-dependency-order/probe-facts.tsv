@@ -68,4 +68,8 @@ save from the page: requestpage section of the extension	both	corpus-pr3054:"RXI
 save from the page: requestpage section of the extension	one extension, none	corpus-pr3054:"RXI Page Tests"/A_OneNoPage
 order: apps between a dependent and its dependencies	D's walk differs from app id order	corpus-pr3054:"RXI Tests"/D5_AboveXY_TopHighId
 order: apps between a dependent and its dependencies	D's walk equals it	corpus-pr3054:"RXI Tests"/D4_AboveNoX_YAfterA
-order: number of extending apps	4 to 22	NOT MEASURED in the corpus; cells K01 to K13 of runner pull request 12486 on a local BC
+order: number of extending apps	2	corpus-pr3054:"RXI Tests"/D6_TwoLeavesOnly
+order: number of extending apps	3	corpus-pr3054:"RXI Tests"/D1_AboveXY_XFirst
+order: number of extending apps	4	corpus-pr3054:"RXI Tests"/K12_FourApps
+order: number of extending apps	6	corpus-pr3054:"RXI Tests"/K10_SixApps
+order: number of extending apps	9	corpus-pr3054:"RXI Tests"/K09F_NineApps
