@@ -69,8 +69,74 @@ query 69974 "TF Skip By DateTime"
             DataItemLink = At = P.At; SqlJoinType = LeftOuterJoin;
             column(Sid; Id) { } } } } }
 }
+query 69975 "TF Skip Missing And Present"
+{
+    OrderBy = ascending(Pid);
+    elements { dataitem(P; "TF Parent") { column(Pid; Id) { } dataitem(R; "TF Row") {
+        DataItemLink = Id = P.Id; SqlJoinType = LeftOuterJoin;
+        filter(NoteF; Note) { ColumnFilter = NoteF = const(''); } column(Rid; Id) { }
+        dataitem(S; "TF Row") {
+            DataItemLink = Note = P.Note; SqlJoinType = LeftOuterJoin;
+            column(Sid; Id) { } dataitem(T; "TF Parent") {
+                DataItemLink = Id = P.Id; SqlJoinType = LeftOuterJoin;
+                column(Tid; Id) { } } } } } }
+}
+query 69976 "TF Skip Below Matching Child"
+{
+    OrderBy = ascending(Pid);
+    elements { dataitem(P; "TF Parent") { column(Pid; Id) { } dataitem(R; "TF Row") {
+        DataItemLink = Id = P.Id; SqlJoinType = LeftOuterJoin;
+        filter(NoteF; Note) { ColumnFilter = NoteF = const(''); } column(Rid; Id) { }
+        dataitem(S; "TF Row") {
+            DataItemLink = Note = R.Note; SqlJoinType = LeftOuterJoin;
+            column(Sid; Id) { } dataitem(T; "TF Parent") {
+                DataItemLink = Id = P.Id; SqlJoinType = LeftOuterJoin;
+                column(Tid; Id) { } } } } } }
+}
 codeunit 69970 "TF Test"
 {
+    local procedure Skip() Out: Text
+    var Q: Query "TF Skip Missing And Present";
+    begin
+        Q.Open();
+        while Q.Read() do
+            Out += StrSubstNo('%1:%2:%3:%4 ', Q.Pid, Q.Rid, Q.Sid, Q.Tid);
+    end;
+
+    local procedure SkipBelowChild() Out: Text
+    var Q: Query "TF Skip Below Matching Child";
+    begin
+        Q.Open();
+        while Q.Read() do
+            Out += StrSubstNo('%1:%2:%3:%4 ', Q.Pid, Q.Rid, Q.Sid, Q.Tid);
+    end;
+
+    procedure SkipPastPresentChild(): Text
+    begin
+        AddParent(1, 'abc'); Add(11, 0T, 'abc');
+        exit(Skip());
+    end;
+
+    procedure SkipPastTwoMissing(): Text
+    begin
+        AddParent(1, 'abc'); AddParent(2, 'abc'); Add(2, 0T, '');
+        AddParent(3, 'none');
+        Add(11, 0T, 'abc');
+        exit(Skip());
+    end;
+
+    procedure SkipBelowDefaultChild(): Text
+    begin
+        AddParent(1, ''); Add(9, 0T, '');
+        exit(SkipBelowChild());
+    end;
+
+    procedure SkipBelowNoDefaultChild(): Text
+    begin
+        AddParent(1, '');
+        exit(SkipBelowChild());
+    end;
+
     procedure FullJoinInTheMiddle() Out: Text
     var Q: Query "TF Full On DateTime";
     begin
@@ -212,4 +278,21 @@ fn a_datetime_link_past_a_missing_child_reads_the_parent() {
 #[test]
 fn a_right_join_keeps_which_text_rows_count_as_unlinked() {
     assert_eq!(text(run(SRC, "RightByNote")), "0:13 1:11 1:15 2:12 3:14 ");
+}
+
+/// A link that passes over the missing child and a child with a row counts only the missing one: the steps of
+/// corpus-pr3045:"LT SK Tests"/SkipLink_Code, then an ordinary link further out (assumption
+/// `query-outer-join-column-filter`).
+#[test]
+fn a_link_past_a_missing_and_a_present_child_leaves_the_join_outer() {
+    assert_eq!(text(run(SRC, "SkipPastPresentChild")), "1:0:11:1 ");
+    assert_eq!(text(run(SRC, "SkipBelowDefaultChild")), "1:0:9:1 ");
+}
+
+/// Where the rows read make a link pass over two missing dataitems (not measured), the query keeps the inner join for
+/// every parent.
+#[test]
+fn a_link_past_two_missing_children_keeps_the_inner_join() {
+    assert_eq!(text(run(SRC, "SkipPastTwoMissing")), "2:2:11:2 ");
+    assert_eq!(text(run(SRC, "SkipBelowNoDefaultChild")), "");
 }

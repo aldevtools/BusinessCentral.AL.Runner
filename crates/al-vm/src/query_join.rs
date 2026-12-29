@@ -170,6 +170,9 @@ struct JoinRun {
     out: Vec<(JoinedRow, GivenBy)>,
     /// Per dataitem, the rows some row above links to, by primary key. Only for right and full outer joins.
     linked: Vec<HashMap<String, GivenBy>>,
+    /// A row only the measured rule gives met a link the probe does not measure: the query keeps the pinned rule's rows.
+    /// Not for a shape the pinned rule refuses, where that link refuses.
+    unmeasured: bool,
 }
 
 /// The link of a dataitem to the rows chosen above it.
@@ -223,10 +226,8 @@ impl Session {
             if !item.inner_by_column_filter || item.left_outer || plan.group_values.filters_item(i) {
                 continue;
             }
-            // A dataitem below may read the missing row this join gives, or skip it. Where a link there is not measured the
-            // join stays inner, as before; a shape that was refused before stays outer, and the link refuses.
-            let mut stays_outer = plan.beyond_pinned
-                || (i + 1..def.items.len()).all(|below| self.missing_link_measured(def, below, |k| k > 0));
+            // Whether the links below are measured depends on which dataitems have no row: `join_from` decides it on the rows.
+            let mut stays_outer = true;
             for f in plan.row_filters.iter().filter(|f| f.item == i && !f.removed) {
                 // Without a right or full outer join, a missing row the filter drops cannot change anything: the join stays
                 // inner and the scan keeps the filter.
@@ -284,6 +285,7 @@ impl Session {
         let mut run = JoinRun {
             out: Vec::new(),
             linked: vec![HashMap::new(); def.items.len()],
+            unmeasured: false,
         };
         let by = GivenBy {
             measured: true,
@@ -306,6 +308,13 @@ impl Session {
                 chosen.push(row);
                 self.join_from(def, plan, level + 1, &mut chosen, added, &mut run)?;
             }
+        }
+        if run.unmeasured {
+            let pinned = run.out.into_iter().filter(|(_, by)| by.pinned);
+            return Ok(JoinedRows {
+                rows: pinned.map(|(row, _)| row).collect(),
+                pinned: PinnedRows::Same,
+            });
         }
         let pinned = if plan.beyond_pinned {
             PinnedRows::Refused
@@ -357,6 +366,9 @@ impl Session {
                 "a link that reads a dataitem without a row, where a row holds the default value (not measured)",
             );
         }
+        // The pinned rule does not give this row, or would drop it here.
+        let head_only = by.measured && (!by.pinned || (plan.kept_outer[level] && !item.left_outer));
+        run.unmeasured |= link.from_missing && !link.measured && head_only && !plan.beyond_pinned;
         let matched = by.and(GivenBy {
             measured: true,
             pinned: !link.from_missing,
