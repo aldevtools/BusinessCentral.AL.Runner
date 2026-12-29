@@ -64,10 +64,11 @@ impl Session {
                 }
                 return Err(self.transaction_stopped());
             }
-            if self.tx.try_depth > 0 {
+            if self.tx.try_depth > 0 && !(static_form && self.import_in_try_measured()) {
                 return unsupported("guarded XmlPort.Import inside a TryFunction (not pinned)");
             }
         }
+        let writes = self.store.writes();
         // Import begins a transaction of its own, so a write is allowed inside it even under
         // TransactionModel::None, and the transaction ends with the import
         // (codeunits/TestWriteTxTestBoundary.al:WriteTx_Test12_AnXmlPortImportMayWriteUnderNone).
@@ -86,6 +87,15 @@ impl Session {
             Err(Signal::Exit(None)) if Self::xp_flow(inst) == Some(Flow::Quit) => Ok(()),
             other => other,
         };
+        // Measured in a TryFunction: an import that succeeds and stores nothing (`import_in_try_measured`).
+        if guarded
+            && self.tx.try_depth > 0
+            && (self.store.writes() != writes || matches!(result, Err(Signal::Error(_))))
+        {
+            return unsupported(
+                "guarded XmlPort.Import inside a TryFunction, one that writes rows or fails (not pinned)",
+            );
+        }
         match result {
             Ok(()) if guarded => {
                 // The import's own transaction ends with it, so a second guarded import is not
@@ -126,7 +136,7 @@ impl Session {
             return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
         }
         // Whether the trapped refusal becomes the last error, and with what text, is not pinned: reading it is refused.
-        // While the company opens it is the stopped transaction's error (corpus-pr2501:"LT COS Tests", assumption
+        // While the company opens it is the stopped transaction's error (corpus-pr2655:"LT COS Tests", assumption
         // `company-open-pending-transaction`).
         self.last_error = al_builtins::native::unpinned_error();
         if self.opening_company {
@@ -623,6 +633,7 @@ impl Session {
                 };
                 self.report.flow_unwind = None;
                 inst.borrow_mut().xp_text.retain(|(k, _)| *k != 7 && *k != 9);
+                after_assign::note_trigger(inst, name);
                 result
             }
             None => Ok(()),
@@ -914,6 +925,7 @@ impl Session {
             )));
         }
         let mut field_flow = FieldFlow::None;
+        let mut broken = None;
         for (name, value) in &elem.attrs {
             if declares_ns(name, value) {
                 continue;
@@ -923,6 +935,7 @@ impl Session {
                     "XmlPort import of an attribute {name} the schema does not have (error not pinned)"
                 ));
             };
+            after_assign::refuse_after_break(inst, schema, broken, a)?;
             match schema.node(a).kind {
                 // A text attribute is trimmed without PreserveWhiteSpace (`" "` is empty, `"  p  "` is `p`: xmlport/
                 // corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Default_2 `att_space`, `att_padded`) and kept with it (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_2).
@@ -932,6 +945,7 @@ impl Session {
                 ir::XmlNodeKind::TextAttr => self.xp_assign_variable(inst, schema, a, value.clone())?,
                 _ => {
                     let (pos, flow) = self.xp_assign_field(inst, schema, a, value)?;
+                    broken = after_assign::own_break(inst, schema, node, a, flow);
                     field_flow = field_flow.then(self.xp_attr_flow(inst, schema, node, a, pos, flow)?);
                     if let Some(list) = assigned.as_deref_mut() {
                         list.push(pos);
@@ -1221,7 +1235,8 @@ impl Session {
                     None => None,
                 }
             };
-            match self.xp_value_xml(text, &ty, members.map(|(_, m)| m)) {
+            let blank_time = after_assign::blank_time_element(schema, node, raw, &ty);
+            match blank_time.unwrap_or_else(|| self.xp_value_xml(text, &ty, members.map(|(_, m)| m))) {
                 Err(Signal::Error(_)) if ty == RtType::Date && prefixed_import::long_date_error(schema.xp()) => {
                     return Err(self.xp_date_format_error(text));
                 }
@@ -1317,6 +1332,7 @@ impl Session {
             }
         };
         crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
+        after_assign::note_request(inst, schema, node);
         // One blank names member 0 of an Enum or Option as the empty text does (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `one blank attributes`).
         let blank = text.is_empty() || (matches!(ty, RtType::Enum(_) | RtType::Option(_)) && text.trim().is_empty());
         if let Some(shape) = self.xp_after_assign_shape(schema, node, &rec, pos)? {
@@ -1324,6 +1340,9 @@ impl Session {
         }
         if self.xp_plain_temporary_shape(schema, node, &rec, pos)? {
             return Ok((pos, None));
+        }
+        if let Some(steps) = self.xp_import_steps(inst, schema, node, &rec, pos, blank)? {
+            return self.xp_run_import_steps(inst, schema, node, &rec, pos, steps);
         }
         self.xp_validate_field(schema, node, &rec, pos, value, blank)?;
         let flow = self.xp_site(inst, schema, node, "onafterassignfield")?;
@@ -1336,8 +1355,8 @@ impl Session {
     /// already holding the new value and a TableRelation is checked, per field in document order before the insert; not
     /// validated, the value is stored as it is. Where validation can be seen (an OnValidate, a table extension's validate
     /// trigger, a checked TableRelation, a subscriber to the validate events), these are refused as not pinned: another
-    /// format, a blank field attribute into a field without a TableRelation, and a validated element with an
-    /// OnAfterAssignField trigger outside the shapes `after_assign.rs` runs (which runs first is not pinned there). A field
+    /// format, and, outside the shapes `after_assign.rs` runs first, a blank field attribute into a field without a
+    /// TableRelation and a validated element with an OnAfterAssignField trigger. A field
     /// attribute follows the same rule as an element, except that a blank one is not validated.
     pub(super) fn xp_validate_field(
         &mut self,
@@ -1408,7 +1427,7 @@ impl Session {
                 n.name
             ));
         }
-        if !n.field_validate.unwrap_or(!xp.no_default_fields_validation) {
+        if !after_assign::node_validated(schema, node) {
             return Ok(());
         }
         // A blank field attribute is not validated, even with FieldValidate = Yes, where a blank field element is

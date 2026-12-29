@@ -50,8 +50,8 @@ pub(crate) fn holds_mark(t: &str) -> bool {
 pub(crate) fn content_holds_mark(remembered: bool, b: &[u8]) -> bool {
     #[cfg(test)]
     tests::SCANS.set(tests::SCANS.get() + 1);
-    holds(b, CALL_STACK_MARK_BYTES, remembered)
-        || (holds_utf8_mark(b) && reads_as_text(b))
+    // The substring search first: content without the mark (megabytes, at each `Blob.Length`) is not walked byte by byte.
+    (holds_utf8_mark(b) && (holds(b, CALL_STACK_MARK_BYTES, remembered) || reads_as_text(b)))
         || utf16_units_with_mark(b).is_some_and(|u| holds(&u, &[CALL_STACK_MARK as u16], remembered))
 }
 
@@ -70,7 +70,8 @@ fn holds<T: Copy + PartialEq + Into<u16>>(units: &[T], mark: &[T], anywhere: boo
     units
         .windows(mark.len())
         .enumerate()
-        .any(|(i, w)| w == mark && (anywhere || i == 0 || BEFORE_MARK.iter().any(|p| after(i, p))))
+        // The first unit before the slice: a slice comparison at every place is a call each.
+        .any(|(i, w)| w[0] == mark[0] && w == mark && (anywhere || i == 0 || BEFORE_MARK.iter().any(|p| after(i, p))))
 }
 
 /// Whether `b` has no control byte that binary data has and a text written by AL code has not. These are the bytes below
@@ -96,7 +97,8 @@ fn copies_mark_bytes(d: &[u8], from: usize, len: usize) -> bool {
 /// The code units of `b`, if it is UTF-16 text that holds the mark.
 fn utf16_units_with_mark(b: &[u8]) -> Option<Vec<u16>> {
     let mark = (CALL_STACK_MARK as u16).to_le_bytes();
-    if b.len() % 2 != 0 || !b.chunks_exact(2).any(|p| p == mark) {
+    // The two bytes of the mark differ, so two occurrences never overlap and `find_iter` gives each of them.
+    if b.len() % 2 != 0 || !memchr::memmem::find_iter(b, &mark).any(|i| i % 2 == 0) {
         return None;
     }
     let units: Vec<u16> = b.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect();
@@ -117,8 +119,7 @@ pub fn write_over(buf: &mut BlobBuf, at: usize, chunk: &[u8], text: Option<&str>
 }
 
 fn holds_utf8_mark(b: &[u8]) -> bool {
-    b.windows(CALL_STACK_MARK_BYTES.len())
-        .any(|w| w == CALL_STACK_MARK_BYTES)
+    memchr::memmem::find(b, CALL_STACK_MARK_BYTES).is_some()
 }
 
 impl InState {
@@ -325,5 +326,32 @@ mod tests {
         // A later mark counts when an earlier one does not.
         assert!(content_holds_mark(false, &[1, 0xEF, 0xB7, 0x90, 10, 0xEF, 0xB7, 0x90]));
         assert!(!content_holds_mark(true, b"no mark"));
+    }
+
+    /// The substring search finds the UTF-8 mark at every place a walk over the bytes finds it, and the UTF-16 mark only on a
+    /// whole code unit, also behind one that lies across two units.
+    #[test]
+    fn the_substring_search_finds_what_a_walk_finds() {
+        let utf16_mark = (CALL_STACK_MARK as u16).to_le_bytes();
+        for n in 0..70 {
+            for tail in [
+                &b""[..],
+                b"\xEF\xB7",
+                b"\xEF\xB7\x90",
+                b"\xD0",
+                b"\xD0\xFD",
+                b"\xD0\xFDA\xD0\xFD",
+            ] {
+                for fill in [b'a', 0xEF, 0xB7, 0xD0] {
+                    let b = [&vec![fill; n][..], tail, b"z"].concat();
+                    assert_eq!(holds_utf8_mark(&b), holds(&b, CALL_STACK_MARK_BYTES, true), "{b:x?}");
+                    let units: Vec<u16> = b.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect();
+                    let walked = b.len() % 2 == 0
+                        && b.chunks_exact(2).any(|p| p == utf16_mark)
+                        && char::decode_utf16(units.iter().copied()).all(|c| c.is_ok());
+                    assert_eq!(utf16_units_with_mark(&b), walked.then_some(units), "{b:x?}");
+                }
+            }
+        }
     }
 }

@@ -2,6 +2,7 @@ use super::*;
 use crate::pages::close_save_failed::Route;
 use crate::pages::page_run_close::PageRunClose;
 use crate::pages::platform_close::action_value;
+use crate::state::ImmediateErrors;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -60,6 +61,7 @@ impl Session {
         self.pages.test_close = true;
         let page_run = self.page_run_close(st, action, false, true)?;
         let format_procedures = self.format_procedures_close_saves(st)?;
+        let waited = self.tx.open.deferred_insert.is_some();
         let (r, origin) = self.traced(st, |s| s.close_with(st, action, false, false));
         if let Some(r) = self.after_failed_close_save(st, &r) {
             return r;
@@ -95,6 +97,12 @@ impl Session {
             }
             other => other,
         };
+        if r.is_ok()
+            && let Some(e) = self.take_insert_error_left_by_page(st, waited)
+        {
+            self.mark_closed(st);
+            return Err(crate::pages::relation_lookup_close::closing_error(&e.message));
+        }
         if r.is_ok() {
             // A Close() the page's OnQueryClosePage refused inside the handler of a modal run closes the TestPage all the same;
             // RunModal then raises (PageModalQueryCloseVeto.al:167 Modal_HandlerClose_VetoAlways, :236
@@ -297,8 +305,6 @@ impl Session {
             s.draft = false;
             s.dirty = false;
         }
-        // BC's client saves the child forms before the form's own record on a saving close
-        // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
         // page-unwritten-blob-no-change-other-page: the save error stays for a run the closes were not measured with, and it is
         // not measured for a TestPage.Close() in a ModalPageHandler of a page whose close has an extension trigger or a subscriber.
         let handler_close = if Self::blob_close_run_measured(st) {
@@ -306,6 +312,9 @@ impl Session {
         } else {
             Some(true)
         };
+        // BC's client saves the child forms before the form's own record on a saving close
+        // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
+        let held_saved = self.close_saves_held_edit_first(st, test_close, handler_close)?;
         let saved = self.save_parts(st, handler_close);
         if let Some(end) = self.document_part_save_error(st, &saved, via_action)? {
             return end;
@@ -316,13 +325,13 @@ impl Session {
             let rec = self.page_rec(st);
             rec.borrow_mut().fields = fields.into();
             self.ret_used = false;
-            self.tx.immediate_errors = true;
+            self.tx.immediate_errors = ImmediateErrors::All;
             let inserted = self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)]);
-            self.tx.immediate_errors = false;
+            self.tx.immediate_errors = ImmediateErrors::No;
             inserted?;
         }
         self.rename_changed_key_at_close(st, action)?;
-        let host_saves = st.borrow().dirty || st.borrow().draft;
+        let host_saves = held_saved || st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
         let route = match (test_close, swallow_save_errors && via_action) {
             (true, _) => Route::TestClose,
@@ -413,8 +422,10 @@ impl Session {
             }
         }
         // Cancelling a report's request page runs OnAfterGetCurrRecord once more before OnQueryClosePage; OK does not
-        // (corpus:"LT RP CurrRec"/P195_RequestPage_Cancel_Order `e4`, _OpenThenOk_Order).
+        // (corpus:"LT RP CurrRec"/P195_RequestPage_Cancel_Order `e4`, _OpenThenOk_Order). The platform's own Cancel after the
+        // handler returned does not run it (`swallow_save_errors` is false there; corpus PR 2391 N1_End_HandlerLeaves).
         if via_action
+            && swallow_save_errors
             && action == "Cancel"
             && !st.borrow().request_new_blank
             && self.engine.program.objects[st.borrow().object as usize].is_kind(al_ir::ObjKind::Report)
@@ -433,19 +444,26 @@ impl Session {
             Err(Signal::Error(e)) => {
                 // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
                 if let Some(raised) = test_close.then(|| self.unhandled_confirm_in_query_close(&e)).flatten() {
-                    st.borrow_mut().close.refused_by_error();
+                    st.borrow_mut().close.refused_by_error(&e.code);
                     return Err(raised);
                 }
                 if let Some(r) = self.page_run_query_close_error(page_run, st, &e) {
                     return r;
                 }
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
-                st.borrow_mut().close.refused_by_error();
+                st.borrow_mut().close.refused_by_error(&e.code);
                 // The error stays the last error once a MessageHandler consumed it: GetLastErrorText after Close() is its text, with
                 // its code (corpus master corpus:"LT QCM Close Error Tests": clean row, row dirty from another
                 // field, row dirty after a confirmed OnValidate; al-runner issue 7457).
                 self.hold_error((*e).clone())?;
-                self.ui_message(e.message)?;
+                let shown = self.ui_message(e.message);
+                let mut shown = self.request_ext_query_error_shown(st, shown);
+                if let Err(Signal::Error(delivery)) = &mut shown {
+                    st.borrow_mut()
+                        .close
+                        .query_message_failed(delivery, &mut self.pages.query_message_deliveries);
+                }
+                shown?;
                 // With a MessageHandler, Close() returns and the variable is not open (corpus:"QCV Close Veto Tests"/ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen
                 // ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen, corpus:"QCM Query Close Msg Tests"/ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl
                 // ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl, corpus:"TPNO Never Opened Tests"/ErrorConsumedClose_VariableOpensAgain
@@ -506,6 +524,8 @@ impl Session {
         } else if let Some(e) = self.relation_close_page_error(st, &r) {
             return Err(e);
         } else if let Some(e) = self.document_close_page_error(st, &r)? {
+            return Err(e);
+        } else if let Some(e) = self.request_close_page_error(st, &r, via_action.then_some(action)) {
             return Err(e);
         } else if let Some(closed) = self.page_run_close_page_error(page_run, st, &r) {
             closed?;

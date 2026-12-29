@@ -197,6 +197,8 @@ impl crate::Session {
                     isolation_lock,
                     isolation_lock_tables,
                     locking_reads,
+                    // A read, as `db_reads` is: a plain FindSet(true) leaves nothing behind here.
+                    find_for_updates: _,
                     db_reads: _,
                     failed_insert_hook_get: _,
                     locking_read_tx_unpinned,

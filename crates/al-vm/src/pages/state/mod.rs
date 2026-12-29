@@ -18,6 +18,7 @@
 mod after_go_to_key;
 mod calls_after_open;
 mod caption_set;
+pub mod client_arrival;
 mod close;
 mod closed;
 mod control_onvalidate;
@@ -411,6 +412,8 @@ pub struct ValidateStart {
     pub filters: Vec<al_builtins::filter::FieldFilter>,
     /// The field values of the page's record when the OnValidate began (`refresh_new_line.rs` `get_record_free_cell`).
     pub fields: Vec<Value>,
+    /// The page's `saves_asked` when the OnValidate began.
+    pub saves_asked: u32,
     /// A save in the OnValidate moved a List from its new-row line onto the row page code found, in the cells of
     /// `refresh_new_line.rs` `found_row_cell`: the refresh reads the view as from that line (`validate_refresh_offers_line`).
     pub left_new_line: bool,
@@ -426,6 +429,7 @@ impl ValidateStart {
         Self {
             filters: r.filters.to_vec(),
             fields: r.fields.to_vec(),
+            saves_asked: 0,
             left_new_line: false,
             ran: None,
         }
@@ -554,6 +558,8 @@ pub struct PageState {
     /// The test moved on this page or called New() since it opened: a filter after that is unmeasured there
     /// (`listpart_own_caption.rs` `note_new_line_call`).
     pub moved_since_open: bool,
+    /// How the client came to its row (`pages/client_row.rs`).
+    pub client_arrival: client_arrival::ClientArrival,
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,
@@ -707,6 +713,8 @@ pub struct PageState {
     /// A lookup page handed the related row a field holds opens on it as a list opens on a row its OnOpenPage left Rec on
     /// (`lookup_start.rs`).
     pub lookup_held_row: bool,
+    /// The filters a variable control's lookup page has to hold after each of its triggers (`relation_lookup_variable.rs`).
+    pub lookup_filters: Option<(String, Option<String>)>,
     /// Set by the opener for the page's next open: while OnOpenPage runs, Rec's buffer is not pinned and a use that reads it
     /// refuses with this reason (`RecordState::unpinned_buffer`; a page an action opens through `RunPageLink`).
     pub open_rec_unpinned: Option<&'static str>,
@@ -784,6 +792,9 @@ pub struct PageState {
     /// A SetValue left the row dirty since the last save: an action's save runs the modify chain even when the value is the one
     /// stored (pages/actions/Y45SaveBeforeAction.al:371 Card_SetSameName_Action).
     pub set_value_held: bool,
+    /// With `set_value_held`: one of those SetValue changed the row, also when a later one set it back
+    /// (`part_call_stores_pending.rs` `holds_stored_values`).
+    pub set_value_changed: bool,
     /// While the row is dirty: a SetValue changed a value of Rec since the row was read (`Session::note_set_value`).
     pub set_value_changed_rec: bool,
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
@@ -922,6 +933,8 @@ pub struct PageState {
     /// While an action runs: the view of the page's record (filters, key and its ad-hoc fields, Ascending) as it was before
     /// the action, so the refresh inside the action can tell the view changed (al-runner issue 6381).
     pub view_before_action: Option<ActionView>,
+    /// While an action runs: the end of the write log before the action (`temp_sheet_parts.rs` `action_stored_part_rows`).
+    pub log_before_action: Option<crate::state::WriteLogMark>,
     /// An action runs on a list whose Rec had MarkedOnly on: a refresh after it that finds MarkedOnly off holds the rows it read.
     pub unmarking_action: bool,
     /// A marking OnDrillDown with CurrPage.Update(false) left Rec on another row of a list without row triggers, with a part, in a
@@ -1086,6 +1099,10 @@ pub struct PageState {
     /// The parts read their rows for a host row a GoToKey walked past (pages/parts/QjPartPropagation.al:1183):
     /// on the target row they read again even when the host stayed on it.
     pub walk_synced_parts: bool,
+    /// The FactBoxes of this temporary Worksheet read at a moment where one without a row reads a blank record
+    /// (`temp_sheet_parts.rs`): on while the page opens over an empty table and while a First or Next moves it
+    /// (`sheet_blank_landing`); a GoToKey sets it (`sheet_walk_measured`) and the next GoToKey clears it as it starts.
+    pub sheet_walk: bool,
     /// xRec of a part that shows no row as it landed on its blank line: OnNewRecord sees it again on the part's Last() and New()
     /// (pages/parts/QjPartPropagation.al:1346 QL_PartLastNew_NoLines `x=3 x.ln=30000`, the row the part stood on
     /// for the host row before).
@@ -1291,6 +1308,11 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A Provider part whose last read passed no row of its own (`provider_keeps_no_row`); every read of the part sets it again.
     pub provider_loaded_no_row: bool,
+    /// A linked part whose link was last built while its Provider passed no row (`link_without_provider_row`); every build of
+    /// the link sets it again.
+    pub link_names_no_row: bool,
+    /// A linked part whose AL code ran without its link since it opened (`link_without_provider_row`).
+    pub ran_without_provider_row: std::cell::Cell<bool>,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
     /// A part: AL code took its page (`CurrPage.<part>.Page`) since its host opened (`open/load_lines_which.rs`).
@@ -1330,13 +1352,15 @@ pub struct PageState {
     /// A new host whose insert, tried by the first Visible() or Editable() of a part, failed and was swallowed (pages/parts/
     /// corpus:"LT DL Tests" R7031_*): only Close and Visible() or Editable() of its parts are pinned afterwards.
     pub part_insert_swallowed: bool,
-    /// The save of this host's edit that the first call on a part without a link made failed and was swallowed
-    /// (`part_save_swallowed.rs` `swallow_part_call_save`): which failure it was, and what the test did since.
-    pub part_save_swallowed: Option<PartSaveSwallowed>,
-    /// The save of this host's edit that the first call on a part makes is running
-    /// (`part_call_saves_host_edit.rs`): a DB:RecordNotFound of its triggers, with the row still stored, is their own error
-    /// (`draft.rs`).
-    pub part_call_saving: bool,
+    /// The save that the first call on a part of this host made failed and was swallowed (`part_save_swallowed.rs`
+    /// `swallow_part_call_save`).
+    pub part_save_swallowed: Option<SwallowedSave>,
+    /// The control that had the focus when a call on a part stored this page's row, until the test types elsewhere: an edit in
+    /// that same control is held until Close (`part_call_stores_pending.rs` `held_until_close`).
+    pub saved_by_part_call: Option<SavedAtPartCall>,
+    /// The save of this page's row that the first call on a part makes is running (`part_call_stores_pending.rs`). For a host's
+    /// edit, a DB:RecordNotFound of its triggers, with the row still stored, is their own error (`draft.rs`).
+    pub part_call_saving: Option<SavesAtPartCall>,
     /// A row New() started that the first call on a part without a link inserted (`new_host_part_access.rs`): only Close is
     /// pinned afterwards (corpus PR 2062 Route_*, RouteCall_ListPlus_*).
     pub new_row_stored_by_part_access: bool,
@@ -1900,6 +1924,7 @@ impl PageState {
         self.test_calls_overflow = false;
         self.unmeasured_new_line_call = false;
         self.moved_since_open = false;
+        self.client_arrival = Default::default();
         self.first_last_stay = false;
         self.hand_on_move = Default::default();
         self.hand_on_invokes = 0;
@@ -2216,32 +2241,32 @@ pub enum LiteralClassesAtOpen {
     Resolved { revision: u64 },
 }
 
-/// The failure of the save that the first call on a part without a link made, which BC swallowed (`part_save_swallowed.rs`),
-/// as the host table's pin names it (`part_call_save_pins.rs`): the cells of corpus PR 2213 measure different later calls
-/// for each.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SwallowedSave {
-    /// `Error('literal')` alone after the log in OnModify ("LT NTC Fail Host"): the "LT NTC Fail Tests" cells measure the
-    /// host's moves, a SetValue of the typed control and a second call on the part after it.
-    PlainError,
-    /// The same, the typed field declaring an OnValidate that logs ("LT NTC Fail Validated Host"): a SetValue of the typed
-    /// control raises TestValidation (Fail_*_ThenTypedValidated).
-    ValidatedError,
-    /// The other measured failures: only reads of the host's fields and Close are measured.
-    Other,
-    /// A TestField error: only reads of the host's fields, and the test's end with the page left open.
-    TestField,
+/// Whose row the save at the first call on a part stores (`PageState::part_call_saving`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavesAtPartCall {
+    Host,
+    Part,
 }
 
-/// A swallowed save of a part call (`PageState::part_save_swallowed`).
-#[derive(Clone, Debug)]
-pub struct PartSaveSwallowed {
-    pub kind: SwallowedSave,
-    /// The host control the test typed before the call (every Fail_* cell types the Name field).
-    pub typed: usize,
-    /// The record the swallow restored, and the database writes made until then.
-    pub record: Rc<[Value]>,
-    pub writes: (i64, u64),
-    /// The test typed again after the swallow.
-    pub typed_since: bool,
+/// The row a call on a part stored (`PageState::saved_by_part_call`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SavedAtPartCall {
+    /// The control that had the focus.
+    pub control: usize,
+    /// The row was new: the call inserted it.
+    pub inserted: bool,
+}
+
+/// The failure of the save that the first call on a part made, which BC swallowed (`part_save_swallowed.rs`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SwallowedSave {
+    /// Any error but a TestField one: the page and its parts store nothing any more. `part`: the control of the part whose row
+    /// failed, `None` for the host's. `filter_set`: the test set a filter on the host since.
+    Error {
+        text: Rc<str>,
+        part: Option<usize>,
+        filter_set: bool,
+    },
+    /// A TestField error: only reads of the host's fields, and the test's end with the page left open.
+    TestField,
 }

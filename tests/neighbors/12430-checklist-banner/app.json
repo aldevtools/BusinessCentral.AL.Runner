@@ -1,0 +1,12 @@
+{
+  "id": "5c1f0a52-8b0e-4b8a-9d3a-1f6c2b7a4e10",
+  "name": "Neighbors Checklist Banner",
+  "publisher": "Neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [ { "from": 50100, "to": 50149 } ],
+  "dependencies": []
+}

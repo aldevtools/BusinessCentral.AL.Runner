@@ -147,7 +147,7 @@ impl Session {
                 // A host that asked for an Update or a save since it opened may rely on the read: no cell has either.
                 || h.updates_asked != 0
                 || h.refresh.asked()
-                || h.save_record_called
+                || h.saves_asked != 0
                 || !h.parts.iter().any(|(i, c)| *i == control && Rc::ptr_eq(c, child))
             {
                 return Ok(false);
@@ -156,7 +156,7 @@ impl Session {
         // A part the host asked to update or save, now or since it opened, reads as before: no cell has it.
         {
             let c = child.borrow();
-            if c.updates_asked != 0 || c.refresh.asked() || c.save_record_called {
+            if c.updates_asked != 0 || c.refresh.asked() || c.saves_asked != 0 {
                 return Ok(false);
             }
         }

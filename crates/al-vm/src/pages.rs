@@ -220,6 +220,7 @@ mod background;
 mod builtin_mode_action;
 mod card_action_body;
 mod card_action_landing;
+mod early_stored_host;
 mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
@@ -266,6 +267,7 @@ mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
 mod relation_lookup_close_only;
+mod relation_lookup_variable;
 pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;
@@ -281,6 +283,7 @@ mod request_query_close;
 pub(crate) use request::{ParamsCall, RequestClosed};
 mod access_by_permission;
 mod action_blob_change;
+mod action_save;
 mod actions;
 mod blank_key_retyped;
 mod caption_class;
@@ -342,6 +345,8 @@ mod format_procedure;
 mod format_type11;
 mod get_field;
 mod get_field_cells;
+mod get_record_only_list;
+mod get_record_only_walk;
 mod gone_after_action;
 mod gone_new_line;
 mod gone_read_only_list;
@@ -352,7 +357,6 @@ mod held_page_part;
 mod host_follows;
 mod inserted_rows;
 mod leave_new_line;
-mod linked_part_saves_host_edit;
 mod list_factbox_new_line;
 mod list_refresh;
 mod list_view_switch;
@@ -361,6 +365,7 @@ mod long_view;
 mod lookup_editable;
 mod new_document_insert;
 mod rendered_field;
+mod show_mandatory;
 mod stored_key_write;
 use lookup_editable::LookupLock;
 mod lookup_next;
@@ -392,6 +397,8 @@ pub(crate) use open::{ExtClose, Saved, SavedRow, Taken, TestEndValues, written_b
 pub use open::{FunctionRunner, PageValuesCheckpoint};
 mod action_body;
 mod card_part_new_host;
+mod client_row;
+mod empty_open_refill;
 mod empty_part_rec;
 mod empty_part_rec_list;
 mod empty_part_rec_list_triggers;
@@ -417,8 +424,7 @@ mod page_var_modeless_temp;
 mod page_var_view;
 mod pageops;
 mod part_assist_edit;
-mod part_call_save_pins;
-mod part_call_saves_host_edit;
+mod part_call_stores_pending;
 mod part_caption;
 mod part_field_gate;
 mod part_filter_find;
@@ -445,6 +451,7 @@ mod part_visible_gate;
 pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
+mod read_page_again;
 mod record_trigger_answer;
 mod refill;
 mod refresh_new_line;
@@ -459,22 +466,23 @@ pub(crate) mod state;
 mod table_values_allowed;
 mod temp_list_gone_row;
 mod temp_list_refill;
+mod temp_sheet_parts;
 mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
-mod typed_new_host_part_visible;
 mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
 pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
+pub(crate) use early_stored_host::EarlyStoredHost;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, EarlierRecord,
     HeldAbove, LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, OwnSetRecord, PageMode, PageState,
-    PartSaveSwallowed, ReadBackwards, ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of,
-    into_st, page_value, st_of, test_control, test_control_by_id,
+    ReadBackwards, ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value,
+    st_of, test_control, test_control_by_id,
 };
 
 impl Session {
@@ -626,6 +634,10 @@ impl Session {
     /// declare one trigger and extension triggers that answer a Boolean. The answer returned
     /// is the page's own.
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
+        if name == "onfindrecord" && self.declares(st, name) && self.link_without_provider_row(st).is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderNoRowPartRunsNoFind);
+            return Ok(Some(Value::Boolean(false)));
+        }
         if name == "onaftergetrecord" {
             self.note_row_read(st)?;
         }
@@ -645,6 +657,8 @@ impl Session {
             // `lookup_refresh.rs` `lookup_move_stopped` reads it.
             st.borrow_mut().lookup_left.curr_record_raised();
         }
+        // Asked before the trigger's own error goes out: an `asserterror` can go on with the filter the trigger left.
+        self.refuse_filtered_variable_lookup(st, name)?;
         let r = r?;
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;
@@ -744,7 +758,7 @@ impl Session {
         self.pages.ext_answers.clear();
         if result.is_ok() {
             for (n, e, r) in &page.ext_triggers {
-                if n == name {
+                if n == name && self.request_ext_trigger_runs(st, name) {
                     let inst = self.owner_instance(st, Some(*e));
                     match self.page_call(st, *e, *r, inst, args.clone()) {
                         Ok((Value::Boolean(b), _)) if has_value_exit(&engine.program.objects[*e].routines[*r].body) => {
@@ -816,19 +830,21 @@ impl Session {
 
     /// The global slots the property `name` (an Editable or Enabled expression) of control `idx` reads, when the control is the
     /// page's own and the expression is made of the page's variables, constants and operators only (`Editable =
-    /// SequenceEditable`, `Enabled = not Locked`); `None` for any other expression.
+    /// SequenceEditable`, `Enabled = not Locked`); `None` for any other expression. A `ShowMandatory` expression may also
+    /// read fields of the record, which holds the row asked about (corpus-pr2872:"PGC ShowMand Tests" Worksheet operators).
     pub(crate) fn prop_global_slots(&self, st: &St, idx: usize, name: &str) -> Option<Vec<usize>> {
-        fn slots(e: &ir::Expr, out: &mut Vec<usize>) -> bool {
+        fn slots(e: &ir::Expr, fields: bool, out: &mut Vec<usize>) -> bool {
             match e {
                 ir::Expr::Const(_) => true,
+                ir::Expr::Load(ir::Place::Field(..)) => fields,
                 ir::Expr::Load(ir::Place::Global(n)) => {
                     if !out.contains(n) {
                         out.push(*n);
                     }
                     true
                 }
-                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => slots(a, out),
-                ir::Expr::Binary(_, a, b) => slots(a, out) && slots(b, out),
+                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => slots(a, fields, out),
+                ir::Expr::Binary(_, a, b) => slots(a, fields, out) && slots(b, fields, out),
                 _ => false,
             }
         }
@@ -838,16 +854,16 @@ impl Session {
         if c.owner.is_some() {
             return None;
         }
-        let Some(ir::PropVal::Routine(r)) = c.prop(name) else {
+        let Some(ir::PropVal::Routine(r)) = self.control_expression_prop(st, idx, name) else {
             return None;
         };
         let object = st.borrow().object as usize;
-        let body: &[ir::Stmt] = &engine.program.objects[object].routines[*r].body;
+        let body: &[ir::Stmt] = &engine.program.objects[object].routines[r].body;
         let [ir::Stmt::Exit(Some(e))] = body else {
             return None;
         };
         let mut out = Vec::new();
-        slots(e, &mut out).then_some(out)
+        slots(e, name == "showmandatory", &mut out).then_some(out)
     }
 
     /// Notes, for the row the page's record holds, the page variables the Editable and Enabled expressions of the repeater's
@@ -860,8 +876,8 @@ impl Session {
         let n = page_of(&engine, st).controls.len();
         let mut wanted: Vec<usize> = Vec::new();
         for i in 0..n {
-            for name in ["editable", "enabled"] {
-                if matches!(page_of(&engine, st).controls[i].prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
+            for name in ["editable", "enabled", "showmandatory"] {
+                if matches!(self.control_expression_prop(st, i, name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
                     && self.in_repeater(st, i)
                 {
                     for slot in self.prop_global_slots(st, i, name).unwrap_or_default() {
@@ -1165,7 +1181,10 @@ impl Session {
         args: &mut [Value],
     ) -> Result<(), Signal> {
         self.pages.page_events_running += 1;
+        let heard = self.engine().events.is_subscribed(call.object, call.event);
+        let link = self.hide_link_without_provider_row(st, heard);
         let raised = self.with_released_row(st, |s| s.raise(call, args));
+        self.restore_link_without_provider_row(st, link);
         self.pages.page_events_running -= 1;
         raised
     }
@@ -1326,7 +1345,9 @@ impl Session {
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);
         }
-        let result = self.with_released_row(st, |s| s.call(object, r, inst, args));
+        let link = self.hide_link_without_provider_row(st, true);
+        let result = self.with_released_row(st, |s| s.call_as(crate::EffectRole::Trigger, object, r, inst, args));
+        self.restore_link_without_provider_row(st, link);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {

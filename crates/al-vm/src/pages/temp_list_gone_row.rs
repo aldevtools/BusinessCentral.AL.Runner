@@ -150,7 +150,7 @@ fn probe_bodies(sess: &Session, object: usize, table: usize) -> bool {
             ("onaftergetcurrrecord" | "onclosepage", [l]) => log(l),
             _ => false,
         });
-    o.routines.len() == routines && one_action && action && triggers
+    o.written_routines().count() == routines && one_action && action && triggers
 }
 
 /// `if <find> then <then>` of OnOpenPage (routine `r`) is `if Row.FindSet() then repeat Rec := Row; Rec.Insert(); until

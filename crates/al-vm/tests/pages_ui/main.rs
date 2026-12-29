@@ -41,6 +41,7 @@ mod drilldown_marked_only_part;
 mod drilldown_marked_only_update;
 mod drilldown_marked_rec_left;
 mod drilldown_marked_refill_other_key;
+mod early_stored_host;
 mod empty_list_action;
 mod empty_to_empty_batch_switch;
 mod empty_tree_part_landing_shape;
@@ -91,6 +92,8 @@ mod part_find_again_at_open;
 mod relation_text_entry;
 mod secondary_key_marked_refill;
 mod selection_new_line;
+mod temp_sheet_blank;
+mod temp_sheet_parts;
 
 mod dirty_save;
 mod dutch_validation_text;
@@ -135,6 +138,8 @@ mod pageext_event_sender;
 mod pageext_leads;
 mod pages;
 mod part_both_later_row;
+mod part_call_new_host;
+mod part_call_store_refusals;
 mod part_field_gate;
 mod part_find_record_both_later_row;
 mod part_host_move;
@@ -190,6 +195,7 @@ mod temp_list_gone_middle_row;
 mod temp_list_refill_unpinned;
 mod temp_refill_to_fewer_rows;
 mod temp_refill_to_one_row;
+mod temp_refill_without_update;
 mod test_filter_enum_range;
 mod trap_reopen;
 mod tree_expand_indented_leaf;
@@ -214,3 +220,31 @@ mod view_boolean_filter_text;
 mod view_filters_unprobed;
 mod widen_view_from_last;
 mod worksheet_save_before_validate;
+
+/// `src` with `ApplicationArea = All` on every field control without properties and on every part, as on the pages of corpus PR
+/// 2805's New_* cells (BC shows no control without it).
+fn with_control_application_area(src: &str) -> String {
+    let mut fields = src.split("; Rec.");
+    let mut out = fields.next().unwrap_or_default().to_string();
+    for field in fields {
+        out = out + "; Rec." + &field.replacen(") { }", ") { ApplicationArea = All; }", 1);
+    }
+    let mut parts = out.split("part(Lines; ");
+    let mut with = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        with = with + "part(Lines; " + &part.replacen('{', "{ ApplicationArea = All;", 1);
+    }
+    with
+}
+
+/// `src` with a page-level `ApplicationArea = All` on every page that has a source table, as the BC runs of these pages had
+/// it: BC does not show the controls of a page without one.
+fn with_application_area(src: &str) -> String {
+    let mut parts = src.split("SourceTable = \"");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (table, rest) = part.split_once(';').expect("a SourceTable ends with a semicolon");
+        out = out + "SourceTable = \"" + table + "; ApplicationArea = All;" + rest;
+    }
+    out
+}

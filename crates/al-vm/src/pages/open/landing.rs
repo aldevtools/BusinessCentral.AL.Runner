@@ -470,7 +470,9 @@ impl Session {
             }
             // A measured unlinked part over an empty stored table runs OnNewRecord there too, after its OnFindRecord found no
             // row (corpus PR 2107 NoRowHostNeighbors.al:511 CardHostNoRow_OpenView_StoredPartEmpty `F:=><=No;W;`).
+            // A part whose Provider passes no row runs both there in every mode, a CardPart too.
             if view_part
+                || (self.has_source(st) && self.link_without_provider_row(st).is_some())
                 || ((host_shows_no_row || unlinked_reads) && self.has_source(st) && st.borrow().mode == PageMode::View)
             {
                 let rec = self.page_rec(st);
@@ -489,7 +491,7 @@ impl Session {
                 self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
                 // Rec then holds the link values for the part's later code (`empty_part_rec`).
                 self.empty_part_rec(st)?;
-            } else if self.factbox_blank_landing(st) || self.card_part_of_new_host(st) {
+            } else if self.factbox_blank_landing(st)? || self.card_part_of_new_host(st) {
                 self.card_part_blank_on_new_host(st)?;
             } else if self.has_source(st) && st.borrow().host.is_some() && st.borrow().mode == PageMode::Edit {
                 // A part of a host that moved to a row without lines holds no row of the old link: Rec is blank, so the part's

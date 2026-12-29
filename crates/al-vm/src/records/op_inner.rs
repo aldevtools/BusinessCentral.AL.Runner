@@ -118,6 +118,7 @@ impl Session {
         ) {
             let temporary = rec.borrow().temporary;
             self.unseeded_read(t, temporary, method.name())?;
+            self.group1_record_reads(rec)?;
             self.coverage_read(t, temporary)?;
             // `Count` stays answered (it counts only the companies the runtime knows): refusing it loses the baseline case
             // corpus:"PA Misc Contracts"/Company_Names (69815, `Count() >= 1`). Kept, not pinned.
@@ -208,6 +209,9 @@ impl Session {
         }
         self.table_op_checks(&t, rec, method, args)?;
         self.note_table(t.object, method.writes());
+        if (method.writes() || Self::is_read_call(method)) && !rec.borrow().temporary {
+            self.note_early_stored_access(t.object);
+        }
         self.bg_note_record_method(method, rec, &t);
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
@@ -328,7 +332,9 @@ impl Session {
             // At a type that does not write (Snapshot, Browse, Report) the write raises.
             self.gate_read_only_type(method, &t, rec, args, &cx)?;
             self.gate_write(method)?;
-            if matches!(method, RecordOp::Insert | RecordOp::DeleteAll)
+            self.api_web_service_unmeasured_write(&cx, &t, rec, method, args)?;
+            // Modify and Delete ask further down, after they looked for the row.
+            if !matches!(method, RecordOp::Modify | RecordOp::Delete)
                 && let Some(e) = self.read_only_platform_table(&t, rec, method)
             {
                 return Err(Signal::Error(Box::new(e)));
@@ -569,6 +575,7 @@ impl Session {
                 if user_row {
                     self.user_before_insert(&t, rec)?;
                 }
+                self.refuse_system_relation_without_app(&t, rec)?;
                 // A SystemId that an OnBeforeInsertEvent subscriber, the table's OnInsert or a table extension's OnBeforeInsert or
                 // OnInsert sets is kept in the variable and the stored row, without InsertWithSystemId, also through
                 // RecordRef.Insert and on a temporary record (record/system-fields/QrSystemIdTests.al:56-78, :150-196;
@@ -728,7 +735,7 @@ impl Session {
                         if !self.ret_used
                             && !has_blob
                             && auto.is_none()
-                            && !self.tx.immediate_errors
+                            && !self.insert_error_at_once()
                             && !rec.borrow().temporary
                             && !rec.borrow().crm
                         {
@@ -1821,17 +1828,15 @@ impl Session {
                 // The error of a FlowField that is no Decimal, raised after OnValidate ran (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2).
                 let mut flowfield_error = None;
                 if sum_flowfield {
-                    let value = args.get(1).cloned();
-                    flowfield_error = self.validate_flowfield(rec, &t, pos, value.as_ref())?;
+                    flowfield_error = self.validate_flowfield(rec, &t, pos)?;
                 }
                 // A Validate nested in an OnValidate of the same record gets the outer call's before-image as xRec
-                // (corpus record/TestXRecContracts.al:133): in the measured nest the outer Validate's own xRec handle
-                // (`nested_validate_xrec`), else a copy of it (`validate_xrec_handle`).
+                // (corpus record/TestXRecContracts.al:133): the xRec handle of the operation around it (`nested_validate_xrec`).
                 // `handle` is the address of `rec`, which this call borrows for as long as the entry exists, and the
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
                 let handle = entry.0;
-                let outer = self.outer_validate_before(handle, entry.1, t.object as usize);
+                let outer = self.outer_validate_before(rec, entry.1);
                 let before = self.validate_before_image(handle, outer.clone(), rec, args.get(1).is_some())?;
                 let old_value = rec.borrow().fields[pos].clone();
                 let snapshot = rec.borrow().fields.to_vec();
@@ -1867,17 +1872,17 @@ impl Session {
                 if let Some(v) = new_value {
                     self.write_validated(rec, pos, v);
                 }
-                let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec, &before)
-                    .or_else(|| self.write_call_validate_xrec(rec))
-                    .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
-                    .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
+                let (xrec, nest) =
+                    self.enter_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate, &before);
                 let outermost = outer.is_none().then_some(before);
                 // The value converted and went in; the xRec above was made before the mark (`load-fields-written`).
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 });
+                if nest {
+                    self.leave_shared_xrec();
+                }
                 self.validate_xrec_back(rec, &xrec);
                 validated?;
                 if sum_flowfield {
@@ -2061,6 +2066,8 @@ impl Session {
                             w.pk = t.primary_key(&old_fields);
                             w.before = rename_note.1;
                             w.after = self.store.change_counter();
+                            self.effect_log
+                                .bulk_ended(t.object, crate::state::TxWriteKind::Other, w.after);
                             let company = rec.borrow().company.clone();
                             self.end_row_version_write(t.object, &company);
                         }
@@ -2109,18 +2116,14 @@ impl Session {
                         if !same_key && self.is_profile_row(&t, rec.borrow().temporary) {
                             self.profile_after_rename(&t, &old_fields, &row)?;
                         }
+                        let cascade = (!same_key)
+                            .then(|| self.cascade_of(rec, &refs, (&old_fields, &row), from_al && !result_used));
+                        let cascade = self.rename_related_rows_first(rec, &t, cascade)?;
                         if !same_key {
-                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, from_al && !result_used)?;
-                            // The platform moves the record's links with system rights: a set without any grant on
-                            // Record Link renames (corpus:"LT Y19 Perm Writes"
-                            // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).
-                            let sets = self.permissions.take();
-                            let moved = self.move_record_links(&t, rec, &old_fields);
-                            self.permissions = sets;
-                            moved?;
+                            self.move_record_links(&t, rec, &old_fields)?;
                         }
                         self.rename_view_back(rec, &xrec, view);
-                        self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
+                        self.ext_after_rename_then_related_rows(rec, &t, &xrec, cascade)?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)
                     }
@@ -2146,7 +2149,11 @@ impl Session {
                     }
                 }
             }
-            RecordOp::Truncate => self.truncate_all(&cx, &t, rec, arg_bool(args, 0)?, !args.is_empty()),
+            // No argument restarts the AutoIncrement counter as `true` does (corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Off).
+            RecordOp::Truncate => {
+                let reset = args.is_empty() || arg_bool(args, 0)?;
+                self.truncate_all(&cx, &t, rec, reset, !args.is_empty())
+            }
             // Only the AL call `Record.CalcFields` asks as `Asked::CalcFields` (permission_system_flowfield.rs).
             RecordOp::CalcFields | RecordOp::CalcSums | RecordOp::SetAutoCalcFields => self.flow_op(method, rec, args),
             RecordOp::LoadFields => self.load_fields_row(rec, &t, args),

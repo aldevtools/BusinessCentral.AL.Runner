@@ -393,6 +393,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Report.ObjectId#1", vm_only),
     ("Report.IsReadOnly#1", vm_only),
     ("Report.Preview#1", vm_only),
+    ("Report.TargetFormat#1", vm_only),
     ("RequestPage.Update#1", vm_only),
     ("RequestPage.Caption#1", vm_only),
     ("RequestPage.Editable#1", vm_only),
