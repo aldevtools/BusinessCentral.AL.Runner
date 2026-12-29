@@ -58,6 +58,26 @@ codeunit 69602 "FAW Tests"
         S.Modify();
     end;
 
+    // First in the codeunit: after a refused test it would be flagged for that too.
+    [Test]
+    procedure FindEqualThatAnswersFalse_ThenNext_ReadsTheRowsOfNow()
+    var
+        L: Record "FAW Line";
+        Other: Record "FAW Line";
+        Steps: Integer;
+    begin
+        Seed();
+        L.SetCurrentKey(ByRank);
+        L.Get(20);
+        Other.Get(20);
+        Other.Delete();
+        if L.Find('=') then
+            Error('the deleted row was found');
+        Steps := L.Next();
+        if (Steps <> 1) or (L.No <> 30) then
+            Error('Next: %1, row %2', Steps, L.No);
+    end;
+
     [Test]
     procedure FindWithoutArgument_AfterSetReadAndSourceWrite_NotRun()
     var
@@ -83,24 +103,5 @@ codeunit 69602 "FAW Tests"
     begin
         ReadThenWrite(L);
         L.Find('=>');
-    end;
-
-    [Test]
-    procedure FindEqualThatAnswersFalse_ThenNext_ReadsTheRowsOfNow()
-    var
-        L: Record "FAW Line";
-        Other: Record "FAW Line";
-        Steps: Integer;
-    begin
-        Seed();
-        L.SetCurrentKey(ByRank);
-        L.Get(20);
-        Other.Get(20);
-        Other.Delete();
-        if L.Find('=') then
-            Error('the deleted row was found');
-        Steps := L.Next();
-        if (Steps <> 1) or (L.No <> 30) then
-            Error('Next: %1, row %2', Steps, L.No);
     end;
 }
