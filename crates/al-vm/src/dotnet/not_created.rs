@@ -80,11 +80,14 @@ impl Session {
             {
                 called
             }
-            // `Sku.PrepaidUnits().Enabled()` while PrepaidUnits is null (assumption mock-graph-query-sku-members: corpus
-            // PR 3041, MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits). The caller passes this type for the chain only.
-            (MemberKind::Call, LICENSE_UNITS_INFO) if is("Enabled") && no_args => {
-                "Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo.Enabled"
-            }
+            // `Sku.PrepaidUnits().Enabled()` while PrepaidUnits is null, also `Suspended()`, `Warning()` and setting
+            // `Enabled`: the chain names the member alone, a variable names the full type (assumption
+            // mock-graph-query-sku-members: corpus PR 3041, MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits, and the
+            // runner's measurement of the texts). The caller passes this type for the chain only.
+            (MemberKind::Call, LICENSE_UNITS_INFO) if no_args && is("Enabled") => "Enabled",
+            (MemberKind::Call, LICENSE_UNITS_INFO) if no_args && is("Suspended") => "Suspended",
+            (MemberKind::Call, LICENSE_UNITS_INFO) if no_args && is("Warning") => "Warning",
+            (MemberKind::Set, LICENSE_UNITS_INFO) if is("Enabled") => "Enabled",
             _ => return None,
         };
         let o = &self.engine.program.objects[f.object];

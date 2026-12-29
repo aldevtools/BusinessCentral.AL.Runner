@@ -6,17 +6,21 @@ Nb Mock Graph Sku::Pinned_Scalars	ASSUMED mock-graph-query-sku-members (corpus P
 Nb Mock Graph Sku::Pinned_PrepaidUnitsSameInstance	ASSUMED mock-graph-query-sku-members (corpus PR 3041)
 Nb Mock Graph Sku::Pinned_EnumeratorThroughGraphResets	ASSUMED mock-graph-query-sku-members (corpus PR 3041)
 Nb Mock Graph Sku::Pinned_DuplicateSkuIdRaises	ASSUMED mock-graph-query-sku-members (corpus PR 3041)
-# A SkuId changed after the add is not measured: the second SKU is added, as main adds it.
-Nb Mock Graph Sku::Neighbor_DuplicateOfAnIdChangedAfterAdd	ASSUMED mock-graph-query-sku-members (corpus PR 3041)
-Nb Mock Graph Sku::Neighbor_OldIdOfAnIdChangedAfterAdd	ASSUMED mock-graph-query-sku-members (corpus PR 3041)
-# The second id is there because the two tests before it in the codeunit refuse.
-Nb Mock Graph Sku::Neighbor_SkuIdAsTextArgument	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3041)
+# A SkuId changed after the add, and the null chain texts: BC's answer.
+Nb Mock Graph Sku::Pinned_DuplicateOfAnIdChangedAfterAdd	ASSUMED mock-graph-query-sku-members (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_IdChangedThroughTheWalkedItem	ASSUMED mock-graph-query-sku-members (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_IdChangedToAnotherHeldId	ASSUMED mock-graph-query-sku-members (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_SameInstanceAgainAfterIdChange	ASSUMED mock-graph-query-sku-members (corpus PR 3056)
+# The second id is there because tests before it in the codeunit refuse.
+Nb Mock Graph Sku::Pinned_NullUnitsChainTexts	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Neighbor_SkuIdAsTextArgument	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 # Not run on main too; only the reason is another one.
 Nb Mock Graph Sku::Neighbor_AddAfterEnumerator	REFUSED a collection of the in-memory Graph used after its source changed
+Nb Mock Graph Sku::Neighbor_ArrayListGuidAfterSkuIdRead	REFUSED a .NET result of kind Guid stored into Text
 Nb Mock Graph Sku::Neighbor_CurrentBeforeMoveNext	REFUSED Current of a walk that stands on no item
+Nb Mock Graph Sku::Neighbor_NullUnitsInAParameter	REFUSED LicenseUnitsInfo
 Nb Mock Graph Sku::Neighbor_NullUnitsInAVariable	REFUSED DotNet Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo.Enabled on a variable
-Nb Mock Graph Sku::Neighbor_NullUnitsSuspended	REFUSED DotNet member 'Suspended' on an unassigned DotNet value
-Nb Mock Graph Sku::Neighbor_SameInstanceAgainAfterIdChange	REFUSED Add of an object the collection of the in-memory Graph already holds
 Nb Mock Graph Sku::Neighbor_SkuIdIntoCode	REFUSED a .NET result of kind Guid stored into Code[50]
 Nb Mock Graph Sku::Neighbor_SkuIdIntoShortText	REFUSED a .NET result of kind Guid stored into Text[50]
+Nb Mock Graph Sku::Neighbor_SkuIdIntoSizedParameter	REFUSED a .NET result of kind Guid stored into Text[50]
 Nb Mock Graph Sku::Neighbor_TwoServicePlansWalk	REFUSED a walk over a collection of the in-memory Graph with more than one item

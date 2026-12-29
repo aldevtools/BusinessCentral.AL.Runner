@@ -219,7 +219,8 @@ pub struct DotNetState {
     /// the member reads the declared type of the null it got.
     null_string: bool,
     /// What the last `DotNet` member read of the in-memory Graph's SkuInfo, for the step right after it
-    /// (`graph_mock::SkuRead`); cleared at the start of every `DotNet` member, as `null_string` is.
+    /// (`graph_mock::SkuRead`); cleared at the start of every `DotNet` member and `foreach` step and by
+    /// `clear_null_string`.
     pub(crate) sku_read: Option<graph_mock::SkuRead>,
     /// The generator behind `PasswordGenerator.GeneratePassword` (`server_helpers`), with the clock key of the test method
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
@@ -356,6 +357,7 @@ impl DotNetState {
 
     pub(crate) fn clear_null_string(&mut self) {
         self.null_string = false;
+        self.sku_read = None;
     }
 
     /// Hands dropped handles to the host. Called before every call and when the session closes.
@@ -1220,6 +1222,8 @@ impl Session {
         let Value::DotNet(en) = enumerator else {
             return unsupported("a foreach loop over a .NET collection that is not set up");
         };
+        // No element below is a SkuInfo read, so an earlier one does not give a Guid its text form.
+        self.dotnet.sku_read = None;
         let walk = match generic_dictionary::foreach_next(en) {
             Some(next) => Some(next),
             None => graph_mock::foreach_next(en).transpose()?,

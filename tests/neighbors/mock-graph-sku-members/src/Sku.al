@@ -16,6 +16,7 @@ dotnet
     {
         type("System.Collections.IEnumerator"; NbEnumerator) { }
         type("System.Collections.Generic.IEnumerable`1"; NbEnumerable) { }
+        type("System.Collections.ArrayList"; NbArrayList) { }
     }
 }
 
@@ -197,13 +198,14 @@ codeunit 50700 "Nb Mock Graph Sku"
         CheckText('FIRST;EMPTY-ID;', Line);
     end;
 
-    // Neighbors: shapes no pinned test measures.
+    // A SkuId changed after the add: the current one of every held SKU counts, the one at the add does not.
 
     [Test]
-    procedure Neighbor_DuplicateOfAnIdChangedAfterAdd()
+    procedure Pinned_DuplicateOfAnIdChangedAfterAdd()
     var
         First: DotNet NbSkuInfo;
         Second: DotNet NbSkuInfo;
+        OldId: DotNet NbSkuInfo;
     begin
         NewMock();
         First := First.SkuInfo();
@@ -211,22 +213,64 @@ codeunit 50700 "Nb Mock Graph Sku"
         First.SkuId := CreateGuid();
         Second := Second.SkuInfo();
         Second.SkuId := First.SkuId;
-        Mock.AddDirectorySubscribedSku(Second);
+        asserterror Mock.AddDirectorySubscribedSku(Second);
+        CheckRaised();
+        asserterror Mock.AddDirectorySubscribedSku(First);
+        CheckRaised();
+        OldId := OldId.SkuInfo();
+        Mock.AddDirectorySubscribedSku(OldId);
+        asserterror Mock.AddDirectorySubscribedSku(Second);
+        CheckRaised();
+        CheckText('2', Format(HeldSkus()));
     end;
 
     [Test]
-    procedure Neighbor_OldIdOfAnIdChangedAfterAdd()
+    procedure Pinned_IdChangedThroughTheWalkedItem()
     var
         First: DotNet NbSkuInfo;
         Second: DotNet NbSkuInfo;
+        Item: DotNet NbSkuInfo;
+        SkuId: Guid;
     begin
         NewMock();
         First := First.SkuInfo();
         Mock.AddDirectorySubscribedSku(First);
-        First.SkuId := CreateGuid();
+        SkuId := CreateGuid();
+        foreach Item in Mock.GetDirectorySubscribedSkus() do
+            Item.SkuId := SkuId;
         Second := Second.SkuInfo();
-        Mock.AddDirectorySubscribedSku(Second);
+        Second.SkuId := SkuId;
+        asserterror Mock.AddDirectorySubscribedSku(Second);
+        CheckRaised();
+        CheckText('1', Format(HeldSkus()));
     end;
+
+    [Test]
+    procedure Pinned_IdChangedToAnotherHeldId()
+    var
+        First: DotNet NbSkuInfo;
+        Second: DotNet NbSkuInfo;
+        Third: DotNet NbSkuInfo;
+        Fourth: DotNet NbSkuInfo;
+    begin
+        NewMock();
+        First := First.SkuInfo();
+        First.SkuId := CreateGuid();
+        Mock.AddDirectorySubscribedSku(First);
+        Second := Second.SkuInfo();
+        Second.SkuId := CreateGuid();
+        Mock.AddDirectorySubscribedSku(Second);
+        Second.SkuId := First.SkuId;
+        Third := Third.SkuInfo();
+        Third.SkuId := CreateGuid();
+        Mock.AddDirectorySubscribedSku(Third);
+        Fourth := Fourth.SkuInfo();
+        Fourth.SkuId := CreateGuid();
+        Mock.AddDirectorySubscribedSku(Fourth);
+        CheckText('4', Format(HeldSkus()));
+    end;
+
+    // Neighbors: shapes no pinned test measures.
 
     [Test]
     procedure Neighbor_SkuIdFromText()
@@ -259,12 +303,51 @@ codeunit 50700 "Nb Mock Graph Sku"
     end;
 
     [Test]
-    procedure Neighbor_NullUnitsSuspended()
+    procedure Neighbor_NullUnitsInAParameter()
     var
         Sku: DotNet NbSkuInfo;
     begin
         Sku := Sku.SkuInfo();
-        if Sku.PrepaidUnits().Suspended() = 0 then;
+        ReadEnabled(Sku.PrepaidUnits());
+    end;
+
+    [Test]
+    procedure Pinned_NullUnitsChainTexts()
+    var
+        Sku: DotNet NbSkuInfo;
+        Result: Integer;
+    begin
+        Sku := Sku.SkuInfo();
+        if TryReadEnabled(Sku, Result) then
+            Error('read');
+        CheckNoInstance('Enabled', 'TryReadEnabled');
+        if TryReadSuspended(Sku, Result) then
+            Error('read');
+        CheckNoInstance('Suspended', 'TryReadSuspended');
+        if TryReadWarning(Sku, Result) then
+            Error('read');
+        CheckNoInstance('Warning', 'TryReadWarning');
+        if TrySetEnabled(Sku) then
+            Error('set');
+        CheckNoInstance('Enabled', 'TrySetEnabled');
+    end;
+
+    // A Guid from a host collection does not take the text form of a SkuId read before it.
+    [Test]
+    procedure Neighbor_ArrayListGuidAfterSkuIdRead()
+    var
+        Sku: DotNet NbSkuInfo;
+        List: DotNet NbArrayList;
+        Item: Text;
+        G: Guid;
+    begin
+        Sku := Sku.SkuInfo();
+        List := List.ArrayList();
+        G := CreateGuid();
+        List.Add(G);
+        if Format(Sku.SkuId) = '' then;
+        foreach Item in List do
+            Error('read %1', Item);
     end;
 
     [Test]
@@ -347,6 +430,19 @@ codeunit 50700 "Nb Mock Graph Sku"
     end;
 
     [Test]
+    procedure Neighbor_SkuIdIntoSizedParameter()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        TakeText50(Sku.SkuId);
+    end;
+
+    local procedure TakeText50(Value: Text[50])
+    begin
+    end;
+
+    [Test]
     procedure Neighbor_SkuIdAsTextArgument()
     var
         Sku: DotNet NbSkuInfo;
@@ -356,7 +452,7 @@ codeunit 50700 "Nb Mock Graph Sku"
     end;
 
     [Test]
-    procedure Neighbor_SameInstanceAgainAfterIdChange()
+    procedure Pinned_SameInstanceAgainAfterIdChange()
     var
         First: DotNet NbSkuInfo;
     begin
@@ -364,7 +460,46 @@ codeunit 50700 "Nb Mock Graph Sku"
         First := First.SkuInfo();
         Mock.AddDirectorySubscribedSku(First);
         First.SkuId := CreateGuid();
-        Mock.AddDirectorySubscribedSku(First);
+        asserterror Mock.AddDirectorySubscribedSku(First);
+        CheckRaised();
+        CheckText('1', Format(HeldSkus()));
+    end;
+
+    local procedure HeldSkus() Count: Integer
+    var
+        Item: DotNet NbSkuInfo;
+    begin
+        foreach Item in Mock.GetDirectorySubscribedSkus() do
+            Count += 1;
+    end;
+
+    local procedure ReadEnabled(Units: DotNet NbUnits)
+    begin
+        if Units.Enabled() = 0 then;
+    end;
+
+    [TryFunction]
+    local procedure TryReadSuspended(Sku: DotNet NbSkuInfo; var Result: Integer)
+    begin
+        Result := Sku.PrepaidUnits().Suspended();
+    end;
+
+    [TryFunction]
+    local procedure TryReadWarning(Sku: DotNet NbSkuInfo; var Result: Integer)
+    begin
+        Result := Sku.PrepaidUnits().Warning();
+    end;
+
+    [TryFunction]
+    local procedure TrySetEnabled(Sku: DotNet NbSkuInfo)
+    begin
+        Sku.PrepaidUnits().Enabled := 1;
+    end;
+
+    local procedure CheckNoInstance(Member: Text; ProcName: Text)
+    begin
+        CheckText('DotNetVariableNotCreated', GetLastErrorCode());
+        CheckText('A DotNet variable has not been instantiated. Attempting to call ' + Member + ' in CodeUnit Nb Mock Graph Sku: ' + ProcName, GetLastErrorText());
     end;
 
     local procedure NewMock()

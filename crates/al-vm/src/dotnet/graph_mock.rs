@@ -1,18 +1,19 @@
 //! The in-memory Graph Microsoft's "MockGraphQuery Test Library" fills (ADR-014 section 1): the server class
 //! `Microsoft.Dynamics.Nav.AzureADGraphClient.MockGraphQuery`, the model classes it holds (`UserInfo`, `GroupInfo`,
-//! `RoleInfo`, `ServicePlanInfo`, `SkuInfo`, `LicenseUnitsInfo`) and the collections it answers. `GraphQuery(mock)`
+//! `RoleInfo`, `ServicePlanInfo`, `SkuInfo` and its `LicenseUnitsInfo`) and the collections it answers. `GraphQuery(mock)`
 //! reads it (`graph_query.rs` calls the lookups here). Everything is pinned by corpus Y58MockGraphQuery.al (codeunits
 //! 61455 and 61456, BC 27.5, 28.5 and 29.0 alike), or runs through the assumption `mock-graph-query-sku-members` (the
 //! SkuInfo members, `LicenseUnitsInfo`, `GetEnumerator` and the second SKU with a held SkuId: corpus PR 3041, not in
 //! the pin); any other shape refuses.
 //!
-//! Served: the constructors, the settable scalar properties of the five classes, the mock's `Add*` members, the lookups
+//! Served: the constructors, the settable scalar properties of the six classes, the mock's `Add*` members, the lookups
 //! of a user by object id (also case-insensitive), principal name and authorization email, the current user, a user's
 //! assigned plans, the directory roles, group lookups and members, the subscribed SKUs, the Microsoft 365 flag and the
 //! environment security group. The mock keeps the instances it is given (a later change shows on the next read). A user,
 //! group or plan an `Add*` call names must be one the mock holds. A collection of more than one item walks only where
-//! the file shows the order (a user's assigned plans); a property no statement set reads only where the file shows its
-//! default (a new UserInfo). Case-insensitive matches compare ASCII text; any other difference refuses.
+//! the order is measured (a user's assigned plans, the subscribed SKUs); a property no statement set reads only where
+//! its default is measured (a new UserInfo, a new SkuInfo). Case-insensitive matches compare ASCII text; any other
+//! difference refuses.
 //!
 //! State: a class instance holds one slot per property of its [`Class`]; the mock holds the `M_*` slots; a collection
 //! holds `[Integer(flags), Integer(version), Integer(stamp), deps, item...]` (see "Collections").
@@ -572,8 +573,6 @@ const M_GROUPS: usize = 3;
 const M_SKUS: usize = 4;
 const M_M365: usize = 5;
 const M_ENV_GROUP: usize = 6;
-/// The `SkuId` each subscribed SKU had when it was added, in the order of `M_SKUS`.
-const M_SKU_IDS: usize = 7;
 
 fn mock_new(session: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "MockGraphQuery constructor")?;
@@ -589,7 +588,6 @@ fn mock_new(session: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> 
             new_list(Vec::new(), ORDERED | WALKABLE | SKU_LIST),
             Value::Boolean(false),
             Value::Null,
-            list(),
         ],
     ))
 }
@@ -919,13 +917,12 @@ fn add_sku(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Resu
     let sku = arg_of(args, SKU_INFO, "AddDirectorySubscribedSku")?;
     let sku_id = |v: &Value| state(object_of(v, SKU_INFO).expect("a SkuInfo"), SKU_INFO).borrow()[S_ID].clone();
     let id = sku_id(sku);
-    let (skus, ids) = (slot(mock, M_SKUS), slot(mock, M_SKU_IDS));
-    // A held SKU whose SkuId changed after the add is not measured: it does not count.
-    let same_id = |v: Value| matches!((v, &id), (Value::Guid(a), Value::Guid(b)) if a == *b);
+    let skus = slot(mock, M_SKUS);
+    // Every held SKU counts with the SkuId it has now, the instance that is added again too; the one at its add plays no
+    // part (assumption mock-graph-query-sku-members, corpus PR 3041 and the runner's measurement of a changed SkuId).
     let held = items(&skus)
         .iter()
-        .zip(items(&ids))
-        .any(|(s, added)| same_id(added) && same_id(sku_id(s)));
+        .any(|s| matches!((sku_id(s), &id), (Value::Guid(a), Value::Guid(b)) if a == *b));
     if held {
         mark();
         return raise(
@@ -936,8 +933,6 @@ fn add_sku(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Resu
         );
     }
     add_item(&skus, sku.clone())?;
-    // `add_item` refuses a value the list holds, which two equal Guids never are to it: they are no objects.
-    add_item(&ids, id)?;
     Ok(Value::Null)
 }
 
