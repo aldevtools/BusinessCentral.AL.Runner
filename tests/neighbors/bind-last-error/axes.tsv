@@ -7,5 +7,6 @@ SingleInstance	rule
 subscriber	no-shape	the gate reads no subscriber; BC reads the codeunit property alone, the same for none, integration and table event
 earlier last error	rule
 enclosing	rule
+reader	rule
 page event subscriber	no-shape	the gate reads no subscriber, only the codeunit property EventSubscriberInstance
 codeunit of another app	no-shape	the app of the codeunit is not read (CLAUDE.md rule 3)

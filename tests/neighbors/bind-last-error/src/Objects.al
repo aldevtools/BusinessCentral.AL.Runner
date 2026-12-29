@@ -1,3 +1,12 @@
+dotnet
+{
+    assembly("mscorlib")
+    {
+        type("System.Exception"; NbExc) { }
+        type("System.Type"; NbType) { }
+    }
+}
+
 table 77260 "NB Row"
 {
     fields

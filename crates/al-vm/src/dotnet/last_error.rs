@@ -301,7 +301,7 @@ fn event_binding_exception() -> RegistryType {
     let mut t = exception(NCL_EVENT_BINDING_EXCEPTION);
     for m in &mut t.members {
         m.pin = Pin::Corpus(
-            "tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObjectEventBinding.al:1".into(),
+            "tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObjectEventBinding.al:66".into(),
         );
     }
     t

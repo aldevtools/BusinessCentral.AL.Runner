@@ -222,4 +222,114 @@ codeunit 77270 "NB Tests"
         if GetLastErrorCallStack() = '' then
             Error('no call stack');
     end;
+
+    [Test]
+    procedure UsedFalseFlaggedText()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        ClearLastError();
+        if BindSubscription(Static) then
+            Error('true');
+        ExpectSameText();
+    end;
+
+    [Test]
+    procedure UsedFalseFlaggedTextReplacesEarlier()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        asserterror Error('earlier');
+        if UnbindSubscription(Static) then
+            Error('true');
+        ExpectSameText();
+    end;
+
+    // Before the first read main refuses: main flags every test that runs after a refused one.
+    [Test]
+    procedure LaterErrorReplacesTheBindingError()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        if BindSubscription(Static) then
+            Error('true');
+        asserterror Error('later');
+        if GetLastErrorCode() <> 'Dialog' then
+            Error('code %1', GetLastErrorCode());
+        ExpectDialogObject();
+    end;
+
+    [Test]
+    procedure StatementBindFlaggedText()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        asserterror BindSubscription(Static);
+        ExpectSameText();
+    end;
+
+    [Test]
+    procedure UsedFalseObject()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        ClearLastError();
+        if BindSubscription(Static) then
+            Error('true');
+        ExpectBindingObject();
+    end;
+
+    [Test]
+    procedure UsedFalseObjectReplacesEarlier()
+    var
+        Manual: Codeunit "NB Manual";
+    begin
+        BindSubscription(Manual);
+        asserterror Error('earlier');
+        if BindSubscription(Manual) then
+            Error('true');
+        ExpectBindingObject();
+    end;
+
+    [Test]
+    procedure StatementUnbindObject()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        ClearLastError();
+        asserterror UnbindSubscription(Static);
+        ExpectBindingObject();
+    end;
+
+    local procedure ExpectSameText()
+    begin
+        if GetLastErrorText(true) <> GetLastErrorText() then
+            Error('flag text [%1]', GetLastErrorText(true));
+    end;
+
+    local procedure ExpectBindingObject()
+    var
+        Exc: DotNet NbExc;
+        TypeOfExc: DotNet NbType;
+    begin
+        Exc := GetLastErrorObject();
+        if IsNull(Exc) then
+            Error('null');
+        TypeOfExc := Exc.GetType();
+        if TypeOfExc.FullName <> 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException' then
+            Error('type %1', TypeOfExc.FullName);
+        if Exc.Message <> GetLastErrorText() then
+            Error('message %1', Exc.Message);
+    end;
+
+    local procedure ExpectDialogObject()
+    var
+        Exc: DotNet NbExc;
+        TypeOfExc: DotNet NbType;
+    begin
+        Exc := GetLastErrorObject();
+        TypeOfExc := Exc.GetType();
+        if TypeOfExc.FullName <> 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' then
+            Error('type %1', TypeOfExc.FullName);
+    end;
 }

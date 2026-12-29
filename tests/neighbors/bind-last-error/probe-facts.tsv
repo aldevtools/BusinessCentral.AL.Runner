@@ -17,5 +17,8 @@ earlier last error	set	corpus-pr3061:"Test Event Manual Binding"/BindSubscriptio
 enclosing	procedure	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
 enclosing	TryFunction	corpus-pr3062:"BLE Last Error Tests"/FalseBindInsideATryFunctionAndCodeunitRun
 enclosing	Codeunit.Run	corpus-pr3062:"BLE Last Error Tests"/FalseBindInsideATryFunctionAndCodeunitRun
+reader	text	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
+reader	flagged text	corpus-pr3062:"BLE Last Error Tests"/FailureTextIsNotRedactedForSupport
+reader	object	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
 page event subscriber	yes	NOT MEASURED no cell has a page event subscriber
 codeunit of another app	yes	NOT MEASURED no cell binds across apps
