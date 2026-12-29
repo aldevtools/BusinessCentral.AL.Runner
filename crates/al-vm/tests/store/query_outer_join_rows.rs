@@ -36,8 +36,37 @@ query 69971 "TF Right By Note"
         DataItemLink = Note = P.Note; SqlJoinType = RightOuterJoin;
         column(Rid; Id) { } } } }
 }
+query 69972 "TF Full Then Note"
+{
+    OrderBy = ascending(Pid);
+    elements { dataitem(P; "TF Parent") { column(Pid; Id) { } dataitem(R; "TF Row") {
+        DataItemLink = Id = P.Id; SqlJoinType = FullOuterJoin;
+        column(Rid; Id) { } dataitem(S; "TF Parent") {
+            DataItemLink = Note = R.Note; SqlJoinType = LeftOuterJoin;
+            column(Sid; Id) { } } } } }
+}
 codeunit 69970 "TF Test"
 {
+    local procedure ByFull() Out: Text
+    var Q: Query "TF Full Then Note";
+    begin
+        Q.Open();
+        while Q.Read() do
+            Out += StrSubstNo('%1:%2:%3 ', Q.Pid, Q.Rid, Q.Sid);
+    end;
+
+    procedure LinkFromMissingRow(): Text
+    begin
+        AddParent(1, '');
+        exit(ByFull());
+    end;
+
+    procedure LinkFromMissingRowWithoutDefaultRow(): Text
+    begin
+        AddParent(1, 'x');
+        exit(ByFull());
+    end;
+
     local procedure Add(Id: Integer; Tm: Time; Note: Text[30])
     var R: Record "TF Row";
     begin
@@ -102,6 +131,17 @@ fn a_rolled_time_in_a_child_that_passes_refuses() {
         refusal(run(SRC, "RolledTimeOnThePassingChild")),
         "a query over a Time stored as 23:59:59.999 (not probed)"
     );
+}
+
+/// Parent 1 has no child, so the third dataitem links from a missing row. A Text link there is not measured: it refuses when
+/// a row holds the default value, and only then.
+#[test]
+fn a_link_from_a_missing_row_refuses_when_a_row_holds_the_default() {
+    assert_eq!(
+        refusal(run(SRC, "LinkFromMissingRow")),
+        "a link that reads a dataitem without a row, where a row holds the default value (not measured)"
+    );
+    assert_eq!(text(run(SRC, "LinkFromMissingRowWithoutDefaultRow")), "1:0:0 ");
 }
 
 /// The unlinked rows are found by comparing values, as before this rule: the case counts, and so do trailing blanks, although

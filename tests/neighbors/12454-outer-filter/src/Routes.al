@@ -299,20 +299,7 @@ codeunit 52214 "NB Route Tests"
     end;
 
     [Test]
-    procedure MainKept_FlowFieldFilter()
-    var
-        Q: Query "NB FlowField";
-        R: Text;
-    begin
-        Seed();
-        Q.Open();
-        while Q.Read() do
-            R += Q.P + ':' + Format(Q.Cid) + ' ';
-        Say(R);
-    end;
-
-    [Test]
-    procedure MainKept_RightParent_RunTimeFilter()
+    procedure RightRootFilter_RunTime()
     var
         Q: Query "NB Right Parent";
         R: Text;
@@ -326,7 +313,7 @@ codeunit 52214 "NB Route Tests"
     end;
 
     [Test]
-    procedure MainKept_RightParent_BooleanFilter()
+    procedure RightRootFilter_Boolean()
     var
         Q: Query "NB Right Parent Integer";
         R: Text;
@@ -348,6 +335,20 @@ codeunit 52214 "NB Route Tests"
         Q.Open();
         while Q.Read() do
             R += Q.P + ':' + Format(Q.Cid) + ':' + Format(Q.Gid) + ' ';
+        Say(R);
+    end;
+
+    // Last: it is refused on main and head, and a refusal marks the tests after it.
+    [Test]
+    procedure MainKept_FlowFieldFilter()
+    var
+        Q: Query "NB FlowField";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += Q.P + ':' + Format(Q.Cid) + ' ';
         Say(R);
     end;
 }

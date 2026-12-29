@@ -8,11 +8,21 @@ stored column type under the join	Enum	corpus-pr3045:"LT OF Left Tests"/F_Enum_B
 stored column type under the join	Date	corpus-pr3045:"LT OF Left Tests"/F_Date_NotBlank
 filter state of the column	static	corpus-pr3045:"LT OF Left Tests"/F_Code_ConstBlank
 filter state of the column	set at run time	corpus-pr3045:"LT OF Shape Tests"/RunTime_ReplacesStaticFilter
+filter state of the column	removed at run time	corpus-pr3045:"LT OF Matrix Tests"/SetRangeRemove_Child_Blank
 join of the filtered item	left	corpus-pr3045:"LT OF Left Tests"/F_Code_ConstBlank
 join of the filtered item	default	corpus-pr3045:"LT OF Left Tests"/DefaultJoin_FilterElement_Blank
 join of the filtered item	full	corpus-pr3045:"LT OF Shape Tests"/Full_ChildFilter_Blank
 element	filter	corpus-pr3045:"LT OF Left Tests"/F_Code_ConstBlank
 element	column	corpus-pr3045:"LT OF Left Tests"/Column_Code_ConstBlank
-parent filter of a right or full join	DataItemTableFilter or static ColumnFilter on a Code field	corpus-pr3045:"LT OF Shape Tests"/Right_ParentFilter_Blank
-right or full join level	1	corpus-pr3045:"LT OF Shape Tests"/Right_ParentFilter_Blank
-right or full join level	2	NOT MEASURED hand-off, right or full join below depth 1
+filtered dataitem	first	corpus-pr3045:"LT OF Matrix Tests"/Root_Filter_Text
+filtered dataitem	other	corpus-pr3045:"LT OF Matrix Tests"/Middle_Filter_MissingByRightJoin_ComparesDefault
+joins after the filtered join	none	corpus-pr3045:"LT OF Left Tests"/F_Code_ConstBlank
+joins after the filtered join	left	corpus-pr3045:"LT OF Matrix Tests"/Then_Left
+joins after the filtered join	inner	corpus-pr3045:"LT OF Matrix Tests"/Then_Inner
+joins after the filtered join	cross	corpus-pr3045:"LT OF Matrix Tests"/Then_Cross
+joins after the filtered join	right	corpus-pr3045:"LT OF Matrix Tests"/Then_Right
+joins after the filtered join	full	corpus-pr3045:"LT OF Matrix Tests"/Then_Full
+link from a dataitem without a row	Integer to Integer	corpus-pr3045:"LT OF Matrix Tests"/Link_FromMissingItem_ComparesDefault
+link from a dataitem without a row	other types	NOT MEASURED hand-off, links from a missing dataitem of other types
+filter over a FlowField	no	corpus-pr3045:"LT OF Left Tests"/F_Code_ConstBlank
+filter over a FlowField	yes	NOT MEASURED hand-off, filter over a FlowField

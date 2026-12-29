@@ -1,7 +1,9 @@
-# gate: al-vm/src/queries.rs, Session::measured_join
+# gate: al-vm/src/query_join.rs, missing_row_measured, Session::link, Session::settle_joins
 stored column type under the join	cells	Code|Text|Integer|Boolean|Option|Enum
-filter state of the column	cells	static|set at run time
+filter state of the column	cells	static|set at run time|removed at run time
 join of the filtered item	cells	left|default|full
 element	rule	filter|column
-parent filter of a right or full join	cells	DataItemTableFilter or static ColumnFilter on a Code field
-right or full join level	cells	1
+filtered dataitem	rule	first|other
+joins after the filtered join	rule	none|left|inner|cross|right|full
+link from a dataitem without a row	cells	Integer to Integer
+filter over a FlowField	cells	no
