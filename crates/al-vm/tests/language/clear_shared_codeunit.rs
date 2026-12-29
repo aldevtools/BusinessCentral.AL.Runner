@@ -304,16 +304,13 @@ fn a_shared_instance_in_a_shape_the_probe_does_not_measure_refuses() {
             "Clear of a codeunit variable that nothing used yet and another variable shares",
         ),
         ("ClearArrayShared", "Clear of an array whose unused codeunit element"),
-        (
-            "ClearAllWhileXRuns",
-            "ClearAll of a global codeunit variable whose instance",
-        ),
     ] {
         let got = shape(cell, false).0;
         assert!(got.starts_with("refused: ") && got.contains(why), "{cell}: {got}");
     }
-    // Assumption clear-all-shared-instance: cells E4 (an array element) and C01 (an instance never called).
-    for cell in ["ClearAllArrayShared", "ClearAllTwoGlobalsShared"] {
+    // Assumption clear-all-shared-instance: cells E4 (an array element), C01 (an instance never called) and D03 (a routine
+    // of the instance runs).
+    for cell in ["ClearAllArrayShared", "ClearAllTwoGlobalsShared", "ClearAllWhileXRuns"] {
         assert_eq!(shape(cell, false).0, "done", "{cell}");
     }
     assert_eq!(shape("ClearValueParamUsed", false), ("0".to_string(), false));

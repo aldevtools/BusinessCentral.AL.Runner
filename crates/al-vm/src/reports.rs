@@ -1710,9 +1710,8 @@ impl Session {
                 }
             }
         }
-        for (r, mut rec, view, whole) in kept {
-            self.item_after_clear_all(run, r, &mut rec)?;
-            self.after_pre_report(&run.base, &rec, view, whole)?;
+        for (r, rec, view, whole) in kept {
+            self.item_after_pre_report(run, r, rec, view, whole)?;
         }
         for (i, item) in report.items.iter().enumerate() {
             if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {
@@ -1747,20 +1746,6 @@ impl Session {
                 other = other.describe()
             )),
         }
-    }
-
-    /// Points `rec` at the fresh record a `ClearAll()` in a trigger gave data item `r`, so the run goes on with that one: the
-    /// view is put on it again after OnPreReport, and after OnAfterGetRecord the next row is the first one with no filter
-    /// (cells B10 and B11 of issue 12493, assumption clear-all-shared-instance). Returns whether it did. A later ClearAll()
-    /// in the rows of the same run is not measured: the run goes on with the record it reads, as main did, and ends.
-    fn item_after_clear_all(&self, run: &Run, r: ItemRef, rec: &mut Rec) -> Result<bool, Signal> {
-        let now = self.report_item_record(run, r)?;
-        let cleared = !Rc::ptr_eq(&now, rec);
-        if cleared {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ClearAllSharedInstance);
-            *rec = now;
-        }
-        Ok(cleared)
     }
 
     /// One data item: `OnPreDataItem`, `OnAfterGetRecord` per row with the nested items run for
@@ -1935,7 +1920,7 @@ impl Session {
                 }
                 break 'rows;
             }
-            cleared = cleared || self.item_after_clear_all(run, r, &mut rec)?;
+            self.item_after_row(run, r, &mut rec, &mut cleared)?;
             more = self.runtime_row_read(RecordOp::Next, &rec, base_item)?;
         }
         if let (Some((since, read_any)), Some(d)) = (dataset_mark, self.report.dataset.as_mut()) {
@@ -3628,6 +3613,7 @@ use dependency_items::{Start, item_anchor};
 mod execute_args;
 use execute_args::RefCall;
 pub(crate) use execute_args::UnshownStart;
+mod clear_all;
 mod excel_sheets;
 pub(crate) mod format_region;
 #[cfg(test)]

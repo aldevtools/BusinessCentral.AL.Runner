@@ -123,21 +123,21 @@ fn clear_all_of_an_unshared_self_holder_keeps_mains_answer() {
     same_as_twin("SelfUnshared", "SelfDecUnshared", "0");
 }
 
-/// Asserts that `name` and its `Decimal` twin `twin` both read the reset: another variable shares an instance that does not
-/// reach itself, a chain of measured steps (cells C10 and E4, assumption clear-all-shared-instance).
+/// Asserts that `name` and its `Decimal` twin `twin` both read the reset of the instance another variable shares (assumption
+/// clear-all-shared-instance).
 fn reset_as_twin(name: &str, twin: &str) {
     assert_eq!(cell(twin).0, "0", "{twin}");
     assert_eq!(cell(name).0, "0", "{name}");
 }
 
-// Another variable shares an instance whose own link is not made. An instance that holds itself refuses: no measured cell.
+// Another variable shares an instance whose own link is not made (cell C10), or that holds itself (cell A05).
 #[test]
-fn clear_all_of_a_shared_self_holder_resets_it_unless_it_reaches_itself() {
+fn clear_all_of_a_shared_self_holder_resets_it() {
     reset_as_twin("SelfShared", "SelfDecShared");
-    refused_as_twin("SelfLinked", "SelfDecLinked", "nests deeper than 3 codeunits");
+    reset_as_twin("SelfLinked", "SelfDecLinked");
 }
 
-// Two codeunits that hold each other.
+// Two codeunits that hold each other (cells A01 and A02).
 #[test]
 fn clear_all_of_a_two_codeunit_cycle_ends() {
     same_as_twin("CycleUnshared", "CycleDecUnshared", "0");

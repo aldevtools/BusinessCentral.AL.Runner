@@ -106,6 +106,10 @@ impl Session {
                         && holders - self.back_links(rc) <= 2
                         && self.store_kind_in(owner, rc.borrow().object as usize) != Some(Store::SelfTree)
                     {
+                        if self.clear_all_shared_instance(owner, rc)? {
+                            kept.push(i);
+                            continue;
+                        }
                         return Err(Signal::unsupported(
                             "ClearAll of a global codeunit variable that only a codeunit nested in it shares, in a \
                              shape the corpus does not pin",
@@ -171,7 +175,7 @@ impl Session {
                             && self.owner_kind(owner) == Some(Owner::SingleInstance);
                         if (holding == Holding::Shared || unwritten_session)
                             && self.clear_all_walk_in_place(site, i, rc, false)?
-                            || shared && self.clear_all_shared_instance(owner, rc)?
+                            || self.clear_all_shared_instance(owner, rc)?
                         {
                             kept.push(i);
                             continue;

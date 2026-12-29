@@ -515,7 +515,9 @@ impl Session {
             let temp = TempRecords::Refuse(
                 "ClearAll in a table or table extension whose other part has a global temporary record (not pinned)",
             );
-            self.clear_all_store(unwatched, &slots(o), temp)?;
+            let mut keep = slots(o);
+            keep.extend(self.clear_all_other_instance(o, &inst)?);
+            self.clear_all_store(unwatched, &keep, temp)?;
         }
         Ok(Value::Null)
     }

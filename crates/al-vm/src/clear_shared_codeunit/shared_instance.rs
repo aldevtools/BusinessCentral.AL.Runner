@@ -38,35 +38,25 @@ impl Session {
     }
 
     /// [`Session::clear_all_shared_instance`] for the global array `items` of `owner`, of type `ty`: one dimension of
-    /// codeunits or interfaces, every element covered. A codeunit element nothing else holds whose temporary table holds
-    /// rows is not covered: an unshared store with rows has its own cells (`temp_rows.rs`).
+    /// codeunits or interfaces, every element covered, shared or not (cells A06 and E4).
     pub(super) fn clear_all_shared_elements(
         &mut self,
         owner: usize,
         ty: &RtType,
         items: &Rc<RefCell<Vec<Value>>>,
     ) -> Result<bool, Signal> {
-        let iface = match ty {
-            RtType::Array(dims, e) if dims.len() == 1 => match **e {
-                RtType::Interface(_) => true,
-                RtType::Codeunit(_) => false,
-                _ => return Ok(false),
-            },
-            _ => return Ok(false),
-        };
+        let links = matches!(ty, RtType::Array(dims, e)
+            if dims.len() == 1 && matches!(**e, RtType::Interface(_) | RtType::Codeunit(_)));
         let held: Vec<_> = (items.borrow().iter())
             .filter_map(|e| match e {
                 Value::Codeunit(rc) => Some(rc.clone()),
                 _ => None,
             })
             .collect();
-        // `held` is one more holder of each instance beside the array.
-        let covered = !held.is_empty()
+        let covered = links
+            && !held.is_empty()
             && self.shared_instance_owner(owner)
-            && held.iter().all(|rc| {
-                self.shared_instance_resets(rc)
-                    && (iface || Rc::strong_count(rc) > 2 || !self.temp_rows_now(&Value::Codeunit(rc.clone())))
-            });
+            && held.iter().all(|rc| self.shared_instance_resets(rc));
         if covered {
             assume(Assumption::ClearAllSharedInstance);
             for rc in &held {
@@ -91,43 +81,64 @@ impl Session {
     }
 
     /// Whether the rule covers instance `rc`: every instance the reset reaches has only globals of a measured kind, no
-    /// record outside shares a temporary table in it, it is not bound by BindSubscription and none of its routines runs.
+    /// record outside shares a temporary table in it, and it is not bound by BindSubscription. A routine of it that runs
+    /// goes on with the reset instance (cells D01 to D03).
     fn shared_instance_resets(&self, rc: &Rc<RefCell<Instance>>) -> bool {
         let v = Value::Codeunit(rc.clone());
         self.reset_kinds(rc, &mut Vec::new())
             && matches!(self.temp_hold(&v), TempHold::Empty | TempHold::Rows)
             && !self.holds_bound_codeunit(&v)
-            && !self.store_runs(&v)
     }
 
     /// Whether the globals of `rc`, and of each instance the reset reaches from it, are of a kind the reset is measured
-    /// for, called yet or not. The reset leaves a SingleInstance codeunit as it is: nothing to measure. No cell measures an
-    /// instance that reaches itself (`path`: the instances above this one).
-    fn reset_kinds(&self, rc: &Rc<RefCell<Instance>>, path: &mut Vec<*const RefCell<Instance>>) -> bool {
+    /// for. The reset leaves a SingleInstance codeunit and an instance no call made yet as they are: nothing to measure
+    /// (cells U01 to U10). Each instance is read once (`seen`), so instances that reach themselves end (cells A01 to A06).
+    fn reset_kinds(&self, rc: &Rc<RefCell<Instance>>, seen: &mut Vec<*const RefCell<Instance>>) -> bool {
         let inst = rc.borrow();
         let object = inst.object as usize;
-        if !self.plain_codeunit(object) {
+        if !inst.initialized || !self.plain_codeunit(object) || seen.contains(&Rc::as_ptr(rc)) {
             return true;
         }
-        if path.contains(&Rc::as_ptr(rc)) {
-            return false;
-        }
-        path.push(Rc::as_ptr(rc));
+        seen.push(Rc::as_ptr(rc));
         let o = &self.engine.program.objects[object];
-        let covered = o.rec_slot.is_none()
+        o.rec_slot.is_none()
             && (o.globals.iter().enumerate()).all(|(i, slot)| match inst.globals.get(i) {
                 _ if slot.plain_label || slot.label => slot.plain_label,
                 Some(Value::Codeunit(inner)) if matches!(slot.ty, RtType::Codeunit(_) | RtType::Interface(_)) => {
-                    self.reset_kinds(inner, path)
+                    self.reset_kinds(inner, seen)
                 }
                 Some(Value::Array(items)) if measured_kind(&slot.ty) => items.borrow().iter().all(|e| match e {
-                    Value::Codeunit(inner) => self.reset_kinds(inner, path),
+                    Value::Codeunit(inner) => self.reset_kinds(inner, seen),
                     _ => true,
                 }),
                 _ => measured_kind(&slot.ty),
-            });
-        path.pop();
-        covered
+            })
+    }
+
+    /// `ClearAll()` in a table or table extension, for instance `inst` of the other object `owner` of the same record: the
+    /// codeunit and Interface globals the rule keeps, their instances reset in place (cells E01 and E02). Any other keeps
+    /// main's answer.
+    pub(crate) fn clear_all_other_instance(
+        &mut self,
+        owner: usize,
+        inst: &Rc<RefCell<Instance>>,
+    ) -> Result<Vec<usize>, Signal> {
+        let engine = self.engine.clone();
+        let globals = inst.borrow().globals.clone();
+        let mut kept = Vec::new();
+        for (i, v) in globals.iter().enumerate() {
+            let Value::Codeunit(rc) = v else { continue };
+            // `inst` and `globals` hold the instance; a third holder shares it.
+            let linked = match engine.program.objects[owner].globals[i].ty {
+                RtType::Interface(_) => true,
+                RtType::Codeunit(_) => Rc::strong_count(rc) > 2 || self.holds_shared_link(rc),
+                _ => false,
+            };
+            if linked && self.clear_all_shared_instance(owner, rc)? {
+                kept.push(i);
+            }
+        }
+        Ok(kept)
     }
 
     /// Resets instance `rc` in place, as `ClearAll()` in a measured owner does to a store global: its globals go back to
@@ -193,16 +204,16 @@ impl Session {
     }
 
     /// Whether the rule is measured for `ClearAll()` in object `owner`: a codeunit of an [`Owner`] kind, a report, or a
-    /// page or table no extension of which declares a codeunit or Interface global (`ClearAll()` clears the globals of the
-    /// extension too, and an instance shared there is not measured).
+    /// table or table extension, or a page no extension of which declares a codeunit or Interface global (`ClearAll()` clears
+    /// the globals of the page extension too, and an instance shared there is not measured).
     fn shared_instance_owner(&self, owner: usize) -> bool {
         use al_ir::ObjKind;
         let objects = &self.engine.program.objects;
         let o = &objects[owner];
         match o.kind {
             ObjKind::Codeunit => self.owner_kind(owner).is_some(),
-            ObjKind::Report => true,
-            ObjKind::Page | ObjKind::Table => !objects.heads().iter().enumerate().any(|(i, h)| {
+            ObjKind::Report | ObjKind::Table | ObjKind::TableExtension => true,
+            ObjKind::Page => !objects.heads().iter().enumerate().any(|(i, h)| {
                 h.kind.extended() == Some(o.kind)
                     && objects[i].extends_id == o.id
                     && (objects[i].globals.iter()).any(|g| matches!(g.ty, RtType::Codeunit(_) | RtType::Interface(_)))
@@ -213,9 +224,10 @@ impl Session {
 }
 
 /// Whether the reset is measured for a global of type `t`: the kinds of [`store_global_kind`], an array of interfaces, and
-/// the four more library kinds the probe's handler holds.
+/// the DateFormula and four more library kinds the probe's handlers hold.
 fn measured_kind(t: &RtType) -> bool {
     store_global_kind(t, &|_| true)
+        || matches!(t, RtType::DateFormula)
         || matches!(t, RtType::Array(d, e) if d.len() == 1 && matches!(**e, RtType::Interface(_)))
         || matches!(
             t,
