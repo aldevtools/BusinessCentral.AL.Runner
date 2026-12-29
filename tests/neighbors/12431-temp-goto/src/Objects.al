@@ -1199,6 +1199,56 @@ codeunit 79977 "NB TG Subscriber"
     end;
 }
 
+page 79981 "NB TG Empty"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 0 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
 table 79956 "NB TG Pair"
 {
     fields

@@ -327,10 +327,10 @@ impl Session {
     }
 
     /// Whether the test's `Filter.SetFilter` makes the client ask OnFindRecord `-` on this List over a temporary table (al-runner
-    /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`), for any number of matching rows and from any row.
+    /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`), for any number of matching rows, from any row (a page that stands on none keeps `=><`).
     /// Only the measured page shape: Editable = false, no SourceTableView, tree repeater, part, page extension or event
-    /// subscriber, opened with OpenView, with OnFindRecord that only finds Rec and with OnAfterGetRecord that sets no shown
-    /// value of Rec or header, but neither OnNextRecord nor OnAfterGetCurrRecord; only SetFilter and GoToRecord called before
+    /// subscriber, opened with OpenView, with OnFindRecord that only finds Rec and with OnAfterGetRecord that sets neither
+    /// Rec nor a header value; neither OnNextRecord nor OnAfterGetCurrRecord; only SetFilter and GoToRecord called before
     /// but reads; one plain value on a stored Code field outside the primary key, in primary key order.
     fn find_temp_list_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
@@ -398,6 +398,7 @@ impl Session {
         // before OnAfterGetCurrRecord (`populate_window`; corpus:"LT SU Refill Key Tests"/Name_Filter_Refill
         // `filter` `4:R4;R2;R3;R4;R4;R4;C4;`, corpus:"LT SY Key Moves Tests"/Name_FilterMoves `filter` `4:R4;R2;R1;R4;R4;R4;C4;`).
         self.save_row(st)?;
+        let stood_on_row = st.borrow().cursor == Cursor::Row;
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
@@ -414,13 +415,13 @@ impl Session {
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
         // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty), and so does the
         // Worksheet of `find_worksheet_lands_at_start`. Every other list keeps `=><` (no cell of the pin sees its `Which`),
-        // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
+        // but for the temporary find list of `find_temp_list_lands_at_start`, the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
         // the measured unlinked parts of `unlinked_part.rs` after a filter, a key or an order).
         let find_worksheet = set_filter && self.find_worksheet_lands_at_start(st);
         if find_worksheet {
             assume(Assumption::TestfilterFindWorksheetLandsAtStart);
         }
-        let find_temp_list = set_filter && self.find_temp_list_lands_at_start(st)?;
+        let find_temp_list = set_filter && stood_on_row && self.find_temp_list_lands_at_start(st)?;
         if find_temp_list {
             assume(Assumption::TestfilterFindTempListLandsAtStart);
         }
