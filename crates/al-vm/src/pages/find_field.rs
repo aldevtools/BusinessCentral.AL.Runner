@@ -4,6 +4,7 @@
 use super::*;
 use crate::hostvalues::SYSTEM_ID;
 use crate::pages::blank_record::NoRow;
+use crate::pages::split_lines::Found;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -160,7 +161,18 @@ impl Session {
         };
         let wanted = args.get(1).cloned().unwrap_or(Value::Null);
         let result_used = self.pages.result_used;
+        match self.split_find_field(st, how, idx, &wanted)? {
+            Some(Found::Yes) => return Ok(Value::Boolean(true)),
+            Some(Found::No { searched }) => {
+                return match !result_used && searched {
+                    true => Err(row_not_found()),
+                    false => Ok(Value::Boolean(false)),
+                };
+            }
+            None => {}
+        }
         let origin = self.row_key(&self.page_rec(st))?;
+        let listed_at = self.split_line_now(st)?;
         let from = self.miss_from(st);
         let gone = self.gone_row_end(st, &from)?;
         let on_list = matches!(gone, Some(GoneRowEnd::NewLine | GoneRowEnd::SameRow));
@@ -173,7 +185,9 @@ impl Session {
             PageMethod::FindNextField => (PageMethod::Next, PageMethod::Next),
             _ => (PageMethod::Previous, PageMethod::Previous),
         };
+        // The search reads each row it moves to (`split_move_read`).
         let mut at = self.page_move(st, first_step)?;
+        Self::split_move_read(st);
         // A search that had no row to look at (FindPreviousField on the first row) raises nothing (misc/lt-probes-needed-3/
         // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
         let searched = matches!(at, Value::Boolean(true));
@@ -189,6 +203,7 @@ impl Session {
             // A list that holds the gone row does not hold it a second time under its new key.
             looked |= gone != Some(GoneRowEnd::SameRow) || !self.is_row_of(st, &from)?;
             at = self.page_move(st, step)?;
+            Self::split_move_read(st);
         }
         // A card whose row is gone ends elsewhere, and a list that looked at no row has not moved.
         let moves_back = match gone {
@@ -197,9 +212,14 @@ impl Session {
             Some(GoneRowEnd::LastRow) => false,
         };
         if moves_back {
-            let mut key = origin;
-            // The runner's own move, not a statement of the test: a miss answers false.
-            self.with_page_result_used(true, |s| s.page_go_to_key(st, &mut key))?;
+            match listed_at.filter(|_| self.walks_split_list(st)) {
+                Some(line) => drop(self.split_land_on(st, line)?),
+                None => {
+                    let mut key = origin;
+                    // The runner's own move, not a statement of the test: a miss answers false.
+                    self.with_page_result_used(true, |s| s.page_go_to_key(st, &mut key))?;
+                }
+            }
         }
         if own {
             // With no other row and the result not used nothing moved, and nothing shows the answer.

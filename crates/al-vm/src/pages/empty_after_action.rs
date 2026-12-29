@@ -10,18 +10,12 @@
 //! Pinned for a list whose view had no filter before the action, read from a row of fewer rows than a window; any other shape is
 //! refused.
 //!
-//! Also the refusals of two shapes after an action that no corpus case pins: the first row of a list moved out of its view
-//! (al-runner issue 8343, `refuse_first_row_left_view_after_action`, with `stands_on_first_of_view`, `has_row_before`,
-//! `row_left_view`), and rows stored into an empty AutoSplitKey list with Rec left on one (al-runner issue 8344,
-//! `refuse_rows_stored_with_rec_on_one`).
+//! Also the refusal of a shape after an action that no corpus case pins: the first row of a list with exactly one row trigger
+//! moved out of its view, with OnAfterGetCurrRecord alone only when the action left the view as it was (al-runner issue 8343,
+//! `refuse_first_row_left_view_after_action`, by `action_invoke_body` before the refresh, with `stands_on_first_of_view`,
+//! `has_row_before`, `row_left_view`; `stands_on_first_of_view` also by `read_page_again`).
 //!
-//! a list an action left without rows (al-runner issue 6945, corpus:"PAG ActEmpty Tests"), and the
-//! refusals after an action of al-runner issues 8343 and 8344: the first row of a list with exactly
-//! one row trigger moved out of the view, with OnAfterGetCurrRecord alone only when the action left
-//! the view as it was (`refuse_first_row_left_view_after_action`, by `action_invoke_body` before the
-//! refresh; `stands_on_first_of_view` also by `read_page_again`), and rows stored into an empty
-//! AutoSplitKey list with Rec left on one (`refuse_rows_stored_with_rec_on_one`, by
-//! `empty_page_after_action`). Entry points: `value_reads_blank`, the two refusals.
+//! Entry points: `value_reads_blank`, `refuse_first_row_left_view_after_action`.
 
 use super::*;
 use al_builtins::record_op::RecordOp;
@@ -203,27 +197,6 @@ impl Session {
         if self.stands_on_first_of_view(st, &rec, &key)? && self.row_left_view(&rec)? {
             return unsupported(
                 "the reads after an action of a list whose filters no longer hold the row it stands on, from the start of its view (not pinned)",
-            );
-        }
-        Ok(())
-    }
-
-    /// An action stored more than one row into an empty top-level AutoSplitKey list (a Worksheet or a List) over a table that is
-    /// not temporary, standing on its new-row line (`edit_list`: the `EmptyShape::EditList` shape), and also put Rec on a stored
-    /// row (`Rec.FindSet()`): BC's next New() takes the key between that row and the next one (the reporter's repro of al-runner
-    /// issue 8344 on BC 29.1, a Worksheet, 15000 between 10000 and 20000), where the runtime went on as after any action and New()
-    /// took a key that is stored, on a List too. What the list holds then is not pinned: refused. A temporary table and a part
-    /// keep their paths.
-    pub(super) fn refuse_rows_stored_with_rec_on_one(
-        &mut self,
-        st: &St,
-        rec: &Rec,
-        edit_list: bool,
-    ) -> Result<(), Signal> {
-        let shape = edit_list && st.borrow().host.is_none() && self.has_auto_split_key(st);
-        if shape && !rec.borrow().temporary && self.stored_row(rec)?.is_some() {
-            return unsupported(
-                "an action that stored rows into an empty list standing on its new-row line and left Rec on a stored row (not pinned)",
             );
         }
         Ok(())

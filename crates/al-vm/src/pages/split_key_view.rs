@@ -1,30 +1,12 @@
-//! AutoSplitKey on a ListPart that is not read in primary key order: a SubPageView or the part's own SourceTableView in a
-//! secondary key, or the primary key descending (corpus:"PG SK Split Key Other Order", codeunit 62622, measured on BC 27.5,
-//! 28.5 and 29.0). The number is still numbered in the primary key, from the row the line was started below (`lower`) and the
-//! row the grid shows after it (`upper`):
-//! - an `upper` whose number is below `lower` raises "The line cannot be split." at `New()` (`split_view_check_at_new`);
-//! - otherwise the number is the primary-key rule of `auto_split_key` (half the gap, at most 10000; `lower` + 10000 without
-//!   `upper`), and when a stored row already holds that number, it is numbered once more between that row and the next stored
-//!   row in primary key order (`split_view_free`).
-//!
-//! Only the shapes the corpus pins take this path (`auto_split_part_pinned`); any other part read in another order is refused as
-//! before.
-//!
-//! AutoSplitKey on a ListPart read in another order than the primary key ascending (a SubPageView or
-//! SourceTableView in another key, or descending): the pinned scenario (`auto_split_part_pinned`:
-//! pages, link, no other filter, the test's calls), "The line cannot be split." at `New()`, the
-//! number from the grid's neighbours with a taken number numbered once more, the re-read last row
-//! OnNewRecord sees. Entry points: `split_view_check_at_new` (by `start_draft`),
-//! `split_in_view_number` (by `auto_split_key`), `split_view_last_row` (by `part_new_xrec`).
+//! AutoSplitKey on a ListPart read in another order than the primary key ascending (a SubPageView or SourceTableView in
+//! another key, or descending): which pages run. `auto_split_part_pinned` is the pinned scenario (also used by the xRec
+//! rules), `split_order_known` the pages whose numbers are pinned or measured (for `split_lines.rs`), and
+//! `split_view_last_row` the last row OnNewRecord sees there (by `part_new_xrec`).
 
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
-use rust_decimal::Decimal as D;
-
-/// "The line cannot be split." (code TestWrapped, corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit).
-const CANNOT_SPLIT: &str = "The line cannot be split.";
 
 /// The pages of `auto_split_part_pinned`.
 pub(in crate::pages) const SPLIT_PAGES: PinnedPart = PinnedPart {
@@ -45,13 +27,15 @@ pub(in crate::pages) const SPLIT_PAGES: PinnedPart = PinnedPart {
     part_temporary: false,
 };
 
-impl Session {
-    /// The part reads its rows in another order than the primary key ascending.
-    pub(in crate::pages) fn reads_in_view_order(rec: &Rec) -> bool {
-        let r = rec.borrow();
-        r.key != 0 || !r.ascending
-    }
+/// The Card and its part in the cells of "ASN Numbering Other Order" (corpus pull request 2824): no trigger and no property but
+/// AutoSplitKey.
+const MEASURED_PART: PinnedPart = PinnedPart {
+    part_triggers: &[],
+    part_properties: &["autosplitkey"],
+    ..SPLIT_PAGES
+};
 
+impl Session {
     /// The pinned scenario (corpus:"PG SK Split Key Other Order", pages 62613..62621 and codeunit 62622), every fact required; any
     /// other part read in another order is refused as before:
     /// - the pages (`part_pages_are`): a Card host with no trigger whose controls are fields of Rec and this part; a ListPart
@@ -73,6 +57,65 @@ impl Session {
             && self.part_pages_are(st, &SPLIT_PAGES)?
             && self.part_key_is_link_then_integer(st)?
             && Self::split_calls_pinned(st, by_test))
+    }
+
+    /// The pages read in another order whose numbers BC gave: `true` for the pinned scenario, `false` for the cells of corpus
+    /// branch probe-autosplitkey-numbering, "ASN Numbering Other Order": a List page (`split_list_measured`) or the part of a
+    /// Card (`MEASURED_PART`), the page the test opened with OpenEdit, a table without a trigger of its own or of a field, a
+    /// table extension or a subscriber, an Integer as the last key field, no filter but the link's, the host on one row.
+    /// `None`, any other one: not measured (issue 11998), so the insert refuses.
+    pub(in crate::pages) fn split_order_known(&mut self, st: &St, rec: &Rec) -> Result<Option<bool>, Signal> {
+        // The pinned `Next` moves to a row. One past the last row puts a second blank line below that row: measured
+        // ("ASN Numbering Other Order", First Next New), not pinned. An empty part shows its blank line above the new one.
+        if self.auto_split_part_pinned(st, rec)? {
+            let s = st.borrow();
+            if s.split.neighbors().0.is_none() || s.split.place().0 == 1 {
+                return Ok(Some(true));
+            }
+        }
+        let page_measured = match Self::tree_root(st).1 {
+            Some(_) => self.part_pages_are(st, &MEASURED_PART)? && Self::host_stays_under_part(st),
+            None => self.split_list_measured(st, rec)?,
+        };
+        // A trigger of the table can store, change or delete rows while the client keeps its list (issue 11998).
+        let table = self.table(rec)?.object as usize;
+        let measured = page_measured
+            && self.table_runs_no_trigger(table)
+            && Self::part_host_opened(st) == Some((true, PageMode::Edit, false, false))
+            && matches!(self.split_key_type(rec)?, RtType::Integer);
+        Ok(measured.then_some(false))
+    }
+
+    /// The List pages of "ASN Numbering Other Order" (corpus pull request 2824): AutoSplitKey, a SourceTableView that only
+    /// sorts, fields of Rec without a trigger in a repeater, no other property, trigger or extension, a stored table and no
+    /// filter.
+    fn split_list_measured(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let page_type = &engine.object_facts[st.borrow().object as usize].page_type;
+        let controls_ok = page_of(&engine, st).controls.iter().all(|c| match c.kind {
+            ir::ControlKind::Repeater => true,
+            ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty(),
+            _ => false,
+        });
+        let r = rec.borrow();
+        Ok(*page_type == Some(ir::PageType::List)
+            && controls_ok
+            && self.page_declares_within(st, &[], &["autosplitkey", "sourcetableview"])
+            && !r.temporary
+            && !r.marked_only
+            && r.filters.is_empty())
+    }
+
+    /// The test used only the part since it went to the host's row, and then closed the host.
+    fn host_stays_under_part(part: &St) -> bool {
+        use PartStep::{Host, Own, OwnNo};
+        use TestCall::Page;
+        Self::part_steps(part).is_some_and(|steps| {
+            steps
+                .iter()
+                .skip_while(|s| matches!(s, Host(Page(PageMethod::GoToKey))))
+                .all(|s| matches!(s, Own(_) | OwnNo(_) | Host(Page(PageMethod::Close))))
+        })
     }
 
     /// The calls of the pinned tests on the host and the part, the running one last (reads of the part's fields stand between
@@ -120,135 +163,6 @@ impl Session {
         }
     }
 
-    /// `New()` below a row whose next row in the grid has a lower number raises "The line cannot be split." before the line
-    /// starts (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/SeqAsc_NewWithNoMove, corpus:"PG SK Split Key Other Order"/SeqAsc_TwoNewRowsInARow, corpus:"PG SK Split Key Other Order"/SeqAsc_RunModalHandlerAddsRowThenOK in a modal handler,
-    /// corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterFirstAndNext, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirstAndNext PkDesc, corpus:"PG SK Split Key Other Order"/OwnSeq_NewAfterFirst OwnSeq, corpus:"PG SK Split Key Other Order"/SeqDelayed_NewAfterFirst SeqDelayed).
-    pub(in crate::pages) fn split_view_check_at_new(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
-        if !Self::reads_in_view_order(&rec) || !self.has_auto_split_key(st) || !self.auto_split_part_pinned(st, &rec)? {
-            return Ok(());
-        }
-        let Some(lower) = st.borrow().lower_key.clone() else {
-            return Ok(());
-        };
-        let table = self.table(&rec)?;
-        let pos = table.keys[0].len() - 1;
-        let (Some(l), Some(u)) = (key_number(&lower[pos]), self.split_view_upper(st, &rec, &lower)?) else {
-            return Ok(());
-        };
-        if u < l {
-            return Err(error_code(CANNOT_SPLIT, "TestWrapped"));
-        }
-        Ok(())
-    }
-
-    pub(in crate::pages) fn has_auto_split_key(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("AutoSplitKey") && is_true(v))
-    }
-
-    /// The number of the row the grid shows after `lower`: the next row of the part's view, or, for the row this part numbered
-    /// last, the row it was numbered below of (the grid keeps a new row where it was started: corpus:"PG SK Split Key Other Order"/SeqDesc_TwoNewRowsInARow
-    /// SeqDesc_TwoNewRowsInARow, the second line below 35000 is 37500, not after the last row of the view).
-    pub(in crate::pages) fn split_view_upper(
-        &mut self,
-        st: &St,
-        rec: &Rec,
-        lower: &[Value],
-    ) -> Result<Option<D>, Signal> {
-        if let Some((key, upper)) = st.borrow().split_view_last.clone()
-            && Self::same_key(&key, lower)
-        {
-            return Ok(upper.as_ref().and_then(key_number));
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        let mut args = lower.to_vec();
-        self.ret_used = true;
-        if !matches!(self.record_op(RecordOp::Get, &probe, &mut args)?, Value::Boolean(true)) {
-            return Ok(None);
-        }
-        self.ret_used = true;
-        if !matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0) {
-            return Ok(None);
-        }
-        let table = self.table(rec)?;
-        let last = *table.keys[0].last().expect("a primary key");
-        Ok(key_number(&probe.borrow().fields[last]))
-    }
-
-    /// `number` when no stored row of the same leading key holds it; else the number between that row and the next stored row
-    /// in primary key order (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast: below 20000 with no row after it, 30000 is
-    /// taken, the line is 35000; corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirstAndNext: between 10000 and 40000, 20000 is taken, 25000; corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterFirst
-    /// SeqDesc_NewAfterFirst 35000; corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterLast: 40000 is taken and no row follows, 50000; corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterLast
-    /// 25000). No whole number between that row and the next one is not pinned: refused.
-    pub(in crate::pages) fn split_view_free(&mut self, rec: &Rec, number: D) -> Result<D, Signal> {
-        let Some(after) = self.split_stored_after(rec, number, true)? else {
-            return Ok(number);
-        };
-        let Some(taken) = after.filter(|a| *a == number) else {
-            return Ok(number);
-        };
-        let next = self.split_stored_after(rec, taken, false)?.flatten();
-        let step = D::from(10000);
-        let free = match next {
-            None => taken + step,
-            Some(u) => {
-                let half = ((u - taken) / D::from(2)).trunc();
-                if half < D::ONE {
-                    return unsupported(
-                        "AutoSplitKey of a part read in another order whose number is taken and no number is free after it (not pinned)",
-                    );
-                }
-                taken + half.min(step)
-            }
-        };
-        Ok(free)
-    }
-
-    /// The number `auto_split_key` gives a line of a part read in another order, from the numbers of `lower` and `upper`. Pinned:
-    /// an empty part (20000, corpus:"PG SK Split Key Other Order"/SeqAsc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/SeqDesc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/PkDesc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/OwnSeq_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/SeqDelayed_NewOnEmptyPart), a line after
-    /// the last row or between two rows with numbers that are not negative (see `split_view_free`). A line started from the
-    /// placeholder line or typed on it, and negative numbers, are not pinned in another order: refused.
-    pub(in crate::pages) fn split_in_view_number(
-        &mut self,
-        st: &St,
-        rec: &Rec,
-        ty: &RtType,
-        lower: Option<D>,
-        upper: Option<D>,
-        from_placeholder: bool,
-    ) -> Result<(), Signal> {
-        let step = D::from(10000);
-        let number = match (lower, upper) {
-            _ if from_placeholder => None,
-            (None, _) => Some(self.split_view_free(rec, D::from(20000))?),
-            (Some(l), None) if l >= D::ZERO => Some(self.split_view_free(rec, l + step)?),
-            (Some(l), Some(u)) if l >= D::ZERO && u > l => {
-                let half = ((u - l) / D::from(2)).trunc();
-                if half < D::ONE {
-                    return Err(error_code(CANNOT_SPLIT, "TestWrapped"));
-                }
-                Some(self.split_view_free(rec, l + half.min(step))?)
-            }
-            _ => None,
-        };
-        let Some(number) = number else {
-            return unsupported(
-                "AutoSplitKey of a part read in another order, started from the placeholder line or next to a negative number (not pinned)",
-            );
-        };
-        let table = self.table(rec)?;
-        let last = *table.keys[0].last().expect("a primary key");
-        rec.borrow_mut().fields[last] = ops::convert(Value::Decimal(number), ty)?;
-        let key = table.primary_key(&rec.borrow().fields);
-        st.borrow_mut().split_view_last = Some((key, upper.map(Value::Decimal)));
-        Ok(())
-    }
-
     /// The last row of the view of an AutoSplitKey part read in another order, read again: a line the part inserted goes to its
     /// place in the view, the last one too (corpus:"PG SK Split Key Other Order"/SeqDesc_TwoNewRowsInARow `INS 35000 ... | NEW 0
     /// x=35000`: Seq No. 0 sorts last in descending order). `None` for any other part (`part_new_xrec` keeps the window's last
@@ -268,65 +182,5 @@ impl Session {
         } else {
             Ok(None)
         }
-    }
-
-    /// The number of the first stored row of the part's leading key at `from` (`at_or_after`) or after it, in primary key order.
-    /// `Ok(None)` when the key holds no number field; `Ok(Some(None))` when no such row exists.
-    fn split_stored_after(&mut self, rec: &Rec, from: D, at_or_after: bool) -> Result<Option<Option<D>>, Signal> {
-        let table = self.table(rec)?;
-        let Some((&last, leading)) = table.keys[0].split_last() else {
-            return Ok(None);
-        };
-        let ty = table.fields[last].ty.clone();
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        {
-            let fields = rec.borrow().fields.clone();
-            let mut p = probe.borrow_mut();
-            p.key = 0;
-            p.ascending = true;
-            p.filters.clear();
-            let mut range = |field: usize, expr| {
-                p.filters.push(al_builtins::filter::FieldFilter {
-                    equal_ends: None,
-                    lang: al_builtins::filter::filter_language(),
-                    field,
-                    expr,
-                    group: 99,
-                })
-            };
-            for &k in leading {
-                range(
-                    k,
-                    al_builtins::filter::FilterExpr::Range(Some(fields[k].clone()), Some(fields[k].clone())),
-                );
-            }
-            let v = ops::convert(Value::Decimal(from), &ty)?;
-            range(
-                last,
-                if at_or_after {
-                    al_builtins::filter::FilterExpr::Range(Some(v), None)
-                } else {
-                    al_builtins::filter::FilterExpr::Gt(v)
-                },
-            );
-        }
-        self.ret_used = true;
-        if matches!(
-            self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-            Value::Boolean(true)
-        ) {
-            Ok(Some(key_number(&probe.borrow().fields[last])))
-        } else {
-            Ok(Some(None))
-        }
-    }
-}
-
-fn key_number(v: &Value) -> Option<D> {
-    match v {
-        Value::Integer(i) => Some(D::from(*i)),
-        Value::BigInteger(i) => Some(D::from(*i)),
-        Value::Decimal(d) => Some(*d),
-        _ => None,
     }
 }

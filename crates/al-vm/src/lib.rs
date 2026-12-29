@@ -1892,6 +1892,7 @@ impl Session {
     pub fn rollback_transaction(&mut self) {
         self.note_row_locks_rollback();
         self.note_rollback_for_stale_rule();
+        self.split_changes_forgotten();
         let before = self.store.change_counter();
         al_data::Store::rollback(&mut self.store);
         self.effect_log.tx_end(false, before, self.store.change_counter());

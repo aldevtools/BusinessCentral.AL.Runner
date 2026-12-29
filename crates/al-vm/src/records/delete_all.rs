@@ -54,7 +54,11 @@ impl Session {
         self.document_service_trigger_refused(t, rec, run, "DeleteAll")?;
         // A stored Tenant Permission Set row takes its permission rows with it (tenant_set_delete.rs).
         let cascade = self.tenant_set_delete_all(cx, t, rec)?;
+        let noted = self.split_rows_will_change(rec, cx, t, crate::pages::RowWrite::DeleteAll);
         let deleted = self.delete_all_selected(t, rec, cx, run, rows_of_al)?;
+        if noted {
+            self.split_rows_changed(rec, crate::pages::RowChange::Many, None);
+        }
         self.saved_rows_deleted(t, rec)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
