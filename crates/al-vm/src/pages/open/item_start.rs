@@ -33,7 +33,7 @@ impl View {
     }
 
     /// Whether a run on this view and one on `other` show the same: `selects_as`, with the same filter group active.
-    pub(crate) fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
+    fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
         self.filter_group == other.filter_group && self.selects_as(other, t)
     }
 

@@ -1692,7 +1692,7 @@ impl Session {
         for r in run.all_items() {
             let rec = self.report_item_record(run, r)?;
             let view = crate::records::View::of(&rec.borrow());
-            kept.push((r, rec, view, saves && matches!(r, ItemRef::Base(_))));
+            kept.push((rec, view, saves && matches!(r, ItemRef::Base(_))));
         }
         self.dataset_limit_start(run, schema)?;
         if let Some(r) = report.on_pre {
@@ -1710,8 +1710,8 @@ impl Session {
                 }
             }
         }
-        for (r, rec, view, whole) in kept {
-            self.item_after_pre_report(run, r, rec, view, whole)?;
+        for (rec, view, whole) in kept {
+            self.after_pre_report(&run.base, &rec, view, whole)?;
         }
         for (i, item) in report.items.iter().enumerate() {
             if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {
@@ -1856,7 +1856,7 @@ impl Session {
             Some(d) if run.dataset && !no_rows => Some((d.mark(), more)),
             _ => None,
         };
-        let (mut iterations, mut cleared) = (0u32, false);
+        let mut iterations = 0u32;
         'rows: while more {
             iterations += 1;
             // The CalcFields property: the listed FlowFields of the row, before its triggers. Pinned for one field of a
@@ -1920,7 +1920,6 @@ impl Session {
                 }
                 break 'rows;
             }
-            self.item_after_row(run, r, &mut rec, &mut cleared)?;
             more = self.runtime_row_read(RecordOp::Next, &rec, base_item)?;
         }
         if let (Some((since, read_any)), Some(d)) = (dataset_mark, self.report.dataset.as_mut()) {
@@ -3613,7 +3612,6 @@ use dependency_items::{Start, item_anchor};
 mod execute_args;
 use execute_args::RefCall;
 pub(crate) use execute_args::UnshownStart;
-mod clear_all;
 mod excel_sheets;
 pub(crate) mod format_region;
 #[cfg(test)]

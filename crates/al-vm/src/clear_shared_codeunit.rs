@@ -84,7 +84,7 @@ impl Session {
                         // `shared_instance.rs`). Where neither serves, main's answer: the interface cleared.
                         Some(RtType::Interface(_)) => {
                             if self.clear_all_walk_in_place(site, i, rc, true)?
-                                || self.clear_all_shared_instance(owner, rc)?
+                                || self.clear_all_shared_instance(owner, i, v)?
                             {
                                 kept.push(i);
                                 continue;
@@ -106,7 +106,7 @@ impl Session {
                         && holders - self.back_links(rc) <= 2
                         && self.store_kind_in(owner, rc.borrow().object as usize) != Some(Store::SelfTree)
                     {
-                        if self.clear_all_shared_instance(owner, rc)? {
+                        if self.clear_all_shared_instance(owner, i, v)? {
                             kept.push(i);
                             continue;
                         }
@@ -143,7 +143,7 @@ impl Session {
                         // Main's fresh instance, unless a reference outside the walk holds an instance the global reaches
                         // (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :160: the local reads 0).
                         if self.clear_all_walk_in_place(site, i, rc, false)?
-                            || self.holds_shared_link(rc) && self.clear_all_shared_instance(owner, rc)?
+                            || self.holds_shared_link(owner, i, v) && self.clear_all_shared_instance(owner, i, v)?
                         {
                             kept.push(i);
                         } else if self.wrapped_store_shared(rc) {
@@ -175,7 +175,7 @@ impl Session {
                             && self.owner_kind(owner) == Some(Owner::SingleInstance);
                         if (holding == Holding::Shared || unwritten_session)
                             && self.clear_all_walk_in_place(site, i, rc, false)?
-                            || self.clear_all_shared_instance(owner, rc)?
+                            || self.clear_all_shared_instance(owner, i, v)?
                         {
                             kept.push(i);
                             continue;
@@ -218,7 +218,9 @@ impl Session {
                     self.clear_all_store_array(owner, i, items)?;
                     kept.push(i);
                 }
-                _ if self.clear_all_interface(owner, i, v)? => kept.push(i),
+                _ if self.holds_shared_link(owner, i, v) && self.clear_all_shared_instance(owner, i, v)? => {
+                    kept.push(i);
+                }
                 _ => {}
             }
         }
@@ -236,8 +238,7 @@ impl Session {
         slot: usize,
         items: &Rc<RefCell<Vec<Value>>>,
     ) -> Result<(), Signal> {
-        let engine = self.engine.clone();
-        let ty = &engine.program.objects[owner].globals[slot].ty;
+        let ty = &self.engine.program.objects[owner].globals[slot].ty;
         let holds: Vec<TempHold> = items.borrow().iter().map(|e| self.temp_hold(e)).collect();
         let hold = holds.iter().copied().max().unwrap_or(TempHold::Empty);
         if hold.shared() {
@@ -249,7 +250,7 @@ impl Session {
             && (items.borrow().iter().zip(&holds)).all(|(e, h)| !self.shared_element(e) || *h == TempHold::Rows)
             && (items.borrow().iter()).all(|e| !self.holds_bound_codeunit(e) && !self.store_runs(e));
         if !measured {
-            if self.clear_all_shared_elements(owner, ty, items)? {
+            if self.clear_all_shared_instance(owner, slot, &Value::Array(items.clone()))? {
                 return Ok(());
             }
             return Err(if hold == TempHold::Rows {

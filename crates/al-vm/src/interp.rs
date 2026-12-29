@@ -356,22 +356,7 @@ impl Session {
         let page_ext = o.kind == al_ir::ObjKind::PageExtension;
         let own = self.clear_all_unwatched(&f.instance, f)?;
         let globals = f.instance.borrow().globals.clone();
-        let site = crate::clear_shared_codeunit::ClearAllSite {
-            instance: &f.instance,
-            object: f.object,
-            routine: f.routine,
-            locals: &f.locals,
-            globals: &globals,
-        };
-        // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
-        let in_place: Vec<usize> = keep
-            .iter()
-            .copied()
-            .chain(self.bound_temp_stores(object, &site, &keep))
-            .collect();
-        let bound = self.clear_all_bound_globals(&globals, &in_place, Some(object))?;
-        let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
-        keep.extend(self.clear_all_in_place(object, &site, &keep)?);
+        let keep = self.clear_all_keep(object, &f.instance, f, &globals, keep)?;
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
         self.marked_wrote(&f.instance);
         self.clear_all_store(own, &keep, TempRecords::KeepTables(&kept_tables))?;
@@ -415,6 +400,32 @@ impl Session {
             }
         }
         Ok(Value::Null)
+    }
+
+    /// `keep`, with the globals of `instance` (of object `owner`, values `globals`) whose codeunit instance the `ClearAll()`
+    /// in `f` resets in place. The one path for the running object and for the other part of a table record.
+    fn clear_all_keep(
+        &mut self,
+        owner: usize,
+        instance: &Rc<RefCell<Instance>>,
+        f: &Frame,
+        globals: &[Value],
+        mut keep: Vec<usize>,
+    ) -> Result<Vec<usize>, Signal> {
+        let (object, routine, locals) = (f.object, f.routine, &f.locals);
+        let site = crate::clear_shared_codeunit::ClearAllSite {
+            instance,
+            object,
+            routine,
+            locals,
+            globals,
+        };
+        // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
+        let stores = self.bound_temp_stores(owner, &site, &keep);
+        let in_place = [keep.as_slice(), &stores].concat();
+        keep.extend(self.clear_all_bound_globals(globals, &in_place, Some(owner))?);
+        keep.extend(self.clear_all_in_place(owner, &site, &keep)?);
+        Ok(keep)
     }
 
     /// The globals (not in `keep`) that `ClearAll()` leaves pointing at their instance because the instance is bound by
@@ -515,8 +526,8 @@ impl Session {
             let temp = TempRecords::Refuse(
                 "ClearAll in a table or table extension whose other part has a global temporary record (not pinned)",
             );
-            let mut keep = slots(o);
-            keep.extend(self.clear_all_other_instance(o, &inst)?);
+            let globals = inst.borrow().globals.clone();
+            let keep = self.clear_all_keep(o, &inst, f, &globals, slots(o))?;
             self.clear_all_store(unwatched, &keep, temp)?;
         }
         Ok(Value::Null)

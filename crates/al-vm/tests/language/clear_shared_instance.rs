@@ -93,54 +93,6 @@ fn a_table_and_its_extension_reset_the_instances_both_share() {
     }
 }
 
-const REPORT: &str = "
-table 50964 SrRow { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
-codeunit 50965 SrLog { SingleInstance = true; var Log: Text; Times: Integer;
-    procedure Start(N: Integer) begin Log := ''; Times := N; end;
-    procedure Row(N: Integer; F: Text): Boolean
-    begin Log += Format(N) + F + ' '; Times -= 1; exit(Times >= 0); end;
-    procedure Get(): Text begin exit(Log); end; }
-report 50966 SrReport { ProcessingOnly = true; UseRequestPage = false;
-    dataset { dataitem(Item; SrRow) {
-        trigger OnAfterGetRecord() var L: Codeunit SrLog;
-        begin if L.Row(Item.No, Item.GetFilters()) then ClearAll(); end; } } }
-report 50967 SrPre { ProcessingOnly = true; UseRequestPage = false;
-    dataset { dataitem(Item; SrRow) {
-        trigger OnAfterGetRecord() var L: Codeunit SrLog; begin L.Row(Item.No, ''); end; } }
-    trigger OnPreReport() begin ClearAll(); end; }
-codeunit 50968 T {
-    local procedure Rows(var R: Record SrRow; Times: Integer) var L: Codeunit SrLog; I: Integer;
-    begin for I := 1 to 3 do begin R.No := I; R.Insert(); end; L.Start(Times); end;
-    local procedure Cell(Times: Integer): Text var R: Record SrRow; L: Codeunit SrLog;
-    begin Rows(R, Times); R.SetFilter(No, '2..3'); Report.Run(Report::SrReport, false, false, R); exit(L.Get()); end;
-    local procedure Pre(Filter: Text): Text var R: Record SrRow; L: Codeunit SrLog;
-    begin Rows(R, 0); R.SetFilter(No, Filter); Report.Run(Report::SrPre, false, false, R); exit(L.Get()); end;
-    procedure Never(): Text begin exit(Cell(0)); end;
-    procedure Once(): Text begin exit(Cell(1)); end;
-    procedure Twice(): Text begin exit(Cell(2)); end;
-    procedure PreFiltered(): Text begin exit(Pre('2..3')); end;
-    procedure PreUnfiltered(): Text begin exit(Pre('')); end; }";
-
-fn report(name: &str) -> (String, bool) {
-    run_marked(REPORT, name, vec![], Assumption::ClearAllSharedInstance)
-}
-
-/// B02, B04 and B05: `ClearAll()` in OnAfterGetRecord starts the item at the first row of the whole table again. B01 and
-/// B03: Business Central never ends when it runs again on a row it brought back.
-#[test]
-fn clear_all_on_a_report_row_starts_the_table_again_once() {
-    assert_eq!(report("Never"), ("2No: 2..3 3No: 2..3 ".into(), false));
-    assert_eq!(report("Once"), ("2No: 2..3 1 2 3 ".into(), true));
-    assert_refused("Twice", &report("Twice").0, "on a row an earlier ClearAll brought back");
-}
-
-/// B10: the item has its view back after a `ClearAll()` in OnPreReport. With no view to give back the pass stays clean.
-#[test]
-fn clear_all_in_on_pre_report_keeps_the_view_of_the_item() {
-    assert_eq!(report("PreFiltered"), ("2 3 ".into(), true));
-    assert_eq!(report("PreUnfiltered"), ("1 2 3 ".into(), false));
-}
-
 #[test]
 fn a_shape_the_rule_is_not_measured_for_refuses() {
     for name in ["OtherGlobalKind", "TableShared", "ExtensionGlobal"] {
