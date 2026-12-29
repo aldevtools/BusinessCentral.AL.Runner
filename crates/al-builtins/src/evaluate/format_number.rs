@@ -8,11 +8,21 @@ use crate::value::Value;
 /// The number the reader of `target` runs with for the number given, or a refusal where that number is not pinned for it.
 /// A number the corpus pins for the target is handed on as it is. Else 1 and 2 under language 1033 read as 0, for the
 /// targets `reads_as_default` names: the same result, value and statement error for every text measured.
-pub(super) fn reading_number(number: i64, target: &Value, variable_option: bool, language: i32) -> Result<i64, Signal> {
+pub(super) fn reading_number(
+    number: i64,
+    target: &Value,
+    text: &str,
+    variable_option: bool,
+    language: i32,
+) -> Result<i64, Signal> {
     if let Some(n) = pinned_number(number, target, variable_option) {
         return Ok(n);
     }
-    if matches!(number, 1 | 2) && language == 1033 && reads_as_default(target, variable_option) {
+    // BC reads `Name` into a RecordId as a table name and answers true; number 0 answers false here. Serving 1 and 2 would
+    // hand on that wrong answer, so this one measured text stays refused.
+    let wrong_by_default =
+        text == "Name" && matches!(target, Value::Library(crate::library_kind::LibraryKind::RecordId, _));
+    if matches!(number, 1 | 2) && language == 1033 && !wrong_by_default && reads_as_default(target, variable_option) {
         crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
         return Ok(0);
     }

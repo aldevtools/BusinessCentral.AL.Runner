@@ -2255,7 +2255,7 @@ fn evaluate_with_max(
         a[0] = Value::Guid(g);
         return Ok(Value::Boolean(true));
     }
-    let number = format_number::reading_number(number, &a[0], variable_option, c.language())?;
+    let number = format_number::reading_number(number, &a[0], &text, variable_option, c.language())?;
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::FieldRef, _)) {
         return into_field_ref(c, a, number, place);
     }
