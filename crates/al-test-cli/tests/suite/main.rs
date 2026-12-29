@@ -365,6 +365,7 @@ mod test_handlers;
 mod testpage_action_without_parentheses;
 mod testpage_visible_non_field_source;
 mod this_in_objects;
+mod trapped_page_held_binding;
 mod tree_dropped_row_8846;
 mod tree_shapes_8882;
 mod tree_validate_view_8833;
