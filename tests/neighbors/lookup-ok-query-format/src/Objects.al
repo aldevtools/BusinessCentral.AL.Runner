@@ -262,6 +262,88 @@ page 52201 "NB Lookup Sub Ws"
     end;
 }
 
+page 52203 "NB Lookup Init Mode Ws"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Head";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("No."; Rec."No.") { }
+            }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        CurrPage.LookupMode(true);
+    end;
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Editable(true);
+    end;
+}
+
+page 52205 "NB Lookup Init Mode Ro Ws"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Head";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("No."; Rec."No.") { }
+            }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        CurrPage.LookupMode(true);
+    end;
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Editable(false);
+    end;
+}
+
+page 52204 "NB Lookup Mode Off Ws"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Head";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("No."; Rec."No.") { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.LookupMode(false);
+        CurrPage.Editable(false);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Error('NB close');
+    end;
+}
+
 codeunit 52202 "NB Close Subscriber"
 {
     [EventSubscriber(ObjectType::Page, Page::"NB Lookup Sub Ws", 'OnQueryClosePageEvent', '', false, false)]

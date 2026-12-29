@@ -209,7 +209,10 @@ impl Session {
             && answer != Some(ok)
         {
             assume(Assumption::LookupOkOpenEditableAssigned);
-            st.borrow_mut().close.refusal_if_query_raises = Some(refusal());
+            // Only an OK the earlier rules do not give: with a "no OK" the close keeps what those did.
+            if ok {
+                st.borrow_mut().close.refusal_if_query_raises = Some(refusal());
+            }
             return Ok(ok);
         }
         answer.ok_or_else(|| Signal::unsupported(refusal()))

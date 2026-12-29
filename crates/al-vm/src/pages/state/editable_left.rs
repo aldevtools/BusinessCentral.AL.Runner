@@ -1,5 +1,5 @@
 //! What the page code of earlier opens and OnInit left on a page variable for the OK of its next lookup run
-//! (`lookup_ok_assigned.rs`): the value of `CurrPage.Editable`, and whether OnInit switched the lookup mode.
+//! (`lookup_ok_assigned.rs`): the value of `CurrPage.Editable`, and whether OnInit called `LookupMode(..)`.
 
 use super::{OpenEditable, PageState};
 
@@ -7,8 +7,10 @@ use super::{OpenEditable, PageState};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct EditableLeft {
     pub value: LeftValue,
-    /// OnInit changed the lookup mode. No cell measures what the page offers then.
+    /// OnInit called `LookupMode(..)`, with a new value or the one it had. No cell measures what the page offers then.
     pub lookup_set_in_init: bool,
+    /// OnInit is running.
+    pub in_oninit: bool,
     /// The last open was one of RunModal (`Some(true)`) or Run (`Some(false)`) of a page variable.
     last_open_modal: Option<bool>,
 }

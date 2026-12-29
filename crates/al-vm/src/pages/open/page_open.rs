@@ -190,11 +190,11 @@ impl Session {
             })
         };
         let before = generation();
-        let lookup_before = st.borrow().lookup;
+        st.borrow_mut().editable_left.in_oninit = true;
         let r = self.page_oninit(st);
         let mut s = st.borrow_mut();
+        s.editable_left.in_oninit = false;
         s.init_wrote_filters = generation() != before && !matches!(r, Ok(true));
-        s.editable_left.lookup_set_in_init |= s.lookup != lookup_before;
         drop(s);
         r.map(drop)
     }

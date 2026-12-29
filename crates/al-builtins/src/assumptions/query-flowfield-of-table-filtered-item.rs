@@ -7,7 +7,7 @@ QueryFlowfieldOfTableFilteredItem => {
         issues: &[6924],
         cases: &[
             r#"corpus-pr3034:"QTF Table Filter Tests""#,
-            r#"corpus-pr3050:"QFF Filter Top Join Tests""#,
+            r#"corpus-pr3050:"QFTJ Filter Top Join Tests""#,
         ],
         since: "2026-12-29",
     },

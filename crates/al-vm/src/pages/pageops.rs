@@ -1090,6 +1090,7 @@ impl Session {
                         return unsupported("LookupMode set on a variable control's lookup page (not pinned)");
                     }
                     s.lookup_set_in_open |= s.opening;
+                    s.editable_left.lookup_set_in_init |= s.editable_left.in_oninit;
                     s.set_lookup_mode(on);
                     drop(s);
                     Ok(Value::Null)

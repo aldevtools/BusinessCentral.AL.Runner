@@ -124,6 +124,57 @@ codeunit 52200 "NB Lookup Query Format"
         Check('LookupOK', Format(Answer));
     end;
 
+    [Test]
+    [HandlerFunctions('InitModeOk')]
+    procedure LookupOk_LookupModeCallInOnInit_Variable()
+    var
+        Pg: Page "NB Lookup Init Mode Ws";
+    begin
+        Pg.LookupMode(true);
+        Check('LookupOK', Format(Pg.RunModal()));
+    end;
+
+    [Test]
+    [HandlerFunctions('InitModeRoOk')]
+    procedure LookupOk_LookupModeCallInOnInit_Static()
+    var
+        Head: Record "NB Head";
+    begin
+        Head.SetRange("No.", 'NONE');
+        Check('LookupOK', Format(Page.RunModal(Page::"NB Lookup Init Mode Ro Ws", Head)));
+    end;
+
+    [ModalPageHandler]
+    procedure InitModeRoOk(var Pg: TestPage "NB Lookup Init Mode Ro Ws")
+    begin
+        Pg.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ModeOffCancel')]
+    procedure LookupOk_ModeOffNoOk_CloseRaises()
+    var
+        Pg: Page "NB Lookup Mode Off Ws";
+    begin
+        Pg.LookupMode(true);
+        asserterror Pg.RunModal();
+        Check('MissingUIHandler', GetLastErrorCode());
+    end;
+
+    [ModalPageHandler]
+    procedure InitModeOk(var Pg: TestPage "NB Lookup Init Mode Ws")
+    begin
+        Pg.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure ModeOffCancel(var Pg: TestPage "NB Lookup Mode Off Ws")
+    begin
+        // Business Central has no OK here (corpus PR 3050, `ModeFalse_NoOk`); `main` has one, so its error is caught too.
+        asserterror Pg.OK().Invoke();
+        Pg.Cancel().Invoke();
+    end;
+
     [ModalPageHandler]
     procedure WsNoOk(var Pg: TestPage "NB Lookup Ws")
     begin
