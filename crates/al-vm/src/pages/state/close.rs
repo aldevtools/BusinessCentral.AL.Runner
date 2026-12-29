@@ -283,17 +283,23 @@ impl CloseOutcome {
     /// (corpus PR 2066, `<Type>_TableModifyError_CorrectedThenClose`). `false` for a second correction or another control.
     pub fn take_assumed_correction(&mut self, idx: usize) -> bool {
         let allowed = self.assumed_edit == Some(idx) && self.assumed_corrections == 0;
+        self.assumed_corrections = 1;
         if allowed {
-            self.assumed_corrections = 1;
             self.retries_save |= self.retries_once_corrected;
         }
         allowed
+    }
+
+    /// The save failed at `TestPage.Close()`, and no SetValue came after it.
+    pub fn save_failed_and_uncorrected(&self) -> bool {
+        self.save_failed && !self.save_failed_at_set_value && self.assumed_corrections == 0
     }
 
     /// The save of the row failed at `TestPage.Close()`; `assumed` when only the open probe measured the page's type.
     pub fn save_failed_at_close(&mut self, assumed: bool) {
         self.save_failed = true;
         self.save_failed_assumed = assumed;
+        self.assumed_corrections = 0;
     }
 
     /// The insert of the new row failed at a SetValue, and the page holds it as a failed save at Close

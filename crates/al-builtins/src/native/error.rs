@@ -78,9 +78,6 @@ pub struct RaisedBy {
     /// Whether the error left a handler function, or is the conversion of a value to a handler's parameter (al-vm
     /// `callstack.rs` `add_leaving_frame`, `ui.rs`). Noted on the way out, not only while the error has no frame.
     pub handler: bool,
-    /// Whether the last dialog the error came out of is a Message or a Confirm, whose handler is missing or failed (al-vm
-    /// `ui.rs`). A handler function the error leaves later clears it.
-    pub message_or_confirm: bool,
     /// Which delivery of a failed OnQueryClosePage's message raised it, where no handler took that message (al-vm
     /// `pages/state/close.rs` `query_message_failed`): two errors with the same text and code differ here.
     pub query_message: Option<std::num::NonZeroU64>,
@@ -134,7 +131,6 @@ impl std::fmt::Debug for RaisedBy {
             .field("relation", &self.relation)
             .field("collection", &self.collection)
             .field("handler", &self.handler)
-            .field("message_or_confirm", &self.message_or_confirm)
             .field("query_message", &self.query_message.is_some())
             .finish()
     }

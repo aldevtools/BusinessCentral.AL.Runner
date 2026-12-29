@@ -1,8 +1,9 @@
-//! The save before an action whose modify code shows a dialog no handler takes. Measured for a Message and a Confirm only
-//! (assumption `testpage-row-reread`, cells G_CO_MsgNone and G_CO_MsgErr): the error is held as Error() is. A StrMenu keeps the
-//! earlier answer: the page's own action raises, and beside another page's action nothing is saved until the Close, which raises.
-//! The last tests are the Close after a TestField error of an OnAfterModifyEvent subscriber and a rollback of what that save
-//! wrote (cells CS_S21 and CO_S21).
+//! The save of a TestPage row whose modify code shows a dialog no handler takes (assumption `testpage-row-reread`): before an
+//! action the error is held as Error() is, whatever the dialog (cells SM_N_S, SM_N_O); a direct Close raises it, the page counts
+//! one validation error and a second Close saves nothing (cell SM_N_C). A request page may run in OnModify while the save has
+//! written nothing (cells RR_N_S_nowrite, RR_N_S).
+//! The subscriber tests are the Close after a TestField error of an OnAfterModifyEvent subscriber and a rollback of what that
+//! save wrote (cells CS_S21, CO_S21 and TFS_C).
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
@@ -39,7 +40,25 @@ table 51530 "SD Row"
             Message('hello');
         if Log.Is(2) then
             if StrMenu('a,b') = 0 then;
+        if Log.Is(5) then
+            WriteOther();
+        if Log.Is(4) or Log.Is(5) then
+            if Report.RunRequestPage(Report::"SD Rep") = '' then;
+        if Log.Is(6) then
+            Error('plain');
     end;
+
+    local procedure WriteOther()
+    var
+        Other: Record "SD Other";
+    begin
+        Other.DeleteAll();
+    end;
+}
+report 51530 "SD Rep"
+{
+    ProcessingOnly = true;
+    requestpage { layout { area(Content) { } } }
 }
 codeunit 51531 "SD Subs"
 {
@@ -137,12 +156,84 @@ codeunit 51533 "SD Tests"
         Log: Codeunit "SD Log";
     begin
         Edit(P, 2);
-        asserterror P.Here.Invoke();
-        if StrPos(GetLastErrorText(), 'Unhandled UI: StrMenu') <> 1 then
-            Error('invoke: %1', GetLastErrorText());
+        P.Here.Invoke();
         Log.Check('modify;');
-        Log.Arm(0);
+        CheckError(P, 'Unhandled UI: StrMenu');
         P.Close();
+        Log.Check('modify;');
+        CheckStored();
+    end;
+
+    local procedure CheckError(var P: TestPage "SD Card"; Expected: Text)
+    begin
+        if P.ValidationErrorCount() <> 1 then
+            Error('count: %1', P.ValidationErrorCount());
+        if StrPos(P.GetValidationError(1), Expected) <> 1 then
+            Error('error: %1', P.GetValidationError(1));
+    end;
+
+    local procedure FailedClose(Kind: Integer; Expected: Text)
+    var
+        P: TestPage "SD Card";
+        Log: Codeunit "SD Log";
+    begin
+        Edit(P, Kind);
+        asserterror P.Close();
+        if StrPos(GetLastErrorText(), Expected) <> 1 then
+            Error('close: %1', GetLastErrorText());
+        Log.Check('modify;');
+        if P.ValidationErrorCount() <> 1 then
+            Error('count: %1', P.ValidationErrorCount());
+        P.Close();
+        Log.Check('modify;');
+        CheckStored();
+    end;
+
+    [Test]
+    procedure StrMenuFailedClose()
+    begin
+        FailedClose(2, 'Unhandled UI: StrMenu');
+    end;
+
+    [Test]
+    procedure ErrorFailedClose()
+    begin
+        FailedClose(6, 'plain');
+    end;
+
+    [Test]
+    procedure RequestPageBeforeAWrite()
+    var
+        P: TestPage "SD Card";
+    begin
+        Edit(P, 4);
+        P.Here.Invoke();
+        CheckError(P, 'Unhandled UI: RequestPage');
+    end;
+
+    [Test]
+    procedure RequestPageAfterAWrite()
+    var
+        P: TestPage "SD Card";
+    begin
+        Edit(P, 5);
+        P.Here.Invoke();
+        CheckError(P, 'An error occurred and the transaction is stopped.');
+    end;
+
+    [Test]
+    procedure SubscriberTestFieldFailedClose()
+    var
+        P: TestPage "SD Card";
+        Log: Codeunit "SD Log";
+    begin
+        Edit(P, 3);
+        asserterror P.Close();
+        if P.ValidationErrorCount() <> 1 then
+            Error('count: %1', P.ValidationErrorCount());
+        P.Close();
+        Log.Check('modify;after;modify;after;');
+        CheckStored();
     end;
 
     [Test]
@@ -155,13 +246,11 @@ codeunit 51533 "SD Tests"
         O.OpenEdit();
         Edit(P, 2);
         O.Ping.Invoke();
-        if P.ValidationErrorCount() <> 0 then
-            Error('held');
-        asserterror P.Close();
-        if StrPos(GetLastErrorText(), 'Unhandled UI: StrMenu') <> 1 then
-            Error('close: %1', GetLastErrorText());
+        Log.Check('modify;action;');
+        CheckError(P, 'Unhandled UI: StrMenu');
+        P.Close();
+        Log.Check('modify;action;');
         CheckStored();
-        Log.Arm(0);
     end;
 
     [Test]
@@ -198,31 +287,41 @@ codeunit 51533 "SD Tests"
 }
 "#;
 
-/// The named tests pass, and run through the assumption exactly when `held`.
-fn check(names: &[&str], held: bool) {
+/// The named tests pass, and run through the assumption.
+fn check(names: &[&str]) {
     let all = al_testkit::outcomes_and_marks_alone_in(SRC, "SD Tests");
     for name in names {
         let (_, outcome, marks) = all.iter().find(|(n, ..)| n == name).expect("the test ran");
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
-        assert_eq!(
-            marks.contains(&Assumption::TestPageRowReread),
-            held,
-            "{name}: {marks:?}"
-        );
+        assert!(marks.contains(&Assumption::TestPageRowReread), "{name}: {marks:?}");
     }
 }
 
 #[test]
-fn a_message_nobody_handles_is_held() {
-    check(&["MessageSamePage", "MessageOtherPage"], true);
+fn a_dialog_nobody_handles_is_held() {
+    check(&[
+        "MessageSamePage",
+        "MessageOtherPage",
+        "StrMenuSamePage",
+        "StrMenuOtherPage",
+    ]);
 }
 
 #[test]
-fn a_strmenu_nobody_handles_keeps_the_earlier_answer() {
-    check(&["StrMenuSamePage", "StrMenuOtherPage"], false);
+fn a_failed_close_counts_one_error_and_the_second_close_saves_nothing() {
+    check(&["StrMenuFailedClose", "ErrorFailedClose"]);
+}
+
+#[test]
+fn a_request_page_runs_in_a_page_save_that_wrote_nothing() {
+    check(&["RequestPageBeforeAWrite", "RequestPageAfterAWrite"]);
 }
 
 #[test]
 fn the_close_after_a_subscribers_test_field_error_runs_the_modify_code_and_writes_nothing() {
-    check(&["SubscriberTestFieldSamePage", "SubscriberTestFieldOtherPage"], true);
+    check(&[
+        "SubscriberTestFieldSamePage",
+        "SubscriberTestFieldOtherPage",
+        "SubscriberTestFieldFailedClose",
+    ]);
 }

@@ -132,7 +132,10 @@ impl Session {
         // A trigger's DB:RecordNotFound is the save's own error (draft.rs) only where a cell measures the failed save.
         let measured = route == Route::TestClose && self.top_level(st) && self.measured_state(st).is_some();
         st.borrow_mut().close.saving = measured;
-        let left = route == Route::TestClose && st.borrow().save_failed_beside_action;
+        let left = route == Route::TestClose && {
+            let s = st.borrow();
+            s.save_failed_beside_action || s.close.save_failed()
+        };
         let save = left.then(|| PageSave::LeftEdit(Rc::as_ptr(&self.page_rec(st)) as usize));
         let outer = std::mem::replace(&mut self.pages.page_save, save);
         let r = self.save_row(st);
@@ -181,7 +184,14 @@ impl Session {
         let mut retries = false;
         if !pinned {
             let (_, row) = self.measured_state(st)?;
-            retries = measured_source(&code, row)? == Source::TestField;
+            let source = measured_source(&code, row).or_else(|| {
+                // Every other error of the save of a changed row, also a dialog's, is held as Error() is (cells SM_N_C, PM_N_C,
+                // RR_N_C, X_C and DM_C).
+                let held = row == Row::Changed && self.holds_every_save_error(st);
+                held.then(|| assume(Assumption::TestPageRowReread))
+                    .map(|()| Source::Plain)
+            })?;
+            retries = source == Source::TestField;
             assume(Assumption::CloseSaveErrorPageTypes);
         }
         st.borrow_mut().close.save_failed_at_close(!pinned);
@@ -503,6 +513,17 @@ impl Session {
         }
         self.mark_closed(st);
         Some(Ok(Value::Null))
+    }
+
+    /// `ValidationErrorCount()` right after a `Close()` whose save of a changed row failed: 1, and the failure stays (assumption
+    /// `testpage-row-reread`, cells SM_N_C, ERS_C, DT_C and TFS_C). `None` for every other state.
+    pub(super) fn error_count_after_failed_close(&self, st: &St) -> Option<Value> {
+        let s = st.borrow();
+        let held = s.close.save_failed_and_uncorrected() && !s.draft && self.holds_every_save_error(st);
+        held.then(|| {
+            assume(Assumption::TestPageRowReread);
+            Value::Integer(1)
+        })
     }
 
     /// A page whose failed save at Close was on a page type only the probe measured forgets the failure: a later call the
