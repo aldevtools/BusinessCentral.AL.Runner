@@ -4436,11 +4436,14 @@ fn measured_report_extension_targets_dependency_data_items() {
 
 /// The trace and the dataset of the fixture test codeunit with `call` in place of its static SaveAs to XML.
 fn dependency_report_call(test: &str, call: &str) -> String {
-    test.replace("Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Xml, Output);", call)
-        .replace(
-            "        Number: Integer;",
-            "        Number: Integer; Ref: RecordRef; ReportVariable: Report \"Cross Report Base\";",
-        )
+    test.replace(
+        "Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Xml, Output);",
+        call,
+    )
+    .replace(
+        "        Number: Integer;",
+        "        Number: Integer; Ref: RecordRef; ReportVariable: Report \"Cross Report Base\";",
+    )
 }
 
 /// Starts BC answers as the static SaveAs to XML: by id with a RecordRef (corpus-pr3054:"RXI Tests"/S14_SaveAsWithRecordRef),
@@ -4464,8 +4467,16 @@ fn dependency_report_extension_runs_measured_entry_points() {
             "Ref.Open(50850); Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Xml, Output, Ref);",
         ),
         (base, test, "ReportVariable.SaveAs('', ReportFormat::Xml, Output);"),
-        (&processing, &no_dataset, "Report.Run(Report::\"Cross Report Base\", false);"),
-        (&processing, &no_dataset, "Report.RunModal(Report::\"Cross Report Base\", false);"),
+        (
+            &processing,
+            &no_dataset,
+            "Report.Run(Report::\"Cross Report Base\", false);",
+        ),
+        (
+            &processing,
+            &no_dataset,
+            "Report.RunModal(Report::\"Cross Report Base\", false);",
+        ),
     ] {
         let src = dependency_report_call(test, call);
         all_pass(dependency_report_graph(
@@ -4509,13 +4520,25 @@ fn dependency_report_extension_runs_measured_targets() {
     let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
     let test = include_str!("../fixtures/cross-app-report-items-tests.al");
     for (from, to, trace) in [
-        ("modify(AddedRow)", "modify(FooterRow)", "owner=2|before|footer|dependent=2|after=2|"),
+        (
+            "modify(AddedRow)",
+            "modify(FooterRow)",
+            "owner=2|before|footer|dependent=2|after=2|",
+        ),
         ("add(AddedRow)", "add(FooterRow)", DEPENDENCY_TRACE),
-        ("addbefore(FooterRow)", "addbefore(AddedRow)", "before|owner=2|dependent=2|footer|after=2|"),
+        (
+            "addbefore(FooterRow)",
+            "addbefore(AddedRow)",
+            "before|owner=2|dependent=2|footer|after=2|",
+        ),
         ("addbefore(FooterRow)", "addfirst(AddedRow)", DEPENDENCY_TRACE),
     ] {
         let changed = consumer.replace(from, to);
-        all_pass(dependency_report_outcomes(owner, &changed, &test.replace(DEPENDENCY_TRACE, trace)));
+        all_pass(dependency_report_outcomes(
+            owner,
+            &changed,
+            &test.replace(DEPENDENCY_TRACE, trace),
+        ));
     }
 }
 
@@ -4599,7 +4622,11 @@ fn dependency_report_extension_runs_measured_owners_and_modifications() {
             DEPENDENCY_TRACE,
         ),
     ] {
-        all_pass(dependency_report_outcomes(&owner, &consumer, &test.replace(DEPENDENCY_TRACE, trace)));
+        all_pass(dependency_report_outcomes(
+            &owner,
+            &consumer,
+            &test.replace(DEPENDENCY_TRACE, trace),
+        ));
     }
 }
 
