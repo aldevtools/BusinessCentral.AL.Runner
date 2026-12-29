@@ -742,7 +742,9 @@ impl<'a> Checker<'a> {
         if !sc.withs.is_empty() {
             let n = name_of(node);
             for (t, w) in sc.withs.clone().iter().rev() {
-                let Some(mut e) = self.member(sc, t, &n) else { continue };
+                let Some(mut e) = self.with_member(sc, t, &n) else {
+                    continue;
+                };
                 if let Some(r) = self.field_res(sc, t, &n) {
                     self.record_with(sc, node, r, Some(*w));
                 }

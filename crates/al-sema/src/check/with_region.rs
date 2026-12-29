@@ -38,7 +38,8 @@ impl Eq for WithRegion {}
 
 impl std::fmt::Debug for WithRegion {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "WithRegion({:?})", self.body().map(|b| b.text().to_string()))
+        let body = self.body().map(|b| b.text().to_string());
+        f.debug_tuple("WithRegion").field(&body).finish()
     }
 }
 
@@ -219,6 +220,21 @@ impl<'a> Checker<'a> {
         if let Some(draft) = &mut self.with_draft {
             draft.supplied.insert(node.text_range().start().into(), with);
         }
+    }
+
+    /// Member `name` of a subject of type `t`. The data items, elements and controls of an object are no members of a
+    /// variable of it (probe cells F05, F06, N12, N13, N14 of al-runner issue 12504: `R` is the local variable, not the
+    /// data item `R`), except the columns of a query.
+    pub(crate) fn with_member(&mut self, sc: &Scope, t: &Ty, name: &str) -> Option<E> {
+        self.member(sc, t, name).filter(|e| {
+            !matches!(
+                (t, e),
+                (
+                    Ty::Object(ObjKind::Page | ObjKind::Query | ObjKind::Report | ObjKind::XmlPort, _),
+                    E::Val(Ty::Unknown | Ty::TestPart(_))
+                )
+            )
+        })
     }
 
     /// Whether the members of type `t` are known, so that `with` can take names from it.

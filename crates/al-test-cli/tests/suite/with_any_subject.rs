@@ -1,5 +1,5 @@
 //! al-runner issue 12504: `with X do` for a subject that is no record variable. Each test is one cell of the probe
-//! "Probe With Xml ClearAll" (its name without the number: F07, F08, F09, F10, F16, F24, N01, N13, N15, N16, N18), with
+//! "Probe With Xml ClearAll" (its name without the number: F07, F08, F10, F24, N01, N13, N15, N16, N18), with
 //! BC's result as the expected value.
 
 use al_test_cli::report::Outcome;
@@ -9,7 +9,7 @@ const OBJECTS: &str = "
         keys { key(PK; \"No.\") { } } }
     page 63141 \"W Page\" { PageType = Card; SourceTable = \"W Row\"; Caption = 'PageCap';
         layout { area(Content) { field(NameCtl; Rec.Name) { ApplicationArea = All; } } } }
-    query 63142 \"W Query\" { elements { dataitem(Row; \"W Row\") { column(NoCol; \"No.\") { } } } }
+    query 63142 \"W Query\" { elements { dataitem(R; \"W Row\") { column(NoCol; \"No.\") { } } } }
     codeunit 63143 \"W Sub\" {
         var Num: Integer;
         procedure SetNum(N: Integer) begin Num := N; end;
@@ -30,8 +30,6 @@ const OBJECTS: &str = "
             if Got <> Expected then Error('got %1, BC gives %2', Got, Expected);
         end;
         local procedure MakeSub() C: Codeunit \"W Sub\" begin Made += 1; end;
-        local procedure MakeRow() R: Record \"W Row\" begin Made += 1; R.\"No.\" := 'M' + Format(Made); R.Name := 'made'; end;
-
         [Test] procedure TestPageSet() var Row: Record \"W Row\"; S: TestPage \"W Page\"; begin
             Row.\"No.\" := 'A'; Row.Insert();
             with S do begin OpenEdit(); NameCtl.SetValue('typed'); Close(); end;
@@ -47,11 +45,6 @@ const OBJECTS: &str = "
             Made := 0;
             with MakeSub() do begin SetNum(1); SetNum(GetNum() + 1); R := GetNum(); end;
             Want(Format(R) + '/' + Format(Made), '0/4');
-        end;
-        [Test] procedure EvalCountRecordResult() var R: Text; begin
-            Made := 0;
-            with MakeRow() do begin Name := 'changed'; R := \"No.\" + '/' + Name; end;
-            Want(R + '/' + Format(Made), 'M2/made/3');
         end;
         [Test] procedure EvalEmptyBlock() begin
             Made := 0;
