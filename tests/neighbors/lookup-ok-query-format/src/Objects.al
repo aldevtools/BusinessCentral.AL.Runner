@@ -196,7 +196,7 @@ page 52200 "NB Lookup Ws"
         CloseLog: Codeunit "NB Close Log";
     begin
         CloseLog.Add('Q ' + Format(CloseAction));
-        if Raises and (CloseAction <> Action::LookupCancel) then
+        if RaisesAlways or (Raises and (CloseAction <> Action::LookupCancel)) then
             Error('NB close');
         exit(true);
     end;
@@ -204,6 +204,11 @@ page 52200 "NB Lookup Ws"
     procedure SetRaises()
     begin
         Raises := true;
+    end;
+
+    procedure SetRaisesAlways()
+    begin
+        RaisesAlways := true;
     end;
 
     procedure SetAssignFalse(Value: Boolean)
@@ -218,6 +223,7 @@ page 52200 "NB Lookup Ws"
 
     var
         Raises: Boolean;
+        RaisesAlways: Boolean;
         AssignFalse: Boolean;
         LookupInOpen: Boolean;
 }
@@ -238,6 +244,21 @@ page 52202 "NB Lookup Card No Delete"
             }
         }
     }
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        if Raises then
+            Error('NB close');
+        exit(true);
+    end;
+
+    procedure SetRaises()
+    begin
+        Raises := true;
+    end;
+
+    var
+        Raises: Boolean;
 }
 
 page 52201 "NB Lookup Sub Ws"
@@ -340,8 +361,18 @@ page 52204 "NB Lookup Mode Off Ws"
 
     trigger OnQueryClosePage(CloseAction: Action): Boolean
     begin
-        Error('NB close');
+        if not Quiet then
+            Error('NB close');
+        exit(true);
     end;
+
+    procedure SetQuiet()
+    begin
+        Quiet := true;
+    end;
+
+    var
+        Quiet: Boolean;
 }
 
 codeunit 52202 "NB Close Subscriber"

@@ -209,8 +209,8 @@ impl Session {
             && answer != Some(ok)
         {
             assume(Assumption::LookupOkOpenEditableAssigned);
-            // Only an OK the earlier rules do not give: with a "no OK" the close keeps what those did.
-            if ok {
+            // Only where the earlier rules gave an OK did they also run the close: that one keeps what they did.
+            if answer != Some(true) {
                 st.borrow_mut().close.refusal_if_query_raises = Some(refusal());
             }
             return Ok(ok);

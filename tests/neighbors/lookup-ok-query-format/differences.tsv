@@ -12,3 +12,7 @@ NB Lookup Query Format::LookupOk_SubscriberRaises_NoMessageHandler	REFUSED OK of
 NB Lookup Query Format::LookupOk_TemporaryRecord	ASSUMED lookup-ok-open-editable-assigned,ran-after-refused-step (corpus PR 3050)
 NB Lookup Query Format::Query_TableFilteredItem_FlowColumn	ASSUMED query-flowfield-of-table-filtered-item,ran-after-refused-step (corpus PR 3034)
 NB Lookup Query Format::LookupOk_ModeOffNoOk_CloseRaises	ASSUMED lookup-ok-open-editable-assigned,modal-builtin-ok-cancel-shapes,ran-after-refused-step (corpus PR 3050)
+NB Lookup Query Format::LookupOk_CardNoDelete_CloseRaises	REFUSED OK of a card page in lookup mode that shows no row
+NB Lookup Query Format::LookupOk_ModeOffNoOk_CloseQuiet	ASSUMED lookup-ok-open-editable-assigned,modal-builtin-ok-cancel-shapes,ran-after-refused-step (corpus PR 3050)
+NB Lookup Query Format::LookupOk_RefusedNoOk_CloseQuiet	ASSUMED lookup-ok-open-editable-assigned,ran-after-refused-step (corpus PR 3050)
+NB Lookup Query Format::LookupOk_RefusedNoOk_CloseRaises	REFUSED OK of a worksheet page in lookup mode that shows no row

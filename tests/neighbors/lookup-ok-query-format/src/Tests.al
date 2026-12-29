@@ -161,6 +161,61 @@ codeunit 52200 "NB Lookup Query Format"
         Check('MissingUIHandler', GetLastErrorCode());
     end;
 
+    // The rows below cross the earlier rules' answer for OK with this rule's answer, with a quiet and a raising close.
+    // Earlier OK, now "no OK", quiet.
+    [Test]
+    [HandlerFunctions('ModeOffCancel')]
+    procedure LookupOk_ModeOffNoOk_CloseQuiet()
+    var
+        Pg: Page "NB Lookup Mode Off Ws";
+        Answer: Action;
+    begin
+        Pg.SetQuiet();
+        Pg.LookupMode(true);
+        Answer := Pg.RunModal();
+        Check('LookupCancel', Format(Answer));
+    end;
+
+    // Earlier "no OK", now OK, raising. The quiet row is `LookupOk_CardNoDelete`.
+    [Test]
+    [HandlerFunctions('CardOk')]
+    procedure LookupOk_CardNoDelete_CloseRaises()
+    var
+        Pg: Page "NB Lookup Card No Delete";
+    begin
+        Pg.SetRaises();
+        Pg.LookupMode(true);
+        asserterror Pg.RunModal();
+    end;
+
+    // Earlier refused, now "no OK", raising: the handler asks for OK and then cancels.
+    [Test]
+    [HandlerFunctions('WsNoOk')]
+    procedure LookupOk_RefusedNoOk_CloseRaises()
+    var
+        Pg: Page "NB Lookup Ws";
+    begin
+        Pg.SetAssignFalse(true);
+        Pg.SetRaisesAlways();
+        Pg.LookupMode(true);
+        asserterror Pg.RunModal();
+        Check('MissingUIHandler', GetLastErrorCode());
+    end;
+
+    // Earlier refused, now "no OK", quiet.
+    [Test]
+    [HandlerFunctions('WsNoOk')]
+    procedure LookupOk_RefusedNoOk_CloseQuiet()
+    var
+        Pg: Page "NB Lookup Ws";
+        Answer: Action;
+    begin
+        Pg.SetAssignFalse(true);
+        Pg.LookupMode(true);
+        Answer := Pg.RunModal();
+        Check('LookupCancel', Format(Answer));
+    end;
+
     [ModalPageHandler]
     procedure InitModeOk(var Pg: TestPage "NB Lookup Init Mode Ws")
     begin
