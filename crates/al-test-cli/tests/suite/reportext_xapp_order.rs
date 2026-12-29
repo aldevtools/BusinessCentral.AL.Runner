@@ -364,43 +364,30 @@ codeunit 62990 T
 /// The reason `ext_order.rs` refuses the order of the extensions for.
 const ORDER_REASON: &str = "their order across apps is not pinned";
 
-/// Runs the tests of `user` in an order no rule covers: `a` holds an extension, B and D depend on it alone, C depends on it
-/// and on B, so only some of the other apps have a path.
+/// Runs the tests of `user` with extensions of four apps: `a` holds one, B and D depend on it alone, C depends on it and on B,
+/// so only some of the other apps have a path.
 fn run_partly_ordered(a: &str, ext: fn(u32, &str) -> String, user: &str) -> Vec<(String, Outcome)> {
     let (b, d, c) = (ext(62940, "B"), ext(62945, "D"), ext(62935, "C"));
     run(&[(a, &[]), (&b, &[0]), (&d, &[0]), (&c, &[0, 1]), (user, &[0, 1, 2, 3])])
 }
 
-/// Runs [`user_tests`] for `user` against "XO Report" with the extensions of [`a_refused_order_refuses_running_the_report_not_declaring_it`]
-/// and asserts that only running the report is refused, for the order.
-fn assert_only_the_run_is_refused(user: &str) {
+/// A report whose extensions come from apps of which only some have a dependency path runs (al-runner issue 10582, "RXM Order
+/// Tests" O1 and O6), and an object that holds a variable of it (a table, a codeunit's local and global) runs its other code.
+#[test]
+fn a_report_extended_by_apps_of_which_only_some_have_a_path_runs() {
     let a = format!("{BASE}{HOLDER}{USERS}{}", ext(62950, "A"));
-    let o = run_partly_ordered(&a, ext, &user_tests(user));
-    assert!(
-        matches!(&o[..], [(first, Outcome::Pass), (second, Outcome::NotRun(why))]
-            if first == "OtherCodeRuns" && second == "RunningTheReport" && why.contains(ORDER_REASON)),
-        "{o:?}"
-    );
-}
-
-/// The order of the extensions matters only when the report runs: a variable of the report is no reason to refuse the
-/// other code of the object that declares it. The shape of Base Application's own reportextension 99000786 "Mfg. Adjust Add.
-/// Rep. Currency" and one of a dependent app with a lower object id: ids against the dependency order, refused.
-#[test]
-fn a_refused_order_refuses_running_the_report_not_declaring_it() {
-    assert_only_the_run_is_refused(r#"Record "XO Holder""#);
-}
-
-/// A local variable of the report refuses neither the procedure that declares it nor the other procedures of its object.
-#[test]
-fn a_refused_order_does_not_refuse_a_procedure_with_a_local_variable_of_the_report() {
-    assert_only_the_run_is_refused(r#"Codeunit "XO Local User""#);
-}
-
-/// A codeunit's global of the report does not refuse the codeunit's other procedures.
-#[test]
-fn a_refused_order_does_not_refuse_a_codeunit_with_a_global_of_the_report() {
-    assert_only_the_run_is_refused(r#"Codeunit "XO Global User""#);
+    for user in [
+        r#"Record "XO Holder""#,
+        r#"Codeunit "XO Local User""#,
+        r#"Codeunit "XO Global User""#,
+    ] {
+        let o = run_partly_ordered(&a, ext, &user_tests(user));
+        assert!(
+            matches!(&o[..], [(first, Outcome::Pass), (second, Outcome::Pass)]
+                if first == "OtherCodeRuns" && second == "RunningTheReport"),
+            "{user}: {o:?}"
+        );
+    }
 }
 
 /// A report with a reason of its own besides the order: `MaxIteration = 0` (al-sema `reports.rs` admits a positive number).

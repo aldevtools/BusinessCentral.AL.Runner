@@ -197,29 +197,43 @@ fn run_error_in_the_request_page_handler_reaches_the_test() {
     all_pass(run(&codeunit("Error('From the handler');", 5, body)));
 }
 
-#[test]
-fn run_after_ok_refuses_and_names_the_open_cells() {
-    let run = "Demand.SetParameters('ALL'); Demand.Run();";
-    refused(
-        "Page.OK().Invoke();",
-        run,
-        "corpus codeunit 68756 \"RMI Run Added DataItems\"",
+/// Runs `start`, which runs the triggers of demand "All", and compares the log and what the variable holds afterwards.
+fn start_cell(handler: &str, start: &str, sales: &str, assembly: &str) {
+    let log = format!("{SOL}|{SV}|{ASM}");
+    let body = format!(
+        "{start} Same('log', Trace.Read(), '{log}');
+        Same('sales', Demand.GetSales(), '{sales}'); Same('assembly', Demand.GetAssembly(), '{assembly}');"
     );
-    for cell in [
-        "Run_Ok_DemandAll",
-        "Run_Ok_DemandAssemblyComponents",
-        "Run_Ok_RequestPageFieldOfTheExtension",
-    ] {
-        refused("Page.OK().Invoke();", run, cell);
-    }
+    all_pass(run(&codeunit(handler, 5, &body)));
 }
 
-const START: &str = "dependency report data items beside a data item of the report require";
+// corpus-pr2727:"RMI Run Added DataItems"/Run_Ok_DemandAll: the triggers run as with RunModal, the variable is empty afterwards.
+#[test]
+fn run_after_ok_runs_the_triggers_and_leaves_the_variable_empty() {
+    start_cell(
+        "Page.OK().Invoke();",
+        "Demand.SetParameters('ALL'); Demand.Run();",
+        "",
+        "",
+    );
+}
+
+const START: &str = "a report whose extension uses a data item of another extension starts only with";
 
 #[test]
-fn execute_refuses() {
+fn execute_of_a_variable_and_with_a_parameters_text_refuses() {
     refused("", "Demand.Execute('');", START);
-    refused("", "Report.Execute(Report::\"Get Demand\", '');", START);
+    refused(
+        "",
+        "Report.Execute(Report::\"Get Demand\", '<ReportParameters />');",
+        START,
+    );
+}
+
+// al-runner issue 10582, "RXM Start Tests" S11.
+#[test]
+fn execute_by_id_with_empty_parameters_runs() {
+    all_pass(run(&codeunit("", 5, "Report.Execute(Report::\"Get Demand\", '');")));
 }
 
 #[test]
@@ -227,16 +241,21 @@ fn print_refuses() {
     refused("", "Demand.Print('');", START);
 }
 
+// al-runner issue 10582, "RXM Start Tests" S02 and S03.
 #[test]
-fn run_and_run_modal_without_a_request_page_refuse() {
-    refused("", "Demand.UseRequestPage(false); Demand.Run();", START);
-    refused("", "Demand.UseRequestPage(false); Demand.RunModal();", START);
+fn run_and_run_modal_without_a_request_page_run() {
+    let start = "Demand.SetParameters('ALL'); Demand.UseRequestPage(false);";
+    start_cell("", &format!("{start} Demand.Run();"), "", "");
+    start_cell("", &format!("{start} Demand.RunModal();"), "5;", "5;");
 }
 
+// al-runner issue 10582, "RXM Start Tests" S08 and S09.
 #[test]
-fn static_run_and_run_modal_refuse() {
-    refused("Page.OK().Invoke();", "Report.Run(Report::\"Get Demand\");", START);
-    refused("Page.OK().Invoke();", "Report.RunModal(Report::\"Get Demand\");", START);
+fn static_run_and_run_modal_run() {
+    for start in ["Run", "RunModal"] {
+        let body = format!("Report.{start}(Report::\"Get Demand\");");
+        all_pass(run(&codeunit("Page.OK().Invoke();", 5, &body)));
+    }
 }
 
 #[test]
@@ -250,13 +269,22 @@ fn save_as_in_another_format_refuses() {
 }
 
 #[test]
-fn save_as_of_a_variable_with_a_modified_item_refuses() {
-    refused("", "Demand.SaveAs('', ReportFormat::Xml, Output);", START);
+fn save_as_of_a_variable_with_parameters_refuses() {
+    refused(
+        "",
+        "Entries.SaveAs('<ReportParameters />', ReportFormat::Xml, Output);",
+        START,
+    );
 }
 
 #[test]
 fn run_request_page_and_word_xml_part_refuse() {
     refused("Page.OK().Invoke();", "Xml := Demand.RunRequestPage();", START);
+    refused(
+        "Page.OK().Invoke();",
+        "Xml := Report.RunRequestPage(Report::\"Get Demand\");",
+        START,
+    );
     refused("", "Xml := Entries.WordXmlPart();", START);
 }
 
