@@ -30,6 +30,7 @@ impl Session {
         let UnreadEdges {
             above: top_unread,
             below: bottom_unread,
+            stood_first,
         } = edges;
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
@@ -59,7 +60,10 @@ impl Session {
                 assume(Assumption::PlainPartGetLaterRow);
             }
             let before = s.xrec_before_move(st);
-            if part && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
+            // A temporary list's First does the same (the probe's `*Open_30Rows_RecOnRow25` and `_RecOnRow30`
+            // `first-log`, assumption `temp-list-opens-from-rec`).
+            let stood_first = part || (stood_first && up);
+            if stood_first && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
                 s.populate_current(st)?;
             }
             let edge = if up { 0 } else { len - 1 };
@@ -82,7 +86,7 @@ impl Session {
                     shown: rec.borrow().fields.to_vec(),
                 });
             }
-            if !part {
+            if !stood_first {
                 s.populate_current(st)?;
             }
             let shown = rec.borrow().fields.clone();

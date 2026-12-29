@@ -1,0 +1,19 @@
+# gate: al-vm/src/pages/rows_above.rs, temp_list_opens_from_rec
+page type	cells	List
+open mode	cells	OpenView
+source	cells	temporary
+Editable	cells	false
+SourceTableView	cells	absent
+tree repeater	cells	absent
+parts	cells	none
+page extensions	cells	none
+event subscribers	cells	none
+OnOpenPage	cells	declared
+OnAfterGetRecord	cells	declared
+OnAfterGetRecord body	cells	sets no Rec or header value
+OnNextRecord	cells	absent
+OnAfterGetCurrRecord	cells	absent
+view	cells	primary key order, no filter or mark
+OnFindRecord	rule
+row count	rule	1|2|10|30
+Rec row position	rule	1|15|30

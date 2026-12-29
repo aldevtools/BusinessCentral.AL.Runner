@@ -1,6 +1,7 @@
-//! The rows above the row a list opened on (`read_rows_above_the_moved_rec`).
+//! The rows above the row a list opened on (`read_rows_above_the_moved_rec`, `fill_temp_list_from_rec`).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -80,8 +81,87 @@ impl Session {
         s.moved_rec_open_partial = (s.window.holds_over_a_load()).then_some(UnreadEdges {
             above: top_unread,
             below: !end_reached,
+            stood_first: false,
         });
         drop(s);
+        Ok(())
+    }
+
+    /// A List over a temporary table that a test opens on a row other than the first of the view, after the rows from it on
+    /// are read (assumption `temp-list-opens-from-rec`, al-runner issue 12438). Only the measured page shape: `Editable =
+    /// false`, no SourceTableView, tree repeater, part, page extension or event subscriber, OpenView, OnAfterGetRecord that
+    /// sets neither Rec nor a header value, neither OnNextRecord nor OnAfterGetCurrRecord, primary key order and no filter.
+    /// The row was left there by OnOpenPage, and a page with OnFindRecord answered it as it was.
+    pub(super) fn temp_list_opens_from_rec(&mut self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        let page = {
+            let s = st.borrow();
+            s.test_open_view() && s.parts.is_empty() && s.hidden_parts.is_empty() && s.host.is_none()
+        } && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && self.page_property_is(st, "editable", "false")
+            && !self.engine().program.objects[object]
+                .properties
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+            && self.unextended_unsubscribed(st)
+            && self.declares(st, "onopenpage")
+            && self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onnextrecord")
+            && !self.declares(st, "onaftergetcurrrecord")
+            && !self.has_tree_repeater(st)
+            && !self.row_trigger_sets_rec_or_header_value(st);
+        let rec = self.page_rec(st);
+        let r = rec.borrow();
+        page && r.temporary && r.filters.is_empty() && Self::primary_key_view(&r)
+    }
+
+    /// The open read of `temp_list_opens_from_rec`: the row is read again when rows followed it, then up to a window of
+    /// rows above it, and nothing after them; the client holds them all and stands on the row (the probe's `*Open_*` cells,
+    /// 1 to 30 rows).
+    pub(super) fn fill_temp_list_from_rec(
+        &mut self,
+        st: &St,
+        mut forward: Vec<crate::pages::WindowRow>,
+        end_reached: bool,
+    ) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let mut start = self.table(&rec)?.primary_key(&forward[0].stored);
+        self.ret_used = true;
+        self.record_op(RecordOp::Get, &rec, &mut start)?;
+        if forward.len() > 1 {
+            self.populate_current(st)?;
+            forward[0].shown = rec.borrow().fields.to_vec();
+        }
+        let mut above = Vec::new();
+        let mut top_unread = false;
+        while self.nav_next(st, -1)? {
+            if is_a_load(above.len()) {
+                top_unread = true;
+                break;
+            }
+            let key = self.row_key(&rec)?;
+            let stored = rec.borrow().fields.to_vec();
+            self.populate_current(st)?;
+            above.push(crate::pages::WindowRow {
+                key,
+                stored,
+                shown: rec.borrow().fields.to_vec(),
+            });
+        }
+        if !above.is_empty() {
+            assume(Assumption::TempListOpensFromRec);
+        }
+        above.reverse();
+        rec.borrow_mut().fields = forward[0].shown.clone().into();
+        self.set_xrec_fields(st, forward[0].stored.clone());
+        above.extend(forward);
+        let mut s = st.borrow_mut();
+        s.window.set_rows(above);
+        s.moved_rec_open_partial = (s.window.holds_over_a_load()).then_some(UnreadEdges {
+            above: top_unread,
+            below: !end_reached,
+            stood_first: true,
+        });
         Ok(())
     }
 }
