@@ -123,8 +123,8 @@ pub fn is_client_capability(clr_type: &str) -> bool {
 }
 
 /// System Application's page 1990 "Checklist Banner" asks it in OnOpenPage (al-runner issue 12430). Its static
-/// `IsAvailable()` answers No like the types of [`is_client_capability`], but on the assumption
-/// `run-on-client-tour-is-available` until corpus PR 3036 is pinned.
+/// `IsAvailable()` answers No like the types of [`is_client_capability`], but only for the declarations of the assumption
+/// `run-on-client-tour-is-available`, until corpus PR 3036 is pinned.
 pub const CLIENT_TOUR: &str = "Microsoft.Dynamics.Nav.Client.Capabilities.Tour";
 
 /// The members of a `[RunOnClient]` variable whose call raises DotNetFromAlNotSupported in a test session (besides the

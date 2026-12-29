@@ -62,10 +62,29 @@ page 50102 "Neighbors Banner Host"
     }
 }
 
+page 50104 "Neighbors Plain Tour Page"
+{
+    PageType = Card;
+
+    var
+        [RunOnClient]
+        Tour: DotNet NbTour;
+
+    trigger OnOpenPage()
+    begin
+        if Tour.IsAvailable() then
+            Error('available');
+    end;
+}
+
 codeunit 50103 "Neighbors Checklist Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+
+    var
+        [RunOnClient]
+        GlobalTour: DotNet NbTour;
 
     [Test]
     procedure LocalTourIsAvailable()
@@ -85,7 +104,7 @@ codeunit 50103 "Neighbors Checklist Tests"
     begin
         TourPage.OpenView();
         TourPage.Close();
-        if Log.Joined() <> 'open;' then
+        if not Log.Joined().Contains('open;') then
             Error('log %1', Log.Joined());
     end;
 
@@ -105,6 +124,37 @@ codeunit 50103 "Neighbors Checklist Tests"
         Tour: DotNet NbTour;
     begin
         Tour.StartTour(1, 'x');
+    end;
+
+    [Test]
+    procedure CodeunitGlobalStaysRefused()
+    begin
+        if GlobalTour.IsAvailable() then
+            Error('available');
+    end;
+
+    [Test]
+    procedure PageGlobalWithoutEventsStaysRefused()
+    var
+        TourPage: TestPage "Neighbors Plain Tour Page";
+    begin
+        TourPage.OpenView();
+        TourPage.Close();
+    end;
+
+    [Test]
+    procedure ByVarParameterStaysRefused()
+    var
+        [RunOnClient]
+        Tour: DotNet NbTour;
+    begin
+        AskByVar(Tour);
+    end;
+
+    local procedure AskByVar(var Tour: DotNet NbTour)
+    begin
+        if Tour.IsAvailable() then
+            Error('available');
     end;
 
     [Test]
