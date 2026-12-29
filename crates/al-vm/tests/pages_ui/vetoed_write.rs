@@ -230,9 +230,6 @@ fn an_insert_on_a_stored_key_fails_once_at_the_write() {
 #[test]
 fn a_stored_key_on_a_page_without_on_insert_record_keeps_mains_error() {
     take_hits();
-    assert_eq!(
-        text(run_in(SRC, "VW", "StoredKeyNoTrigger")),
-        "DB:RecordExists 2a,3c,"
-    );
+    assert_eq!(text(run_in(SRC, "VW", "StoredKeyNoTrigger")), "DB:RecordExists 2a,3c,");
     assert_eq!(take_hits(), Vec::<Assumption>::new());
 }
