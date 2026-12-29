@@ -2,6 +2,7 @@
 //! with format strings other than `<Precision,..>` and `<Standard Format,2>` (al-runner issue 5737; corpus
 //! corpus:"LT AT Precision Std Format 2"/RO_IntegerOfDecimalPlacesField_Repro, corpus:"LT AT Precision Std Format 2"/RoQsRow, corpus:"LT AT Precision Std Format 2"/RoRoRow, corpus:"LT AT Precision Std Format 2"/RoQsValues, corpus:"LT AT Precision Std Format 2"/RoRoValues, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_DeDe, tests RO_*, tables 87356 and 88442).
 
+use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_sema::workspace::AppSource;
@@ -468,6 +469,22 @@ fn lone_standard_formats_take_the_places_of_every_field_kind() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Another spelling of a lone standard format on a unit amount gave the variable's text before. Where a Length cuts the
+/// added zeros off, the text is still that one and takes no mark of the field's rule.
+#[test]
+fn a_length_that_cuts_the_added_zeros_off_is_not_flagged() {
+    let mut marked = vec![];
+    for (d, len, want, flagged) in [("1234", 5, "1,234", false), ("12", -4, "12.0", true)] {
+        clear_hits();
+        let got = one("28.0", "UnitAmount", d, "<standard format,0>", len).unwrap();
+        let has = take_hits().contains(&Assumption::DecimalFieldFormatString);
+        if got != want || has != flagged {
+            marked.push(format!("{d} {len}: got {got:?}, flagged {has}"));
+        }
+    }
+    assert!(marked.is_empty(), "{}", marked.join("\n"));
 }
 
 /// Shapes nobody measured keep the answer they had before the field's rule: another lone standard format with a Length, and

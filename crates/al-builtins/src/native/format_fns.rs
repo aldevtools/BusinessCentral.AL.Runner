@@ -2,7 +2,7 @@ use super::format_field_codes::{
     FIELD_FORMAT_STRINGS, FieldKind, Route, covered_field_template, fieldref_formats_stored_value, route,
 };
 use super::*;
-use crate::assumptions::{Assumption, assume};
+use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
 
 /// `Format(V, Length, Number)` with `V` declared as a Variant: the standard format numbers 3 to 8 do not exist for a Variant
 /// (corpus:"LT ScT Fmt Decimal Nums" FormatNumbers_*), though a Decimal variable has 3 and 4.
@@ -180,10 +180,13 @@ fn format_field_string(
     }
     let language = ctx.language();
     let places = (min, negative_zero, unpadded);
-    let out = format_string_out(
-        crate::formatstr::format_with_field_places(&Value::Decimal(rounded), len, template, places, ctx),
-        language,
-    );
+    let (out, mut marks) = with_marks_apart(|| {
+        let value = Value::Decimal(rounded);
+        format_string_out(
+            crate::formatstr::format_with_field_places(&value, len, template, places, ctx),
+            language,
+        )
+    });
     // A Decimal variable raises the invalid-format error for every unmeasured `<1000Character,x>` with `<Integer Thousand>`
     // (`formatstr::separators`), also where BC takes the string. The field does not repeat that error, except the unit amount, whose
     // answer it was before the field's rule.
@@ -198,6 +201,11 @@ fn format_field_string(
     } else {
         covered_field_template(template)
     };
+    // A unit amount's string that gives the variable's text rests on no field place, also where the Length cut one off.
+    if unit_amount && pinned && !FIELD_FORMAT_STRINGS.contains(&template) {
+        marks = marks.without(HitBits::EMPTY.with(Assumption::DecimalFieldFormatString));
+    }
+    add_hit_bits(marks);
     if !pinned && !matches!(out, Err(Signal::Unsupported(_))) {
         assume(Assumption::DecimalFieldFormatString);
     }
