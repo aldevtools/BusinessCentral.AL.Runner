@@ -118,6 +118,7 @@ impl Session {
         ) {
             let temporary = rec.borrow().temporary;
             self.unseeded_read(t, temporary, method.name())?;
+            self.group1_record_reads(rec)?;
             self.coverage_read(t, temporary)?;
             // `Count` stays answered (it counts only the companies the runtime knows): refusing it loses the baseline case
             // corpus:"PA Misc Contracts"/Company_Names (69815, `Count() >= 1`). Kept, not pinned.
