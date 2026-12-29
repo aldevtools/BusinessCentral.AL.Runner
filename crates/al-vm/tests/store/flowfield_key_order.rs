@@ -771,8 +771,10 @@ codeunit 69973 "WS Probe"
     procedure Run(): Text
     var
         L: Record "WS Line";
+        Other: Record "WS Line";
         Ref: RecordRef;
         Steps: Integer;
+        PAGEVARS
     begin
         Seed();
         BODY
@@ -782,7 +784,8 @@ codeunit 69973 "WS Probe"
 "#;
 
 fn walk(body: &str) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
-    al_testkit::run_in(&WALK.replace("BODY", body), "WS Probe", "Run")
+    let src = WALK.replace("BODY", body).replace("PAGEVARS", "");
+    al_testkit::run_in(&src, "WS Probe", "Run")
 }
 
 #[track_caller]
@@ -872,4 +875,79 @@ fn a_modify_that_moves_the_row_refuses_the_next_also_after_an_unlisted_method() 
     let start = "L.SetCurrentKey(ByNumber); L.FindFirst(); L.Link := 'P4'; L.Modify();";
     walk_refuses(&format!("{start} Steps := L.Next();"));
     walk_refuses(&format!("{start} L.LockTable(); Steps := L.Next();"));
+}
+
+#[test]
+fn an_assigned_row_of_another_variable_is_not_the_row_of_the_stamp() {
+    // `Other` read its row before the write, `L` after it: the stamp of `L` says nothing about the row it now holds.
+    let start = "Other.SetCurrentKey(ByFirst); Other.FindLast(); MoveInFirst('P4', 'P0'); L.SetCurrentKey(ByFirst); L.FindFirst();";
+    walk_refuses(&format!("{start} L := Other; Steps := L.Next(-1);"));
+    // `Copy` brings the stamp of the source, which is older than the write.
+    walk_refuses(&format!("{start} L.Copy(Other); Steps := L.Next(-1);"));
+}
+
+/// `WALK` with a list page: its action `Start` runs `START` on the page's Rec, its action `Step` then calls `Rec.Next()`.
+const WALK_PAGE: &str = r#"
+codeunit 69974 "WS Step"
+{
+    SingleInstance = true;
+    procedure Set(NewText: Text) begin Result := NewText; end;
+    procedure Get(): Text begin exit(Result); end;
+    var Result: Text;
+}
+page 69975 "WS Lines"
+{
+    PageType = List;
+    SourceTable = "WS Line";
+    layout { area(Content) { repeater(Rows) { field(Doc; Rec.Doc) { } field(Line; Rec.Line) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(Start) { trigger OnAction() begin START end; }
+            action(Step)
+            {
+                trigger OnAction()
+                var StepResult: Codeunit "WS Step"; Steps: Integer;
+                begin
+                    Steps := Rec.Next();
+                    StepResult.Set(Format(Steps) + Rec.Doc + Format(Rec.Line));
+                end;
+            }
+        }
+    }
+}
+"#;
+
+/// `Rec.Next()` in a page action, after the action `start` and the test code `between`.
+fn page_walk(start: &str, between: &str) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
+    let run = format!(
+        "Lines.OpenEdit(); Lines.First(); Lines.Start.Invoke(); {between} Lines.Step.Invoke(); exit(StepResult.Get());"
+    );
+    let vars = r#"Lines: TestPage "WS Lines"; StepResult: Codeunit "WS Step";"#;
+    let src = WALK.replace("BODY", &run).replace("PAGEVARS", vars) + &WALK_PAGE.replace("START", start);
+    al_testkit::run_in(&src, "WS Probe", "Run")
+}
+
+#[test]
+fn a_row_the_page_put_into_rec_is_not_the_row_of_the_stamp() {
+    let find_set = "Rec.SetCurrentKey(ByFirst); Rec.FindSet();";
+    for between in [
+        "Lines.Next(); MoveInFirst('P4', 'P0');",
+        "MoveInFirst('P4', 'P0'); Lines.Next();",
+        "MoveInFirst('P4', 'P0');",
+    ] {
+        let r = page_walk(find_set, between);
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{between}: {r:?}"
+        );
+    }
+}
+
+#[test]
+fn a_row_the_page_put_into_rec_is_not_the_row_an_own_modify_moved() {
+    // `ByNumber` ran before the assumption: only the own `Modify` of the row in the buffer refuses its `Next`.
+    let moved = "Rec.SetCurrentKey(ByNumber); Rec.FindFirst(); Rec.Link := 'P4'; Rec.Modify();";
+    assert_eq!(text(page_walk(moved, "Lines.GoToKey('A', 20);")), "1B10");
 }
