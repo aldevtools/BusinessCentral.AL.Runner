@@ -21,8 +21,11 @@ lookup source written since the read, form Find() = =>	nothing	corpus-pr3024:"RE
 lookup source written since the read, form Find() = =>	another table, after a Get	corpus-pr3024:"REC KPK Find Tests"/FindsAfterGetSearchFromTheRowAsRead
 lookup source written since the read, form > <	nothing	corpus-pr3024:"REC KPK Tests"/Find_Compare
 lookup source written since the read, form > <	another table	NOT MEASURED no open probe
-own table written by another variable since the read, form > <	nothing	corpus-pr3024:"REC KPK Tests"/Find_Compare
-own table written by another variable since the read, form > <	insert, delete or modify	NOT MEASURED no open probe
+own table written since the read by any variable, form > <	nothing	corpus-pr3024:"REC KPK Tests"/Find_Compare
+own table written since the read by any variable, form > <	another variable's insert, delete or modify	NOT MEASURED no open probe
+own table written since the read by any variable, form > <	the own Modify that moves no row	NOT MEASURED no open probe
+write since the read, then SetPosition, form =	nothing	corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads
+write since the read, then SetPosition, form =	a lookup source or the own table	NOT MEASURED no open probe
 form after an own Modify of a link field	()	corpus-pr3024:"REC KLC Tests"/Equal_Rec_AfterModify
 form after an own Modify of a link field	=	corpus-pr3024:"REC KLC Tests"/Equal_Rec_AfterModify
 form after an own Modify of a link field	=>	corpus-pr3024:"REC KLC Tests"/Equal_Rec_AfterModify

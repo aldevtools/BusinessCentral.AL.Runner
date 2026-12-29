@@ -49,7 +49,7 @@ pub struct Stand {
     pub own_moved: bool,
     /// A lookup source was written since the read, and a `Find()` or `=` that answered false made a new stamp after it.
     pub source_written: bool,
-    /// The same for the record's own table. The variable's own `Modify` that moves no row does not count.
+    /// The same for the record's own table, or the variable's own `Modify` that moves no row was counted as seen.
     pub table_written: bool,
 }
 

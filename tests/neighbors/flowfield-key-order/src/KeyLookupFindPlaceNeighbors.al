@@ -206,6 +206,46 @@ codeunit 69613 "FFP Tests"
     end;
 
     [Test]
+    procedure FindEqual_SetPositionAfterSourceWriteAndAFalseFind_NotRun()
+    var
+        L: Record "FUB Line";
+        S: Record "FUB Source";
+    begin
+        ReadE(L);
+        S.Get('Y');
+        S.Rank := 'U';
+        S.Modify();
+        FindNothing(L);
+        L.SetPosition(L.GetPosition());
+        L.Find('=');
+    end;
+
+    [Test]
+    procedure FindEqual_SetPositionAfterTableWriteAndAFalseFind_NotRun()
+    var
+        L: Record "FUB Line";
+        Other: Record "FUB Line";
+    begin
+        Seed();
+        L.SetCurrentKey(ByRank);
+        L.FindFirst();
+        Other.Get('F');
+        Other.Modify();
+        FindNothing(L);
+        L.SetPosition(L.GetPosition());
+        L.Find('=');
+    end;
+
+    local procedure FindNothing(var L: Record "FUB Line")
+    begin
+        // A range, not one value: one primary key is another route.
+        L.SetRange(No, 'Q', 'R');
+        if L.Find('=') then
+            Error('found');
+        L.SetRange(No);
+    end;
+
+    [Test]
     procedure FindEqual_RenameAfterSourceWrite_NotRun()
     var
         L: Record "FUB Line";
@@ -325,6 +365,39 @@ codeunit 69613 "FFP Tests"
         L.Link := 'X';
         L.Modify();
         L.Find('<');
+    end;
+
+    [Test]
+    procedure FindGreater_AfterOwnModifyThatMovesNoRow_NotRun()
+    var
+        L: Record "FUB Line";
+    begin
+        ReadE(L);
+        L.Modify();
+        L.Find('>');
+    end;
+
+    [Test]
+    procedure FindLess_AfterOwnModifyThatMovesNoRow_NotRun()
+    var
+        L: Record "FUB Line";
+    begin
+        Seed();
+        L.SetCurrentKey(ByRank);
+        L.FindLast();
+        L.Modify();
+        L.Find('<');
+    end;
+
+    [Test]
+    procedure FindEqual_SetPositionAfterOwnModifyThatMovesNoRow_NotRun()
+    var
+        L: Record "FUB Line";
+    begin
+        ReadE(L);
+        L.Modify();
+        L.SetPosition(L.GetPosition());
+        L.Find('=');
     end;
 }
 
