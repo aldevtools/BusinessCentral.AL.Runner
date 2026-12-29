@@ -22,6 +22,7 @@ pub mod client_arrival;
 mod close;
 mod closed;
 mod control_onvalidate;
+mod editable_left;
 mod list_view;
 mod lookup_left;
 mod marked_action;
@@ -40,6 +41,7 @@ pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
 pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
+pub use editable_left::{EditableLeft, LeftValue};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use marked_action::{LastSave, MarkedAction};
@@ -682,8 +684,8 @@ pub struct PageState {
     pub static_run_record_only: bool,
     /// What page code assigned to `CurrPage.Editable` while this page opened (`OpenEditable`). Set again at each open.
     pub open_editable: OpenEditable,
-    /// `LookupMode` was called and `open_editable` forgot an assignment (`lookup_ok_assigned.rs`).
-    pub open_editable_forgotten: bool,
+    /// What OnInit and the opens before this one left for the OK of a lookup run (`lookup_ok_assigned.rs`).
+    pub editable_left: EditableLeft,
     /// Page code assigned `CurrPage.Editable` after the page opened (a row trigger, an action, a procedure another page
     /// called). Set again at each open.
     pub editable_set_after_open: bool,
@@ -1957,10 +1959,10 @@ impl PageState {
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
         self.filter_reading = Default::default();
-        self.open_editable_forgotten |= self.open_editable != OpenEditable::Unset;
+        self.keep_editable_left();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
-        self.close.refusal_if_unhandled = None;
+        self.close.refusal_if_query_raises = None;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;

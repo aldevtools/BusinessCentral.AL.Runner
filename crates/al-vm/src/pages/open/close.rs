@@ -1,5 +1,6 @@
 use super::*;
 use crate::pages::close_save_failed::Route;
+use crate::pages::lookup_ok_assigned::refuse_raising_query;
 use crate::pages::page_run_close::PageRunClose;
 use crate::pages::platform_close::action_value;
 use crate::state::ImmediateErrors;
@@ -459,10 +460,7 @@ impl Session {
                 let shown = self.ui_message(e.message);
                 let mut shown = self.request_ext_query_error_shown(st, shown);
                 if let Err(Signal::Error(delivery)) = &mut shown {
-                    // BC's error of this shape is not reproduced (`lookup_ok_assigned.rs`, corpus PR 3033).
-                    if let Some(refusal) = st.borrow().close.refusal_if_unhandled.clone() {
-                        return Err(Signal::unsupported(refusal));
-                    }
+                    refuse_raising_query(st)?;
                     st.borrow_mut()
                         .close
                         .query_message_failed(delivery, &mut self.pages.query_message_deliveries);
@@ -486,7 +484,11 @@ impl Session {
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
-        if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
+        let allowed = self.page_event(st, "onqueryclosepageevent", Some(true), None);
+        if matches!(allowed, Err(Signal::Error(_))) {
+            refuse_raising_query(st)?;
+        }
+        if !allowed? {
             st.borrow_mut().close.refused_by_subscriber();
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);

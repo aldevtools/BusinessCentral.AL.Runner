@@ -113,9 +113,10 @@ pub struct CloseOutcome {
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).
     test_closed_in_handler: bool,
-    /// The refusal `modal_builtin_found` did not raise because `lookup_ok_assigned.rs` answered OK. A close raises it when
-    /// no handler takes the message of an OnQueryClosePage error. Cleared at each open.
-    pub refusal_if_unhandled: Option<String>,
+    /// `lookup_ok_assigned.rs` changed the answer for OK. A close raises this refusal when no handler takes the message of an
+    /// OnQueryClosePage error, or when a subscriber of OnQueryClosePageEvent raises: what Business Central does then
+    /// (`TestWrapped:MissingUIHandler` out of the action) is not reproduced. Cleared at each open.
+    pub refusal_if_query_raises: Option<String>,
 }
 
 impl CloseOutcome {

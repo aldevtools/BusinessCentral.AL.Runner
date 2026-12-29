@@ -106,7 +106,7 @@ closed_check! {
     data_caption_due: !*data_caption_due,
     static_run_record_only: !*static_run_record_only,
     open_editable: untouched(open_editable),
-    open_editable_forgotten: !*open_editable_forgotten,
+    editable_left: untouched(editable_left),
     editable_set_after_open: !*editable_set_after_open,
     test_filters: test_filters.is_empty(),
     test_filter_named: test_filter_named.is_none(),
