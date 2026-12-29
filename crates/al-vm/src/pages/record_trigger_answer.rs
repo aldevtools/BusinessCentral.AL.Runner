@@ -36,6 +36,22 @@ pub(crate) fn starts_yes(r: &ir::Routine) -> bool {
             .any(|n| r.name.eq_ignore_ascii_case(n))
 }
 
+/// Gives the named return value of such a trigger its Yes. A record trigger of an unmeasured save keeps the default No: its
+/// hidden `__given` is set instead, so that no mark of the preset runs (al-sema lower/trigger_answer.rs).
+pub(crate) fn preset_trigger_answer(r: &ir::Routine, unmeasured_save: bool, locals: &mut [Value]) {
+    let Some(ret) = r.ret_local.filter(|_| starts_yes(r)) else {
+        return;
+    };
+    let slot = if unmeasured_save && !r.name.eq_ignore_ascii_case("OnQueryClosePage") {
+        r.locals.iter().position(|s| s.name == "__given")
+    } else {
+        Some(ret)
+    };
+    if let Some(slot) = slot {
+        locals[slot] = Value::Boolean(true);
+    }
+}
+
 /// The probe's cards (corpus:page:"PG6 RT Cond Card" "PG6 RT Cond Card", corpus:page:"PG6 RT False Card" "PG6 RT False Card"): the three record triggers,
 /// fields of Rec in a group, no action, plain properties; the table logs in OnInsert and OnModify (:34, :41).
 const CODE: PinnedCode = PinnedCode {
@@ -86,13 +102,8 @@ impl Session {
             return Ok(None);
         }
         // A named return value answers with the value it ends with (al-sema lower/trigger_answer.rs marks a Yes that is the
-        // preset). Where a `:=` may not have run and the row is stale, main's refusal stays.
-        if b {
-            if self.pages.stale_row && may_keep_preset(routine) {
-                return unsupported(format!(
-                    "the page's {name} trigger ended with its named return value set to false (measured only for the probe's Card)"
-                ));
-            }
+        // preset). An unmeasured save starts it as No, where only a value some `:=` can give is read, as before.
+        if b || self.pages.unmeasured_save && !assigns(routine) {
             return Ok(None);
         }
         // corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext,
@@ -422,13 +433,12 @@ impl Session {
     }
 }
 
-/// Whether a run of `routine` can end with its named return value still the preset: it has a `:=` that some run skips.
-fn may_keep_preset(routine: &ir::Routine) -> bool {
+/// Whether `routine` has a `:=` to its named return value.
+fn assigns(routine: &ir::Routine) -> bool {
     let Some(local) = routine.ret_local else { return false };
-    let place = ir::Place::Local(local);
     let mut assigns = false;
-    al_ir::types::stmt_assigns(&routine.body, &mut |p, _| assigns |= *p == place);
-    assigns && !ir::walk::assigned_on_every_run(&routine.body, &place)
+    al_ir::types::stmt_assigns(&routine.body, &mut |p, _| assigns |= *p == ir::Place::Local(local));
+    assigns
 }
 
 /// The body forms of the probe's record triggers.

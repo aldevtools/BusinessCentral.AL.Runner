@@ -1,7 +1,8 @@
 //! The assumption marks of a page's Boolean close and record triggers (al-runner issue 12341). Their return value starts
 //! as Yes and is read at the end as it is: al-vm presets it (pages/record_trigger_answer.rs `starts_yes`), so the body
 //! needs no change here. This module only marks the runs in which that preset gives an answer or a read the pinned
-//! corpus does not have yet (corpus PR 3020). It never decides an answer.
+//! corpus does not have yet (corpus PR 3020). It never decides an answer. The hidden local is named `__given`: al-vm sets it
+//! where it does not preset (a save no cell measures), so that no mark runs there.
 //!
 //! Entry point: `mark_preset`, on the lowered body.
 

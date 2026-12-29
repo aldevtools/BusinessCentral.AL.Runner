@@ -453,7 +453,7 @@ mod post_left_new_line;
 mod provider_hidden;
 mod read_page_again;
 mod record_trigger_answer;
-pub(crate) use record_trigger_answer::starts_yes;
+pub(crate) use record_trigger_answer::{preset_trigger_answer, starts_yes};
 mod refill;
 mod refresh_new_line;
 mod rows;

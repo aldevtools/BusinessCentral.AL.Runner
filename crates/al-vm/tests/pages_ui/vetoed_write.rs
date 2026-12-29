@@ -93,8 +93,41 @@ page 75474 "VW Temp Card"
     trigger OnOpenPage() begin Rec.Id := 2; Rec.Name := 'a'; Rec.Insert(); end;
     trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin Result := false; end;
 }
+page 75475 "VW Kept Preset Sheet"
+{
+    PageType = Worksheet; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin if Rec.Id = 99 then Result := true; end;
+}
+page 75476 "VW Reads Preset Sheet"
+{
+    PageType = Worksheet; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin if Result then Error('yes'); Result := true; end;
+}
+page 75477 "VW Unassigned Sheet"
+{
+    PageType = Worksheet; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin end;
+}
 codeunit 75469 VW
 {
+    procedure KeptPresetWrite()
+    var P: TestPage "VW Kept Preset Sheet";
+    begin
+        Seed(); P.OpenEdit(); P.New(); P.Id.SetValue(1); P.Name.SetValue('b'); P.Close();
+    end;
+    procedure ReadsPresetWrite(): Text
+    var P: TestPage "VW Reads Preset Sheet";
+    begin
+        Seed(); P.OpenEdit(); P.New(); P.Id.SetValue(1); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
+    procedure UnassignedWrite(): Text
+    var P: TestPage "VW Unassigned Sheet";
+    begin
+        Seed(); P.OpenEdit(); P.New(); P.Id.SetValue(1); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
     procedure TempCardWrite() R: Text
     var P: TestPage "VW Temp Card";
     begin
@@ -310,6 +343,20 @@ fn an_unmeasured_page_or_key_keeps_mains_silent_veto() {
     }
     // Main refuses a named No there.
     let r = run_in(SRC, "VW", "BlankKeyNamedWrite");
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(w)) if w.contains("named return value set to false")),
+        "{r:?}"
+    );
+    assert_eq!(take_hits(), Vec::<Assumption>::new());
+}
+
+#[test]
+fn an_unmeasured_page_starts_the_named_value_as_no_and_marks_nothing() {
+    take_hits();
+    for proc in ["ReadsPresetWrite", "UnassignedWrite"] {
+        assert_eq!(text(run_in(SRC, "VW", proc)), "1b,2a,3c,", "{proc}");
+    }
+    let r = run_in(SRC, "VW", "KeptPresetWrite");
     assert!(
         matches!(&r, Err(Signal::Unsupported(w)) if w.contains("named return value set to false")),
         "{r:?}"

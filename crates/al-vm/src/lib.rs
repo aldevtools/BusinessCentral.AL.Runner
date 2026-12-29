@@ -2595,9 +2595,7 @@ impl Session {
                 locals.push(v);
             }
         }
-        if let Some(l) = r.ret_local.filter(|_| pages::starts_yes(r)) {
-            locals[l] = Value::Boolean(true);
-        }
+        pages::preset_trigger_answer(r, self.pages.unmeasured_save, &mut locals);
         let mut args = args;
         // The call whose by-value arguments `blob_transfer::Argument` measures.
         let measured_call =
