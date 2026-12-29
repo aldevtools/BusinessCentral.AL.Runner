@@ -497,7 +497,8 @@ impl Session {
             if !internal && doubts & DOUBT_MODE_READ != 0 {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageRowReread);
             }
-            let allowed = DOUBT_KEPT | DOUBT_ASSUMED | DOUBT_LOOKUP | DOUBT_MODE_READ | if rec_method { DOUBT_LAST } else { 0 };
+            let allowed =
+                DOUBT_KEPT | DOUBT_ASSUMED | DOUBT_LOOKUP | DOUBT_MODE_READ | if rec_method { DOUBT_LAST } else { 0 };
             if !internal && doubts & !allowed != 0 {
                 return unsupported(format!(
                     "control {} shows an expression computed when it is read, after {}, whose refresh of the page is not pinned",

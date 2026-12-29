@@ -229,6 +229,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
 - `pages/` (190 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `pages/action_save.rs`: Whether the client saves around a page action. Entry: `client_saves_after_action`.
+- `pages/close_without_row.rs`: Platform close of a page whose row is gone. Entry: `close_without_row`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.

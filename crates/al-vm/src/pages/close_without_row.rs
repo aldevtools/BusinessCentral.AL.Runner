@@ -34,7 +34,7 @@ impl Session {
                 self.clear_rec(&part);
             }
             Self::lose_cursor(st);
-            st.borrow_mut().close.left_open_without_row();
+            st.borrow_mut().close.left_open_without_row(by);
         }
         Ok(())
     }
@@ -96,14 +96,16 @@ impl Session {
         }
         match (by, first_error) {
             (RowGoneBy::OtherPage, Some(e)) => {
-                let text = if is_empty_error(&e) { EMPTY_ERROR_TEXT } else { &e.message };
+                let text = if is_empty_error(&e) {
+                    EMPTY_ERROR_TEXT
+                } else {
+                    &e.message
+                };
                 Err(closing_error(text))
             }
             // View goes on with the parts of the closed page (Quiet_ViewOut), not over a part without rows (Quiet_ViewOut_NoLine)
             // or one that never opened (QuietNever_ViewOut).
-            (RowGoneBy::View, _) if part_shows_row => {
-                Err(error_code("Server page is not open.","NSFormNotOpened"))
-            }
+            (RowGoneBy::View, _) if part_shows_row => Err(error_code("Server page is not open.", "NSFormNotOpened")),
             _ => Ok(Value::Null),
         }
     }
@@ -131,7 +133,10 @@ impl Session {
             return Ok(());
         }
         let raised = if e.code == "MissingUIHandler" {
-            AlError { code: "TestWrapped".into(), ..e }
+            AlError {
+                code: "TestWrapped".into(),
+                ..e
+            }
         } else {
             al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
             match self.ui_message(e.message) {
@@ -147,23 +152,30 @@ impl Session {
     }
 
     /// Before an own action of a page `close_without_row` left open: the row it lost is read once more when its view holds rows
-    /// (Del_No, Jump_No), not over an empty view (Filter_No). `true`: `st` is such a page.
-    pub(super) fn read_left_row_before_action(&mut self, st: &St) -> Result<bool, Signal> {
+    /// (Del_No, Jump_No), not over an empty view (Filter_No). `Some`: `st` is such a page, and what took its row.
+    pub(super) fn read_left_row_before_action(&mut self, st: &St) -> Result<Option<RowGoneBy>, Signal> {
         let left = {
             let s = st.borrow();
-            s.open && s.cursor == Cursor::None && s.close.is_left_open_without_row()
+            if s.open && s.cursor == Cursor::None {
+                s.close.left_without_row_by()
+            } else {
+                None
+            }
         };
-        if left && self.view_row_count(st)? > 0 {
+        if let Some(by) = left
+            && self.view_row_count(st)? > 0
+        {
             self.populate_current(st)?;
             // The page still shows no row while the action runs, and after one that fails.
-            st.borrow_mut().close.left_open_without_row();
+            st.borrow_mut().close.left_open_without_row(by);
         }
         Ok(left)
     }
 
     /// After that action: the row nearest to the lost one is read, then found again with OnFindRecord(`=><`) (Del_No, Jump_No).
-    /// Over an empty view only OnFindRecord and OnAfterGetCurrRecord run, on an empty Rec (Filter_No).
-    pub(super) fn find_row_after_action(&mut self, st: &St) -> Result<(), Signal> {
+    /// Over an empty view OnFindRecord and OnAfterGetCurrRecord run on an empty Rec (Filter_No), the latter not when the page's
+    /// own View lost the row (NoFind_ViewDelOnly_No, NoFind_ViewOutOnly_No).
+    pub(super) fn find_row_after_action(&mut self, st: &St, by: RowGoneBy) -> Result<(), Signal> {
         if !st.borrow().open || st.borrow().cursor != Cursor::None {
             return Ok(());
         }
@@ -172,21 +184,27 @@ impl Session {
         nearest.borrow_mut().position = None;
         self.ret_used = true;
         if matches!(
-            self.record_op(al_builtins::record_op::RecordOp::Find, &nearest, &mut [Value::Text("=><".into())])?,
+            self.record_op(
+                al_builtins::record_op::RecordOp::Find,
+                &nearest,
+                &mut [Value::Text("=><".into())]
+            )?,
             Value::Boolean(true)
         ) {
             rec.borrow_mut().fields = nearest.borrow().fields.clone();
             self.populate_current(st)?;
         }
         rec.borrow_mut().position = None;
-        if self.nav_find(st, "=><")? {
+        let found = self.nav_find(st, "=><")?;
+        if found {
             st.borrow_mut().cursor = Cursor::Row;
             self.populate_current(st)?;
         } else {
-            let table = rec.borrow().table as usize;
-            rec.borrow_mut().fields = self.initial_fields(table);
+            self.clear_rec(st);
         }
-        self.current_record_trigger(st, None)?;
+        if found || by == RowGoneBy::OtherPage {
+            self.current_record_trigger(st, None)?;
+        }
         // The parts follow (Both_Del_PartNo `r2=ok:Y,ok:Y`).
         self.refresh_linked_parts_after_save(st)?;
         self.shown_refresh(st);

@@ -96,8 +96,8 @@ enum RowGone {
     No,
     /// It runs now.
     Closing(RowGoneBy),
-    /// OnQueryClosePage refused it: the page is open without a row.
-    LeftOpen,
+    /// OnQueryClosePage refused it, or failed with an error that does not close: the page is open without a row.
+    LeftOpen(RowGoneBy),
 }
 
 /// What the last close of a page left. Every field starts false (`Default`).
@@ -165,18 +165,26 @@ impl CloseOutcome {
     pub fn row_gone_by(&self) -> Option<RowGoneBy> {
         match self.row_gone {
             RowGone::Closing(by) => Some(by),
-            RowGone::No | RowGone::LeftOpen => None,
+            RowGone::No | RowGone::LeftOpen(_) => None,
         }
     }
 
-    /// That close was refused: the page stays open without a row, until it reads one (`row_read`).
-    pub fn left_open_without_row(&mut self) {
-        self.row_gone = RowGone::LeftOpen;
+    /// That close did not close the page: it stays open without a row, until it reads one (`row_read`).
+    pub fn left_open_without_row(&mut self, by: RowGoneBy) {
+        self.row_gone = RowGone::LeftOpen(by);
     }
 
-    /// Whether the page is open without a row after that refused close.
+    /// What started the close that left the page open without a row.
+    pub fn left_without_row_by(&self) -> Option<RowGoneBy> {
+        match self.row_gone {
+            RowGone::LeftOpen(by) => Some(by),
+            RowGone::No | RowGone::Closing(_) => None,
+        }
+    }
+
+    /// Whether the page is open without a row after such a close.
     pub fn is_left_open_without_row(&self) -> bool {
-        self.row_gone == RowGone::LeftOpen
+        self.left_without_row_by().is_some()
     }
 
     /// The page reads a row.
@@ -371,7 +379,27 @@ impl CloseOutcome {
 
 #[cfg(test)]
 mod tests {
-    use super::CloseOutcome;
+    use super::{CloseOutcome, RowGoneBy};
+
+    #[test]
+    fn a_page_left_open_without_a_row_stays_so_until_it_reads_one() {
+        let mut c = CloseOutcome::default();
+        c.refused_by_error("Dialog");
+        c.row_gone(RowGoneBy::View);
+        assert!(!c.error() && c.row_gone_by() == Some(RowGoneBy::View) && !c.is_left_open_without_row());
+        // A read of the row while the close runs does not end it.
+        c.row_read();
+        assert_eq!(c.row_gone_by(), Some(RowGoneBy::View));
+        c.row_gone_close_ended();
+        assert_eq!((c.row_gone_by(), c.left_without_row_by()), (None, None));
+        c.left_open_without_row(RowGoneBy::OtherPage);
+        assert_eq!(
+            (c.row_gone_by(), c.left_without_row_by()),
+            (None, Some(RowGoneBy::OtherPage))
+        );
+        c.row_read();
+        assert!(!c.is_left_open_without_row());
+    }
 
     #[test]
     fn a_new_outcome_answers_nothing() {

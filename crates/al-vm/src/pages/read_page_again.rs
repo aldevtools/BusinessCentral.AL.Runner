@@ -154,8 +154,8 @@ impl Session {
         let r = self.action_invoke(st, idx);
         let rows = self.pages.rows_beside_action.pop().unwrap_or_default();
         let v = r?;
-        if left_without_row {
-            self.find_row_after_action(st)?;
+        if let Some(by) = left_without_row {
+            self.find_row_after_action(st, by)?;
         }
         self.read_changed_rows(rows)?;
         Ok(v)
@@ -307,10 +307,12 @@ impl Session {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         probe.borrow_mut().filters.clear();
         self.ret_used = true;
-        Ok(match self.record_op(RecordOp::GetBySystemId, &probe, &mut [stored[id].clone()])? {
-            Value::Boolean(true) => Some(probe.borrow().fields.to_vec()),
-            _ => None,
-        })
+        Ok(
+            match self.record_op(RecordOp::GetBySystemId, &probe, &mut [stored[id].clone()])? {
+                Value::Boolean(true) => Some(probe.borrow().fields.to_vec()),
+                _ => None,
+            },
+        )
     }
 
     /// Whether `st` is a page BC closes when the row it reads again is not in its view: not a part, no repeater. A list moves to
@@ -349,16 +351,23 @@ impl Session {
                 continue;
             }
             let object = page.borrow().object as usize;
-            let modify_code = self.declares_record_trigger(&page, &["onmodify"])
-                || self.engine().events.any_subscriber_of(object);
+            let modify_code =
+                self.declares_record_trigger(&page, &["onmodify"]) || self.engine().events.any_subscriber_of(object);
             if modify_code || !self.typed_row_as_read(&page)? {
                 continue;
             }
-            let own = if self.shows_table_row(st) { self.stored_row(&self.page_rec(st))? } else { None };
+            let own = if self.shows_table_row(st) {
+                self.stored_row(&self.page_rec(st))?
+            } else {
+                None
+            };
             assume(Assumption::TestPageRowReread);
             self.save_row(&page)?;
             if let Some(stored) = own {
-                self.read_changed_rows(vec![ShownStoredRow { page: st.clone(), stored }])?;
+                self.read_changed_rows(vec![ShownStoredRow {
+                    page: st.clone(),
+                    stored,
+                }])?;
             }
         }
         Ok(())
@@ -407,7 +416,9 @@ impl Session {
             return Ok(false);
         };
         let shown = rec.borrow().fields.to_vec();
-        let row_code = ["onfindrecord", "onaftergetrecord", "onaftergetcurrrecord"].iter().any(|t| self.declares(st, t))
+        let row_code = ["onfindrecord", "onaftergetrecord", "onaftergetcurrrecord"]
+            .iter()
+            .any(|t| self.declares(st, t))
             || !self.unextended_unsubscribed(st);
         if row_code || !Self::same_values(&before, &shown) {
             assume(Assumption::TestPageRowReread);
