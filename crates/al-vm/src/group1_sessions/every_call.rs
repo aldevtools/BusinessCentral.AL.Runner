@@ -105,6 +105,11 @@ impl Session {
         if matches!(op, Group1Op::Record(RecordOp::CopyFilter)) && group == 1 && args.first().is_some_and(filtered) {
             return Some("CopyFilter in filter group 1 of a field the filter is on".to_string());
         }
+        // What it copies would be a filter of the target table's set, which no cell measured.
+        let into_group1 = |target: &Value| matches!(target, Value::Record(t) if t.borrow().filter_group == 1);
+        if matches!(op, Group1Op::Record(RecordOp::CopyFilter)) && args.get(1).is_some_and(into_group1) {
+            return Some("CopyFilter into a record that stands in filter group 1".to_string());
+        }
         None
     }
 
