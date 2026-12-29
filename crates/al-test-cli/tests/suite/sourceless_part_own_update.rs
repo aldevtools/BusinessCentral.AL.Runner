@@ -579,6 +579,23 @@ fn unmeasured_actions_beside_row_triggers_are_refused() {
     );
     let saved_before = with_action(&format!("CurrPage.SaveRecord();\n                    {HAND_OVER}"));
     let saved_after = with_action(&format!("{HAND_OVER}\n                    CurrPage.SaveRecord();"));
+    // An earlier save that a later action's start no longer shows on `save_record_called`.
+    let saved_earlier = changed_in(
+        &changed_in(
+            &with_action(HAND_OVER),
+            "            action(Ask)\n",
+            "            action(Save)\n            {\n                ApplicationArea = All;\n\n                trigger OnAction()\n                \
+             begin\n                    CurrPage.SaveRecord();\n                end;\n            }\n            action(Ask)\n",
+        ),
+        "Doc.Ask.Invoke();",
+        "Doc.Save.Invoke();\n        Doc.Ask.Invoke();",
+    );
+    let sibling_saved = changed_in(
+        &with_action(HAND_OVER),
+        LINES_AGR,
+        "    trigger OnOpenPage()\n    begin\n        CurrPage.SaveRecord();\n    end;\n\n    trigger OnAfterGetRecord()\n    begin\n    \
+         end;\n}\n\npage 79941",
+    );
     let host_update_after = with_action(&format!("{HAND_OVER}\n                    CurrPage.Update(false);"));
     let host_update_before = with_action(&format!("CurrPage.Update(false);\n                    {HAND_OVER}"));
     for (label, changed) in [
@@ -589,10 +606,19 @@ fn unmeasured_actions_beside_row_triggers_are_refused() {
         ("OnAfterAction", after_action),
         ("trapped run", trapped_action),
         ("host SaveRecord before", saved_before),
+        ("host SaveRecord in an earlier action", saved_earlier),
+        ("sibling SaveRecord before", sibling_saved),
     ] {
         let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
         assert_refused_by_the_gate(label, &outcome, &marks);
     }
+    let part_saved = changed(
+        "    procedure SetMessage(NewMessage: Text)\n    begin\n        MessageText := NewMessage;\n        CurrPage.Update(false);",
+        "    trigger OnOpenPage()\n    begin\n        CurrPage.SaveRecord();\n    end;\n\n    procedure SetMessage(NewMessage: Text)\n    begin\n        \
+         MessageText := NewMessage;\n        CurrPage.Update(false);",
+    );
+    let (outcome, marks) = only_test_in(&part_saved, &with_action(HAND_OVER), SIB);
+    assert_refused_by_the_gate("asking part SaveRecord before", &outcome, &marks);
     let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
     let (outcome, marks) = only_test_in(&saving, &with_action(HAND_OVER), SIB);
     assert_refused_by_the_gate("Update(true) from an action", &outcome, &marks);

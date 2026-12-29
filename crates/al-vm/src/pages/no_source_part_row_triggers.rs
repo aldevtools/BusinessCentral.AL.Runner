@@ -13,7 +13,7 @@
 //! A sibling that read at a host move keeping its link is not admitted: BC reads none with one unchanged entry
 //! (`goto_record_same_link.rs`, the `Lnk_*` cells), and other unchanged links are not measured.
 //!
-//! A host or sibling Update before the ask is refused here; one after it by
+//! A host or sibling Update, or a SaveRecord of any of these pages, before the ask is refused here; one after it by
 //! [`Session::refuse_update_after_row_trigger_ask`]: no cell has either.
 
 use al_builtins::value::RtType;
@@ -36,7 +36,7 @@ impl Session {
     ///   UpdatePropagation, hidden when the host opened, shown from the open on (at the open, at each action start and now);
     /// - the other hidden parts like it, not visible at the open, at any action start or now;
     /// - beside it parts of the measured kinds, all visible now (`measured_sibling`);
-    /// - no page of them asked for an Update, and the host declares none of `HOST_PROPERTIES`.
+    /// - no page of them asked for an Update or a SaveRecord, and the host declares none of `HOST_PROPERTIES`.
     pub(in crate::pages) fn row_trigger_shape(&mut self, part: &St, host: &St, route: Route, save: bool) -> bool {
         let engine = self.engine();
         let object = |st: &St| st.borrow().object as usize;
@@ -90,7 +90,7 @@ impl Session {
         }
         let (shown, hidden) = {
             let h = host.borrow();
-            if h.cursor != Cursor::Row || h.draft || h.dirty || h.updates_asked != 0 || h.save_record_called {
+            if h.cursor != Cursor::Row || h.draft || h.dirty || h.updates_asked != 0 || h.saves_asked != 0 {
                 return false;
             }
             (h.parts.clone(), h.hidden_parts.clone())
@@ -131,6 +131,7 @@ impl Session {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         control.owner.is_some()
+            && st.borrow().saves_asked == 0
             && control.factbox
             && control.prop("updatepropagation").is_none()
             && engine.object_facts[object].page_type_lower() == "cardpart"
@@ -161,6 +162,7 @@ impl Session {
             || !parts_of(sibling).is_empty()
             || engine.events.any_subscriber_of(object)
             || sibling.borrow().updates_asked != 0
+            || sibling.borrow().saves_asked != 0
             // Read at a host move that kept its link: the runner may have run triggers BC does not.
             || sibling.borrow().read_at_unchanged_link
         {
