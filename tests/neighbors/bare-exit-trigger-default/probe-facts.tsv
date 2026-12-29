@@ -102,3 +102,6 @@ veto: page type	AutoSplitKey	NOT MEASURED main
 veto: page type	subpage in a subpage	NOT MEASURED main
 veto: key of the new row	typed	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
 veto: key of the new row	blank	NOT MEASURED main
+unmeasured save: Card insert, open and key	OpenNew	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteCardClose
+unmeasured save: Card insert, open and key	OpenEdit then New, stored key	corpus-pr3020:"PTA Trigger Rule Tests"/YesInsertOnExistingKeyFailsOnPage
+unmeasured save: Card insert, open and key	OpenEdit then New, new key	NOT MEASURED in a corpus case; a standalone app on a local BC raises as after OpenNew, the gate keeps main there

@@ -93,3 +93,6 @@ Neighbors BE Answer Tests::Modify_NList_BackOnTheRow	REFUSED Previous() back ont
 Neighbors BE Write Tests::VetoedModify_NamedExitPrevious	REFUSED Previous() back onto a list row whose edit an OnModifyRecord with an exit statement vetoed (not pinned)
 Neighbors BE Write Tests::VetoedWrite_HandlerCatches	REFUSED a handler caught the error of a SetValue whose insert OnInsertRecord vetoed, and ended (not pinned)
 Neighbors BE Write Tests::VetoedWrite_TempScopeEnd	REFUSED a TestPage goes out of scope after OnInsertRecord of a part or temporary list vetoed the insert of a SetValue (not pinned)
+Neighbors BE Card New Row::OpenNew_ExitItself	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
+Neighbors BE Card New Row::OpenNew_ExitNot	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
+Neighbors BE Card New Row::OpenEditNewStoredKey_ExitNot	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)

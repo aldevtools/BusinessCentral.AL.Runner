@@ -34,3 +34,5 @@ veto: temporary source, page column	cells	List|Card
 veto: temporary Card, who says No	cells	page named return value
 veto: page type	cells	Card|List
 veto: key of the new row	cells	typed
+# gate: al-vm/src/pages/measured_save.rs, unmeasured_save
+unmeasured save: Card insert, open and key	cells	OpenNew|OpenEdit then New, stored key
