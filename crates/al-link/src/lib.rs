@@ -1922,6 +1922,7 @@ mod tests {
             run_object: None,
             action_ref: None,
             prop_texts: vec![],
+            client_xor: vec![],
             var_field: None,
             var_slot: None,
             array_element_field: None,
