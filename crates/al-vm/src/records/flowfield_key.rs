@@ -348,8 +348,8 @@ impl Session {
     /// Whether a `Find` with `args` under a lookup key starts from a measured place.
     fn find_from_measured_place(&self, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
         match self.place_in_buffer(rec, t) {
-            // `>` and `<` after another variable wrote the table are not measured either: corpus PR 3024,
-            // "REC KPK Find Tests", has only the forms with `=`.
+            // `>` and `<` after any write of the table are not measured either, the variable's own included: corpus
+            // PR 3024, "REC KPK Find Tests", has only the forms with `=` after a write.
             Place::Read => {
                 !matches!(args, [Value::Text(w)] if matches!(w.as_str(), ">" | "<"))
                     || !self.table_written_since_read(t, &rec.borrow().key_walk.stand)

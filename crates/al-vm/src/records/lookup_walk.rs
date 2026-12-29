@@ -162,7 +162,8 @@ impl Session {
         stand.source_written || (stand.stamp.as_deref()).is_some_and(|s| self.written_after(s, |o| o != t.object))
     }
 
-    /// The same for the record's own table.
+    /// The same for the record's own table, written by any variable: an own `Modify` that the stamp counts as seen
+    /// for `Next` ([`Session::own_modify_in_walk`]) is a write too.
     pub(super) fn table_written_since_read(&self, t: &TableDef, stand: &Stand) -> bool {
         stand.table_written || (stand.stamp.as_deref()).is_some_and(|s| self.written_after(s, |o| o == t.object))
     }
@@ -202,10 +203,14 @@ impl Session {
             _ => return None,
         };
         let by_record = empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::Record;
-        if !by_record || !matches!(self.place_in_buffer(rec, t), Place::Read | Place::ReadThenChanged) {
+        // No cell has either call after a write since the read, so neither keeps a state then.
+        if !by_record || !matches!(self.place_in_buffer(rec, t), Place::Read) {
             return None;
         }
         let walk = &rec.borrow().key_walk;
+        if self.table_written_since_read(t, &walk.stand) {
+            return None;
+        }
         let stamp = (walk.stand.stamp.clone()).or_else(|| walk.find_only.as_ref().map(|(s, _)| s.clone()));
         Some((stamp?, since))
     }
@@ -402,6 +407,7 @@ impl Session {
             for (table, n) in &mut s.writes {
                 *n = self.tx.write_counts.of_tables(&[*table]);
             }
+            walk.stand.table_written = true;
         }
         r.settle_key_walk(walk);
     }

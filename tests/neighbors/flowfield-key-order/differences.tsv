@@ -258,6 +258,11 @@ FFP Tests::FindEqual_PrimaryKeyAssignedAfterARead_NotRun	REFUSED Record.Find(): 
 FFP Tests::FindEqual_RenameAfterSourceWrite_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 FFP Tests::FindEqual_SetPositionToAnotherValue_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 FFP Tests::FindEqual_SetPositionToTheSameRowAfterSourceWrite_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_SetPositionAfterSourceWriteAndAFalseFind_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_SetPositionAfterTableWriteAndAFalseFind_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_SetPositionAfterOwnModifyThatMovesNoRow_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindGreater_AfterOwnModifyThatMovesNoRow_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindLess_AfterOwnModifyThatMovesNoRow_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 FFP Tests::FindWithoutArgument_AfterSetPosition_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 FFP Tests::FindEqual_CopyAfterSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
 FFP Tests::FindGreater_AfterAnotherVariableDeleted_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField

@@ -6,5 +6,6 @@ looked up value after SetPosition	cells	the same
 form after SetPosition	cells	=
 lookup source written since the read, form Find() = =>	cells	nothing|another table, after a Get
 lookup source written since the read, form > <	cells	nothing
-own table written by another variable since the read, form > <	cells	nothing
+own table written since the read by any variable, form > <	cells	nothing
+write since the read, then SetPosition, form =	cells	nothing
 form after an own Modify of a link field	cells	()|=|=>
