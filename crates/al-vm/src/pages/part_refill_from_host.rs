@@ -81,7 +81,7 @@ pub enum HostRefill {
     None,
     /// The part reads its window for the refill now.
     Reading,
-    /// The part was refilled (`refill_part`): its host's close reads the row it stands on (`read_refilled_parts_on_close`)
+    /// The part was refilled (`refill_part`, or `reread_rebuilt_part` after a control's OnValidate): its host's close reads the row it stands on (`read_refilled_parts_on_close`)
     /// after the calls of the test the refill's cells measured. Then the part's `CurrPage.Update` asks since, in the test's
     /// call on the host that runs.
     Done(RefillFrom, AsksInHostCall),

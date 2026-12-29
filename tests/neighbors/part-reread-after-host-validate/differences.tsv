@@ -1,2 +1,3 @@
 # key	entry
 NB12354 Tests::MeasuredShape	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3010)
+NB12354 Tests::ThreeAsks	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3010)

@@ -37,3 +37,11 @@ rows before the change	1	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_Rereads
 rows before the change	3	corpus-pr3010:"PAG VR Tests"/OpenCard_ThreeRows_ReadsAllThenTheFirst
 host source	stored	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
 host source	temporary	NOT MEASURED not in the probe
+Update calls of the part	three false	corpus-pr3010:"PAG VR Tests"/OpenCard_ThreeUpdates_RereadsTheNewRow
+rows after the change	2	corpus-pr3010:"PAG VR Tests"/OpenCard_TwoRows_ReadsBothThenTheFirst
+rows after the change	60	corpus-pr3010:"PAG VR Tests"/OpenCard_SixtyRows_ReadsTwentyThenTheFirst
+rows before the change	0	corpus-pr3010:"PAG VR Tests"/OpenCard_NoRowBecomesOne_ReadsItInSetValue
+rows before the change	2	corpus-pr3010:"PAG VR Tests"/OpenCard_TwoRows_ReadsBothThenTheFirst
+rows before the change	60	corpus-pr3010:"PAG VR Tests"/OpenCard_SixtyRows_ReadsTwentyThenTheFirst
+rows written	kept and modified unchanged	corpus-pr3010:"PAG VR Tests"/OpenCard_UnchangedModifyNoUpdate_RereadsTheRow
+rows before the change	0, getting several	NOT MEASURED not in the probe

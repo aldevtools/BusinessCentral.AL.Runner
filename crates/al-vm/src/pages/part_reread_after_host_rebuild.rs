@@ -13,8 +13,8 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
-/// A part over a temporary table before the OnValidate: its store's change counter and, for a part of the measured shape
-/// with 1 or 3 rows, their primary keys.
+/// A part over a temporary table before the OnValidate: its store's change counter and, for a part of the measured shape,
+/// the primary keys of its rows.
 #[derive(Debug, Clone)]
 pub(super) struct PartBefore {
     index: usize,
@@ -59,24 +59,27 @@ impl Rebuild<'_> {
         {
             return false;
         }
+        // The number of `Update(false)` calls decides nothing (`OpenCard_ThreeUpdates_RereadsTheNewRow`).
+        let saves = self.asks.contains(&true);
         match (self.before, self.after) {
             // `OpenCard_KeptRowsWithUpdate_RereadsTheRow`.
-            (1, 1) if !self.written => self.asks == [false] && self.open_edit && plain,
+            (1, 1) if !self.written => !self.asks.is_empty() && !saves && self.open_edit && plain,
             // A trapped run, measured with a linked part: a page variable's with an extension, no ask or two `Update(false)`
             // (`Full_RunVariableNoUpdate_RereadsTheNewRow`); `Page.Run` with none, two (`LinkedCard_Trap_RereadsTheNewRow`).
             (1, 1) if !self.open_edit && self.variable_run => {
-                self.linked && self.extended && matches!(self.asks, [] | [false, false])
+                self.linked && self.extended && !saves && self.asks.len() != 1
             }
-            (1, 1) if !self.open_edit => self.linked && !self.extended && self.asks == [false, false],
+            (1, 1) if !self.open_edit => self.linked && !self.extended && !saves && self.asks.len() > 1,
             // `Full_OpenEdit_RereadsTheNewRow`.
-            (1, 1) if self.extended => self.asks == [false, false],
-            (1, 1) if self.linked => matches!(self.asks, [] | [false] | [false, false]),
+            (1, 1) if self.extended => !saves && self.asks.len() > 1,
+            (1, 1) if self.linked => !saves,
             // `OpenCard_UpdateTrue_RereadsTheNewRow`, `OpenCard_KeptRowsModified_RereadsTheRow` and their siblings.
-            (1, 1) => matches!(self.asks, [] | [false] | [true] | [false, false]),
-            // `OpenCard_ThreeRows_ReadsAllThenTheFirst`, `OpenCard_OneRowBecomesThree_ReadsAllThree`,
-            // `OpenCard_OneRowBecomesNone_ShowsNoRow`.
-            (3, 3) | (1, 3) | (1, 0) => self.written && self.asks == [false] && self.open_edit && plain,
-            _ => false,
+            (1, 1) => !saves || self.asks == [true],
+            // A part without rows is measured only getting one.
+            (0, n) if n != 1 => false,
+            // Any other row counts: `OpenCard_TwoRows_ReadsBothThenTheFirst`, `OpenCard_SixtyRows_ReadsTwentyThenTheFirst`,
+            // `OpenCard_OneRowBecomesNone_ShowsNoRow`, `OpenCard_NoRowBecomesOne_ReadsItInSetValue` and their siblings.
+            _ => self.written && !self.asks.is_empty() && !saves && self.open_edit && plain,
         }
     }
 }
@@ -87,6 +90,14 @@ impl Session {
         let mut before = Vec::new();
         let object = host.borrow().object as usize;
         if self.engine().object_facts[object].page_type != Some(ir::PageType::Card) {
+            return Ok(before);
+        }
+        // A hidden temporary part may be filled unseen; no cell has one (a stored one moves the database's counter).
+        let hidden = host.borrow().hidden_parts.clone();
+        if hidden
+            .iter()
+            .any(|(_, p)| self.has_source(p) && self.page_rec(p).borrow().temporary)
+        {
             return Ok(before);
         }
         let parts = host.borrow().parts.clone();
@@ -101,12 +112,14 @@ impl Session {
             // A close read armed by an earlier rebuild was measured with no change between.
             if self.rebuild_part_measured(host, *index, part) {
                 let mut p = part.borrow_mut();
-                if matches!(p.host_refill, HostRefill::Done(..)) {
+                if matches!(p.host_refill, HostRefill::Done(RefillFrom::Validate, _)) {
                     p.host_refill = HostRefill::None;
                 }
             }
             let keys = if self.rebuild_part_measured(host, *index, part) {
-                Some(self.keys_up_to_four(&rec)?).filter(|k| k.len() == 1 || k.len() == 3)
+                // A new line is measured only as the one line of a part without rows.
+                let new_line = part.borrow().draft;
+                Some(self.row_keys(&rec)?).filter(|k| !new_line || k.is_empty())
             } else {
                 None
             };
@@ -121,26 +134,24 @@ impl Session {
         Ok(before)
     }
 
-    fn keys_up_to_four(&mut self, rec: &Rec) -> Result<Vec<Vec<Value>>, Signal> {
+    fn row_keys(&mut self, rec: &Rec) -> Result<Vec<Vec<Value>>, Signal> {
         let used = self.ret_used;
-        let rows = self.view_rows(rec, 4);
+        let rows = self.view_rows(rec, usize::MAX);
         self.ret_used = used;
         let table = self.table(rec)?;
         Ok(rows?.iter().map(|r| table.primary_key(r)).collect())
     }
 
-    /// Whether the rebuild left the keys as the cells do: each row that was there keeps its key and place (or no row is left),
-    /// and `Rec` stands on the first row, or of three on the second (`OpenCard_OnSecondRow_StaysOnIt`). A new key was not
-    /// measured.
+    /// Whether the rebuild left the keys as the cells do: each row that stays keeps its key and place, and `Rec` stands on the
+    /// first row or the second (`OpenCard_OnSecondRow_StaysOnIt`). A new key was not measured.
     fn keys_as_measured(&mut self, rec: &Rec, before: &[Vec<Value>], after: &[Vec<Value>]) -> Result<bool, Signal> {
-        if after.is_empty() {
+        if after.is_empty() || before.is_empty() {
             return Ok(true);
         }
         let standing = self.row_key(rec)?;
         let stands = before.iter().position(|k| Self::same_key(k, &standing));
-        Ok(after.len() >= before.len()
-            && before.iter().zip(after).all(|(b, a)| Self::same_key(b, a))
-            && matches!(stands, Some(0 | 1)))
+        Ok(before.iter().zip(after).all(|(b, a)| Self::same_key(b, a))
+            && matches!(stands, Some(n @ (0 | 1)) if n < after.len()))
     }
 
     /// After the OnValidate of control `idx` of `host` returned: when it wrote or asked (`part_updates`) exactly one part, and
@@ -192,7 +203,7 @@ impl Session {
         }
         let rec = self.page_rec(part);
         let engine = self.engine();
-        let keys_after = self.keys_up_to_four(&rec)?;
+        let keys_after = self.row_keys(&rec)?;
         if !self.keys_as_measured(&rec, keys_before, &keys_after)? {
             return Ok(());
         }
@@ -217,7 +228,24 @@ impl Session {
             return Ok(());
         }
         assume(Assumption::PartRereadAfterHostVariableRebuild);
-        self.reread_rebuilt_part(part)
+        self.reread_rebuilt_part(part)?;
+        if keys_before.is_empty() && !keys_after.is_empty() {
+            self.stand_on_new_line_again(part)?;
+        }
+        Ok(())
+    }
+
+    /// A part that had no row stays on its new line when it reads the rows it got: the value shown is the default until a
+    /// move (`OpenCard_NoRowBecomesOne_ReadsItInSetValue` `standing=0|...first=201|firstLog=|`).
+    fn stand_on_new_line_again(&mut self, part: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(part);
+        let fresh = self.initial_fields(rec.borrow().table as usize);
+        rec.borrow_mut().fields = fresh;
+        part.borrow_mut().cursor = Cursor::None;
+        if !self.part_takes_no_line(part) {
+            self.part_blank_line(part, 1)?;
+        }
+        Ok(())
     }
 
     /// A top-level Card over a stored table, on a row it holds no edit of, opened by the test's OpenEdit, trapped at `Page.Run(Id, Rec)` or
@@ -257,7 +285,7 @@ impl Session {
     }
 
     /// An open ListPart over a temporary table with OnAfterGetRecord and without OnFindRecord, OnNextRecord and
-    /// OnAfterGetCurrRecord and no subscriber, holding no edit and no new line; its control has no Provider and no
+    /// OnAfterGetCurrRecord and no subscriber, holding no edit; its control has no Provider and no
     /// SubPageView, a `SubPageLink` with both `field()` and `const()` or none, and the properties of that bundle
     /// (`part_properties_measured`). Its page extensions add no code the read runs (`extensions_add_no_read_code`).
     fn rebuild_part_measured(&self, host: &St, part_idx: usize, part: &St) -> bool {
@@ -305,7 +333,6 @@ impl Session {
             && Self::extensions_add_no_read_code(&engine, page)
             && !engine.events.any_subscriber_of(object)
             && p.open
-            && !p.draft
             && !p.dirty
     }
 
