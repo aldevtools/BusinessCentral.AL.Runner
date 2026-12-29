@@ -190,20 +190,29 @@ impl Session {
     fn other_test_pages(&self, st: &St) -> Vec<St> {
         let root = super::shown::shown_root(st);
         let this_method = self.pages.test_methods_started;
-        let trapped = |p: &St| self.pages.trap_adopted.iter().any(|t| t.as_ptr() == Rc::as_ptr(p));
         let test_opened = |p: &St| {
             let s = p.borrow();
-            let by_test = (s.opened_by_test || trapped(p)) && s.opened_in_test_method == this_method;
+            let by_test = (s.opened_by_test || s.caught_by_trap) && s.opened_in_test_method == this_method;
             s.open && by_test && !s.modal && s.host.is_none() && s.running_action.is_none() && {
                 drop(s);
                 crate::page_held_bindings::page_outside_refs(p) > 1
             }
         };
-        if !root.borrow().opened_by_test && !root.borrow().modal && !trapped(&root) {
+        let measured_root = {
+            let r = root.borrow();
+            r.opened_by_test || r.modal || r.caught_by_trap
+        };
+        if !measured_root {
             return Vec::new();
         }
-        let pages = self.events.pages_with_instance.iter().filter_map(std::rc::Weak::upgrade);
-        pages.filter(|p| !Rc::ptr_eq(p, &root) && test_opened(p)).collect()
+        let mut others: Vec<St> = Vec::new();
+        for page in self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted) {
+            let Some(p) = page.upgrade() else { continue };
+            if !Rc::ptr_eq(&p, &root) && !others.iter().any(|o| Rc::ptr_eq(o, &p)) && test_opened(&p) {
+                others.push(p);
+            }
+        }
+        others
     }
 
     /// Whether `st` stands on a row it can read again: not the new line, not a typed value, not a temporary source (T02).
