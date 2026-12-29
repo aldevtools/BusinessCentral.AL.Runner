@@ -3,7 +3,7 @@
 //! (the first fill), `reread_next_refill` (a later one), `read_client_row_of_refilled_page` (Close and SetValue after a fill).
 
 use super::state::ValidateStart;
-use super::state::client_arrival::Step;
+use super::state::client_arrival::{Step, StoredFill};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -32,21 +32,88 @@ impl Session {
         if !self.has_source(st) || !self.builds_moves_after_refill(st, by_update)? {
             return Ok(false);
         }
-        self.read_refilled_view(st, None)
+        self.read_refilled_view(st, None, by_update)
     }
 
-    /// A header field's `CurrPage.Update` on a page whose stored rows a header field filled before (`ClientArrival::refilled_stored`):
+    /// A header field's refill of a page whose stored rows a header field filled before (`ClientArrival::stored_fill`):
     /// the client keeps its row when its key is in the view again, else it goes to Rec's row. Built without
-    /// OnAfterGetCurrRecord and for a view the OnValidate left as it was.
-    pub(super) fn reread_next_refill(&mut self, st: &St, start: &ValidateStart) -> Result<(), Signal> {
-        if st.borrow().cursor == Cursor::Row
+    /// OnAfterGetCurrRecord and for a view the OnValidate left as it was. A third fill is built with OnAfterGetRecord or on a
+    /// tree; on a flat or indented page without row triggers it is not measured.
+    pub(super) fn reread_next_refill(
+        &mut self,
+        st: &St,
+        start: &ValidateStart,
+        by_update: bool,
+    ) -> Result<(), Signal> {
+        let third = matches!(st.borrow().client_arrival.stored_fill, StoredFill::Later { .. })
+            && !self.declares(st, "onaftergetrecord")
+            && !self.has_tree_repeater(st);
+        if !third
+            && st.borrow().cursor == Cursor::Row
             && !self.declares(st, "onaftergetcurrrecord")
             && self.same_view_as_at_validate(st, start)
-            && self.read_refilled_view(st, Some(start))?
+            && self.read_refilled_view(st, Some(start), by_update)?
         {
             return Ok(());
         }
         self.refuse_row_after_update()
+    }
+
+    /// A header field's OnValidate that ran no `CurrPage.Update` on a filled page: BC shows a second fill as with it (cells
+    /// `Same_NoUpd`, `More_NoUpd`, `Fewer_NoUpd`). One that filled no rows changes nothing, when it left the view and Rec's
+    /// key. A trigger that turned MarkedOnly on or ran CurrPage.SaveRecord is not measured.
+    pub(super) fn reread_later_fill_without_update(
+        &mut self,
+        st: &St,
+        start: &ValidateStart,
+    ) -> Result<(), Signal> {
+        if matches!(
+            st.borrow().client_arrival.stored_fill,
+            StoredFill::None | StoredFill::FirstWithoutUpdate
+        ) {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        if start.saves_asked != st.borrow().saves_asked || rec.borrow().marked_only {
+            return self.refuse_row_after_update();
+        }
+        if self.refilled_rows_changed(st, start.writes)? {
+            return self.reread_next_refill(st, start, false);
+        }
+        let then = self.table(&rec)?.primary_key(&start.fields);
+        if !self.same_view_as_at_validate(st, start)
+            || !Self::same_key(&self.row_key(&rec)?, &then)
+        {
+            return self.refuse_row_after_update();
+        }
+        Ok(())
+    }
+
+    /// Whether a row the client holds changed, or a row of the view was written, since the write mark `since`. The mark is
+    /// global, so a write to another table is no fill. Refuses when rows were only deleted and none of these shows it.
+    fn refilled_rows_changed(&mut self, st: &St, since: (i64, u64)) -> Result<bool, Signal> {
+        let now = self.write_mark();
+        if now == since {
+            return Ok(false);
+        }
+        if self.held_rows_changed(st, since.0)? {
+            return Ok(true);
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        for row in self.view_rows(&Self::full_view(&rec), usize::MAX)? {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            if self
+                .row_written_at(&probe, &table, &row)?
+                .is_some_and(|m| m > since.0)
+            {
+                return Ok(true);
+            }
+        }
+        if now.0 == since.0 {
+            return self.refuse_row_after_update();
+        }
+        Ok(false)
     }
 
     fn same_view_as_at_validate(&self, st: &St, start: &ValidateStart) -> bool {
@@ -63,7 +130,12 @@ impl Session {
 
     /// Reads the rows of the view and leaves the client on its row: the first fill (`next` is `None`) or a later one. False, and
     /// nothing read, in a shape that is not built.
-    fn read_refilled_view(&mut self, st: &St, next: Option<&ValidateStart>) -> Result<bool, Signal> {
+    fn read_refilled_view(
+        &mut self,
+        st: &St,
+        next: Option<&ValidateStart>,
+        by_update: bool,
+    ) -> Result<bool, Signal> {
         if !self.plain_refill_page(st)? || !self.is_worksheet(st) || !self.top_level_refill_list(st) {
             return Ok(false);
         }
@@ -137,7 +209,13 @@ impl Session {
         let temporary = rec.borrow().temporary;
         let mut s = st.borrow_mut();
         s.client_arrival.step = Step::Other;
-        s.client_arrival.refilled_stored = !temporary;
+        let saved = by_update && !s.refresh.update_false();
+        s.client_arrival.stored_fill = match next {
+            _ if temporary => StoredFill::None,
+            None if !by_update => StoredFill::FirstWithoutUpdate,
+            None => StoredFill::First { saved },
+            Some(_) => StoredFill::Later { saved },
+        };
         Ok(true)
     }
 
@@ -170,7 +248,7 @@ impl Session {
 
     /// Whether `st` is a page whose stored rows a header field filled and whose OnAfterGetRecord is its only row trigger.
     fn refilled_get_record_only(&self, st: &St) -> bool {
-        st.borrow().client_arrival.refilled_stored
+        st.borrow().client_arrival.stored_fill != StoredFill::None
             && st.borrow().cursor == Cursor::Row
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
@@ -198,10 +276,46 @@ impl Session {
     }
 
     /// An action on a page whose stored rows a header field filled. With OnAfterGetRecord BC reads the client's row twice before
-    /// the trigger and the view again after it; on a tree the rows after an action that fills it again differ. Neither is built.
-    pub(super) fn refuse_action_on_refilled_page(&self, st: &St) -> Result<(), Signal> {
-        let tree = st.borrow().client_arrival.refilled_stored && self.has_tree_repeater(st);
-        if tree || self.refilled_get_record_only(st) {
+    /// the trigger and the view again after it; on a tree the rows after an action that fills it again differ. Neither is built,
+    /// nor an action after `Update(true)`, with OnAfterGetCurrRecord, or on an indented page after the first fill (cell `R` of
+    /// the flat page after the first and after a second fill, of the indented one after a second fill).
+    pub(super) fn refuse_action_on_refilled_page(&mut self, st: &St) -> Result<(), Signal> {
+        let (first, saved) = match st.borrow().client_arrival.stored_fill {
+            StoredFill::None | StoredFill::FirstWithoutUpdate => return Ok(()),
+            StoredFill::First { saved } => (true, saved),
+            StoredFill::Later { saved } => (false, saved),
+        };
+        if saved
+            || self.has_tree_repeater(st)
+            || self.declares(st, "onaftergetrecord")
+            || self.declares(st, "onaftergetcurrrecord")
+            || (first && self.has_indented_repeater(st))
+        {
+            return self.refuse_row_after_update();
+        }
+        let mark = self.write_mark();
+        st.borrow_mut().client_arrival.action_writes = Some(mark);
+        Ok(())
+    }
+
+    fn has_indented_repeater(&self, st: &St) -> bool {
+        let engine = self.engine();
+        page_of(&engine, st).controls.iter().any(|c| {
+            c.kind == ir::ControlKind::Repeater && c.prop("indentationcolumn").is_some()
+        })
+    }
+
+    /// Only actions that read, move Rec or do nothing are measured on a filled page: one that asked for `CurrPage.Update` or
+    /// changed the rows is refused.
+    pub(super) fn refuse_action_that_changed_refill(
+        &mut self,
+        st: &St,
+        refresh_asked: bool,
+    ) -> Result<(), Signal> {
+        let Some(since) = st.borrow_mut().client_arrival.action_writes.take() else {
+            return Ok(());
+        };
+        if refresh_asked || self.refilled_rows_changed(st, since)? {
             return self.refuse_row_after_update();
         }
         Ok(())
@@ -232,7 +346,7 @@ impl Session {
     }
 
     /// The page shows no row while its view has rows, or a header field refills the stored rows once more
-    /// (`ClientArrival::refilled_stored`) in a shape `reread_next_refill` does not build.
+    /// (`ClientArrival::stored_fill`) in a shape `reread_next_refill` does not build.
     pub(super) fn refuse_row_after_update<T>(&self) -> Result<T, Signal> {
         unsupported(
             "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)",

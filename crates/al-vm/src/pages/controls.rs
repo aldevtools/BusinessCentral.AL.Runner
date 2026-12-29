@@ -1092,6 +1092,7 @@ impl Session {
                     let expanded = st.borrow().expanded.clone();
                     let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st), expanded);
                     start.saves_asked = st.borrow().saves_asked;
+                    start.writes = self.write_mark();
                     st.borrow_mut().filters_before_validate = Some(start);
                 }
                 self.note_saved_scan_validating(st);

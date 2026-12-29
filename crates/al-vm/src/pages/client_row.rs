@@ -58,7 +58,8 @@ impl Session {
         };
         let mut s = st.borrow_mut();
         s.client_arrival.opened_without_rows = none;
-        s.client_arrival.refilled_stored = false;
+        s.client_arrival.stored_fill = Default::default();
+        s.client_arrival.action_writes = None;
         Ok(())
     }
 

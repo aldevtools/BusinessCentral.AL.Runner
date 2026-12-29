@@ -1442,6 +1442,7 @@ impl Session {
 
     /// The refresh of any page after an action: the reads the page does when it opens, then the refresh's own.
     fn ask_refresh_after_action(&mut self, st: &St, refresh_asked: bool, reads_rows: bool) -> Result<(), Signal> {
+        self.refuse_action_that_changed_refill(st, refresh_asked)?;
         // `refresh_marked_only_action` read the row and left the rest to this refresh.
         let read = std::mem::take(&mut st.borrow_mut().marked_action.end_read_done);
         if !read {
@@ -2441,7 +2442,10 @@ impl Session {
             let saved = filters_before
                 .as_ref()
                 .is_none_or(|f| f.saves_asked != st.borrow().saves_asked);
-            if !saved && !(self.has_source(st) && self.page_rec(st).borrow().marked_only) {
+            let later = st.borrow().client_arrival.stored_fill != Default::default();
+            if later && let Some(start) = &filters_before {
+                self.reread_later_fill_without_update(st, start)?;
+            } else if !saved && !(self.has_source(st) && self.page_rec(st).borrow().marked_only) {
                 self.reread_refill_of_page_empty_at_open(st, false)?;
             }
             return Ok(());
@@ -2451,10 +2455,10 @@ impl Session {
         }
         let validate_start = filters_before.clone();
         if by_update
-            && st.borrow().client_arrival.refilled_stored
+            && st.borrow().client_arrival.stored_fill != Default::default()
             && let Some(start) = &validate_start
         {
-            return self.reread_next_refill(st, start);
+            return self.reread_next_refill(st, start, by_update);
         }
         if by_update && self.refresh_after_validate_filter(st, filters_before, without_curr, without_parts)? {
             return Ok(());

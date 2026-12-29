@@ -424,6 +424,8 @@ pub struct ValidateStart {
     pub key: usize,
     /// The rows of a tree that were expanded when the OnValidate began (`empty_open_refill.rs`).
     pub expanded: Vec<Vec<Value>>,
+    /// The write mark when the OnValidate began (`empty_open_refill.rs`).
+    pub writes: (i64, u64),
 }
 
 impl ValidateStart {
@@ -435,6 +437,7 @@ impl ValidateStart {
             fields: r.fields.to_vec(),
             key: r.key,
             expanded,
+            writes: (0, 0),
             saves_asked: 0,
             left_new_line: false,
             ran: None,
