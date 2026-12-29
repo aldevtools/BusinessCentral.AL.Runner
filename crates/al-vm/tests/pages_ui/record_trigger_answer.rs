@@ -1057,52 +1057,47 @@ fn measured_neighbors_are_served() {
     }
 }
 
-/// Where BC ends another way than the runner would, and after a vetoed insert: refused.
+/// A later call after the vetoed insert of a SetValue is refused.
 #[test]
-fn unmeasured_neighbors_are_refused() {
-    let exit = "ended without running its exit(value)";
-    let named = "ended with its named return value set to false";
-    for (proc, why) in [
-        // a named return value that ends false outside the probe's Card: main's answer
-        ("FalseInsertKeyOnlyClose", named),
-        ("CondNamedModifyNext", named),
-        ("InsSelfFalseNew", named),
-        ("ModSelfFalseEdit", named),
-        ("NamedFalseExitEdit", named),
-        ("FalseModifyLastNext", named),
-        ("FalseGoToKeyMissClose", named),
-        // a later call after the veto of the insert
-        ("FalseInsertThenAgain", "after its OnInsertRecord vetoed the insert"),
-        ("FalseInsertThenClose", "after its OnInsertRecord vetoed the insert"),
-        // corpus PR 3020: the trigger stores the row itself and answers Yes, BC raises the duplicate as a TestValidation error
-        ("InsSelfCondNew", exit),
-        ("ArgCallCondNew", exit),
-        // BC takes the too-long key SetValue that raises here (standalone probe on a 28 series container; no corpus case,
-        // the SetValue itself differs from BC)
-        ("CondKeyFailedNew", exit),
-        // corpus PR 3020: test code changed the stored row, BC raises "not up-to-date"
-        ("CondStoredRowChangedEdit", exit),
-    ] {
-        refused(proc, why);
+fn a_call_after_the_vetoed_insert_is_refused() {
+    for proc in ["FalseInsertThenAgain", "FalseInsertThenClose"] {
+        refused(proc, "after its OnInsertRecord vetoed the insert");
     }
 }
 
-/// A page extension in those shapes keeps main's answer, the default value: a veto. Elsewhere its Yes saves.
+/// A named return value that ends false is a No on every page (corpus PR 3020), also after the body stored the row itself.
 #[test]
-fn an_extension_keeps_mains_veto_where_bc_ends_another_way() {
-    take_hits();
-    assert_eq!(
-        text(run_in(SRC, "T", "ExtStoredRowChangedEdit")),
-        "M R1 edited; | R1=other R2=second (2 rows)"
-    );
-    assert!(take_hits().is_empty());
-    // The veto covers the modify trigger that follows the insert of the same row.
-    assert_eq!(
-        text(run_in(SRC, "T", "ExtListInsSelfNew")),
-        "M N1 new; | N1= R1=start R2=second (3 rows)"
-    );
-    // Main refused an extension's veto of the insert on a Card.
-    refused("ExtInsSelfNew", "answered false on a page that is not a top-level list");
+fn a_named_no_is_served_outside_the_pinned_card() {
+    served("FalseInsertKeyOnlyClose", "I N1 ; | R1=start R2=second (2 rows)");
+    served("CondNamedModifyNext", "M R1 edited; | R1=start R2=second (2 rows)");
+    served("InsSelfFalseNew", "I N1 ; | N1=new R1=start R2=second (3 rows)");
+    served("ModSelfFalseEdit", "| R1=edited R2=second (2 rows)");
+    served("NamedFalseExitEdit", "M R1 veto; | R1=start R2=second (2 rows)");
+    served("FalseGoToKeyMissClose", "M R1 edited; | R1=start R2=second (2 rows)");
+}
+
+/// The body stored the row itself and answers Yes: the platform's insert meets a duplicate, as after any Yes (BC reports it
+/// as a TestValidation error, which the runner does not do for any trigger yet).
+#[test]
+fn a_yes_after_the_body_stored_the_row_is_a_duplicate() {
+    for proc in [
+        "InsSelfCondNew",
+        "ArgCallCondNew",
+        "NamedSelfNew",
+        "ExtListInsSelfNew",
+        "ExtInsSelfNew",
+    ] {
+        let r = run_in(SRC, "T", proc);
+        assert!(
+            matches!(&r, Err(Signal::Error(e)) if e.code == "DB:RecordExists"),
+            "{proc}: {r:?}"
+        );
+    }
+}
+
+/// A page extension whose `exit(value)` did not run answers Yes too.
+#[test]
+fn an_extension_whose_exit_did_not_run_saves() {
     served(
         "ExtModifyClose",
         "M R1 edited; T-mod R1 edited; | R1=edited R2=second (2 rows)",
@@ -1110,15 +1105,18 @@ fn an_extension_keeps_mains_veto_where_bc_ends_another_way() {
 }
 
 /// The page's own trigger says No on a Card and the extension states nothing: the row is not stored. At the write BC
-/// raises the filtered-view error, which no pin serves here, so main's refusal stays. At Close BC raises nothing (BC 28
-/// series, standalone run, cells `exitfalse+none:N k1 nb` and `N k1 C`).
+/// raises the filtered-view error, at Close nothing (corpus PR 3020; standalone cells `exitfalse+none:N k1 nb`, `N k1 C`).
 #[test]
-fn an_own_no_beside_a_silent_extension_keeps_mains_refusal_at_the_write() {
-    refused(
-        "OwnNoSilentExtWrite",
-        "answered false on a page that is not a top-level list",
+fn an_own_no_beside_a_silent_extension_raises_at_the_write() {
+    let r = run_in(SRC, "T", "OwnNoSilentExtWrite");
+    assert!(
+        matches!(&r, Err(Signal::Error(e)) if e.code == "TestValidation"),
+        "{r:?}"
     );
-    served("OwnNoSilentExtClose", "| R1=start R2=second (2 rows)");
+    assert_eq!(
+        text(run_in(SRC, "T", "OwnNoSilentExtClose")),
+        "| R1=start R2=second (2 rows)"
+    );
 }
 
 /// A named return value that is never assigned keeps main's answer (no veto) and runs no assumption: not measured either way.
@@ -1161,13 +1159,13 @@ fn the_fixture_page_runs_only_with_its_assign_branch() {
     assert!(take_hits().is_empty());
 }
 
-/// A named return value that is true only because it starts as Yes is refused in the shapes of `saves_unlike_bc`, with
-/// main's text (main refused them: it read No). Corpus PR 3020 measures those shapes on the unnamed trigger.
+/// A named return value that no `:=` reached is Yes, also after an earlier call on the page raised.
 #[test]
-fn a_preset_named_yes_is_refused_where_the_unnamed_one_is() {
-    for proc in ["NamedSelfNew", "NamedUnsetRaisedEdit", "NamedUnsetStoredChangedEdit"] {
-        refused(proc, "ended with its named return value set to false");
-    }
+fn a_named_value_that_stayed_preset_saves() {
+    served(
+        "NamedUnsetRaisedEdit",
+        "T-mod R1 edited; | R1=edited R2=second (2 rows)",
+    );
 }
 
 /// A named return value reads Yes on the path that runs, whatever another branch of the body does with it (corpus PR 3020,
@@ -1194,10 +1192,9 @@ fn a_named_value_whose_preset_is_not_read_stays_clean() {
 /// of the preset (cell Modify_NamedNegatedInExtension_Vetoes). An extension's No that reads nothing is not read, as on main.
 #[test]
 fn a_negated_preset_is_a_named_no() {
-    for proc in ["ModeNot", "ExtModeNot", "ExtModeReadThenFalse"] {
-        refused(proc, "ended with its named return value set to false");
+    for proc in ["ModeNot", "ExtModeNot", "ExtModeReadThenFalse", "ExtModeFalse"] {
+        served(proc, "| R1=start R2=second (2 rows)");
     }
-    clean("ExtModeFalse", "T-mod R1 edited; | R1=edited R2=second (2 rows)");
 }
 
 /// The controls of the test above: `Ok := true` ran, so the value is the trigger's own and the answer is main's.

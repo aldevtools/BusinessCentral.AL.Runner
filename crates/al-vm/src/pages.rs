@@ -1019,6 +1019,7 @@ impl Session {
             .map(|(_, r)| *r);
         self.pages.ext_vetoed = false;
         self.pages.own_exited = false;
+        self.pages.ext_preset = false;
         let v = self.page_trigger(st, name, args)?;
         let own = self.own_record_trigger_answer(st, name, routine, v)?;
         // OnInsertRecord and OnModifyRecord of the page extensions: all of them run, the page's first, whatever the others

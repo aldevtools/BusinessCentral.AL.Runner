@@ -147,6 +147,11 @@ impl Lowerer<'_> {
             ObjKind::PageExtension => ir::walk::any_exit(&body, true),
             _ => assigned,
         };
+        // Every run that reaches an end gave the value: a `:=` of the body itself with no exit before it.
+        let first = body
+            .iter()
+            .position(|s| matches!(s, ir::Stmt::Assign(p, _) if *p == marks.ret));
+        let end = end && first.is_none_or(|i| ir::walk::any_exit(&body[..i], false));
         if !sees && !end {
             return body;
         }

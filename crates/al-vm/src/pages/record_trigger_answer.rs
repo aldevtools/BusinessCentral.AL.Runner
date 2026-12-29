@@ -103,6 +103,7 @@ impl Session {
         let states = super::has_value_exit(&routine.body);
         if matches!(name, "oninsertrecord" | "onmodifyrecord") {
             let preset = states && !self.exited_with_value && routine.ret_local.is_none();
+            self.pages.ext_preset |= preset;
             if preset || (!states && !b) {
                 assume(Assumption::PageTriggerAnswerStartsYes);
             } else if !states {
@@ -114,12 +115,17 @@ impl Session {
         self.pages.ext_answers.push(b);
     }
 
+    /// The No is that of the page's own `exit(value)` alone, the one veto that always ran: it keeps its silent end.
+    fn only_own_exit(&self) -> bool {
+        self.pages.own_exited && !self.pages.ext_vetoed && !self.pages.ext_preset
+    }
+
     /// Whether the insert a write outside the key makes, which a No just vetoed, raises the filtered-view error (corpus PR
     /// 3020): on a page opened with OpenNew, when no row has the key. After OpenEdit and New a list raises nothing there
     /// (corpus:"LT UE Trigger Tests"/NewRow_FirstExtensionAnswersFalse), so that stays refused. A page whose own
     /// `exit(false)` ran keeps the silent veto it always had.
     pub(super) fn veto_raises_at_write(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
-        if (self.pages.own_exited && !self.pages.ext_vetoed) || self.stored_row(rec)?.is_some() {
+        if self.only_own_exit() || self.stored_row(rec)?.is_some() {
             return Ok(false);
         }
         if st.borrow().mode != PageMode::New {
@@ -134,7 +140,7 @@ impl Session {
     /// action as OK (corpus PR 3020). At an action of the page and at a move they end differently on some page types, so
     /// a No the runner did not know before (all but the page's own `exit(value)`) is refused there.
     pub(super) fn refuse_unmeasured_veto(&mut self, st: &St) -> Result<(), Signal> {
-        if self.pages.own_exited && !self.pages.ext_vetoed {
+        if self.only_own_exit() {
             return Ok(());
         }
         let root = Self::root_page(st);

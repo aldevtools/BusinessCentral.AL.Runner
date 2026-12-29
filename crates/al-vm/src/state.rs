@@ -747,6 +747,8 @@ pub(crate) struct PageClients {
     pub(crate) ext_vetoed: bool,
     /// The page's own trigger of the last `page_trigger` call ended by running `exit(value)`.
     pub(crate) own_exited: bool,
+    /// A page extension's trigger of the running page trigger answered with its preset Yes beside an `exit(value)`.
+    pub(crate) ext_preset: bool,
     /// The insert `insert_draft` runs next is the one a write outside the key makes; taken by `insert_draft`.
     pub(crate) insert_by_write: bool,
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
