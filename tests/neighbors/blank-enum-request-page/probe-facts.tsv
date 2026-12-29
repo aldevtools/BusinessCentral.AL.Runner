@@ -1,33 +1,46 @@
 # axis	value	cell
-page	request page	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-bound to	variable of the report	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-declared by	the report	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-input	one space	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-blank member ordinal	0	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-blank member ordinal	1	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-blank captions	1	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-OnValidate	yes	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-OnValidate	no	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-group depth	0	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-group depth	2	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-in a Variant	no	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-modify of an extension	no	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-input	two spaces	corpus-pr3039:"LT RqBlank Tests"/TwoSpacesSelectTheBlankMember
-opened by	Report.Run	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-opened by	RunModal	corpus-pr3039:"LT RqBlank Tests"/SpaceSelectsTheBlankMemberUnderRunModal
-opened by	RunRequestPage	corpus-pr3039:"LT RqBlank Tests"/RunRequestPageReturnsTheBlankMember
-processing only	yes	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-processing only	no	corpus-pr3039:"LT RqBlank Tests"/SpaceSelectsTheBlankMemberOnADatasetReport
+page	request page	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+bound to	variable of the report	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+declared by	the report	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+blank captions	1	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+OnValidate	yes	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+OnValidate	no	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+group depth	0	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+group depth	2	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+in a Variant	no	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+modify of an extension	no	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+opened by	Report.Run	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+opened by	RunModal	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceUnderRunModal_SelectsBlank
+opened by	RunRequestPage	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceUnderRunRequestPage_ReturnsBlank
+processing only	yes	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+processing only	no	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceOnADatasetReport_SelectsBlank
 in a Variant	yes	NOT MEASURED the BC versions differ and it is not asserted
-input	empty text	NOT MEASURED BC raises; not asserted
+text	empty text	NOT MEASURED BC raises; not asserted
 bound to	variable of the requestpage section	NOT MEASURED not asserted
 bound to	record field or array element	NOT MEASURED not measured
 declared by	a report extension	NOT MEASURED not measured
-blank caption	one space	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-source record	none	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-control properties	ApplicationArea	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-control properties	Caption	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-control properties	ToolTip	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-control triggers	none	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
-control triggers	OnValidate	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+blank caption	one space	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+source record	none	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+control properties	ApplicationArea	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+control properties	Caption	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+control properties	ToolTip	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+control triggers	none	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+control triggers	OnValidate	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
 control triggers	OnLookup	NOT MEASURED not asserted here
+number of spaces	1	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+text	spaces	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+number of spaces	2	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_TwoSpacesFromOtherMember_SelectsBlank
+number of spaces	10	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_TenSpacesForEveryBlankShape_SelectsBlank
+blank member ordinal	0	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+blank member ordinal	1	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+blank member ordinal	2	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceForEveryBlankShape_SelectsBlank
+blank member ordinal	1000	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceForEveryBlankShape_SelectsBlank
+blank member name	space	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+blank member name	not blank	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceForEveryBlankShape_SelectsBlank
+blank member declared	first	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+blank member declared	after another	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceForEveryBlankShape_SelectsBlank
+enum	extensible	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+enum	closed	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceForEveryBlankShape_SelectsBlank
+member declared by	the enum	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceFromOtherMember_SelectsBlank
+member declared by	enumextension of the same app	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceForEveryBlankShape_SelectsBlank
+member declared by	enumextension of another app	corpus-pr3039:"LT RqBlank Tests"/TestRequestPage_SetValue_OneSpaceForEveryBlankShape_SelectsBlank

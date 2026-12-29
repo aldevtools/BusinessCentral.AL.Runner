@@ -196,7 +196,7 @@ codeunit 77330 "BERP Tests"
 
     [Test]
     [HandlerFunctions('Handler')]
-    procedure ThreeSpaces()
+    procedure ThreeSpacesSelect()
     begin
         Run('three');
     end;

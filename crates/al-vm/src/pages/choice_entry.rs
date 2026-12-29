@@ -35,20 +35,20 @@ pub(super) fn record_choice_field(program: &ir::Program, report: usize, ctl: &ir
 }
 
 impl Session {
-    /// Whether `text` selects the blank member `member` on this control: one or two spaces on the report's own request page
-    /// control over an Enum variable, where `member` has ordinal 0 or 1, has the caption `' '` and is the only member that
-    /// shows blank (al-runner issue 12433; corpus probe EnumBlankRequestPage.al, corpus pull request 3039). The control has no
-    /// property but ApplicationArea, Caption and ToolTip, no `modify` of an extension names it, no trigger but OnValidate, and the report has no source record.
-    /// The empty text, a Text in a Variant and every other control keep the caller's refusal.
+    /// Whether a text of spaces selects the blank member `member` on this control: the report's own request page control over
+    /// an Enum variable, where `member` has the caption `' '` and is the only member that shows blank. Its name, ordinal,
+    /// position and declaring object do not matter (al-runner issue 12433; corpus probe EnumBlankRequestPage.al, corpus pull
+    /// request 3039). The control has no property but ApplicationArea, Caption and ToolTip, no `modify` of an extension names
+    /// it, it has no trigger but OnValidate, and the report has no source record. The empty text, a Text in a Variant and
+    /// every other control keep the caller's refusal.
     pub(super) fn request_variable_takes_spaces(
         &self,
         st: &St,
         idx: usize,
         (id, member): (u32, i32),
-        text: &str,
         from_variant: bool,
     ) -> bool {
-        if from_variant || !matches!(text, " " | "  ") || !matches!(member, 0 | 1) || !self.is_request_page(st) {
+        if from_variant || !self.is_request_page(st) {
             return false;
         }
         let engine = self.engine();

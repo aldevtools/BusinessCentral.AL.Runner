@@ -1,2 +1,4 @@
 # key	entry
 BERP Tests::OneSpace	ASSUMED request-page-variable-enum-spaces (corpus PR 3039)
+BERP Tests::ThreeSpacesSelect	ASSUMED request-page-variable-enum-spaces (corpus PR 3039)
+BERP Tests::BlankMemberThird	ASSUMED request-page-variable-enum-spaces (corpus PR 3039)

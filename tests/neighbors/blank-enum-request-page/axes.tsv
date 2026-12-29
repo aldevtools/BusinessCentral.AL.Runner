@@ -2,8 +2,6 @@
 page	cells	request page
 bound to	cells	variable of the report
 declared by	cells	the report
-input	cells	one space|two spaces
-blank member ordinal	cells	0|1
 blank captions	cells	1
 in a Variant	cells	no
 modify of an extension	cells	no
@@ -15,3 +13,10 @@ blank caption	cells	one space
 source record	cells	none
 control properties	cells	ApplicationArea|Caption|ToolTip
 control triggers	cells	none|OnValidate
+number of spaces	rule	1|2|10
+text	cells	spaces
+blank member ordinal	rule	0|2|1000
+blank member name	rule
+blank member declared	rule
+enum	rule
+member declared by	rule
