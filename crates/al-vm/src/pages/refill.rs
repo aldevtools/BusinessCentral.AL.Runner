@@ -521,7 +521,7 @@ impl Session {
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
         let part = walk != Walk::Plain;
         // `drives`: the walk in which OnNextRecord steps. Without OnAfterGetCurrRecord it and a `Plain` walk
-        // (`header_refill_of_held_rows`) end before the two reads of the row; Rec is put back on it unread.
+        // (`header_refill.rs`) end before the two reads of the row; Rec is put back on it unread.
         let (which, drives) = match walk {
             Walk::Plain | Walk::Part => ("=>", false),
             Walk::NewRow(which) => (which, true),

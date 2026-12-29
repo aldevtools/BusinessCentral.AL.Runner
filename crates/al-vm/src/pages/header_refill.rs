@@ -94,7 +94,7 @@ impl Session {
 
     /// The rows to read after the OnValidate, Rec left on the first of them, up to a load: every held row replaced by new
     /// keys (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows), or two or three
-    /// held rows put back under their keys, the client on the first or second (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
+    /// held rows put back under their keys, the client on the second, or on the first of two (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
     /// G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows). A trigger that runs `CurrPage.SaveRecord` is read as before.
     fn header_refilled_rows(&mut self, st: &St, start: &HeaderRefill) -> Result<Option<RefilledRows>, Signal> {
         if start.saves != st.borrow().saves_asked || !self.is_plain_refill_worksheet(st)? {
@@ -115,7 +115,7 @@ impl Session {
             return Ok(Some((rows, None)));
         }
         let kept = (2..=3).contains(&start.held.len())
-            && start.at <= 1
+            && (start.at == 1 || (start.at == 0 && start.held.len() == 2))
             && rows.len() == start.held.len()
             && start.held.iter().all(|k| position(k).is_some());
         match position(&start.held[start.at]) {
