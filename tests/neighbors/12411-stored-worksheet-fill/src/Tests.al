@@ -157,7 +157,34 @@ codeunit 50121 "Repro Tests"
         ReproPage.Close();
     end;
 
+    // A second fill with CurrPage.Update(true) on a flat page with OnAfterGetRecord.
+    [Test]
+    procedure Neighbor_SavedSecondFill()
+    var
+        ReproPage: TestPage "Repro Flat Saved";
+    begin
+        RemoveLines();
+        ReproPage.OpenEdit();
+        ReproPage.Preset.SetValue('X');
+        ReproPage.Next();
+        ReproPage.Preset.SetValue('Y');
+        Same('2', ReproPage."Line No.".Value());
+        ReproPage.Close();
+    end;
+
     // The refused steps come last: a test after a refused one is flagged for that alone.
+    [Test]
+    procedure Neighbor_SavedSecondFillIndented()
+    var
+        ReproPage: TestPage "Repro Indented Saved";
+    begin
+        RemoveLines();
+        ReproPage.OpenEdit();
+        ReproPage.Preset.SetValue('X');
+        ReproPage.Preset.SetValue('Y');
+        ReproPage.Close();
+    end;
+
     [Test]
     procedure Neighbor_ThirdFill()
     var

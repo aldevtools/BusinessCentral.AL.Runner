@@ -72,3 +72,86 @@ page 50126 "Repro Allowed"
     var
         Preset: Text[80];
 }
+
+page 50127 "Repro Flat Saved"
+{
+    PageType = Worksheet;
+    SourceTable = "Repro Line";
+    InsertAllowed = false;
+    ModifyAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Preset; Preset)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                var
+                    ReproFill: Codeunit "Repro Fill";
+                begin
+                    ReproFill.Fill();
+                    if Rec.FindFirst() then;
+                    CurrPage.Update(true);
+                end;
+            }
+            repeater(Lines)
+            {
+                Editable = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Preset: Text[80];
+}
+
+page 50128 "Repro Indented Saved"
+{
+    PageType = Worksheet;
+    SourceTable = "Repro Line";
+    InsertAllowed = false;
+    ModifyAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Preset; Preset)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                var
+                    ReproFill: Codeunit "Repro Fill";
+                begin
+                    ReproFill.Fill();
+                    if Rec.FindFirst() then;
+                    CurrPage.Update(true);
+                end;
+            }
+            repeater(Lines)
+            {
+                Editable = false;
+                IndentationColumn = Rec.Indent;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Preset: Text[80];
+}

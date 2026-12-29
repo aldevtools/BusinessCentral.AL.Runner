@@ -41,12 +41,16 @@ impl Session {
     /// OnAfterGetCurrRecord and for a view the OnValidate left as it was. A third fill is built with OnAfterGetRecord or on a
     /// tree; on a flat or indented page without row triggers it is not measured (assumption `stored-worksheet-header-fill`:
     /// corpus-pr3060:"PGWF SF None Tests"/Other, corpus-pr3060:"PGWF SF Agr Tests"/Fewer,
-    /// corpus-pr3060:"PGWF SF Tree Agr Tests"/More, corpus-pr3060:"PGWF SF Ind Tests"/Same).
+    /// corpus-pr3060:"PGWF SF Tree Agr Tests"/More, corpus-pr3060:"PGWF SF Ind Tests"/Same). With OnAfterGetRecord, a fill
+    /// that ran `CurrPage.Update(true)` is measured on a flat page only, not on an indented page or a tree.
     pub(super) fn reread_next_refill(&mut self, st: &St, start: &ValidateStart, by_update: bool) -> Result<(), Signal> {
+        let get = self.declares(st, "onaftergetrecord");
         let third = matches!(st.borrow().client_arrival.stored_fill, StoredFill::Later { .. })
-            && !self.declares(st, "onaftergetrecord")
+            && !get
             && !self.has_tree_repeater(st);
+        let saved_indented = get && Self::saved_fill(st, by_update) && self.has_indented_repeater(st);
         if !third
+            && !saved_indented
             && st.borrow().cursor == Cursor::Row
             && !self.declares(st, "onaftergetcurrrecord")
             && self.same_view_as_at_validate(st, start)
@@ -161,9 +165,12 @@ impl Session {
             None if next.is_none() && !rec.borrow().temporary && Self::blank_row_key(&now)? => 0,
             None => return Ok(false),
         };
+        let saved = Self::saved_fill(st, by_update);
         // The row the reads start on, the row the client stands on after them, and whether it reads its row once more first.
+        // With Rec on another row it does, but not after `CurrPage.Update(true)` (assumption `stored-worksheet-header-fill`:
+        // cells E_More_UpdT, E_Fewer_UpdT and E_Same_UpdT on a local BC).
         let (from, stands, again) = match next.and_then(|start| row_of(&table.primary_key(&start.fields))) {
-            Some(client) => (client, client, on_rec != client),
+            Some(client) => (client, client, on_rec != client && !saved),
             None if level.is_none() => (on_rec, on_rec, false),
             None if next.is_none() || on_rec == 0 => (on_rec, 0, false),
             None => return Ok(false),
@@ -199,7 +206,6 @@ impl Session {
         let temporary = rec.borrow().temporary;
         let mut s = st.borrow_mut();
         s.client_arrival.step = Step::Other;
-        let saved = by_update && !s.refresh.update_false();
         s.client_arrival.stored_fill = match next {
             _ if temporary => StoredFill::None,
             None if !by_update => StoredFill::FirstWithoutUpdate,
@@ -207,6 +213,11 @@ impl Session {
             Some(_) => StoredFill::Later { saved },
         };
         Ok(true)
+    }
+
+    /// The OnValidate ran `CurrPage.Update` and it saves the record.
+    fn saved_fill(st: &St, by_update: bool) -> bool {
+        by_update && !st.borrow().refresh.update_false()
     }
 
     fn blank_row_key(key: &[Value]) -> Result<bool, Signal> {

@@ -77,6 +77,14 @@ codeunit 51607 C
     procedure ActionRefills(): Text begin Open(103, 101); Ws.Refill.Invoke(); exit(Done()); end;
     procedure ActionUpdates(): Text begin Open(103, 101); Ws.Upd.Invoke(); exit(Done()); end;
     procedure ActionKept(): Text begin Open(103, 102); Ws.Nop.Invoke(); exit(Ws.LineNo.Value()); end;
+    local procedure Saved(NewLast: Integer): Text
+    begin
+        Row.DeleteAll(); L.Set(103, 101); L.SetMode(2); Ws.OpenEdit(); Ws.Zone.SetValue('X'); Ws.Next();
+        L.Set(NewLast, 101); L.SetMode(2); Ws.Zone.SetValue('X'); Note(); exit(Out);
+    end;
+    procedure SavedMore(): Text begin exit(Saved(105)); end;
+    procedure SavedFewer(): Text begin exit(Saved(102)); end;
+    procedure SavedSame(): Text begin exit(Saved(103)); end;
 }
 "#;
 
@@ -163,6 +171,21 @@ fn a_second_fill_keeps_the_row_of_the_client() {
         run(false, "Twice"),
         "101/1010{R101;R102;R103;R101;} 102/1020{R102;R102;R102;R103;R102;R101;} close{R102;}"
     );
+}
+
+/// Cells `E_More_UpdT`, `E_Fewer_UpdT` and `E_Same_UpdT`: with `CurrPage.Update(true)` the second fill reads the client's
+/// row once before the other rows. With OnAfterGetRecord it is not measured on an indented page or a tree.
+#[test]
+fn a_saved_second_fill_reads_the_row_of_the_client_once() {
+    let flat = |routine| answered(Layout::Flat, true, routine);
+    assert_eq!(
+        flat("SavedMore"),
+        "102/1020{R102;R102;R103;R104;R105;R102;R101;} "
+    );
+    assert_eq!(flat("SavedFewer"), "102/1020{R102;R102;R101;} ");
+    assert_eq!(flat("SavedSame"), "102/1020{R102;R102;R103;R102;R101;} ");
+    refused(Layout::Indented, true, "SavedSame");
+    refused(Layout::Tree, true, "SavedSame");
 }
 
 /// Cells `N5_A_Get` and `Twice_N5_A` of the tree: nothing is expanded and the client stands on the first row, also with Rec on
