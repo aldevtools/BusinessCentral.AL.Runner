@@ -577,7 +577,7 @@ impl Writer {
         // Attributes and declarations in the order they were added; prefixes the writer makes up come after them, the last
         // made first (Attribute_PrefixNumbering `four_on_element`).
         let names = items.iter().map(|(ap, _, ans, _)| (ap.as_str(), ans.as_str()));
-        let mut tag = self.tag(mark, &eff, names);
+        let mut tag = self.tag(attrs.first().and_then(parent_of), mark, &eff, names);
         let mut attr_text = String::new();
         for (ap, al, ans, av) in &items {
             let s = self.char_refs.attribute(av, prefix, attrs, children);

@@ -114,7 +114,17 @@ pub(super) enum Declared {
 /// The prefix declared for an attribute in `uri` on `from` or an ancestor (assumed `xml-made-up-prefix`, corpus PR 3069,
 /// X10, X12, X13).
 pub(super) fn declared_for_attribute(from: &Handle, uri: &str) -> Declared {
-    let (mut bound, mut found) = (Vec::<String>::new(), None);
+    match &declarations_of(from, uri)[..] {
+        [] => Declared::No,
+        [(prefix, false)] => Declared::One(prefix.clone()),
+        _ => Declared::Unclear,
+    }
+}
+
+/// The prefixes declared for `uri` on `from` and its ancestors, the nearest element's first and on one element in the
+/// order they were added; each with whether its prefix is bound again closer to `from`.
+pub(super) fn declarations_of(from: &Handle, uri: &str) -> Vec<(String, bool)> {
+    let (mut bound, mut found) = (Vec::<String>::new(), Vec::new());
     let mut cur = Some(from.clone());
     while let Some(e) = cur {
         for at in attrs_of(&e) {
@@ -129,16 +139,13 @@ pub(super) fn declared_for_attribute(from: &Handle, uri: &str) -> Declared {
             });
             let Some((p, ours)) = declaration else { continue };
             if ours {
-                if found.is_some() || bound.contains(&p) {
-                    return Declared::Unclear;
-                }
-                found = Some(p.clone());
+                found.push((p.clone(), bound.contains(&p)));
             }
             bound.push(p);
         }
         cur = parent_of(&e);
     }
-    found.map_or(Declared::No, Declared::One)
+    found
 }
 
 /// The prefix of an attached attribute that has none of its own, looked up when it is read: the declared one, else empty

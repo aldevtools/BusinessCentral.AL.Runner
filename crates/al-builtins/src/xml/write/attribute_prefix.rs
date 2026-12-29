@@ -28,15 +28,22 @@ pub(super) struct Tag {
     bound: Vec<String>,
     /// The declarations the writer adds after the attributes, the last one first (X16, X17).
     pub(super) generated: Vec<(String, String)>,
-    /// The prefixes ancestors outside the written tree declare for this element's attributes: (namespace, prefix).
+    /// The prefixes the tree's declarations give this element's attributes, where the written text so far does not say
+    /// which: (namespace, prefix).
     ancestors: Vec<(String, String)>,
     /// The prefixes made up on this element, which `InnerXml` numbers by.
     made_up: usize,
 }
 
 impl Writer {
-    /// The tag of an element named with the prefix `eff`; `attributes` are its (prefix, namespace) pairs.
-    pub(super) fn tag<'a>(&self, mark: usize, eff: &str, attributes: impl Iterator<Item = (&'a str, &'a str)>) -> Tag {
+    /// The tag of `element` named with the prefix `eff`; `attributes` are its (prefix, namespace) pairs.
+    pub(super) fn tag<'a>(
+        &self,
+        element: Option<Handle>,
+        mark: usize,
+        eff: &str,
+        attributes: impl Iterator<Item = (&'a str, &'a str)>,
+    ) -> Tag {
         let mut tag = Tag {
             mark,
             bound: vec![eff.to_string()],
@@ -44,27 +51,42 @@ impl Writer {
             ancestors: Vec::new(),
             made_up: 0,
         };
-        let inner = !self.path.whole;
-        let Some(root) = self.path.root.as_ref().filter(|_| inner || self.level == 0) else {
+        let looked_up = |(ap, uri): &(&str, &str)| {
+            !uri.is_empty()
+                && *uri != XMLNS_URI
+                && !(*ap == "xml" && *uri == XML_URI)
+                && !(!ap.is_empty() && mapped(&self.scope, ap).as_deref() == Some(*uri))
+        };
+        if !self.path.whole {
+            // `InnerXml` takes the declaration of the tree, inside and above the written content: the nearest element's
+            // first one whose prefix is not bound again closer (assumed `xml-made-up-prefix`, corpus PR 3069).
+            let Some(element) = element else { return tag };
+            for (ap, uri) in attributes.filter(looked_up) {
+                let usable =
+                    |q: &str| (ap.is_empty() || ap == q) && mapped(&self.scope, q).is_none_or(|u| u == uri);
+                let declared = declarations_of(&element, uri)
+                    .into_iter()
+                    .find(|(q, rebound)| !rebound && usable(q));
+                if let Some((q, _)) = declared {
+                    tag.ancestors.push((uri.to_string(), q));
+                }
+            }
+            return tag;
+        }
+        let Some(root) = self.path.root.as_ref().filter(|_| self.level == 0) else {
             return tag;
         };
-        // An element written without its ancestors still uses the prefix an ancestor declares, and declares it again (X10,
-        // X13; `InnerXml` at every level, X33, X34). In a `WriteTo` it is all or nothing: with an attribute that no
-        // ancestor names, what the two add to the number is not measured.
-        for (ap, uri) in attributes {
-            let looked_up = !uri.is_empty()
-                && uri != XMLNS_URI
-                && !(ap == "xml" && uri == XML_URI)
-                && !(!ap.is_empty() && mapped(&self.scope, ap).as_deref() == Some(uri))
-                && scope_prefix(&self.scope, uri).is_none();
-            if !looked_up {
+        // A `WriteTo` of an element written without its ancestors still uses the prefix an ancestor declares, and declares
+        // it again (X10, X13). It is all or nothing: with an attribute that no ancestor names, what the two add to the
+        // number is not measured.
+        for (ap, uri) in attributes.filter(looked_up) {
+            if scope_prefix(&self.scope, uri).is_some() {
                 continue;
             }
             match declared_for_attribute(root, uri) {
                 Declared::One(q) if mapped(&self.scope, &q).is_none() && (ap.is_empty() || ap == q) => {
                     tag.ancestors.push((uri.to_string(), q));
                 }
-                Declared::No if inner => {}
                 _ => {
                     tag.ancestors.clear();
                     break;
@@ -90,17 +112,18 @@ impl Writer {
         }
         // A declared prefix is used again, without a new declaration (X04, X10, X13, X15, X24); a default namespace never is
         // (X02, X12).
+        let looked_up = tag.ancestors.iter().find(|(u, _)| u == uri).map(|(_, q)| q.clone());
         let declared = if !ap.is_empty() && mapped(&self.scope, ap).as_deref() == Some(uri) {
             Some(ap.to_string())
         } else {
-            scope_prefix(&self.scope, uri)
+            let written = looked_up.clone().filter(|q| mapped(&self.scope, q).as_deref() == Some(uri));
+            written.or_else(|| scope_prefix(&self.scope, uri))
         };
         if let Some(p) = declared {
             self.path.implied |= !tag.bound.contains(&p);
             return Ok(p);
         }
-        if let Some((_, q)) = tag.ancestors.iter().find(|(u, _)| u == uri) {
-            let q = q.clone();
+        if let Some(q) = looked_up {
             return Ok(self.bind(tag, q, uri));
         }
         // The outermost element without a prefix is pinned (corpus:"LT XmT Attributes"/Collection_Set
@@ -112,15 +135,13 @@ impl Writer {
         };
         if !self.path.whole {
             // `InnerXml` numbers by itself: `d`, the depth of the element in the text, `p`, the prefixes made up on that
-            // element (assumed `xml-made-up-prefix`, corpus PR 3069, X26-X36).
-            if !ap.is_empty() || ancestor_names_it() {
+            // element (assumed `xml-made-up-prefix`, corpus PR 3069, X26-X36). It does not skip a prefix that is already
+            // declared, also when the element itself declares it for another namespace.
+            if !ap.is_empty() {
                 return unsupported("serialising a namespaced attribute without a declared prefix");
             }
-            let made = format!("d{}p{}", self.level + 1, tag.made_up + 1);
-            if mapped(&self.scope, &made).is_some() {
-                return unsupported("a made-up prefix that is already taken (not pinned)");
-            }
             tag.made_up += 1;
+            let made = format!("d{}p{}", self.level + 1, tag.made_up);
             return Ok(self.bind(tag, made, uri));
         }
         if !ap.is_empty() || !pinned && (self.path.implied || ancestor_names_it()) {
