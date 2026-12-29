@@ -1,0 +1,25 @@
+# axis	value	cell
+page	card without source	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+page	list with rows	corpus-pr3077:"LT PvBlank Tests"/ListTwoRows
+page	list without rows	corpus-pr3077:"LT PvBlank Tests"/ListNoRows
+bound to	page variable	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+declared by	the page	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+blank captions	1	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+blank caption	one space	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+in a Variant	no	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+modify of an extension	no	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+open mode	edit	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+control properties	ApplicationArea	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+control triggers	OnValidate	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+control triggers	none	corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank
+number of spaces	1	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+number of spaces	2	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+number of spaces	10	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+text	spaces	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+blank member ordinal	0	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+blank member ordinal	1	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+blank member ordinal	2	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+blank member ordinal	1000	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+page type	card	corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank
+hosted as a part	no	corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank
+integer	no value of the type	corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank

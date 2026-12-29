@@ -520,7 +520,7 @@ impl Session {
                 if let Some(v) = blank {
                     if !pinned_card
                         && !pinned_list_not_blank
-                        && !self.request_variable_takes_spaces(st, idx, (*id, v), from_variant)
+                        && !self.variable_takes_spaces(st, idx, (*id, v), from_variant)
                     {
                         return unsupported(
                             "SetValue of a blank text on an Enum control with a blank caption on a list or a page without a row (not pinned)",
@@ -582,7 +582,10 @@ impl Session {
         // So does a request page control bound to an Option or Enum field of a global record, and Value then shows the held
         // ordinal (corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueRefused, corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueRefused).
         if let Some(held) = not_a_value {
-            if !pinned_card && self.request_record_choice_type(st, idx).is_none() {
+            if !pinned_card
+                && self.request_record_choice_type(st, idx).is_none()
+                && (from_variant || !self.sourceless_card_variable(st, idx))
+            {
                 return unsupported(
                     "SetValue of an Integer that is no value of the Enum or Option on a list or a page without a row (not pinned)",
                 );

@@ -1,0 +1,19 @@
+# gate: al-vm/src/pages/choice_entry.rs, variable_takes_spaces
+page	rule
+bound to	cells	page variable
+declared by	cells	the page
+blank captions	cells	1
+blank caption	cells	one space
+in a Variant	cells	no
+modify of an extension	cells	no
+open mode	cells	edit
+control properties	cells	ApplicationArea
+control triggers	cells	none|OnValidate
+number of spaces	rule	1|2|10
+text	cells	spaces
+blank member ordinal	rule	0|1|2|1000
+# gate: al-vm/src/pages/choice_entry.rs, sourceless_card_variable
+page type	cells	card
+hosted as a part	cells	no
+integer	cells	no value of the type
+in a Variant	cells	no
