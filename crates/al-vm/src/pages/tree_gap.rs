@@ -107,10 +107,7 @@ impl Session {
         let page = page?;
         let w = writes.first()?;
         let alone = writes.len() == 1
-            && !w.through_recordref
-            && w.bulk.is_none()
-            && w.before == end.counter
-            && w.after == self.store.change_counter()
+            && self.only_single_writes(writes, end.counter)
             && counts.all - end.noted == 1
             && counts.unmeasured == end.unmeasured;
         match w.kind {
@@ -120,6 +117,22 @@ impl Session {
             }
             _ => None,
         }
+    }
+
+    /// Whether the store changed since change counter `from` only by `writes`, each a single-row Insert of a Record, in one
+    /// unbroken run of the counter. No writes: the counter is still `from`.
+    pub(super) fn only_single_inserts(&self, writes: &[TxWrite], from: u64) -> bool {
+        writes.iter().all(|w| w.kind == TxWriteKind::Insert) && self.only_single_writes(writes, from)
+    }
+
+    /// The same for single-row writes of a Record of any kind.
+    fn only_single_writes(&self, writes: &[TxWrite], from: u64) -> bool {
+        let mut at = from;
+        writes.iter().all(|w| {
+            let ok = !w.through_recordref && w.bulk.is_none() && w.before == at;
+            at = w.after;
+            ok
+        }) && at == self.store.change_counter()
     }
 
     /// RunTrigger false, the session's company, no subscriber to an event of the written table.
