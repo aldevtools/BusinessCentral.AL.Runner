@@ -144,9 +144,7 @@ const LOCKS: [&str; 3] = [
 fn a_lock_after_a_read_keeps_the_walk_under_a_date_lookup_key() {
     for lock in LOCKS {
         gives(
-            &format!(
-                "L.SetCurrentKey(G, D); L.FindSet(); repeat {lock} Result += L.Doc; until L.Next() = 0;"
-            ),
+            &format!("L.SetCurrentKey(G, D); L.FindSet(); repeat {lock} Result += L.Doc; until L.Next() = 0;"),
             "BCA",
         );
         gives(
@@ -154,7 +152,9 @@ fn a_lock_after_a_read_keeps_the_walk_under_a_date_lookup_key() {
             "A",
         );
         gives(
-            &format!("L.SetCurrentKey(G, D); Ref.GetTable(L); Ref.FindSet(); Ref.LockTable(); Ref.Next(); Ref.SetTable(L); {lock} Result := L.Doc;"),
+            &format!(
+                "L.SetCurrentKey(G, D); Ref.GetTable(L); Ref.FindSet(); Ref.LockTable(); Ref.Next(); Ref.SetTable(L); {lock} Result := L.Doc;"
+            ),
             "C",
         );
     }
