@@ -361,10 +361,10 @@ impl Session {
         }
     }
 
-    /// Whether the save of `page` runs only modify code the cells measured (A0 to A8): the page's own OnModifyRecord, the table's
-    /// OnModify, and triggers of table extensions and subscribers of the table's modify events that belong to the table's app.
-    /// Global and database trigger subscribers of any app ran in every cell. Not measured: OnModifyRecord of a page extension,
-    /// a subscriber of the page's OnModifyRecordEvent, a hook of another app, one that is not compiled.
+    /// Whether the save of `page` runs only modify code the cells measured (A0 to A8, CO_E01, CO_E10): the page's own
+    /// OnModifyRecord, the table's OnModify, and triggers of page and table extensions and subscribers of the table's modify events
+    /// that belong to the table's app. Global and database trigger subscribers of any app ran in every cell. Not measured: a
+    /// subscriber of the page's OnModifyRecordEvent, a hook of another app, one that is not compiled.
     fn measured_modify_code(&self, page: &St) -> bool {
         let engine = self.engine();
         let (events, objects) = (&engine.events, &engine.program.objects);
@@ -383,7 +383,7 @@ impl Session {
         let page_code = page_of(&engine, page)
             .ext_triggers
             .iter()
-            .any(|(n, ..)| n == "onmodifyrecord")
+            .any(|(n, ext, _)| n == "onmodifyrecord" && objects[*ext].app != app)
             || events.missing.contains_key(&page_event)
             || events.subscribers.get(&page_event).is_some_and(|subs| !subs.is_empty());
         let modify_trigger = |name: &str| {
@@ -409,6 +409,7 @@ impl Session {
     fn save_typed_beside_action(&mut self, st: &St) -> Result<(), Signal> {
         for page in self.other_test_pages(st) {
             if !page.borrow().dirty
+                || page.borrow().save_failed
                 || page.borrow().save_failed_beside_action
                 || !self.has_source(&page)
                 || self.page_rec(&page).borrow().temporary
@@ -439,7 +440,7 @@ impl Session {
     /// nothing: the action runs and the typed value stays shown (cells H_TableModify_Card to H_ExtAfter_List). With an Error text, the page counts one validation error
     /// and the edit is not saved again. A TestField error (one validation error) and Error('') (none) leave the edit for the
     /// close, and the next action does not save it (H_TestField_Card, H_EmptyError_Card). Every other error is held as Error() is
-    /// (cells CO_ and LO_). An error of a UI handler refuses: held, a test whose handler is missing or fails would pass.
+    /// (cells CO_, LO_ and DO_), also the one of a UI handler that fails or is missing: the test passes (G_CO_MsgNone, G_CO_MsgErr).
     fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
         page.borrow_mut().save_before_action_depth = Some(self.frames.len());
         let saved = self.save_row(page);
@@ -448,11 +449,6 @@ impl Session {
             Err(Signal::Error(e)) => e,
             other => return other,
         };
-        if Self::ui_handler_error(&e) {
-            return unsupported(
-                "an error of a UI handler in the save of a typed value before an action on another page (not measured)",
-            );
-        }
         let silent = e.message.is_empty();
         let left_for_close = silent || e.code == "TestField";
         {

@@ -39,6 +39,7 @@ closed_check! {
     dirty: !*dirty,
     save_aborted: !*save_aborted,
     save_failed_beside_action: !*save_failed_beside_action,
+    test_field_holds_actions: !*test_field_holds_actions,
     frozen_visible: frozen_visible.is_empty(),
     visible_route_unmeasured: !*visible_route_unmeasured,
     client_arithmetic_measured: !*client_arithmetic_measured,

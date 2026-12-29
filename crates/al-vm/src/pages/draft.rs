@@ -764,6 +764,7 @@ impl Session {
         let mut s = st.borrow_mut();
         s.set_value_changed_rec = changed || (dirty_before && s.set_value_changed_rec);
         s.save_failed_beside_action = false;
+        s.test_field_holds_actions = false;
     }
 
     pub(super) fn save_row(&mut self, st: &St) -> Result<(), Signal> {

@@ -477,6 +477,9 @@ pub struct PageState {
     /// A TestField error or Error('') ended the save before an action on another page: the edit waits for the close
     /// (`read_page_again.rs` `save_beside_action`), until a SetValue.
     pub save_failed_beside_action: bool,
+    /// A TestField error ended the save before an action of this page: its later actions do not run (`dirty_step.rs`
+    /// `hold_save_error`), until a SetValue.
+    pub test_field_holds_actions: bool,
     /// `Visible` of each control as it was when the page opened (the property is frozen then,
     /// corpus:"TPCL Tests"/AfterTheGlobalChanges_TheControlsOwnVisibleIsUnchanged).
     pub frozen_visible: Vec<bool>,

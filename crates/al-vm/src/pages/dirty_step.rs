@@ -288,18 +288,23 @@ impl Session {
         }
     }
 
+    /// The save of `st` before its own action failed with `e`: one validation error, and the action does not run. After a TestField
+    /// error the edit waits for the close, which saves it (CS_T21, CS_P21, CS_S21, LS_T21, CS_E21); after another one nothing saves it.
     fn hold_save_error(&mut self, st: &St, e: AlError) -> Result<(), Signal> {
         {
             let mut s = st.borrow_mut();
-            s.save_failed = true;
+            let left_for_close = e.code == "TestField";
+            s.save_failed = !left_for_close;
+            s.save_failed_beside_action = left_for_close;
+            s.test_field_holds_actions = left_for_close;
             s.errors.push((usize::MAX, e.message.clone()));
         }
         self.hold_error(e)
     }
 
     /// Whether the action of `st` that is invoked holds every error of the save before it, whatever raised it (assumption
-    /// `testpage-row-reread`, cells CS_ and LS_). Measured on a Card and a List the test opened. A Document page holds an Error()
-    /// as they do (Y45SaveBeforeAction.al). Other pages hold an Error() of the modify code only.
+    /// `testpage-row-reread`, cells CS_, LS_ and DS_). Measured on a Card, a List and a Document page the test opened. Other pages
+    /// hold an Error() of the modify code only.
     fn holds_every_save_error(&self, st: &St) -> bool {
         let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
         !st.borrow().modal
@@ -314,14 +319,10 @@ impl Session {
         st.borrow().save_before_action_depth == Some(self.frames.len())
     }
 
-    /// The page's own OnModifyRecord failed in the save before an action: held as an error of the table's modify code (CS_P10,
-    /// CS_P15). An extension's trigger is not measured and raises.
+    /// OnModifyRecord of the page or of its extension failed in the save before an action: held as an error of the table's modify
+    /// code (CS_P10, CS_P15, CS_E01, CS_E15).
     pub(super) fn note_page_trigger_failure(&self, st: &St) {
-        let extended = page_of(&self.engine(), st)
-            .ext_triggers
-            .iter()
-            .any(|(n, ..)| n == "onmodifyrecord");
-        if self.saves_before_action(st) && !extended {
+        if self.saves_before_action(st) {
             assume(Assumption::TestPageRowReread);
             st.borrow_mut().save_failure_depth = Some(self.frames.len());
         }
@@ -335,11 +336,6 @@ impl Session {
         }
         let table = self.table(rec)?;
         self.raise_deferred_insert_of(&table, rec)
-    }
-
-    /// An error of a UI handler of the test, or of a UI call the test has no handler for. Not measured in a save.
-    pub(super) fn ui_handler_error(e: &AlError) -> bool {
-        e.code == "MissingUIHandler" || e.code.starts_with("TestWrapped:") && e.code != "TestWrapped:CSideDuplicateKey"
     }
 
     /// A top-level Card or List whose table's OnValidate refused the last entry (SetValue raised TestValidation): an action
@@ -553,6 +549,11 @@ impl Session {
         if (self.is_card(st) || self.is_list(st)) && self.refused_entry_held(st) {
             return Ok(Value::Null);
         }
+        // The edit a TestField error left: a later action neither saves it nor runs (Invoke 2 of the T21 cells). `dirty` ends with
+        // the row and with a save that succeeds.
+        if st.borrow().test_field_holds_actions && st.borrow().dirty {
+            return Ok(Value::Null);
+        }
         let depth = self.frames.len();
         st.borrow_mut().save_failure_depth = None;
         let every_error = self.holds_every_save_error(st);
@@ -566,10 +567,7 @@ impl Session {
             return r;
         }
         match r {
-            // A TestField error is measured before an action on another page only: it raises here.
-            Err(Signal::Error(e))
-                if every_error && e.code != "Dialog" && e.code != "TestField" && !Self::ui_handler_error(&e) =>
-            {
+            Err(Signal::Error(e)) if every_error && e.code != "Dialog" => {
                 assume(Assumption::TestPageRowReread);
                 self.hold_save_error(st, *e).map(|()| Value::Null)
             }

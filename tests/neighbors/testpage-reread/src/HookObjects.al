@@ -73,11 +73,15 @@ table 86665 "RH Row"
         Missing: Record "RH Row";
     begin
         Log.Add('OnModify(st=' + Log.Stored() + ')');
-        // An error that is neither Error() nor TestField.
+        // Errors of the platform, not of Error() or TestField.
         if Log.Fire(9) then begin
             Missing."Line No." := 10000;
             Missing.Insert();
         end;
+        if Log.Fire(11) then
+            Missing.Get(999);
+        if Log.Fire(12) then
+            FieldError(Description, 'is wrong');
         if Log.Fire(1) then
             Error('table raised');
         if Log.Fire(3) then
@@ -112,6 +116,20 @@ codeunit 86666 "RH Subs"
         if Log.Fire(5) then
             Error('subscriber raised');
     end;
+
+    [EventSubscriber(ObjectType::Table, Database::"RH Row", 'OnAfterModifyEvent', '', false, false)]
+    local procedure After(var Rec: Record "RH Row")
+    var
+        Log: Codeunit "RH Log";
+        Twice: Record "RH Row";
+    begin
+        if Rec.IsTemporary() then
+            exit;
+        if Log.Fire(10) then begin
+            Twice."Line No." := 10000;
+            Twice.Insert();
+        end;
+    end;
 }
 page 86665 "RH Card"
 {
@@ -120,6 +138,22 @@ page 86665 "RH Card"
     ApplicationArea = All;
     UsageCategory = None;
     layout { area(Content) { field("Line No."; Rec."Line No.") { } field(Description; Rec.Description) { } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(Here)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Log: Codeunit "RH Log";
+                begin
+                    Log.Add('ACTION(st=' + Log.Stored() + ')');
+                end;
+            }
+        }
+    }
 
     trigger OnModifyRecord(): Boolean
     var

@@ -136,24 +136,95 @@ codeunit 86667 "RH Tests"
         exit('e1=X log=[OnModifyRecord subBefore OnModify(st=a) ACTION(st=a) noerror st=a] st=a shown=X[p=typed errs=' + Errs + '] e2=X log2=[ACTION(st=a) noerror st=a p=typed] e3=X log3=[OnModifyRecord subBefore OnModify(st=a) extAfter(st=typed) closed st=typed]');
     end;
 
-    // Not measured: the head refuses, main runs the action and saves at close.
-    [Test]
-    procedure H_OtherError_Card()
+    // The action of the page itself: it does not run after the failed save, and the edit is not saved again.
+    local procedure RunSame(Kind: Integer): Text
     var
         Log: Codeunit "RH Log";
         P: TestPage "RH Card";
-        W: TestPage "RH W";
+        R: Text;
     begin
         Init();
-        W.OpenEdit();
         P.OpenEdit();
         P.GoToKey(10000);
         P.Description.SetValue('typed');
-        Log.Arm(9);
-        W.Ping.Invoke();
-        Check(Log.Take(), '[ACTION(st=a)]');
-        // Main saves only when the page closes: the hook must not raise there.
-        Log.Arm(0);
+        Log.Arm(Kind);
+        asserterror
+        begin
+            P.Here.Invoke();
+            Log.Add('noerror st=' + Log.Stored());
+            Error('X');
+        end;
+        R := 'e1=' + GetLastErrorText() + ' log=' + Log.Take() + ' st=' + Log.Stored();
+        R += ' p=' + P.Description.Value + ' errs=' + Format(P.ValidationErrorCount()) + ' v1=' + P.GetValidationError(1);
+        P.Here.Invoke();
+        P.Close();
+        R += ' log2=' + Log.Take() + ' st=' + Log.Stored();
+        exit(R);
+    end;
+
+    local procedure NotRun(Log: Text; ErrorText: Text): Text
+    begin
+        exit('e1=X log=[OnModifyRecord' + Log + '] st=a p=typed errs=1 v1=' + ErrorText + ' log2=[] st=a');
+    end;
+
+    [Test]
+    procedure H_DuplicateInsert_Card()
+    begin
+        Check(RunCard(9), TableHook());
+    end;
+
+    [Test]
+    procedure H_DuplicateInsert_List()
+    begin
+        Check(RunList(9), TableHook());
+    end;
+
+    [Test]
+    procedure H_DuplicateInsertAfter_Card()
+    begin
+        Check(RunCard(10), ExtensionHook());
+    end;
+
+    [Test]
+    procedure H_MissingRow_Card()
+    begin
+        Check(RunCard(11), TableHook());
+    end;
+
+    [Test]
+    procedure H_FieldError_Card()
+    begin
+        Check(RunCard(12), TableHook());
+    end;
+
+    [Test]
+    procedure H_Same_DuplicateInsert()
+    begin
+        Check(RunSame(9), NotRun(' subBefore OnModify(st=a) noerror st=a', 'The record in table RH Row already exists. Identification fields and values: Line No.=''10000'''));
+    end;
+
+    [Test]
+    procedure H_Same_DuplicateInsertAfter()
+    begin
+        Check(RunSame(10), NotRun(' subBefore OnModify(st=a) extAfter(st=typed) noerror st=typed', 'The record in table RH Row already exists. Identification fields and values: Line No.=''10000'''));
+    end;
+
+    [Test]
+    procedure H_Same_MissingRow()
+    begin
+        Check(RunSame(11), NotRun(' subBefore OnModify(st=a) noerror st=a', 'The RH Row does not exist. Identification fields and values: Line No.=''999'''));
+    end;
+
+    [Test]
+    procedure H_Same_FieldError()
+    begin
+        Check(RunSame(12), NotRun(' subBefore OnModify(st=a) noerror st=a', 'Description is wrong in RH Row Line No.=''10000''.'));
+    end;
+
+    [Test]
+    procedure H_Same_PageModify()
+    begin
+        Check(RunSame(2), NotRun(' noerror st=a', 'page raised'));
     end;
 
     [Test]
