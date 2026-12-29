@@ -438,15 +438,19 @@ impl Session {
     /// The save of `save_typed_beside_action` (assumption `testpage-row-reread`). An AL error of the modify code raises
     /// nothing: the action runs and the typed value stays shown (cells H_TableModify_Card to H_ExtAfter_List). With an Error text, the page counts one validation error
     /// and the edit is not saved again. A TestField error (one validation error) and Error('') (none) leave the edit for the
-    /// close, and the next action does not save it (H_TestField_Card, H_EmptyError_Card).
+    /// close, and the next action does not save it (H_TestField_Card, H_EmptyError_Card). Every other error is held as Error() is
+    /// (cells CO_ and LO_). An error of a UI handler refuses: held, a test whose handler is missing or fails would pass.
     fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
-        let e = match self.save_row(page) {
+        page.borrow_mut().save_before_action_depth = Some(self.frames.len());
+        let saved = self.save_row(page);
+        page.borrow_mut().save_before_action_depth = None;
+        let e = match saved {
             Err(Signal::Error(e)) => e,
             other => return other,
         };
-        if !matches!(e.code.as_ref(), "Dialog" | "TestField") {
+        if Self::ui_handler_error(&e) {
             return unsupported(
-                "an error other than Error or TestField in the save of a typed value before an action on another page (not measured)",
+                "an error of a UI handler in the save of a typed value before an action on another page (not measured)",
             );
         }
         let silent = e.message.is_empty();

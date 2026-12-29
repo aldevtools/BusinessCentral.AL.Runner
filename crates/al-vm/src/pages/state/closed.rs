@@ -150,6 +150,7 @@ closed_check! {
     row_written_under_page: row_written_under_page.is_none(),
     inserted_before_host_action: !*inserted_before_host_action,
     save_failure_depth: save_failure_depth.is_none(),
+    save_before_action_depth: save_before_action_depth.is_none(),
     save_failed: !*save_failed,
     refused: !*refused,
     close: untouched(close),

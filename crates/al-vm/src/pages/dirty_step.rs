@@ -10,6 +10,8 @@
 //! `test_control_op_held`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::AlError;
 use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
@@ -280,15 +282,64 @@ impl Session {
     fn hold_failed_save(&mut self, st: &St, depth: usize, r: Result<(), Signal>) -> Result<(), Signal> {
         match r {
             Err(Signal::Error(e)) if e.code == "Dialog" && st.borrow().save_failure_depth == Some(depth) => {
-                let mut s = st.borrow_mut();
-                s.save_failed = true;
-                s.errors.push((usize::MAX, e.message.clone()));
-                drop(s);
-                self.hold_error(*e)?;
-                Ok(())
+                self.hold_save_error(st, *e)
             }
             other => other,
         }
+    }
+
+    fn hold_save_error(&mut self, st: &St, e: AlError) -> Result<(), Signal> {
+        {
+            let mut s = st.borrow_mut();
+            s.save_failed = true;
+            s.errors.push((usize::MAX, e.message.clone()));
+        }
+        self.hold_error(e)
+    }
+
+    /// Whether the action of `st` that is invoked holds every error of the save before it, whatever raised it (assumption
+    /// `testpage-row-reread`, cells CS_ and LS_). Measured on a Card and a List the test opened. A Document page holds an Error()
+    /// as they do (Y45SaveBeforeAction.al). Other pages hold an Error() of the modify code only.
+    fn holds_every_save_error(&self, st: &St) -> bool {
+        let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
+        !st.borrow().modal
+            && matches!(
+                page_type,
+                Some(al_ir::PageType::Card | al_ir::PageType::List | al_ir::PageType::Document)
+            )
+    }
+
+    /// Whether the client's save of `st` before an action runs now, in which every error counts as the save's own.
+    pub(super) fn saves_before_action(&self, st: &St) -> bool {
+        st.borrow().save_before_action_depth == Some(self.frames.len())
+    }
+
+    /// The page's own OnModifyRecord failed in the save before an action: held as an error of the table's modify code (CS_P10,
+    /// CS_P15). An extension's trigger is not measured and raises.
+    pub(super) fn note_page_trigger_failure(&self, st: &St) {
+        let extended = page_of(&self.engine(), st)
+            .ext_triggers
+            .iter()
+            .any(|(n, ..)| n == "onmodifyrecord");
+        if self.saves_before_action(st) && !extended {
+            assume(Assumption::TestPageRowReread);
+            st.borrow_mut().save_failure_depth = Some(self.frames.len());
+        }
+    }
+
+    /// The duplicate Insert an OnAfterModify subscriber left waiting comes out in the save before an action, not at the action's
+    /// first read (CS_S10, CO_S10).
+    pub(super) fn send_insert_of_save(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
+        if !self.saves_before_action(st) {
+            return Ok(());
+        }
+        let table = self.table(rec)?;
+        self.raise_deferred_insert_of(&table, rec)
+    }
+
+    /// An error of a UI handler of the test, or of a UI call the test has no handler for. Not measured in a save.
+    pub(super) fn ui_handler_error(e: &AlError) -> bool {
+        e.code == "MissingUIHandler" || e.code.starts_with("TestWrapped:") && e.code != "TestWrapped:CSideDuplicateKey"
     }
 
     /// A top-level Card or List whose table's OnValidate refused the last entry (SetValue raised TestValidation): an action
@@ -344,6 +395,11 @@ impl Session {
                     Ok(Value::Null)
                 }
                 PageMethod::ValidationErrorCount => self.test_page_op(method, st, args),
+                // The save's own text (`v1` of the cells CS_ and LS_).
+                PageMethod::GetValidationError if matches!(args, [Value::Integer(1)]) => {
+                    assume(Assumption::TestPageRowReread);
+                    self.test_page_op(method, st, args)
+                }
                 _ => unsupported(format!(
                     "TestPage.{name} on a page whose save before a step failed (not pinned)"
                 )),
@@ -499,11 +555,24 @@ impl Session {
         }
         let depth = self.frames.len();
         st.borrow_mut().save_failure_depth = None;
+        let every_error = self.holds_every_save_error(st);
+        let outer = std::mem::replace(
+            &mut st.borrow_mut().save_before_action_depth,
+            every_error.then_some(depth),
+        );
         let r = self.test_control_op(method, c, args);
+        st.borrow_mut().save_before_action_depth = outer;
         if !st.borrow().dirty || st.borrow().save_failure_depth != Some(depth) {
             return r;
         }
         match r {
+            // A TestField error is measured before an action on another page only: it raises here.
+            Err(Signal::Error(e))
+                if every_error && e.code != "Dialog" && e.code != "TestField" && !Self::ui_handler_error(&e) =>
+            {
+                assume(Assumption::TestPageRowReread);
+                self.hold_save_error(st, *e).map(|()| Value::Null)
+            }
             Err(Signal::Error(e)) => self
                 .hold_failed_save(st, depth, Err(Signal::Error(e)))
                 .map(|()| Value::Null),
