@@ -34,3 +34,14 @@ exit not run: earlier call raised	no	corpus-pr3020:"PTA Trigger Answer Tests"/Si
 exit not run: earlier call raised	yes	NOT MEASURED no corpus case: the runner raises on a value too long for the key field where BC does not, on main too
 exit not run: insert trigger stored the row	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
 exit not run: insert trigger stored the row	yes	corpus-pr3020:"PTA Trigger Answer Tests"/InsSelfCondNew
+value left in the named return value	var argument set false	corpus-pr3020:"PTA Trigger Rule Tests"/ModifyVarSetFalseOnPage
+value left in the named return value	var argument negated	corpus-pr3020:"PTA Trigger Rule Tests"/ModifyVarNegateOnPage
+value left in the named return value	Clear(Ok)	corpus-pr3020:"PTA Trigger Rule Tests"/ModifyClearOnPage
+value left in the named return value	Ok := false then bare exit	corpus-pr3020:"PTA Trigger Rule Tests"/ModifySetFalseBareExitOnPage
+before the answer	own Rec.Modify	corpus-pr3020:"PTA Trigger Rule Tests"/OwnModifyThenNoKeepsItOnPage
+before the answer	own Rec.Insert	corpus-pr3020:"PTA Trigger Rule Tests"/OwnInsertThenYesAlreadyExistsOnPage
+before the answer	row changed by another variable	corpus-pr3020:"PTA Trigger Rule Tests"/ChangedRowThenYesNotUpToDateOnPage
+before the answer	caught TryFunction error	corpus-pr3020:"PTA Trigger Rule Tests"/CaughtErrorThenYesSavesOnPage
+page and extension answers	page No, extension silent	corpus-pr3020:"PTA Trigger Rule Tests"/PageNoSilentExtensionModify
+page and extension answers	page Yes, extension No	corpus-pr3020:"PTA Trigger Rule Tests"/PageYesExtensionNoModify
+page and extension answers	page Yes, extension Yes	corpus-pr3020:"PTA Trigger Rule Tests"/PageYesExtensionYesInsertSaves

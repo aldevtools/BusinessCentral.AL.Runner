@@ -1,4 +1,4 @@
-# gate: al-sema/src/lower/trigger_answer.rs, answer_preset; al-vm/src/pages/record_trigger_answer.rs, own_record_trigger_answer, note_ext_trigger_answer, saves_unlike_bc
+# gate: al-sema/src/lower/trigger_answer.rs, mark_preset; al-vm/src/pages/record_trigger_answer.rs, own_record_trigger_answer, note_ext_trigger_answer, version_held_at_close
 preset: trigger	cells	onqueryclosepage|oninsertrecord|onmodifyrecord
 preset: object of the trigger	rule
 preset: form of a bare exit	rule
@@ -9,6 +9,9 @@ exit not run: open mode	rule
 exit not run: save by	rule
 exit not run: GoToKey found no row	rule
 exit not run: body writes a record	rule
-exit not run: stored row changed by test code	cells	no
+exit not run: stored row changed by test code	cells	no|yes
 exit not run: earlier call raised	cells	no
 exit not run: insert trigger stored the row	cells	no
+value left in the named return value	rule
+before the answer	cells	own Rec.Modify|row changed by another variable|caught TryFunction error
+page and extension answers	rule
