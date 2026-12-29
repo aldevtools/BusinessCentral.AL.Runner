@@ -22,8 +22,8 @@
 //! `page-binding-trap-close`: the binding ends when that page ends. That is the TestPage's close, or the drop of the open
 //! page with its last variables (a helper returns, the test method ends). Measured: the eight root page types of
 //! `trap_end_measured`, a global of the page or of a page extension, bound by OnOpenPage, an action (no TestPage finds one
-//! on the two dialog types) or a procedure before the Run; a global of a part or of its page extension (a ListPart on all
-//! eight host types, a CardPart on a Card), bound by the part's OnOpenPage or a host procedure before the Run. `Clear` of an open TestPage is
+//! on the two dialog types) or a procedure before the Run; a global of a ListPart or CardPart or of its page extension, on all
+//! eight host types, bound by the part's OnOpenPage or a host procedure before the Run. `Clear` of an open TestPage is
 //! refused. A refused close keeps the binding without any mark. An unknown holder does not move with the instance.
 //!
 //! The runtime's page values form a reference cycle (`CurrPage` in the page's globals holds the page), so a page never
@@ -407,10 +407,15 @@ impl Session {
         )
     }
 
-    /// The page types whose end at the TestPage's close is measured for a holder only a `Trap()` leads to (assumption
-    /// `page-binding-trap-close`). Another type keeps the binding as before.
+    /// The root page types, and the page types of their parts, whose end at the TestPage's close is measured for a holder
+    /// only a `Trap()` leads to (assumption `page-binding-trap-close`). A host of another type, or with a part whose page is
+    /// neither a ListPart nor a CardPart (AL0269 warns, the app compiles), keeps the binding as before.
     fn trap_end_measured(&self, st: &St) -> bool {
-        self.binding_end_measured(st) || matches!(self.page_type(st), Some(al_ir::PageType::NavigatePage))
+        let host = self.binding_end_measured(st) || matches!(self.page_type(st), Some(al_ir::PageType::NavigatePage));
+        let part_type = |page: usize| self.engine.object_facts[page].page_type_lower();
+        host && (crate::pages::page_of(&self.engine, st).controls.iter())
+            .filter_map(|c| c.part_page)
+            .all(|page| matches!(part_type(page), "listpart" | "cardpart"))
     }
 
     /// What became of the root page `st` (see the module comment for the pins).

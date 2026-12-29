@@ -7,3 +7,5 @@ page type	cells	Card|List|NavigatePage|Document|ListPlus|Worksheet|StandardDialo
 holder before the trapped Run	cells	Page
 holder of the bound instance	rule
 end of the trapped page	rule
+part page type	cells	ListPart|CardPart
+part area	rule

@@ -61,12 +61,65 @@ codeunit 78980 "NB3 Log"
 
     procedure PartExt(): Boolean
     begin
-        exit(Combo > 3);
+        exit(Combo in [4 .. 6, 10 .. 12]);
     end;
 
     procedure PartOpenBinds(ForExt: Boolean): Boolean
     begin
-        exit((Cell > 10000) and (PartMode() > 1) and (PartExt() = ForExt));
+        exit((Cell > 10000) and (Combo <= 6) and (PartMode() > 1) and (PartExt() = ForExt));
+    end;
+
+    // CardPart matrix (CardPart*.al): combo 1..6 as above for the part in the content area, 7..12 the same six for the
+    // part in the FactBoxes area of the same host.
+    procedure InFactBox(): Boolean
+    begin
+        exit(Combo > 6);
+    end;
+
+    procedure FactBoxOpenBinds(ForExt: Boolean): Boolean
+    begin
+        exit(InFactBox() and (Cell > 20000) and (PartMode() > 1) and (PartExt() = ForExt));
+    end;
+
+    // Hosts 6..8 (NavigatePage, StandardDialog, ConfirmationDialog): BC 28 does not run the OnOpenPage of a part in the
+    // FactBoxes area there, so the four combos that bind in it have no binding to end. The runner runs that trigger (main
+    // too): another topic, and no cell here.
+    procedure PartBinds(Host: Integer; C: Integer): Boolean
+    begin
+        exit((Host < 6) or not (C in [8, 9, 11, 12]));
+    end;
+
+    procedure StartCardPartCell(Host: Integer; NewCombo: Integer; EndNo: Integer; var Row: Record "NB3 Row")
+    begin
+        Use(20000 + Host * 1000 + NewCombo * 10 + EndNo, NewCombo);
+        Add(';' + Format(Cell, 0, 9) + ':');
+        if not Row.Get(1) then begin
+            Row.Id := 1;
+            Row.Insert();
+            Commit();
+        end;
+    end;
+
+    procedure CardPartCheck(Host: Integer)
+    var
+        Expected: Text;
+        Result: Text;
+        Base: Integer;
+        C: Integer;
+    begin
+        Base := 20000 + Host * 1000;
+        for C := 1 to 12 do
+            if PartBinds(Host, C) then
+                Expected += ';' + Format(Base + C * 10 + 1, 0, 9) + ':oSx;' + Format(Base + C * 10 + 3, 0, 9) + ':oSx';
+        for C := 1 to 12 do
+            if PartBinds(Host, C) then
+                Expected += ';' + Format(Base + C * 10 + 4, 0, 9) + ':oS';
+        Expected += 'next=';
+        Result := T;
+        T := '';
+        List := false;
+        if Result <> Expected then
+            Error('GOT %1', Result);
     end;
 
     procedure PartCheck(Base: Integer)

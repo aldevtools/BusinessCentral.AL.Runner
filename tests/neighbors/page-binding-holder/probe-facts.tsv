@@ -30,3 +30,7 @@ end of the trapped page	the test method ends with the page open	corpus-pr3012:"P
 holder of the bound instance	page extension global on the other page types	corpus-pr3012:"PTX Held Binding Type Tests"/Document_ExtProcedure_VarBoundBeforeTrappedRun_CloseEndsBinding
 holder of the bound instance	part global and part page extension global, every host page type	corpus-pr3012:"PTX Held Part Binding Tests"/Card_PartBinding_CloseAndHelperReturnEndIt
 holder of the bound instance	CardPart global	corpus-pr3012:"PTX Held Part Binding Tests"/CardPart_PartBinding_CloseAndHelperReturnEndIt
+part page type	ListPart	corpus-pr3012:"PTX Held Part Binding Tests"/Card_PartBinding_CloseAndHelperReturnEndIt
+part page type	CardPart	corpus-pr3012:"PTZ Held CardPart Tests"/List_CardPartBinding_CloseAndHelperReturnEndIt
+part area	content area	corpus-pr3012:"PTX Held Part Binding Tests"/CardPart_PartBinding_CloseAndHelperReturnEndIt
+part area	FactBoxes area	corpus-pr3012:"PTZ Held CardPart Tests"/Card_CardPartBinding_CloseAndHelperReturnEndIt
