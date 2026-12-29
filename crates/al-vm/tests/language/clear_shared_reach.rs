@@ -99,10 +99,19 @@ codeunit 50920 T {
     begin X.Put(5); P.Set(X); P.UseRequestPage(false); P.Run(); exit(X.Get()); end;
     procedure IdleReport(): Text var P: Report SrItems; X: Codeunit SrStore;
     begin X.Put(5); P.Set(X); P.Wipe(); exit(X.Get()); end;
+    procedure OnlyItself(): Text var P: Page SrSelfPage;
+    begin P.Start(); P.Wipe(); exit('ran'); end;
 }
 report 50921 SrItems { ProcessingOnly = true; dataset { dataitem(Item; SrTemp) { } } var S: Codeunit SrStore;
     trigger OnPreReport() begin ClearAll(); end;
     procedure Set(var X: Codeunit SrStore) begin S := X; end;
+    procedure Wipe() begin ClearAll(); end; }
+codeunit 50922 SrSelf { var Me: Codeunit SrSelf;
+    procedure Start(var This: Codeunit SrSelf) begin Me := This; end; }
+codeunit 50923 SrSelfHolder { var S: Codeunit SrSelf;
+    procedure Start() begin S.Start(S); end; }
+page 50924 SrSelfPage { var H: Codeunit SrSelfHolder;
+    procedure Start() begin H.Start(); end;
     procedure Wipe() begin ClearAll(); end; }";
 
 fn cell(name: &str) -> (String, bool) {
@@ -120,6 +129,12 @@ fn an_array_is_reset_in_place_like_a_scalar() {
     ] {
         assert_eq!(cell(name), ("0".into(), true), "{name}");
     }
+}
+
+/// A link no variable outside the global sees keeps main's fresh instance: no cell reads it.
+#[test]
+fn a_link_only_the_global_sees_keeps_mains_answer() {
+    assert_eq!(cell("OnlyItself"), ("ran".into(), false));
 }
 
 /// No cell measures a bound instance below the one the global holds. The owner is a page: in a codeunit an older

@@ -23,9 +23,8 @@ struct Reach {
     left: Vec<Rc<RefCell<Instance>>>,
     /// Whether an instance of `reset` has a global of a kind the reset is not measured for, or a TableNo record.
     unmeasured: bool,
-    /// Whether AL code can tell the reset from main's fresh instance: an instance of `reset` holds an assigned interface, or
-    /// a codeunit instance another variable shares.
-    linked: bool,
+    /// Whether an instance of `reset` holds an assigned interface, scalar or array element.
+    interface: bool,
 }
 
 impl Reach {
@@ -68,33 +67,44 @@ impl Session {
                 !instance && !measured_kind(&slot.ty)
             };
             if let Some(held) = held.filter(|_| holds_instances(&slot.ty)) {
-                reach.linked |= self.linked(&slot.ty, held);
+                reach.interface |= holds_interface(&slot.ty) && references(held, None) > 0;
                 self.reach_into(held, reach);
             }
         }
     }
 
-    /// Whether `v`, a value of type `ty` held by an instance a reset reaches, is an assigned interface or a codeunit instance
-    /// another variable shares, or an array with such an element.
-    fn linked(&self, ty: &RtType, v: &Value) -> bool {
-        match (ty, v) {
-            (RtType::Interface(_), Value::Codeunit(_)) => true,
-            (RtType::Codeunit(_), v) => self.shared_element(v),
-            (RtType::Array(_, e), Value::Array(items)) => items.borrow().iter().any(|v| self.linked(e, v)),
-            _ => false,
+    /// Whether AL code is measured to tell a reset in place of `v`, the value of global `slot` of `owner` that nothing else
+    /// holds, from main's fresh value: it is an Interface global or an array of interfaces, an instance it reaches holds an
+    /// assigned interface, or a variable outside `v` shares one (cells C01 and C02).
+    pub(super) fn holds_shared_link(&self, owner: usize, slot: usize, v: &Value) -> bool {
+        let Some(g) = self.engine.program.objects[owner].globals.get(slot) else {
+            return false;
+        };
+        if holds_interface(&g.ty) {
+            return true;
         }
+        if !holds_instances(&g.ty) {
+            return false;
+        }
+        let reach = self.reach(v);
+        reach.interface || self.shared_outside(v, &reach)
     }
 
-    /// Whether AL code can tell a reset in place of `v`, the value of global `slot` of `owner` that nothing else holds, from
-    /// main's fresh value: it is an Interface global or an array of interfaces, or what it holds is linked ([`Reach`]).
-    pub(super) fn holds_shared_link(&self, owner: usize, slot: usize, v: &Value) -> bool {
-        let interface = |t: &RtType| matches!(t, RtType::Interface(_));
-        match self.engine.program.objects[owner].globals.get(slot).map(|g| &g.ty) {
-            Some(RtType::Interface(_)) => true,
-            Some(RtType::Array(_, e)) if interface(e) => true,
-            Some(t) => holds_instances(t) && self.reach(v).linked,
-            None => false,
-        }
+    /// Whether a variable outside `v` and the instances its reset reaches holds one of them. The instance `v` itself is, is
+    /// for the caller to judge, and a SingleInstance codeunit is one instance for a fresh holder too. A link only those
+    /// instances see (one that holds itself) is not one: no cell reads it.
+    fn shared_outside(&self, v: &Value, reach: &Reach) -> bool {
+        reach.reset.iter().chain(&reach.left).any(|rc| {
+            let root = matches!(v, Value::Codeunit(r) if Rc::ptr_eq(r, rc));
+            if root || !self.plain_codeunit(rc.borrow().object as usize) {
+                return false;
+            }
+            let inside: usize = (reach.reset.iter())
+                .map(|i| i.borrow().globals.iter().map(|g| references(g, Some(rc))).sum::<usize>())
+                .sum();
+            // One reference more is the walk's own.
+            Rc::strong_count(rc) > references(v, Some(rc)) + inside + 1
+        })
     }
 
     /// Resets the instances `v`, the value of global `slot` of `owner`, holds in place, when the rule covers all of them, and
@@ -206,6 +216,24 @@ fn holds_instances(t: &RtType) -> bool {
         RtType::Codeunit(_) | RtType::Interface(_) => true,
         RtType::Array(_, e) => holds_instances(e),
         _ => false,
+    }
+}
+
+/// Whether a global of type `t` is an Interface or an array of them.
+fn holds_interface(t: &RtType) -> bool {
+    match t {
+        RtType::Interface(_) => true,
+        RtType::Array(_, e) => holds_interface(e),
+        _ => false,
+    }
+}
+
+/// The codeunit references `v` holds, itself or in an array: those to instance `to`, or all of them.
+fn references(v: &Value, to: Option<&Rc<RefCell<Instance>>>) -> usize {
+    match v {
+        Value::Codeunit(rc) => usize::from(to.is_none_or(|to| Rc::ptr_eq(rc, to))),
+        Value::Array(items) => items.borrow().iter().map(|e| references(e, to)).sum(),
+        _ => 0,
     }
 }
 
