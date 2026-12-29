@@ -774,7 +774,7 @@ pub struct Report {
     pub extension_layouts: Vec<String>,
     /// `Visible` of Preview on the request page (`report_layouts::preview_visible`); `None`: not measured.
     #[serde(default)]
-    pub preview_visible: Option<bool>,
+    pub preview_visible: Option<report_layouts::PreviewVisible>,
     /// The report alone has no layout and no extension that changes its run brings one: `Visible` of Preview is No on
     /// every request page (al-vm `pages/request.rs`).
     #[serde(default)]

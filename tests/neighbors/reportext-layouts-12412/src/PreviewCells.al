@@ -132,6 +132,44 @@ codeunit 50117 "RLN Preview Cell Tests"
         R.Same('No,Yes', Seen);
     end;
 
+    // The two shapes above are measured only under Report.Run and Report.RunModal: the variable calls keep main's refusal.
+    [Test]
+    [HandlerFunctions('WordRdlc')]
+    procedure WordRdlc_Run()
+    begin
+        Commit();
+        Report.Run(Report::"Pc Word Rdlc");
+        R.Same('No,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('ExcelExcel')]
+    procedure ExcelExcel_RunModal()
+    begin
+        Commit();
+        Report.RunModal(Report::"Pc Excel Excel");
+        R.Same('No,Yes', Seen);
+    end;
+
+    // Measured under all four ways: an Excel rendering layout of an extension on a report that declares no layout.
+    [Test]
+    [HandlerFunctions('ExtExcelOnly')]
+    procedure ExtExcelOnly_VariableRunModal()
+    var
+        Rep: Report "Pv Ext Excel";
+    begin
+        Commit();
+        Rep.RunModal();
+        R.Same('No,Yes', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure ExtExcelOnly(var P: TestRequestPage "Pv Ext Excel")
+    begin
+        Seen := Format(P.Preview().Visible()) + ',' + Format(P.Preview().Enabled());
+        P.Cancel().Invoke();
+    end;
+
     [Test]
     [HandlerFunctions('WordPlain')]
     procedure WordPlain_NotMeasured()

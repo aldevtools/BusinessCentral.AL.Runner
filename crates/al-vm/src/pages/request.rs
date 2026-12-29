@@ -80,7 +80,7 @@ impl Session {
         let Some(report) = engine.program.objects[object].report.as_ref() else {
             return Ok(Value::Boolean(true));
         };
-        match report.preview_visible {
+        match self.preview_cell(report) {
             Some(visible) => {
                 if visible || !report.preview_hidden {
                     al_builtins::assumptions::assume(
@@ -96,12 +96,21 @@ impl Session {
         }
     }
 
+    /// The measured `Visible` of Preview for the run now open: a run on a report variable has none for the declarations
+    /// measured only under `Report.Run` and `Report.RunModal` (`PreviewVisible::by_variable`).
+    fn preview_cell(&self, report: &ir::Report) -> Option<bool> {
+        report
+            .preview_visible
+            .filter(|p| p.by_variable || !self.report.run_by_variable)
+            .map(|p| p.visible)
+    }
+
     /// `Enabled` of Preview is Yes wherever its `Visible` is known (corpus pull request 3053, codeunit 98354; assumption
     /// `report-extension-layout-properties`). `false`: not measured.
     pub(super) fn request_preview_enabled(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let report = self.engine.program.objects[object].report.as_ref();
-        let known = report.is_some_and(|r| r.preview_visible.is_some() || r.preview_hidden);
+        let known = report.is_some_and(|r| self.preview_cell(r).is_some() || r.preview_hidden);
         if known {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties);
         }

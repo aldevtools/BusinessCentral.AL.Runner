@@ -173,7 +173,7 @@ pub struct Layout {
     /// `ir::Report::extension_layouts`.
     pub extension_layouts: Vec<String>,
     /// `ir::Report::preview_visible`.
-    pub preview_visible: Option<bool>,
+    pub preview_visible: Option<al_ir::report_layouts::PreviewVisible>,
     /// `ir::Report::preview_hidden`.
     pub preview_hidden: bool,
 }

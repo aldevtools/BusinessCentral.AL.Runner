@@ -66,11 +66,38 @@ pub fn extended_layout(own: &OwnLayouts, extensions: &[&'static str]) -> Option<
     Some(ExtendedLayout { kind, present })
 }
 
+/// What [`preview_visible`] answers for one declaration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PreviewVisible {
+    pub visible: bool,
+    /// `false`: measured only for `Report.Run` and `Report.RunModal`, not for a run on a report variable. That is a
+    /// rendering layout of an extension without a layout property, except an Excel one on a report that declares no layout
+    /// (corpus pull request 3053, codeunit 98354).
+    pub by_variable: bool,
+}
+
 /// `Visible` of the Preview action on a request page that offers it: Yes exactly when the default layout is an RDLC
 /// layout, of the report or of an extension (assumption `report-extension-layout-properties`). `rendering` and
 /// `ext_rendering` are the kinds in the rendering sections of the report and of its extensions. `None`: a declaration
 /// without a cell.
 pub fn preview_visible(
+    own: &OwnLayouts,
+    rendering: &[&str],
+    extensions: &[&'static str],
+    ext_rendering: &[&str],
+) -> Option<PreviewVisible> {
+    let without_property = extensions.is_empty() && !ext_rendering.is_empty();
+    let declares_none = own.default_rendering.is_none()
+        && own.default_layout.is_none()
+        && own.properties.is_empty()
+        && rendering.is_empty();
+    let by_variable = !without_property || (declares_none && ext_rendering.iter().all(|k| *k == "excel"));
+    let visible = preview_shown(own, rendering, extensions, ext_rendering)?;
+    Some(PreviewVisible { visible, by_variable })
+}
+
+/// The value of [`preview_visible`].
+fn preview_shown(
     own: &OwnLayouts,
     rendering: &[&str],
     extensions: &[&'static str],
@@ -161,6 +188,10 @@ mod tests {
         assert_eq!(layout(no_default, &["rdlc"]), None);
     }
 
+    fn visible(own: &OwnLayouts, rendering: &[&str], ext: &[&'static str], ext_rendering: &[&str]) -> Option<bool> {
+        preview_visible(own, rendering, ext, ext_rendering).map(|p| p.visible)
+    }
+
     #[test]
     fn preview_shows_for_an_rdlc_default_layout() {
         let rdlc: &[&'static str] = &["rdlc"];
@@ -174,14 +205,14 @@ mod tests {
             rendering: true,
             ..Default::default()
         };
-        assert_eq!(preview_visible(&none, &[], rdlc, &[]), Some(true));
-        assert_eq!(preview_visible(&own, &[], &[], &[]), Some(true));
-        assert_eq!(preview_visible(&none, &[], &[], &[]), Some(false));
-        assert_eq!(preview_visible(&none, &[], &["word"], &[]), Some(false));
-        assert_eq!(preview_visible(&none, &[], &[], &["excel"]), Some(false));
-        assert_eq!(preview_visible(&excel, &["excel"], rdlc, &[]), Some(false));
+        assert_eq!(visible(&none, &[], rdlc, &[]), Some(true));
+        assert_eq!(visible(&own, &[], &[], &[]), Some(true));
+        assert_eq!(visible(&none, &[], &[], &[]), Some(false));
+        assert_eq!(visible(&none, &[], &["word"], &[]), Some(false));
+        assert_eq!(visible(&none, &[], &[], &["excel"]), Some(false));
+        assert_eq!(visible(&excel, &["excel"], rdlc, &[]), Some(false));
         // Not measured: two layout properties of different kinds.
-        assert_eq!(preview_visible(&own, &[], &["word"], &[]), None);
+        assert_eq!(visible(&own, &[], &["word"], &[]), None);
     }
 
     /// The part 3 reports of corpus pull request 3053, codeunit 98354: a rendering layout of an extension that gives no
@@ -197,7 +228,16 @@ mod tests {
         let rdlc = declared(Some("rdlc"), &["rdlc"]);
         let word = declared(Some("word"), &["word"]);
         let excel = declared(Some("excel"), &["excel"]);
-        let bare = |own: &OwnLayouts, kinds: &[&str]| preview_visible(own, &[], &[], kinds);
+        let by_variable =
+            |own: &OwnLayouts, kinds: &[&str]| preview_visible(own, &[], &[], kinds).map(|p| p.by_variable);
+        // Codeunit 98354 opens only the Excel one on a report that declares no layout from a report variable.
+        assert_eq!(by_variable(&none, &["excel"]), Some(true));
+        assert_eq!(by_variable(&none, &["rdlc"]), Some(false));
+        assert_eq!(by_variable(&none, &["word"]), Some(false));
+        assert_eq!(by_variable(&rdlc, &["word"]), Some(false));
+        assert_eq!(by_variable(&excel, &["excel"]), Some(false));
+        assert_eq!(by_variable(&rdlc, &[]), Some(true));
+        let bare = |own: &OwnLayouts, kinds: &[&str]| visible(own, &[], &[], kinds);
         assert_eq!(bare(&none, &["rdlc"]), Some(true));
         assert_eq!(bare(&rdlc, &["word"]), Some(true));
         assert_eq!(bare(&rdlc, &["excel"]), Some(true));
