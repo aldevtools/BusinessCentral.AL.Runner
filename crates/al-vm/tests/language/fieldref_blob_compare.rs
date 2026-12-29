@@ -1,7 +1,7 @@
 //! `FieldRef.Value <> FieldRef.Value` of two Blob fields compares what each record variable holds: without CalcFields only
 //! whether the stored row has content, with CalcFields (or after a write) the bytes, and a loaded value against one that is not
-//! differs (corpus:"LT Y49 Blob Compare", corpus master). An empty loaded Blob against a row without
-//! content that is not loaded is not pinned and refused.
+//! differs (corpus:"LT Y49 Blob Compare", corpus master). Two Blobs without content are equal, loaded or not
+//! (`blob-compare-record-states`).
 
 const SRC: &str = r#"
 table 50717 BRow { fields { field(1; Id; Integer) { } field(2; Bin; Blob) { } field(3; Pic; Media) { } } keys { key(PK; Id) { } } }
@@ -119,6 +119,20 @@ codeunit 50771 C {
         Rec.Bin.Import('blob.bin'); Res += Unread(Rec);
         exit(Res);
     end;
+    local procedure Content(var Ref: RecordRef) Res: Text
+    var Rec: Record BRow; InS: InStream;
+    begin
+        Ref.SetTable(Rec); Rec.Bin.CreateInStream(InS); InS.ReadText(Res);
+    end;
+    procedure GetTableOfAVariantRecordRef(): Text
+    var A: Record BRow; Stored: Record BRow; RA: RecordRef; RB: RecordRef; V: Variant; F: FieldRef; OutS: OutStream;
+    begin
+        Seed();
+        A.Get(1); A.CalcFields(Bin); RA.GetTable(A); V := RA; RB.GetTable(V);
+        Stored.Get(1); Stored.Bin.CreateOutStream(OutS); OutS.WriteText('new'); Stored.Modify();
+        F := RA.Field(2); F.CalcField();
+        exit(Content(RA) + '|' + Content(RB));
+    end;
 }
 "#;
 
@@ -178,4 +192,14 @@ fn a_blob_an_insert_or_modify_stored_equals_the_row_loaded_or_not() {
 #[test]
 fn a_saved_blob_keeps_its_state_after_delete_and_rollback_and_loses_it_by_rename_and_import() {
     assert_eq!(run("Ended"), "No|Yes;No|Yes;Yes|No;Yes|No;");
+}
+
+/// Each RecordRef holds its own content, and the look at it after the other one changed passes flagged
+/// (corpus-pr2530:"LT Y49 Blob Second Record"/Blob_Second_GetTableOfVariantRecordRef).
+#[test]
+fn gettable_of_a_variant_that_holds_a_recordref_gives_an_own_blob_and_is_flagged() {
+    use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+    clear_hits();
+    assert_eq!(run("GetTableOfAVariantRecordRef"), "new|abc");
+    assert!(take_hits().contains(&Assumption::BlobCompareRecordStates));
 }
