@@ -2298,7 +2298,8 @@ impl Session {
             }
             // The record of each row holds what it reads: a Time held past the day reads 00:00:00 (`sqltime::read_back`), which the
             // Modify below keeps as stored when the field is not the one set (`sqltime::keep_rolled`, ModifyAll's own read).
-            // Its Blobs are the record's own, so what a trigger writes into them stays out of the stored row.
+            // Its Blobs are the record's own, so what a trigger writes into them stays out of the stored row. A bulk
+            // ModifyAll runs no AL code and copies too: its Modify still writes the buffers' marks.
             crate::blob_copy::own_row_blobs(rec, &mut row);
             let rolled_read = row.iter().any(crate::sqltime::is_rolled).then(|| {
                 let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");

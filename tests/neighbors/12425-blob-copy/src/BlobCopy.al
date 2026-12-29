@@ -36,6 +36,18 @@ table 77242 "NBC Child"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+// The relation field is part of the key: the cascade renames the row and raises OnAfterRenameEvent.
+table 77243 "NBC Child Key"
+{
+    fields
+    {
+        field(1; Parent; Code[10]) { TableRelation = "NBC Parent"; }
+        field(2; Id; Integer) { }
+        field(3; Content; Blob) { }
+    }
+    keys { key(PK; Parent, Id) { Clustered = true; } }
+}
+
 codeunit 77240 "NBC Log"
 {
     SingleInstance = true;
@@ -117,6 +129,35 @@ codeunit 77241 "NBC Data"
         I.ReadText(T);
     end;
 
+    procedure StoredChildKey(ParentCode: Code[10]; Id: Integer) T: Text
+    var
+        Row: Record "NBC Child Key";
+        I: InStream;
+    begin
+        Row.ChangeCompany('NBC OTHER');
+        Row.Get(ParentCode, Id);
+        Row.CalcFields(Content);
+        Row.Content.CreateInStream(I);
+        I.ReadText(T);
+    end;
+
+    procedure AddKeyFamily(Id: Integer; ParentCode: Code[10])
+    var
+        Parent: Record "NBC Parent";
+        Child: Record "NBC Child Key";
+        O: OutStream;
+    begin
+        Parent.ChangeCompany('NBC OTHER');
+        Child.ChangeCompany('NBC OTHER');
+        Parent.Code := ParentCode;
+        Parent.Insert();
+        Child.Parent := ParentCode;
+        Child.Id := Id;
+        Child.Content.CreateOutStream(O);
+        O.WriteText('installed');
+        Child.Insert();
+    end;
+
     procedure StoredChild(Id: Integer) T: Text
     var
         Row: Record "NBC Child";
@@ -174,6 +215,8 @@ codeunit 77242 "NBC Install"
         Company.Insert();
         Data.AddFamily(1, 'A');
         Data.AddFamily(2, 'C');
+        Data.AddKeyFamily(1, 'E');
+        Data.AddKeyFamily(2, 'G');
     end;
 }
 
@@ -207,6 +250,23 @@ codeunit 77243 "NBC Subscribers"
             'rec':
                 Rec.Content.CreateOutStream(O);
             'xrec':
+                xRec.Content.CreateOutStream(O);
+            else
+                exit;
+        end;
+        O.WriteText('TRIGGERED');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NBC Child Key", OnAfterRenameEvent, '', false, false)]
+    local procedure ChildKeyRenamed(var Rec: Record "NBC Child Key"; var xRec: Record "NBC Child Key")
+    var
+        Log: Codeunit "NBC Log";
+        O: OutStream;
+    begin
+        case Log.Current() of
+            'reckey':
+                Rec.Content.CreateOutStream(O);
+            'xreckey':
                 xRec.Content.CreateOutStream(O);
             else
                 exit;
@@ -552,5 +612,43 @@ codeunit 77257 "NBC Rename Writes XRec"
         Parent.Get('C');
         Parent.Rename('D');
         Error('stored %1', Data.StoredChild(2));
+    end;
+}
+
+codeunit 77258 "NBC Rename Key Writes Rec"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure KeyRenameSubscriberWritesRec()
+    var
+        Parent: Record "NBC Parent";
+        Log: Codeunit "NBC Log";
+        Data: Codeunit "NBC Data";
+    begin
+        Log.Start('reckey');
+        Parent.ChangeCompany('NBC OTHER');
+        Parent.Get('E');
+        Parent.Rename('F');
+        Error('stored %1', Data.StoredChildKey('F', 1));
+    end;
+}
+
+codeunit 77259 "NBC Rename Key Writes XRec"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure KeyRenameSubscriberWritesXRec()
+    var
+        Parent: Record "NBC Parent";
+        Log: Codeunit "NBC Log";
+        Data: Codeunit "NBC Data";
+    begin
+        Log.Start('xreckey');
+        Parent.ChangeCompany('NBC OTHER');
+        Parent.Get('G');
+        Parent.Rename('H');
+        Error('stored %1', Data.StoredChildKey('H', 2));
     end;
 }

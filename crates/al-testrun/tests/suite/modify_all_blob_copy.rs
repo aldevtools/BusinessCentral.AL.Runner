@@ -153,6 +153,24 @@ codeunit 50578 "MAB Subscriber"
         xRec.Content.CreateOutStream(X);
         X.WriteText('TRIGGERED');
     end;
+
+    [EventSubscriber(ObjectType::Table, Database::"MAB Key Child", OnAfterRenameEvent, '', false, false)]
+    local procedure Renamed(var Rec: Record "MAB Key Child"; var xRec: Record "MAB Key Child")
+    var
+        O: OutStream;
+        X: OutStream;
+    begin
+        Rec.Content.CreateOutStream(O);
+        O.WriteText('TRIGGERED');
+        xRec.Content.CreateOutStream(X);
+        X.WriteText('TRIGGERED');
+    end;
+}
+// The relation field is part of the key: the cascade renames the row and raises OnAfterRenameEvent.
+table 50582 "MAB Key Child"
+{
+    fields { field(1; Parent; Code[10]) { TableRelation = "MAB Parent"; } field(2; Id; Integer) { } field(3; Content; Blob) { } }
+    keys { key(PK; Parent, Id) { Clustered = true; } }
 }
 codeunit 50579 "MAB Seed Others"
 {
@@ -163,8 +181,10 @@ codeunit 50579 "MAB Seed Others"
         D: Record "MAB Del";
         P: Record "MAB Parent";
         C: Record "MAB Child";
+        K: Record "MAB Key Child";
         O: OutStream;
         O2: OutStream;
+        O3: OutStream;
         Co: Record Company;
     begin
         D.Id := 1;
@@ -182,6 +202,14 @@ codeunit 50579 "MAB Seed Others"
         C.Content.CreateOutStream(O2);
         O2.WriteText('installed');
         C.Insert();
+        P.Code := 'K';
+        P.Insert();
+        K.ChangeCompany('OTHER');
+        K.Parent := 'K';
+        K.Id := 1;
+        K.Content.CreateOutStream(O3);
+        O3.WriteText('installed');
+        K.Insert();
     end;
 }
 codeunit 50580 "MAB Other Writers"
@@ -194,6 +222,16 @@ codeunit 50580 "MAB Other Writers"
         D: Record "MAB Del";
     begin
         D.DeleteAll(true);
+    end;
+
+    [Test]
+    procedure RenameReKeysTheRelatedRow()
+    var
+        P: Record "MAB Parent";
+    begin
+        P.ChangeCompany('OTHER');
+        P.Get('K');
+        P.Rename('L');
     end;
 
     [Test]
@@ -240,6 +278,22 @@ codeunit 50581 "MAB Other Readers"
         if T <> 'installed' then
             Error('content %1', T);
     end;
+
+    [Test]
+    procedure TheReKeyedRowHasItsContent()
+    var
+        K: Record "MAB Key Child";
+        I: InStream;
+        T: Text;
+    begin
+        K.ChangeCompany('OTHER');
+        K.Get('K', 1);
+        K.CalcFields(Content);
+        K.Content.CreateInStream(I);
+        I.ReadText(T);
+        if T <> 'installed' then
+            Error('content %1', T);
+    end;
 }
 "#;
 
@@ -269,9 +323,11 @@ fn what_a_row_by_row_write_puts_into_a_blob_stays_out_of_the_stored_row() {
         (50573, "TheInstalledContentIsStillThere"),
         (50574, "ARollbackRestoresTheContent"),
         (50580, "DeleteAllWritesTheInstalledRow"),
+        (50580, "RenameReKeysTheRelatedRow"),
         (50580, "RenameWritesTheRelatedRow"),
         (50581, "TheDeletedRowHasItsContent"),
         (50581, "TheRelatedRowHasItsContent"),
+        (50581, "TheReKeyedRowHasItsContent"),
     ]
     .map(|(codeunit, name)| {
         let id = CaseId {
