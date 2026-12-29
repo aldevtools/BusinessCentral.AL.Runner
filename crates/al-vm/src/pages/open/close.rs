@@ -459,6 +459,10 @@ impl Session {
                 let shown = self.ui_message(e.message);
                 let mut shown = self.request_ext_query_error_shown(st, shown);
                 if let Err(Signal::Error(delivery)) = &mut shown {
+                    // BC's error of this shape is not reproduced (`lookup_ok_assigned.rs`, corpus PR 3033).
+                    if let Some(refusal) = st.borrow().close.refusal_if_unhandled.clone() {
+                        return Err(Signal::unsupported(refusal));
+                    }
                     st.borrow_mut()
                         .close
                         .query_message_failed(delivery, &mut self.pages.query_message_deliveries);

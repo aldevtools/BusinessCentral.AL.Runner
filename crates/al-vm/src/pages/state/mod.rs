@@ -1957,6 +1957,7 @@ impl PageState {
         self.open_editable_forgotten |= self.open_editable != OpenEditable::Unset;
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
+        self.close.refusal_if_unhandled = None;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;
