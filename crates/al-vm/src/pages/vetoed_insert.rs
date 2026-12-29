@@ -46,6 +46,8 @@ pub struct VetoedInsert {
     step: Step,
     /// The part that holds the row; `None` for the page itself.
     part: Option<St>,
+    /// The typed row. The page shows it after each of the errors, which would else undo the SetValue.
+    typed: Vec<Value>,
 }
 
 impl Session {
@@ -80,6 +82,7 @@ impl Session {
             column,
             step: Step::Kept,
             part: hosted.then(|| st.clone()),
+            typed: rec.borrow().fields.to_vec(),
         });
         assume(Assumption::PageTriggerAnswerStartsYes);
         Ok(true)
@@ -111,18 +114,29 @@ impl Session {
     ) -> Result<Option<Value>, Signal> {
         use PageMethod::*;
         let root = Self::tree_root(st).0;
-        let Some(VetoedInsert { column, step, part }) = root.borrow().vetoed_insert.clone() else {
+        let Some(VetoedInsert {
+            column,
+            step,
+            part,
+            typed,
+        }) = root.borrow().vetoed_insert.clone()
+        else {
             return Ok(None);
         };
-        if reads && m == Value && target.is_some() {
-            return Ok(None);
-        }
         let holder = part.unwrap_or_else(|| root.clone());
+        if step != Step::Dropped {
+            self.page_rec(&holder).borrow_mut().fields = typed.into();
+            // The handle of `OK()`; the Invoke on it is the call.
+            if reads && (m == Value && target.is_some() || m == OK && target.is_none()) {
+                return Ok(None);
+            }
+        }
         let on_holder = Rc::ptr_eq(&holder, st);
         let on_root = Rc::ptr_eq(&root, st);
         let kind = self.target_kind(st, target);
         let ok = matches!(target, Some(ControlTarget::BuiltIn(n)) if n == "OK");
-        let not_measured = || unsupported("a call on a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)");
+        let not_measured =
+            || unsupported("a call on a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)");
         match (step, target, m) {
             (Step::Dropped, None, Close) if on_root => {
                 self.end_vetoed_insert(&root);
@@ -212,4 +226,3 @@ impl Session {
         }
     }
 }
-
