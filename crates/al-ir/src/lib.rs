@@ -772,6 +772,10 @@ pub struct Report {
     /// the section name of any other layout section. Empty: no extension adds a layout.
     #[serde(default)]
     pub extension_layouts: Vec<String>,
+    /// The report declares no layout itself: `layout` comes from a layout property of a reportextension. The request page
+    /// keeps the answer of a report without a layout for `Visible` of Preview (al-vm `pages/request.rs`).
+    #[serde(default)]
+    pub layout_only_from_extensions: bool,
 }
 
 impl Report {

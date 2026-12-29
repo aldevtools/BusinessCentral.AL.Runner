@@ -68,7 +68,8 @@ impl Session {
     /// `Visible` of a built-in action the page offers. OK and Cancel are visible (corpus:"PA Report Contracts":
     /// RequestPage_InvokeActionNotFound). On the request page `Report.Run` opens for a report that renders, Preview is not
     /// visible when the report has no layout and Print is (corpus:"W3 Order Probe"/Run_NonProcessingOnly_ActionsOfThePage
-    /// Run_NonProcessingOnly_ActionsOfThePage); Preview of a report with a layout is not pinned and refused.
+    /// Run_NonProcessingOnly_ActionsOfThePage); Preview of a report with a layout is not pinned and refused. A report whose
+    /// layout comes only from its reportextensions is not measured either: it keeps the answer of the report alone.
     pub(super) fn builtin_visible(&mut self, st: &St, name: &str) -> Result<Value, Signal> {
         if name != "Preview" || !self.is_request_page(st) {
             return Ok(Value::Boolean(true));
@@ -81,7 +82,7 @@ impl Session {
         let no_layout = report.layout == ir::ReportLayout::None
             && !report.layout_file_missing
             && !report.output.iter().any(|r| r.contains("(a layout)"));
-        if no_layout {
+        if no_layout || report.layout_only_from_extensions {
             return Ok(Value::Boolean(false));
         }
         unsupported("Visible of the Preview action on the request page of a report with a layout (not pinned)")

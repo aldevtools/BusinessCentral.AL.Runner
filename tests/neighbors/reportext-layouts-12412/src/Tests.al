@@ -316,4 +316,20 @@ codeunit 50114 "RLN Page Tests"
                 P.SaveAsPdf(TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-'));
         end;
     end;
+
+    [Test]
+    [HandlerFunctions('PreviewHandler')]
+    procedure QuietExtension_PreviewVisible()
+    begin
+        Commit();
+        Report.Run(Report::"NxqR Page");
+        R.Same('No', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure PreviewHandler(var P: TestRequestPage "NxqR Page")
+    begin
+        Seen := Format(P.Preview.Visible());
+        P.Cancel().Invoke();
+    end;
 }

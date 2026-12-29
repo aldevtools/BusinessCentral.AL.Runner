@@ -86,6 +86,10 @@ fn take_layouts(obj: &ast::Object, l: &mut Layout, extensions: &[&'static str], 
         Some(ExtendedLayout { kind, present: true }) => {
             l.default_layout_kind = kind.to_string();
             if !properties.contains(&kind) {
+                // Not for a report that runs without its request page: there an extension that changes a run gave main
+                // the layout already, and `Visible` of Preview stays refused.
+                let no_page = object_property(obj, "UseRequestPage").is_some_and(|v| v.eq_ignore_ascii_case("false"));
+                l.layout_only_from_extensions = before.0 == ReportLayout::None && !before.2 && !(no_page && changes_a_run);
                 l.default_layout = ReportLayout::Other;
                 l.layout_file_missing = false;
                 l.layout_properties = KINDS

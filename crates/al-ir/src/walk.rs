@@ -1291,6 +1291,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         default_layout_kind: _,
         layout_properties: _,
         extension_layouts: _,
+        layout_only_from_extensions: _,
     } = r;
     let tables: Vec<Option<usize>> = items.iter().map(|i| i.table).collect();
     for i in items {

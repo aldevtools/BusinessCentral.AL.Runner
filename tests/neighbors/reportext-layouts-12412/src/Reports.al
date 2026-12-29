@@ -188,6 +188,13 @@ reportextension 50221 "y Rx0,0" extends "Rx0,0"
     var M: Codeunit "RLN Log"; Kept: Integer;
 }
 
+// A request page report without a layout; only a quiet extension has one.
+report 50122 "NxqR Page"
+{
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = filter(1 .. 2)); column(Number; Number) { } } }
+}
+reportextension 50122 "x NxqR Page" extends "NxqR Page" { RDLCLayout = './l/x122.rdlc'; }
+
 // The extension of a report of another app.
 reportextension 50150 "x Other" extends "RLN Other App"
 {
