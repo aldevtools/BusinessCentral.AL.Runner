@@ -51,14 +51,10 @@ impl Session {
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
         let no_row = self.get_record_only_no_row(st, idx)?;
-        let r = match (
-            self.control_set_value_now(st, idx, args),
-            self.pages.set_value_insert_error.take(),
-        ) {
-            (Ok(_), Some(failed_insert)) => {
-                self.vetoed_insert_value_written(st);
-                Err(failed_insert)
-            }
+        let set = self.control_set_value_now(st, idx, args);
+        self.vetoed_insert_value_written(st, set.is_ok());
+        let r = match (set, self.pages.set_value_insert_error.take()) {
+            (Ok(_), Some(failed_insert)) => Err(failed_insert),
             (Ok(_), None) if no_row => Err(row_not_found()),
             (r, _) => r,
         };

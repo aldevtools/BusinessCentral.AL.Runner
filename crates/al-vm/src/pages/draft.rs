@@ -1209,8 +1209,12 @@ impl Session {
         // Taken before the triggers run: their code can insert on another page.
         let by_write = std::mem::take(&mut self.pages.insert_by_write);
         let go = self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])?;
-        if go == Some(false) && by_write && self.hold_vetoed_insert(st, &rec)? {
-            return Err(view_filtered_error());
+        if go == Some(false) && by_write {
+            match self.hold_vetoed_insert(st, &rec)? {
+                vetoed_insert::Held::Raises => return Err(view_filtered_error()),
+                vetoed_insert::Held::Silent => return Ok(()),
+                vetoed_insert::Held::Unmeasured => {}
+            }
         }
         // A page extension's false answer: the row is not stored, and the page goes on as if it were: the next edit runs
         // OnModifyRecord and its save fails with DB:RecordNotFound (corpus:"LT UE Trigger Tests"

@@ -80,7 +80,7 @@ impl Session {
         let Some(edit) = st.borrow().vetoed_edit.clone() else {
             return Ok(());
         };
-        if matches!(m, First | Last | Next | Previous | Close) || m == Value && (reads || !edit.shown) {
+        if matches!(m, First | Last | Next | Previous | Close) || m == Value && reads || m == SetValue && !edit.shown {
             return Ok(());
         }
         if !edit.shown {

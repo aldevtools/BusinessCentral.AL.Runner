@@ -2826,9 +2826,8 @@ impl Session {
         self.depth -= usize::from(is_try);
         self.tx.commit_behavior = saved_commit_behavior;
         self.end_trap_scope(&frame, r.params, &r.by_var);
-        if let Some(why) = self.end_unpinned_page_scope(&frame, r.params, &r.by_var) {
-            self.fault_site_lost = true;
-            outcome = Err(Signal::unsupported(why));
+        if let Some(e) = self.end_unpinned_page_scope(&frame, r.params, &r.by_var, &outcome) {
+            outcome = Err(e);
         }
         outcome =
             al_builtins::placeholder_output::refuse_unanswered(self.close_test_pages_at_test_end(&frame, r, outcome));

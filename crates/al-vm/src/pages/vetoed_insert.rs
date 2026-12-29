@@ -35,6 +35,8 @@ pub enum Step {
     Kept,
     /// The row was dropped: Close closes without an error.
     Dropped,
+    /// An OnValidate refused the value: the page shows the row without it, and Close closes without an error.
+    Refused,
     /// No later call but a field read is measured.
     Ended,
 }
@@ -50,6 +52,33 @@ pub struct VetoedInsert {
     typed: Vec<Value>,
     /// The insert ran before the SetValue stored its value: `typed` is taken again after the write.
     awaits_value: bool,
+    route: Route,
+}
+
+/// How the page with the vetoed new row was opened: it decides which later calls are measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Route {
+    /// The test's OpenNew (or any open of the host, for a part): the table of the module header.
+    OpenNew,
+    /// The test's OpenEdit and New on a list: Close raises once, and a SetValue outside the key is silent.
+    EditNew,
+    /// The test's OpenNew on a list with a temporary source: Close only.
+    TemporaryList,
+    /// `RunModal()` on a Page variable (a list) or `Page.Run(Id)`, New in the handler: the handler's end only.
+    Handler,
+    /// As `Handler`, modal in LookupMode: the veto is silent and nothing is kept.
+    Lookup,
+}
+
+/// What `hold_vetoed_insert` found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    /// The page keeps the row: the SetValue raises the filtered-view error.
+    Raises,
+    /// The SetValue raises nothing and the row is not stored.
+    Silent,
+    /// Not a measured page.
+    Unmeasured,
 }
 
 impl Session {
@@ -60,23 +89,62 @@ impl Session {
         r.vetoed_insert.as_ref().is_some_and(|v| v.awaits_value)
     }
 
-    /// The SetValue whose insert was vetoed has stored its value: the page keeps the row with it (the shown value and
-    /// OnModifyRecord's Rec in the `VetoedWrite*` cells).
-    pub(super) fn vetoed_insert_value_written(&mut self, st: &St) {
-        if !Self::vetoed_insert_awaits_value(st) {
+    /// A SetValue on the kept row ended (`written`: without an error). The page keeps the row with the stored value (the
+    /// shown value and OnModifyRecord's Rec in the `VetoedWrite*` cells). When an OnValidate raised, the value is gone and the
+    /// page closes cleanly (corpus PR 3020, PageTriggerAnswerValidate.al).
+    pub(super) fn vetoed_insert_value_written(&mut self, st: &St, written: bool) {
+        let root = Self::tree_root(st).0;
+        if !matches!(&root.borrow().vetoed_insert, Some(v) if v.step == Step::Kept) {
+            return;
+        }
+        if matches!(&root.borrow().vetoed_insert, Some(v) if v.route == Route::Lookup) {
+            let mut r = root.borrow_mut();
+            r.vetoed_insert = None;
+            r.dirty = false;
             return;
         }
         let typed = self.page_rec(st).borrow().fields.to_vec();
-        let root = Self::tree_root(st).0;
         if let Some(v) = &mut root.borrow_mut().vetoed_insert {
-            v.typed = typed;
+            if written {
+                v.typed = typed;
+            } else {
+                // Only the refused value of the vetoed write itself is measured.
+                v.step = if v.awaits_value { Step::Refused } else { Step::Ended };
+            }
             v.awaits_value = false;
         }
     }
 
-    /// Keeps the new row of `st` that a No just vetoed at a write, when the page is one of the measured columns. The caller
-    /// raises the filtered-view error then.
-    pub(super) fn hold_vetoed_insert(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+    /// How the page `root` with the new row came to be, when it is measured; `None` for every other page.
+    fn vetoed_insert_route(root: &St, column: Column, temporary: bool) -> Option<Route> {
+        use super::page_run_close::PageRunCall::StaticWithoutRecord;
+        let r = root.borrow();
+        if temporary {
+            let open_new = r.opened_by_test && !r.modal && !r.lookup && r.mode == PageMode::New;
+            return (open_new && column == Column::List).then_some(Route::TemporaryList);
+        }
+        if r.opened_by_test && !r.modal && !r.lookup {
+            return match r.mode {
+                PageMode::New => Some(Route::OpenNew),
+                _ if column == Column::Part => Some(Route::OpenNew),
+                PageMode::Edit if column == Column::List && r.draft_from_new => Some(Route::EditNew),
+                _ => None,
+            };
+        }
+        if r.opened_by_test || r.caught_by_trap || !r.draft_from_new {
+            return None;
+        }
+        let variable = r.modal && r.modal_run == ModalRun::Variable && column == Column::List;
+        let run = !r.modal && r.page_run.as_ref().is_some_and(|p| p.call() == StaticWithoutRecord);
+        match (r.lookup, r.lookup_kind) {
+            (true, LookupKind::Variable) if variable => Some(Route::Lookup),
+            (false, _) if variable || run && column != Column::Part => Some(Route::Handler),
+            _ => None,
+        }
+    }
+
+    /// Keeps the new row of `st` that a No just vetoed at a write, when the page is one of the measured columns and routes.
+    pub(super) fn hold_vetoed_insert(&mut self, st: &St, rec: &Rec) -> Result<Held, Signal> {
         let root = Self::tree_root(st).0;
         let hosted = !Rc::ptr_eq(&root, st);
         let list = self.is_list(st);
@@ -84,14 +152,28 @@ impl Session {
             (true, true) => Column::Part,
             (false, true) if st.borrow().parts.is_empty() => Column::List,
             (false, false) if self.is_card(st) && st.borrow().parts.is_empty() => Column::Card,
-            _ => return Ok(false),
+            _ => return Ok(Held::Unmeasured),
         };
-        let opened = {
-            let r = root.borrow();
-            r.opened_by_test && !r.modal && !r.lookup && (hosted || r.mode == PageMode::New)
+        let Some(route) = Self::vetoed_insert_route(&root, column, rec.borrow().temporary) else {
+            return Ok(Held::Unmeasured);
         };
-        if !opened || rec.borrow().temporary || self.stored_row(rec)?.is_some() {
-            return Ok(false);
+        if self.stored_row(rec)?.is_some() {
+            return Ok(Held::Unmeasured);
+        }
+        if route == Route::Lookup {
+            if !self.only_own_exit() {
+                assume(Assumption::PageTriggerAnswerStartsYes);
+            }
+            // `vetoed_insert_value_written` ends this state: OK does not insert the row again (cells LookupOwn, LookupExt).
+            root.borrow_mut().vetoed_insert = Some(VetoedInsert {
+                column,
+                step: Step::Kept,
+                part: None,
+                typed: Vec::new(),
+                awaits_value: false,
+                route,
+            });
+            return Ok(Held::Silent);
         }
         // The error of the write alone is pinned in one cell; every later call passes the assumption in
         // `answer_after_vetoed_insert`.
@@ -112,8 +194,63 @@ impl Session {
             part: hosted.then(|| st.clone()),
             typed: rec.borrow().fields.to_vec(),
             awaits_value: true,
+            route,
         });
-        Ok(true)
+        if route != Route::Handler && !self.pages.scope_unpinned.iter().any(|p| Rc::ptr_eq(p, &root)) {
+            self.pages.scope_unpinned.push(root);
+        }
+        Ok(Held::Raises)
+    }
+
+    /// The handler of page `st` ended with the error of the vetoed insert: the platform saves the kept row, which fails, and
+    /// closes the page without OnClosePage; the handler's error stays. `false`: the page has no such row.
+    pub(super) fn close_vetoed_insert_after_handler(&mut self, st: &St, e: &Signal) -> Result<bool, Signal> {
+        if !matches!(e, Signal::Error(e) if e.code == "TestValidation") {
+            self.refuse_vetoed_insert_left_open(st)?;
+        }
+        let kept = matches!(&st.borrow().vetoed_insert, Some(v) if v.route == Route::Handler && v.step == Step::Kept);
+        if kept {
+            assume(Assumption::PageTriggerAnswerStartsYes);
+            self.save_vetoed_insert(st)?;
+            self.end_vetoed_insert(st);
+        }
+        Ok(kept)
+    }
+
+    /// The handler of page `st` ended in another way than with the error of the vetoed insert.
+    pub(super) fn refuse_vetoed_insert_left_open(&self, st: &St) -> Result<(), Signal> {
+        match &st.borrow().vetoed_insert {
+            Some(v) if v.route == Route::Handler => unsupported(
+                "a handler caught the error of a SetValue whose insert OnInsertRecord vetoed, and ended (not pinned)",
+            ),
+            _ => Ok(()),
+        }
+    }
+
+    /// The last variable of a tree with a vetoed new row goes out of scope while the error of the write ends its routine: the
+    /// tree closes as at Close, and its error takes the place of the first one. `None`: the routine's outcome stays.
+    pub(super) fn vetoed_insert_scope_end(&mut self, root: &St, outcome: &Result<(), Signal>) -> Option<Signal> {
+        let v = root.borrow().vetoed_insert.clone()?;
+        let by_write = matches!(outcome, Err(Signal::Error(e)) if e.code == "TestValidation");
+        if v.step != Step::Kept || !by_write {
+            return None;
+        }
+        assume(Assumption::PageTriggerAnswerStartsYes);
+        if v.column == Column::Part {
+            return Some(Signal::unsupported(
+                "a TestPage goes out of scope after the OnInsertRecord of its part vetoed the insert of a SetValue (not pinned)",
+            ));
+        }
+        // The client saves the row, as at a Close inside a TryFunction.
+        let failed = match self.outside_used_tries(|s| s.save_vetoed_insert(root)) {
+            Ok(text) => text,
+            Err(e) => return Some(e),
+        };
+        self.end_vetoed_insert(root);
+        Some(match v.column {
+            Column::Card => self.not_available(),
+            _ => error_code(&failed, "DB:RecordNotFound"),
+        })
     }
 
     /// What call `m` answers on a page that shows a row whose write failed: this module's, or a swallowed save's
@@ -148,6 +285,7 @@ impl Session {
             step,
             part,
             typed,
+            route,
             ..
         }) = root.borrow().vetoed_insert.clone()
         else {
@@ -168,8 +306,23 @@ impl Session {
         let ok = matches!(target, Some(ControlTarget::BuiltIn(n)) if n == "OK");
         let not_measured =
             || unsupported("a call on a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)");
+        // The calls measured after each other route than OpenNew.
+        let on_field = match target {
+            Some(&ControlTarget::Control(i)) => {
+                let table = self.table(&self.page_rec(&holder))?;
+                matches!(page_of(&self.engine(), &holder).controls[i].binding,
+                    ir::Binding::Field(p) if !table.keys[0].contains(&p))
+            }
+            _ => false,
+        };
+        match route {
+            Route::EditNew if step == Step::Kept && m == SetValue && on_field => return Ok(None),
+            Route::EditNew | Route::TemporaryList if target.is_none() && m == Close => {}
+            Route::OpenNew => {}
+            _ => return not_measured(),
+        }
         match (step, target, m) {
-            (Step::Dropped, None, Close) if on_root => {
+            (Step::Dropped | Step::Refused, None, Close) if on_root => {
                 self.end_vetoed_insert(&root);
                 Ok(Some(super::Value::Null))
             }
@@ -179,7 +332,11 @@ impl Session {
                     self.end_vetoed_insert(&root);
                     return Err(self.not_available());
                 }
-                Self::vetoed_insert_step(&root, Step::Ended);
+                let next = match route {
+                    Route::EditNew => Step::Dropped,
+                    _ => Step::Ended,
+                };
+                Self::vetoed_insert_step(&root, next);
                 Err(error_code(&failed, "TestWrapped"))
             }
             (Step::Kept, None, New | GoToKey | Next | Previous) if on_holder => {
@@ -241,6 +398,7 @@ impl Session {
     /// The tree closes without OnClosePage.
     fn end_vetoed_insert(&mut self, root: &St) {
         root.borrow_mut().vetoed_insert = None;
+        self.pages.scope_unpinned.retain(|p| !Rc::ptr_eq(p, root));
         self.mark_closed(root);
     }
 

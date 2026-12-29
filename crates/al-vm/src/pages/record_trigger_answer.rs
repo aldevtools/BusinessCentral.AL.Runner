@@ -137,7 +137,7 @@ impl Session {
     }
 
     /// The No is that of the page's own `exit(value)` alone, the one veto that always ran: it keeps its silent end.
-    fn only_own_exit(&self) -> bool {
+    pub(super) fn only_own_exit(&self) -> bool {
         self.pages.own_exited && !self.pages.ext_vetoed && !self.pages.ext_preset
     }
 

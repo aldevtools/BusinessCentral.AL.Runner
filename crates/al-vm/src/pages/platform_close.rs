@@ -446,6 +446,7 @@ impl Session {
         if !st.borrow().open {
             return Ok(());
         }
+        self.refuse_vetoed_insert_left_open(st)?;
         // A ConfirmationDialog whose Yes or No was refused in the handler is asked with No (R3_one_F_*_{yes,no}_r); one the
         // handler left alone with Cancel.
         let refused_answer = st.borrow().close.refused()

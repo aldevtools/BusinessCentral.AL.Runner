@@ -866,6 +866,9 @@ impl Session {
         modal: bool,
         caught_before: u64,
     ) -> Result<Option<AlError>, Signal> {
+        if self.close_vetoed_insert_after_handler(st, e)? {
+            return Ok(None);
+        }
         if modal {
             return self.close_modal_after_handler_error(st, e, caught_before);
         }
