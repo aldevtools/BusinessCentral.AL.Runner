@@ -1,0 +1,11 @@
+# axis	value	cell
+owner kind	codeunit	corpus-pr3068:"CAS Shared Iface Tests"/C01_Plain_NeverCalled
+owner kind	page	corpus-pr3068:"CAS Shared Iface Tests"/C03_Page_NeverCalled
+owner kind	report	corpus-pr3068:"CAS Shared Iface Tests"/C04_Report_NeverCalled
+owner kind	table	corpus-pr3068:"CAS Shared Iface Tests"/C05_Table_NeverCalled
+holder	singleinstance	corpus-pr3068:"CAS Shared Iface Tests"/C02_C07_C14_SingleInstanceHolder
+holder	plain	corpus-pr3068:"CAS Shared Iface Tests"/C01_Plain_NeverCalled
+bound instance	false	corpus-pr3068:"CAS Shared Iface Tests"/C01_Plain_NeverCalled
+bound instance	true	NOT MEASURED no corpus test
+temp table shared by record outside	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
+temp table shared by record outside	true	NOT MEASURED no cell

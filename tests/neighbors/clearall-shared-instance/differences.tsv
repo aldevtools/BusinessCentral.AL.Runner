@@ -1,0 +1,5 @@
+# key	entry
+CSN Tests::TableNo_TempOnly_Unshared	ASSUMED clear-all-shared-instance (corpus PR 3068)
+CSN Tests::TableNo_TempOnly_OnRun	ASSUMED clear-all-shared-instance (corpus PR 3068)
+CSN Tests::Report_ClearAllOnEveryRow	REFUSED ClearAll in OnAfterGetRecord of dataitem Row on a row an earlier ClearAll brought back
+CSN Tests::TableNo_TempOnly_OuterHolder	ASSUMED clear-all-store-global-kinds (corpus PR 1650)
