@@ -76,15 +76,15 @@ Neighbors BE Card Ins Tests::SelfInsert_ECard	ASSUMED page-trigger-answer-starts
 Neighbors BE Card Ins Tests::SelfInsert_Own	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
 Neighbors BE Unmeasured Tests::VetoDelayed_Named	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
 Neighbors BE Write Tests::VetoedModify_NamedPrevious	ASSUMED page-trigger-answer-starts-yes,ran-after-refused-step (corpus PR 3020)
-# Open not listed as measured before: cell LookupExt of corpus PR 3020.
+# Open measured by cell LookupExt of a local standalone app (beside the corpus cases of corpus PR 3020 for the same open).
 Neighbors BE Open Tests::Lookup_Ext	ASSUMED modal-builtin-ok-cancel-shapes,page-trigger-answer-starts-yes (corpus PR 3020)
-# Open not listed as measured before: cell ModalExt of corpus PR 3020.
+# Open measured by cell ModalExt of a local standalone app (beside the corpus cases of corpus PR 3020 for the same open).
 Neighbors BE Open Tests::Modal_Ext	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
-# Open not listed as measured before: cell ModalOwn of corpus PR 3020.
+# Open measured by cell ModalOwn of a local standalone app (beside the corpus cases of corpus PR 3020 for the same open).
 Neighbors BE Open Tests::Modal_Exit	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
-# Open not listed as measured before: cell OpenedListExt of corpus PR 3020.
+# Open measured by cell OpenedListExt of a local standalone app (beside the corpus cases of corpus PR 3020 for the same open).
 Neighbors BE Open Tests::OpenedByCode_Ext	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
-# Open not listed as measured before: cell OpenedListOwn of corpus PR 3020.
+# Open measured by cell OpenedListOwn of a local standalone app (beside the corpus cases of corpus PR 3020 for the same open).
 Neighbors BE Open Tests::OpenedByCode_Exit	ASSUMED page-trigger-answer-starts-yes (corpus PR 3020)
 # Refused: the call or the end of the test that follows the veto is not measured.
 Neighbors BE Answer Tests::InsertByNext_NCard_OwnNo	REFUSED OnInsertRecord vetoed the insert at a call other than Close, New or a built-in action (not pinned)
