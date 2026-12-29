@@ -271,6 +271,7 @@ dependencies = [
  "flate2",
  "libc",
  "mimalloc",
+ "rayon",
  "serde_json",
  "sha2",
  "tempfile",
