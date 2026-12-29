@@ -64,8 +64,8 @@ FILE_WEIGHT = 0.3
 # Every entry here costs its seconds on every run: add one only for a test that failed without executing changed code.
 OWN = [("al-test-cli", t) for t in ("lib", "suite", "outside_session_state")]
 # Rule 7: the programs of a crate whose tests see a change there first. al-testrun's suite runs AL through the VM.
-VM = [("al-vm", t) for t in ("lib", "base_access_refused", "dotnet", "host", "language", "pages_ui", "reporting",
-                             "session_born_restricted", "store")]
+VM = [("al-vm", t) for t in ("lib", "base_access_refused", "dotnet", "host", "language", "left_stamp_globals", "pages_ui",
+                             "reporting", "session_born_restricted", "store")]
 CRATE_PROGRAMS = {"al-vm": VM + [("al-testrun", "suite")], "al-testrun": [("al-testrun", "lib"), ("al-testrun", "suite")],
                   "al-builtins": [("al-builtins", "lib")]}
 CRATE_BUDGET = 60  # seconds, a budget of their own, so that the al-test-cli selection keeps its whole budget
