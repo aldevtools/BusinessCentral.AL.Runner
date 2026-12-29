@@ -64,8 +64,8 @@ pub(super) fn region_measured(template: &str, ctx: &dyn crate::format::FormatCtx
 /// - `<Standard Format,2>` alone is format number 2 (`S2`: `1234.6` for the `<Precision,1:1>` field, `1234.57` for the amount
 ///   from BC 28). The unit amount takes its places there, as with 3 and 4 (corpus PR 3028).
 /// - Any other lone standard format with a Length is not measured on a field.
-/// - The unit amount takes its places the same way in every series; on the 27 series the expression field takes the covered
-///   strings only.
+/// - On the 27 series the unit amount takes the field's places for the measured strings only ([`unit_amount_places_on_27`])
+///   and is the variable's text otherwise; the expression field takes the covered strings only.
 pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: bool, measured: bool) -> Route {
     let unit_amount = kind == FieldKind::UnitAmount;
     let unmeasured = if unit_amount { Route::Variable } else { Route::Refused };
@@ -96,6 +96,7 @@ pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: 
         return unmeasured;
     }
     match kind {
+        FieldKind::UnitAmount if !from28 && !unit_amount_places_on_27(template, with_length) => Route::Variable,
         FieldKind::Expression if !from28 && !covered_field_template(template) => Route::Refused,
         // Measured with the field's places (corpus PR 3028); another standard format beside text keeps the former answer.
         FieldKind::Expression if !from28 => Route::Field {
@@ -134,6 +135,31 @@ pub(super) fn lone_standard_format(template: &str) -> Option<&str> {
     let name = template.get(..NAME.len())?;
     let number = template[NAME.len()..].strip_suffix('>')?;
     (name.eq_ignore_ascii_case(NAME) && number.parse::<i32>().is_ok()).then_some(number)
+}
+
+/// The strings for which the unit amount takes the field's places on the 27 series: [`FIELD_FORMAT_STRINGS`], the other
+/// strings measured there, and without a Length one `<Standard Format,2|3|4>` code alone or with text (corpus PR 3028,
+/// al-runner issue 12400). Only [`FIELD_FORMAT_STRINGS`] says that a corpus case pins the text without a mark.
+fn unit_amount_places_on_27(template: &str, with_length: bool) -> bool {
+    let one_standard_format = || {
+        let lower = template.to_ascii_lowercase();
+        lower.matches('<').count() == 1
+            && ["2", "3", "4"]
+                .iter()
+                .any(|n| lower.contains(&format!("<standard format,{n}>")))
+    };
+    FIELD_FORMAT_STRINGS.contains(&template)
+        || matches!(
+            template,
+            "<Integer><Comma,.><Decimals>"
+                | "<Sign><Integer Thousand><Decimals><Comma,!>"
+                | "<1000Character,.><Integer Thousand><Decimals>"
+                | "<1000Character, ><Integer Thousand><Decimals>"
+                | "<Standard Format,3> X"
+                | "A<Standard Format,4>"
+                | "<Standard Format,0> EUR"
+        )
+        || (!with_length && one_standard_format())
 }
 
 /// The format strings measured on Decimal fields with places: DecimalPlaces 2:2, 0:0, 3:5, 0:5, and AutoFormatType 1 (2:2 from

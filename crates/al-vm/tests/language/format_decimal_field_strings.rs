@@ -623,7 +623,7 @@ fn unmeasured_strings_keep_their_former_answer() {
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{bc}: {r:?}");
         assert_eq!(
             one(bc, "UnitAmount", "12", "<Standard Format,2>", 0).unwrap(),
-            "12",
+            "12.00",
             "{bc}"
         );
         let dot = "<1000Character,.><Integer Thousand>";
