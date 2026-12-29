@@ -16,3 +16,4 @@ held SKU count at an add	rule	0|1|2
 SkuId of the added SKU	rule
 SkuId of a held SKU changed after its add	rule
 added instance	rule
+.NET string into a Code collection	cells	List element|Dictionary key|Dictionary value

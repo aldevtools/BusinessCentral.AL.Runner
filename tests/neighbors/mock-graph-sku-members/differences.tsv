@@ -40,3 +40,5 @@ Nb Mock Graph Sku::Pinned_SkuIdAsTextArgument	ASSUMED mock-graph-query-sku-membe
 Nb Mock Graph Sku::Pinned_SkuIdIntoText50	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdIntoCode50	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdIntoText50Parameter	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_NetStringAsCodeDictionaryKey	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_NetStringAsCodeDictionaryValue	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)

@@ -1854,6 +1854,8 @@ impl Lowerer<'_> {
             store,
             Some(ir::OperandUse::StoreUnchecked | ir::OperandUse::StoreUncheckedRechecked)
         ) && matches!(target_ty, Ty::Text(Some(_)) | Ty::Code(Some(_)))
+            // Only a `DotNet` result: an AL procedure or field of that name keeps its `MaxStrLen`.
+            && matches!(value, ir::Expr::DotNetCoerce(..))
         {
             self.note_sku_id_local(&place, &kids[1])?;
         }

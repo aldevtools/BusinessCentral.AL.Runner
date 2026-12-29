@@ -775,6 +775,20 @@ codeunit 50700 "Nb Mock Graph Sku"
         CheckText('A DotNet variable has not been instantiated. Attempting to call ' + Member + ' in CodeUnit Nb Mock Graph Sku: ' + ProcName, GetLastErrorText());
     end;
 
+    [Test]
+    procedure Pinned_MaxStrLenAfterOwnProcedureNamedSkuId()
+    var
+        Short: Text[10];
+    begin
+        Short := SkuId();
+        CheckText('10', Format(MaxStrLen(Short)));
+    end;
+
+    local procedure SkuId(): Text
+    begin
+        exit('abc');
+    end;
+
     local procedure NewMock()
     begin
         Mock := Mock.MockGraphQuery();

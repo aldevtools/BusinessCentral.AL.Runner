@@ -56,3 +56,6 @@ slot of a read SkuId	List element	corpus-pr3056:"LT Y58 Sku Id Collections"/Mock
 slot of a read SkuId	Dictionary key	corpus-pr3056:"LT Y58 Sku Id Collections"/MockGraph_SkuId_AsDictionaryTextKey
 slot of a read SkuId	Dictionary value	corpus-pr3056:"LT Y58 Sku Id Collections"/MockGraph_SkuId_AsDictionaryValue
 slot of a read SkuId	builtin parameter	corpus-pr3056:"LT Y58 Sku Id Collections"/MockGraph_SkuId_IntoMoreBuiltins
+.NET string into a Code collection	Dictionary key	corpus-pr3056:"LT Y58 Sku Id Destinations"/NetString_IntoCodeCollection_HoldsUpperCaseCode
+.NET string into a Code collection	Dictionary value	corpus-pr3056:"LT Y58 Sku Id Destinations"/NetString_IntoCodeCollection_HoldsUpperCaseCode
+.NET string into a Code collection	List element	corpus:"LT WD DotNet String Into List"/WD_DotNetString_ListOtherMethods
