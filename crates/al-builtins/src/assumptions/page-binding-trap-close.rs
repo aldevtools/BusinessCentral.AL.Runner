@@ -4,7 +4,7 @@ PageBindingTrapClose => {
     tests: "No Microsoft test. The repro of al-runner issue 12352.",
     probe: "Corpus PR 3012 (open), tests/al-language/pages/page-variable-runs/PageRunTrappedHeldBinding.al, PageRunTrappedHeldBindingTypes.al, PageRunTrappedHeldPartBinding.al, PageRunTrappedHeldCardPart.al and PageRunTrappedHeldListPart.al, and corpus PR 3017, pages/page-variable-runs/PageRunRecordHeldBinding.al.",
     awaiting: Awaiting {
-        issues: &[12352],
+        issues: &[12352, 12463],
         cases: &[r#"corpus-pr3012:"PTH Held Binding Tests""#, r#"corpus-pr3012:"PTX Held Binding Type Tests""#, r#"corpus-pr3012:"PTX Held Part Binding Tests""#, r#"corpus-pr3012:"PTZ Held CardPart Tests""#, r#"corpus-pr3012:"PTL Held List Part Tests""#,r#"corpus-pr3017:"PVK P8""#],
         since: "2026-12-28",
     },
