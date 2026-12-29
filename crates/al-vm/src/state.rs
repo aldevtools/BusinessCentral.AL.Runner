@@ -724,9 +724,8 @@ pub(crate) struct PageClients {
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
     pub(crate) page_xrec: Option<crate::pages::modify_record_xrec::SavedRowXRec>,
-    /// The Rec (by address) a page writes in its save before an action: a duplicate Insert left waiting comes out before that write
-    /// (`Session::before_row_write`).
-    pub(crate) save_sends_insert: Option<usize>,
+    /// The page save that runs now, where a write of its Rec has a rule of its own.
+    pub(crate) page_save: Option<crate::pages::modify_record_xrec::PageSave>,
     /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
     /// (`pages/card_insert_xrec.rs`).
     pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,

@@ -872,7 +872,7 @@ impl Session {
         }
         // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]));
-        let keep = keep.inspect_err(|_| self.note_page_trigger_failure(st))?;
+        let keep = keep.inspect_err(|e| self.note_page_trigger_failure(st, e))?;
         let answered_true = keep == Some(true);
         if keep == Some(false) {
             return Ok(None);

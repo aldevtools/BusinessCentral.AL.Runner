@@ -15,6 +15,7 @@
 //! A ConfirmationDialog and an API page with `DelayedInsert = true` save nothing at Close (`saves_nothing_at_close`). A new
 //! row started after OpenView is inserted at the Close, not at the next control (`insert_waits_for_close`).
 
+use super::modify_record_xrec::PageSave;
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -131,7 +132,11 @@ impl Session {
         // A trigger's DB:RecordNotFound is the save's own error (draft.rs) only where a cell measures the failed save.
         let measured = route == Route::TestClose && self.top_level(st) && self.measured_state(st).is_some();
         st.borrow_mut().close.saving = measured;
+        let left = route == Route::TestClose && st.borrow().save_failed_beside_action;
+        let save = left.then(|| PageSave::LeftEdit(Rc::as_ptr(&self.page_rec(st)) as usize));
+        let outer = std::mem::replace(&mut self.pages.page_save, save);
         let r = self.save_row(st);
+        self.pages.page_save = outer;
         st.borrow_mut().close.saving = false;
         if let Err(Signal::Error(e)) = &r {
             self.pages.close_save_error = Some((**e).clone());

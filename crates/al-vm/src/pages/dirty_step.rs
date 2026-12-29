@@ -321,8 +321,8 @@ impl Session {
 
     /// OnModifyRecord of the page or of its extension failed in the save before an action: held as an error of the table's modify
     /// code (CS_P10, CS_P15, CS_E01, CS_E15).
-    pub(super) fn note_page_trigger_failure(&self, st: &St) {
-        if self.saves_before_action(st) {
+    pub(super) fn note_page_trigger_failure(&self, st: &St, error: &Signal) {
+        if self.saves_before_action(st) && !matches!(error, Signal::Error(e) if unmeasured_dialog(e)) {
             assume(Assumption::TestPageRowReread);
             st.borrow_mut().save_failure_depth = Some(self.frames.len());
         }
@@ -567,7 +567,7 @@ impl Session {
             return r;
         }
         match r {
-            Err(Signal::Error(e)) if every_error && e.code != "Dialog" => {
+            Err(Signal::Error(e)) if every_error && e.code != "Dialog" && !unmeasured_dialog(&e) => {
                 assume(Assumption::TestPageRowReread);
                 self.hold_save_error(st, *e).map(|()| Value::Null)
             }
@@ -607,7 +607,13 @@ impl Session {
     }
 }
 
-/// The TestValidation error a SetValue of control `name` raises on a page whose save failed: "This field cannot be validated
+/// Whether `e` came out of a dialog whose handler is missing or failed, other than a Message or a Confirm. The save before an
+/// action was measured with those two only (G_CO_MsgNone, G_CO_MsgErr): after another dialog it keeps its earlier answer.
+pub(super) fn unmeasured_dialog(e: &AlError) -> bool {
+    (e.raised_by.handler || e.code.ends_with("MissingUIHandler")) && !e.raised_by.message_or_confirm
+}
+
+/// The TestValidation error a SetValue of control `name` raises on a page whose save failed:"This field cannot be validated
 /// since the key fields are not valid.", with the Refresh hint when `hint` (Y45SaveBeforeAction.al:1808
 /// Card_ModifyError_Action_PageState, :1907 List_ModifyError_Action_PageState; after a save a part call swallowed,
 /// `part_save_swallowed.rs`). Each caller decides `hint` from the page types its cells measure.

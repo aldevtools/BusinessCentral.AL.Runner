@@ -393,7 +393,11 @@ impl Session {
         rec: &Rec,
         entry: Option<(&[Value], Option<&Value>, u64)>,
     ) -> Result<(), Signal> {
-        if self.pages.save_sends_insert == Some(Rc::as_ptr(rec) as usize) {
+        if self.pages.page_save
+            == Some(crate::pages::modify_record_xrec::PageSave::BeforeAction(
+                Rc::as_ptr(rec) as usize,
+            ))
+        {
             self.raise_deferred_insert_of(t, rec)?;
         }
         let Some((facts, produced)) = self.operation_on(rec) else {

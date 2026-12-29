@@ -424,8 +424,10 @@ impl Session {
             } else {
                 None
             };
+            if !self.save_beside_action(&page)? {
+                continue;
+            }
             assume(Assumption::TestPageRowReread);
-            self.save_beside_action(&page)?;
             if let Some(stored) = own {
                 self.read_changed_rows(vec![ShownStoredRow {
                     page: st.clone(),
@@ -441,14 +443,31 @@ impl Session {
     /// and the edit is not saved again. A TestField error (one validation error) and Error('') (none) leave the edit for the
     /// close, and the next action does not save it (H_TestField_Card, H_EmptyError_Card). Every other error is held as Error() is
     /// (cells CO_, LO_ and DO_), also the one of a UI handler that fails or is missing: the test passes (G_CO_MsgNone, G_CO_MsgErr).
-    fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
+    ///
+    /// `false`: a dialog that was not measured ended the save (`unmeasured_dialog`). The page is as if nothing was saved, and the
+    /// Close raises. What the modify code did before the dialog stays: the runtime has no savepoint to go back to.
+    fn save_beside_action(&mut self, page: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(page);
+        let (fields, last_modify) = {
+            let r = rec.borrow();
+            (r.fields.clone(), r.last_modify.clone())
+        };
         page.borrow_mut().save_before_action_depth = Some(self.frames.len());
         let saved = self.save_row(page);
         page.borrow_mut().save_before_action_depth = None;
         let e = match saved {
             Err(Signal::Error(e)) => e,
-            other => return other,
+            other => return other.map(|()| true),
         };
+        if super::dirty_step::unmeasured_dialog(&e) {
+            let mut r = rec.borrow_mut();
+            r.fields = fields;
+            r.last_modify = last_modify;
+            let mut s = page.borrow_mut();
+            s.dirty = true;
+            s.save_failed_beside_action = true;
+            return Ok(false);
+        }
         let silent = e.message.is_empty();
         let left_for_close = silent || e.code == "TestField";
         {
@@ -459,7 +478,7 @@ impl Session {
                 s.errors.push((usize::MAX, e.message.clone()));
             }
         }
-        self.hold_error(*e)
+        self.hold_error(*e).map(|()| true)
     }
 
     /// The current row of `st`, read again: OnFindRecord(`=`), OnAfterGetRecord, OnAfterGetCurrRecord. A read nobody can see (no
