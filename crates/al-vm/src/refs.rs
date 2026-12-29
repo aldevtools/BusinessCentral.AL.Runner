@@ -1378,6 +1378,7 @@ impl Session {
         }
         let rec = self.open_ref_by_value(lib, method)?;
         let t = self.table(&rec)?;
+        Self::ref_method_on_walk(method, &rec, args);
         match method {
             "Number" => Ok(Value::Integer(crate::object_ids::declared_id(
                 self.engine.program.objects[t.object as usize].id,

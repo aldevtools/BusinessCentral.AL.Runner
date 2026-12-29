@@ -869,6 +869,49 @@ fn a_method_outside_the_keep_list_drops_the_stamp() {
     walk_refuses("L.SetCurrentKey(ByFirst); L.FindFirst(); L.SetPosition(L.GetPosition()); Steps := L.Next();");
 }
 
+/// `calls` on a RecordRef between a measured `FindFirst` and `Next`.
+fn through_a_ref(calls: &str) -> String {
+    format!(
+        "L.SetCurrentKey(ByFirst); Ref.GetTable(L); Ref.FindFirst(); {calls} Steps := Ref.Next(); Ref.SetTable(L);"
+    )
+}
+
+#[test]
+fn a_record_ref_call_that_changes_the_record_refuses_the_next() {
+    walk_gives(&through_a_ref(""), "1A20");
+    walk_refuses(&through_a_ref(
+        "Other.Get('B', 10); Ref.SetPosition(Other.GetPosition());",
+    ));
+    for calls in [
+        "Ref.SetPosition(Ref.GetPosition());",
+        "Ref.Ascending(false);",
+        "Ref.SetRecFilter();",
+        "Ref.Mark(true);",
+        "Ref.MarkedOnly(true);",
+        "Ref.ClearMarks();",
+        "Ref.SetView('SORTING(ByFirst) WHERE(Doc=CONST(B))');",
+        "Ref.SetView(Ref.GetView());",
+        "Steps := Ref.CurrentKeyIndex(1); Ref.SetView('SORTING(BySecond)');",
+        "Steps := Ref.CurrentKeyIndex(1); L.SetCurrentKey(BySecond); Ref.SetView(L.GetView());",
+    ] {
+        walk_refuses(&through_a_ref(calls));
+    }
+}
+
+#[test]
+fn a_get_by_system_id_through_a_ref_that_finds_no_row_ends_the_stamp() {
+    walk_refuses(&through_a_ref("if Ref.GetBySystemId(CreateGuid()) then;"));
+}
+
+#[test]
+fn a_find_equal_that_answers_false_does_not_forget_an_earlier_write() {
+    for step in ["1", "-1"] {
+        walk_refuses(&format!(
+            "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('B', 10); Other.Delete(); if L.Find('=') then; Steps := L.Next({step});"
+        ));
+    }
+}
+
 #[test]
 fn filter_group_read_keeps_the_stamp() {
     walk_gives(

@@ -39,11 +39,23 @@ pub struct Stand {
 #[derive(Debug, Clone)]
 pub struct Stamp {
     pub key: usize,
+    /// The fields of the key: every `SetCurrentKey` on fields of no key has the same index (`RecordState::adhoc`).
+    pub adhoc: Option<(usize, Vec<usize>)>,
     pub ascending: bool,
     pub field_descending: u32,
     /// The table and the lookup sources that decide its rows, each with its writes so far.
     pub writes: Vec<(u32, u64)>,
     pub rollbacks: u64,
+}
+
+impl Stamp {
+    /// Whether `r` still sorts as it did at the read, whichever call set its key or direction since.
+    pub fn sorts_as(&self, r: &crate::value::RecordState) -> bool {
+        self.key == r.key
+            && self.adhoc == r.adhoc
+            && self.ascending == r.ascending
+            && self.field_descending == r.field_descending
+    }
 }
 
 impl From<Stand> for KeyWalk {

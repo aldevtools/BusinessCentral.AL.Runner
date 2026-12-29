@@ -16,8 +16,8 @@ use al_builtins::key_walk::{KeyWalk, Stamp, Stand};
 /// What the call under way starts from, for [`Session::lookup_walk_after`].
 pub(super) enum WalkFrom {
     Nothing,
-    /// `Find('=')` on a variable with a stamp: an answer of false leaves the buffer as the measured read filled it.
-    FindFromStamp,
+    /// `Find('=')` on a variable with this stamp: an answer of false leaves the buffer as the measured read filled it.
+    FindFromStamp(Stand),
     /// `Next`: the walk of the variable, which the row it reads would end.
     Next(KeyWalk),
     Modify(ModifyFrom),
@@ -43,8 +43,10 @@ enum Stands {
 }
 
 /// The keep list. A name in brackets is the cell of a `Next` after the method.
-fn stands(method: RecordOp) -> Stands {
+fn stands(method: RecordOp, args: &[Value]) -> Stands {
     match method {
+        // No cell sets the filter group between a read and `Next`.
+        RecordOp::FilterGroup if !args.is_empty() => Stands::Dropped,
         // `Next` and `Modify` have their own rules ([`Session::lookup_walk_after`]).
         RecordOp::Next | RecordOp::Modify => Stands::Kept,
         // corpus-pr3024:"REC KPK Tests"/Count_Next,
@@ -64,7 +66,6 @@ fn stands(method: RecordOp) -> Stands {
         | RecordOp::GetRangeMax
         | RecordOp::GetPosition
         | RecordOp::RecordId
-        // Without an argument only: with one it does not run under a lookup key.
         | RecordOp::FilterGroup => Stands::Kept,
         // corpus-pr3024:"REC KPK Tests"/Filter_Added, corpus-pr3024:"REC KPK Tests"/Filter_Removed,
         // corpus-pr3024:"REC KPK Tests"/Copy_AutoCalc, corpus-pr3024:"REC KPK Tests"/CalcSums_Next.
@@ -107,6 +108,7 @@ impl Session {
                 read: Default::default(),
                 stamp: Some(Box::new(Stamp {
                     key: r.key,
+                    adhoc: r.adhoc.clone(),
                     ascending: r.ascending,
                     field_descending: r.field_descending,
                     writes,
@@ -144,7 +146,43 @@ impl Session {
         forward
             || !own_moved
                 && (r.key_walk.stand.stamp.as_deref())
-                    .is_some_and(|s| s.key == r.key && self.stamp_unwritten(rec, t, s))
+                    .is_some_and(|s| s.sorts_as(&r) && self.stamp_unwritten(rec, t, s))
+    }
+
+    /// What a call of `method` leaves of the stamp ([`stands`]). Under a key of the table no stamp stands.
+    fn method_on_walk(method: RecordOp, rec: &Rec, args: &[Value]) {
+        let mut r = rec.borrow_mut();
+        if r.adhoc.is_none() {
+            r.key_walk.forward = None;
+            r.key_walk.stand.stamp = None;
+            return;
+        }
+        match stands(method, args) {
+            Stands::Kept => {}
+            Stands::Turned => r.key_walk.forward = None,
+            Stands::Dropped => {
+                r.key_walk.forward = None;
+                r.key_walk.stand.stamp = None;
+                if matches!(
+                    method,
+                    RecordOp::SetCurrentKey | RecordOp::Reset | RecordOp::Clear | RecordOp::SetView
+                ) {
+                    r.key_walk.stand.own_moved = false;
+                }
+            }
+        }
+    }
+
+    /// The same for a method called on a RecordRef: many do not reach [`Session::lookup_walk_before`]. A method that a
+    /// Record does not have changes no more than the key or the row, which the stamp compares itself. `Find` does reach it,
+    /// and there needs the stamp ([`WalkFrom::FindFromStamp`]).
+    pub(crate) fn ref_method_on_walk(method: &str, rec: &Rec, args: &[Value]) {
+        if rec.borrow().key_walk.stand.stamp.is_none() || method == "Find" {
+            return;
+        }
+        if let Some(op) = RecordOp::from_name(method) {
+            Self::method_on_walk(op, rec, args);
+        }
     }
 
     /// Before `method`: refuses a `Next` that is not measured, ends the stamp unless [`stands`] keeps it, and notes what
@@ -159,33 +197,17 @@ impl Session {
         self.lookup_served = None;
         // Only `SetCurrentKey` gives a key with a FlowField, which is no key of the table.
         if rec.borrow().adhoc.is_none() {
+            if rec.borrow().key_walk.stand.stamp.is_some() {
+                Self::method_on_walk(method, rec, args);
+            }
             return Ok(WalkFrom::Nothing);
         }
         rec.borrow_mut().end_key_walk_of_other_buffer();
-        let found_from_stamp =
-            method == RecordOp::Find && matches!(args, [Value::Text(which)] if which.as_str() == "=") && {
-                let r = rec.borrow();
-                !r.key_walk.stand.own_moved
-                    && (r.key_walk.stand.stamp.as_deref())
-                        .is_some_and(|s| s.key == r.key && s.rollbacks == self.rollbacks)
-            };
-        match stands(method) {
-            Stands::Kept => {}
-            Stands::Turned => rec.borrow_mut().key_walk.forward = None,
-            Stands::Dropped => {
-                let mut r = rec.borrow_mut();
-                r.key_walk.forward = None;
-                r.key_walk.stand.stamp = None;
-                if matches!(
-                    method,
-                    RecordOp::SetCurrentKey | RecordOp::Reset | RecordOp::Clear | RecordOp::SetView
-                ) {
-                    r.key_walk.stand.own_moved = false;
-                }
-            }
-        }
-        if found_from_stamp {
-            return Ok(WalkFrom::FindFromStamp);
+        let equal = method == RecordOp::Find && matches!(args, [Value::Text(which)] if which.as_str() == "=");
+        let before = equal.then(|| rec.borrow().key_walk.stand.clone());
+        Self::method_on_walk(method, rec, args);
+        if let Some(before) = before.filter(|b| b.stamp.is_some()) {
+            return Ok(WalkFrom::FindFromStamp(before));
         }
         if !matches!(method, RecordOp::Next | RecordOp::Modify) || !self.measured_lookup_key(rec, t) {
             return Ok(WalkFrom::Nothing);
@@ -222,19 +244,17 @@ impl Session {
                 r.settle_key_walk(walk);
             }
             WalkFrom::Modify(from) => self.own_modify_in_walk(rec, t, from),
-            WalkFrom::Nothing | WalkFrom::FindFromStamp => {
+            // The buffer is as the read before filled it, and its writes stay counted from that read.
+            WalkFrom::FindFromStamp(before) if matches!(done, Ok(Value::Boolean(false))) => {
+                rec.borrow_mut().settle_key_walk(before.into());
+            }
+            WalkFrom::Nothing | WalkFrom::FindFromStamp(_) => {
                 let finds = matches!(
                     method,
                     RecordOp::FindSet | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::Find
                 );
                 let served = finds && self.lookup_served.take() == Some(Rc::as_ptr(rec));
-                let stamps = match done {
-                    // `Next` goes on from the row as read, past a write of its source
-                    // (corpus-pr3024:"REC KLC Tests"/Equal_Rec).
-                    Ok(Value::Boolean(false)) => matches!(from, WalkFrom::FindFromStamp),
-                    done => served && done.is_ok(),
-                };
-                if stamps {
+                if served && !matches!(done, Err(_) | Ok(Value::Boolean(false))) {
                     self.stamp_lookup_walk(rec, t, method == RecordOp::FindSet);
                 }
             }
@@ -289,8 +309,5 @@ fn goes_forward(walk: &KeyWalk, r: &RecordState) -> bool {
     let (Some(stamp), Some(filters)) = (&walk.stand.stamp, &walk.forward) else {
         return false;
     };
-    stamp.key == r.key
-        && stamp.ascending == r.ascending
-        && stamp.field_descending == r.field_descending
-        && same_filters(filters, &r.filters)
+    stamp.sorts_as(r) && same_filters(filters, &r.filters)
 }
