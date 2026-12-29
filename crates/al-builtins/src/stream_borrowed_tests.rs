@@ -359,20 +359,12 @@ fn a_blob_copied_into_itself_is_not_cut() {
 }
 
 #[test]
-fn a_port_drops_its_mark_only_behind_a_measured_write() {
+fn a_port_writes_its_mark_only_at_position_0() {
     let marked: &[u8] = &[0xFF, 0xFE, b'<', 0];
     let b = blob(b"ab");
+    assert_eq!(unmarked_behind_bytes(&b, marked), marked);
+    // Behind any bytes: matrix rows `P,P` and `B,P`.
     b.borrow_mut().write_pos = 2;
-    assert_eq!(unmarked_behind_bytes(&b, marked), marked, "behind another port's bytes");
-    b.borrow_mut().line_breaks.note_text_write(Encoding::MsDos);
     assert_eq!(unmarked_behind_bytes(&b, marked), &marked[2..]);
-    let xml = blob(b"ab");
-    xml.borrow_mut().write_pos = 2;
-    xml.borrow_mut().xml_position = true;
-    assert_eq!(unmarked_behind_bytes(&xml, marked), &marked[2..]);
-    let built = blob(b"ab");
-    built.borrow_mut().write_pos = 2;
-    built.borrow_mut().line_breaks.xml_write_tos = 1;
-    assert_eq!(unmarked_behind_bytes(&built, marked), &marked[2..]);
     clear_hits();
 }

@@ -379,8 +379,13 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
             let end = buf.write_pos;
             keep_position(&mut buf, at, (mains && !kept).then_some(end));
         }
-        // From a position no rule set (a second OutStream on old content, not measured) it stays behind its own bytes, as main's.
-        (Route::ToTheEnd | Route::TextPort, false) if kept => buf.write_pos = buf.bytes.len(),
+        // A second OutStream on old content is not measured: it stays behind its own bytes, as main's.
+        (Route::ToTheEnd | Route::TextPort, false)
+            if buf.write_pos < buf.bytes.len() && (kept || buf.line_breaks.out_opens() == 1) =>
+        {
+            assume(Assumption::XmlWriteDeclaredEncoding);
+            buf.write_pos = buf.bytes.len();
+        }
         _ => {}
     }
     Ok(())
