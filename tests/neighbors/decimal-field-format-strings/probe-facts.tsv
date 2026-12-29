@@ -23,3 +23,4 @@ spelling	<standard format,0>	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStanda
 spelling	<STANDARD FORMAT,9>	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormats1And9_InAnySpelling_TakeTheFewestPlaces
 spelling	<Standard format,1>	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormats1And9_InAnySpelling_TakeTheFewestPlaces
 source	FieldRef of an AutoFormat field	corpus-pr3028:"LT Dec Field Fmt Strings"/FieldRefOfAnAutoFormatField_IsNotRounded
+format region	none	corpus-pr3028:"LT Dec Field Fmt Strings"/ReporterString_FieldFormatsValueRoundedToMostPlaces
