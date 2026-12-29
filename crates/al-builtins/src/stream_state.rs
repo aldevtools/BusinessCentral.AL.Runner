@@ -25,14 +25,13 @@ pub enum StreamState {
     Unmeasured,
 }
 
-/// The state of the `OutStream`s of `buf`. A File keeps its own ([`file_out_opened`], [`file_in_opened`], [`file_used`]).
+/// The state of the `OutStream`s of `buf`. A File keeps its own ([`file_out_opened`], [`file_in_opened`], [`file_used`]). An
+/// `InStream` of a Blob, opened only, read partly or to the end, does not change where or what the next write writes (codeunit
+/// 67430 "WBI Write Behind InStream"; read to the end also corpus:"LT P104 XmlElement"/P104_WriteTo_AllOverloads).
 pub fn state(buf: &BlobBuf) -> StreamState {
-    let opens = &buf.line_breaks;
     if buf.file {
         buf.file_streams.state
-    } else if opens.in_creates > 0 {
-        StreamState::Unmeasured
-    } else if opens.out_opens() <= 1 {
+    } else if buf.line_breaks.out_opens() <= 1 {
         StreamState::Only
     } else if crate::stream_copy_cut::has_own_positions(buf) {
         StreamState::Own
@@ -49,14 +48,22 @@ pub(crate) fn measured(buf: &BlobBuf) -> bool {
 }
 
 /// Whether an XML document is written by the position rules: in a [`measured`] state, and as the first write into an empty Blob
-/// whatever `OutStream`s are open on it (`SecondOutStreamOpenedBefore`).
+/// whatever `OutStream`s are open on it (`SecondOutStreamOpenedBefore`). Behind other content, with several streams made on the
+/// empty Blob, only the exports of `ExportBehindUtf8Text_WritesNoByteOrderMark` are measured, no document.
 pub(crate) fn documents(buf: &BlobBuf) -> bool {
-    measured(buf) || (!buf.file && buf.bytes.is_empty() && buf.line_breaks.in_creates == 0)
+    if !buf.file && buf.bytes.is_empty() {
+        return true;
+    }
+    match state(buf) {
+        StreamState::Only | StreamState::Own => true,
+        StreamState::Newest => buf.file || buf.line_breaks.empty_opens <= 1,
+        StreamState::Unmeasured => false,
+    }
 }
 
 /// Whether the stream stands where main does not leave it, in a state that has main's answer: [`use_stream`] moves it.
 pub(crate) fn left_the_rules(buf: &BlobBuf) -> bool {
-    buf.xml_position && !documents(buf)
+    buf.xml_position && !measured(buf) && !documents(buf)
 }
 
 /// Before a write through the `OutStream` stamped `stamp` on `b` ([`crate::stream_copy_cut::used`]). A stream that left the

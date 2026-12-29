@@ -56,7 +56,7 @@ fn a_file_is_measured_with_one_stream_or_the_newest_on_content() {
 }
 
 #[test]
-fn a_blob_is_measured_until_an_older_stream_or_an_in_stream() {
+fn a_blob_is_measured_until_an_older_stream_is_used() {
     use StreamState::*;
     assert_eq!(state_of(&opened(&[true])), Only);
     // Two streams made on the empty Blob, the older one never used: corpus PR 2976, codeunit 96755 "XWP Writers Behind Tests"
@@ -71,8 +71,38 @@ fn a_blob_is_measured_until_an_older_stream_or_an_in_stream() {
     assert_eq!(state_of(&b), Unmeasured);
     crate::stream_copy_cut::own_positions(&mut b.borrow_mut());
     assert_eq!(state_of(&b), Own);
-    b.borrow_mut().line_breaks.in_creates = 1;
-    assert_eq!(state_of(&b), Unmeasured);
+}
+
+/// An InStream of a Blob, read or not, changes nothing about the next write (codeunit 67430 "WBI Write Behind InStream").
+#[test]
+fn an_in_stream_of_a_blob_keeps_the_state() {
+    for opens in [&[true][..], &[true, false], &[true, true]] {
+        let b = opened(opens);
+        let without = state_of(&b);
+        b.borrow_mut().line_breaks.in_creates = 1;
+        b.borrow_mut().line_breaks.in_uses = 1;
+        assert_eq!(state_of(&b), without, "{opens:?}");
+        assert!(documents(&b.borrow()));
+    }
+}
+
+/// Two streams made on the empty Blob: a document is measured as the first write, not behind other content.
+#[test]
+fn a_document_behind_content_needs_a_blob_opened_once_while_empty() {
+    for (opens, measured) in [(&[true][..], true), (&[true, false], true), (&[true, true], false)] {
+        let b = opened(opens);
+        assert!(documents(&b.borrow()), "{opens:?}");
+        b.borrow_mut().bytes.extend_from_slice(b"ABC");
+        assert_eq!(documents(&b.borrow()), measured, "{opens:?}");
+        // The next writer that is not a document keeps the rules.
+        b.borrow_mut().xml_position = true;
+        assert!(!left_the_rules(&b.borrow()), "{opens:?}");
+    }
+    // Once a document was written the streams have their own positions.
+    let b = opened(&[true, true]);
+    b.borrow_mut().bytes.extend_from_slice(b"ABC");
+    crate::stream_copy_cut::own_positions(&mut b.borrow_mut());
+    assert!(documents(&b.borrow()));
 }
 
 #[test]
