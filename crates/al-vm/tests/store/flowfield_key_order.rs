@@ -870,6 +870,25 @@ fn a_method_outside_the_keep_list_drops_the_stamp() {
 }
 
 #[test]
+fn filter_group_read_keeps_the_stamp() {
+    walk_gives(
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); Steps := L.FilterGroup(); Steps := L.Next();",
+        "1B20",
+    );
+}
+
+#[test]
+fn a_find_equal_that_answers_false_keeps_the_place_of_the_point_read() {
+    // `B10` was read at `P3` and now stands at `P9`: the walk goes on from the row as read.
+    let start = "L.SetCurrentKey(ByFirst); L.Get('B', 10); MoveInFirst('P3', 'P9'); L.SetRange(Doc, 'A');";
+    let next = "L.SetRange(Doc); Steps := L.Next();";
+    walk_gives(&format!("{start} if L.Find('=') then; {next}"), "1B20");
+    // No cell has another `Which` that answers false, or a `Find` without a read before it.
+    walk_refuses(&format!("{start} L.SetRange(Doc, 'Z'); if L.Find('-') then; {next}"));
+    walk_refuses(&format!("L.SetCurrentKey(ByFirst); L.SetRange(Doc, 'Z'); if L.Find('=') then; {next}"));
+}
+
+#[test]
 fn a_modify_that_moves_the_row_refuses_the_next_also_after_an_unlisted_method() {
     // `ByNumber` ran before the assumption, `Modify` under it did not.
     let start = "L.SetCurrentKey(ByNumber); L.FindFirst(); L.Link := 'P4'; L.Modify();";

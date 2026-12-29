@@ -16,6 +16,8 @@ use al_builtins::key_walk::{KeyWalk, Stamp, Stand};
 /// What the call under way starts from, for [`Session::lookup_walk_after`].
 pub(super) enum WalkFrom {
     Nothing,
+    /// `Find('=')` on a variable with a stamp: an answer of false leaves the buffer as the measured read filled it.
+    FindFromStamp,
     /// `Next`: the walk of the variable, which the row it reads would end.
     Next(KeyWalk),
     Modify(ModifyFrom),
@@ -160,6 +162,14 @@ impl Session {
             return Ok(WalkFrom::Nothing);
         }
         rec.borrow_mut().end_key_walk_of_other_buffer();
+        let found_from_stamp = method == RecordOp::Find
+            && matches!(args, [Value::Text(which)] if which.as_str() == "=")
+            && {
+                let r = rec.borrow();
+                !r.key_walk.stand.own_moved
+                    && (r.key_walk.stand.stamp.as_deref())
+                        .is_some_and(|s| s.key == r.key && s.rollbacks == self.rollbacks)
+            };
         match stands(method) {
             Stands::Kept => {}
             Stands::Turned => rec.borrow_mut().key_walk.forward = None,
@@ -174,6 +184,9 @@ impl Session {
                     r.key_walk.stand.own_moved = false;
                 }
             }
+        }
+        if found_from_stamp {
+            return Ok(WalkFrom::FindFromStamp);
         }
         if !matches!(method, RecordOp::Next | RecordOp::Modify) || !self.measured_lookup_key(rec, t) {
             return Ok(WalkFrom::Nothing);
@@ -210,13 +223,19 @@ impl Session {
                 r.settle_key_walk(walk);
             }
             WalkFrom::Modify(from) => self.own_modify_in_walk(rec, t, from),
-            WalkFrom::Nothing => {
+            WalkFrom::Nothing | WalkFrom::FindFromStamp => {
                 let finds = matches!(
                     method,
                     RecordOp::FindSet | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::Find
                 );
                 let served = finds && self.lookup_served.take() == Some(Rc::as_ptr(rec));
-                if served && !matches!(done, Err(_) | Ok(Value::Boolean(false))) {
+                let stamps = match done {
+                    // `Next` goes on from the row as read, past a write of its source
+                    // (corpus-pr3024:"REC KLC Tests"/Equal_Rec).
+                    Ok(Value::Boolean(false)) => matches!(from, WalkFrom::FindFromStamp),
+                    done => served && done.is_ok(),
+                };
+                if stamps {
                     self.stamp_lookup_walk(rec, t, method == RecordOp::FindSet);
                 }
             }
