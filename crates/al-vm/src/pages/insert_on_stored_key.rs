@@ -2,6 +2,8 @@
 //! stored: corpus PR 3020 `OwnInsertThenYesAlreadyExistsOnPage`, `OwnInsertThenYesAlreadyExistsOnExtension` and
 //! `YesInsertOnExistingKeyFailsOnPage`, and the standalone cells of that probe (Card, List and ListPart; OpenNew, and New()
 //! after OpenEdit).
+//! In every cell the call just before the one that inserts typed the Integer key. A row the page's code stored in an
+//! earlier call, under a key no call typed, keeps the insert's own error.
 //!
 //! - At a SetValue outside the key the SetValue raises TestValidation, `Validation error for Field: ,  Message = '<text>'`,
 //!   and Close then runs no trigger and saves nothing. Every call before that Close but a field read and Editable goes
@@ -14,13 +16,15 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::AlError;
+use pinned_shape::TestCall;
 
 impl Session {
     /// The error of a SetValue on `st` whose insert failed with `e` on a stored row. The value is not written, as before: what
     /// a field shows after it is not measured. `None`: not a measured page, `e` goes on as it is.
     pub(super) fn set_value_insert_on_stored_key(&mut self, st: &St, e: &AlError) -> Result<Option<Signal>, Signal> {
         let root = Self::tree_root(st).0;
-        if !self.new_row_of_test_page(st, &root) || !self.fails_on_stored_key(st, e)? {
+        let measured = self.new_row_of_test_page(st, &root) && self.key_typed_just_before(st);
+        if !measured || !self.fails_on_stored_key(st, e)? {
             return Ok(None);
         }
         assume(Assumption::PageTriggerAnswerStartsYes);
@@ -42,7 +46,8 @@ impl Session {
         let measured = st.borrow().opened_in() == PageMode::New
             && self.is_card(st)
             && st.borrow().parts.is_empty()
-            && self.new_row_of_test_page(st, st);
+            && self.new_row_of_test_page(st, st)
+            && self.key_typed_just_before(st);
         if !measured || !self.fails_on_stored_key(st, e)? {
             return Ok(None);
         }
@@ -66,6 +71,18 @@ impl Session {
         let answered = names.any(|n| n.eq_ignore_ascii_case("oninsertrecord"))
             || ext_names.any(|n| n.eq_ignore_ascii_case("oninsertrecord"));
         shape && opened && answered && st.borrow().draft && !self.page_rec(st).borrow().temporary
+    }
+
+    /// The call before the one running now typed into an Integer key control of `st` without an error.
+    fn key_typed_just_before(&self, st: &St) -> bool {
+        let (root, part) = Self::tree_root(st);
+        let root = root.borrow();
+        let [.., before, _running] = root.tree_calls.as_slice() else {
+            return false;
+        };
+        before.part == part
+            && !before.failed
+            && matches!(before.call, TestCall::Write(idx) if self.draft_integer_key(st, idx))
     }
 
     /// `e` is the platform's error that the row of `st` is stored already, not one of a trigger about another row.
