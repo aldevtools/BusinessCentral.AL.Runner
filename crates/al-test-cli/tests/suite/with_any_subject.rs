@@ -87,9 +87,41 @@ const OBJECTS: &str = "
             with Rows[2] do with C do R := Format(GetNum()) + '/' + OnlySub() + '/' + Format(StrLen(\"No.\"));
             Want(R, '3/onlysub3/2');
         end;
-        [Test] procedure UnmeasuredInside() var C: Codeunit \"W Sub\"; F: FieldRef; begin with C do with F do Want(Name(), ''); end;
-        [Test] procedure Unmeasured() var S: SessionSettings; begin with S do Init(); end;
+        [Test] procedure UnmeasuredInside() var C: Codeunit \"W Sub\"; P: TestPage \"W Page\"; begin
+            with C do with P.Filter do SetFilter(Name, ''); end;
+        [Test] procedure Unmeasured() var P: TestPage \"W Page\"; begin with P.Filter do SetFilter(Name, ''); end;
         [Test] procedure Other() begin end;
+        [Test] procedure ThisGlobalVariable() var C: Codeunit \"W This\"; begin Want(C.GlobalVsLocal(), '7/100'); end;
+        [Test] procedure ThisLocalProcedure() var C: Codeunit \"W This\"; begin Want(C.LocalProcVsLocal(), 'local/lproc'); end;
+        [Test] procedure ThisGlobalProcedure() var C: Codeunit \"W This\"; begin Want(C.GlobalProcVsLocal(), 'gproc/this'); end;
+        [Test] procedure ThisInsideOuter() var C: Codeunit \"W This\"; begin Want(C.InsideOuter(), 'outer/7/this'); end;
+    }
+    codeunit 63146 \"W Outer\" {
+        procedure LProc(): Text begin exit('outer'); end;
+        procedure IProc(): Text begin exit('outer'); end;
+        procedure Num(): Integer begin exit(7); end;
+    }
+    codeunit 63147 \"W This\" {
+        var Num: Integer;
+        procedure GProc(): Text begin exit('gproc'); end;
+        internal procedure IProc(): Text begin exit('this'); end;
+        local procedure LProc(): Text begin exit('lproc'); end;
+        procedure GlobalVsLocal() R: Text var Num: Integer; begin
+            this.Num := 100; Num := 7;
+            with this do R := Format(Num) + '/' + Format(this.Num);
+        end;
+        procedure LocalProcVsLocal() R: Text var LProc: Text; begin
+            LProc := 'local';
+            with this do R := LProc + '/' + LProc();
+        end;
+        procedure GlobalProcVsLocal() R: Text var GProc: Text; IProc: Text; begin
+            GProc := 'local'; IProc := 'local';
+            with this do R := GProc + '/' + IProc;
+        end;
+        procedure InsideOuter() R: Text var Outer: Codeunit \"W Outer\"; begin
+            Num := 100;
+            with Outer do with this do R := LProc() + '/' + Format(Num) + '/' + IProc();
+        end;
     }";
 
 #[test]
@@ -103,12 +135,12 @@ fn a_with_over_any_measured_subject_gives_bc_s_result() {
         );
         match &*name {
             "Unmeasured" => assert!(
-                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type SessionSettings")),
+                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type TestFilter")),
                 "{name}: {outcome:?}"
             ),
             // The refusal names the statement that has no pin, not the codeunit around it.
             "UnmeasuredInside" => assert!(
-                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type FieldRef")),
+                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type TestFilter")),
                 "{name}: {outcome:?}"
             ),
             _ => assert_eq!(outcome, Outcome::Pass, "{name}"),

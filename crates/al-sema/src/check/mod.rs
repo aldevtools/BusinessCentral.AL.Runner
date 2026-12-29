@@ -1160,9 +1160,8 @@ pub(crate) struct Scope {
     /// The protected variables of other extensions of the same page this page extension sees, by lower-case name, with
     /// the extension that declares each (they are also in `globals`).
     ext_vars: std::rc::Rc<HashMap<String, usize>>,
-    /// The `with` statements around the code being checked, the innermost last: the record's type and the
-    /// start offset of the statement.
-    withs: Vec<(Ty, usize)>,
+    /// The `with` statements around the code being checked, the innermost last.
+    withs: Vec<with_region::With>,
     /// Whether the routine being checked is the `OnRun` trigger of a codeunit.
     codeunit_on_run: bool,
     /// Whether the code being checked is a trigger or column source of a report's own data item (`rec` is its record).

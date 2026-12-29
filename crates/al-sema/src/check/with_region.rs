@@ -104,6 +104,17 @@ pub(crate) struct WithDraft {
     unserved: bool,
 }
 
+/// A `with` statement around the code being checked.
+#[derive(Clone)]
+pub(crate) struct With {
+    /// The type of its subject.
+    ty: Ty,
+    /// The start offset of the statement.
+    at: usize,
+    /// Whether the subject is the keyword `this`.
+    this: bool,
+}
+
 /// The subject types whose `with` statement BC was measured with (corpus-pr3073:"WOBFlow"; assumption
 /// with-any-subject). Every other one is refused when the lowering reaches it.
 pub(crate) fn measured_subject(t: &Ty) -> bool {
@@ -244,26 +255,92 @@ fn write_out(with: &SyntaxNode, draft: &WithDraft) -> Option<WithRegion> {
 }
 
 impl<'a> Checker<'a> {
-    /// Notes that statement `with` supplied the bare name `node` starts with.
-    pub(crate) fn note_with_name(&mut self, node: &SyntaxNode, with: usize) {
-        if let Some(draft) = &mut self.with_draft {
-            draft.supplied.insert(node.text_range().start().into(), with);
+    /// What the bare name `n`, written at the start of `node`, means as a member of a `with` subject: of the innermost
+    /// statement whose subject has it. With `called` only a member that can be called counts.
+    pub(crate) fn with_name(&mut self, sc: &Scope, node: &SyntaxNode, n: &str, called: bool) -> Option<E> {
+        for w in sc.withs.clone().iter().rev() {
+            let Some(mut e) = self.with_member(sc, w, n) else {
+                continue;
+            };
+            match &mut e {
+                E::Callable(cs) => cs.iter_mut().for_each(|c| c.with_off = Some(w.at)),
+                _ if called => continue,
+                _ => {}
+            }
+            if !called && let Some(r) = self.field_res(sc, &w.ty, n) {
+                self.record_with(sc, node, r, Some(w.at));
+            }
+            if let Some(draft) = &mut self.with_draft {
+                draft.supplied.insert(node.text_range().start().into(), w.at);
+            }
+            return Some(e);
         }
+        None
     }
 
-    /// Member `name` of a subject of type `t`. The data items, elements and controls of an object are no members of a
+    /// Member `name` of the subject of `with`. The data items, elements and controls of an object are no members of a
     /// variable of it (corpus-pr3073:"WOBFlow"/F06_QueryBuiltins, corpus-pr3073:"WOBNames"/N13_QueryColumnVsGlobal),
     /// except the columns of a query.
-    pub(crate) fn with_member(&mut self, sc: &Scope, t: &Ty, name: &str) -> Option<E> {
-        self.member(sc, t, name).filter(|e| {
+    fn with_member(&mut self, sc: &Scope, with: &With, name: &str) -> Option<E> {
+        let e = self.member(sc, &with.ty, name).filter(|e| {
             !matches!(
-                (t, e),
+                (&with.ty, e),
                 (
                     Ty::Object(ObjKind::Page | ObjKind::Query | ObjKind::Report | ObjKind::XmlPort, _),
                     E::Val(Ty::Unknown | Ty::TestPart(_))
                 )
             )
-        })
+        })?;
+        match e {
+            E::Callable(cs) => self.without_local_procedures(sc, with, name, cs).map(E::Callable),
+            e => Some(e),
+        }
+    }
+
+    /// `cs`, the procedures `name` of the subject of `with`, without the local ones where the subject is the object
+    /// `this`: its local procedures are no members (corpus-pr3073:"WOBThis"/H07_LocalVsLocalProcedure,
+    /// corpus-pr3073:"WOBThis"/H15_OuterVsThisLocalProcedure), its internal ones are
+    /// (corpus-pr3073:"WOBThis"/H17_OuterVsThisInternalProcedure). Its global variables are not either
+    /// (corpus-pr3073:"WOBThis"/H04_LocalVsGlobalVariable); `member` has none for an object.
+    fn without_local_procedures(&mut self, sc: &Scope, with: &With, name: &str, mut cs: Vec<Cand>) -> Option<Vec<Cand>> {
+        let members = &self.members;
+        let is_local = |c: &Cand| {
+            matches!(c.target, Res::Proc { object, offset } if members[object]
+                .procedures_named(name)
+                .iter()
+                .any(|p| p.declared_in == object && p.offset == offset && p.local))
+        };
+        let own = with.this && matches!(with.ty, Ty::Object(..));
+        let before = cs.len();
+        if own {
+            cs.retain(|c| !is_local(c));
+            if cs.is_empty() {
+                return None;
+            }
+        }
+        // Not measured: overloads of which some are local, and a local procedure of a subject that is not `this`. `this`
+        // of a page, report or XmlPort has a type only here, so `this.Name` is served for a procedure alone; and `this.Name`
+        // is the global variable where the object has one of that name too.
+        let page_like = matches!(with.ty, Ty::Object(ObjKind::Page | ObjKind::Report | ObjKind::XmlPort, _));
+        let unserved = if own {
+            cs.len() < before
+                || sc.globals.contains_key(&name.to_lowercase())
+                || page_like && cs.iter().any(|c| !matches!(c.target, Res::Proc { .. }))
+        } else {
+            cs.iter().any(is_local)
+        };
+        if let Some(draft) = &mut self.with_draft {
+            draft.unserved |= unserved;
+        }
+        Some(cs)
+    }
+
+    /// The type of `this` as the subject in a page, report or XmlPort, which has no type as an expression
+    /// (corpus-pr3073:"WOBThis"/H11_PageThis, corpus-pr3073:"WOBThis"/H12_ReportThis, corpus-pr3073:"WOBThis"/H13_XmlPortThis).
+    fn this_object(&self, sc: &Scope) -> Option<Ty> {
+        let o = &self.ws.objects[sc.oi];
+        (sc.self_obj == sc.oi && matches!(o.kind, ObjKind::Page | ObjKind::Report | ObjKind::XmlPort))
+            .then(|| Ty::Object(o.kind, o.name.as_str().into()))
     }
 
     /// Whether the members of type `t` are known, so that `with` can take names from it.
@@ -297,7 +374,11 @@ impl<'a> Checker<'a> {
         if outermost {
             self.with_draft = Some(WithDraft::default());
         }
-        let t = self.ty(sc, &subject);
+        let this = is_this_keyword(&without_parens(subject.clone()));
+        let mut t = self.ty(sc, &subject);
+        if this && let Some(own) = self.this_object(sc) {
+            t = own;
+        }
         let is_record = matches!(t, Ty::Record { .. });
         let own_region =
             outermost && !(is_record && subject.kind() == SyntaxKind::NameRef && self.is_variable(sc, &subject));
@@ -310,14 +391,18 @@ impl<'a> Checker<'a> {
         if let Some(draft) = &mut self.with_draft {
             draft.unserved |= !known || !measured_subject(&t);
         }
-        if !self.measured_subject_expression(sc, &subject, &t)
-            && let Some(draft) = &mut self.with_draft
-        {
-            draft.unserved = true;
+        // `this` in the default body of an interface procedure was not measured.
+        let measured = match this {
+            true => !matches!(t, Ty::Object(ObjKind::Interface, _)),
+            false => self.measured_subject_expression(sc, &subject, &t),
+        };
+        if let Some(draft) = &mut self.with_draft {
+            draft.unserved |= !measured;
         }
         let found = self.diags.len();
         if known {
-            sc.withs.push((t, usize::from(node.text_range().start())));
+            let at = usize::from(node.text_range().start());
+            sc.withs.push(With { ty: t, at, this });
         }
         body.iter().for_each(|b| self.walk(sc, b));
         if known {
