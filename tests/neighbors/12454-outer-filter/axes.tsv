@@ -1,0 +1,7 @@
+# gate: al-vm/src/queries.rs, Session::measured_join
+stored column type under the join	cells	Code|Text|Integer|Boolean|Option|Enum
+filter state of the column	cells	static|set at run time
+join of the filtered item	cells	left|default|full
+element	rule	filter|column
+parent filter of a right or full join	cells	DataItemTableFilter or static ColumnFilter on a Code field
+right or full join level	cells	1
