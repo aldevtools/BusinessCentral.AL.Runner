@@ -65,7 +65,7 @@ impl Session {
         }
         let before = self.page_rec(st).borrow().clone();
         let found = self
-            .stored_as(&before)
+            .row_as_stored(&before)
             .and_then(|stored| Ok((stored, self.keys_held(st)?)));
         let result = code(self);
         let left = match found {
@@ -98,7 +98,7 @@ impl Session {
             return Ok(ValidationLeft::Unserved);
         }
         let unchanged = identical(&now.fields, &before.fields);
-        let row = self.stored_as(&now)?;
+        let row = self.row_as_stored(&now)?;
         Ok(match (stored, row) {
             (None, None) if unchanged => ValidationLeft::AsBefore,
             (Some(_), Some(row)) if unchanged || identical(&now.fields, &row) => {
@@ -142,7 +142,7 @@ impl Session {
     }
 
     /// The stored row with the primary key of `rec`. The trigger around it sees nothing of the lookup.
-    fn stored_as(&mut self, rec: &RecordState) -> Result<Option<Vec<Value>>, Signal> {
+    fn row_as_stored(&mut self, rec: &RecordState) -> Result<Option<Vec<Value>>, Signal> {
         let ret_used = self.ret_used;
         let row = self.stored_row(&Rc::new(RefCell::new(rec.clone())));
         self.ret_used = ret_used;
