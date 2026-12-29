@@ -157,6 +157,8 @@ impl Session {
         let measured = (base || (editable && message.is_some() && opens && (area("all") || area("basic"))))
             && test_open
             && placed
+            // No cell has a field in area(FactBoxes), which has no parent either.
+            && !c.factbox
             // No cell has a temporary source table.
             && !(source && self.page_rec(st).borrow().temporary)
             && others_are_actions
@@ -200,6 +202,7 @@ impl Session {
             && field.kind == ir::ControlKind::Field
             && action.kind == ir::ControlKind::Action
             && plain(field)
+            && !field.factbox
             && plain(action)
             && matches!(field.binding, ir::Binding::Var(g) if text(g))
             && field.triggers.is_empty()
