@@ -213,6 +213,107 @@ codeunit 79610 "WDE Writers Behind"
         Cell('Dw,64', '');
     end;
 
+    // Query.SaveAsCsv writes at the stream's position. Served behind content only where measured writers set that position.
+    [Test]
+    procedure QueryCsvBehindUnmeasuredWriter_Refused()
+    begin
+        Cell('64,QC', '');
+    end;
+
+    [Test]
+    procedure QueryCsvBehindUnmeasuredWriterAndText_Refused()
+    begin
+        Cell('64,W,QC', '');
+    end;
+
+    // A second OutStream on old content has its own position, which no cell measures.
+    [Test]
+    procedure QueryCsvBehindSecondOutStreamAndQuery_Refused()
+    begin
+        Cell('W,O,Q,QC', '');
+    end;
+
+    [Test]
+    procedure QueryCsvBehindMeasuredWriter_Served()
+    begin
+        Cell('W,QC', '16:ABCPK,Txt~0D~0A5,q~0D~0A');
+        Cell('B,QC', '17:DCBAPK,Txt~0D~0A5,q~0D~0A');
+        Cell('C,QC', '19:ABCDEFPK,Txt~0D~0A5,q~0D~0A');
+        Cell('J,QC', '13:PK,Txt~0D~0A5,q~0D~0A');
+        Cell('Q,QC', '873:PK,Txt~0D~0A5,q~0D~0A...');
+    end;
+
+    // Behind two writers, where the receiver's own kept-position path does not reach: XmlWriteOptions and XmlNode as the
+    // receiver's own type.
+    [Test]
+    procedure XmlNodeBehindTwoWriters_Served()
+    begin
+        Cell('Q,Q,oK', '873:~EF~BB~BF<!--c-->...');
+        Cell('D8,Q,nK', '873:~EF~BB~BF<!--c-->...');
+        Cell('D8,Q,oK', '873:~EF~BB~BF<!--c-->...');
+        Cell('W,M,oK', '11:~EF~BB~BF<!--c-->');
+    end;
+
+    // The nodes through XmlNode, with and without XmlWriteOptions, leave the stream where their own types do.
+    [Test]
+    procedure XmlNodeBehindQueryXml_Served()
+    begin
+        Cell('Q,nK', '873:~EF~BB~BF<!--c-->...');
+        Cell('Q,nTX', '873:~EF~BB~BFt...');
+        Cell('Q,nCD', '873:~EF~BB~BF<![CDATA[d]]>...');
+        Cell('Q,nPI', '873:~EF~BB~BF<?i n?>...');
+        Cell('Q,nAT,W', '873:a="u"ABC...');
+        Cell('Q,oK', '873:~EF~BB~BF<!--c-->...');
+    end;
+
+    [Test]
+    procedure XmlNodeBehindReportXml_Served()
+    begin
+        Cell('R,nK', '~EF~BB~BF<!--c-->...');
+        Cell('R,nTX', '~EF~BB~BFt...');
+        Cell('R,nCD', '~EF~BB~BF<![CDATA[d]]>...');
+        Cell('R,nPI', '~EF~BB~BF<?i n?>...');
+        Cell('R,nAT,W', 'a="u"ABC...');
+        Cell('R,oK', '~EF~BB~BF<!--c-->...');
+    end;
+
+    [Test]
+    procedure XmlNodeBehindMediaExport_Served()
+    begin
+        Cell('M,nK', '11:~EF~BB~BF<!--c-->');
+        Cell('M,nTX', '5:~EF~BB~BFtA');
+        Cell('M,nCD', '16:~EF~BB~BF<![CDATA[d]]>');
+        Cell('M,nPI', '10:~EF~BB~BF<?i n?>');
+        Cell('M,nAT,W', '8:a="u"ABC');
+        Cell('M,oK', '11:~EF~BB~BF<!--c-->');
+    end;
+
+    local procedure WriteNode(Step: Text; var Target: OutStream)
+    var
+        Node: XmlNode;
+        Options: XmlWriteOptions;
+    begin
+        case Step of
+            'nK', 'oK':
+                Node := XmlComment.Create('c').AsXmlNode();
+            'nTX':
+                Node := XmlText.Create('t').AsXmlNode();
+            'nCD':
+                Node := XmlCData.Create('d').AsXmlNode();
+            'nPI':
+                Node := XmlProcessingInstruction.Create('i', 'n').AsXmlNode();
+            'nAT':
+                Node := XmlAttribute.Create('a', 'u').AsXmlNode();
+            else
+                Error('no step %1', Step);
+        end;
+        if Step = 'oK' then begin
+            Options.PreserveWhitespace(true);
+            Node.WriteTo(Options, Target);
+        end else
+            Node.WriteTo(Target);
+    end;
+
     local procedure W1252(): Text
     begin
         exit('<?xml version="1.0" encoding="windows-1252"?>~0D~0A');
@@ -362,6 +463,8 @@ codeunit 79610 "WDE Writers Behind"
                     Options.PreserveWhitespace(true);
                     Doc.WriteTo(Options, Target);
                 end;
+            'nK', 'oK', 'nTX', 'nCD', 'nPI', 'nAT':
+                WriteNode(Step, Target);
             else
                 WriteDoc(Step, Target);
         end;
