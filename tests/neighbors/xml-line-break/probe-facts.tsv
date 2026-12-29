@@ -22,6 +22,7 @@ declaration	encoding added or changed by AL	corpus-pr3025:"LT Xml WriteTo Line B
 declaration	moved without an encoding	corpus-pr3025:"LT Xml WriteTo Line Break"/Moved_WithoutEncoding
 declaration	encoding set to empty by AL	NOT MEASURED in the corpus, a local BC writes an empty encoding attribute and the runner does not
 characters	all allowed	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
-characters	a disallowed one	NOT MEASURED in the corpus, a local BC raises or stops the stream elsewhere, and writes a declaration value with the line end
+characters	a disallowed one in a declaration value	corpus-pr3025:"LT Xml WriteTo Line Break"/DisallowedValue_Set_Version
+characters	a disallowed one elsewhere	NOT MEASURED in the corpus, a local BC raises or stops the stream elsewhere
 text written by	ReadFrom	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
 text written by	AL	corpus-pr3025:"LT Xml WriteTo Line Break"/AddedLf_TextValueSet
