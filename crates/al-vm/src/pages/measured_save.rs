@@ -6,7 +6,7 @@
 //! |---|---|
 //! | page | a Card or a List without parts, or a ListPart directly on a Card; no AutoSplitKey |
 //! | source | a stored table; a temporary one only for the insert at a write on a List or a Card opened with OpenNew |
-//! | open | by the test, not modal; else only the insert on the routes of `vetoed_insert.rs` |
+//! | open | by the test, not modal, for a modify; for an insert the routes of `vetoed_insert.rs`, or a stored key |
 //! | key of a new row | typed, not blank |
 //! | temporary Card | the page's own named return value, no extension trigger; the test typed the key, then writes outside it |
 //!
@@ -61,10 +61,14 @@ impl Session {
             return Ok(!by_test);
         }
         let table = self.table(&rec)?;
-        Ok(Self::key_is_blank(&rec, &table)?
-            || !by_test
-                && Self::vetoed_insert_route(&root, column, temporary).is_none()
-                && !self.temporary_card_write(st))
+        if Self::key_is_blank(&rec, &table)? {
+            return Ok(true);
+        }
+        if Self::vetoed_insert_route(&root, column, temporary).is_some() || self.temporary_card_write(st) {
+            return Ok(false);
+        }
+        // A Card after OpenEdit and New is measured with a stored key only (the standalone `E W k1` cells).
+        Ok(!by_test || self.gate_read(|s| s.stored_row(&rec))?.is_none())
     }
 
     /// The one cell of a temporary Card: corpus PR 3020, Insert_VetoedOnTemporaryCard_SetValueRaises. No cell measures what

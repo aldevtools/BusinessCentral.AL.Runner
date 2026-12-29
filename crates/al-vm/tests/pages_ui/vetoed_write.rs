@@ -111,8 +111,46 @@ page 75477 "VW Unassigned Sheet"
     layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
     trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin end;
 }
+page 75478 "VW Exit Not Card"
+{
+    PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin exit(not Result); end;
+}
+page 75479 "VW Exit Itself Card"
+{
+    PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin exit(Result); end;
+}
 codeunit 75469 VW
 {
+    procedure ExitNotWrite() R: Text
+    var P: TestPage "VW Exit Not Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b'); R := Code() + Rows();
+    end;
+    procedure ExitItselfWrite(): Text
+    var P: TestPage "VW Exit Itself Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
+    procedure ExitNotEditNew(): Text
+    var P: TestPage "VW Exit Not Card";
+    begin
+        Seed(); P.OpenEdit(); P.New(); P.Id.SetValue(1); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
+    procedure ExitItselfEditNew(): Text
+    var P: TestPage "VW Exit Itself Card";
+    begin
+        Seed(); P.OpenEdit(); P.New(); P.Id.SetValue(1); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
+    procedure ExitNotEditNewStoredKey(): Text
+    var P: TestPage "VW Exit Not Card";
+    begin
+        Seed(); P.OpenEdit(); P.New(); P.Id.SetValue(2); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
     procedure KeptPresetWrite()
     var P: TestPage "VW Kept Preset Sheet";
     begin
@@ -347,6 +385,26 @@ fn an_unmeasured_page_or_key_keeps_mains_silent_veto() {
         matches!(&r, Err(Signal::Unsupported(w)) if w.contains("named return value set to false")),
         "{r:?}"
     );
+    assert_eq!(take_hits(), Vec::<Assumption>::new());
+}
+
+/// `exit(not Result)` is a No and `exit(Result)` a Yes at the write of a Card opened with OpenNew, and at a stored key after
+/// OpenEdit and New, where the No turns the write into a modify (standalone cells a.I.O.n.exnot, a.I.O.n.exok and
+/// c.I.Card.pNoX, corpus PR 3020).
+#[test]
+fn an_exit_that_reads_the_named_value_answers_from_yes() {
+    flagged("ExitNotWrite", "TestValidation 2a,3c,");
+    take_hits();
+    assert_eq!(text(run_in(SRC, "VW", "ExitItselfWrite")), "1b,2a,3c,");
+    assert_eq!(text(run_in(SRC, "VW", "ExitNotEditNewStoredKey")), "2b,3c,");
+}
+
+/// No cell has the insert of a new key on a Card after OpenEdit and New: the named value starts as No there, as on main.
+#[test]
+fn an_exit_that_reads_the_named_value_keeps_mains_answer_on_an_unmeasured_open() {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "VW", "ExitNotEditNew")), "1b,2a,3c,");
+    assert_eq!(text(run_in(SRC, "VW", "ExitItselfEditNew")), "2a,3c,");
     assert_eq!(take_hits(), Vec::<Assumption>::new());
 }
 
