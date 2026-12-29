@@ -94,7 +94,7 @@ pub(super) fn format_decimal_field(
             .and_then(|n| n.strip_suffix('>'))
             .is_some_and(|n| n.parse::<i32>().is_ok())
     };
-    let plain= |ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]| {
+    let plain = |ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]| {
         if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
             format_2(ctx, r, &mut args[..3])
         } else {
