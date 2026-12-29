@@ -670,7 +670,10 @@ impl Lowerer<'_> {
                         }
                         let place = self.argument_place(receiver_kind, object, routine);
                         let value = self.converted_arg(place, &p.ty, a, value)?;
-                        out.push(ir::Arg::Value(super::convert::into_store(value, Some(ir::OperandUse::StoreChecked))));
+                        out.push(ir::Arg::Value(super::convert::into_store(
+                            value,
+                            Some(ir::OperandUse::StoreChecked),
+                        )));
                     }
                 }
                 self.calls.push((object, routine));
@@ -703,9 +706,7 @@ impl Lowerer<'_> {
                     });
                 }
                 match self.ty_of(arg) {
-                    Ty::Text(Some(n)) | Ty::Code(Some(n)) => {
-                        Ok(self.max_len_of(arg, n as i32))
-                    }
+                    Ty::Text(Some(n)) | Ty::Code(Some(n)) => Ok(self.max_len_of(arg, n as i32)),
                     Ty::Text(None) | Ty::Code(None) => Ok(ir::Expr::Const(ir::Const::Integer(i32::MAX))),
                     // A TextConst has the length 2048 (corpus:"LT VaT TextConst"/TextConst_MaxStrLen: Simple, Long, Empty and
                     // MultiLang). A Label answers 2048 too (corpus:"LT TxC Label Attributes"/Label_MaxLength).

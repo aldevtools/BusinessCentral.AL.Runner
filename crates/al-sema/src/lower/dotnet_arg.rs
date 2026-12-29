@@ -29,8 +29,8 @@ impl Lowerer<'_> {
         };
         let scalar = match pty.as_str() {
             "Text" => Some(RtType::Text(None)),
-            // A `Code` element, key or value holds Code, whatever .NET string or `SkuId` it came from (corpus PR 3056,
-            // codeunit "LT Y58 Sku Id Destinations": 'abc' into a `List of [Code[50]]` reads back as the Code 'ABC').
+            // A `Code` element, key or value holds Code: a .NET string is upper-cased there (corpus:"LT WD DotNet String Into List"/WD_DotNetString_ListOtherMethods).
+            // Keys, values and `SkuId`: corpus PR 3056, codeunit "LT Y58 Sku Id Destinations".
             "Code" => Some(RtType::Code(None)),
             "Integer" => Some(RtType::Integer),
             "BigInteger" => Some(RtType::BigInteger),

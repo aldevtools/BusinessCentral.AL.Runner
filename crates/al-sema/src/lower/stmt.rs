@@ -1850,8 +1850,10 @@ impl Lowerer<'_> {
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let store = self.assigned_store(&place);
-        if matches!(store, Some(ir::OperandUse::StoreUnchecked | ir::OperandUse::StoreUncheckedRechecked))
-            && matches!(target_ty, Ty::Text(Some(_)) | Ty::Code(Some(_)))
+        if matches!(
+            store,
+            Some(ir::OperandUse::StoreUnchecked | ir::OperandUse::StoreUncheckedRechecked)
+        ) && matches!(target_ty, Ty::Text(Some(_)) | Ty::Code(Some(_)))
         {
             self.note_sku_id_local(&place, &kids[1])?;
         }

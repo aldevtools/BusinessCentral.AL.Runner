@@ -417,7 +417,12 @@ impl<'a> Lowerer<'a> {
     /// text is not run, as a loop would reach it again.
     pub(super) fn note_sku_id_local(&mut self, place: &ir::Place, rhs: &SyntaxNode) -> L<()> {
         let text = rhs.text().to_string();
-        let member = text.trim().trim_end_matches("()").rsplit('.').next().unwrap_or_default();
+        let member = text
+            .trim()
+            .trim_end_matches("()")
+            .rsplit('.')
+            .next()
+            .unwrap_or_default();
         let base = match place {
             ir::Place::Index(base, _) => base,
             other => other,
