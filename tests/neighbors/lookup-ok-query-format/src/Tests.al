@@ -53,6 +53,91 @@ codeunit 52200 "NB Lookup Query Format"
     end;
 
     [Test]
+    [HandlerFunctions('WsOk')]
+    procedure LookupOk_StaticById()
+    begin
+        if Page.RunModal(Page::"NB Lookup Ws") <> Action::LookupOK then
+            Error('not LookupOK');
+    end;
+
+    [Test]
+    [HandlerFunctions('WsOk')]
+    procedure LookupOk_TemporaryRecord()
+    var
+        TempHead: Record "NB Head" temporary;
+    begin
+        if Page.RunModal(Page::"NB Lookup Ws", TempHead) <> Action::LookupOK then
+            Error('not LookupOK');
+    end;
+
+    [Test]
+    [HandlerFunctions('WsOk')]
+    procedure LookupOk_SecondRunOfOneVariable()
+    var
+        Pg: Page "NB Lookup Ws";
+        First: Action;
+        Second: Action;
+    begin
+        Pg.LookupMode(true);
+        First := Pg.RunModal();
+        Second := Pg.RunModal();
+        Check('LookupOK LookupOK', Format(First) + ' ' + Format(Second));
+    end;
+
+    [Test]
+    [HandlerFunctions('WsNoOk')]
+    procedure LookupOk_AssignedFalseStaysForNextRun()
+    var
+        Pg: Page "NB Lookup Ws";
+        First: Action;
+        Second: Action;
+    begin
+        Pg.LookupMode(true);
+        Pg.SetAssignFalse(true);
+        First := Pg.RunModal();
+        Pg.SetAssignFalse(false);
+        Second := Pg.RunModal();
+        Check('LookupCancel LookupCancel', Format(First) + ' ' + Format(Second));
+    end;
+
+    [Test]
+    [HandlerFunctions('WsOk')]
+    procedure LookupOk_LookupModeSetInOnOpenPage_VariableNotLookup()
+    var
+        Pg: Page "NB Lookup Ws";
+        Answer: Action;
+    begin
+        Pg.SetLookupInOpen();
+        Answer := Pg.RunModal();
+        Check('OK', Format(Answer));
+    end;
+
+    [Test]
+    [HandlerFunctions('CardOk')]
+    procedure LookupOk_CardNoDelete()
+    var
+        Pg: Page "NB Lookup Card No Delete";
+        Answer: Action;
+    begin
+        Pg.LookupMode(true);
+        Answer := Pg.RunModal();
+        Check('LookupOK', Format(Answer));
+    end;
+
+    [ModalPageHandler]
+    procedure WsNoOk(var Pg: TestPage "NB Lookup Ws")
+    begin
+        asserterror Pg.OK().Invoke();
+        Pg.Cancel().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure CardOk(var Pg: TestPage "NB Lookup Card No Delete")
+    begin
+        Pg.OK().Invoke();
+    end;
+
+    [Test]
     procedure Query_TableFilteredItem_FlowColumn()
     var
         Q: Query "NB Table Filtered";

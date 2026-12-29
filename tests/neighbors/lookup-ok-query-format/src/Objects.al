@@ -186,7 +186,9 @@ page 52200 "NB Lookup Ws"
 
     trigger OnOpenPage()
     begin
-        CurrPage.Editable(true);
+        CurrPage.Editable(not AssignFalse);
+        if LookupInOpen then
+            CurrPage.LookupMode(true);
     end;
 
     trigger OnQueryClosePage(CloseAction: Action): Boolean
@@ -204,8 +206,38 @@ page 52200 "NB Lookup Ws"
         Raises := true;
     end;
 
+    procedure SetAssignFalse(Value: Boolean)
+    begin
+        AssignFalse := Value;
+    end;
+
+    procedure SetLookupInOpen()
+    begin
+        LookupInOpen := true;
+    end;
+
     var
         Raises: Boolean;
+        AssignFalse: Boolean;
+        LookupInOpen: Boolean;
+}
+
+page 52202 "NB Lookup Card No Delete"
+{
+    PageType = Card;
+    SourceTable = "NB Head";
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("No."; Rec."No.") { }
+            }
+        }
+    }
 }
 
 page 52201 "NB Lookup Sub Ws"
