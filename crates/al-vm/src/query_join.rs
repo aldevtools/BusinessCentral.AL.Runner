@@ -125,16 +125,39 @@ pub(crate) struct RowFilter {
     pub(crate) removed: bool,
 }
 
-/// Whether the probe measures a filter on a field of type `ty` against a missing row of dataitem `item`: these six types, and
-/// only Code for a DataItemTableFilter (`table`) below the first dataitem.
+// The value read from a missing row, by a filter or by a link (corpus PR 3045, assumption `query-outer-join-column-filter`):
+// below the first dataitem the field holds its type's default. A missing row of the first dataitem holds no value, so no
+// filter and no link matches it.
+
+/// Whether a missing row of dataitem `item` reads as the type's default.
+fn holds_default(item: usize) -> bool {
+    item != 0
+}
+
+/// Whether the probe measures a filter on a field of type `ty` against a missing row of dataitem `item`: these types, and
+/// only Code for a DataItemTableFilter (`table`) below the first dataitem. Of Decimal and Date only column filters are
+/// measured.
 pub(crate) fn missing_row_measured(ty: &RtType, item: usize, table: bool) -> bool {
     match ty {
         RtType::Code(_) => true,
         RtType::Text(_) | RtType::Integer | RtType::Boolean | RtType::Option(_) | RtType::Enum(_) => {
-            !table || item == 0
+            !table || !holds_default(item)
         }
+        RtType::Decimal | RtType::Date => !table,
         _ => false,
     }
+}
+
+/// Whether the probe measures a link from a field of type `source` to one of type `own` that reads a dataitem without a row,
+/// or is below one. `from_first`: it reads the missing first dataitem.
+fn missing_link_measured(own: &RtType, source: &RtType, from_first: bool) -> bool {
+    use RtType::{BigInteger, Boolean, Code, Date, Decimal, Enum, Guid, Integer, Option, Text};
+    std::mem::discriminant(own) == std::mem::discriminant(source)
+        && match own {
+            Integer | Code(_) => true,
+            Text(_) | Boolean | Option(_) | Enum(_) | Date | Decimal | Guid | BigInteger => !from_first,
+            _ => false,
+        }
 }
 
 /// Refuses the joins the pinned rule does not cover.
@@ -165,17 +188,26 @@ struct Link {
     filters: Vec<FieldFilter>,
     /// It reads a missing row, or is below one.
     from_missing: bool,
-    /// The probe measures it: an Integer field of a missing dataitem below the first, or a cross join.
+    /// It reads the missing first dataitem.
+    from_first: bool,
+    /// The probe measures it: a cross join, or a link `missing_link_measured` allows.
     measured: bool,
 }
 
 impl Link {
-    /// Whether the linked fields of `row` equal the link's values. The scan also finds a Text that differs in trailing blanks;
-    /// a right or full outer join then returns that row as an unlinked one too (not measured).
-    fn equals(&self, row: &[Value]) -> bool {
-        self.filters.iter().all(
-            |f| matches!(&f.expr, FilterExpr::Eq(v) if ops::compare(v, &row[f.field]).ok() == Some(Ordering::Equal)),
-        )
+    /// Whether the linked fields of `row` equal the link's values. `trim`: trailing blanks of a Text are ignored, which the
+    /// measured rule does (corpus PR 3045); the pinned rule returns such a row from a right or full outer join a second time,
+    /// as an unlinked one.
+    fn equals(&self, row: &[Value], trim: bool) -> bool {
+        self.filters.iter().all(|f| {
+            let FilterExpr::Eq(v) = &f.expr else { return false };
+            match (v, &row[f.field]) {
+                (Value::Text(a), Value::Text(b)) if trim => {
+                    a.as_str().trim_end_matches(' ') == b.as_str().trim_end_matches(' ')
+                }
+                (a, b) => ops::compare(a, b).ok() == Some(Ordering::Equal),
+            }
+        })
     }
 }
 
@@ -202,7 +234,8 @@ impl Session {
             if !item.inner_by_column_filter || item.left_outer || plan.group_values.filters_item(i) {
                 continue;
             }
-            let mut stays_outer = true;
+            // A dataitem below may read the missing row this join gives.
+            let mut stays_outer = self.links_below_measured(def, i);
             for f in plan.row_filters.iter().filter(|f| f.item == i && !f.removed) {
                 // Without a right or full outer join, a missing row the filter drops cannot change anything: the join stays
                 // inner and the scan keeps the filter.
@@ -211,6 +244,23 @@ impl Session {
             plan.kept_outer[i] = stays_outer;
         }
         Ok(())
+    }
+
+    /// Whether every link below dataitem `item` is measured for the case that a row above it is missing.
+    fn links_below_measured(&self, def: &ir::Query, item: usize) -> bool {
+        def.items.iter().skip(item + 1).all(|below| {
+            below.link.iter().enumerate().all(|(k, (own, theirs))| {
+                let Some(linked) = below.link_items.get(k).copied().or(below.parent) else {
+                    return true;
+                };
+                let field = |i: usize, f: usize| {
+                    let table = self.engine.tables[def.items[i].table].as_ref().expect("table");
+                    &table.fields[f].ty
+                };
+                let own = &self.engine.tables[below.table].as_ref().expect("table").fields[*own].ty;
+                missing_link_measured(own, field(linked, *theirs), false)
+            })
+        })
     }
 
     /// Joins the dataitems and filters the joined rows.
@@ -280,7 +330,8 @@ impl Session {
         let link = self.link(def, level, &t, chosen)?;
         let mut rows = Vec::new();
         let links_missing = by.measured && !plan.pinned_joins && (link.measured || plan.beyond_pinned);
-        if !link.from_missing || links_missing {
+        let matches_nothing = link.from_first && link.measured;
+        if !link.from_missing || (links_missing && !matches_nothing) {
             let mut filters = plan.scan[level].clone();
             filters.extend(link.filters.iter().cloned());
             rows = self.scanned(plan, level, &t, &filters)?;
@@ -308,9 +359,15 @@ impl Session {
             unmatched.pinned = by.pinned && item.left_outer && (rows.is_empty() || link.from_missing);
         }
         if item.right_outer {
-            for row in rows.iter().filter(|r| link.equals(r)) {
-                let linked = run.linked[level].entry(row_id(&t, row)).or_insert(matched);
-                *linked = linked.or(matched);
+            for row in &rows {
+                let found = matched.and(GivenBy {
+                    measured: link.equals(row, !plan.pinned_joins),
+                    pinned: link.equals(row, false),
+                });
+                if found.any() {
+                    let linked = run.linked[level].entry(row_id(&t, row)).or_insert(found);
+                    *linked = linked.or(found);
+                }
             }
         }
         for row in rows {
@@ -328,12 +385,14 @@ impl Session {
     /// (corpus branch al-runtime-rs-staging, the file header of corpus:"PX Query Probe"), and every equality holds
     /// (corpus:"QDTF Multi Link Tests"). Parts of one DataItemLink may name different dataitems
     /// (corpus:"LT P100 Mixed Link"/P100_Inner, P100_GrandOnly, P100_InnerColumnFilterOnA, P100_InnerColumnFilterOnC).
-    /// A field of a missing row reads as its type's default.
+    /// A missing row reads as the header of `holds_default` says. A link that reads only dataitems with a row, under a missing
+    /// parent, joins by their values (corpus PR 3045).
     fn link(&mut self, def: &ir::Query, level: usize, t: &TableDef, chosen: &JoinedRow) -> Result<Link, Signal> {
         let item = &def.items[level];
         let mut link = Link {
             filters: Vec::new(),
             from_missing: false,
+            from_first: false,
             measured: !item.link.is_empty() || !(item.left_outer || item.inner_by_column_filter),
         };
         let Some(parent) = item.parent else {
@@ -343,14 +402,17 @@ impl Session {
         for (k, (own, theirs)) in item.link.iter().enumerate() {
             let linked = item.link_items.get(k).copied().unwrap_or(parent);
             let own_ty = &t.fields[*own].ty;
+            let source = self.engine.tables[def.items[linked].table].clone().expect("table");
+            let source_ty = &source.fields[*theirs].ty;
+            let from_first = chosen[linked].is_empty() && !holds_default(linked);
+            link.from_first |= from_first;
+            if link.from_missing {
+                link.measured &= missing_link_measured(own_ty, source_ty, from_first);
+            }
+            // The default also finds the rows that make an unmeasured link from the first dataitem refuse.
             let value = match chosen[linked].get(*theirs) {
                 Some(v) => v.clone(),
-                None => {
-                    let source = self.engine.tables[def.items[linked].table].clone().expect("table");
-                    let ty = &source.fields[*theirs].ty;
-                    link.measured &= linked != 0 && matches!((own_ty, ty), (RtType::Integer, RtType::Integer));
-                    self.default_value(ty)
-                }
+                None => self.default_value(source_ty),
             };
             link.filters.push(FieldFilter {
                 equal_ends: None,
@@ -391,7 +453,7 @@ impl Session {
     /// Whether a linked row exists that a filter of the scan rejected: then the row above has a match, and goes with it. The
     /// values of that row are not read.
     fn child_failed_the_scan(&mut self, plan: &Plan, level: usize, t: &TableDef, link: &Link) -> Result<bool, Signal> {
-        if plan.scan[level].is_empty() || (link.from_missing && !link.measured) {
+        if plan.scan[level].is_empty() || (link.from_missing && (!link.measured || link.from_first)) {
             return Ok(false);
         }
         let cx = self.cx.clone();
@@ -421,7 +483,7 @@ impl Session {
                 }
                 f.filter.expr.matches(&row[f.filter.field])?
             };
-            let never = missing && f.measured && (f.table || f.item == 0);
+            let never = missing && f.measured && (f.table || !holds_default(f.item));
             by = by.and(GivenBy {
                 measured: f.removed || (passes && !never),
                 pinned: passes,

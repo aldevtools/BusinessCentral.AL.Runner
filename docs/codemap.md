@@ -303,7 +303,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `queries.rs`: Query objects. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
-- `query_join.rs`: Joins of a query and the filters on the joined rows. Entry: `query_rows_read`.
+- `query_join.rs`: Joins of a query and the filters on the joined rows. Entry: `Session::joined_rows`.
 - `query_opening.rs`: OnBeforeOpen and the virtual-table error of Query.Open and the saves. Entry: `query_save_read`.
 - `query_reopen.rs`: Query.Open on an open query. Entry: `query_open_started`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
