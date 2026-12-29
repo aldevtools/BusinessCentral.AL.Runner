@@ -698,3 +698,179 @@ fn find_equal_of_a_recordref_with_blank_lookups_refuses_only_a_found_row() {
     );
     assert_eq!(text(numbered("RefFindEqualAfterAWalk")), "X 1");
 }
+
+/// Lines A/10, A/20, B/10, B/20 whose lookups into two sources stand in this order. `ByFirst` and `BySecond` are Code
+/// lookups; `ByNumber` is an Integer lookup, a key that ran before the assumption.
+const WALK: &str = r#"
+table 69970 "WS First"
+{
+    fields { field(1; "Code"; Code[10]) { } field(2; Rank; Code[10]) { } field(3; Number; Integer) { } }
+    keys { key(PK; "Code") { } }
+}
+table 69971 "WS Second"
+{
+    fields { field(1; "Code"; Code[10]) { } field(2; Rank; Code[10]) { } }
+    keys { key(PK; "Code") { } }
+}
+table 69972 "WS Line"
+{
+    fields
+    {
+        field(1; Doc; Code[10]) { }
+        field(2; Line; Integer) { }
+        field(3; Link; Code[10]) { }
+        field(4; Note; Code[10]) { }
+        field(5; ByFirst; Code[10]) { FieldClass = FlowField; CalcFormula = lookup("WS First".Rank where("Code" = field(Link))); }
+        field(6; BySecond; Code[10]) { FieldClass = FlowField; CalcFormula = lookup("WS Second".Rank where("Code" = field(Link))); }
+        field(7; ByNumber; Integer) { FieldClass = FlowField; CalcFormula = lookup("WS First".Number where("Code" = field(Link))); }
+    }
+    keys { key(PK; Doc, Line) { } }
+}
+codeunit 69973 "WS Probe"
+{
+    local procedure Add(Doc: Code[10]; Line: Integer; Link: Code[10]; Number: Integer)
+    var
+        L: Record "WS Line";
+        A: Record "WS First";
+        B: Record "WS Second";
+    begin
+        L.Doc := Doc; L.Line := Line; L.Link := Link; L.Insert();
+        A."Code" := Link; A.Rank := Link; A.Number := Number; A.Insert();
+        B."Code" := Link; B.Rank := 'S'; B.Insert();
+    end;
+
+    local procedure Seed()
+    begin
+        Add('A', 10, 'P1', 1); Add('A', 20, 'P2', 2); Add('B', 10, 'P3', 3); Add('B', 20, 'P4', 4);
+    end;
+
+    local procedure MoveInFirst(Link: Code[10]; Rank: Code[10])
+    var A: Record "WS First";
+    begin
+        A.Get(Link); A.Rank := Rank; A.Modify();
+    end;
+
+    local procedure TouchSecond()
+    var B: Record "WS Second";
+    begin
+        B.Get('P4'); B.Rank := 'S'; B.Modify();
+    end;
+
+    local procedure IdOf(Doc: Code[10]; Line: Integer): Guid
+    var L: Record "WS Line";
+    begin
+        L.Get(Doc, Line);
+        exit(L.SystemId);
+    end;
+
+    local procedure At(Steps: Integer; L: Record "WS Line"): Text
+    begin
+        exit(Format(Steps) + L.Doc + Format(L.Line));
+    end;
+
+    procedure Run(): Text
+    var
+        L: Record "WS Line";
+        Ref: RecordRef;
+        Steps: Integer;
+    begin
+        Seed();
+        BODY
+        exit(At(Steps, L));
+    end;
+}
+"#;
+
+fn walk(body: &str) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
+    al_testkit::run_in(&WALK.replace("BODY", body), "WS Probe", "Run")
+}
+
+#[track_caller]
+fn walk_refuses(body: &str) {
+    let r = walk(body);
+    assert!(
+        matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+        "{body}: {r:?}"
+    );
+}
+
+#[track_caller]
+fn walk_gives(body: &str, want: &str) {
+    assert_eq!(text(walk(body)), want, "{body}");
+}
+
+#[test]
+fn next_without_a_measured_read_refuses_on_a_lookup_key() {
+    for step in ["1", "-1"] {
+        walk_refuses(&format!("L.SetCurrentKey(ByFirst); Steps := L.Next({step});"));
+    }
+}
+
+#[test]
+fn a_point_read_stamps_and_a_source_write_refuses_the_next() {
+    for read in ["L.Get('B', 10);", "L.GetBySystemId(IdOf('B', 10));"] {
+        for (step, want) in [("1", "1B20"), ("-1", "-1A20")] {
+            let start = format!("L.SetCurrentKey(ByFirst); {read}");
+            walk_gives(&format!("{start} Steps := L.Next({step});"), want);
+            walk_refuses(&format!(
+                "{start} MoveInFirst('P1', 'P9'); Steps := L.Next({step});"
+            ));
+        }
+    }
+    for (step, want) in [("1", "1B20"), ("-1", "-1A20")] {
+        let start = "L.SetCurrentKey(ByFirst); Ref.GetTable(L); Ref.GetBySystemId(IdOf('B', 10));";
+        let next = format!("Steps := Ref.Next({step}); Ref.SetTable(L);");
+        walk_gives(&format!("{start} {next}"), want);
+        walk_refuses(&format!("{start} MoveInFirst('P1', 'P9'); {next}"));
+    }
+}
+
+#[test]
+fn a_recordref_point_read_ends_the_forward_loop() {
+    let start = "L.SetCurrentKey(ByFirst); Ref.GetTable(L); Ref.FindSet();";
+    let next = "MoveInFirst('P4', 'P0'); Steps := Ref.Next(); Ref.SetTable(L);";
+    walk_gives(&format!("{start} {next}"), "1A20");
+    walk_refuses(&format!("{start} Ref.GetBySystemId(IdOf('A', 10)); {next}"));
+}
+
+#[test]
+fn a_removed_filter_source_does_not_hide_a_key_source_write() {
+    let start = "TouchSecond(); L.SetCurrentKey(ByFirst); L.SetRange(BySecond, 'S'); L.FindFirst(); L.SetRange(BySecond);";
+    walk_gives(&format!("{start} Steps := L.Next();"), "1A20");
+    walk_refuses(&format!("{start} MoveInFirst('P4', 'P0'); Steps := L.Next();"));
+}
+
+#[test]
+fn a_filter_on_a_new_source_after_the_find_is_not_served() {
+    walk_refuses(
+        "L.SetCurrentKey(ByFirst); L.FindFirst(); L.SetRange(BySecond, 'S'); TouchSecond(); Steps := L.Next();",
+    );
+    walk_refuses("L.SetCurrentKey(ByFirst); L.FindFirst(); L.SetRange(BySecond, 'S'); Steps := L.Next();");
+}
+
+#[test]
+fn an_or_group_filter_on_the_primary_key_takes_mains_answer() {
+    let groups = [
+        "L.SetRange(Doc, 'A'); L.SetRange(Line, 10);",
+        "L.FilterGroup(-1); L.SetRange(Doc, 'A'); L.SetRange(Line, 10); L.FilterGroup(0);",
+        "L.SetRange(Doc, 'A'); L.FilterGroup(-1); L.SetRange(Line, 10); L.FilterGroup(0);",
+        "L.FilterGroup(-1); L.SetRange(SystemId, IdOf('A', 10)); L.SetRange(Note, 'none'); L.FilterGroup(0);",
+    ];
+    for group in groups {
+        walk_refuses(&format!("{group} L.SetCurrentKey(ByFirst); L.FindFirst();"));
+        walk_gives(&format!("{group} L.SetCurrentKey(ByNumber); L.FindFirst();"), "0A10");
+    }
+}
+
+#[test]
+fn a_method_outside_the_keep_list_drops_the_stamp() {
+    walk_refuses("L.SetCurrentKey(ByFirst); L.FindFirst(); L.SetPosition(L.GetPosition()); Steps := L.Next();");
+}
+
+#[test]
+fn a_modify_that_moves_the_row_refuses_the_next_also_after_an_unlisted_method() {
+    // `ByNumber` ran before the assumption, `Modify` under it did not.
+    let start = "L.SetCurrentKey(ByNumber); L.FindFirst(); L.Link := 'P4'; L.Modify();";
+    walk_refuses(&format!("{start} Steps := L.Next();"));
+    walk_refuses(&format!("{start} L.LockTable(); Steps := L.Next();"));
+}
