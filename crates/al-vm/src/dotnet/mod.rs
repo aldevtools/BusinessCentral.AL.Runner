@@ -1978,6 +1978,10 @@ impl Session {
             self.dotnet.sku_store = Some(how);
             return Ok(v);
         }
+        if how == U::CodeKeyOrValue {
+            // corpus PR 3056, codeunit "LT Y58 Sku Id Destinations": the upper-case `Code` key or value.
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MockGraphQuerySkuMembers);
+        }
         match v {
             Value::Boolean(_)
             | Value::Integer(_)
@@ -1993,7 +1997,7 @@ impl Session {
             Value::Text(_) | Value::Code(_) => Ok(v),
             Value::Null if self.dotnet.null_string => match how {
                 U::Variant => Ok(Value::Null),
-                U::Strict => unsupported(
+                U::Strict | U::CodeKeyOrValue => unsupported(
                     "a null .NET string passed to a builtin: BC raises an error that asserterror cannot catch (not modeled)",
                 ),
                 _ => Ok(Value::Text(String::new().into())),

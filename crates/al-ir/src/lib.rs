@@ -2392,6 +2392,8 @@ pub enum OperandUse {
     /// As `StoreUnchecked`, for `exit` and an array element of a local array, whose next step checks the length again
     /// and has to be told not to.
     StoreUncheckedRechecked,
+    /// As `Strict`, for a `Code` key or value of a `Dictionary`: the run marks the assumption that covers it.
+    CodeKeyOrValue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

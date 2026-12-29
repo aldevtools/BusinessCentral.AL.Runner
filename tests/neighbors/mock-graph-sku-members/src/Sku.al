@@ -15,6 +15,7 @@ dotnet
     assembly("mscorlib")
     {
         type("System.Collections.IEnumerator"; NbEnumerator) { }
+        type("System.Text.StringBuilder"; NbStringBuilder) { }
         type("System.Collections.Generic.IEnumerable`1"; NbEnumerable) { }
         type("System.Collections.ArrayList"; NbArrayList) { }
     }
@@ -432,6 +433,28 @@ codeunit 50700 "Nb Mock Graph Sku"
         if not ByKey.ContainsKey(Sku.SkuId) then
             Error('key not found');
         CheckText('{00000000-0000-0000-0000-000000000000}', ByNumber.Get(1));
+    end;
+
+    [Test]
+    procedure Pinned_NetStringAsCodeDictionaryKey()
+    var
+        Builder: DotNet NbStringBuilder;
+        ByKey: Dictionary of [Code[50], Integer];
+    begin
+        Builder := Builder.StringBuilder('abc');
+        ByKey.Add(Builder.ToString(), 1);
+        CheckText('ABC', ByKey.Keys().Get(1));
+    end;
+
+    [Test]
+    procedure Pinned_NetStringAsCodeDictionaryValue()
+    var
+        Builder: DotNet NbStringBuilder;
+        ByNumber: Dictionary of [Integer, Code[50]];
+    begin
+        Builder := Builder.StringBuilder('abc');
+        ByNumber.Add(1, Builder.ToString());
+        CheckText('ABC', ByNumber.Get(1));
     end;
 
     [Test]
