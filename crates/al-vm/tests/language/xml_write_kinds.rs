@@ -190,17 +190,15 @@ fn a_built_iso_8859_1_document_writes_a_character_without_a_byte_as_a_reference(
 }
 
 #[test]
-fn a_second_write_of_a_pair_not_measured_runs_main_s_write_from_main_s_position() {
-    // Pinned (XmlWriteToStreamWriters.al:412 `XmlAttribute_Prefixes`): the attribute (7 bytes, no mark) leaves the position at 7 where main's write leaves it at 0;
-    // the comment after it is no pair 77587 measured, so it writes as on main, from 0 (13 bytes over the 7). After an element
-    // main's position is past it, and main refuses the comment.
+fn a_comment_behind_an_attribute_or_an_element_writes_where_the_matrix_measured() {
+    // Assumed `xml-write-declared-encoding`: an attribute leaves the position behind its 7 bytes, so the 10 bytes of the comment
+    // follow without a mark; an element leaves it at 0, so the comment goes over it with a mark (3 + 10).
+    // corpus-pr2976:"XWM Stream Writer Matrix Tests"/BehindXmlAttribute_EverySecondWriter
+    // corpus-pr2976:"XWM Node Matrix Tests"/BehindXmlElement_EverySecondWriter
     let r = al_testkit::run_in(STREAM, "Z", "AttributeThenComment");
-    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(13))), "{r:?}");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(17))), "{r:?}");
     let r = al_testkit::run_in(STREAM, "Z", "ElementThenComment");
-    assert!(
-        matches!(&r, Err(al_builtins::native::Signal::Unsupported(m)) if m.contains("on a stream that was written to")),
-        "{r:?}"
-    );
+    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(13))), "{r:?}");
 }
 
 #[test]
