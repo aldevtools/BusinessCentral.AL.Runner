@@ -1,7 +1,18 @@
 # gate: al-vm/src/pages/lookup_ok_assigned.rs, lookup_ok_after_open_assignment; al-sema/src/queries.rs, table_filtered_flow_shape; al-vm/src/recmeta.rs, format_record_fields
-lookup: page type	cells	Worksheet|Card|Document
-lookup: run route	cells	page variable|Page.RunModal(Id, Rec)
+lookup: page type	cells	Worksheet|Card|Document|ListPlus|no PageType
+lookup: run route	cells	page variable|Page.RunModal(Id)|Page.RunModal(Id, Rec)|Page.RunModal(Id, temporary Rec)
+lookup: page opened in lookup mode	cells	yes
+lookup: DeleteAllowed	cells	absent|false
+lookup: ModifyAllowed	rule
+lookup: LookupMode call in OnOpenPage	rule
+lookup: earlier run of the page variable	cells	none|assigned true|assigned false
 query: DataItemTableFilter on the dataitem of the column	cells	yes
 query: SqlJoinType on the dataitem	cells	absent
+query: SqlJoinType on the dataitem above	rule
+query: FlowField kind	cells	min|count|exist
+query: negated CalcFormula	rule
+query: run-time filter on the column	rule
+query: run-time TopNumberOfRows	rule
 format: language	cells	1030|1033|1036
+format: field declared or modified by an extension	rule
 format: table of	no-shape	the gate reads the field captions in force, not the app of the table
