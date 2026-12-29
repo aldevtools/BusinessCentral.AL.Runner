@@ -182,14 +182,11 @@ fn a_second_write_of_a_document_type_into_the_same_stream_is_refused() {
 }
 
 #[test]
-fn an_iso_8859_1_document_with_a_character_that_encoding_has_no_byte_for_is_refused() {
-    // XmlWriteToStreamWriters.al:644-:665 `DeclarationLatin1_*` writes only characters ISO-8859-1 has a byte for;
-    // every other ISO-8859-1 document keeps main's refusal.
+fn a_built_iso_8859_1_document_writes_a_character_without_a_byte_as_a_reference() {
+    // Assumed `xml-write-declared-encoding`, 74 bytes with `<r>&#x20AC;</r>`:
+    // corpus-pr2976:"XWP Writers Behind Tests"/BuiltDocument_CharacterWithoutAByte_IsWrittenAsReference
     let r = al_testkit::run_in(STREAM, "Z", "Latin1DocumentWithEuro");
-    assert!(
-        matches!(&r, Err(al_builtins::native::Signal::Unsupported(m)) if m.contains("does not declare encoding utf-8")),
-        "{r:?}"
-    );
+    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(74))), "{r:?}");
 }
 
 #[test]

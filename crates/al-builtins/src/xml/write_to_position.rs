@@ -554,7 +554,10 @@ pub(super) fn write_ruled(
         // Of two OutStreams opened on the empty Blob the runner does not know whose position this is until a document was
         // written; BC gives each its own (`OpenBefore_P_w1252`), so main's answer stays.
         let shared = !behind && buf.write_pos != 0 && buf.line_breaks.empty_opens > 1;
-        let elsewhere = shared || buf.dotnet_ahead || buf.line_breaks.after_stop.is_some();
+        // After a `WriteTo` that stopped, only the writes measured behind it are served (`write_at_position`,
+        // `write_after_stop`); every other keeps main's answer.
+        let stopped = buf.line_breaks.after_stop.is_some() || buf.line_breaks.xml_last.is_some_and(|l| l.stopped);
+        let elsewhere = shared || buf.dotnet_ahead || stopped;
         (behind, buf.write_pos, elsewhere)
     };
     // Unindented, `text` ends the line twice after a read declaration with an encoding, BC once (`O0_oL_w1252`, `O0_pL_utf8`).
