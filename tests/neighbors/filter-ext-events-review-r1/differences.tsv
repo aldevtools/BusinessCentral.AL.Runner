@@ -13,7 +13,6 @@ XA HXW Tests::NoneTwice_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpu
 XA HXW Tests::NoneTwice_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
 XA HXW Tests::Raise_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
 XA HXW Tests::Raise_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
-XA HXW Pick Tests::MovedAfterValidate_Bool	ASSUMED testfilter-eq-text-extended-worksheet corpus PR 2919
 XA HXW Tests::BoolBack_Bool	ASSUMED ran-after-refused-step,testfilter-eq-text-extended-worksheet corpus PR 2919
 XA HXW Tests::BoolBack_Enum	ASSUMED ran-after-refused-step,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet corpus PR 2919
 XA HXW Tests::BoolBeforeKey_Bool	ASSUMED ran-after-refused-step,testfilter-eq-text-extended-worksheet corpus PR 2919
