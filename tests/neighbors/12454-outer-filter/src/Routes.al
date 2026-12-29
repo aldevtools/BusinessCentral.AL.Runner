@@ -286,7 +286,7 @@ codeunit 52214 "NB Route Tests"
     end;
 
     [Test]
-    procedure MainKept_DecimalFilter()
+    procedure LeftChildFilter_DecimalZero()
     var
         Q: Query "NB Decimal";
         R: Text;
