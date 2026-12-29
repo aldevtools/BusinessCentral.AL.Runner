@@ -1,5 +1,6 @@
 # axis	value	cell
 # "layout": which layouts the base report has (al-ir report_layouts). "save": a save from the request page handler.
+preview mix: rendering layout of an extension next to an extension layout property	none	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
 layout: extension layout properties	RDLC and Word	corpus-pr3053:"XLP Layout Property Tests"/NoBaseLayout_ExtRdlcAndWord_IsRdlcReport
 layout: extension layout properties	RDLC and Excel	corpus-pr3053:"XLP Layout Property Tests"/NoBaseLayout_ExtRdlcAndExcel_IsRdlcReport
 layout: extension layout properties	Word and Excel	corpus-pr3053:"XLP Layout Property Tests"/NoBaseLayout_ExtWordAndExcel_HasNoLayout
