@@ -713,6 +713,7 @@ codeunit 75355 T
     begin
         Setup(); P.OpenEdit(); P.GoToKey('R1'); P.Name.SetValue('edited'); P.Close(); exit(Done());
     end;
+    // Same behavior as the corpus case ModModeCondCodeEdit.
     procedure ModModeCondEdit(): Text
     var P: TestPage "RT ModMode Cond"; Row: Record "RT Plain Row";
     begin
@@ -914,6 +915,7 @@ codeunit 75355 T
         PlainRows(); Mode.SetMode(2);
         P.OpenEdit(); P.GoToKey('R1'); P.Name.SetValue('edited'); P.Close(); exit(PlainDone());
     end;
+    // Same behavior as the corpus case MMFixNoBranch.
     procedure MMOneNoBranch(): Text
     var P: TestPage "RT MM One"; Mode: Codeunit "RT Mode";
     begin
