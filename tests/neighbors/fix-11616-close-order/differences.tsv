@@ -13,7 +13,6 @@ NPC Route Tests::PartRefuses_Close_LastError	ASSUMED part-close-order-last-first
 NPC Route Tests::PartRefuses_Ok_ThenClose	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefusedOk_LastError
 NPC Route Tests::PartRefuses_Ok_ThenTestEnds	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefusedOk_LastError; the page left open asks the part again
 NPC Route Tests::PartSubscriberConfirm_Close_NoHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberConfirm_NoHandler
-NPC Route Tests::PartSubscriberMessage_Ok_NoHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberConfirm_NoHandler, a Message statement is left as it is the same way
 NPC Route Tests::PartSubscriberRaises_Close	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_MessageHandler
 NPC Route Tests::PartSubscriberRaises_Close_NoMessageHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_Close_NoHandler
 NPC Route Tests::PartSubscriberRaises_Ok_NoMessageHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_Ok_NoHandler
