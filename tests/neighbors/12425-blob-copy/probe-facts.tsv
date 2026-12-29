@@ -1,0 +1,3 @@
+# axis	value	cell
+temporary record	false	corpus:"LT BlobCalc"/BlobCalcFields_UnsavedContent_Result
+temporary record	true	NOT MEASURED a temporary table keeps the stored Blob objects, as on main
