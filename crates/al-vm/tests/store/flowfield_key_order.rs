@@ -918,9 +918,11 @@ fn a_find_equal_after_a_set_read_and_a_source_write_refuses() {
     // BC compares the lookup value the set read kept: it answers true for a row whose source moved.
     for read in ["L.FindSet();", "L.FindFirst();", "L.FindLast();"] {
         for link in ["P1", "P2", "P4"] {
-            walk_refuses(&format!(
-                "L.SetCurrentKey(ByFirst); {read} MoveInFirst('{link}', 'P35'); if L.Find('=') then; Steps := 0;"
-            ));
+            for find in ["", "'='", "'=>'"] {
+                walk_refuses(&format!(
+                    "L.SetCurrentKey(ByFirst); {read} MoveInFirst('{link}', 'P35'); if L.Find({find}) then; Steps := 0;"
+                ));
+            }
         }
     }
 }

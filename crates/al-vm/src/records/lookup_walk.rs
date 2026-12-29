@@ -16,7 +16,7 @@ use al_builtins::key_walk::{KeyWalk, Stamp, Stand};
 /// What the call under way starts from, for [`Session::lookup_walk_after`].
 pub(super) enum WalkFrom {
     Nothing,
-    /// `Find('=')` on a variable with this stamp: an answer of false leaves the buffer as the measured read filled it.
+    /// `Find()` or `Find('=…')` on a variable with this stamp: an answer of false leaves the buffer as that read filled it.
     FindFromStamp(Stand),
     /// `Next`: the walk of the variable, which the row it reads would end.
     Next(KeyWalk),
@@ -204,17 +204,25 @@ impl Session {
             return Ok(WalkFrom::Nothing);
         }
         rec.borrow_mut().end_key_walk_of_other_buffer();
-        let equal = method == RecordOp::Find && matches!(args, [Value::Text(which)] if which.as_str() == "=");
+        // `Find()` and the forms that begin at the row in the variable: an answer of false leaves it on its row, and `Next`
+        // goes on from there (corpus PR 3024, "REC KLC Tests").
+        let equal = method == RecordOp::Find
+            && match args {
+                [] => true,
+                [Value::Text(which)] => ["=", "=>", "=<", "=><"].contains(&which.as_str()),
+                _ => false,
+            };
         let before = equal.then(|| rec.borrow().key_walk.stand.clone());
         Self::method_on_walk(method, rec, args);
         if let Some(before) = before.filter(|b| b.stamp.is_some()) {
             // After a set read BC compares the looked up values it kept, not those of now: after a write of a lookup source
-            // the answer and the next row are others.
+            // every one of these forms stays on the row, and the answer and the next row are others (corpus PR 3024,
+            // "REC KLC Tests").
             let source_written = (before.stamp.as_deref()).is_some_and(|s| {
                 let mut sources = s.writes.iter().filter(|(o, _)| *o != t.object);
                 !s.point && sources.any(|&(o, n)| self.tx.write_counts.of_tables(&[o]) != n)
             });
-            if source_written && self.measured_lookup_key(rec, t) && !self.key_ran_before_assumption(rec, t) {
+            if source_written && self.measured_lookup_key(rec, t) {
                 return Err(self.refused_key_order(rec, t));
             }
             return Ok(WalkFrom::FindFromStamp(before));
