@@ -345,8 +345,24 @@ pub fn write_routed(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Si
 
 /// [`write_routed`] of an XMLport or a query as Xml, which leaves its byte order mark out where [`unmarked_behind_bytes`] says.
 pub fn write_export(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Signal> {
-    let unmarked = unmarked_behind_bytes(blob, bytes);
-    write_placed(blob, unmarked, route, unmarked.len() == bytes.len())
+    let exports_only = {
+        let buf = blob.borrow();
+        buf.bytes.is_empty() || buf.line_breaks.exports_only == Some(buf.content_edits)
+    };
+    // The one exception to the mark rule. BC writes one mark (matrix row XMLport then XMLport), main's answer stays behind
+    // content that XML exports alone wrote until corpus PR 2976 is pinned; then delete this exception and
+    // `LineBreakHistory::exports_only`.
+    let written = if exports_only {
+        bytes
+    } else {
+        unmarked_behind_bytes(blob, bytes)
+    };
+    write_placed(blob, written, route, written.len() == bytes.len())?;
+    if exports_only {
+        let mut buf = blob.borrow_mut();
+        buf.line_breaks.exports_only = Some(buf.content_edits);
+    }
+    Ok(())
 }
 
 /// `mains`: main writes the same bytes.

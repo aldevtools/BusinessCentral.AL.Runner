@@ -368,3 +368,30 @@ fn a_port_writes_its_mark_only_at_position_0() {
     assert_eq!(unmarked_behind_bytes(&b, marked), &marked[2..]);
     clear_hits();
 }
+
+/// The one exception to rule 2: main's bytes, a second mark, and no entry.
+#[test]
+fn an_export_behind_exports_alone_keeps_its_mark_as_main_writes_it() {
+    let export: &[u8] = &[0xFF, 0xFE, b'<', 0];
+    clear_hits();
+    let b = blob(b"");
+    for _ in 0..3 {
+        write_export(&b, export, Route::ToTheEnd).expect("served");
+    }
+    assert_eq!(b.borrow().bytes, export.repeat(3));
+    assert!(crate::assumptions::take_hits().is_empty());
+
+    // Another writer in between: the rule.
+    crate::stream::write_bytes(&b, b"w");
+    write_export(&b, export, Route::ToTheEnd).expect("served");
+    assert_eq!(b.borrow().bytes.len(), 3 * export.len() + 3);
+    assert!(!crate::assumptions::take_hits().is_empty());
+
+    // An export behind bytes nothing wrote as an export, over its own start: the rule too.
+    let b = blob(b"ab");
+    write_export(&b, export, Route::ToTheEnd).expect("served");
+    b.borrow_mut().write_pos = 4;
+    write_export(&b, export, Route::ToTheEnd).expect("served");
+    assert_eq!(b.borrow().bytes.len(), 6);
+    clear_hits();
+}
