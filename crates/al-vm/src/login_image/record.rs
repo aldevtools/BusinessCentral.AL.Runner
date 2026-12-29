@@ -400,7 +400,10 @@ impl Walker<'_> {
             globals,
             unpinned_buffer: *unpinned_buffer,
             get_table_lookup_key: *get_table_lookup_key,
-            key_walk: key_walk.stand.clone(),
+            key_walk: match key_walk.stand.read == fields.read_id() {
+                true => key_walk.stand.clone(),
+                false => Default::default(),
+            },
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: buffer_assumption.clone(),
             innermost_xrec_assumed: *innermost_xrec_assumed,
@@ -623,7 +626,11 @@ impl Maker<'_> {
             crm: false,
             crm_opened: Default::default(),
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
-            fields: self.field_values(fields).into(),
+            fields: {
+                let mut fields = al_builtins::record_fields::Fields::from(self.field_values(fields));
+                fields.set_read_id(key_walk.read);
+                fields
+            },
             filters: filters.iter().map(PlainFilter::filter).collect(),
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
             filter_generation: *filter_generation,

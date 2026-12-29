@@ -45,33 +45,23 @@ fn stands(method: RecordOp) -> Stands {
     match method {
         // `Next` and `Modify` have their own rules ([`Session::lookup_walk_after`]).
         RecordOp::Next | RecordOp::Modify => Stands::Kept,
-        // corpus-pr3024:"REC KPK Tests"/Count_Next, corpus-pr3024:"REC KPK Write Tests"/AssignedFieldKeepsRow_Code (Validate),
-        // corpus-pr2957:"REC CKF Tests"/SetCurrentKey_CodeLookup_LoopWithWrite_FindSet_ReadsEveryRowOnce (writes in a loop).
-        RecordOp::Count
-        | RecordOp::IsEmpty
-        | RecordOp::CalcFields
-        | RecordOp::Validate
-        | RecordOp::Insert
-        | RecordOp::Rename
-        | RecordOp::Delete => Stands::Kept,
-        // These only answer a question about the variable or its table; they read no row and set nothing.
-        RecordOp::IsTemporary
-        | RecordOp::TableName
+        // corpus-pr3024:"REC KPK Tests"/Count_Next,
+        // corpus-pr2957:"REC CKF Tests"/SetCurrentKey_CodeLookup_LoopWithWrite_FindSet_ReadsEveryRowOnce (Validate),
+        // corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_Writes (Delete in the loop).
+        RecordOp::Count | RecordOp::Validate | RecordOp::Delete => Stands::Kept,
+        // corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_Names_LoopGoesOn.
+        RecordOp::TableName
         | RecordOp::TableCaption
         | RecordOp::FieldNo
         | RecordOp::FieldName
-        | RecordOp::FieldCaption
-        | RecordOp::CurrentKey
-        | RecordOp::GetAscending
-        | RecordOp::GetFilter
-        | RecordOp::GetFilters
+        | RecordOp::FieldCaption => Stands::Kept,
+        // corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_TestField_ReadsTheRowInTheVariable,
+        // corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_ViewAndPosition_AnswerFilterAndPrimaryKey.
+        RecordOp::TestField
         | RecordOp::GetRangeMin
         | RecordOp::GetRangeMax
-        | RecordOp::HasFilter
-        | RecordOp::GetView
         | RecordOp::GetPosition
-        | RecordOp::RecordId
-        | RecordOp::TestField => Stands::Kept,
+        | RecordOp::RecordId => Stands::Kept,
         // corpus-pr3024:"REC KPK Tests"/Filter_Added, corpus-pr3024:"REC KPK Tests"/Filter_Removed,
         // corpus-pr3024:"REC KPK Tests"/Copy_AutoCalc, corpus-pr3024:"REC KPK Tests"/CalcSums_Next.
         RecordOp::SetRange | RecordOp::SetFilter | RecordOp::SetAutoCalcFields | RecordOp::CalcSums => Stands::Turned,
@@ -107,9 +97,10 @@ impl Session {
     pub(super) fn stamp_lookup_walk(&self, rec: &Rec, t: &TableDef, forward: bool) {
         let writes = self.walk_writes(rec, t);
         let mut r = rec.borrow_mut();
-        r.key_walk = KeyWalk {
+        let walk = KeyWalk {
             forward: forward.then(|| r.filters.to_vec()),
             stand: Stand {
+                read: Default::default(),
                 stamp: Some(Box::new(Stamp {
                     key: r.key,
                     ascending: r.ascending,
@@ -120,6 +111,7 @@ impl Session {
                 own_moved: false,
             },
         };
+        r.settle_key_walk(walk);
     }
 
     /// Whether nothing that can move a row of `rec` was written since the stamp. A table that decides the rows now and is
@@ -165,6 +157,7 @@ impl Session {
         if rec.borrow().adhoc.is_none() {
             return Ok(WalkFrom::Nothing);
         }
+        rec.borrow_mut().end_key_walk_of_other_buffer();
         match stands(method) {
             Stands::Kept => {}
             Stands::Turned => rec.borrow_mut().key_walk.forward = None,
@@ -212,7 +205,7 @@ impl Session {
                 if !stepped || !goes_forward(&walk, &r) {
                     walk.forward = None;
                 }
-                r.key_walk = walk;
+                r.settle_key_walk(walk);
             }
             WalkFrom::Modify(from) => self.own_modify_in_walk(rec, t, from),
             WalkFrom::Nothing => {
@@ -250,13 +243,15 @@ impl Session {
                     .is_some_and(|after| before.iter().zip(&after).all(|(x, y)| x.identical(y)))
             });
         let mut r = rec.borrow_mut();
+        let mut walk = std::mem::take(&mut r.key_walk);
         if !kept {
-            r.key_walk.stand.own_moved = true;
-        } else if let Some(s) = r.key_walk.stand.stamp.as_deref_mut().filter(|_| from.valid) {
+            walk.stand.own_moved = true;
+        } else if let Some(s) = walk.stand.stamp.as_deref_mut().filter(|_| from.valid) {
             for (table, n) in &mut s.writes {
                 *n = self.tx.write_counts.of_tables(&[*table]);
             }
         }
+        r.settle_key_walk(walk);
     }
 }
 

@@ -2,6 +2,19 @@
 //! `records/lookup_walk.rs` sets it and reads it.
 
 use crate::filter::FieldFilter;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Names one read of a row: the buffer it filled carries it, and so does a copy of that buffer. The default names no read.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ReadId(u64);
+
+impl ReadId {
+    /// A name no other read of the process has.
+    pub fn fresh() -> ReadId {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        ReadId(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
 
 /// What a measured read left on the record variable under a lookup sort key. The default is the state of every other
 /// variable: `Next` is then not measured.
@@ -15,6 +28,8 @@ pub struct KeyWalk {
 /// The part of a [`KeyWalk`] that a copy of the variable has too.
 #[derive(Debug, Default, Clone)]
 pub struct Stand {
+    /// The buffer this says something about (`Fields::read_id`). Another one, whoever put it into the variable, ends the walk.
+    pub read: ReadId,
     pub stamp: Option<Box<Stamp>>,
     /// The variable's own `Modify` moved its row since the last read.
     pub own_moved: bool,

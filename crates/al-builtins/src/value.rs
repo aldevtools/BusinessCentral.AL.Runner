@@ -1385,6 +1385,21 @@ impl DirtyBase {
 }
 
 impl RecordState {
+    /// `walk` is about the row the buffer holds now: both take the name of one read.
+    pub fn settle_key_walk(&mut self, walk: crate::key_walk::KeyWalk) {
+        let read = crate::key_walk::ReadId::fresh();
+        self.fields.set_read_id(read);
+        self.key_walk = walk;
+        self.key_walk.stand.read = read;
+    }
+
+    /// Ends the walk when the buffer is not the one it is about: a page or an assignment put another row into the variable.
+    pub fn end_key_walk_of_other_buffer(&mut self) {
+        if self.key_walk.stand.read != self.fields.read_id() {
+            self.key_walk = Default::default();
+        }
+    }
+
     /// Copies the whole record buffer of `src`: the fields and the mark of the row version they hold. Every copy of one
     /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself.
     pub fn take_buffer(&mut self, src: &RecordState) {

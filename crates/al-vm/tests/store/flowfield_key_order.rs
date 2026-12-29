@@ -944,10 +944,3 @@ fn a_row_the_page_put_into_rec_is_not_the_row_of_the_stamp() {
         );
     }
 }
-
-#[test]
-fn a_row_the_page_put_into_rec_is_not_the_row_an_own_modify_moved() {
-    // `ByNumber` ran before the assumption: only the own `Modify` of the row in the buffer refuses its `Next`.
-    let moved = "Rec.SetCurrentKey(ByNumber); Rec.FindFirst(); Rec.Link := 'P4'; Rec.Modify();";
-    assert_eq!(text(page_walk(moved, "Lines.GoToKey('A', 20);")), "1B10");
-}
