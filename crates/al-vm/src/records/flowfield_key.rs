@@ -234,7 +234,7 @@ impl Session {
         }
         let by_ref = empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::RecordRef;
         Ok(match self.place_in_buffer(rec, &t) {
-            Place::Read if !by_ref => None,
+            Place::Read | Place::ReadThenChanged if !by_ref => None,
             Place::Positioned => Some(false),
             _ => self.lookups_blank(rec, &t).then_some(true),
         })
@@ -268,7 +268,10 @@ impl Session {
                 && (deciding.iter()).all(|&p| walk.row.get(p).is_some_and(|v| v.identical(&r.fields[p])))
         };
         if stands(walk.stand.stamp.as_deref()) {
-            return Place::Read;
+            return match walk.stand.own_moved || self.source_written_since_read(t, &walk.stand) {
+                true => Place::ReadThenChanged,
+                false => Place::Read,
+            };
         }
         let blank = self.lookups_blank(rec, t);
         if let Some((stamp, since)) = &walk.find_only
@@ -293,6 +296,9 @@ impl Session {
     fn find_from_measured_place(&self, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
         match self.place_in_buffer(rec, t) {
             Place::Read | Place::NeverRead => true,
+            Place::ReadThenChanged => {
+                args.is_empty() || matches!(args, [Value::Text(w)] if matches!(w.as_str(), "=" | "=>"))
+            }
             Place::Positioned => {
                 matches!(args, [Value::Text(w)] if w.as_str() == "=")
                     && empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::Record
@@ -876,6 +882,11 @@ pub(super) enum Place {
     /// The row of a measured read under this key, its key fields not assigned since. A Record's `Find('>')` or `Find('<')`
     /// that finds nothing leaves it (corpus-pr3024:"REC KPK Tests"/Find_Compare_OneRow).
     Read,
+    /// That row, then the variable's own `Modify` moved it, or a lookup source in another table was written. Only `Find()`,
+    /// `=` and `=>` are measured there (corpus-pr3024:"REC KLC Tests"/Equal_Rec_AfterModify,
+    /// corpus-pr3024:"REC KPK Find Tests"/FindsAfterGetSearchFromTheRowAsRead). `>` and `<` keep the refusal of the key: BC
+    /// keeps looked up values from the read, and no open probe has these two there.
+    ReadThenChanged,
     /// That row, then `SetPosition` as the last call: only `Find('=')` of a Record that finds the row is measured
     /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads).
     Positioned,
