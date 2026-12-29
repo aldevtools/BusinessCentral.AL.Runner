@@ -1,0 +1,145 @@
+//! al-runner issue 12425: `ModifyAll(.., true)` gives each row's record its own copy of a stored Blob, as a read does, so
+//! what the OnModify trigger writes into `Rec`'s Blob stays out of the stored row the other codeunits (on other test
+//! threads) and a rollback read.
+
+use al_sema::workspace::AppSource;
+use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
+use al_testrun::{CaseId, Outcome};
+
+const SRC: &str = r#"
+table 50570 "MAB Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Qty; Integer) { } field(3; Content; Blob) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+
+    trigger OnModify()
+    var
+        O: OutStream;
+    begin
+        Content.CreateOutStream(O);
+        O.WriteText('TRIGGERED');
+    end;
+}
+codeunit 50570 "MAB Seed"
+{
+    procedure Add(RowId: Integer)
+    var
+        R: Record "MAB Row";
+        O: OutStream;
+    begin
+        R.Id := RowId;
+        R.Content.CreateOutStream(O);
+        O.WriteText('installed');
+        R.Insert();
+    end;
+
+    procedure Read(RowId: Integer) T: Text
+    var
+        R: Record "MAB Row";
+        I: InStream;
+    begin
+        R.Get(RowId);
+        R.CalcFields(Content);
+        R.Content.CreateInStream(I);
+        I.ReadText(T);
+    end;
+}
+codeunit 50571 "MAB Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Seed: Codeunit "MAB Seed";
+    begin
+        Seed.Add(1);
+    end;
+}
+codeunit 50572 "MAB Writer"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ModifyAllWritesTheInstalledRow()
+    var
+        R: Record "MAB Row";
+    begin
+        R.ModifyAll(Qty, 1, true);
+    end;
+}
+codeunit 50573 "MAB Reader"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TheInstalledContentIsStillThere()
+    var
+        Seed: Codeunit "MAB Seed";
+    begin
+        if Seed.Read(1) <> 'installed' then
+            Error('content %1', Seed.Read(1));
+    end;
+}
+codeunit 50574 "MAB Rollback"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ARollbackRestoresTheContent()
+    var
+        Seed: Codeunit "MAB Seed";
+    begin
+        Seed.Add(2);
+        Commit();
+        asserterror ModifyAllAndFail();
+        if Seed.Read(2) <> 'installed' then
+            Error('content %1', Seed.Read(2));
+    end;
+
+    local procedure ModifyAllAndFail()
+    var
+        R: Record "MAB Row";
+    begin
+        R.SetRange(Id, 2);
+        R.ModifyAll(Qty, 1, true);
+        Error('stop');
+    end;
+}
+"#;
+
+#[test]
+fn what_a_modify_all_trigger_writes_into_a_blob_stays_out_of_the_stored_row() {
+    let rt = CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "main".into(),
+            name: "main".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), SRC.into())],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        // One thread, the writer before the reader: the result does not depend on timing.
+        &RunOptions {
+            strict_order: true,
+            ..Default::default()
+        },
+    );
+    let got: Vec<(&str, Outcome)> = [
+        (50572, "ModifyAllWritesTheInstalledRow"),
+        (50573, "TheInstalledContentIsStillThere"),
+        (50574, "ARollbackRestoresTheContent"),
+    ]
+    .map(|(codeunit, name)| {
+        let id = CaseId {
+            codeunit,
+            name: name.into(),
+        };
+        (name, rt.first_outcome(&id))
+    })
+    .to_vec();
+    assert!(got.iter().all(|(_, o)| *o == Outcome::Pass), "{got:?}");
+}
