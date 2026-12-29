@@ -16,7 +16,7 @@
 //! Rename propagation to related tables. Entry points: `rename_references`, `rename_related_rows_first`,
 //! `ext_after_rename_then_related_rows`.
 
-use crate::records::{Rec, row_record};
+use crate::records::Rec;
 use crate::rename_blank_key::changes_to_or_from_blank;
 use crate::rename_short_field::RenameCall;
 use crate::{RECORD_LINK, Session};
@@ -664,7 +664,9 @@ impl Session {
             unreachable!("a record type makes a record")
         };
         blank.borrow_mut().company = company.clone();
-        let rec = row_record(child, &blank, row, &TableGlobals::new_shared());
+        let rec = self.row_record(child, &blank, row, &TableGlobals::new_shared());
+        let mut xrow = xrow;
+        self.own_row_blobs(child, &rec, &mut xrow);
         let xrec = Self::xrec_handle(&rec, xrow);
         self.table_event(child, event, &rec, Some(&xrec), false, None)
     }

@@ -30,7 +30,6 @@ mod boolean_filter_error;
 mod caption;
 mod changed_system_id;
 mod delete_all;
-pub(crate) use delete_all::row_record;
 mod delete_all_cursor;
 mod delete_all_flow;
 pub(crate) mod delete_all_media;
@@ -1853,17 +1852,14 @@ impl Session {
         // (corpus:"LT P130 Date Filters"/QA_TempRecord_Milliseconds_InsertGetModify, corpus:"LT P130 Date Filters"/QA_TempRecord_Milliseconds_ToAndFromDatabaseRecord).
         let t = self.table(rec)?;
         if rec.borrow().temp_id.is_none() {
-            for (pos, v) in row.iter_mut().enumerate() {
-                if let Value::Blob(b) = v {
-                    // A row an Insert stored with no Blob through the assumption (`records/blob_saves.rs`): its read is flagged.
-                    if b.borrow().never_loaded_insert {
-                        al_builtins::assumptions::assume(
-                            al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored,
-                        );
-                    }
-                    *b = self.copy_blob_db_row(&t, pos, b);
-                }
+            // A row an Insert stored with no Blob through the assumption (`records/blob_saves.rs`): its read is flagged.
+            if row
+                .iter()
+                .any(|v| matches!(v, Value::Blob(b) if b.borrow().never_loaded_insert))
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
             }
+            self.own_row_blobs(&t, rec, &mut row);
         } else {
             // A Blob a Modify persisted reads empty after a Get until CalcFields, as a database record's does; one still being
             // written keeps its content (corpus:"LT PnA Blob AssignRename"/Assign_Temporary `regot-source = ''`).

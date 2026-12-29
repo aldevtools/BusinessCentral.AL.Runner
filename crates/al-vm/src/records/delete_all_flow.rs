@@ -75,7 +75,7 @@ impl Session {
         shared: &al_builtins::value::TableGlobals,
         run: bool,
     ) -> Result<(), Signal> {
-        let row = super::delete_all::row_record(t, rec, row, shared);
+        let row = self.row_record(t, rec, row, shared);
         self.delete_row(t, &row, run, None, None)?;
         Ok(())
     }

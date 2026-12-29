@@ -143,7 +143,7 @@ impl Session {
                 // corpus:"LT DelAll Skips Deleted"/DeleteAllTrue_FirstDeletesAnEarlierSibling_NoneEarlier.
                 continue;
             }
-            let row = row_record(t, rec, row, &shared);
+            let row = self.row_record(t, rec, row, &shared);
             if keep_filters {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
@@ -363,15 +363,23 @@ pub(super) fn sorted_descending(r: &RecordState) -> bool {
     !(r.ascending && r.field_descending == 0)
 }
 
-/// The record a row-by-row DeleteAll deletes `row` through: `rec`'s state without its filters, holding `row` as the column
-/// reads it back, on the one set of table globals `shared` of all rows.
-pub(crate) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_builtins::value::TableGlobals) -> Rec {
-    let mut row = row;
-    crate::sqltime::read_back(&mut row);
-    let row_id = crate::version_entry::held_row(t, &row);
-    let mut st = state_with_fields(rec, row.into());
-    st.row_id = row_id;
-    st.filters.clear();
-    st.globals = shared.share();
-    Rc::new(RefCell::new(st))
+impl Session {
+    /// The record a row-by-row DeleteAll deletes `row` through: `rec`'s state without its filters, holding `row` as the
+    /// column reads it back (its Blobs the record's own), on the one set of table globals `shared` of all rows.
+    pub(crate) fn row_record(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        mut row: Vec<Value>,
+        shared: &al_builtins::value::TableGlobals,
+    ) -> Rec {
+        crate::sqltime::read_back(&mut row);
+        self.own_row_blobs(t, rec, &mut row);
+        let row_id = crate::version_entry::held_row(t, &row);
+        let mut st = state_with_fields(rec, row.into());
+        st.row_id = row_id;
+        st.filters.clear();
+        st.globals = shared.share();
+        Rc::new(RefCell::new(st))
+    }
 }

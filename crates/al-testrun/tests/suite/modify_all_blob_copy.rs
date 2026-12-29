@@ -105,10 +105,122 @@ codeunit 50574 "MAB Rollback"
         Error('stop');
     end;
 }
+
+table 50575 "MAB Del"
+{
+    fields { field(1; Id; Integer) { } field(3; Content; Blob) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+
+    trigger OnDelete()
+    var
+        O: OutStream;
+    begin
+        Content.CreateOutStream(O);
+        O.WriteText('TRIGGERED');
+    end;
+}
+table 50576 "MAB Parent"
+{
+    fields { field(1; Code; Code[10]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+table 50577 "MAB Child"
+{
+    fields { field(1; Id; Integer) { } field(2; Parent; Code[10]) { TableRelation = "MAB Parent"; } field(3; Content; Blob) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 50578 "MAB Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"MAB Child", OnAfterModifyEvent, '', false, false)]
+    local procedure Written(var Rec: Record "MAB Child"; var xRec: Record "MAB Child")
+    var
+        O: OutStream;
+        X: OutStream;
+    begin
+        Rec.Content.CreateOutStream(O);
+        O.WriteText('TRIGGERED');
+        xRec.Content.CreateOutStream(X);
+        X.WriteText('TRIGGERED');
+    end;
+}
+codeunit 50579 "MAB Seed Others"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        D: Record "MAB Del";
+        P: Record "MAB Parent";
+        C: Record "MAB Child";
+        O: OutStream;
+        O2: OutStream;
+    begin
+        D.Id := 1;
+        D.Content.CreateOutStream(O);
+        O.WriteText('installed');
+        D.Insert();
+        P.Code := 'A';
+        P.Insert();
+        C.Id := 1;
+        C.Parent := 'A';
+        C.Content.CreateOutStream(O2);
+        O2.WriteText('installed');
+        C.Insert();
+    end;
+}
+codeunit 50580 "MAB Other Writers"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure DeleteAllAndRenameWriteTheInstalledRows()
+    var
+        D: Record "MAB Del";
+        P: Record "MAB Parent";
+    begin
+        D.DeleteAll(true);
+        P.Get('A');
+        P.Rename('B');
+    end;
+}
+codeunit 50581 "MAB Other Readers"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TheDeletedRowHasItsContent()
+    var
+        D: Record "MAB Del";
+        I: InStream;
+        T: Text;
+    begin
+        D.Get(1);
+        D.CalcFields(Content);
+        D.Content.CreateInStream(I);
+        I.ReadText(T);
+        if T <> 'installed' then
+            Error('content %1', T);
+    end;
+
+    [Test]
+    procedure TheRelatedRowHasItsContent()
+    var
+        C: Record "MAB Child";
+        I: InStream;
+        T: Text;
+    begin
+        C.Get(1);
+        C.CalcFields(Content);
+        C.Content.CreateInStream(I);
+        I.ReadText(T);
+        if T <> 'installed' then
+            Error('content %1', T);
+    end;
+}
 "#;
 
 #[test]
-fn what_a_modify_all_trigger_writes_into_a_blob_stays_out_of_the_stored_row() {
+fn what_a_row_by_row_write_puts_into_a_blob_stays_out_of_the_stored_row() {
     let rt = CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "main".into(),
@@ -132,6 +244,9 @@ fn what_a_modify_all_trigger_writes_into_a_blob_stays_out_of_the_stored_row() {
         (50572, "ModifyAllWritesTheInstalledRow"),
         (50573, "TheInstalledContentIsStillThere"),
         (50574, "ARollbackRestoresTheContent"),
+        (50580, "DeleteAllAndRenameWriteTheInstalledRows"),
+        (50581, "TheDeletedRowHasItsContent"),
+        (50581, "TheRelatedRowHasItsContent"),
     ]
     .map(|(codeunit, name)| {
         let id = CaseId {
