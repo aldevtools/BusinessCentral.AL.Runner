@@ -428,7 +428,7 @@ codeunit 50700 "Nb Mock Graph Sku"
         Sku := Sku.SkuInfo();
         ByKey.Add(Sku.SkuId, 1);
         ByNumber.Add(1, Sku.SkuId);
-        if not ByKey.ContainsKey('{00000000-0000-0000-0000-000000000000}') then
+        if not ByKey.ContainsKey(Sku.SkuId) then
             Error('key not found');
         CheckText('{00000000-0000-0000-0000-000000000000}', ByNumber.Get(1));
     end;
