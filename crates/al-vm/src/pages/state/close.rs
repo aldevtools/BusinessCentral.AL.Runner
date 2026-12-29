@@ -122,17 +122,37 @@ pub struct CloseOutcome {
     /// A part's error reached the ModalPageHandler at its OK and closed the page: a lookup takes no row.
     part_raise_closed: bool,
     /// A part refused or raised at the last close, and that close was the ModalPageHandler's OK or the platform's after it.
-    part_ended_ok: bool,
+    part_ended_ok: Option<PartEnd>,
+    /// The handler's last First, Last, Next or Previous was `Last()`.
+    moved_last: bool,
+}
+
+/// How a part ended a close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartEnd {
+    /// The part's own trigger answered false.
+    FalseAnswer,
+    /// An error, or a subscriber's veto: the runner refused such a close before the part order was measured.
+    ErrorOrSubscriber,
 }
 
 impl CloseOutcome {
-    pub fn part_ended_ok(&mut self) {
-        self.part_ended_ok = true;
+    pub fn part_ended_ok(&mut self, how: PartEnd) {
+        self.part_ended_ok = Some(how);
     }
 
-    /// Whether `part_ended_ok` was called for the last close: GetRecord answers by its own rule (`pages/page_get_record.rs`).
-    pub fn ended_by_part_at_ok(&self) -> bool {
+    /// What `part_ended_ok` was called with for the last close: GetRecord answers by its own rule (`pages/page_get_record.rs`).
+    pub fn ended_by_part_at_ok(&self) -> Option<PartEnd> {
         self.part_ended_ok
+    }
+
+    pub fn handler_moved(&mut self, to_last: bool) {
+        self.moved_last = to_last;
+    }
+
+    /// Whether the last `handler_moved` was to the last row.
+    pub fn moved_to_last(&self) -> bool {
+        self.moved_last
     }
 
     pub fn part_raise_closed(&mut self) {
@@ -163,7 +183,7 @@ impl CloseOutcome {
     pub fn close_started(&mut self) -> bool {
         let raise_shown = std::mem::take(&mut self.part_raise_shown);
         let after_refused_ok = std::mem::take(&mut self.measured_ok) && (self.refused() || raise_shown);
-        self.part_ended_ok = false;
+        self.part_ended_ok = None;
         self.vetoed = false;
         self.vetoed_by_subscriber = false;
         after_refused_ok
@@ -316,7 +336,8 @@ impl CloseOutcome {
         self.test_closed_in_handler = false;
         self.measured_ok = false;
         self.part_raise_closed = false;
-        self.part_ended_ok = false;
+        self.part_ended_ok = None;
+        self.moved_last = false;
     }
 
     /// Whether a `TestPage.Close()` in the handler was vetoed; reading it clears it.

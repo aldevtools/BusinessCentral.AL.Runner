@@ -39,6 +39,16 @@ page 50103 "GR Card"
     PageType = Card; SourceTable = "GR Row";
     layout { area(Content) { field(Id; Rec.Id) { } field(Nm; Rec.Name) { } part(P; "GR Part") { } } }
 }
+page 50104 "GR Wks"
+{
+    PageType = Worksheet; SourceTable = "GR Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "GR Part") { } } }
+}
+page 50105 "GR Doc"
+{
+    PageType = Document; SourceTable = "GR Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "GR Part") { } } }
+}
 codeunit 50102 "GR Tests"
 {
     Subtype = Test;
@@ -87,6 +97,52 @@ codeunit 50102 "GR Tests"
         Fill('4', 'refuse'); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
         if R.Id <> 4 then Error('%1, expected 4', R.Id);
     end;
+    local procedure Wks(NewMove: Text; NewEnding: Text; Expected: Integer)
+    var P: Page "GR Wks"; R: Record "GR Row";
+    begin
+        Fill(NewMove, NewEnding); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
+        if R.Id <> Expected then Error('%1, expected %2', R.Id, Expected);
+    end;
+    local procedure Doc(NewMove: Text; NewEnding: Text; Expected: Integer)
+    var P: Page "GR Doc"; R: Record "GR Row";
+    begin
+        Fill(NewMove, NewEnding); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
+        if R.Id <> Expected then Error('%1, expected %2', R.Id, Expected);
+    end;
+    [Test] [HandlerFunctions('HWks')] procedure Wks_Last_Refuse() begin Wks('last', 'refuse', 0); end;
+    [Test] [HandlerFunctions('HWks')] procedure Wks_Last_Raise() begin Wks('last', 'raise', 0); end;
+    [Test] [HandlerFunctions('HWks')] procedure Wks_Move_Refuse() begin Wks('4', 'refuse', 1); end;
+    [Test] [HandlerFunctions('HWks')] procedure Wks_Key5_Refuse() begin Wks('5', 'refuse', 5); end;
+    [Test] [HandlerFunctions('HWks')] procedure Wks_Key5_Raise() begin Wks('5', 'raise', 5); end;
+    [Test] [HandlerFunctions('HDoc')] procedure Doc_Last_Refuse() begin Doc('last', 'refuse', 5); end;
+    [Test] [HandlerFunctions('HDoc')] procedure Doc_Last_Raise() begin Doc('last', 'raise', 5); end;
+    [Test] [HandlerFunctions('HDoc')] procedure Doc_Move_Refuse() begin Doc('4', 'refuse', 4); end;
+    [Test] [HandlerFunctions('HDoc')] procedure Doc_Move_Raise() begin Doc('4', 'raise', 4); end;
+    [Test] [HandlerFunctions('HCardRep')] procedure CardRepeater_Last_Refuse()
+    var P: Page "GR Card Rep"; R: Record "GR Row";
+    begin
+        Fill('last', 'refuse'); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
+        if R.Id <> 0 then Error('%1, expected 0', R.Id);
+    end;
+    [ModalPageHandler] procedure HWks(var P: TestPage "GR Wks")
+    var C: Codeunit "GR Ctl";
+    begin
+        case C.GetMove() of
+            '4': P.GoToKey(4);
+            '5': P.GoToKey(5);
+            'last': P.Last();
+        end;
+        asserterror begin P.OK().Invoke(); Error('returned'); end;
+    end;
+    [ModalPageHandler] procedure HDoc(var P: TestPage "GR Doc")
+    var C: Codeunit "GR Ctl";
+    begin
+        case C.GetMove() of
+            '4': P.GoToKey(4);
+            'last': P.Last();
+        end;
+        asserterror begin P.OK().Invoke(); Error('returned'); end;
+    end;
     [ModalPageHandler] procedure HList(var P: TestPage "GR List")
     var C: Codeunit "GR Ctl";
     begin
@@ -98,7 +154,11 @@ codeunit 50102 "GR Tests"
         asserterror begin P.OK().Invoke(); Error('returned'); end;
     end;
     [ModalPageHandler] procedure HCardRep(var P: TestPage "GR Card Rep")
-    begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
+    var C: Codeunit "GR Ctl";
+    begin
+        if C.GetMove() = 'last' then P.Last() else P.GoToKey(4);
+        asserterror begin P.OK().Invoke(); Error('returned'); end;
+    end;
     [ModalPageHandler] procedure HCard(var P: TestPage "GR Card")
     begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
     [MessageHandler] procedure Msg(M: Text) begin end;
@@ -108,16 +168,24 @@ codeunit 50102 "GR Tests"
 #[test]
 fn a_page_with_a_repeater_hands_back_the_first_row_of_its_view() {
     let outcomes = outcomes_and_marks_in(SRC, "GR Tests");
-    assert_eq!(outcomes.len(), 13);
+    assert_eq!(outcomes.len(), 23);
     let mut wrong = Vec::new();
     for (name, outcome, marks) in outcomes {
+        // A raise on a row or page BC was not asked: main refused the close, so GetRecord refuses.
+        if matches!(name.as_str(), "Wks_Key5_Raise" | "Doc_Last_Raise" | "Doc_Move_Raise") {
+            if !matches!(outcome, Outcome::NotRun(_)) {
+                wrong.push(format!("{name}: {outcome:?}, expected a refusal"));
+            }
+            continue;
+        }
         if !matches!(outcome, Outcome::Pass) {
             wrong.push(format!("{name}: {outcome:?}"));
             continue;
         }
         // Raises and the first row are under the assumption; a refusal that answers as before is not.
         let served = name.contains("Raise") || name.contains("Refuse") && !name.contains("Edit");
-        let served = served && !matches!(name.as_str(), "Same_Row_Refuse" | "Card_Move_Refuse");
+        let unchanged = ["Same_Row_Refuse", "Card_Move_Refuse", "Wks_Key5_Refuse", "Doc_Last_Refuse", "Doc_Move_Refuse"];
+        let served = served && !unchanged.contains(&name.as_str());
         if marks.contains(&Assumption::PartCloseOrderLastFirst) != served {
             wrong.push(format!("{name}: marks {marks:?}"));
         }

@@ -15,7 +15,7 @@ mod order_unseen;
 use super::modal_close_outside_lookup::{PAGE_TYPES, is_empty_error, run_form_measured};
 use super::page_run_close::{PageRunClose, PageRunPhase};
 use super::platform_close::action_value;
-use super::state::{ModalRun, PageMode, veto_error};
+use super::state::{ModalRun, PageMode, PartEnd, veto_error};
 use super::*;
 use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume};
@@ -217,7 +217,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.close.vetoed_by_part();
             if route == Some(Route::ModalOk) {
-                s.close.part_ended_ok();
+                s.close.part_ended_ok(if refused { PartEnd::FalseAnswer } else { PartEnd::ErrorOrSubscriber });
             }
             return Ok(false);
         }
@@ -233,7 +233,7 @@ impl Session {
         let modal = st.borrow().modal;
         // A modal page is here on the route of its OK only (`part_raise_measured`).
         if modal && !self.unhandled_statement(&e) {
-            st.borrow_mut().close.part_ended_ok();
+            st.borrow_mut().close.part_ended_ok(PartEnd::ErrorOrSubscriber);
         }
         // Error('') is shown to nobody and stays the last error (corpus PR 2985, "LT MXE Caught Raise": Card_RN_No,
         // List_AN_No, CardClose_RN_No). A test-opened page stays open after its OK, so the parts are asked again at the next

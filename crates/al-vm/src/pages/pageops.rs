@@ -856,6 +856,7 @@ impl Session {
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
                 let before = st.borrow().triggers_run;
+                st.borrow_mut().close.handler_moved(m == PageMethod::Last);
                 let r = self.page_move(st, m)?;
                 Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
                 Ok(r)

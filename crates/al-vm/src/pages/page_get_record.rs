@@ -8,10 +8,20 @@
 //! TV_GetRecord_AfterLookupCancel_FilteredToNoRow, a filter on Grp gives `grp=`). A Page-typed handler, which opens no page,
 //! hands back the blank record (corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupCancel_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_EditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_Card, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_RowsInView_NonEditableList).
 
+use super::state::PartEnd;
 use super::*;
 use crate::records::WholeWriter;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
+
+/// The record GetRecord hands back after a part ended a close.
+enum HandBack {
+    /// The row the page stands on.
+    Current,
+    /// Another row of the page's view.
+    Row(Rec),
+    Blank,
+}
 
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
@@ -113,46 +123,73 @@ impl Session {
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);
         }
-        let row = self.row_after_part_ended_ok(st, &src)?.unwrap_or(src);
-        self.replace_page_record(dst, &row);
+        match self.hand_back_after_part_ended_ok(st, &src)? {
+            HandBack::Current => self.replace_page_record(dst, &src),
+            HandBack::Row(row) => self.replace_page_record(dst, &row),
+            HandBack::Blank => {
+                let blank = self.initial_fields(dst.borrow().table as usize);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), blank, WholeWriter::Page);
+            }
+        }
         Ok(Value::Null)
     }
 
-    /// The row a closed page hands back where it is not the one the page stands on: the first row of the page's filtered view,
-    /// after a part refused or raised at the ModalPageHandler's OK, when the page has a repeater and the handler changed no
-    /// value and started no row. Measured by the standalone app of runner issue 11616 on a List, a Worksheet, a Card and a
-    /// temporary List with a repeater, over rows moved to, SetRecord and SetTableView; and by the lookup mode cells of corpus
-    /// PR 2985 (`LookupMode(true)` with Last()). Without a repeater, and after every other end, it is the row the page stands on.
+    /// What GetRecord hands back after a part refused or raised at the ModalPageHandler's OK.
     ///
-    /// `None`, so the row the page stands on, for what BC was not asked, or answers by a rule nobody knows: a page other than
-    /// a List on the last row of its view (Last() on a Worksheet or a Card with a repeater gives a blank record), a view not in
-    /// the ascending order of the primary key, and a page with code that finds or reads its rows.
-    fn row_after_part_ended_ok(&mut self, st: &St, src: &Rec) -> Result<Option<Rec>, Signal> {
-        let ended_unchanged = {
+    /// A page with a repeater hands back the first row of its filtered view; a Worksheet or a Card with a repeater whose
+    /// handler went to the last row with `Last()` hands back the blank record. Measured by the standalone app of runner issue
+    /// 11616 on a List, a Worksheet, a Card and a temporary List with a repeater, over rows moved to, SetRecord and
+    /// SetTableView; and by the lookup mode cells of corpus PR 2985 (`LookupMode(true)` with Last(), on a List and a
+    /// Worksheet). A page without a repeater, and one whose handler changed a value or started a row, hands back the row it
+    /// stands on.
+    ///
+    /// BC was not asked about the rest: another page type with a repeater, a temporary Worksheet or Card, the last row of a
+    /// Worksheet or Card reached without `Last()`, a view not in the ascending order of the primary key, and a page with code
+    /// that finds or reads its rows. There it is the row the page stands on where the part's own trigger answered false, and a
+    /// refusal where an error or a subscriber ended the close.
+    fn hand_back_after_part_ended_ok(&mut self, st: &St, src: &Rec) -> Result<HandBack, Signal> {
+        let (end, changed, to_last) = {
             let s = st.borrow();
-            s.close.ended_by_part_at_ok() && !s.dirty && !s.draft && !s.set_value_changed_rec
+            let changed = s.dirty || s.draft || s.set_value_changed_rec;
+            (s.close.ended_by_part_at_ok(), changed, s.close.moved_to_last())
         };
+        let Some(end) = end else {
+            return Ok(HandBack::Current);
+        };
+        if changed || !self.has_own_repeater(st) {
+            return Ok(HandBack::Current);
+        }
+        let list = self.is_list_page(st);
+        let object = st.borrow().object as usize;
+        let page_type = &self.engine.object_facts[object].page_type;
+        let worksheet_or_card = matches!(page_type, Some(al_ir::PageType::Worksheet | al_ir::PageType::Card));
+        let page_asked = list || worksheet_or_card && !src.borrow().temporary;
         let key_order = {
             let r = src.borrow();
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
         };
         let row_code = ["onfindrecord", "onnextrecord", "onaftergetrecord", "onaftergetcurrrecord"];
-        if !ended_unchanged
-            || !key_order
-            || !self.has_own_repeater(st)
-            || row_code.iter().any(|name| self.declares_or_ext_declares(st, name))
-            || (!self.is_list_page(st) && self.on_last_row_of_view(src)?)
-        {
-            return Ok(None);
+        if page_asked && key_order && !row_code.iter().any(|name| self.declares_or_ext_declares(st, name)) {
+            let blanks = !list && self.on_last_row_of_view(src)?;
+            if !blanks || to_last {
+                let first = Rc::new(RefCell::new(src.borrow().clone()));
+                self.ret_used = true;
+                let found = matches!(self.record_op(RecordOp::FindFirst, &first, &mut [])?, Value::Boolean(true));
+                if found && !Self::same_key(&self.row_key(&first)?, &self.row_key(src)?) {
+                    assume(Assumption::PartCloseOrderLastFirst);
+                    return Ok(if blanks { HandBack::Blank } else { HandBack::Row(first) });
+                }
+                if !blanks {
+                    return Ok(HandBack::Current);
+                }
+            }
         }
-        let first = Rc::new(RefCell::new(src.borrow().clone()));
-        self.ret_used = true;
-        let found = matches!(self.record_op(RecordOp::FindFirst, &first, &mut [])?, Value::Boolean(true));
-        if !found || Self::same_key(&self.row_key(&first)?, &self.row_key(src)?) {
-            return Ok(None);
+        match end {
+            PartEnd::FalseAnswer => Ok(HandBack::Current),
+            PartEnd::ErrorOrSubscriber => {
+                unsupported("Page.GetRecord after a part's error or veto on a page or row not measured (not pinned)")
+            }
         }
-        assume(Assumption::PartCloseOrderLastFirst);
-        Ok(Some(first))
     }
 
     /// Puts the buffer of `src` into the record `dst`, as a page hands it to another record variable.
