@@ -62,8 +62,7 @@ impl Writer {
             // first one whose prefix is not bound again closer (assumed `xml-made-up-prefix`, corpus PR 3069).
             let Some(element) = element else { return tag };
             for (ap, uri) in attributes.filter(looked_up) {
-                let usable =
-                    |q: &str| (ap.is_empty() || ap == q) && mapped(&self.scope, q).is_none_or(|u| u == uri);
+                let usable = |q: &str| (ap.is_empty() || ap == q) && mapped(&self.scope, q).is_none_or(|u| u == uri);
                 let declared = declarations_of(&element, uri)
                     .into_iter()
                     .find(|(q, rebound)| !rebound && usable(q));
@@ -116,7 +115,9 @@ impl Writer {
         let declared = if !ap.is_empty() && mapped(&self.scope, ap).as_deref() == Some(uri) {
             Some(ap.to_string())
         } else {
-            let written = looked_up.clone().filter(|q| mapped(&self.scope, q).as_deref() == Some(uri));
+            let written = looked_up
+                .clone()
+                .filter(|q| mapped(&self.scope, q).as_deref() == Some(uri));
             let nearest = scope_prefix(&self.scope, uri);
             // `InnerXml` takes the tree's choice, which can differ from the nearest one written (X38).
             if !self.path.whole && written.is_some() && written != nearest {
