@@ -327,7 +327,7 @@ impl Session {
 
     /// Whether the test's `Filter.SetFilter` makes the client ask OnFindRecord `-` on this List over a temporary table (al-runner
     /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`). Only the measured shape: a page with Editable = false
-    /// and no SourceTableView, tree repeater, part or page extension, opened with OpenView, with OnFindRecord that only finds Rec and with
+    /// and no SourceTableView, tree repeater, part, page extension or event subscriber, opened with OpenView, with OnFindRecord that only finds Rec and with
     /// OnAfterGetRecord but neither OnNextRecord nor OnAfterGetCurrRecord; the first call of the test but reads; one plain value
     /// on a Code field outside the primary key that leaves 2 of more rows, in primary key order. Of the positions of Rec only
     /// the last row of that view is served: there `=><` stays and cannot step back.
@@ -343,12 +343,13 @@ impl Session {
                 .iter()
                 .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
             && matches!(Self::calls_before(st, PageMethod::SetFilter).as_deref(), Some([]))
-            && page_of(&self.engine(), st).extensions.is_empty()
+            && self.unextended_unsubscribed(st)
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onnextrecord")
             && !self.declares(st, "onaftergetcurrrecord")
             && self.find_record_only_finds(st)
-            && !self.has_tree_repeater(st);
+            && !self.has_tree_repeater(st)
+            && !self.row_trigger_sets_rec_or_header_value(st);
         if !page {
             return Ok(false);
         }
@@ -370,7 +371,9 @@ impl Session {
         let Some(field) = one_plain_value else {
             return Ok(false);
         };
-        if self.table(&rec)?.keys[0].contains(&field)
+        let table = self.table(&rec)?;
+        if table.keys[0].contains(&field)
+            || !Self::group_0_on_stored_fields(&table, &rec.borrow().filters)
             || !self.on_last_row_of_view(&rec)?
             || self.view_row_count(st)? != 2
         {

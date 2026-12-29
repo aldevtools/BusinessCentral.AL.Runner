@@ -5,6 +5,11 @@ table 79900 "NB TG Row"
         field(1; "No."; Integer) { }
         field(2; Kind; Code[10]) { }
         field(3; Note; Text[10]) { }
+        field(5; Look; Code[10])
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("NB TG Look".Kind where("No." = field("No.")));
+        }
     }
     keys
     {
@@ -1014,6 +1019,184 @@ page 79971 "NB TG Tree"
         Setup: Codeunit "NB TG Setup";
         Seen: Integer;
         Level: Integer;
+}
+
+page 79973 "NB TG Subscribed"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+page 79974 "NB TG Sets Rec"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+        Rec.Note := 'SEEN';
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+page 79975 "NB TG FlowField"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+        Look: Record "NB TG Look";
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+            if Look.Get(No) then
+                Look.Delete();
+            Look."No." := No;
+            Look.Kind := Rec.Kind;
+            Look.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+table 79976 "NB TG Look"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Kind; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+codeunit 79977 "NB TG Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB TG Subscribed", 'OnAfterGetRecordEvent', '', false, false)]
+    local procedure Seen(var Rec: Record "NB TG Row")
+    begin
+    end;
 }
 
 table 79956 "NB TG Pair"
