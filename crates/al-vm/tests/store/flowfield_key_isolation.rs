@@ -138,35 +138,40 @@ const LOCKS: [&str; 3] = [
     "L.LockTable();",
 ];
 
-/// After a read only a key with Date lookups has a cell (corpus-pr3013:"RIF Call Order Tests"/IsolationAfterFindFirst_ThenNext
-/// and IsolationChangedInsideFindSetLoop): `Next` and `Find` go on.
+/// Directly after a `FindSet` or a `Get`, under each lookup type, `Next` and `Find` go on
+/// (corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_DateKey, one test per key type).
 #[test]
-fn a_lock_after_a_read_keeps_the_walk_under_a_date_lookup_key() {
+fn a_lock_directly_after_a_read_keeps_the_walk() {
     for lock in LOCKS {
-        gives(
-            &format!("L.SetCurrentKey(G, D); L.FindSet(); repeat {lock} Result += L.Doc; until L.Next() = 0;"),
-            "BCA",
-        );
-        gives(
-            &format!("L.SetCurrentKey(G, D); L.Get('C'); {lock} L.Find('='); L.Next(); Result := L.Doc;"),
-            "A",
-        );
-        gives(
-            &format!(
-                "L.SetCurrentKey(G, D); Ref.GetTable(L); Ref.FindSet(); Ref.LockTable(); Ref.Next(); Ref.SetTable(L); {lock} Result := L.Doc;"
-            ),
-            "C",
-        );
+        for (key, [first, mid, last]) in KEYS {
+            gives(
+                &format!("L.SetCurrentKey({key}); L.FindSet(); {lock} L.Next(); Result := L.Doc;"),
+                mid,
+            );
+            gives(
+                &format!("L.SetCurrentKey({key}); L.Get('{mid}'); {lock} L.Find('='); L.Next(); Result := L.Doc;"),
+                last,
+            );
+            gives(
+                &format!("L.SetCurrentKey({key}); {lock} L.FindSet(); repeat Result += L.Doc; until L.Next() = 0;"),
+                &format!("{first}{mid}{last}"),
+            );
+        }
     }
 }
 
-/// No cell locks after a read under another lookup type: what goes on from the read keeps its refusal.
+/// No cell has a set or a lock after a `Next`, after a write since the read, or a set to another level.
 #[test]
-fn a_lock_after_a_read_under_another_lookup_type_keeps_the_refusal() {
-    for lock in LOCKS {
-        refuses(&format!("L.SetCurrentKey(T); L.FindSet(); {lock} L.Next();"));
-        refuses(&format!("L.SetCurrentKey(T); L.Get('C'); {lock} L.Find('=');"));
-        refuses(&format!("L.SetCurrentKey(C); L.FindSet(); {lock} L.Next();"));
+fn a_lock_no_cell_has_after_a_read_keeps_the_refusal() {
+    for (key, _) in KEYS {
+        let read = format!("L.SetCurrentKey({key}); L.FindSet();");
+        for lock in [LOCKS[0], LOCKS[2]] {
+            refuses(&format!("{read} L.Next(); {lock}"));
+            refuses(&format!("{read} M.Doc := 'Z'; M.Insert(); {lock}"));
+        }
+        for level in ["RepeatableRead", "Default"] {
+            refuses(&format!("{read} L.ReadIsolation(IsolationLevel::{level});"));
+        }
     }
 }
 
