@@ -140,7 +140,10 @@ fn write_edited(edit: &str, code: u8, indented: bool) -> (String, bool) {
     let written = text(al_testkit::run_with(&src, "C", "F", vec![]).map(|(v, _)| v));
     let after = written.split_once("?>").map_or("", |(_, rest)| rest);
     let between = after.split_once('<').map_or(after, |(between, _)| between);
-    (between.to_string(), take_hits().contains(&Assumption::XmlDeclarationLineBreak))
+    (
+        between.to_string(),
+        take_hits().contains(&Assumption::XmlDeclarationLineBreak),
+    )
 }
 
 /// The same for a text no element holds, a document type's system identifier, also beside a declaration value that has
@@ -161,14 +164,24 @@ fn a_disallowed_character_in_a_document_type_keeps_the_older_line_end() {
 fn a_disallowed_character_in_a_declaration_value_does_not_change_the_line_end() {
     // Unindented, a declaration AL made writes what it wrote before, so only the other writes are flagged.
     for (edit, unindented_flagged) in [
-        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0' + B, 'utf-8', ''));", false),
-        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8' + B, ''));", false),
+        (
+            "Doc.SetDeclaration(XmlDeclaration.Create('1.0' + B, 'utf-8', ''));",
+            false,
+        ),
+        (
+            "Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8' + B, ''));",
+            false,
+        ),
         ("Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', B));", false),
         ("Declaration.Version('1.0' + B);", true),
         ("Declaration.Encoding('utf-8' + B);", true),
         ("Declaration.Standalone(B);", true),
     ] {
-        assert_eq!(write_edited(edit, 10, false), ("\r\n".into(), unindented_flagged), "{edit}");
+        assert_eq!(
+            write_edited(edit, 10, false),
+            ("\r\n".into(), unindented_flagged),
+            "{edit}"
+        );
         assert_eq!(write_edited(edit, 32, true), ("\r\n ".into(), true), "{edit}");
     }
 }
