@@ -103,7 +103,9 @@ pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: 
         FieldKind::UnitAmount if !from28 && !unit_amount_places_on_27(template) => Route::Variable,
         FieldKind::Expression if !from28 && !covered_field_template(template) => Route::Refused,
         // Measured with the field's places (corpus PR 3028); another standard format beside text keeps the former answer.
-        FieldKind::Expression if !from28 => Route::Field { unpadded: template != "<Standard Format,0> EUR" },
+        FieldKind::Expression if !from28 => Route::Field {
+            unpadded: template != "<Standard Format,0> EUR",
+        },
         _ => Route::Field { unpadded: false },
     }
 }
