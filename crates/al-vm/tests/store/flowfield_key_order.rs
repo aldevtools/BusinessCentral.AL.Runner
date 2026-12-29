@@ -1116,6 +1116,7 @@ fn no_find_runs_after_a_read_under_another_key() {
     no_find_runs_after(&[
         "L.Get('B', 10); L.SetCurrentKey(ByFirst);",
         "L.FindFirst(); L.SetCurrentKey(ByFirst); L.SetRange(Note, '');",
+        "Commit(); L.GetBySystemId(IdOf('B', 10)); L.SetCurrentKey(ByFirst); L.SetRange(Note, '');",
         "L.SetCurrentKey(BySecond); L.Get('B', 10); L.SetCurrentKey(ByFirst);",
         "L.SetCurrentKey(ByNumber); L.FindFirst(); L.SetCurrentKey(ByFirst);",
     ]);

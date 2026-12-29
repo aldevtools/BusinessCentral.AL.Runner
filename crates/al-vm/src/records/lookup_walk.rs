@@ -10,6 +10,7 @@
 //!
 //! Entry points: `lookup_walk_before`, `lookup_walk_after`, `stamp_lookup_walk`.
 
+use super::flowfield_key::Place;
 use super::*;
 use al_builtins::key_walk::{KeyWalk, Stamp, Stand};
 
@@ -17,10 +18,12 @@ use al_builtins::key_walk::{KeyWalk, Stamp, Stand};
 pub(super) enum WalkFrom {
     Nothing,
     /// `Find()` or `Find('=…')` on a variable with this stamp: an answer of false leaves the buffer as that read filled it.
-    FindFromStamp(Stand),
+    FindFromStamp(KeyWalk),
     /// `Next`: the walk of the variable, which the row it reads would end.
     Next(KeyWalk),
     Modify(ModifyFrom),
+    /// `SetPosition` on the row of a measured read: what is left of that walk.
+    SetPosition(KeyWalk),
 }
 
 /// What a `Modify` starts from: the writes counted before it, whether the stamp was valid, and the values of the stored
@@ -117,6 +120,7 @@ impl Session {
                 })),
                 own_moved: false,
             },
+            ..Default::default()
         };
         r.settle_key_walk(walk);
     }
@@ -153,6 +157,7 @@ impl Session {
     /// What a call of `method` leaves of the stamp ([`stands`]). Under a key of the table no stamp stands.
     fn method_on_walk(method: RecordOp, rec: &Rec, args: &[Value]) {
         let mut r = rec.borrow_mut();
+        r.key_walk.positioned = None;
         if r.adhoc.is_none() {
             r.key_walk.forward = None;
             r.key_walk.stand.stamp = None;
@@ -212,13 +217,25 @@ impl Session {
                 [Value::Text(which)] => ["=", "=>", "=<", "=><"].contains(&which.as_str()),
                 _ => false,
             };
-        let before = equal.then(|| rec.borrow().key_walk.stand.clone());
+        let before = equal.then(|| rec.borrow().key_walk.turned());
+        let positions = method == RecordOp::SetPosition && self.place_in_buffer(rec, t) == Place::Read;
+        let read = if positions {
+            rec.borrow().key_walk.stand.stamp.clone()
+        } else {
+            None
+        };
         Self::method_on_walk(method, rec, args);
-        if let Some(before) = before.filter(|b| b.stamp.is_some()) {
+        if positions {
+            return Ok(WalkFrom::SetPosition(KeyWalk {
+                positioned: read,
+                ..rec.borrow().key_walk.stand.clone().into()
+            }));
+        }
+        if let Some(before) = before.filter(|b| b.stand.stamp.is_some()) {
             // After a set read BC compares the looked up values it kept, not those of now: after a write of a lookup source
             // every one of these forms stays on the row, and the answer and the next row are others (assumption
             // `flowfield-lookup-key-order`, measured on a local BC for corpus PR 3024).
-            let source_written = (before.stamp.as_deref()).is_some_and(|s| {
+            let source_written = (before.stand.stamp.as_deref()).is_some_and(|s| {
                 let mut sources = s.writes.iter().filter(|(o, _)| *o != t.object);
                 !s.point && sources.any(|&(o, n)| self.tx.write_counts.of_tables(&[o]) != n)
             });
@@ -259,17 +276,25 @@ impl Session {
                 if !stepped || !goes_forward(&walk, &r) {
                     walk.forward = None;
                 }
+                // A `Next` that answered 0 read no row: the buffer is still the one of the read before.
+                if matches!(done, Ok(Value::Integer(n)) if *n != 0) {
+                    walk.row.clear();
+                }
                 r.settle_key_walk(walk);
                 r.set_read_of_key_walk();
             }
             WalkFrom::Modify(from) => self.own_modify_in_walk(rec, t, from),
+            WalkFrom::SetPosition(walk) if done.is_ok() => rec.borrow_mut().settle_key_walk(walk),
+            WalkFrom::SetPosition(_) => {}
             // The buffer is as the read before filled it, and `Next` reads the rows of now from there, whatever another
             // variable wrote in between (corpus-pr3024:"REC KLC Tests"/Equal_Rec). No cell has a rollback there.
             WalkFrom::FindFromStamp(before) if matches!(done, Ok(Value::Boolean(false))) => {
-                let same = (before.stamp.as_deref()).is_some_and(|s| s.rollbacks == self.rollbacks);
-                if same && !before.own_moved {
+                let same = (before.stand.stamp.as_deref()).is_some_and(|s| s.rollbacks == self.rollbacks);
+                if same && !before.stand.own_moved {
                     self.stamp_lookup_walk(rec, t, false);
-                    rec.borrow_mut().set_read_of_key_walk();
+                    let mut r = rec.borrow_mut();
+                    r.key_walk.row = before.row;
+                    r.set_read_of_key_walk();
                 }
             }
             WalkFrom::Nothing | WalkFrom::FindFromStamp(_) => {

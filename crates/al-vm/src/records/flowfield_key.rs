@@ -195,7 +195,7 @@ impl Session {
 
     /// `row`, the row that `Find()` or `Find('=')` read by the primary key of the buffer: under a measured lookup key it has
     /// to stand at the position of the buffer too ([`Session::row_at_position`]). Any other key finds the row by its primary
-    /// key. [`Session::equal_on_unread_blank`] refuses what is not measured of it.
+    /// key. [`Session::unmeasured_equal_answer`] refuses what is not measured of it.
     pub(super) fn row_of_find_equal(
         &mut self,
         rec: &Rec,
@@ -209,29 +209,80 @@ impl Session {
         self.row_at_position(rec, t, row, &pos)
     }
 
-    /// Whether `method` is `Find()` or `Find('=')` from a buffer whose lookups of the key are all blank and were not
-    /// filled by a measured read under that key. A row it would find is refused: BC finds nothing there, after a find of
-    /// one primary key through a RecordRef (corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank) and from a Record or a
-    /// RecordRef whose primary key was assigned in code, though the row's looked up value is blank too
-    /// (corpus-pr3013:"RIF Matrix Tests"/Blank_CodeKey and its Integer, Text and Boolean siblings; assumption
-    /// `flowfield-lookup-key-order`). Through a RecordRef an earlier read does not count: not measured here.
-    pub(super) fn equal_on_unread_blank(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<bool, Signal> {
+    /// The answer of `method`, a `Find()` or `Find('=')`, that is refused because no cell has it.
+    ///
+    /// True from a buffer whose lookups of the key are all blank and were not filled by a measured read under that key:
+    /// BC finds nothing there, after a find of one primary key through a RecordRef
+    /// (corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank) and from a Record or a RecordRef whose primary key was
+    /// assigned in code, though the row's looked up value is blank too (corpus-pr3013:"RIF Matrix Tests"/Blank_CodeKey and
+    /// its Integer, Text and Boolean siblings; assumption `flowfield-lookup-key-order`). Through a RecordRef an earlier
+    /// read does not count: not measured here. False after a `SetPosition` ([`Place::Positioned`]).
+    pub(super) fn unmeasured_equal_answer(
+        &self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &[Value],
+    ) -> Result<Option<bool>, Signal> {
         let equal = matches!(args, []) || matches!(args, [Value::Text(w)] if w.as_str() == "=");
         if method != RecordOp::Find || !equal {
-            return Ok(false);
+            return Ok(None);
         }
         let t = self.table(rec)?;
         if !self.measured_lookup_key(rec, &t) {
-            return Ok(false);
+            return Ok(None);
         }
         let by_ref = empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::RecordRef;
+        Ok(match self.place_in_buffer(rec, &t) {
+            Place::Read if !by_ref => None,
+            Place::Positioned => Some(false),
+            _ => self.lookups_blank(rec, &t).then_some(true),
+        })
+    }
+
+    /// Whether every lookup of the key of `rec` is blank in its buffer.
+    fn lookups_blank(&self, rec: &Rec, t: &TableDef) -> bool {
         let r = rec.borrow();
-        let stand = &r.key_walk.stand;
-        let read =
-            !by_ref && stand.read == r.fields.read_id() && stand.stamp.as_deref().is_some_and(|s| s.sorts_as(&r));
-        let calc = self.calc_of(&t);
+        let calc = self.calc_of(t);
         let mut lookups = t.keys[r.key].iter().filter(|&&p| calc(p).is_some());
-        Ok(!read && lookups.all(|&p| crate::recmeta::is_blank(&r.fields[p]).unwrap_or(true)))
+        lookups.all(|&p| crate::recmeta::is_blank(&r.fields[p]).unwrap_or(true))
+    }
+
+    /// Where the values of the lookup key in the buffer of `rec`, which `Find` starts from, came from: the one place that
+    /// says which states are measured.
+    pub(super) fn place_in_buffer(&self, rec: &Rec, t: &TableDef) -> Place {
+        let r = rec.borrow();
+        let walk = &r.key_walk;
+        let stands = |s: Option<&al_builtins::key_walk::Stamp>| {
+            walk.stand.read == r.fields.read_id()
+                && s.is_some_and(|s| s.sorts_as(&r) && s.rollbacks == self.rollbacks)
+                && (Session::position_fields(t, r.key).iter())
+                    .all(|&p| walk.row.get(p).is_some_and(|v| v.identical(&r.fields[p])))
+        };
+        if stands(walk.stand.stamp.as_deref()) {
+            return Place::Read;
+        }
+        let blank = self.lookups_blank(rec, t);
+        if stands(walk.positioned.as_deref()) && !blank {
+            return Place::Positioned;
+        }
+        // `position` alone does not say it: `SetRange` empties it. `row_id` stays until a `Clear`.
+        let row_read = r.position.is_some() || r.row_origin.is_some() || r.row_id.is_some();
+        match blank && !row_read && !r.fields_from_other {
+            true => Place::NeverRead,
+            false => Place::Unmeasured,
+        }
+    }
+
+    /// Whether a `Find` with `args` under a Code lookup key starts from a measured place.
+    fn find_from_measured_place(&self, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
+        match self.place_in_buffer(rec, t) {
+            Place::Read | Place::NeverRead => true,
+            Place::Positioned => {
+                matches!(args, [Value::Text(w)] if w.as_str() == "=")
+                    && empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::Record
+            }
+            Place::Unmeasured => false,
+        }
     }
 
     /// What the filters of `rec` leave of its primary keys: [`OneKey::One`] for one value (`3`, `3|3` and `3&3`, not
@@ -577,7 +628,7 @@ impl Session {
             return Ok(false);
         }
         let t = self.table(rec)?;
-        if !self.code_lookup_key(rec, &t) {
+        if !self.code_lookup_key(rec, &t) || method == RecordOp::Find && !self.find_from_measured_place(rec, &t, args) {
             return Ok(false);
         }
         // These select rows by the filters, where the key's own walk refuses the same range.
@@ -801,6 +852,21 @@ fn selects_by_order(e: &FilterExpr) -> bool {
         FilterExpr::UnpinnedText(inner) | FilterExpr::UnpinnedMatch(inner, _) => selects_by_order(inner),
         _ => false,
     }
+}
+
+/// What `Find` starts from under a lookup key ([`Session::place_in_buffer`]).
+#[derive(PartialEq)]
+pub(super) enum Place {
+    /// The row of a measured read under this key, its key fields not assigned since.
+    Read,
+    /// That row, then `SetPosition` as the last call: only `Find('=')` of a Record that finds the row is measured
+    /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads).
+    Positioned,
+    /// No row was read into the variable, no other variable's fields went into it and its lookups are blank; the primary
+    /// key may be assigned (corpus-pr3013:"RIF Matrix Tests"/Blank_CodeKey).
+    NeverRead,
+    /// Anything else: a find of one primary key, a read under another key, an assignment after the read, a rollback.
+    Unmeasured,
 }
 
 /// What the filters of a record leave of its primary keys ([`Session::one_primary_key`]).
