@@ -24,12 +24,6 @@ codeunit 78665 "Neighbors BE Unmeasured Tests"
     end;
 
     [Test]
-    procedure VetoDelayed_Named()
-    begin
-        DelayedVeto('O:no');
-    end;
-
-    [Test]
     procedure VetoWorksheet_Exit()
     var
         P: TestPage "Neighbors BE Work";
@@ -53,6 +47,13 @@ codeunit 78665 "Neighbors BE Unmeasured Tests"
         P.Name.SetValue('b');
         P.Close();
         CheckNotStored(0);
+    end;
+
+    // Last: main refuses it, and the tests that ran after it would be flagged there.
+    [Test]
+    procedure VetoDelayed_Named()
+    begin
+        DelayedVeto('O:no');
     end;
 
     local procedure SplitVeto(Mode: Text)
