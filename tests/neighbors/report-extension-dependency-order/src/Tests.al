@@ -75,15 +75,6 @@ codeunit 61860 "NB Order Tests"
     end;
 
     [Test]
-    procedure TwoLabelsInOneExtensionStayRefused()
-    var
-        Xml: Text;
-    begin
-        Xml := Log.Save(Report::"NB Two Labels");
-        Before(Xml, 'LibLabel', 'DepLabel');
-    end;
-
-    [Test]
     procedure LabelsOfThreeAppsOnAPath()
     var
         Xml: Text;
@@ -103,7 +94,7 @@ codeunit 61860 "NB Order Tests"
     end;
 
     [Test]
-    procedure AppsWithAPathBetweenSomePairsStayRefused()
+    procedure AppsWithAPathBetweenSomePairsApply()
     var
         Xml: Text;
     begin

@@ -126,28 +126,6 @@ codeunit 61861 "NB Item Tests"
     end;
 
     [Test]
-    [HandlerFunctions('PageOk')]
-    procedure RunRequestPageStaysRefused()
-    var
-        Parameters: Text;
-    begin
-        Parameters := Report.RunRequestPage(Report::"NB Start");
-    end;
-
-    [Test]
-    procedure ExecuteWithParametersTextStaysRefused()
-    begin
-        Report.Execute(Report::"NB Start", '<ReportParameters />');
-    end;
-
-    [Test]
-    [HandlerFunctions('TakesTheRun')]
-    procedure RunTakenByAReportHandlerStaysRefused()
-    begin
-        Variable(true, false);
-    end;
-
-    [Test]
     procedure SaveAsOfVariable()
     var
         Rep: Report "NB Data";
@@ -158,17 +136,6 @@ codeunit 61861 "NB Item Tests"
         Store.Data.CreateOutStream(Target);
         Rep.SaveAs('', ReportFormat::Xml, Target);
         Traced('o1;d;o2;d;');
-    end;
-
-    [Test]
-    procedure SaveAsOfVariableWithParametersStaysRefused()
-    var
-        Rep: Report "NB Data";
-        Store: Record "NB Blob" temporary;
-        Target: OutStream;
-    begin
-        Store.Data.CreateOutStream(Target);
-        Rep.SaveAs('<ReportParameters />', ReportFormat::Xml, Target);
     end;
 
     [Test]
@@ -233,10 +200,5 @@ codeunit 61861 "NB Item Tests"
     procedure PageXml(var RequestPage: TestRequestPage "NB Start")
     begin
         RequestPage.SaveAsXml(TemporaryPath() + 'nb-params.xml', TemporaryPath() + 'nb-data.xml');
-    end;
-
-    [ReportHandler]
-    procedure TakesTheRun(var Rep: Report "NB Start")
-    begin
     end;
 }

@@ -1994,6 +1994,16 @@ fn target_table(base_items: &[ir::ReportItem], item: ir::ItemAnchor) -> Option<u
     }
 }
 
+/// The item of the report above `base_parent` that the DataItemLinkReference of `raw` names, at every place beside or in a
+/// nested item of the report (assumption `report-dependency-sibling-items`).
+fn linked_ancestor(cx: &ExtContext, raw: &RawItem, base_parent: Option<usize>) -> Option<usize> {
+    let property = (raw.section.properties()).find(|p| p.name().eq_ignore_ascii_case("DataItemLinkReference"))?;
+    let name = crate::scan::unquote_double(property.value_text().trim());
+    std::iter::successors(base_parent, |&p| cx.base_items[p].parent)
+        .skip(1)
+        .find(|&p| cx.base_items[p].name.eq_ignore_ascii_case(&name))
+}
+
 /// The IR of the reportextension `cx.oi`, why it cannot run if it cannot, and whether it rests on the assumption
 /// `report-dependency-sibling-items`.
 pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<String>, bool) {
@@ -2169,18 +2179,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             .section
             .properties()
             .any(|p| p.name().eq_ignore_ascii_case("DataItemLink"));
-        // The item of the report above the parent that DataItemLinkReference names, at every place beside or in a nested item of
-        // the report (assumption `report-dependency-sibling-items`).
-        let ancestor = raw
-            .section
-            .properties()
-            .find(|p| has_link && p.name().eq_ignore_ascii_case("DataItemLinkReference"))
-            .and_then(|p| {
-                let name = crate::scan::unquote_double(p.value_text().trim());
-                std::iter::successors(base_parent, |&p| cx.base_items[p].parent)
-                    .skip(1)
-                    .find(|&p| cx.base_items[p].name.eq_ignore_ascii_case(&name))
-            });
+        let ancestor = has_link.then(|| linked_ancestor(cx, raw, base_parent)).flatten();
         let enclosing = |name: &str| {
             // Issue #7904 and corpus PR #1358: corpus:reportextension:"RPT Parent Link Extension".
             let anchor = base_parent
