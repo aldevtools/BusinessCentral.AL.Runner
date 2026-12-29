@@ -299,10 +299,11 @@ impl<'a> Checker<'a> {
             // The lowering refuses the statement and names the type, so the names it may supply are no errors of the app.
             self.diags.truncate(found);
         }
-        if own_region && let Some(draft) = self.with_draft.take() {
-            if !draft.unserved {
-                self.check_region(sc, node, &draft, raised);
-            }
+        if own_region
+            && let Some(draft) = self.with_draft.take()
+            && !draft.unserved
+        {
+            self.check_region(sc, node, &draft, raised);
         }
     }
 
