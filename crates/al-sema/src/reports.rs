@@ -2025,6 +2025,16 @@ fn linked_ancestor(
         .find(|&p| cx.base_items[p].name.eq_ignore_ascii_case(&name))
 }
 
+/// Refuses the DataItemLinkReference the added item `raw` writes where no cell pins what it names.
+fn refuse_unpinned_reference(raw: &RawItem, unpinned: bool, reasons: &mut Vec<String>) {
+    if unpinned && has_explicit_reference(raw) {
+        reasons.push(format!(
+            "dataitem {}: DataItemLinkReference on an item added by addfirst, addlast or addafter is not pinned",
+            raw.name
+        ));
+    }
+}
+
 /// The IR of the reportextension `cx.oi`, why it cannot run if it cannot, and whether it rests on the assumption
 /// `report-dependency-sibling-items`.
 pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<String>, bool) {
@@ -2222,12 +2232,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
         let pinned = pinned_link_anchor(raw, &place, base_parent, parent, foreign_parent);
         assumed |= ancestor.is_some_and(|p| !pinned || Some(p) != base_parent);
         assumed |= in_foreign && has_explicit_reference(raw);
-        if has_explicit_reference(raw) && ancestor.is_none() && !in_foreign && !pinned {
-            reasons.push(format!(
-                "dataitem {}: DataItemLinkReference on an item added by addfirst, addlast or addafter is not pinned",
-                raw.name
-            ));
-        }
+        refuse_unpinned_reference(raw, ancestor.is_none() && !in_foreign && !pinned, &mut reasons);
         refuse_implicit_link(cx, j, pinned_owner, placement_index, &mut reasons);
         added.push(ir::AddedItem {
             item,
