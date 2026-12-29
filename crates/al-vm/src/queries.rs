@@ -1225,6 +1225,9 @@ impl Session {
         settings: &RowSettings,
     ) -> Result<(QueryRows, Stamps), Signal> {
         self.query_tables_group1(def)?;
+        if def.columns.iter().any(|c| c.flow_table_filtered) {
+            assume(Assumption::QueryFlowfieldOfTableFilteredItem);
+        }
         let stamps = self.query_stamps(def);
         for (table, _) in &stamps {
             self.note_table_read(*table);

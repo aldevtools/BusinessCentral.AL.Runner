@@ -1,6 +1,6 @@
 //! What a TestPage SetValue makes of the entry on an Enum or Option control, before the generic conversion: a Text handed in a
 //! Variant, and the entries a request page control bound to an Option or Enum field of a global record takes (moved out of
-//! controls.rs; al-runner issue 7376).
+//! controls.rs; al-runner issue 7376), and a text of spaces on a request page's Enum variable (al-runner issue 12433).
 
 use super::*;
 
@@ -35,6 +35,50 @@ pub(super) fn record_choice_field(program: &ir::Program, report: usize, ctl: &ir
 }
 
 impl Session {
+    /// Whether a text of spaces selects the blank member `member` on this control: the report's own request page control over
+    /// an Enum variable, where `member` has the caption `' '` and is the only member that shows blank. Its name, ordinal,
+    /// position and declaring object do not matter (al-runner issue 12433; corpus probe EnumBlankRequestPage.al, corpus pull
+    /// request 3039). The control has no property but ApplicationArea, Caption and ToolTip, no `modify` of an extension names
+    /// it, it has no trigger but OnValidate, and the report has no source record. The empty text, a Text in a Variant and
+    /// every other control keep the caller's refusal. `TestField.Value :=` reaches this gate too, as it does what SetValue does
+    /// (corpus:"Probe Test Page Forms"/Value_AssignOnEditableField_VersusSetValue).
+    pub(super) fn request_variable_takes_spaces(
+        &self,
+        st: &St,
+        idx: usize,
+        (id, member): (u32, i32),
+        from_variant: bool,
+    ) -> bool {
+        if from_variant || !self.is_request_page(st) {
+            return false;
+        }
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        let object = &engine.program.objects[id as usize];
+        let blank = |text: &str| text.chars().all(|c| c == ' ');
+        // What a member shows: its caption, else its name.
+        let shows = |v: i32, name: &str| match object.enum_captions.iter().find(|(w, _)| *w == v) {
+            Some((_, caption)) => blank(caption),
+            None => blank(name),
+        };
+        let serves = matches!(ctl.binding, ir::Binding::Var(_))
+            && ctl.owner.is_none()
+            && ctl.ext_triggers.is_empty()
+            && ctl.ext_modifies.is_empty()
+            && ctl.triggers.iter().all(|(n, _)| n == "onvalidate")
+            && ctl
+                .props
+                .iter()
+                .all(|(n, _)| matches!(n.as_str(), "applicationarea" | "caption" | "tooltip"))
+            && !self.has_source(st)
+            && object.enum_captions.iter().any(|(v, c)| *v == member && c == " ")
+            && object.enum_values.iter().filter(|(v, n)| shows(*v, n)).count() == 1;
+        if serves {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RequestPageVariableEnumSpaces);
+        }
+        serves
+    }
+
     /// The Option or Enum field of a request page control of the pinned shape (`record_choice_field`).
     pub(super) fn request_record_choice_type(&self, st: &St, idx: usize) -> Option<RtType> {
         if !self.is_request_page(st) {

@@ -549,6 +549,7 @@ impl Builder<'_> {
             ty: rt,
             static_filter,
             flow_below_join: false,
+            flow_table_filtered: false,
             properties: property_names(sec),
         });
         self.tys.push(ty);
@@ -694,6 +695,23 @@ impl Builder<'_> {
                 .all(|o| o.method.is_none() && o.static_filter.is_none() && !o.reverse_sign)
     }
 
+    /// A plain column of the deepest dataitem of a default-join chain, filtered by that dataitem's DataItemTableFilter (which
+    /// makes it an inner join, below), in a query whose only other method is `Count` and that filters no column itself
+    /// (assumption `query-flowfield-of-table-filtered-item`, corpus PR 3034).
+    fn table_filtered_flow_shape(&self, c: &ir::QueryColumn) -> bool {
+        let item = &self.items[c.item];
+        !item.table_filter.is_empty()
+            && !item.properties.iter().any(|p| p == "sqljointype")
+            && !self.items.iter().any(|i| i.right_outer || i.parent == Some(c.item))
+            && c.method.is_none()
+            && !c.filter_element
+            && !c.reverse_sign
+            && self
+                .columns
+                .iter()
+                .all(|o| o.static_filter.is_none() && matches!(o.method, None | Some(ir::QueryMethod::Count)))
+    }
+
     /// Combinations whose result the corpus does not pin.
     fn validate(&mut self, order_by: &[(usize, bool)], top: i32) {
         // Aggregates over a left outer join skip the missing side: sum 0 and count 0 for a parent
@@ -709,6 +727,7 @@ impl Builder<'_> {
         let any_right = self.items.iter().any(|i| i.right_outer);
         let grouped = self.columns.iter().any(|c| c.method.is_some());
         let mut below_join = Vec::new();
+        let mut table_filtered = Vec::new();
         for (ci, c) in self.columns.iter().enumerate() {
             let item = &self.items[c.item];
             let Some(field) = c.field else { continue };
@@ -764,7 +783,17 @@ impl Builder<'_> {
                     && (!c.filter_element || filter_pinned)
                     && !c.reverse_sign
                     && c.static_filter.is_none();
-                if f.class != FieldClass::Normal && !pinned {
+                if f.class == FieldClass::Normal || pinned {
+                    continue;
+                }
+                if f.class == FieldClass::FlowField
+                    && matches!(kind, Some("min" | "count" | "exist"))
+                    && top <= 0
+                    && !order_by.iter().any(|&(o, _)| o == ci)
+                    && self.table_filtered_flow_shape(c)
+                {
+                    table_filtered.push(ci);
+                } else {
                     let r = format!(
                         "column {} reads a FlowField of an outer-joined dataitem (not pinned)",
                         c.name
@@ -775,6 +804,9 @@ impl Builder<'_> {
         }
         for ci in below_join {
             self.columns[ci].flow_below_join = true;
+        }
+        for ci in table_filtered {
+            self.columns[ci].flow_table_filtered = true;
         }
         // A table filter on the optional side of an outer join acts after the join: a parent row
         // whose joined row is missing or fails the filter is gone, so the join is an inner join. A static ColumnFilter is
