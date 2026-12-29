@@ -88,7 +88,13 @@ pub(super) fn format_decimal_field(
     // `format_field_string`.
     let mode = int_arg(args, 4).unwrap_or(0);
     let gated = mode == 1;
-    let plain = |ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]| {
+    let lone = |t: &str| {
+        t.to_ascii_lowercase()
+            .strip_prefix("<standard format,")
+            .and_then(|n| n.strip_suffix('>'))
+            .is_some_and(|n| n.parse::<i32>().is_ok())
+    };
+    let plain= |ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]| {
         if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
             format_2(ctx, r, &mut args[..3])
         } else {
@@ -116,6 +122,16 @@ pub(super) fn format_decimal_field(
                 && !ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28)
             {
                 return plain(ctx, r, args);
+            }
+            // A lone `<Standard Format,N>` with a Length is not measured on a field: the former answer, here and in
+            // `format_field_string`, which refuses the Length of 0, 1 and 9.
+            if len != 0 && lone(t) {
+                if mode == 2 && !FIELD_FORMAT_STRINGS.contains(&t) {
+                    return plain(ctx, r, args);
+                }
+                if t != "<Standard Format,2>" && !covered_field_template(t) {
+                    return Err(unpinned_field_string(t));
+                }
             }
             if t != "<Standard Format,2>" {
                 // A field with an AutoFormatExpression (mode 3) takes only the covered strings on the 27 series.
@@ -211,7 +227,7 @@ fn format_field_string(
         template,
         "<Standard Format,0>" | "<Standard Format,1>" | "<Standard Format,9>"
     );
-    if lone_standard && (len == 0 || former) {
+    if lone_standard {
         let mut text = crate::pagefmt::decimal_text(&rounded, (min, max));
         if template != "<Standard Format,0>" {
             text.retain(|c| c != ',');
@@ -234,12 +250,11 @@ fn format_field_string(
     if !unit_amount && template.contains("<1000Character,") && matches!(out, Err(Signal::Error(_))) {
         return Err(unpinned_field_string(template));
     }
-    let pinned = !lone_standard
-        && if unit_amount {
-            FIELD_FORMAT_STRINGS.contains(&template) || formats_like_a_variable(ctx, d, len, template, &out)
-        } else {
-            covered_field_template(template)
-        };
+    let pinned = if unit_amount {
+        FIELD_FORMAT_STRINGS.contains(&template) || formats_like_a_variable(ctx, d, len, template, &out)
+    } else {
+        covered_field_template(template)
+    };
     if !pinned && !matches!(out, Err(Signal::Unsupported(_))) {
         assume(Assumption::DecimalFieldFormatString);
     }
@@ -683,8 +698,9 @@ mod tests {
         }
     }
 
-    /// Issue 8389: a Decimal field with places, in a standard format or a `<Standard Format,N>` string, takes no length: no
-    /// case measures one.
+    /// Issue 8389: a Decimal field with places, in a standard format or a lone `<Standard Format,N>` string, takes no length:
+    /// no case measures one. The Length cells of corpus:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithTheFewestPlaces
+    /// are all other strings.
     #[test]
     fn a_decimal_field_with_places_and_a_length_refuses() {
         let field = |len: i32, std: Value| {
@@ -708,6 +724,15 @@ mod tests {
                 text(call(&mut ctx, "System.FormatDecimalField#1", field(0, std))),
                 "1,234.50"
             );
+        }
+        for n in [1, 2, 3, 4, 9] {
+            for len in [3, -3, 20] {
+                let string = t(&format!("<Standard Format,{n}>"));
+                assert!(
+                    refused(call(&mut ctx, "System.FormatDecimalField#1", field(len, string))),
+                    "{len} {n}"
+                );
+            }
         }
     }
 
