@@ -770,6 +770,121 @@ fn a_record_ref_metadata_call_answers_for_every_setter_and_group() {
     Built::from_source(OTHER).run_in("G", "RefCurrentCompany").unwrap();
 }
 
+/// A record that set a filter in group 1 on a FlowField, handed by value. Rows 1 to 4; the parent of rows 1 and 3 has Tag 1.
+const FLOW_SET: &str = r#"
+table 70970 "LT G1 Parent"
+{
+    fields { field(1; Id; Integer) { } field(2; Tag; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+table 70971 "LT G1 Child"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Par; Integer) { }
+        field(3; ParTag; Integer) { FieldClass = FlowField; CalcFormula = lookup("LT G1 Parent".Tag where(Id = field(Par))); }
+        field(4; HasPar; Boolean) { FieldClass = FlowField; CalcFormula = exist("LT G1 Parent" where(Id = field(Par), Tag = const(1))); }
+    }
+    keys { key(PK; Id) { } }
+}
+codeunit 70972 G
+{
+    local procedure Seed()
+    var P: Record "LT G1 Parent"; C: Record "LT G1 Child"; I: Integer;
+    begin
+        for I := 1 to 4 do begin
+            P.Id := I; P.Tag := I mod 2; P.Insert();
+            C.Id := I; C.Par := I; C.Insert();
+        end;
+    end;
+
+    local procedure Rows(): Integer
+    var C: Record "LT G1 Child";
+    begin
+        exit(C.Count());
+    end;
+
+    local procedure Reads(X: Record "LT G1 Child"): Integer
+    begin
+        exit(X.Count());
+    end;
+
+    local procedure Adds(X: Record "LT G1 Child"): Integer
+    begin
+        X.FilterGroup(1); X.SetRange(Id, 2, 4); X.FilterGroup(0);
+        exit(X.Count());
+    end;
+
+    local procedure TakesBack(X: Record "LT G1 Child"): Integer
+    begin
+        X.FilterGroup(1); X.SetRange(ParTag); X.FilterGroup(0);
+        exit(X.Count());
+    end;
+
+    local procedure RefReads(X: Record "LT G1 Child"): Integer
+    var RR: RecordRef;
+    begin
+        RR.GetTable(X);
+        exit(RR.Count());
+    end;
+
+    procedure LookupReads(): Integer
+    var A: Record "LT G1 Child"; N: Integer;
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(ParTag, 1); A.FilterGroup(0);
+        N := Reads(A); exit(N * 10 + Rows());
+    end;
+
+    procedure LookupAdds(): Integer
+    var A: Record "LT G1 Child"; N: Integer;
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(ParTag, 1); A.FilterGroup(0);
+        N := Adds(A); exit(N * 10 + Rows());
+    end;
+
+    procedure LookupTakesBack(): Integer
+    var A: Record "LT G1 Child"; N: Integer;
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(ParTag, 1); A.FilterGroup(0);
+        N := TakesBack(A); exit(N * 10 + Rows());
+    end;
+
+    procedure LookupRefReads(): Integer
+    var A: Record "LT G1 Child"; N: Integer;
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(ParTag, 1); A.FilterGroup(0);
+        N := RefReads(A); exit(N * 10 + Rows());
+    end;
+
+    procedure ExistReads(): Integer
+    var A: Record "LT G1 Child";
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(HasPar, true); A.FilterGroup(0);
+        exit(Reads(A));
+    end;
+}
+"#;
+
+// Issue 12500, cells C8Callee, C8CalleeGroup1Add, C8CalleeTakeBack and C8GetTable under the lookup set: the callee's record
+// and a third variable read the table's one set. No cell hands over the holder of a set on an Exist FlowField.
+#[test]
+fn the_holder_of_a_lookup_set_handed_by_value_keeps_the_table_s_set() {
+    for (p, want) in [
+        ("LookupReads", 22),
+        ("LookupAdds", 11),
+        ("LookupTakesBack", 44),
+        ("LookupRefReads", 22),
+    ] {
+        al_builtins::assumptions::clear_hits();
+        let mut b = Built::from_source(FLOW_SET);
+        assert_eq!(int(b.run_in("G", p)), want, "{p}");
+        assert!(!al_builtins::assumptions::take_hits().is_empty(), "{p}");
+    }
+    let refused = Built::from_source(FLOW_SET).run_in("G", "ExistReads");
+    assert!(matches!(refused, Err(Signal::Unsupported(_))), "{refused:?}");
+}
+
 // Issue 12500, cell C9RefRecordId.
 #[test]
 fn a_record_ref_record_id_after_a_read_is_the_first_row_of_the_set() {

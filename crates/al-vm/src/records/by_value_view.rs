@@ -1607,7 +1607,7 @@ impl Session {
         // The `where()` of the data item whose record a Validate statement hands on ([`Session::own_rec_hand_on`]).
         let where_held = measured == Some(Evidence::Assumed(Assumption::ByValueValidateHandOn))
             && self.holds_item_view_filters(source);
-        let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s);
+        let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s, Some(source));
         let mut c = copy.borrow_mut();
         if auto_calc_dropped {
             c.auto_calc.clear();
@@ -1665,7 +1665,7 @@ impl Session {
             }
             None if session_caller => {
                 fresh_copy(&mut c);
-                c.view_assumptions = [Assumption::ByValueSessionCompany].into();
+                c.view_assumptions = self.session_caller_assumptions(&s);
             }
             // Only a copy main refused: the further states the cells of al-runner issue 12371 measure.
             None if measured.is_some() && self.handed_state_fresh(source, &s, call) => {

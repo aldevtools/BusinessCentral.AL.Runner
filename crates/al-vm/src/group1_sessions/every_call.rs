@@ -137,6 +137,21 @@ impl Session {
         rec.borrow().row_id.is_some() && self.carries_group1_set(rec)
     }
 
+    /// `rec` holds the set of its table and `f` is the set's filter on a Lookup FlowField: a by-value copy of `rec` keeps it
+    /// like one on a stored field (cells C8* under the lookup set; no cell hands over the holder of another FlowField set).
+    pub(crate) fn holds_lookup_filter(&self, rec: &Rec, f: &FieldFilter) -> bool {
+        let r = rec.borrow();
+        let schema = self.engine.program.objects[r.table as usize].table.as_ref();
+        let calc = schema
+            .and_then(|s| s.fields.get(f.field))
+            .and_then(|d| d.calc.as_ref());
+        let entry = self.global_group1.filters.by_table.get(&r.table);
+        f.group == 1
+            && calc.is_some_and(|c| c.method == CalcMethod::Lookup)
+            && entry.is_some_and(|e| e.temporary_not_at_clears.is_none() && e.signature == group1_signature(&r))
+            && self.set_field_rest(rec, f.field, Some(&f.expr)).is_none()
+    }
+
     /// Why a set with a filter on field `field` is not served: `None` for a stored field or a FlowFilter of a form the
     /// other rules of the set serve, and for a Lookup or Exist FlowField of one of those types.
     fn set_field_rest(&self, rec: &Rec, field: usize, expr: Option<&FilterExpr>) -> Option<String> {
