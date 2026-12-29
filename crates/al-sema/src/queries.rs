@@ -779,7 +779,7 @@ impl Builder<'_> {
         // A table filter on the optional side of an outer join acts after the join: a parent row
         // whose joined row is missing or fails the filter is gone, so the join is an inner join. A static ColumnFilter is
         // lowered the same way and flagged `inner_by_column_filter`: the VM reopens the outer join where that is measured
-        // (`Session::measured_join`); elsewhere the join stays inner
+        // (al-vm `query_join`); elsewhere the join stays inner
         // (corpus:"LT P71 Join Static": Join_Left_StaticActive gives 2 of 3 items,
         // Join_Left_StaticZoneBlank gives none; corpus:"LT P71 Filter Combined" for a run time filter on top).
         // A ColumnFilter on a Count column is a filter on the groups (HAVING), not on the joined rows: the join

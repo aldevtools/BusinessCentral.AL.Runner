@@ -177,6 +177,7 @@ mod query_captions;
 mod query_date_filter;
 mod query_getter_pins;
 mod query_group_key;
+mod query_join;
 mod query_opening;
 mod query_reopen;
 mod query_save_as;

@@ -10,11 +10,10 @@
 //! Query objects: Open, Read, column values, SaveAs. Entry points: `query_op`, `query_column`. An `Open` on a query that is
 //! open: `query_reopen`.
 
-use std::borrow::Cow;
-
 use crate::Session;
 use crate::query_getter_pins;
 use crate::query_group_key::{ScanKeys, group_columns};
+use crate::query_join::{JoinRule, QueryRows, RowFilter, RowSettings, assume_outer_join_rule, missing_row_measured};
 use crate::query_opening::SaveRead;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::collation;
@@ -26,7 +25,6 @@ use al_builtins::query_column_filter::{ColumnFilterCall, ColumnFilterState};
 use al_builtins::query_run::{QueryRow, QueryRun};
 use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 use al_builtins::value::{QueryState, RtType, Value};
-use al_data::TableDef;
 use al_ir as ir;
 use rust_decimal::Decimal;
 use std::cell::RefCell;
@@ -37,7 +35,7 @@ use std::sync::Arc;
 
 pub(crate) type Qs = Rc<RefCell<QueryState>>;
 /// One row of each dataitem's table, in dataitem order.
-type JoinedRow = Vec<Vec<Value>>;
+pub(crate) type JoinedRow = Vec<Vec<Value>>;
 /// (table object, version) of each table a query reads.
 type Stamps = Vec<(u32, u64)>;
 
@@ -84,11 +82,15 @@ enum ColumnFilterShape {
     Assumed,
 }
 
-/// Marks a read of the rows of `run` when the filters they were read with rest on the assumption. The removal may have run
-/// in an earlier test (a SingleInstance codeunit keeps the query).
-fn mark_removal(run: Option<&QueryRun>) {
-    if run.is_some_and(|r| r.removal_assumed) {
+/// Marks a read of the rows of `run` when the filters they were read with, or the last row read, rest on an assumption. The
+/// removal and the `Read` may have run in an earlier test (a SingleInstance codeunit keeps the query).
+fn mark_assumed_rows(run: Option<&QueryRun>) {
+    let Some(run) = run else { return };
+    if run.removal_assumed {
         assume_column_filter_removal();
+    }
+    if run.differs_from.is_some_and(|first| run.next > first) {
+        assume_outer_join_rule();
     }
 }
 
@@ -172,51 +174,58 @@ fn negate(v: Value) -> Result<Value, Signal> {
 }
 
 /// The filters of one execution, split by where they apply.
-struct Plan {
-    /// WHERE filters on stored fields, per dataitem.
-    scan: Vec<Vec<FieldFilter>>,
+pub(crate) struct Plan {
+    /// The filters each dataitem's scan applies: those of `row_filters` it can take, and the conditions
+    /// `admit_passing_values` adds.
+    pub(crate) scan: Vec<Vec<FieldFilter>>,
     /// Flow filters (`filter()` elements over FlowFilter fields), per dataitem.
     flow: Vec<Vec<FieldFilter>>,
     /// Filters on non-aggregated FlowField columns, checked on the projected value.
-    post: Vec<(usize, FilterExpr)>,
+    pub(crate) post: Vec<(usize, FilterExpr)>,
     /// Filters on aggregated columns, checked on the group.
     having: Vec<(usize, FilterExpr)>,
-    /// Filters on stored fields of a left-outer-joined dataitem: (dataitem, field, filter). They
-    /// apply after the join, to the values of the joined row, which for an unmatched parent are the
-    /// defaults (corpus:"Probe Query Outer Desc SaveAs":
-    /// a filter drops the unmatched parents unless it admits 0).
-    outer: Vec<(usize, usize, FilterExpr)>,
+    /// Every filter on a stored field that acts on the joined rows; an unmatched parent meets it with the defaults
+    /// (corpus:"Probe Query Outer Desc SaveAs": a filter drops the unmatched parents unless it admits 0).
+    pub(crate) row_filters: Vec<RowFilter>,
     /// Filters on group columns that act on the value a group returns (`filters_group_value`).
-    group_values: GroupValueFilters,
+    pub(crate) group_values: GroupValueFilters,
     /// The whole group keys `group_values.scan` lets through, where one dataitem holds the key.
-    keys: Option<ScanKeys>,
-    measured: MeasuredJoin,
+    pub(crate) keys: Option<ScanKeys>,
+    pub(crate) rule: JoinRule,
+    /// Per dataitem: an inner join of `ir::QueryItem::inner_by_column_filter` that is an outer join under `rule`.
+    pub(crate) kept_outer: Vec<bool>,
+    /// The joins are of a shape `JoinRule::Pinned` refuses.
+    pub(crate) beyond_pinned: bool,
 }
 
-/// The two rules of assumption `query-outer-join-column-filter` that a run of a query applies (`Session::measured_join`).
-#[derive(Default)]
-struct MeasuredJoin {
-    /// The dataitems whose left outer join stays outer under a filter on them: a row without a match meets the filter with
-    /// the type's default.
-    kept_outer: Vec<usize>,
-    /// A filter on the parent of a right or full outer join: a row without a parent never passes.
-    orphans_never_pass: bool,
-}
-
-/// The column types whose default value assumption `query-outer-join-column-filter` measures against a filter. A Date is left
-/// out (BC refuses a Date literal in a ColumnFilter at run time), as is every other type.
-fn join_filter_type_measured(ty: &RtType) -> bool {
-    matches!(
-        ty,
-        RtType::Code(_) | RtType::Text(_) | RtType::Integer | RtType::Boolean | RtType::Option(_) | RtType::Enum(_)
-    )
+impl Plan {
+    /// Adds a filter on the stored field `field` of dataitem `item`. `at_scan`: the scan of the dataitem applies it.
+    fn add_row_filter(&mut self, item: usize, field: usize, ty: &RtType, expr: FilterExpr, table: bool, at_scan: bool) {
+        let filter = FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field,
+            expr,
+            group: 0,
+        };
+        if at_scan {
+            self.scan[item].push(filter.clone());
+        }
+        self.row_filters.push(RowFilter {
+            item,
+            filter,
+            table,
+            at_scan,
+            measured: missing_row_measured(ty, table),
+        });
+    }
 }
 
 /// The filters of `filters_group_value`, each checked the way a row filter at its place is: as a store's scan reads a
-/// record (`scan`, which `Session::admit_passing_values` also turns into a condition of that scan), or as `Plan::outer`
-/// reads a joined row (`outer`). Both index into `sources`.
+/// record (`scan`, which `Session::admit_passing_values` also turns into a condition of that scan), or as a filter
+/// after the join reads a joined row (`outer`). Both index into `sources`.
 #[derive(Default)]
-struct GroupValueFilters {
+pub(crate) struct GroupValueFilters {
     /// (query column, dataitem, field)
     sources: Vec<(usize, usize, usize)>,
     scan: Vec<FieldFilter>,
@@ -224,14 +233,20 @@ struct GroupValueFilters {
 }
 
 impl GroupValueFilters {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.sources.is_empty()
+    }
+
+    /// Whether one of them reads dataitem `item`.
+    pub(crate) fn filters_item(&self, item: usize) -> bool {
+        self.sources.iter().any(|s| s.1 == item)
+    }
+
     /// Whether these values, one for each of `sources`, pass every filter.
     fn pass(&self, values: &[Value]) -> Result<bool, Signal> {
         Ok(all_match_on(&self.scan, values, true)? && columns_pass(&self.outer, values)?)
     }
 }
-
-/// The row of a dataitem with no match under a left outer join.
-const NO_MATCH: Vec<Value> = Vec::new();
 
 /// The query object a run reads, and whether a static `Query.SaveAsCsv` or `Query.SaveAsXml` runs it (`Session::query_rows`).
 #[derive(Clone, Copy)]
@@ -478,6 +493,10 @@ impl Session {
                     Some(e) => Some(ColumnFilterState::Set(e, call)),
                     None => self.column_filter_after_removal(def, col, before, call),
                 };
+                q.cleared.retain(|c| *c != col);
+                if state.is_none() && call == ColumnFilterCall::SetRangeBlank && self.clears_static_filter(def, col) {
+                    q.cleared.push(col);
+                }
                 q.filters.extend(state.map(|s| (col, s)));
                 Ok(Value::Null)
             }
@@ -866,7 +885,7 @@ impl Session {
                 return Err(illegal_in_before_open());
             }
         }
-        mark_removal(qs.run.as_ref());
+        mark_assumed_rows(qs.run.as_ref());
         if def.columns[column].filter_element {
             // A filter() element read before Open, or after Open without a Read, raises as a column read without a
             // row does (corpus branch al-runtime-rs-staging-uh ab6c6eb2, PR 799: errors/lt-ms-refusals-131/
@@ -1050,16 +1069,17 @@ impl Session {
         if ended {
             return Ok(Value::Boolean(false));
         }
-        mark_removal(qs.borrow().run.as_ref());
+        mark_assumed_rows(qs.borrow().run.as_ref());
         if !qs.borrow().run.as_ref().expect("open").started {
-            let filters = qs.borrow().filters.clone();
-            let (rows, stamps) = self.query_rows(QueryReader::instance(qs.borrow().object as usize), def, &filters)?;
+            let settings = RowSettings::of(def, &qs.borrow());
+            let (read, stamps) = self.query_rows(QueryReader::instance(qs.borrow().object as usize), def, &settings)?;
             let mut q = qs.borrow_mut();
             let run = q.run.as_mut().expect("open");
-            run.rows = rows;
+            run.rows = read.rows;
+            run.differs_from = read.differs_from;
             run.stamps = stamps;
             run.started = true;
-            run.removal_assumed = self.filters_assumed(def, &filters);
+            run.removal_assumed = self.filters_assumed(def, &settings.filters);
         }
         // A write to a table the query reads, made between two Reads, invalidates the result set;
         // Read then reads again and resumes after the last row it returned, in the query's order
@@ -1069,9 +1089,9 @@ impl Session {
             if def.columns.iter().any(|c| c.method.is_some()) && !self.aggregated_reread_pinned(def, qs) {
                 return unsupported("a write to a table an open aggregated query reads (the re-read is not pinned)");
             }
-            let filters = qs.borrow().filters.clone();
-            let (mut rows, stamps) =
-                self.query_rows(QueryReader::instance(qs.borrow().object as usize), def, &filters)?;
+            let settings = RowSettings::of(def, &qs.borrow());
+            let (read, stamps) = self.query_rows(QueryReader::instance(qs.borrow().object as usize), def, &settings)?;
+            let mut rows = read.rows;
             let dirs: Vec<bool> = def.order_by.iter().map(|(_, asc)| *asc).collect();
             let mut q = qs.borrow_mut();
             let run = q.run.as_mut().expect("open");
@@ -1087,10 +1107,15 @@ impl Session {
             run.rows = rows;
             run.next = 0;
             run.stamps = stamps;
+            // The rows left start at another place now, so each of them counts as one that differs.
+            run.differs_from = read.differs_from.map(|_| 0);
         }
         let mut q = qs.borrow_mut();
         let top = q.top.unwrap_or(def.top);
         let run = q.run.as_mut().expect("open");
+        if run.differs_from.is_some_and(|first| run.next >= first) {
+            assume_outer_join_rule();
+        }
         // The cap counts the rows returned since Open, so a re-read returns only the rows still owed
         // (corpus queries/TestQueryOrderAfterWrite.al:127-149, TestQueryTopProperty.al:94-108).
         if (top > 0 && run.returned >= top as usize) || run.next >= run.rows.len() {
@@ -1174,10 +1199,10 @@ impl Session {
         &mut self,
         run: QueryReader,
         def: &ir::Query,
-        runtime: &[(usize, ColumnFilterState)],
-    ) -> Result<(Vec<QueryRow>, Stamps), Signal> {
+        settings: &RowSettings,
+    ) -> Result<(QueryRows, Stamps), Signal> {
         self.query_read_gate(run, def)?;
-        self.query_rows_allowed(def, runtime)
+        self.query_rows_allowed(def, settings)
     }
 
     /// The permission check of `query_rows`.
@@ -1193,39 +1218,37 @@ impl Session {
     pub(crate) fn query_rows_allowed(
         &mut self,
         def: &ir::Query,
-        runtime: &[(usize, ColumnFilterState)],
-    ) -> Result<(Vec<QueryRow>, Stamps), Signal> {
+        settings: &RowSettings,
+    ) -> Result<(QueryRows, Stamps), Signal> {
         let stamps = self.query_stamps(def);
         for (table, _) in &stamps {
             self.note_table_read(*table);
         }
         // A page background task's worker does not see the rows the test session's insert queue holds (records/insert_buffer.rs).
         let hidden = self.hide_queued_from_query(def)?;
-        let rows = self.query_rows_read(def, runtime);
+        let rows = self.query_rows_read(def, settings);
         self.show_queued_to_test_session(hidden);
         Ok((rows?, stamps))
     }
 
-    /// The rows of query `def` read from the store (`query_rows`).
-    fn query_rows_read(
+    /// The rows of query `def` by the join rule `rule`, and whether `JoinRule::Pinned` may give other rows
+    /// (`Session::query_rows_read`).
+    pub(crate) fn rows_by_rule(
         &mut self,
         def: &ir::Query,
-        runtime: &[(usize, ColumnFilterState)],
-    ) -> Result<Vec<QueryRow>, Signal> {
-        if self.filters_assumed(def, runtime) {
+        settings: &RowSettings,
+        rule: JoinRule,
+    ) -> Result<(Vec<QueryRow>, bool), Signal> {
+        if self.filters_assumed(def, &settings.filters) {
             assume_column_filter_removal();
         }
-        let measured = self.measured_join(def, runtime);
-        let outer = self.outer_join_restored(def, runtime);
-        let mut def = Cow::Borrowed(outer.as_ref().unwrap_or(def));
-        for &i in &measured.kept_outer {
-            def.to_mut().items[i].left_outer = true;
-        }
-        let def = def.as_ref();
-        let mut plan = self.query_plan(def, runtime)?;
-        plan.measured = measured;
+        let outer = self.outer_join_restored(def, &settings.filters);
+        let def = outer.as_ref().unwrap_or(def);
+        let mut plan = self.query_plan(def, settings, rule)?;
+        self.settle_joins(def, &mut plan)?;
         self.admit_passing_values(def, &mut plan)?;
-        let mut joined = self.joined_rows(def, &plan)?;
+        let (mut joined, diverged) = self.joined_rows(def, &plan)?;
+        let diverged = diverged || !settings.cleared.is_empty();
         if !plan.group_values.sources.is_empty() {
             joined = self.rows_of_passing_values(def, &plan.group_values, joined)?;
         }
@@ -1261,11 +1284,11 @@ impl Session {
         // (corpus:"Probe Query Outer Desc SaveAs", corpus: .
         // Groups of an aggregated query that tie on every OrderBy column stay in the order of their grouping columns, which
         // `group_rows` produced and the stable sort kept (corpus:"LT AZ Query Tests"/SG_OrderByTies_GroupingSubThenCat, corpus:"LT AZ Query Tests"/SG_OrderByTies_GroupingCatThenSub, corpus:"LT AZ Query Tests"/SG_OrderByTies_DescendingKind, corpus:"LT AZ Query Tests"/SG_OrderByTies_DescendingSum, SG_OrderByTies_*).
-        Ok(rows)
+        Ok((rows, diverged))
     }
 
     /// Sorts every filter of the query to the place it applies.
-    fn query_plan(&mut self, def: &ir::Query, runtime: &[(usize, ColumnFilterState)]) -> Result<Plan, Signal> {
+    fn query_plan(&mut self, def: &ir::Query, settings: &RowSettings, rule: JoinRule) -> Result<Plan, Signal> {
         self.restamped_query(def)?;
         let engine = self.engine.clone();
         let mut plan = Plan {
@@ -1273,11 +1296,14 @@ impl Session {
             flow: vec![Vec::new(); def.items.len()],
             post: Vec::new(),
             having: Vec::new(),
-            outer: Vec::new(),
+            row_filters: Vec::new(),
             group_values: GroupValueFilters::default(),
             keys: None,
-            measured: MeasuredJoin::default(),
+            rule,
+            kept_outer: Vec::new(),
+            beyond_pinned: false,
         };
+        let has_right = def.items.iter().any(|i| i.right_outer);
         for (i, item) in def.items.iter().enumerate() {
             let fields = &engine.program.objects[item.table].table.as_ref().expect("table").fields;
             for c in &item.table_filter {
@@ -1287,33 +1313,21 @@ impl Session {
                     ir::CalcValue::Filter(text) => self.parse_query_filter(text, ty, true)?,
                     _ => return unsupported("a table filter condition of this form"),
                 };
-                plan.scan[i].push(FieldFilter {
-                    equal_ends: None,
-                    lang: al_builtins::filter::filter_language(),
-                    field: c.field,
-                    expr,
-                    group: 0,
-                });
+                // The table filter of a dataitem other than the right-joined one acts on the joined rows too: a Full join with a
+                // filter on the parent drops the child rows no kept parent links to
+                // (corpus:"LT P71 Join ParFilter"/Parent_Full_GrpG1).
+                plan.add_row_filter(i, c.field, ty, expr, true, !has_right || item.right_outer);
             }
         }
         let aggregated = def.columns.iter().any(|c| c.method.is_some());
-        let has_right = def.items.iter().any(|i| i.right_outer);
-        // The table filter of a dataitem other than the right-joined one acts on the joined rows too: a Full join with a filter on
-        // the parent drops the child rows no kept parent links to (corpus:"LT P71 Join ParFilter"/Parent_Full_GrpG1).
-        if has_right {
-            for i in 0..def.items.len() {
-                if !def.items[i].right_outer {
-                    for f in std::mem::take(&mut plan.scan[i]) {
-                        plan.outer.push((i, f.field, f.expr));
-                    }
-                }
-            }
-        }
         for (ci, c) in def.columns.iter().enumerate() {
             // A runtime filter on a column replaces the column's static ColumnFilter (corpus
             // corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter); a table filter combines with either
             // (corpus:"QDTF Table Filter Tests"/DataItemTableFilterStillExcludesARowARuntimeFilterSelects, corpus:"QDTF Table Filter Tests"/DataItemTableFilterAdmitsARowBothFiltersSelect, corpus:"QDTF Table Filter Tests"/DataItemTableFilterReturnsNoRowsWhenNothingMatches, corpus:"QDTF Table Filter Tests"/RuntimeFilterAgreeingWithTheTableFilterOnOneFieldAdmitsTheRows).
-            let expr = self.column_filter_in_force(c, column_state(runtime, ci))?;
+            if rule == JoinRule::Measured && settings.cleared.contains(&ci) {
+                continue;
+            }
+            let expr = self.column_filter_in_force(c, column_state(&settings.filters, ci))?;
             let Some(expr) = expr else { continue };
             let item = &def.items[c.item];
             if c.reverse_sign {
@@ -1355,18 +1369,10 @@ impl Session {
                     expr,
                     group: 0,
                 });
-            } else if schema.stored && joined_rows {
+            } else if schema.stored {
                 // With a right or full outer join in the query a filter acts on the joined rows: a root row filtered before the join
                 // would turn the child rows it linked into unlinked ones (corpus:"LT P71 Filter Joined RF").
-                plan.outer.push((c.item, field, expr));
-            } else if schema.stored {
-                plan.scan[c.item].push(FieldFilter {
-                    equal_ends: None,
-                    lang: al_builtins::filter::filter_language(),
-                    field,
-                    expr,
-                    group: 0,
-                });
+                plan.add_row_filter(c.item, field, &schema.ty, expr, false, !joined_rows);
             } else {
                 // A filter() element over a FlowField is calculated on the rows of its own data item, before the join and the
                 // grouping (corpus:"LT CG Query Leads"/QZ_FilterElement_FlowField_ColumnFilter, corpus:"LT CG Query Leads"/QZ_FilterElement_FlowField_RunTimeFilter for one data item; queries/joins-links/
@@ -1441,50 +1447,6 @@ impl Session {
             || self.outer_join_restored(def, filters).is_some()
     }
 
-    /// Which outer join rules this run applies. Every other dataitem keeps what `ir::QueryItem` says: inner where a static
-    /// ColumnFilter is on it (`inner_by_column_filter`, unless `outer_join_restored` reopens it), and a right join's rows
-    /// without a parent judged with the defaults. A query with a right or full outer join below the first level keeps both.
-    fn measured_join(&self, def: &ir::Query, runtime: &[(usize, ColumnFilterState)]) -> MeasuredJoin {
-        if def.items.iter().skip(2).any(|i| i.right_outer) {
-            return MeasuredJoin::default();
-        }
-        let measured = |c: &ir::QueryColumn| {
-            join_filter_type_measured(&c.ty) && self.query_source_field(def, c).is_some_and(|f| f.stored)
-        };
-        // Every filter on a column of the dataitem that is in force: each must be measured, and none removed.
-        let stays_outer = |i: usize| {
-            def.items[i].inner_by_column_filter
-                && def.columns.iter().enumerate().all(|(ci, c)| {
-                    let state = column_state(runtime, ci);
-                    let filtered = c.static_filter.is_some() || state.is_some();
-                    c.item != i
-                        || c.method.is_some()
-                        || !filtered
-                        || (measured(c) && !matches!(state, Some(ColumnFilterState::Removed { .. })))
-                })
-        };
-        let kept_outer = (0..def.items.len()).filter(|&i| stays_outer(i)).collect();
-        // Measured on a Code field of the parent, for a DataItemTableFilter and for a ColumnFilter that no run-time call
-        // replaced.
-        let code = |ty: &RtType| matches!(ty, RtType::Code(_));
-        let orphans_never_pass = matches!(def.items.as_slice(), [parent, child] if child.right_outer
-        && (parent.table_filter.iter().any(|f| {
-            let table = self.engine.program.objects[parent.table].table.as_ref();
-            table.and_then(|t| t.fields.get(f.field)).is_some_and(|field| code(&field.ty))
-        }) || def.columns.iter().enumerate().any(|(ci, c)| {
-            c.item == 0
-                && c.method.is_none()
-                && c.static_filter.is_some()
-                && column_state(runtime, ci).is_none()
-                && code(&c.ty)
-                && measured(c)
-        })));
-        MeasuredJoin {
-            kept_outer,
-            orphans_never_pass,
-        }
-    }
-
     /// `def` with the left outer joins that a static ColumnFilter on their optional side made inner joins
     /// (`ir::QueryItem::inner_by_column_filter`) as written again, once a call replaced or removed each such filter; `None` when
     /// that changes nothing. A runtime filter then acts on the joined rows: a parent without a child meets it with the default
@@ -1511,6 +1473,16 @@ impl Session {
             out.items[i].left_outer = true;
         }
         Some(out)
+    }
+
+    /// Whether a `SetRange(Column)` that `column_filter_after_removal` gives no state takes the static ColumnFilter away for the
+    /// rows (`QueryState::cleared`, assumption `query-outer-join-column-filter`): measured on a Code field. The filter getters
+    /// after it are not measured and still read the ColumnFilter.
+    fn clears_static_filter(&self, def: &ir::Query, col: usize) -> bool {
+        let c = &def.columns[col];
+        c.static_filter.is_some()
+            && c.method.is_none()
+            && (self.query_source_field(def, c)).is_some_and(|f| f.stored && matches!(f.ty, RtType::Code(_)))
     }
 
     /// What `call`, a `SetRange(Column)` or a `SetFilter(Column, '')`, leaves on column `col`, whose state was `before`: in
@@ -1778,143 +1750,6 @@ impl Session {
         parse(self, &text, ty).map_err(|e| Signal::unsupported(format!("query filter: {e}")))
     }
 
-    /// Nested-loop join: every row of dataitem `level` that passes its filters and links to the
-    /// rows chosen above it, then the next dataitem.
-    fn expand(
-        &mut self,
-        def: &ir::Query,
-        plan: &Plan,
-        level: usize,
-        chosen: &mut Vec<Vec<Value>>,
-        out: &mut Vec<JoinedRow>,
-    ) -> Result<(), Signal> {
-        self.expand_to(def, plan, level, def.items.len(), chosen, out)
-    }
-
-    /// [`Self::expand`] down to the dataitems before `stop`.
-    fn expand_to(
-        &mut self,
-        def: &ir::Query,
-        plan: &Plan,
-        level: usize,
-        stop: usize,
-        chosen: &mut Vec<Vec<Value>>,
-        out: &mut Vec<JoinedRow>,
-    ) -> Result<(), Signal> {
-        if level == stop {
-            out.push(chosen.clone());
-            return Ok(());
-        }
-        let item = &def.items[level];
-        let t: Arc<TableDef> = self.engine.tables[item.table].clone().expect("table");
-        let mut filters = plan.scan[level].clone();
-        // A parent (or the item the link reads) that had no match has nothing to link to.
-        let parent_missing =
-            item.parent.is_some_and(|p| chosen[p].is_empty()) || item.link_items.iter().any(|&a| chosen[a].is_empty());
-        if let Some(parent) = item.parent.filter(|_| !parent_missing) {
-            // The link reads the parent's row, or an item further out (corpus branch al-runtime-rs-staging,
-            // the file header of corpus:"PX Query Probe"). corpus:"QDTF Multi Link Tests": every
-            // equality of the link holds.
-            // Parts of one DataItemLink may name different enclosing data items: each part joins to its item
-            // (corpus:"LT P100 Mixed Link"/P100_Inner, P100_GrandOnly, P100_InnerColumnFilterOnA, P100_InnerColumnFilterOnC).
-            for (k, (own, theirs)) in item.link.iter().enumerate() {
-                let linked = item.link_items.get(k).copied().unwrap_or(parent);
-                let v = ops::convert(chosen[linked][*theirs].clone(), &t.fields[*own].ty)?;
-                filters.push(FieldFilter {
-                    equal_ends: None,
-                    lang: al_builtins::filter::filter_language(),
-                    field: *own,
-                    expr: FilterExpr::Eq(v),
-                    group: 0,
-                });
-            }
-        }
-        let mut rows: Vec<Vec<Value>> = Vec::new();
-        if !parent_missing {
-            let cx = self.cx.clone();
-            self.refuse_filter_over_rolled(&cx, &t, &filters)?;
-            self.each_row(&cx, &t, &filters, |row| {
-                if plan.keys.as_ref().is_some_and(|k| !k.admits(level, row)) {
-                    return Ok(());
-                }
-                // A query over a Time a database column holds past the day: its value and order are not probed (`sqltime`).
-                if row.iter().any(crate::sqltime::is_rolled) {
-                    return unsupported("a query over a Time stored as 23:59:59.999 (not probed)");
-                }
-                rows.push(row.to_vec());
-                Ok(())
-            })?;
-        }
-        if rows.is_empty() && item.left_outer && item.parent.is_some() {
-            // corpus:"QJ Query Join Tests"/LeftOuterJoin_KeepsUnmatchedParent_WithDefaultChildColumns: the unmatched parent is kept, the child's
-            // columns hold their defaults (`NO_MATCH` stands for the row, see `row_of`).
-            rows.push(NO_MATCH);
-        }
-        for row in rows {
-            chosen.push(row);
-            self.expand_to(def, plan, level + 1, stop, chosen, out)?;
-            chosen.pop();
-        }
-        Ok(())
-    }
-
-    /// The rows a right or full outer join adds: the rows of the dataitem that no row of the joined dataitems above links to, with
-    /// those at their defaults (corpus:"LT P71 Join None"/Join_Right_NoFilter, Join_Full_NoFilter; corpus:"LT P71 Shape Loc From Item":
-    /// Shape_Full_ZoneN, with the dataitem below an inner join).
-    fn expand_unlinked(&mut self, def: &ir::Query, plan: &Plan, out: &mut Vec<JoinedRow>) -> Result<(), Signal> {
-        let rights: Vec<usize> = (0..def.items.len()).filter(|&i| def.items[i].right_outer).collect();
-        let Some(&level) = rights.first() else {
-            return Ok(());
-        };
-        if rights.len() != 1 || def.items[level].parent != Some(level - 1) || level + 1 != def.items.len() {
-            return unsupported(
-                "a right or full outer join that is not the innermost of a chain of dataitems (not pinned)",
-            );
-        }
-        let item = &def.items[level];
-        if !item.link_items.is_empty() {
-            return unsupported("a right or full outer join whose link reads a dataitem further out (not pinned)");
-        }
-        let mut prefix: Vec<JoinedRow> = Vec::new();
-        self.expand_to(def, plan, 0, level, &mut Vec::new(), &mut prefix)?;
-        let ct: Arc<TableDef> = self.engine.tables[item.table].clone().expect("table");
-        let cx = self.cx.clone();
-        let mut children: Vec<Vec<Value>> = Vec::new();
-        self.refuse_filter_over_rolled(&cx, &ct, &plan.scan[level])?;
-        self.each_row(&cx, &ct, &plan.scan[level], |row| {
-            // A query over a Time a database column holds past the day: its value and order are not probed (`sqltime`).
-            if row.iter().any(crate::sqltime::is_rolled) {
-                return unsupported("a query over a Time stored as 23:59:59.999 (not probed)");
-            }
-            children.push(row.to_vec());
-            Ok(())
-        })?;
-        for c in children {
-            let mut linked = false;
-            for p in &prefix {
-                let parent = &p[level - 1];
-                if parent.is_empty() {
-                    continue;
-                }
-                let mut all = true;
-                for (own, theirs) in &item.link {
-                    let v = ops::convert(parent[*theirs].clone(), &ct.fields[*own].ty)?;
-                    all &= ops::compare(&v, &c[*own]).ok() == Some(Ordering::Equal);
-                }
-                if all {
-                    linked = true;
-                    break;
-                }
-            }
-            if !linked {
-                let mut row = vec![NO_MATCH; level];
-                row.push(c);
-                out.push(row);
-            }
-        }
-        Ok(())
-    }
-
     /// The column values of one joined row. Aggregated columns and filter elements are `Null` here.
     fn project(&mut self, def: &ir::Query, plan: &Plan, joined: &[Vec<Value>]) -> Result<Vec<Value>, Signal> {
         let engine = self.engine.clone();
@@ -1962,7 +1797,7 @@ impl Session {
     }
 
     /// The row of a dataitem in a joined row: the defaults when the dataitem had no match.
-    fn filled(&mut self, table: usize, row: &[Value]) -> Vec<Value> {
+    pub(crate) fn filled(&mut self, table: usize, row: &[Value]) -> Vec<Value> {
         if row.is_empty() {
             let t = self.engine.tables[table].clone().expect("table");
             t.fields.iter().map(|f| self.default_value(&f.ty)).collect()
@@ -2030,50 +1865,6 @@ impl Session {
         Ok(out)
     }
 
-    /// The joined rows: one row of each dataitem's table, after the filters that act on the joined rows.
-    fn joined_rows(&mut self, def: &ir::Query, plan: &Plan) -> Result<Vec<JoinedRow>, Signal> {
-        let mut joined: Vec<JoinedRow> = Vec::new();
-        self.expand(def, plan, 0, &mut Vec::new(), &mut joined)?;
-        self.expand_unlinked(def, plan, &mut joined)?;
-        let measured = &plan.measured;
-        if !plan.outer.is_empty() || !measured.kept_outer.is_empty() || measured.orphans_never_pass {
-            let mut kept = Vec::new();
-            for j in joined {
-                let mut ok = true;
-                for (item, field, expr) in &plan.outer {
-                    let row = self.filled(def.items[*item].table, &j[*item]);
-                    if let Some(why) = row[*field].unknown() {
-                        return unsupported(why.to_string());
-                    }
-                    ok &= expr.matches(&row[*field])?;
-                }
-                if ok && self.measured_row(def, plan, &j)? {
-                    kept.push(j);
-                }
-            }
-            joined = kept;
-        }
-        Ok(joined)
-    }
-
-    /// Whether the joined row `j`, which passed the filters after the join, stays in the result (`MeasuredJoin`). Marks the
-    /// assumption only where the answer differs from the one without it: a row without a match that is kept, or a row without
-    /// a parent that is dropped.
-    fn measured_row(&mut self, def: &ir::Query, plan: &Plan, j: &[Vec<Value>]) -> Result<bool, Signal> {
-        let orphan = plan.measured.orphans_never_pass && j[0].is_empty();
-        if !orphan && !plan.measured.kept_outer.iter().any(|&i| j[i].is_empty()) {
-            return Ok(true);
-        }
-        // A row a filter on the groups drops is not in the result either way.
-        let values: Vec<Value> = (plan.group_values.sources.iter())
-            .map(|&(_, item, field)| self.filled(def.items[item].table, &j[item])[field].clone())
-            .collect();
-        if values.is_empty() || plan.group_values.pass(&values)? {
-            assume(Assumption::QueryOuterJoinColumnFilter);
-        }
-        Ok(!orphan)
-    }
-
     /// Turns the group filters of a dataitem's scan (`GroupValueFilters::scan`) into scan conditions. A first read, with
     /// them as row filters, finds the values that pass; the query's read then admits the rows that hold one of them, up
     /// to trailing spaces. So the store drops a row that no passing group can hold before any other check, and checks
@@ -2096,7 +1887,7 @@ impl Session {
         for (item, filter) in &conditions {
             plan.scan[*item].push(filter.clone());
         }
-        let passing = self.joined_rows(def, plan)?;
+        let (passing, _) = self.joined_rows(def, plan)?;
         plan.scan = without;
         // A filter after the join (`GroupValueFilters::outer`) lets keys through that this read does not know.
         if plan.group_values.outer.is_empty() {

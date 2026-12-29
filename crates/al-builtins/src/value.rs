@@ -311,6 +311,9 @@ pub struct QueryState {
     /// The first `SetRange` and `SetFilter` calls on the variable, one more than any state the corpus reads a filter
     /// getter in (al-vm `query_getter_pins`).
     pub filter_calls: Vec<(usize, crate::query_column_filter::ColumnFilterCall)>,
+    /// The columns without a state in `filters` whose static ColumnFilter a `SetRange(Column)` took away for the rows
+    /// (assumption `query-outer-join-column-filter`, al-vm `query_join`).
+    pub cleared: Vec<usize>,
     /// `TopNumberOfRows(n)`; `None` leaves the property in force.
     pub top: Option<i32>,
     /// `SecurityFiltering(x)` as a member index of the platform option; `None` before any call.
@@ -344,6 +347,7 @@ impl QueryState {
             filters: Vec::new(),
             filter_replaced: false,
             filter_calls: Vec::new(),
+            cleared: Vec::new(),
             top: None,
             security_filtering: None,
             run: None,

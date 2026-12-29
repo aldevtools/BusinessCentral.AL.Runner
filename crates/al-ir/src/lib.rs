@@ -1303,7 +1303,7 @@ pub struct QueryItem {
     /// `SqlJoinType = LeftOuterJoin`, which is also the default of a nested dataitem.
     pub left_outer: bool,
     /// A left outer join with a static ColumnFilter on this dataitem and no table filter, lowered as an inner join
-    /// (`left_outer` is false) until the VM reopens it: where the outer join is measured (`Session::measured_join`), or once a
+    /// (`left_outer` is false) until the VM reopens it: where the outer join is measured (al-vm `query_join`), or once a
     /// run-time call removed the ColumnFilter.
     #[serde(default)]
     pub inner_by_column_filter: bool,
