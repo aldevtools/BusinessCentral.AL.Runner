@@ -141,7 +141,9 @@ impl Session {
         let (root, part) = Self::tree_root(st);
         let step = match (call, control) {
             (TestCall::Read, _) | (TestCall::Page(PageMethod::OK), None) => return,
-            (TestCall::Other(PageMethod::Invoke), Some(ControlTarget::BuiltIn(name))) if name.eq_ignore_ascii_case("ok") => {
+            (TestCall::Other(PageMethod::Invoke), Some(ControlTarget::BuiltIn(name)))
+                if name.eq_ignore_ascii_case("ok") =>
+            {
                 return;
             }
             (TestCall::Page(PageMethod::Last), None) if part.is_none() => HandlerStep::ToLast,
@@ -193,13 +195,11 @@ impl Session {
             "onaftergetrecord",
             "onaftergetcurrrecord",
         ];
-        let row_events = [
-            "onopenpageevent",
-            "onaftergetrecordevent",
-            "onaftergetcurrrecordevent",
-        ];
+        let row_events = ["onopenpageevent", "onaftergetrecordevent", "onaftergetcurrrecordevent"];
         let moved_by_code = row_code.iter().any(|name| self.declares_or_ext_declares(st, name))
-            || row_events.iter().any(|name| self.engine.events.is_subscribed(object, name));
+            || row_events
+                .iter()
+                .any(|name| self.engine.events.is_subscribed(object, name));
         if !unmeasured && page_asked && key_order && !moved_by_code {
             let blanks = !list && self.on_last_row_of_view(src)?;
             if !blanks || to_last {
