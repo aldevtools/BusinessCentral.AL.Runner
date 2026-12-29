@@ -178,10 +178,7 @@ fn a_second_fill_keeps_the_row_of_the_client() {
 #[test]
 fn a_saved_second_fill_reads_the_row_of_the_client_once() {
     let flat = |routine| answered(Layout::Flat, true, routine);
-    assert_eq!(
-        flat("SavedMore"),
-        "102/1020{R102;R102;R103;R104;R105;R102;R101;} "
-    );
+    assert_eq!(flat("SavedMore"), "102/1020{R102;R102;R103;R104;R105;R102;R101;} ");
     assert_eq!(flat("SavedFewer"), "102/1020{R102;R102;R101;} ");
     assert_eq!(flat("SavedSame"), "102/1020{R102;R102;R103;R102;R101;} ");
     refused(Layout::Indented, true, "SavedSame");
