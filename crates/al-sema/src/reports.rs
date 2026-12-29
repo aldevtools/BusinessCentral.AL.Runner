@@ -1983,7 +1983,8 @@ fn refuse_implicit_link(
         }
     }
     let anchor = root.target.as_deref().and_then(placement);
-    if anchor.is_some_and(|a| matches!(a, ir::ItemAnchor::Foreign(_)) && !(pinned_owner && pinned_sibling(cx, root, a))) {
+    if anchor.is_some_and(|a| matches!(a, ir::ItemAnchor::Foreign(_)) && !(pinned_owner && pinned_sibling(cx, root, a)))
+    {
         reasons.push(format!(
             "dataitem {}: DataItemLink without DataItemLinkReference on an item at another extension's item is not pinned",
             cx.layout.items[j].name
