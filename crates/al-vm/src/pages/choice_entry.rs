@@ -54,7 +54,7 @@ impl Session {
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         let object = &engine.program.objects[id as usize];
-        let blank = |text: &str| !text.is_empty() && text.chars().all(|c| c == ' ');
+        let blank = |text: &str| text.chars().all(|c| c == ' ');
         // What a member shows: its caption, else its name.
         let shows = |v: i32, name: &str| match object.enum_captions.iter().find(|(w, _)| *w == v) {
             Some((_, caption)) => blank(caption),

@@ -48,6 +48,14 @@ enum 77335 "BERP Blank Sibling"
     value(1; Other) { Caption = ' '; }
 }
 
+enum 77336 "BERP Empty Sibling"
+{
+    Extensible = false;
+
+    value(0; None) { Caption = ''; }
+    value(1; " ") { Caption = ' '; }
+}
+
 table 77330 "BERP Setup"
 {
     fields
@@ -91,6 +99,7 @@ report 77330 "BERP Report"
                         exit(true);
                     end;
                 }
+                field(EmptySibling; EmptyVar) { ApplicationArea = All; }
                 field(NotBlankControl; NotBlankVar)
                 {
                     ApplicationArea = All;
@@ -112,6 +121,7 @@ report 77330 "BERP Report"
         NotBlankVar: Enum "BERP Choice";
         ModifiedVar: Enum "BERP Choice";
         LookedVar: Enum "BERP Choice";
+        EmptyVar: Enum "BERP Empty Sibling";
 }
 
 reportextension 77330 "BERP Extension" extends "BERP Report"
@@ -269,6 +279,13 @@ codeunit 77330 "BERP Tests"
     end;
 
     [Test]
+    [HandlerFunctions('Handler')]
+    procedure EmptyCaptionSibling()
+    begin
+        Run('empty sibling');
+    end;
+
+    [Test]
     [HandlerFunctions('SourceHandler')]
     procedure RequestPageWithASourceTable()
     begin
@@ -331,6 +348,8 @@ codeunit 77330 "BERP Tests"
                 Page.Modified.SetValue(' ');
             'lookup':
                 Page.Looked.Lookup();
+            'empty sibling':
+                Page.EmptySibling.SetValue(' ');
             'notblank':
                 Page.NotBlankControl.SetValue(' ');
         end;
