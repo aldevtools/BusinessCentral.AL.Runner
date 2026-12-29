@@ -8,7 +8,7 @@
 //! `part_refill_from_host.rs`'s.
 
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
-use super::pinned_shape::TestCall;
+use super::pinned_shape::{TestCall, properties_within};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -42,9 +42,10 @@ struct Rebuild<'a> {
 impl Rebuild<'_> {
     fn measured(&self) -> bool {
         let plain = !self.linked && !self.extended;
-        // With OnAfterGetCurrRecord on the host, only one written row on both sides was measured (`CurrentCard_*`,
-        // `LinkedCard_*`, `Full_*`). A linked part was measured only there, an extended one only linked (`Full_*`).
-        if self.host_curr && !(self.written && (self.before, self.after) == (1, 1))
+        // With OnAfterGetCurrRecord on the host, only one written row on both sides without `Update(true)` was measured
+        // (`CurrentCard_*`, `LinkedCard_*`, `Full_*`). A linked part was measured only there, an extended one only linked
+        // (`Full_*`).
+        if self.host_curr && !(self.written && (self.before, self.after) == (1, 1) && !self.asks.contains(&true))
             || self.linked && !self.host_curr
             || self.extended && !self.linked
         {
@@ -214,7 +215,9 @@ impl Session {
                 (_, TestCall::Other(m)) => Self::field_read(m),
                 _ => false,
             });
+        // A host page extension's triggers were not measured (`host_curr` reads the page's own).
         card && stored
+            && page_of(&engine, host).ext_triggers.is_empty()
             && variable
             && h.host.is_none()
             && (h.test_open_edit() || h.trapped_static_run_with_record() || h.trapped_run_after_view_and_record())
@@ -235,12 +238,19 @@ impl Session {
             .is_none_or(|l| {
                 l.provider.is_none()
                     && l.view.is_none()
-                    && l.entries.iter().enumerate().all(|(n, e)| match e {
-                        ir::LinkEntry::Field(..) => true,
-                        ir::LinkEntry::Filter(..) => l.consts.contains(&n),
-                        ir::LinkEntry::FieldFilter(..) => false,
-                    })
+                    && (l.entries.is_empty()
+                        || l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..)))
+                            && !l.consts.is_empty()
+                            && l.entries.iter().enumerate().all(|(n, e)| match e {
+                                ir::LinkEntry::Field(..) => true,
+                                ir::LinkEntry::Filter(..) => l.consts.contains(&n),
+                                ir::LinkEntry::FieldFilter(..) => false,
+                            }))
             });
+        let linked = page_of(&engine, host).controls[part_idx]
+            .part_link
+            .as_ref()
+            .is_some_and(|l| !l.entries.is_empty());
         let object = part.borrow().object as usize;
         let page = page_of(&engine, part);
         let list_part = engine.object_facts[object]
@@ -251,8 +261,10 @@ impl Session {
             && ["onfindrecord", "onnextrecord", "onaftergetcurrrecord"]
                 .iter()
                 .all(|t| !self.declares(part, t));
+        let properties = Self::part_properties_measured(&engine, object, linked);
         let p = part.borrow();
         link_measured
+            && properties
             && list_part
             && triggers
             && Self::extensions_add_no_read_code(&engine, page)
@@ -260,6 +272,30 @@ impl Session {
             && p.open
             && !p.draft
             && !p.dirty
+    }
+
+    /// The part's properties are one of the two measured bundles: beside those that change no read, none for an unlinked
+    /// part, and for a linked one `SourceTableView`, `InsertAllowed = false` and `DeleteAllowed = false` (page 68601
+    /// "PAG VR Linked Part").
+    fn part_properties_measured(engine: &crate::Engine, object: usize, linked: bool) -> bool {
+        const PLAIN: [&str; 2] = ["sourcetabletemporary", "extensible"];
+        const BUNDLE: [&str; 3] = ["sourcetableview", "insertallowed", "deleteallowed"];
+        let properties = &engine.program.objects[object].properties;
+        let has = |name: &str| properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
+        let off = |name: &str| {
+            properties
+                .iter()
+                .any(|(k, v)| k.eq_ignore_ascii_case(name) && v.eq_ignore_ascii_case("false"))
+        };
+        if linked {
+            let extra: Vec<&str> = PLAIN.iter().chain(&BUNDLE).copied().collect();
+            properties_within(engine, object, &extra)
+                && has("sourcetableview")
+                && off("insertallowed")
+                && off("deleteallowed")
+        } else {
+            properties_within(engine, object, &PLAIN)
+        }
     }
 
     /// The page's extensions set no page property and have no page trigger and no subscriber: the triggers the read runs are
