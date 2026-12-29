@@ -20,6 +20,10 @@ pub(super) struct PartBefore {
     index: usize,
     changes: u64,
     keys: Option<Vec<Vec<Value>>>,
+    /// The key of the row the part stands on.
+    standing: Vec<Value>,
+    /// The change counter of the database's store: a write to a stored table was not measured.
+    database: u64,
 }
 
 /// What the cells measured of one rebuild: the part's rows before and after, whether its procedure wrote them, and the
@@ -37,6 +41,8 @@ struct Rebuild<'a> {
     variable_run: bool,
     /// The host declares OnAfterGetCurrRecord.
     host_curr: bool,
+    /// The host declares OnAfterGetRecord.
+    host_get: bool,
 }
 
 impl Rebuild<'_> {
@@ -48,6 +54,8 @@ impl Rebuild<'_> {
         if self.host_curr && !(self.written && (self.before, self.after) == (1, 1) && !self.asks.contains(&true))
             || self.linked && !self.host_curr
             || self.extended && !self.linked
+            // A host OnAfterGetRecord only as on the Full card.
+            || self.host_get && !self.extended
         {
             return false;
         }
@@ -90,6 +98,13 @@ impl Session {
             if !rec.borrow().temporary {
                 continue;
             }
+            // A close read armed by an earlier rebuild was measured with no change between.
+            if self.rebuild_part_measured(host, *index, part) {
+                let mut p = part.borrow_mut();
+                if matches!(p.host_refill, HostRefill::Done(..)) {
+                    p.host_refill = HostRefill::None;
+                }
+            }
             let keys = if self.rebuild_part_measured(host, *index, part) {
                 Some(self.keys_up_to_four(&rec)?).filter(|k| k.len() == 1 || k.len() == 3)
             } else {
@@ -99,6 +114,8 @@ impl Session {
                 index: *index,
                 changes: self.store_changes(&rec),
                 keys,
+                standing: self.row_key(&rec)?,
+                database: self.store.change_counter(),
             });
         }
         Ok(before)
@@ -164,6 +181,12 @@ impl Session {
         let Some(keys_before) = &b.keys else {
             return Ok(());
         };
+        let standing = self.row_key(&self.page_rec(part))?;
+        if self.store.change_counter() != b.database
+            || !keys_before.is_empty() && !Self::same_key(&standing, &b.standing)
+        {
+            return Ok(());
+        }
         if part_updates.iter().any(|(i, _)| *i != b.index) {
             return Ok(());
         }
@@ -186,6 +209,7 @@ impl Session {
                 .is_some_and(|l| !l.entries.is_empty()),
             extended: !page_of(&engine, part).extensions.is_empty(),
             variable_run,
+            host_get: self.declares(host, "onaftergetrecord"),
             host_curr: self.declares(host, "onaftergetcurrrecord"),
         };
         // The part may have left the shape during the OnValidate (an edit of its own).
@@ -220,6 +244,8 @@ impl Session {
         // A host page extension's triggers and subscribers to the host were not measured (`host_curr` reads the page's own).
         card && stored
             && page_of(&engine, host).ext_triggers.is_empty()
+            && page_of(&engine, host).controls[idx].ext_triggers.is_empty()
+            && Self::host_properties_measured(&engine, host)
             && !engine.events.any_subscriber_of(object)
             && variable
             && h.host.is_none()
@@ -236,21 +262,25 @@ impl Session {
     /// (`part_properties_measured`). Its page extensions add no code the read runs (`extensions_add_no_read_code`).
     fn rebuild_part_measured(&self, host: &St, part_idx: usize, part: &St) -> bool {
         let engine = self.engine();
-        let link_measured = page_of(&engine, host).controls[part_idx]
-            .part_link
-            .as_ref()
-            .is_none_or(|l| {
-                l.provider.is_none()
-                    && l.view.is_none()
-                    && (l.entries.is_empty()
-                        || l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..)))
-                            && !l.consts.is_empty()
-                            && l.entries.iter().enumerate().all(|(n, e)| match e {
-                                ir::LinkEntry::Field(..) => true,
-                                ir::LinkEntry::Filter(..) => l.consts.contains(&n),
-                                ir::LinkEntry::FieldFilter(..) => false,
-                            }))
-            });
+        let control = &page_of(&engine, host).controls[part_idx];
+        let control_measured = control.ext_triggers.is_empty()
+            && control.ext_modifies.is_empty()
+            && control
+                .props
+                .iter()
+                .all(|(k, _)| k.eq_ignore_ascii_case("applicationarea") || k.eq_ignore_ascii_case("subpagelink"));
+        let link_measured = control.part_link.as_ref().is_none_or(|l| {
+            l.provider.is_none()
+                && l.view.is_none()
+                && (l.entries.is_empty()
+                    || l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..)))
+                        && !l.consts.is_empty()
+                        && l.entries.iter().enumerate().all(|(n, e)| match e {
+                            ir::LinkEntry::Field(..) => true,
+                            ir::LinkEntry::Filter(..) => l.consts.contains(&n),
+                            ir::LinkEntry::FieldFilter(..) => false,
+                        }))
+        });
         let linked = page_of(&engine, host).controls[part_idx]
             .part_link
             .as_ref()
@@ -268,6 +298,7 @@ impl Session {
         let properties = Self::part_properties_measured(&engine, object, linked);
         let p = part.borrow();
         link_measured
+            && control_measured
             && properties
             && list_part
             && triggers
@@ -276,6 +307,23 @@ impl Session {
             && p.open
             && !p.draft
             && !p.dirty
+    }
+
+    /// The host declares no property that the plain Cards lack, or, when a part on it is extended, those of page 68606
+    /// "PAG VR Full Card".
+    fn host_properties_measured(engine: &crate::Engine, host: &St) -> bool {
+        const FULL: [&str; 6] = [
+            "extensible",
+            "abouttitle",
+            "abouttext",
+            "datacaptionexpression",
+            "insertallowed",
+            "deleteallowed",
+        ];
+        let object = host.borrow().object as usize;
+        let parts = host.borrow().parts.clone();
+        let extended = parts.iter().any(|(_, p)| !page_of(engine, p).extensions.is_empty());
+        properties_within(engine, object, if extended { &FULL } else { &[] })
     }
 
     /// The part's properties are one of the two measured bundles: beside those that change no read, none for an unlinked
