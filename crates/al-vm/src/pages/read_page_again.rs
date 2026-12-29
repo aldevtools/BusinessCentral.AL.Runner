@@ -172,12 +172,18 @@ impl Session {
         Ok(v)
     }
 
-    /// The pages the test itself opened and holds open beside the one `st` belongs to; none when the test did not open that one.
+    /// The pages the running test method opened itself and holds open in a variable beside the one `st` belongs to; none when
+    /// the test did not open that one. A page an earlier test left open is not read (C13, S10 to S13 log only their own pages).
     fn other_test_pages(&self, st: &St) -> Vec<St> {
         let root = super::shown::shown_root(st);
+        let this_method = self.pages.test_methods_started;
         let test_opened = |p: &St| {
             let s = p.borrow();
-            s.open && s.opened_by_test && !s.modal && s.host.is_none() && s.running_action.is_none()
+            let by_test = s.opened_by_test && s.opened_in_test_method == this_method;
+            s.open && by_test && !s.modal && s.host.is_none() && s.running_action.is_none() && {
+                drop(s);
+                crate::page_held_bindings::page_outside_refs(p) > 1
+            }
         };
         if !root.borrow().opened_by_test || root.borrow().modal {
             return Vec::new();
