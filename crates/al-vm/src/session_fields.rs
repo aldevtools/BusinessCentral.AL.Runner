@@ -58,6 +58,8 @@
 //! - `crates/al-builtins/src/value.rs` `static NEXT` (`FilterGeneration::next`): run (an id counter: a write of a record's filters
 //!   takes the next value, and a value is only compared with the one a page reading recorded; the text of a record state
 //!   shows none).
+//! - `crates/al-builtins/src/key_walk.rs` `static NEXT` (`ReadId::fresh`): run (an id counter: the row buffer and the walk
+//!   mark of a record variable take the same id, and the two are only compared with each other).
 //! - `crates/al-builtins/src/instance_cycles.rs` `static MADE`, `static PRUNE_AT`, `static GUARDS`, `static LIVE`:
 //!   follows, an instance is made by `instance_cycles::shared`, and a thread frees its cycles at its end (`RunEnd`).
 //!   `static PAGE_INSTANCES`: run (a function registered once).
