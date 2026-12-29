@@ -157,6 +157,18 @@ codeunit 78733 "NPC Route Tests"
         Log: Codeunit "NPC Log";
         Mode: Codeunit "NPC Mode";
 
+    // No cell has this statement: main's answer stays. It runs first, so no earlier test taints it on main.
+    [Test]
+    procedure PartSubscriberMessage_Ok_NoHandler()
+    var
+        P: TestPage "NPC Card Part D";
+    begin
+        OpenPartD(P, 'message');
+        asserterror P.OK().Invoke();
+        CheckError('Unhandled UI: Message from the subscriber');
+        CheckErrorCode('TestWrapped');
+    end;
+
     [Test]
     procedure Card_OpenView_Close()
     var
@@ -391,17 +403,6 @@ codeunit 78733 "NPC Route Tests"
         OpenPartD(P, 'confirm');
         asserterror P.Close();
         CheckError('Unhandled UI: Confirm from the subscriber');
-        CheckErrorCode('TestWrapped');
-    end;
-
-    [Test]
-    procedure PartSubscriberMessage_Ok_NoHandler()
-    var
-        P: TestPage "NPC Card Part D";
-    begin
-        OpenPartD(P, 'message');
-        asserterror P.OK().Invoke();
-        CheckError('Unhandled UI: Message from the subscriber');
         CheckErrorCode('TestWrapped');
     end;
 

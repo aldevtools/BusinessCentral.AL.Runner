@@ -94,3 +94,15 @@ part with parts of its own	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_
 hidden part	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 host is itself a part or a request page	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 close call	left open at test end	corpus-pr2985:"LT MXR Close Routes"/LeftCard_2_Read
+page type of a page with a repeater at GetRecord after a part ended the OK	List	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
+page type of a page with a repeater at GetRecord after a part ended the OK	Worksheet	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
+page type of a page with a repeater at GetRecord after a part ended the OK	Card	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (the standalone app of runner issue 11616; no corpus cell of its own)
+page type of a page with a repeater at GetRecord after a part ended the OK	Document, ListPlus or Dialog	NOT MEASURED no probe page
+temporary source of a page with a repeater at that GetRecord	temporary List	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (the standalone app of runner issue 11616; no corpus cell of its own)
+temporary source of a page with a repeater at that GetRecord	temporary Worksheet or Card	NOT MEASURED no probe page
+how a Worksheet or Card reached the last row of its view	TestPage Last()	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
+how a Worksheet or Card reached the last row of its view	another way	NOT MEASURED no probe cell
+view order at that GetRecord	ascending primary key	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
+view order at that GetRecord	another order	NOT MEASURED no probe cell
+page code that finds or reads rows	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
+page code that finds or reads rows	yes	NOT MEASURED no probe page
