@@ -1,9 +1,10 @@
-# gate: al-vm/src/query_join.rs, missing_row_measured, Session::link, Session::settle_joins
-stored column type under the join	cells	Code|Text|Integer|Boolean|Option|Enum
+# gate: al-vm/src/query_join.rs, missing_row_measured, missing_link_measured, Session::link, Session::settle_joins
+stored column type under the join	cells	Code|Text|Integer|Boolean|Option|Enum|Date|Decimal
 filter state of the column	cells	static|set at run time|removed at run time
 join of the filtered item	cells	left|default|full
 element	rule	filter|column
 filtered dataitem	rule	first|other
 joins after the filtered join	rule	none|left|inner|cross|right|full
-link from a dataitem without a row	cells	Integer to Integer
+link from a dataitem without a row	cells	Code|Text|Integer|Boolean|Option|Enum|Date|Decimal|Guid|BigInteger
+missing dataitem the link reads	rule	first|below the first|none, a skipped parent
 filter over a FlowField	cells	no

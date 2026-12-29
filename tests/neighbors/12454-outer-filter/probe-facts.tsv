@@ -1,4 +1,5 @@
 # axis	value	cell
+stored column type under the join	Decimal	corpus-pr3045:"LT OL Link Tests"/MissingItem_DecimalColumnFilter_AfterJoins
 stored column type under the join	Code	corpus-pr3045:"LT OF Left Tests"/F_Code_ConstBlank
 stored column type under the join	Text	corpus-pr3045:"LT OF Left Tests"/F_Text_ConstBlank
 stored column type under the join	Integer	corpus-pr3045:"LT OF Left Tests"/F_Integer_Zero
@@ -22,7 +23,19 @@ joins after the filtered join	inner	corpus-pr3045:"LT OF Matrix Tests"/Then_Inne
 joins after the filtered join	cross	corpus-pr3045:"LT OF Matrix Tests"/Then_Cross
 joins after the filtered join	right	corpus-pr3045:"LT OF Matrix Tests"/Then_Right
 joins after the filtered join	full	corpus-pr3045:"LT OF Matrix Tests"/Then_Full
-link from a dataitem without a row	Integer to Integer	corpus-pr3045:"LT OF Matrix Tests"/Link_FromMissingItem_ComparesDefault
-link from a dataitem without a row	other types	NOT MEASURED hand-off, links from a missing dataitem of other types
+link from a dataitem without a row	Integer	corpus-pr3045:"LT OL Link Tests"/MissingLink_Integer_ComparesDefault
+link from a dataitem without a row	Code	corpus-pr3045:"LT OL Link Tests"/MissingLink_Code_ComparesDefault
+link from a dataitem without a row	Text	corpus-pr3045:"LT OL Link Tests"/MissingLink_Text_ComparesDefault_TrailingBlanksIgnored
+link from a dataitem without a row	Boolean	corpus-pr3045:"LT OL Link Tests"/MissingLink_Boolean_ComparesDefault
+link from a dataitem without a row	Option	corpus-pr3045:"LT OL Link Tests"/MissingLink_Option_ComparesDefault
+link from a dataitem without a row	Enum	corpus-pr3045:"LT OL Link Tests"/MissingLink_Enum_ComparesDefault
+link from a dataitem without a row	Date	corpus-pr3045:"LT OL Link Tests"/MissingLink_Date_ComparesDefault
+link from a dataitem without a row	Decimal	corpus-pr3045:"LT OL Link Tests"/MissingLink_Decimal_ComparesDefault
+link from a dataitem without a row	Guid	corpus-pr3045:"LT OL Link Tests"/MissingLink_Guid_ComparesDefault
+link from a dataitem without a row	BigInteger	corpus-pr3045:"LT OL Link Tests"/MissingLink_BigInteger_ComparesDefault
+link from a dataitem without a row	other types	NOT MEASURED DateTime, Time and other link types were not probed
 filter over a FlowField	no	corpus-pr3045:"LT OF Left Tests"/F_Code_ConstBlank
 filter over a FlowField	yes	NOT MEASURED hand-off, filter over a FlowField
+missing dataitem the link reads	first	corpus-pr3045:"LT OL Link Tests"/MissingFirstItem_IntegerLink_MatchesNothing
+missing dataitem the link reads	below the first	corpus-pr3045:"LT OL Link Tests"/TwoPartLink_Code_MissingPartIsDefault
+missing dataitem the link reads	none, a skipped parent	corpus-pr3045:"LT OL Link Tests"/SkippedParent_CodeLink_JoinsByFirstItem
