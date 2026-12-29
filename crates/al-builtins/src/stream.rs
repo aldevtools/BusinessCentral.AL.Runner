@@ -2744,7 +2744,10 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         if enc == Encoding::Utf16 {
             b.borrow_mut().utf16_binary = true;
         }
+        // `Write(Integer)` is the binary form the writer matrix has.
+        let measured = matches!(value, Value::Integer(_)) && crate::stream_borrowed::measured_next(&b.borrow());
         write_bytes(&b, &bytes[..len]);
+        crate::stream_borrowed::note_measured(&mut b.borrow_mut(), measured);
         return Ok(Value::Integer(len as i32));
     }
     // A Record or a RecordId cannot be written to a stream of a Blob or a Temp Blob, with a length or without one: the error
@@ -2864,12 +2867,7 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         Value::Text(t) | Value::Code(t) => {
             crate::stream_after_stop::write_text(&b, enc, &bytes, false, || write_text_bytes(&b, &bytes, t.as_str()))?;
         }
-        // `Write(Integer)` is the binary form the writer matrix has.
-        _ => {
-            let measured = crate::stream_borrowed::measured_next(&b.borrow()) && matches!(a[0], Value::Integer(_));
-            write_bytes(&b, &bytes);
-            crate::stream_borrowed::note_measured(&mut b.borrow_mut(), measured);
-        }
+        _ => write_bytes(&b, &bytes),
     }
     Ok(Value::Integer(bytes.len() as i32))
 }
