@@ -49,4 +49,6 @@ NPC End Tests::TestOk_Empty	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC End Tests::TestOk_Raise_Handler	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/TestOk_TS_MH
 NPC End Tests::TestOk_Raise_NoHandler	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/TestOk_TS
 NPC Refused Tests::CardPart_SubscriberRefuses_TestOpenedOk	ASSUMED part-close-order-last-first,ran-after-refused-step (corpus PR 2985): "LT MXS Close Matrix"/TestOk_V
-NPC End Tests::GetRecord_AfterRaise	REFUSED Page.GetRecord of a page with a repeater after a part's error or veto at its OK (not pinned)
+NPC End Tests::GetRecord_AfterRaise	REFUSED Page.GetRecord after a part's error or veto at the page's OK (not pinned)
+NPC End Tests::GetRecord_CardAfterRaise	REFUSED Page.GetRecord after a part's error or veto at the page's OK (not pinned)
+NPC End Tests::GetRecord_AfterRefusalThenSubscriberRaise	REFUSED Page.GetRecord after a part's error or veto at the page's OK (not pinned)

@@ -24,7 +24,24 @@ codeunit 78750 "NPC End Ctl"
             Error('PARTERR');
         if Ending = 'empty' then
             Error('');
-        exit(Ending <> 'refuse');
+        exit((Ending <> 'refuse') and (Ending <> 'refuseraise'));
+    end;
+
+    procedure PartSubscriber()
+    begin
+        if Ending = 'refuseraise' then
+            Error('SUBERR');
+    end;
+}
+
+codeunit 78752 "NPC End Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NPC End Part", 'OnQueryClosePageEvent', '', false, false)]
+    local procedure OnQuery(var AllowClose: Boolean)
+    var
+        Ctl: Codeunit "NPC End Ctl";
+    begin
+        Ctl.PartSubscriber();
     end;
 }
 
@@ -172,7 +189,50 @@ codeunit 78751 "NPC End Tests"
             Error('link %1', Card.Link.Value());
     end;
 
-    // Refused on a page with a repeater after a part's error. Last in the codeunit, as main and head do not run it.
+    // Main does not run the subscribers after a trigger that refused, so it passes here. The subscriber's error ends the OK
+    // and GetRecord is refused.
+    [Test]
+    [HandlerFunctions('PickCatches')]
+    procedure GetRecord_AfterRefusalThenSubscriberRaise()
+    var
+        List: Page "NPC End List";
+        Row: Record "NPC End Row";
+    begin
+        Arm('refuseraise');
+        List.LookupMode(true);
+        List.RunModal();
+        List.GetRecord(Row);
+        if Row.Id <> 2 then
+            Error('row %1', Row.Id);
+    end;
+
+    // Refused after a part's error on a page without a repeater too. Main does not run it.
+    [Test]
+    [HandlerFunctions('PickCard')]
+    procedure GetRecord_CardAfterRaise()
+    var
+        Card: Page "NPC End Card";
+        Row: Record "NPC End Row";
+    begin
+        Arm('raise');
+        Card.LookupMode(true);
+        Card.RunModal();
+        Card.GetRecord(Row);
+    end;
+
+    [ModalPageHandler]
+    procedure PickCard(var Card: TestPage "NPC End Card")
+    begin
+        Card.GoToKey(2);
+        Card.Link.SetValue(3);
+        asserterror
+        begin
+            Card.OK().Invoke();
+            Error('returned');
+        end;
+    end;
+
+    // Refused after a part's error. Last in the codeunit, as main and head do not run it.
     [Test]
     [HandlerFunctions('PickCatches')]
     procedure GetRecord_AfterRaise()
