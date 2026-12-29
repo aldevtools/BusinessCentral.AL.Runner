@@ -1,7 +1,7 @@
-# gate: al-vm/src/records/flowfield_key.rs, single_lookup_type with isolation_on_lookup_key and date_lookup_row_read
+# gate: al-vm/src/records/flowfield_key.rs, measured_lookup_key with isolation_on_lookup_key, row_read_on_lookup_key and place_in_buffer
 isolation level	rule
 read method	rule
-lookup type	cells	Date|Code|Integer|Text|Decimal|Boolean
+lookup type	cells	Date|Code|Integer|Text|Decimal|Boolean|DateTime
 lookup position	no-shape	the gate does not read the place; the order by place is the rule of flowfield-lookup-key-order
 direction	no-shape	the gate does not read it; all three directions are measured, one probe row for them
 call order	rule
@@ -13,6 +13,7 @@ filter on lookup field	no-shape	the gate does not read it; no filter and SetRang
 write between reads	rule
 temporary record	cells	no
 second session holding a lock	cells	no
-lookup fields in the key	cells	one
-lookup in a table extension	cells	no
+lookup fields in the key	cells	one|two
+lookup in a table extension	cells	no|yes
 write through RecordRef	no-shape	the gate does not read it and does not change how a write runs
+buffer Find starts from	cells	never read|measured read

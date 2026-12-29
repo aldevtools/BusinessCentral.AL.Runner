@@ -40,10 +40,17 @@ write between reads	row modified in loop	corpus-pr3013:"RIF Call Order Tests"/Up
 write between reads	source changed, read again	corpus-pr3013:"RIF Call Order Tests"/UpdLock_HeaderModifiedThenReadAgain
 temporary record	yes	NOT MEASURED not in this probe
 second session holding a lock	yes	NOT MEASURED a standalone test cannot reach it reliably
-lookup fields in the key	two	NOT MEASURED not in this probe
-lookup in a table extension	yes	NOT MEASURED not in this probe
+lookup fields in the key	two	corpus-pr3013:"RIF Matrix Tests"/PositionedReads_EveryStart
+lookup in a table extension	yes	corpus-pr3013:"RIF Matrix Tests"/PositionedReads_EveryStart
 write through RecordRef	yes	NOT MEASURED not in this probe
 temporary record	no	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
 lookup fields in the key	one	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
 lookup in a table extension	no	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
 second session holding a lock	no	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
+lookup type	DateTime	corpus-pr3013:"RIF Matrix Tests"/PositionedReads_EveryStart
+buffer Find starts from	never read	corpus-pr3013:"RIF Matrix Tests"/FreshBuffer_FindAtOrBefore
+buffer Find starts from	measured read	corpus-pr3013:"RIF Matrix Tests"/AfterGet_FindAfter
+buffer Find starts from	find of one primary key	corpus-pr3024:"REC KLC Tests"/Find_Ref_No_EqualGreater
+buffer Find starts from	fields of another variable	NOT MEASURED no cell copies a buffer
+buffer Find starts from	assigned after a read	NOT MEASURED not in this probe
+buffer Find starts from	read under another key	NOT MEASURED not in this probe

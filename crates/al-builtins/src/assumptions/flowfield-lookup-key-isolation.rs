@@ -1,6 +1,6 @@
 FlowfieldLookupKeyIsolation => {
     id: "flowfield-lookup-key-isolation",
-    assumed: "On a record that is not temporary, sorted by a key with one Lookup FlowField that the table itself declares (and otherwise stored fields), outside a page background task: ReadIsolation at any level, set at any point, and LockTable() without an argument change no row, no order and no value read. Only what ReadIsolation reads back changes, by the rules of any record: the level that was set, Default when none was set, after Reset and after LockTable, UpdLock after FindSet(true). This holds for a Date, Code, Integer, Text, Decimal or Boolean lookup. Under a Date lookup, Get and Find with =, > or < also run, the row read carries the looked up value and Next goes on from it. A temporary record, a DateTime lookup, two lookups in one key, a lookup that a table extension declares, a page background task, GetBySystemId of a Record, Find without an argument or with =>, and LockTable with arguments are not measured and keep the answer they had.",
+    assumed: "On a record that is not temporary, sorted by a key with one or more Lookup FlowFields of a Date, Code, Integer, Text, Decimal, Boolean or DateTime field (and otherwise stored fields), declared by the table or a table extension, in any place, outside a page background task: ReadIsolation at any level, set at any point, and LockTable() without an argument change no row, order or value read. Only what ReadIsolation reads back changes, by the rules of any record (level set; Default when none, after Reset and after LockTable; UpdLock after FindSet(true)). Get, and Find without argument or with =, =>, =<, > or <, also run; under Code lookups all but =< are served by flowfield-lookup-key-order. Find runs only from the buffer of a measured read under the key whose key fields are not assigned since, or from a variable that no row and no other variable's fields went into and whose lookups are blank. Find() and Find('=') on blank lookups that no measured read filled are refused when they would find a row, except on a Record under Code lookups. A temporary record, the Rec of a page, a page background task (except Get and Find under Code lookups other than =<), filters that leave one primary key, LockTable with arguments and a lookup of a Code field stored as a number are not part of this entry and keep the answer they had.",
     tests: "al-runner issue 7427.",
     probe: "Corpus PR 3013 (KeyLookupFlowFieldIsolation.al and KeyLookupFlowFieldIsolationCalls.al), measured on a local BC of the 28 series.",
     awaiting: Awaiting {
@@ -8,6 +8,7 @@ FlowfieldLookupKeyIsolation => {
         cases: &[
             r#"corpus-pr3013:"RIF Read Tests""#,
             r#"corpus-pr3013:"RIF Call Order Tests""#,
+            r#"corpus-pr3013:"RIF Matrix Tests""#,
         ],
         since: "2026-12-28",
     },
