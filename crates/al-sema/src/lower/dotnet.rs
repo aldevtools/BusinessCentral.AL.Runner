@@ -89,11 +89,18 @@ impl Lowerer<'_> {
             let simple = simple.split('`').next().unwrap_or("").to_string();
             // The client features' static IsAvailable() answers No in a test session
             // (corpus:"LT BG RunOnClient"/BG_RunOnClient_ClientFeatures_IsAvailable, the seven types of the probe; measured on Windows).
-            if name.eq_ignore_ascii_case("IsAvailable")
-                && args.is_empty()
-                && ty.is_some_and(|i| al_builtins::dotnet_sigs::is_client_capability(&self.ws.dotnet[i].decl.type_name))
-            {
-                return Ok(ir::Expr::Const(ir::Const::Boolean(false)));
+            // `Tour` answers the same for the two declarations corpus PR 3036 (open) measures, on an assumption.
+            if name.eq_ignore_ascii_case("IsAvailable") && args.is_empty() {
+                let clr = ty
+                    .map(|i| self.ws.dotnet[i].decl.type_name.as_str())
+                    .unwrap_or_default();
+                let tour = clr == al_builtins::dotnet_sigs::CLIENT_TOUR && self.client_tour_declaration(&recv);
+                if tour {
+                    self.assume(al_builtins::assumptions::Assumption::RunOnClientTourIsAvailable);
+                }
+                if tour || al_builtins::dotnet_sigs::is_client_capability(clr) {
+                    return Ok(ir::Expr::Const(ir::Const::Boolean(false)));
+                }
             }
             let ctor = ty.is_some_and(|i| self.ws.dotnet[i].decl.alias.eq_ignore_ascii_case(name))
                 || simple.eq_ignore_ascii_case(name);
@@ -149,6 +156,28 @@ impl Lowerer<'_> {
             op,
             args,
         })
+    }
+
+    /// Whether the `[RunOnClient]` variable `recv` is declared as a `Tour` cell of corpus PR 3036 declares it: a local
+    /// variable of a codeunit, or a `[WithEvents]` global of a page with both `Tour` triggers (page 1990's shape).
+    fn client_tour_declaration(&self, recv: &SyntaxNode) -> bool {
+        let kind = self.ws.objects[self.oi].kind;
+        match self.res(recv) {
+            Some(Res::Local(_)) => kind == ObjKind::Codeunit,
+            Some(Res::Global(name)) if kind == ObjKind::Page => {
+                let with_events = self
+                    .global_var_attrs
+                    .get(name)
+                    .is_some_and(|a| a.iter().any(|a| a == "withevents"));
+                let obj = self.ws.object_ast(self.oi);
+                with_events
+                    && ["tourended", "spotlighttourended"].iter().all(|event| {
+                        let trigger = format!("{}::{event}", name.to_lowercase());
+                        obj.triggers().any(|t| t.name().eq_ignore_ascii_case(&trigger))
+                    })
+            }
+            _ => false,
+        }
     }
 
     /// The reason text when `recv` is a variable declared `[RunOnClient]`.
