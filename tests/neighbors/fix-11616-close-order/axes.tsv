@@ -33,8 +33,9 @@ hidden part	cells	no
 host is itself a part or a request page	cells	no
 declared PageType omitted	no-shape	a page that declares no PageType is a Card, the gate reads it as one
 app of a part or subscriber	no-shape	the gate does not read the app (CLAUDE.md rule 3)
-page type of a page with a repeater at GetRecord after a part ended the OK	cells	List|Worksheet|Card
-temporary source of a page with a repeater at that GetRecord	cells	temporary List
+page type of a page with a repeater at GetRecord after a part ended the OK	cells	List|Worksheet
+temporary source of a page with a repeater at that GetRecord	cells	none
 how a Worksheet or Card reached the last row of its view	cells	TestPage Last()
 view order at that GetRecord	cells	ascending primary key
 page code that finds or reads rows	cells	no
+handler call on the page before that GetRecord	cells	Last|Next or GoToKey

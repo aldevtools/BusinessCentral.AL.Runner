@@ -56,6 +56,33 @@ page 78752 "NPC End List"
     layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "NPC End Part") { } } }
 }
 
+// Shapes of GetRecord after a part's refusal that no cell measures: main's answer, the row the page is on.
+page 78753 "NPC End Wks"
+{
+    PageType = Worksheet;
+    SourceTable = "NPC End Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Link; Rec.Link) { } } part(P; "NPC End Part") { } } }
+}
+
+page 78754 "NPC End Card Lines"
+{
+    PageType = Card;
+    SourceTable = "NPC End Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "NPC End Part") { } } }
+}
+
+page 78755 "NPC End List Opening"
+{
+    PageType = List;
+    SourceTable = "NPC End Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "NPC End Part") { } } }
+
+    trigger OnOpenPage()
+    begin
+        if Rec.FindLast() then;
+    end;
+}
+
 codeunit 78751 "NPC End Tests"
 {
     Subtype = Test;
@@ -75,6 +102,67 @@ codeunit 78751 "NPC End Tests"
         Commit();
         ClearLastError();
         Ctl.Arm(Ending);
+    end;
+
+    // First in the codeunit: no test that main refuses runs before them.
+    [Test]
+    [HandlerFunctions('PickEdits')]
+    procedure GetRecord_Changed_Refusal()
+    var
+        Wks: Page "NPC End Wks";
+        Row: Record "NPC End Row";
+    begin
+        Arm('refuse');
+        Wks.LookupMode(true);
+        Wks.RunModal();
+        Wks.GetRecord(Row);
+        if (Row.Id <> 2) or (Row.Link <> 1) then
+            Error('row %1 link %2', Row.Id, Row.Link);
+    end;
+
+    [Test]
+    [HandlerFunctions('PickLastThenKey')]
+    procedure GetRecord_LastThenKey_Refusal()
+    var
+        Wks: Page "NPC End Wks";
+        Row: Record "NPC End Row";
+    begin
+        Arm('refuse');
+        Wks.LookupMode(true);
+        Wks.RunModal();
+        Wks.GetRecord(Row);
+        if Row.Id <> 3 then
+            Error('row %1', Row.Id);
+    end;
+
+    [Test]
+    [HandlerFunctions('PickCardLines')]
+    procedure GetRecord_CardRepeater_Refusal()
+    var
+        Card: Page "NPC End Card Lines";
+        Row: Record "NPC End Row";
+    begin
+        Arm('refuse');
+        Card.LookupMode(true);
+        Card.RunModal();
+        Card.GetRecord(Row);
+        if Row.Id <> 2 then
+            Error('row %1', Row.Id);
+    end;
+
+    [Test]
+    [HandlerFunctions('PickOpening')]
+    procedure GetRecord_OnOpenPage_Refusal()
+    var
+        List: Page "NPC End List Opening";
+        Row: Record "NPC End Row";
+    begin
+        Arm('refuse');
+        List.LookupMode(true);
+        List.RunModal();
+        List.GetRecord(Row);
+        if Row.Id <> 2 then
+            Error('row %1', Row.Id);
     end;
 
     [Test]
@@ -168,6 +256,52 @@ codeunit 78751 "NPC End Tests"
         List.GetRecord(Row);
         if Row.Id <> 1 then
             Error('row %1', Row.Id);
+    end;
+
+    [ModalPageHandler]
+    procedure PickEdits(var Wks: TestPage "NPC End Wks")
+    begin
+        Wks.GoToKey(2);
+        Wks.Link.SetValue(1);
+        asserterror
+        begin
+            Wks.OK().Invoke();
+            Error('returned');
+        end;
+    end;
+
+    [ModalPageHandler]
+    procedure PickLastThenKey(var Wks: TestPage "NPC End Wks")
+    begin
+        Wks.Last();
+        Wks.GoToKey(3);
+        asserterror
+        begin
+            Wks.OK().Invoke();
+            Error('returned');
+        end;
+    end;
+
+    [ModalPageHandler]
+    procedure PickCardLines(var Card: TestPage "NPC End Card Lines")
+    begin
+        Card.GoToKey(2);
+        asserterror
+        begin
+            Card.OK().Invoke();
+            Error('returned');
+        end;
+    end;
+
+    [ModalPageHandler]
+    procedure PickOpening(var List: TestPage "NPC End List Opening")
+    begin
+        List.GoToKey(2);
+        asserterror
+        begin
+            List.OK().Invoke();
+            Error('returned');
+        end;
     end;
 
     [ModalPageHandler]

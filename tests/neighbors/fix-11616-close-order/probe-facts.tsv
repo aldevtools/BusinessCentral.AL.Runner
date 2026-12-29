@@ -96,9 +96,10 @@ host is itself a part or a request page	no	corpus-pr2985:"LT MXR Close Routes"/C
 close call	left open at test end	corpus-pr2985:"LT MXR Close Routes"/LeftCard_2_Read
 page type of a page with a repeater at GetRecord after a part ended the OK	List	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
 page type of a page with a repeater at GetRecord after a part ended the OK	Worksheet	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-page type of a page with a repeater at GetRecord after a part ended the OK	Card	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (the standalone app of runner issue 11616; no corpus cell of its own)
+page type of a page with a repeater at GetRecord after a part ended the OK	Card	NOT MEASURED in the corpus: a standalone run on a local BC only
 page type of a page with a repeater at GetRecord after a part ended the OK	Document, ListPlus or Dialog	NOT MEASURED no probe page
-temporary source of a page with a repeater at that GetRecord	temporary List	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (the standalone app of runner issue 11616; no corpus cell of its own)
+temporary source of a page with a repeater at that GetRecord	none	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
+temporary source of a page with a repeater at that GetRecord	temporary List	NOT MEASURED in the corpus: a standalone run on a local BC only
 temporary source of a page with a repeater at that GetRecord	temporary Worksheet or Card	NOT MEASURED no probe page
 how a Worksheet or Card reached the last row of its view	TestPage Last()	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
 how a Worksheet or Card reached the last row of its view	another way	NOT MEASURED no probe cell
@@ -106,3 +107,6 @@ view order at that GetRecord	ascending primary key	corpus-pr2985:"LT MXS Close M
 view order at that GetRecord	another order	NOT MEASURED no probe cell
 page code that finds or reads rows	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
 page code that finds or reads rows	yes	NOT MEASURED no probe page
+handler call on the page before that GetRecord	Last	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
+handler call on the page before that GetRecord	Next or GoToKey	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
+handler call on the page before that GetRecord	any other call, a new row, a part call	NOT MEASURED no probe cell
