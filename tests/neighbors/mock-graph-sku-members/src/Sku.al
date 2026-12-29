@@ -475,14 +475,133 @@ codeunit 50700 "Nb Mock Graph Sku"
         Result := Sku.SkuId;
     end;
 
+    // A local variable, an array element, `exit` and the named return hold all 38 characters at any length
+    // (corpus PR 3056, codeunit 61434). MaxStrLen is not read here: it is refused.
     [Test]
-    procedure Neighbor_SkuIdIntoTextUnder38()
+    procedure Pinned_SkuIdIntoShortVariable()
     var
         Sku: DotNet NbSkuInfo;
-        Short: Text[37];
+        Short: Text[10];
+        ShortCode: Code[37];
+        AsCode: Variant;
     begin
         Sku := Sku.SkuInfo();
         Short := Sku.SkuId;
+        ShortCode := Sku.SkuId;
+        AsCode := ShortCode;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Short);
+        CheckText('{00000000-0000-0000-0000-000000000000}', ShortCode);
+        CheckText('Yes', Format(AsCode.IsCode()));
+    end;
+
+    [Test]
+    procedure Pinned_SkuIdIntoArrayElement()
+    var
+        Sku: DotNet NbSkuInfo;
+        Short: array[2] of Text[10];
+        Long: array[2] of Code[50];
+        AsCode: Variant;
+    begin
+        Sku := Sku.SkuInfo();
+        Short[2] := Sku.SkuId;
+        Long[1] := Sku.SkuId;
+        AsCode := Long[1];
+        CheckText('{00000000-0000-0000-0000-000000000000}', Short[2]);
+        CheckText('{00000000-0000-0000-0000-000000000000}', Long[1]);
+        CheckText('Yes', Format(AsCode.IsCode()));
+    end;
+
+    [Test]
+    procedure Pinned_SkuIdReturnedByShortExitAndName()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        CheckText('{00000000-0000-0000-0000-000000000000}', ExitText10(Sku));
+        CheckText('{00000000-0000-0000-0000-000000000000}', ExitCode10(Sku));
+        CheckText('{00000000-0000-0000-0000-000000000000}', NamedText10(Sku));
+    end;
+
+    local procedure ExitText10(Sku: DotNet NbSkuInfo): Text[10]
+    begin
+        exit(Sku.SkuId);
+    end;
+
+    local procedure ExitCode10(Sku: DotNet NbSkuInfo): Code[10]
+    begin
+        exit(Sku.SkuId);
+    end;
+
+    local procedure NamedText10(Sku: DotNet NbSkuInfo) Result: Text[10]
+    begin
+        Result := Sku.SkuId;
+    end;
+
+    // The kept length checks: another text into the same destinations still raises.
+    [Test]
+    procedure Neighbor_LongTextIntoArrayAfterSkuId()
+    var
+        Sku: DotNet NbSkuInfo;
+        Short: array[2] of Text[10];
+        Held: Text[10];
+    begin
+        Sku := Sku.SkuInfo();
+        Held := Sku.SkuId;
+        asserterror Short[1] := PadStr('', 11, 'a');
+        if StrPos(GetLastErrorText(), 'less than or equal to 10 characters') = 0 then
+            Error(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Neighbor_LongTextExitAfterSkuId()
+    var
+        Sku: DotNet NbSkuInfo;
+        Held: Text[10];
+    begin
+        Sku := Sku.SkuInfo();
+        CheckText('{00000000-0000-0000-0000-000000000000}', ExitText10(Sku));
+        asserterror Held := ExitLong();
+        if StrPos(GetLastErrorText(), 'less than or equal to 10 characters') = 0 then
+            Error(GetLastErrorText());
+    end;
+
+    local procedure ExitLong(): Text[10]
+    begin
+        exit(PadStr('', 11, 'a'));
+    end;
+
+    [Test]
+    procedure Neighbor_DotNetStringIntoShortArrayAndExit()
+    var
+        List: DotNet NbArrayList;
+        Short: array[2] of Text[10];
+    begin
+        List := List.ArrayList();
+        List.Add('elevenchars');
+        asserterror Short[1] := List.Item(0);
+        if StrPos(GetLastErrorText(), 'less than or equal to 10 characters') = 0 then
+            Error(GetLastErrorText());
+        asserterror ExitItem10(List);
+        if StrPos(GetLastErrorText(), 'less than or equal to 10 characters') = 0 then
+            Error(GetLastErrorText());
+    end;
+
+    local procedure ExitItem10(List: DotNet NbArrayList): Text[10]
+    begin
+        exit(List.Item(0));
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdIntoParameterUnder38()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        TakeText10(Sku.SkuId);
+    end;
+
+    local procedure TakeText10(Value: Text[10])
+    begin
     end;
 
     [Test]

@@ -1361,7 +1361,7 @@ impl Lowerer<'_> {
                     Ok(ir::Stmt::Exit(Some(match (self.ty_ref(e), &self.ret_ty) {
                         (Ty::DotNet(a), Some(rt)) if a.is_empty() && !matches!(rt, RtType::DotNet(_)) => {
                             let value = ir::Expr::DotNetCoerce(rt.clone(), Box::new(v));
-                            super::convert::into_store(value, Some(ir::OperandUse::StoreUnchecked))
+                            super::convert::into_store(value, Some(ir::OperandUse::StoreUncheckedRechecked))
                         }
                         _ => v,
                     })))
@@ -1850,7 +1850,9 @@ impl Lowerer<'_> {
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let store = self.assigned_store(&place);
-        if store == Some(ir::OperandUse::StoreUnchecked) && matches!(target_ty, Ty::Text(Some(_)) | Ty::Code(Some(_))) {
+        if matches!(store, Some(ir::OperandUse::StoreUnchecked | ir::OperandUse::StoreUncheckedRechecked))
+            && matches!(target_ty, Ty::Text(Some(_)) | Ty::Code(Some(_)))
+        {
             self.note_sku_id_local(&place, &kids[1])?;
         }
         let value = super::convert::into_store(value, store);

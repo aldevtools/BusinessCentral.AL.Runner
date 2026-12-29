@@ -2387,8 +2387,11 @@ pub enum OperandUse {
     /// A result on its way into a `Text[n]` or `Code[n]` that checks the length: a by-value parameter or a table field.
     /// The value is left as it is; `dotnet_coerce` reads where it goes.
     StoreChecked,
-    /// As `StoreChecked`, for a local variable, an array element of one, `exit` and the named return: no length check.
+    /// As `StoreChecked`, for a local variable and the named return: no length check.
     StoreUnchecked,
+    /// As `StoreUnchecked`, for `exit` and an array element of a local array, whose next step checks the length again
+    /// and has to be told not to.
+    StoreUncheckedRechecked,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

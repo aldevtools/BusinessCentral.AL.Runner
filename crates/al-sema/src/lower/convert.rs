@@ -405,7 +405,7 @@ impl<'a> Lowerer<'a> {
             ir::Place::Field(..) => Some(ir::OperandUse::StoreChecked),
             ir::Place::Local(i) if *i >= params => Some(ir::OperandUse::StoreUnchecked),
             ir::Place::Index(base, _) if matches!(**base, ir::Place::Local(i) if i >= params) => {
-                Some(ir::OperandUse::StoreUnchecked)
+                Some(ir::OperandUse::StoreUncheckedRechecked)
             }
             _ => None,
         }

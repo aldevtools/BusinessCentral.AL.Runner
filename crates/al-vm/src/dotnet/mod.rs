@@ -223,6 +223,9 @@ pub struct DotNetState {
     /// `clear_null_string`, which clears `sku_store` (where the settled value goes) too.
     pub(crate) sku_read: Option<graph_mock::SkuRead>,
     pub(crate) sku_store: Option<ir::OperandUse>,
+    /// `dotnet_coerce` served a `SkuId` into an `exit` or array element (`StoreUncheckedRechecked`): the step right
+    /// after it takes this and keeps the value instead of checking its length.
+    pub(crate) sku_unchecked: bool,
     /// The generator behind `PasswordGenerator.GeneratePassword` (`server_helpers`), with the clock key of the test method
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
     pub(crate) password_rng: Option<(u64, al_host::random::NetRandom)>,
@@ -268,6 +271,7 @@ impl DotNetState {
             // Read only right after the `DotNet` member that set it, which clears it first.
             sku_read: _,
             sku_store: _,
+            sku_unchecked: _,
             password_rng,
             host_calls,
         } = self;
@@ -322,6 +326,7 @@ impl DotNetState {
             null_string: _,
             sku_read: _,
             sku_store: _,
+            sku_unchecked: _,
             password_rng,
             host_calls,
         } = self;
@@ -362,6 +367,7 @@ impl DotNetState {
         self.null_string = false;
         self.sku_read = None;
         self.sku_store = None;
+        self.sku_unchecked = false;
     }
 
     /// Hands dropped handles to the host. Called before every call and when the session closes.
@@ -1916,14 +1922,16 @@ impl Session {
         if let Value::Guid(g) = &v
             && self.dotnet.sku_read == Some(graph_mock::SkuRead::Id)
         {
+            use ir::OperandUse as U;
             let slot = match (t, self.dotnet.sku_store) {
                 (RtType::Text(None) | RtType::Code(None), _)
-                | (RtType::Text(_) | RtType::Code(_), Some(ir::OperandUse::StoreChecked)) => Some(t.clone()),
-                (RtType::Text(_), Some(ir::OperandUse::StoreUnchecked)) => Some(RtType::Text(None)),
-                (RtType::Code(_), Some(ir::OperandUse::StoreUnchecked)) => Some(RtType::Code(None)),
+                | (RtType::Text(_) | RtType::Code(_), Some(U::StoreChecked)) => Some(t.clone()),
+                (RtType::Text(_), Some(U::StoreUnchecked | U::StoreUncheckedRechecked)) => Some(RtType::Text(None)),
+                (RtType::Code(_), Some(U::StoreUnchecked | U::StoreUncheckedRechecked)) => Some(RtType::Code(None)),
                 _ => None,
             };
             if let Some(slot) = slot {
+                self.dotnet.sku_unchecked = self.dotnet.sku_store == Some(U::StoreUncheckedRechecked);
                 return fit(Value::Text(al_builtins::format::format_guid(g).into()), &slot);
             }
         }
@@ -1966,7 +1974,7 @@ impl Session {
     pub(crate) fn settle_operand(&mut self, v: Value, how: ir::OperandUse) -> Result<Value, Signal> {
         use ir::OperandUse as U;
         // Where the value of a coercion goes: the value itself is `dotnet_coerce`'s to check.
-        if matches!(how, U::StoreChecked | U::StoreUnchecked) {
+        if matches!(how, U::StoreChecked | U::StoreUnchecked | U::StoreUncheckedRechecked) {
             self.dotnet.sku_store = Some(how);
             return Ok(v);
         }
