@@ -117,26 +117,13 @@ fn a_nested_store_names_the_codeunit_and_its_depth() {
     );
 }
 
+// Assumption clear-all-shared-instance: types that name each other while no instance reaches itself, nothing written (C06),
+// a SingleInstance owner (C07), and an untouched JsonObject or RecordRef (C10 of the second set) all read the reset.
 #[test]
-fn a_cycle_names_the_codeunit_past_depth_three() {
-    refused_naming("CycleShared", &["store \"WyA\"", "nests deeper than 3", "depth 4"]);
-}
-
-#[test]
-fn an_unpinned_holding_names_the_cell() {
-    refused_naming(
-        "UnwrittenShared",
-        &[
-            "store \"WyKinds\"",
-            "owner \"OUnwritten\"",
-            "a plain codeunit",
-            "called but nothing written",
-        ],
-    );
-    refused_naming(
-        "SingleShared",
-        &["store \"WyKinds\"", "a SingleInstance codeunit", "written"],
-    );
+fn a_shape_the_shared_instance_rule_measures_is_no_refusal() {
+    for name in ["CycleShared", "UnwrittenShared", "SingleShared", "JsonShared", "RefShared"] {
+        assert_eq!(run_cell(SOURCE, name, vec![]).0, "0", "{name}");
+    }
 }
 
 #[test]
@@ -145,13 +132,6 @@ fn a_tableno_store_is_named() {
         "TableNoShared",
         &["store \"WyTableNo\"", "codeunit \"WyTnInner\" has a TableNo", "depth 1"],
     );
-}
-
-#[test]
-fn an_untouched_handle_global_is_no_write() {
-    for (name, owner) in [("JsonShared", "OJson"), ("RefShared", "ORef")] {
-        refused_naming(name, &[&format!("owner \"{owner}\""), "called but nothing written"]);
-    }
 }
 
 #[test]

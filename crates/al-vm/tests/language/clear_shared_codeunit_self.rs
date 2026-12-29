@@ -41,10 +41,10 @@ fn a_variant_local_holding_the_store_refuses() {
     assert_refused("VariantLocal", &run_cell(SOURCE, "VariantLocal", vec![]).0, WHY);
 }
 
-// The second instance a read through the unassigned self link made, at 0 (SelfSess_NoInit_ClearAll :259), runs; written
-// before the ClearAll, no cell measures it.
+// The second instance a read through the unassigned self link made, at 0 (SelfSess_NoInit_ClearAll :259); written before the
+// ClearAll it is reset like every inner codeunit (cell C10, assumption clear-all-shared-instance).
 #[test]
-fn a_written_second_instance_of_the_store_refuses() {
+fn a_second_instance_of_the_store_is_reset() {
     assert_eq!(run_cell(SOURCE, "NoInitRead", vec![]).0, "0");
-    assert_refused("NoInitWritten", &run_cell(SOURCE, "NoInitWritten", vec![]).0, WHY);
+    assert_eq!(run_cell(SOURCE, "NoInitWritten", vec![]).0, "0");
 }

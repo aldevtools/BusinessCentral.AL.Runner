@@ -1751,14 +1751,16 @@ impl Session {
 
     /// Points `rec` at the fresh record a `ClearAll()` in a trigger gave data item `r`, so the run goes on with that one: the
     /// view is put on it again after OnPreReport, and after OnAfterGetRecord the next row is the first one with no filter
-    /// (cells B10 and B11 of issue 12493, assumption clear-all-shared-instance).
-    fn item_after_clear_all(&self, run: &Run, r: ItemRef, rec: &mut Rec) -> Result<(), Signal> {
+    /// (cells B10 and B11 of issue 12493, assumption clear-all-shared-instance). Returns whether it did. A later ClearAll()
+    /// in the rows of the same run is not measured: the run goes on with the record it reads, as main did, and ends.
+    fn item_after_clear_all(&self, run: &Run, r: ItemRef, rec: &mut Rec) -> Result<bool, Signal> {
         let now = self.report_item_record(run, r)?;
-        if !Rc::ptr_eq(&now, rec) {
+        let cleared = !Rc::ptr_eq(&now, rec);
+        if cleared {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ClearAllSharedInstance);
             *rec = now;
         }
-        Ok(())
+        Ok(cleared)
     }
 
     /// One data item: `OnPreDataItem`, `OnAfterGetRecord` per row with the nested items run for
@@ -1869,7 +1871,7 @@ impl Session {
             Some(d) if run.dataset && !no_rows => Some((d.mark(), more)),
             _ => None,
         };
-        let mut iterations = 0u32;
+        let (mut iterations, mut cleared) = (0u32, false);
         'rows: while more {
             iterations += 1;
             // The CalcFields property: the listed FlowFields of the row, before its triggers. Pinned for one field of a
@@ -1933,7 +1935,7 @@ impl Session {
                 }
                 break 'rows;
             }
-            self.item_after_clear_all(run, r, &mut rec)?;
+            cleared = cleared || self.item_after_clear_all(run, r, &mut rec)?;
             more = self.runtime_row_read(RecordOp::Next, &rec, base_item)?;
         }
         if let (Some((since, read_any)), Some(d)) = (dataset_mark, self.report.dataset.as_mut()) {

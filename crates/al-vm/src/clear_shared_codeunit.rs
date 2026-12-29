@@ -1121,68 +1121,6 @@ impl Session {
         )
     }
 
-    /// Resets instance `rc` in place, as `ClearAll()` in a measured owner does to a store global: its globals go back to
-    /// their declared values, a temporary record keeping its table (`keep_temp_table`), so its rows stay
-    /// (ClearSharedCodeunitSIOwner.al A3_Step3_ClearAllInOwner :447, rows=1 ref11=0 int1=0), and the record loses its
-    /// filters, marks, current key, sort order and field values (open corpus PR 1800 ClearAllTempRowsRun.al
-    /// TempMarksKeyAuto_ClearAll :438, a fresh record state on the same table; assumption clear-all-unshared-temp-store); the store a
-    /// [`Store::Wrapper`] holds is reset in place the same way and kept, so its alias sees the reset
-    /// (ClearSharedCodeunitOwnerKinds.al Deep_StoreAliasWroteBefore :723). An instance nothing made yet stays as it is. The
-    /// caller marks assumption clear-shared-codeunit.
-    fn reset_keeping_rows(&mut self, rc: &Rc<RefCell<Instance>>) -> Result<(), Signal> {
-        self.reset_once(rc, &mut Vec::new())
-    }
-
-    /// [`Session::reset_keeping_rows`], each instance reset once (`seen`): a codeunit global that holds an instance being
-    /// reset already keeps it as it is, so the back link of a cycle stays (ClearSharedCodeunitTableNoRegister.al
-    /// CycReg_Primed_OwnerRun :829-832, 'cyc=0/1': the nested Integer reset, the caller reads the register through the link;
-    /// assumption clear-all-tableno-register).
-    fn reset_once(
-        &mut self,
-        rc: &Rc<RefCell<Instance>>,
-        seen: &mut Vec<*const RefCell<Instance>>,
-    ) -> Result<(), Signal> {
-        // A SingleInstance codeunit keeps its state and stays the session's one instance
-        // (ClearSharedCodeunitNestedSingleInstance.al D1_Written_OwnerClearAll :2025, D3_Written_OwnerClearAll :2209,
-        // Chain_Written_OwnerClearAll :2270; assumption clear-all-register-single-instance).
-        if !rc.borrow().initialized
-            || seen.contains(&Rc::as_ptr(rc))
-            || !self.plain_codeunit(rc.borrow().object as usize)
-        {
-            return Ok(());
-        }
-        self.reset_unwatched(rc)?;
-        seen.push(Rc::as_ptr(rc));
-        let engine = self.engine.clone();
-        let object = rc.borrow().object as usize;
-        let slots = &engine.program.objects[object].globals;
-        let mut fresh = self.slot_defaults(slots);
-        let old = rc.borrow().globals.clone();
-        for ((old, new), slot) in old.iter().zip(fresh.iter_mut()).zip(slots) {
-            match (old, &slot.ty) {
-                (Value::Codeunit(inner), RtType::Codeunit(_) | RtType::Interface(_)) => {
-                    self.reset_once(inner, seen)?;
-                    *new = old.clone();
-                }
-                // Each element of an array of codeunits is reset in place and the variable that shares it sees the reset
-                // (ClearSharedCodeunitGlobalKinds.al ClearAll_SetterVar_Codeunits :801-802 'arr1' 'arr2' 0, :809 'ha' 0).
-                (Value::Array(items), RtType::Array(_, e))
-                    if matches!(**e, RtType::Codeunit(_) | RtType::Interface(_)) =>
-                {
-                    for e in items.borrow().iter() {
-                        if let Value::Codeunit(inner) = e {
-                            self.reset_once(inner, seen)?;
-                        }
-                    }
-                    *new = old.clone();
-                }
-                _ => crate::interp::keep_temp_table(old, new),
-            }
-        }
-        rc.borrow_mut().globals = fresh;
-        Ok(())
-    }
-
     /// Whether `object` is a store the login check counts at its declared value when the SingleInstance codeunit holds it
     /// directly and a call made it while writing nothing (`state_stamp.rs` `at_declared`): "CLB Store" (open corpus PR 1561,
     /// ClearSharedCodeunitSIOwner.al A2_Step2_ReadX :385), the same with a Label (ClearSharedCodeunitLabelStore.al

@@ -290,8 +290,7 @@ fn an_instance_nothing_shares_keeps_main_with_no_mark() {
 }
 
 // The shapes the probe does not measure refuse when another holder shares the instance: Clear of a by-value parameter
-// nothing used yet, Clear or ClearAll of an array whose unused element is shared, ClearAll of a shared instance of a codeunit
-// with two globals, ClearAll while a routine of X runs. A used by-value parameter
+// nothing used yet, Clear of an array whose unused element is shared, ClearAll while a routine of X runs. A used by-value parameter
 // keeps main's fresh instance.
 #[test]
 fn a_shared_instance_in_a_shape_the_probe_does_not_measure_refuses() {
@@ -306,20 +305,16 @@ fn a_shared_instance_in_a_shape_the_probe_does_not_measure_refuses() {
         ),
         ("ClearArrayShared", "Clear of an array whose unused codeunit element"),
         (
-            "ClearAllArrayShared",
-            "ClearAll of a global array whose codeunit element",
-        ),
-        (
-            "ClearAllTwoGlobalsShared",
-            "ClearAll of a global codeunit variable whose instance",
-        ),
-        (
             "ClearAllWhileXRuns",
             "ClearAll of a global codeunit variable whose instance",
         ),
     ] {
         let got = shape(cell, false).0;
         assert!(got.starts_with("refused: ") && got.contains(why), "{cell}: {got}");
+    }
+    // Assumption clear-all-shared-instance: cells E4 (an array element) and C01 (an instance never called).
+    for cell in ["ClearAllArrayShared", "ClearAllTwoGlobalsShared"] {
+        assert_eq!(shape(cell, false).0, "done", "{cell}");
     }
     assert_eq!(shape("ClearValueParamUsed", false), ("0".to_string(), false));
     // The Integer store under a SingleInstance owner runs since corpus PR 1564 (ClearSharedCodeunitOwnerKinds.al
