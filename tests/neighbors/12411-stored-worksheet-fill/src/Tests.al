@@ -209,4 +209,64 @@ codeunit 50121 "Repro Tests"
         BothLines(ReproPage);
         ReproPage.Close();
     end;
+
+    [Test]
+    procedure Neighbor_ActionUpdateSaving()
+    var
+        ReproPage: TestPage "Repro A";
+    begin
+        OpenA(ReproPage);
+        ReproPage.Preset.SetValue('X');
+        ReproPage.UpdateSaving.Invoke();
+        BothLines(ReproPage);
+        ReproPage.Close();
+    end;
+
+    [Test]
+    procedure Neighbor_ActionSaveRecord()
+    var
+        ReproPage: TestPage "Repro A";
+    begin
+        OpenA(ReproPage);
+        ReproPage.Preset.SetValue('X');
+        ReproPage.SaveRec.Invoke();
+        BothLines(ReproPage);
+        ReproPage.Close();
+    end;
+
+    [Test]
+    procedure Neighbor_ActionAssigns()
+    var
+        ReproPage: TestPage "Repro A";
+    begin
+        OpenA(ReproPage);
+        ReproPage.Preset.SetValue('X');
+        ReproPage.Assign.Invoke();
+        BothLines(ReproPage);
+        ReproPage.Close();
+    end;
+
+    [Test]
+    procedure Neighbor_LaterFillChangedRowNoUpdate()
+    var
+        ReproPage: TestPage "Repro A";
+    begin
+        OpenA(ReproPage);
+        ReproPage.Preset.SetValue('X');
+        ReproPage.Changed.SetValue('Y');
+        BothLines(ReproPage);
+        ReproPage.Close();
+    end;
+
+    [Test]
+    procedure Neighbor_PageVariableColumn()
+    var
+        ReproPage: TestPage "Repro Var Column";
+    begin
+        RemoveLines();
+        ReproPage.OpenEdit();
+        ReproPage.Preset.SetValue('X');
+        Same('1', ReproPage.Noted.Value());
+        ReproPage.Close();
+    end;
 }

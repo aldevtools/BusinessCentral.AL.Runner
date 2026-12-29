@@ -114,6 +114,49 @@ page 50127 "Repro Flat Saved"
         Preset: Text[80];
 }
 
+page 50129 "Repro Var Column"
+{
+    PageType = Worksheet;
+    SourceTable = "Repro Line";
+    InsertAllowed = false;
+    ModifyAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Preset; Preset)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                var
+                    ReproFill: Codeunit "Repro Fill";
+                begin
+                    ReproFill.Fill();
+                    if Rec.FindFirst() then;
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                Editable = false;
+                field(Noted; Noted) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Noted := Rec."Line No.";
+    end;
+
+    var
+        Preset: Text[80];
+        Noted: Integer;
+}
+
 page 50128 "Repro Indented Saved"
 {
     PageType = Worksheet;

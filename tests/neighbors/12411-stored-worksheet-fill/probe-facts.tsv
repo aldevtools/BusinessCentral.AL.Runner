@@ -31,9 +31,9 @@ action	moves Rec	corpus-pr3060:"PGWF Act Tests"/F1_Move
 action	modifies Rec	corpus-pr3060:"PGWF Act Tests"/F1_Change
 action	empty trigger	corpus-pr3060:"PGWF Act Tests"/F1_Idle
 action page	flat, no row triggers	corpus-pr3060:"PGWF Act Tests"/F1_Read
-action page	refilled indented page	NOT MEASURED no action cell there
-action page	modifying action on another page	NOT MEASURED only the flat page without row triggers
-action with CurrPage.Update	Update(true) or none	NOT MEASURED action cells use Update(false) only
+action page	indented and tree pages	NOT MEASURED in a corpus case; local BC cells of 2026-12-29 show the flat rule
+action with CurrPage.Update	none or Update(false)	corpus-pr3060:"PGWF Act Tests"/F1_Read
+action with CurrPage.Update	Update(true) or SaveRecord	NOT MEASURED no action cell saves
 source table	stored, User ID filter set at open and in the refill	corpus-pr3060:"PGWF SF None Tests"/More
 page mode	OpenEdit	corpus-pr3060:"PGWF SF None Tests"/More
 page mode	OpenView	corpus-pr3067:"PGFF UpdT Agr Tests"/V_More_Third

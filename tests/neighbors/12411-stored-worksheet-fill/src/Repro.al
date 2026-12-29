@@ -90,6 +90,22 @@ page 50120 "Repro A"
                     CurrPage.Update(true);
                 end;
             }
+            field(Changed; Changed)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                var
+                    ReproLine: Record "Repro Line";
+                    ReproFill: Codeunit "Repro Fill";
+                begin
+                    ReproFill.Fill();
+                    ReproLine.Get('U', 1);
+                    ReproLine.Sort := 7;
+                    ReproLine.Modify(false);
+                    if Rec.FindFirst() then;
+                end;
+            }
             repeater(Lines)
             {
                 Editable = false;
@@ -110,6 +126,33 @@ page 50120 "Repro A"
                 begin
                 end;
             }
+            action(UpdateSaving)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(true);
+                end;
+            }
+            action(SaveRec)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.SaveRecord();
+                end;
+            }
+            action(Assign)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Sort := 9;
+                end;
+            }
         }
     }
 
@@ -117,6 +160,7 @@ page 50120 "Repro A"
         Preset: Text[80];
         NoUpdate: Text[80];
         SavedPreset: Text[80];
+        Changed: Text[80];
 }
 
 page 50121 "Repro B"
