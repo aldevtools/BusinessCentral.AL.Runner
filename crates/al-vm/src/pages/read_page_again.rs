@@ -446,7 +446,7 @@ impl Session {
         let saved = self.save_row(page);
         page.borrow_mut().save_before_action_depth = None;
         let e = match saved {
-            Err(Signal::Error(e)) => e,
+            Err(Signal::Error(e)) if !self.stopped_before_any_write(&e.code) => e,
             other => return other,
         };
         let silent = e.message.is_empty();

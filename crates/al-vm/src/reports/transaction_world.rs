@@ -345,6 +345,7 @@ impl Session {
         // A run with the request page after an uncommitted insert raises before the page opens (reports/bare-report-member/
         // corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow, Report.Run(Id, true) in a test; the handler is not called).
         if self.in_write_transaction()? {
+            self.pages.stopped_before_any_write = !self.store.has_uncommitted();
             return Err(self.transaction_stopped());
         }
         // Inside a TryFunction, with nothing to commit, the run goes on as outside one (misc/lt-y14-triage/

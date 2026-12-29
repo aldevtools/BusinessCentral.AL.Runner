@@ -41,7 +41,7 @@ pub(crate) enum PageSave {
     LeftEdit(usize),
 }
 
-/// The page's Rec (by address) whose OnModifyRecord runs now,the page object, its OnModifyRecord routine, whether the page is of the
+/// The page's Rec (by address) whose OnModifyRecord runs now, the page object, its OnModifyRecord routine, whether the page is of the
 /// pinned type (ListPlus), and the page's xRec record.
 pub(crate) struct ModifyRecordXRec {
     rec: usize,
@@ -63,6 +63,7 @@ impl Session {
             fields: self.page_xrec_fields(st),
             read_on_rec: own_page || self.linked_list_part(st),
         });
+        self.pages.stopped_before_any_write = false;
         let outer = self.pages.page_save;
         if self.saves_before_action(st) {
             self.pages.page_save = Some(PageSave::BeforeAction(Rc::as_ptr(rec) as usize));

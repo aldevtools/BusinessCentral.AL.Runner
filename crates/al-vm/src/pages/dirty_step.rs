@@ -302,6 +302,13 @@ impl Session {
         self.hold_error(e)
     }
 
+    /// Whether `code` is the error of a request page the modify code ran before any row was written. BC runs that request page
+    /// (cells RR_N_S_nowrite and RR_H_S_nowrite); the runner stops there, because the page's own Modify counts as a write. The error
+    /// is then not the save's and nothing holds it.
+    pub(super) fn stopped_before_any_write(&self, code: &str) -> bool {
+        self.pages.stopped_before_any_write && code == "DB:Ok"
+    }
+
     /// Whether the action of `st` that is invoked holds every error of the save before it, whatever raised it (assumption
     /// `testpage-row-reread`, cells CS_, LS_ and DS_). Measured on a Card, a List and a Document page the test opened. Other pages
     /// hold an Error() of the modify code only.
@@ -572,7 +579,7 @@ impl Session {
             return r;
         }
         match r {
-            Err(Signal::Error(e)) if every_error && e.code != "Dialog" => {
+            Err(Signal::Error(e)) if every_error && e.code != "Dialog" && !self.stopped_before_any_write(&e.code) => {
                 assume(Assumption::TestPageRowReread);
                 self.hold_save_error(st, *e).map(|()| Value::Null)
             }

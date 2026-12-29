@@ -70,6 +70,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         bg_drain_after_call,
         page_xrec,
         page_save,
+        // Read only while the save that sets it is handled; the next save clears it.
+        stopped_before_any_write: _,
         card_insert,
         modify_record_xrec,
         curr_field_no,

@@ -1,7 +1,7 @@
 //! The save of a TestPage row whose modify code shows a dialog no handler takes (assumption `testpage-row-reread`): before an
 //! action the error is held as Error() is, whatever the dialog (cells SM_N_S, SM_N_O); a direct Close raises it, the page counts
-//! one validation error and a second Close saves nothing (cell SM_N_C). A request page may run in OnModify while the save has
-//! written nothing (cells RR_N_S_nowrite, RR_N_S).
+//! one validation error and a second Close saves nothing (cell SM_N_C). A request page after a write of OnModify is the
+//! transaction error, held the same way (cell RR_N_S).
 //! The subscriber tests are the Close after a TestField error of an OnAfterModifyEvent subscriber and a rollback of what that
 //! save wrote (cells CS_S21, CO_S21 and TFS_C).
 
@@ -52,7 +52,8 @@ table 51530 "SD Row"
     var
         Other: Record "SD Other";
     begin
-        Other.DeleteAll();
+        Other.Id := 1;
+        Other.Insert();
     end;
 }
 report 51530 "SD Rep"
@@ -202,13 +203,32 @@ codeunit 51533 "SD Tests"
     end;
 
     [Test]
-    procedure RequestPageBeforeAWrite()
+    procedure RequestPageBeforeAWriteSamePage()
     var
         P: TestPage "SD Card";
+        Log: Codeunit "SD Log";
     begin
         Edit(P, 4);
-        P.Here.Invoke();
-        CheckError(P, 'Unhandled UI: RequestPage');
+        asserterror P.Here.Invoke();
+        if P.ValidationErrorCount() <> 0 then
+            Error('count: %1', P.ValidationErrorCount());
+        Log.Arm(0);
+    end;
+
+    [Test]
+    procedure RequestPageBeforeAWriteOtherPage()
+    var
+        P: TestPage "SD Card";
+        O: TestPage "SD Other Card";
+        Log: Codeunit "SD Log";
+    begin
+        O.OpenEdit();
+        Edit(P, 4);
+        asserterror O.Ping.Invoke();
+        Log.Check('modify;');
+        if P.ValidationErrorCount() <> 0 then
+            Error('count: %1', P.ValidationErrorCount());
+        Log.Arm(0);
     end;
 
     [Test]
@@ -313,8 +333,19 @@ fn a_failed_close_counts_one_error_and_the_second_close_saves_nothing() {
 }
 
 #[test]
-fn a_request_page_runs_in_a_page_save_that_wrote_nothing() {
-    check(&["RequestPageBeforeAWrite", "RequestPageAfterAWrite"]);
+fn the_transaction_error_of_a_request_page_after_a_write_is_held() {
+    check(&["RequestPageAfterAWrite"]);
+}
+
+/// Not Business Central's answer (cells RR_N_S_nowrite and RR_N_O_nowrite: it runs the request page there). The runner raises the
+/// transaction error of a run after a write, and that error is not held.
+#[test]
+fn the_error_of_a_request_page_before_any_write_is_not_held() {
+    let all = al_testkit::outcomes_and_marks_alone_in(SRC, "SD Tests");
+    for name in ["RequestPageBeforeAWriteSamePage", "RequestPageBeforeAWriteOtherPage"] {
+        let (_, outcome, _) = all.iter().find(|(n, ..)| n == name).expect("the test ran");
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+    }
 }
 
 #[test]

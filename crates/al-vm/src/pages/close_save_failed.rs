@@ -187,7 +187,8 @@ impl Session {
             let source = measured_source(&code, row).or_else(|| {
                 // Every other error of the save of a changed row, also a dialog's, is held as Error() is (cells SM_N_C, PM_N_C,
                 // RR_N_C, X_C and DM_C).
-                let held = row == Row::Changed && self.holds_every_save_error(st);
+                let held =
+                    row == Row::Changed && self.holds_every_save_error(st) && !self.stopped_before_any_write(&code);
                 held.then(|| assume(Assumption::TestPageRowReread))
                     .map(|()| Source::Plain)
             })?;
