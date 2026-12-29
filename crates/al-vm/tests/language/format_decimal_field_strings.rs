@@ -564,34 +564,29 @@ fn regional(d: &str, spec: &str, len: i32, which: i32) -> Result<String, Signal>
     })
 }
 
-/// Under a report format region no spelling of a lone standard format is measured with the field's places: each keeps the
-/// answer it had before. The canonical one has the places; another spelling is the value's text without added zeros.
+/// Under de-DE every spelling of a lone standard format has the field's places and the region's separators; format 9 keeps the
+/// point (corpus PR 3028, codeunit LT Decimal Field Fmt Region).
 #[test]
-fn lone_standard_formats_under_a_format_region_keep_their_former_answer() {
+fn lone_standard_formats_under_a_format_region_take_places_and_separators() {
     let mut wrong = vec![];
-    for which in 1..=3 {
-        for (len, want) in [(0, "12".to_string()), (20, format!("{:>20}", "12"))] {
-            let got = regional("12", "<standard format,0>", len, which);
-            if !matches!(&got, Ok(t) if *t == want) {
-                wrong.push(format!("{which} {len}: want {want:?}, got {got:?}"));
-            }
-            // Standard formats 1 and 9 of a value are not measured under a region.
-            for spec in ["<STANDARD FORMAT,1>", "<Standard format,9>"] {
-                let got = regional("12", spec, len, which);
-                if !matches!(got, Err(Signal::Unsupported(_))) {
-                    wrong.push(format!("{which} {spec} {len}: {got:?}"));
+    for (which, places) in [(1, "00"), (2, "00"), (3, "0")] {
+        for (spec, point) in [
+            ("<Standard Format,0>", ','),
+            ("<standard format,0>", ','),
+            ("<STANDARD FORMAT,1>", ','),
+            ("<Standard format,9>", '.'),
+        ] {
+            for (value, shown) in [("12", "12"), ("-0.000001", "-0")] {
+                // A unit amount shows five places, so -0.000001 is no negative zero with two; both read `-0,00` there.
+                let want = format!("{shown}{point}{places}");
+                let got = regional(value, spec, 0, which);
+                if !matches!(&got, Ok(t) if *t == want) {
+                    wrong.push(format!("{which} {spec} {value}: want {want:?}, got {got:?}"));
                 }
             }
         }
     }
-    for which in 1..=3 {
-        let got = regional("-0.000001", "<Standard Format,0>", 0, which);
-        if !matches!(got, Err(Signal::Unsupported(_))) {
-            wrong.push(format!("{which} negative zero: {got:?}"));
-        }
-    }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(regional("12", "<Standard Format,0>", 0, 1).unwrap(), "12.00");
 }
 
 /// The separator string is marked on a unit amount, whether the variable's text is the field's or not: the variable itself
