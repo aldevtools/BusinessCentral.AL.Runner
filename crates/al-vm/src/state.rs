@@ -8,44 +8,6 @@
 use super::*;
 use al_builtins::value::TableWritten;
 
-/// How a routine ended, as the client asks it of a page trigger (`pages/record_trigger_answer.rs`).
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub(crate) enum RoutineEnd {
-    #[default]
-    Plain,
-    /// By running `exit(value)`.
-    Value,
-    /// Without a `:=` to its named return value, which holds the client's preset (`ir::UNASSIGNED_RETURN`).
-    Preset,
-    /// With such a `:=`, after a statement of a page extension read that preset (`ir::PRESET_WAS_READ`).
-    ReadThenAssigned,
-}
-
-impl RoutineEnd {
-    pub(crate) fn of(r: &ir::Routine, exited_with_value: bool, locals: &[Value]) -> Self {
-        if exited_with_value {
-            return Self::Value;
-        }
-        if !r.is_trigger || r.ret_local.is_none() {
-            return Self::Plain;
-        }
-        let noted = |name: &str| match r.locals.iter().position(|l| l.name == name) {
-            Some(i) => match locals.get(i) {
-                Some(Value::Boolean(b)) => Some(*b),
-                _ => None,
-            },
-            None => None,
-        };
-        if noted(ir::UNASSIGNED_RETURN) == Some(false) {
-            Self::Preset
-        } else if noted(ir::PRESET_WAS_READ) == Some(true) {
-            Self::ReadThenAssigned
-        } else {
-            Self::Plain
-        }
-    }
-}
-
 /// Which duplicate-key errors are raised at once (`TxState::immediate_errors`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ImmediateErrors {
@@ -783,17 +745,10 @@ pub(crate) struct PageClients {
     pub(crate) ext_answers: Vec<bool>,
     /// The last `page_trigger_answer` was a veto by a page extension's trigger.
     pub(crate) ext_vetoed: bool,
-    /// An extension's OnInsertRecord of the last trigger call stated nothing and was not taken as a veto.
-    pub(crate) silent_ext_default: bool,
-    /// The insert that runs now is the one a write makes (`insert_draft_by_write`).
+    /// The page's own trigger of the last `page_trigger` call ended by running `exit(value)`.
+    pub(crate) own_exited: bool,
+    /// The insert `insert_draft` runs next is the one a write outside the key makes; taken by `insert_draft`.
     pub(crate) insert_by_write: bool,
-    /// How the page's own trigger of the last `page_trigger` call ended.
-    pub(crate) own_end: RoutineEnd,
-    /// Code changed the stored row after the page read it, seen before the modify triggers ran.
-    pub(crate) row_changed_before_modify: bool,
-    /// The last `page_trigger_answer` was the page's own OnInsertRecord vetoing by its named return value
-    /// (pages/record_trigger_answer.rs); taken by `insert_draft`.
-    pub(crate) named_false_insert: bool,
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,

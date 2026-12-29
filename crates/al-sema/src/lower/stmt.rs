@@ -198,14 +198,10 @@ impl Lowerer<'_> {
                 self.stream_scope = scope;
             }
         }
-        let trigger = (r.is_trigger() && matches!(ret, Some(RtType::Boolean))).then(|| r.name().to_ascii_lowercase());
-        let source = r.body();
-        let named = ret_local.zip(r.return_name());
-        let used = self.before_body(trigger.as_deref(), named, source.as_ref(), &mut locals);
         self.hidden_base = locals.len();
         self.hidden_locals.clear();
-        let mut body = match &source {
-            Some(b) => self.stmts_of(b),
+        let mut body = match r.body() {
+            Some(b) => self.stmts_of(&b),
             None => Vec::new(),
         };
         // `--tdd` (ADR-051 decision 10): a routine with a variable of a stub object instantiates the object.
@@ -214,7 +210,9 @@ impl Lowerer<'_> {
             body.splice(0..0, marks);
         }
         locals.append(&mut self.hidden_locals);
-        body = self.answer_preset(trigger.as_deref(), used, body);
+        if r.is_trigger() && matches!(ret, Some(RtType::Boolean)) {
+            body = self.mark_preset(&r.name().to_ascii_lowercase(), ret_local, body, &mut locals);
+        }
         // The service tier implements a `[Native]` procedure; its AL body is empty. Running that body
         // would answer the default value of the return type, which is not what the platform answers.
         // A few have an implementation here (`platform_native`, pinned by the corpus); the others are refused.
@@ -994,9 +992,6 @@ impl Lowerer<'_> {
         self.assumed.borrow_mut().push(Vec::new());
         let mark = self.tys.len();
         let mut out = self.stmt_plain(n);
-        if let Some(read) = self.preset_read_mark(n) {
-            out.insert(usize::from(matches!(out.first(), Some(ir::Stmt::Pos(_)))), read);
-        }
         if n.kind() == SyntaxKind::ExprStmt && !self.stream_scope.is_empty() {
             out = self.stream_scope_stmt(n, out);
         }
@@ -1822,26 +1817,6 @@ impl Lowerer<'_> {
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
-        if let Some(trigger_answer::PresetRet {
-            local,
-            flag: Some(flag),
-            ..
-        }) = self.preset_ret
-        {
-            // `Ok := Ok;` leaves the value where it was.
-            let itself = matches!(&value, ir::Expr::Load(v) if *v == place);
-            if place == ir::Place::Local(local) && !itself {
-                // An assignment to a named return value with a preset notes that it has one.
-                return Ok(ir::Stmt::If(
-                    ir::Expr::Const(ir::Const::Boolean(true)),
-                    vec![
-                        ir::Stmt::Assign(place, value),
-                        ir::Stmt::Assign(ir::Place::Local(flag), ir::Expr::Const(ir::Const::Boolean(true))),
-                    ],
-                    Vec::new(),
-                ));
-            }
-        }
         Ok(ir::Stmt::Assign(place, value))
     }
 

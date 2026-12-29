@@ -869,7 +869,6 @@ impl Session {
             return Err(error_code("Page cannot be saved.", "SaveAbort"));
         }
         // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
-        self.note_row_changed_before_modify(st, &rec)?;
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]))?;
         let answered_true = keep == Some(true);
         if keep == Some(false) {
@@ -1197,17 +1196,14 @@ impl Session {
         // PartLineBeforeHostKey.al:612 `LP.OnInsertRecord:D2/20000 | L.OnInsert:D2/20000`, :551, :945; pages/
         // corpus:"LT BG Part Line All Versions"/BG_PartLine_EnteredBeforeHostKey_ThenKeyTyped_AllVersions).
         self.auto_split_key(st)?;
+        // Taken before the triggers run: their code can insert on another page.
+        let by_write = std::mem::take(&mut self.pages.insert_by_write);
         let go = self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])?;
         // A page extension's false answer: the row is not stored, and the page goes on as if it were: the next edit runs
         // OnModifyRecord and its save fails with DB:RecordNotFound (corpus:"LT UE Trigger Tests"
         // NewRow_FirstExtensionAnswersFalse: `log` ends `base.OnModifyRecord id=5 amount=7;...`, `try|code` DB:RecordNotFound).
-        // Pinned for a list; another page type is refused.
-        if go == Some(false) && self.pages.ext_vetoed {
-            if !self.is_list(st) || st.borrow().host.is_some() {
-                return unsupported(
-                    "a page extension's OnInsertRecord answered false on a page that is not a top-level list (not pinned)",
-                );
-            }
+        // Pinned for a list; on another page type it is a No like the page's own.
+        if go == Some(false) && self.pages.ext_vetoed && self.is_list(st) && st.borrow().host.is_none() {
             let key = self.row_key(&rec)?;
             {
                 let mut s = st.borrow_mut();
@@ -1219,15 +1215,15 @@ impl Session {
             self.set_xrec(st);
             return Ok(());
         }
-        if go == Some(false) && std::mem::take(&mut self.pages.named_false_insert) {
-            // The page's own OnInsertRecord vetoed by its named return value, the insert of a SetValue: the SetValue raises
+        if go == Some(false) && by_write && self.veto_raises_at_write(st, &rec)? {
+            // The insert of a SetValue is vetoed: the SetValue raises
             // the filtered-view error and nothing is stored (corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose
             // False_Insert_OpenNewSetValueClose `end|text`, `log` `I N1 ; `).
             // What the page holds afterwards is not measured: every later call on it, Close too, is refused.
             {
                 let mut s = st.borrow_mut();
                 s.unpinned_state = Some(
-                    "a card after its OnInsertRecord vetoed the insert by its named return value (not pinned)".into(),
+                    "a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)".into(),
                 );
                 s.unpinned_close = true;
             }
@@ -1386,7 +1382,10 @@ impl Session {
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
-            self.insert_draft_by_write(st)?;
+            self.pages.insert_by_write = true;
+            let inserted = self.insert_draft(st);
+            self.pages.insert_by_write = false;
+            inserted?;
             self.inserted_outside_view(st, idx)?;
         }
         Ok(())

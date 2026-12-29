@@ -76,10 +76,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         failed_trigger,
         ext_answers,
         ext_vetoed,
-        own_end,
-        row_changed_before_modify,
-        named_false_insert,
-        silent_ext_default,
+        own_exited,
         insert_by_write,
         insert_keeps_parts,
         parts_read_past_insert,
@@ -135,10 +132,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && failed_trigger.is_none()
         && ext_answers.is_empty()
         && !ext_vetoed
-        && *own_end == crate::state::RoutineEnd::Plain
-        && !row_changed_before_modify
-        && !named_false_insert
-        && !silent_ext_default
+        && !own_exited
         && !insert_by_write
         && !insert_keeps_parts
         && parts_read_past_insert.is_none()

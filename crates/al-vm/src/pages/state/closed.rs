@@ -146,7 +146,6 @@ closed_check! {
     set_value_changed: !*set_value_changed,
     set_value_changed_rec: !*set_value_changed_rec,
     modify_vetoed: modify_vetoed.is_none(),
-    stored_before_insert: stored_before_insert.is_empty(),
     row_written_under_page: row_written_under_page.is_none(),
     inserted_before_host_action: !*inserted_before_host_action,
     save_failure_depth: save_failure_depth.is_none(),

@@ -1201,8 +1201,8 @@ pub struct Session {
     pub(crate) ret_used: bool,
     /// The handles of a Json object that are no name of it.
     pub(crate) receiver: json_vars::ReceiverHandles,
-    /// How the routine `call` returned from last ended (al-vm pages/record_trigger_answer.rs).
-    pub(crate) routine_end: state::RoutineEnd,
+    /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
+    pub(crate) exited_with_value: bool,
     /// The form of the text of the `FieldError` being called, for the text `GetLastErrorText(true)` answers
     /// (`Ctx::field_error_with_form`); `None` outside such a call.
     pub(crate) field_error_form: Option<al_builtins::native::ErrorTextForm>,
@@ -1677,7 +1677,7 @@ impl Session {
             seed_refusal: None,
             ret_used: true,
             receiver: Default::default(),
-            routine_end: Default::default(),
+            exited_with_value: false,
             field_error_form: None,
             error_finals: None,
             var_alias_watch: Vec::new(),
@@ -2592,6 +2592,9 @@ impl Session {
                 locals.push(v);
             }
         }
+        if let Some(l) = r.ret_local.filter(|_| pages::starts_yes(r)) {
+            locals[l] = Value::Boolean(true);
+        }
         let mut args = args;
         // The call whose by-value arguments `blob_transfer::Argument` measures.
         let measured_call =
@@ -2846,7 +2849,7 @@ impl Session {
                 return Err(e);
             }
         };
-        self.routine_end = state::RoutineEnd::of(r, ret.is_some(), &frame.locals);
+        self.exited_with_value = ret.is_some();
         let value = match (&r.ret, ret, r.ret_local) {
             (Some(t), Some(v), _) => ops::convert_plain(v, t)?,
             (Some(_), None, Some(l)) => frame.locals[l].clone(),
@@ -2854,6 +2857,7 @@ impl Session {
             // values (codeunits/procedures/P69ProcResultField.al:424-480 RN_BareExit_ReturnsRecord, RnNoExit; al-runner
             // issue 5757).
             (Some(t @ RtType::Record(..)), None, None) => self.default_value(t),
+            (Some(_), None, None) if pages::starts_yes(r) => Value::Boolean(true),
             (Some(t), None, None) => Value::default_for(t),
             (None, _, _) => Value::Null,
         };

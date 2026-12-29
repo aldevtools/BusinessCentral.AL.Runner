@@ -142,11 +142,9 @@ impl Session {
     }
 
     /// The page has read the current row from the store, so a validation's write is no longer under it
-    /// (`note_row_written_under_page`), nor a row its insert trigger found stored (`PageState::stored_before_insert`).
+    /// (`note_row_written_under_page`).
     pub(super) fn drop_row_written_under_page(st: &St) {
-        let mut s = st.borrow_mut();
-        s.row_written_under_page = None;
-        s.stored_before_insert.clear();
+        st.borrow_mut().row_written_under_page = None;
     }
 
     /// Notes a current row that the validation wrote (`Rec.Modify`) before its `Error('')`. The stored row keeps the write

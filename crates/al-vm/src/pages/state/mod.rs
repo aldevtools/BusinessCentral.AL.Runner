@@ -790,9 +790,6 @@ pub struct PageState {
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
-    /// The keys of the rows an insert trigger found already stored (`record_trigger_answer.rs` `saves_unlike_bc`), until the
-    /// page reads a row again (`empty_table_error.rs` `drop_row_written_under_page`).
-    pub stored_before_insert: Vec<Vec<Value>>,
     /// The key of a row that the validation wrote before its `Error('')` ended a `SetValue` quietly: the page still holds
     /// the row as before, so its next save of that row is refused (`empty_table_error.rs` `note_row_written_under_page`)
     /// until the page reads a row again (`empty_table_error.rs` `drop_row_written_under_page`).

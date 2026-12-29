@@ -252,7 +252,7 @@ macro_rules! session_fields {
                 array_origins,
                 ret_used,
                 receiver,
-                routine_end,
+                exited_with_value,
                 constants,
                 initial_cache,
                 adhoc_tables,
