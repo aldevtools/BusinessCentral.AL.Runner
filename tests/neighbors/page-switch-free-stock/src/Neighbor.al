@@ -465,6 +465,80 @@ page 60917 "NB12354 Update Host"
         CurrPage.Lines.Page.Build(1, 0);
     end;
 }
+page 60918 "NB12354 Two Parts"
+{
+    PageType = Card;
+    SourceTable = "NB12354 Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Shown; ShownFactor)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                begin
+                    CurrPage.Lines.Page.Build(ShownFactor, 1);
+                    CurrPage.More.Page.Build(ShownFactor, 1);
+                end;
+            }
+            part(More; "NB12354 Plain")
+            {
+                ApplicationArea = All;
+            }
+            part(Lines; "NB12354 Plain")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    var
+        ShownFactor: Integer;
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Lines.Page.Build(1, 0);
+    end;
+}
+page 60919 "NB12354 Temp Host"
+{
+    PageType = Card;
+    SourceTable = "NB12354 Head";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Shown; ShownFactor)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                begin
+                    CurrPage.Lines.Page.Build(ShownFactor, 1);
+                end;
+            }
+            part(Lines; "NB12354 Plain")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    var
+        ShownFactor: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Rec."No." := 'A';
+        Rec.Insert();
+        CurrPage.Lines.Page.Build(1, 0);
+    end;
+}
 codeunit 60901 "NB12354 Tests"
 {
     Subtype = Test;
@@ -612,6 +686,40 @@ codeunit 60901 "NB12354 Tests"
     procedure HostAsksItsOwnUpdate()
     var
         Card: TestPage "NB12354 Update Host";
+        Seen: Text;
+    begin
+        Initialize();
+        Card.OpenEdit();
+        Log.Take();
+        Card.Shown.SetValue(2);
+        Seen := Log.Take();
+        if Card.Lines.First() then
+            Seen += Card.Lines.Figure.Value();
+        Card.Close();
+        Error('seen %1 %2', Seen, Log.Take());
+    end;
+
+    [Test]
+    procedure TwoPartsBothFilled()
+    var
+        Card: TestPage "NB12354 Two Parts";
+        Seen: Text;
+    begin
+        Initialize();
+        Card.OpenEdit();
+        Log.Take();
+        Card.Shown.SetValue(2);
+        Seen := Log.Take();
+        if Card.Lines.First() then
+            Seen += Card.Lines.Figure.Value();
+        Card.Close();
+        Error('seen %1 %2', Seen, Log.Take());
+    end;
+
+    [Test]
+    procedure TemporaryHost()
+    var
+        Card: TestPage "NB12354 Temp Host";
         Seen: Text;
     begin
         Initialize();

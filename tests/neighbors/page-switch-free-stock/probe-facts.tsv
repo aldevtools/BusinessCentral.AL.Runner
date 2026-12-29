@@ -33,3 +33,7 @@ part triggers	OnFindRecord, OnNextRecord or OnAfterGetCurrRecord	NOT MEASURED no
 other part on the host	two parts that are both filled	NOT MEASURED not in the probe
 control binding	other than a page variable control	NOT MEASURED not in the probe
 part link	SubPageView on the part control	NOT MEASURED not in the probe
+rows before the change	1	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+rows before the change	3	corpus-pr3010:"PAG VR Tests"/OpenCard_ThreeRows_ReadsAllThenTheFirst
+host source	stored	corpus-pr3010:"PAG VR Tests"/OpenCard_OneUpdate_RereadsTheNewRow
+host source	temporary	NOT MEASURED not in the probe

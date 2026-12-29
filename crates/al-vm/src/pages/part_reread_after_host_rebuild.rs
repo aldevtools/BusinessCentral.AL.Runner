@@ -3,8 +3,7 @@
 //! OnValidate, as its open read does (al-runner issue 12354).
 //!
 //! Measured by corpus PR 3010 (pages/parts/PartReadAfterHostVariableRebuild.al, codeunit 68602 "PAG VR Tests"), the same on
-//! BC 27.5, 28.5 and 29.0: `OpenCard_NoUpdate_RereadsTheNewRow`, `OpenCard_ThreeRows_ReadsAllThenTheFirst`,
-//! `OpenCard_OneRowBecomesNone_ShowsNoRow`, `OpenCard_KeptRowsNoUpdate_KeepsTheOldFigure`. Assumption
+//! BC 27.5, 28.5 and 29.0. `Shape` lists what the cells measured, and everything else keeps main's path. Assumption
 //! `part-reread-after-host-variable-rebuild` until that probe is pinned. A part with OnFindRecord and OnNextRecord is
 //! `part_refill_from_host.rs`'s.
 
@@ -14,62 +13,148 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// A part over a temporary table before the OnValidate: its store's change counter and, for a part of the measured shape
+/// with 1 or 3 rows, how many.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct PartBefore {
+    index: usize,
+    changes: u64,
+    rows: Option<usize>,
+}
+
+/// What the cells measured of one rebuild: the part's rows before and after, whether its procedure wrote them, and the
+/// `CurrPage.Update` calls it asked.
+struct Rebuild<'a> {
+    before: usize,
+    after: usize,
+    written: bool,
+    asks: &'a [bool],
+    /// The host was opened by the test's OpenEdit; else trapped at a run.
+    open_edit: bool,
+    linked: bool,
+    extended: bool,
+}
+
+impl Rebuild<'_> {
+    fn measured(&self) -> bool {
+        let plain = !self.linked && !self.extended;
+        match (self.before, self.after) {
+            // `OpenCard_KeptRowsWithUpdate_RereadsTheRow`.
+            (1, 1) if !self.written => self.asks == [false] && self.open_edit && plain,
+            // Other than by OpenEdit, with an extension or a link: no ask or two `Update(false)`
+            // (`Full_RunVariableNoUpdate_RereadsTheNewRow`, `LinkedCard_Trap_RereadsTheNewRow`).
+            (1, 1) if !self.open_edit => matches!(self.asks, [] | [false, false]),
+            // `Full_OpenEdit_RereadsTheNewRow`.
+            (1, 1) if self.extended => self.asks == [false, false],
+            (1, 1) if self.linked => matches!(self.asks, [] | [false] | [false, false]),
+            // `OpenCard_UpdateTrue_RereadsTheNewRow`, `OpenCard_KeptRowsModified_RereadsTheRow` and their siblings.
+            (1, 1) => matches!(self.asks, [] | [false] | [true] | [false, false]),
+            // `OpenCard_ThreeRows_ReadsAllThenTheFirst`, `OpenCard_OneRowBecomesThree_ReadsAllThree`,
+            // `OpenCard_OneRowBecomesNone_ShowsNoRow`.
+            (3, 3) | (1, 3) | (1, 0) => self.written && self.asks == [false] && self.open_edit && plain,
+            _ => false,
+        }
+    }
+}
+
 impl Session {
-    /// Before a control's OnValidate of `host`: the change counter of the store of each part over a temporary table.
-    pub(super) fn temporary_part_marks(&mut self, host: &St) -> Vec<(usize, u64)> {
+    /// Before a control's OnValidate of `host`: each part over a temporary table.
+    pub(super) fn temporary_parts_before(&mut self, host: &St) -> Result<Vec<PartBefore>, Signal> {
         let parts = host.borrow().parts.clone();
-        let mut marks = Vec::new();
-        for (idx, part) in &parts {
+        let mut before = Vec::new();
+        for (index, part) in &parts {
             if !self.has_source(part) {
                 continue;
             }
             let rec = self.page_rec(part);
-            if rec.borrow().temporary {
-                marks.push((*idx, self.store_changes(&rec)));
+            if !rec.borrow().temporary {
+                continue;
             }
+            let rows = if self.rebuild_part_measured(host, *index, part) {
+                Some(self.rows_up_to_four(&rec)?).filter(|r| *r == 1 || *r == 3)
+            } else {
+                None
+            };
+            before.push(PartBefore {
+                index: *index,
+                changes: self.store_changes(&rec),
+                rows,
+            });
         }
-        marks
+        Ok(before)
     }
 
-    /// After the OnValidate of control `idx` of `host` returned: each part of the measured shape whose rows it wrote (`marks`,
-    /// `temporary_part_marks`) or whose `CurrPage.Update` it asked (`part_updates`) reads them again. `host_refreshed`: the
-    /// OnValidate asked for the host's own refresh or saved it; that, and every other shape, keeps main's path.
+    fn rows_up_to_four(&mut self, rec: &Rec) -> Result<usize, Signal> {
+        let used = self.ret_used;
+        let rows = self.view_rows(rec, 4);
+        self.ret_used = used;
+        Ok(rows?.len())
+    }
+
+    /// After the OnValidate of control `idx` of `host` returned: when it wrote or asked (`part_updates`) exactly one part, and
+    /// that part is of the measured shape, the part reads its rows again (`Rebuild::measured`). `host_refreshed`: the
+    /// OnValidate asked for the host's own refresh or saved it; that, a second written or asked part, and every other shape
+    /// keep main's path.
     pub(super) fn reread_rebuilt_parts(
         &mut self,
         host: &St,
         idx: usize,
         part_updates: &[(usize, bool)],
-        marks: &[(usize, u64)],
+        before: &[PartBefore],
         host_refreshed: bool,
     ) -> Result<(), Signal> {
         if host_refreshed || !self.rebuild_host_measured(host, idx) {
             return Ok(());
         }
         let parts = host.borrow().parts.clone();
-        for (part_idx, part) in &parts {
-            let Some(&(_, mark)) = marks.iter().find(|(i, _)| i == part_idx) else {
+        let mut touched = Vec::new();
+        for b in before {
+            let Some((_, part)) = parts.iter().find(|(i, _)| *i == b.index) else {
                 continue;
             };
             let asks: Vec<bool> = part_updates
                 .iter()
-                .filter(|(i, _)| i == part_idx)
+                .filter(|(i, _)| *i == b.index)
                 .map(|(_, save)| *save)
                 .collect();
-            // None, one `Update(false)` or `Update(true)`, or two `Update(false)`: the cells' calls.
-            if !matches!(asks[..], [] | [_] | [false, false]) || !self.rebuild_part_measured(host, *part_idx, part) {
-                continue;
-            }
             let rec = self.page_rec(part);
-            if asks.is_empty() && self.store_changes(&rec) == mark {
-                continue;
+            let written = self.store_changes(&rec) != b.changes;
+            if written || !asks.is_empty() {
+                touched.push((*b, part.clone(), asks, written));
             }
-            assume(Assumption::PartRereadAfterHostVariableRebuild);
-            self.reread_rebuilt_part(part)?;
         }
-        Ok(())
+        let [(b, part, asks, written)] = &touched[..] else {
+            return Ok(());
+        };
+        let Some(rows_before) = b.rows else {
+            return Ok(());
+        };
+        if part_updates.iter().any(|(i, _)| *i != b.index) {
+            return Ok(());
+        }
+        let rec = self.page_rec(part);
+        let engine = self.engine();
+        let shape = Rebuild {
+            before: rows_before,
+            after: self.rows_up_to_four(&rec)?,
+            written: *written,
+            asks,
+            open_edit: host.borrow().test_open_edit(),
+            linked: page_of(&engine, host).controls[b.index]
+                .part_link
+                .as_ref()
+                .is_some_and(|l| !l.entries.is_empty()),
+            extended: !page_of(&engine, part).extensions.is_empty(),
+        };
+        // The part may have left the shape during the OnValidate (an edit of its own).
+        if !shape.measured() || !self.rebuild_part_measured(host, b.index, part) {
+            return Ok(());
+        }
+        assume(Assumption::PartRereadAfterHostVariableRebuild);
+        self.reread_rebuilt_part(part)
     }
 
-    /// A top-level Card on a stored row it holds no edit of, opened by the test's OpenEdit, trapped at `Page.Run(Id, Rec)` or
+    /// A top-level Card over a stored table, on a row it holds no edit of, opened by the test's OpenEdit, trapped at `Page.Run(Id, Rec)` or
     /// trapped at a page variable's `Run()` after SetTableView and SetRecord, control `idx` bound to a page variable, and since
     /// the open only value reads, SetValue and action Invokes of the host and value reads, First and Next of its parts
     /// (`Full_RunVariable_RereadsTheNewRow`, `Full_ActionBeforeSet_RereadsTheNewRow`).
@@ -77,6 +162,7 @@ impl Session {
         let engine = self.engine();
         let object = host.borrow().object as usize;
         let card = engine.object_facts[object].page_type == Some(ir::PageType::Card);
+        let stored = self.has_source(host) && !self.page_rec(host).borrow().temporary;
         let variable = matches!(page_of(&engine, host).controls[idx].binding, ir::Binding::Var(_));
         let h = host.borrow();
         let calls = super::pinned_shape::tree_calls_all_kept(&h)
@@ -87,7 +173,8 @@ impl Session {
                 (_, TestCall::Other(m)) => Self::field_read(m),
                 _ => false,
             });
-        card && variable
+        card && stored
+            && variable
             && h.host.is_none()
             && (h.test_open_edit() || h.trapped_static_run_with_record() || h.trapped_run_after_view_and_record())
             && calls
@@ -104,7 +191,15 @@ impl Session {
         let link_measured = page_of(&engine, host).controls[part_idx]
             .part_link
             .as_ref()
-            .is_none_or(|l| l.provider.is_none() && l.view.is_none());
+            .is_none_or(|l| {
+                l.provider.is_none()
+                    && l.view.is_none()
+                    && l.entries.iter().enumerate().all(|(n, e)| match e {
+                        ir::LinkEntry::Field(..) => true,
+                        ir::LinkEntry::Filter(..) => l.consts.contains(&n),
+                        ir::LinkEntry::FieldFilter(..) => false,
+                    })
+            });
         let object = part.borrow().object as usize;
         let page = page_of(&engine, part);
         let list_part = engine.object_facts[object]
@@ -160,6 +255,7 @@ impl Session {
             if !self.part_takes_no_line(part) {
                 self.part_blank_line(part, 1)?;
             }
+            part.borrow_mut().host_refill = HostRefill::None;
             return Ok(());
         }
         let key = self.row_key(&rec)?;
