@@ -126,13 +126,7 @@ impl Session {
     /// their type nor their number (corpus-pr3013:"RIF Read Tests"/NoIsolation_NextFromRow). Under Code lookups all but
     /// `=<` are measured by corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads, in a page
     /// background task too. `None` for any other method, form or key.
-    fn row_read_on_lookup_key(
-        &self,
-        method: RecordOp,
-        rec: &Rec,
-        t: &TableDef,
-        args: &[Value],
-    ) -> Option<Assumption> {
+    fn row_read_on_lookup_key(&self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Option<Assumption> {
         let up_to = matches!(args, [Value::Text(w)] if w.as_str() == "=<");
         let measured_form = match (method, args) {
             (RecordOp::Get, _) | (RecordOp::Find, []) => true,
@@ -244,9 +238,7 @@ impl Session {
 
     /// `row`, the row that `Find()` or `Find('=')` read by the primary key of the buffer: under a measured lookup key it has
     /// to stand at the position of the buffer too ([`Session::row_at_position`]). Any other key finds the row by its primary
-    /// key. Through a RecordRef whose lookups of the key are all blank it refuses a row it would find: BC finds nothing
-    /// there after a find of one primary key (corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank), and no other way to a
-    /// blank buffer is measured.
+    /// key. [`Session::equal_on_unread_blank`] refuses what is not measured of it.
     pub(super) fn row_of_find_equal(
         &mut self,
         rec: &Rec,
@@ -256,18 +248,31 @@ impl Session {
         if !self.measured_lookup_key(rec, t) {
             return Ok(Some(row));
         }
-        let blank_ref = empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::RecordRef && {
-            let calc = self.calc_of(t);
-            let r = rec.borrow();
-            let mut lookups = t.keys[r.key].iter().filter(|&&p| calc(p).is_some());
-            lookups.all(|&p| crate::recmeta::is_blank(&r.fields[p]).unwrap_or(true))
-        };
         let pos = position(t, rec.borrow().key, &rec.borrow().fields);
-        let found = self.row_at_position(rec, t, row, &pos)?;
-        if blank_ref && found.is_some() {
-            return unsupported(format!("Record.Find(): {FLOWFIELD_KEY}"));
+        self.row_at_position(rec, t, row, &pos)
+    }
+
+    /// Whether `method` is `Find()` or `Find('=')` from a buffer whose lookups of the key are all blank and were not
+    /// filled by a measured read under that key. A row it would find is refused: BC finds nothing there after a find of
+    /// one primary key through a RecordRef (corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank) and with a Boolean lookup
+    /// whose primary key was assigned, though the looked up value of now is blank too. After a measured read BC finds the
+    /// row. A Record under Code lookups keeps the answer of `flowfield-lookup-key-order`.
+    pub(super) fn equal_on_unread_blank(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<bool, Signal> {
+        let equal = matches!(args, []) || matches!(args, [Value::Text(w)] if w.as_str() == "=");
+        if method != RecordOp::Find || !equal {
+            return Ok(false);
         }
-        Ok(found)
+        let t = self.table(rec)?;
+        let by_ref = empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::RecordRef;
+        if !self.measured_lookup_key(rec, &t) || (!by_ref && self.code_lookup_key(rec, &t)) {
+            return Ok(false);
+        }
+        let r = rec.borrow();
+        let stand = &r.key_walk.stand;
+        let read = stand.read == r.fields.read_id() && stand.stamp.as_deref().is_some_and(|s| s.sorts_as(&r));
+        let calc = self.calc_of(&t);
+        let mut lookups = t.keys[r.key].iter().filter(|&&p| calc(p).is_some());
+        Ok(!read && lookups.all(|&p| crate::recmeta::is_blank(&r.fields[p]).unwrap_or(true)))
     }
 
     /// What the filters of `rec` leave of its primary keys: [`OneKey::One`] for one value (`3`, `3|3` and `3&3`, not
