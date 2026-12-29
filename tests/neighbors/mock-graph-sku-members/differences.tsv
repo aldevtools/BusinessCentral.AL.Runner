@@ -20,7 +20,18 @@ Nb Mock Graph Sku::Neighbor_CurrentBeforeMoveNext	REFUSED Current of a walk that
 Nb Mock Graph Sku::Neighbor_NullUnitsInAParameter	REFUSED DotNet Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo.Enabled on a variable
 Nb Mock Graph Sku::Neighbor_NullUnitsInAVariable	REFUSED DotNet Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo.Enabled on a variable
 Nb Mock Graph Sku::Neighbor_TwoServicePlansWalk	REFUSED a walk over a collection of the in-memory Graph with more than one item
-Nb Mock Graph Sku::Neighbor_SkuIdIntoTextUnder38	REFUSED a .NET result of kind Guid stored into Text[37]
+# A destination that no cell measured (a global, a `var` parameter, an assigned parameter), and MaxStrLen (BC: 2048).
+Nb Mock Graph Sku::Neighbor_SkuIdIntoGlobal	REFUSED a .NET result of kind Guid stored into Text[50]
+Nb Mock Graph Sku::Neighbor_SkuIdIntoVarParameter	REFUSED a .NET result of kind Guid stored into Text[50]
+Nb Mock Graph Sku::Neighbor_SkuIdIntoAssignedParameter	REFUSED a .NET result of kind Guid stored into Text[50]
+Nb Mock Graph Sku::Neighbor_MaxStrLenAfterSkuId	REFUSED MaxStrLen of a variable that takes SkuInfo.SkuId
+# The destination decides the length check.
+Nb Mock Graph Sku::Neighbor_SkuIdIntoParameterUnder38	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Neighbor_LongTextIntoArrayAfterSkuId	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Neighbor_LongTextExitAfterSkuId	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_SkuIdIntoShortVariable	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_SkuIdIntoArrayElement	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_SkuIdReturnedByShortExitAndName	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdIntoSizedList	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdAsSizedDictionaryKeyAndValue	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdIntoStrLenAndCopyStr	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)

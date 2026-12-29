@@ -2,7 +2,7 @@
 member	cells	SkuId|SkuPartNumber|CapabilityStatus|ObjectId|ConsumedUnits|PrepaidUnits|Enabled|Suspended|Warning
 assigned value kind	cells	Guid|Text|Integer|LicenseUnitsInfo
 assigned through	rule
-slot of a read SkuId	cells	Text|Text or Code of length 38 or more|List element|Dictionary key|Dictionary value|builtin parameter
+slot of a read SkuId	cells	Text|value parameter or table field of length 38 or more|local variable|array element|exit|named return|List element|Dictionary key|Dictionary value|builtin parameter
 PrepaidUnits state	rule
 member on a null PrepaidUnits	cells	Enabled|Suspended|Warning|set Enabled
 form of the null receiver	cells	chain

@@ -28,6 +28,7 @@ codeunit 50700 "Nb Mock Graph Sku"
     var
         Mock: DotNet NbMockGraphQuery;
         Graph: DotNet NbGraphQuery;
+        GlobalId: Text[50];
 
     [Test]
     procedure Pinned_NewSkuDefaults()
@@ -589,6 +590,58 @@ codeunit 50700 "Nb Mock Graph Sku"
     local procedure ExitItem10(List: DotNet NbArrayList): Text[10]
     begin
         exit(List.Item(0));
+    end;
+
+    // Not measured: a global, a `var` parameter and a parameter assigned in the routine, each with a length.
+    [Test]
+    procedure Neighbor_SkuIdIntoGlobal()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        GlobalId := Sku.SkuId;
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdIntoVarParameter()
+    var
+        Sku: DotNet NbSkuInfo;
+        Id: Text[50];
+    begin
+        Sku := Sku.SkuInfo();
+        SetVarId(Sku, Id);
+    end;
+
+    local procedure SetVarId(Sku: DotNet NbSkuInfo; var Id: Text[50])
+    begin
+        Id := Sku.SkuId;
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdIntoAssignedParameter()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        AssignParameter(Sku, '');
+    end;
+
+    local procedure AssignParameter(Sku: DotNet NbSkuInfo; Id: Text[50])
+    begin
+        Id := Sku.SkuId;
+    end;
+
+    // BC answers 2048 here, not the declared length.
+    [Test]
+    procedure Neighbor_MaxStrLenAfterSkuId()
+    var
+        Sku: DotNet NbSkuInfo;
+        Id: Text[50];
+    begin
+        Sku := Sku.SkuInfo();
+        Id := Sku.SkuId;
+        if MaxStrLen(Id) = 0 then
+            Error('zero');
     end;
 
     [Test]
