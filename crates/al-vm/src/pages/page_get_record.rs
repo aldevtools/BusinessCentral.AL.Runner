@@ -168,13 +168,21 @@ impl Session {
             let r = src.borrow();
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
         };
-        let row_code = ["onfindrecord", "onnextrecord", "onaftergetrecord", "onaftergetcurrrecord"];
+        let row_code = [
+            "onfindrecord",
+            "onnextrecord",
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+        ];
         if page_asked && key_order && !row_code.iter().any(|name| self.declares_or_ext_declares(st, name)) {
             let blanks = !list && self.on_last_row_of_view(src)?;
             if !blanks || to_last {
                 let first = Rc::new(RefCell::new(src.borrow().clone()));
                 self.ret_used = true;
-                let found = matches!(self.record_op(RecordOp::FindFirst, &first, &mut [])?, Value::Boolean(true));
+                let found = matches!(
+                    self.record_op(RecordOp::FindFirst, &first, &mut [])?,
+                    Value::Boolean(true)
+                );
                 if found && !Self::same_key(&self.row_key(&first)?, &self.row_key(src)?) {
                     assume(Assumption::PartCloseOrderLastFirst);
                     return Ok(if blanks { HandBack::Blank } else { HandBack::Row(first) });

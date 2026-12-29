@@ -184,7 +184,13 @@ fn a_page_with_a_repeater_hands_back_the_first_row_of_its_view() {
         }
         // Raises and the first row are under the assumption; a refusal that answers as before is not.
         let served = name.contains("Raise") || name.contains("Refuse") && !name.contains("Edit");
-        let unchanged = ["Same_Row_Refuse", "Card_Move_Refuse", "Wks_Key5_Refuse", "Doc_Last_Refuse", "Doc_Move_Refuse"];
+        let unchanged = [
+            "Same_Row_Refuse",
+            "Card_Move_Refuse",
+            "Wks_Key5_Refuse",
+            "Doc_Last_Refuse",
+            "Doc_Move_Refuse",
+        ];
         let served = served && !unchanged.contains(&name.as_str());
         if marks.contains(&Assumption::PartCloseOrderLastFirst) != served {
             wrong.push(format!("{name}: marks {marks:?}"));

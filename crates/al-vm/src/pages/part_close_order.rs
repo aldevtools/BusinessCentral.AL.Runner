@@ -217,7 +217,11 @@ impl Session {
             let mut s = st.borrow_mut();
             s.close.vetoed_by_part();
             if route == Some(Route::ModalOk) {
-                s.close.part_ended_ok(if refused { PartEnd::FalseAnswer } else { PartEnd::ErrorOrSubscriber });
+                s.close.part_ended_ok(if refused {
+                    PartEnd::FalseAnswer
+                } else {
+                    PartEnd::ErrorOrSubscriber
+                });
             }
             return Ok(false);
         }
