@@ -279,7 +279,7 @@ WDE Stream States::Assigned_Csv_Text	ASSUMED ran-after-refused-step main's answe
 WDE Stream States::Assigned_Query_Text	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::Blob_CsvSecond_TextFirst	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::Blob_Document_InStream_Text	ASSUMED xml-write-declared-encoding (corpus PR 3058): an InStream changes nothing about the next write; ran after a refused test
-WDE Stream States::Blob_InStream_Document	ASSUMED xml-write-declared-encoding (corpus PR 3058): an InStream changes nothing about the next write; ran after a refused test
+WDE Stream States::Blob_InStream_Document	ASSUMED ran-after-refused-step,xml-write-declared-encoding (corpus PR 3058): an InStream changes nothing about the next write; ran after a refused test
 WDE Stream States::Blob_InStream_Query_Text	ASSUMED xml-write-declared-encoding (corpus PR 3058): an InStream changes nothing about the next write; ran after a refused test
 WDE Stream States::Blob_MediaSecond_TextFirst	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::Blob_QueryFirst_TextSecond	ASSUMED ran-after-refused-step main's answer
