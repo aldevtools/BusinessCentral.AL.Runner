@@ -818,6 +818,10 @@ pub struct RecordState {
     /// Where the row the buffer holds came from, for the hand-on of assumption `by-value-validate-hand-on` (see
     /// [`RowSource`]).
     pub row_source: RowSource,
+    /// The record is the temporary `Rec` of a report instance, its request page's SourceTable record. It belongs to that
+    /// slot: a copy does not take it (al-vm `records/by_value_view/hand_on.rs` `note_request_page_source` sets it and names
+    /// who builds the slot).
+    pub request_page_source: bool,
     /// The marks of this state (ADR-088, [`crate::marks`]). No kind exists yet, so it is always empty. `marks` above is
     /// AL's `Mark` method.
     pub value_marks: crate::marks::Marks,
@@ -1383,6 +1387,12 @@ impl RecordState {
         self.take_buffer_marks(src);
     }
 
+    /// `src`'s marked rows (`Mark`) and `MarkedOnly`, in place of the record's own.
+    pub fn take_mark_set(&mut self, src: &RecordState) {
+        self.marks = src.marks.clone();
+        self.marked_only = src.marked_only;
+    }
+
     /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
         self.holds_own_insert = src.holds_own_insert;
@@ -1443,6 +1453,7 @@ impl RecordState {
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
+        st.request_page_source = false;
         if self.security_filtering_array {
             st.security_filtering_unmeasured_copy(self);
         }
