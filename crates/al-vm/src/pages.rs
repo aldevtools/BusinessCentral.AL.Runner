@@ -516,12 +516,11 @@ impl Session {
     }
 
     /// Whether every page whose `Rec` is `rc` passes `measured`; true for the record of no page. The pages are those with an
-    /// instance (`EventState::pages_with_instance`) and the TestPage variables a trap gave the instance of the page AL code
-    /// ran (`PageClients::trap_adopted`). False when the state of one of them cannot be read now (code is changing it).
+    /// instance (`Session::page_states_with_instance`). False when the state of one of them cannot be read now (code is
+    /// changing it).
     pub(crate) fn every_page_holding_rec(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
         let objects = &self.engine.program.objects;
-        let pages = self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted);
-        pages.filter_map(std::rc::Weak::upgrade).all(|st| {
+        self.page_states_with_instance().all(|st| {
             let Ok(s) = st.try_borrow() else {
                 return false;
             };
