@@ -27,7 +27,7 @@ pub enum StreamState {
 
 /// The state of the `OutStream`s of `buf`. A File keeps its own ([`file_out_opened`], [`file_in_opened`], [`file_used`]). An
 /// `InStream` of a Blob, opened only, read partly or to the end, does not change where or what the next write writes (codeunit
-/// 67430 "WBI Write Behind InStream"; read to the end also corpus:"LT P104 XmlElement"/P104_WriteTo_AllOverloads).
+/// 67430 "WBI Write Behind InStream"; read to the end also corpus:"LT P104 Element"/P104_WriteTo_AllOverloads).
 pub fn state(buf: &BlobBuf) -> StreamState {
     if buf.file {
         buf.file_streams.state
