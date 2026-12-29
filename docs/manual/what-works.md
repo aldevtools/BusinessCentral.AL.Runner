@@ -126,6 +126,29 @@ BC build in use. AL Runner looks for them in this order:
    default there).
 3. Its own artifact cache, `<cache>/artifacts/<build>/service`.
 
+The build of the run is, in this order:
+
+1. The build Microsoft's apps came from, when the run took them from its cache or the feed.
+2. The build `--bc-version` names with four numbers. It need not be extracted or cached:
+   AL Runner fetches what it needs, and with `--no-download` it says what is missing.
+3. With a shorter `--bc-version` (`29`, `29.1`), or with Microsoft packages on disk, a build
+   of that version whose service tier can serve the run. Without `--bc-version` the version is
+   the run's major, not below the `application` version of `app.json`. `System.app` names no
+   version: its minor is 0 in every build of a major. Without `--bc-version`, AL Runner takes
+   the build of the Microsoft apps you carry, when it is of the run's major and not below that
+   `application` version. Else it takes the newest of the cached builds, the extracted builds
+   and the one a feed run would choose.
+4. When no such build exists, the newest extracted build of the major, and a warning says so.
+
+A service tier can serve the run when the build is extracted, when its runtime configuration
+is cached, or when downloading is allowed and Microsoft still publishes the build. A cached
+one that is neither extracted nor published must name the same .NET version as the newest
+extracted build, if there is one.
+
+The .NET version the helper runs on follows that build's service tier. When that build is
+not extracted and cannot serve a DLL, another extracted build of the same major on the same
+.NET version still serves it, and AL Runner prints a warning that names the folder.
+
 When neither of the first two has the DLL, AL Runner downloads it into its cache the
 first time a test uses the type. It takes only that DLL and the service-tier DLLs it
 references, read from Microsoft's platform artifact like the apps. For

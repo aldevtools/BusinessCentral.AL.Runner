@@ -1,0 +1,22 @@
+# axis	value	cell
+computed controls on the field	1	corpus-pr2872:"PGC ShowMand Tests"/ShowMandatoryExpr_Card_OpenEdit_Rows_FollowsTheRowOnMoves
+computed controls on the field	2	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+computed controls on the field	5	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+page type	Card	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+sibling expression	Boolean variable	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+plain control position	after	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+value of the computed ones	all true	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+value of the computed ones	all false	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+value of the computed ones	mixed	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+open mode	OpenEdit	corpus-pr2872:"PGC ShowMand Tests"/ShowMandatoryExpr_Card_OpenEdit_Rows_FollowsTheRowOnMoves
+open mode	OpenView	corpus-pr2872:"PGC ShowMand Tests"/ShowMandatoryExpr_Card_OpenView_Rows_FollowsTheRowOnMoves
+literal ShowMandatory on the field	none	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+Visible on a control of the field	none	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+trigger on a control of the field	none	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+page extension	none	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+page extension	on other controls	corpus-pr2872:"PGC ShowMand Tests"/ShowMandatoryExpr_Card_OpenEdit_Rows_FollowsTheRowOnMoves
+control in a repeater	no	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+controls without the property on the field	1	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+controls moved by an extension	none	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+controls without the property on the field	0	corpus-pr3057:"PGC ShowMandSib Tests"/ShowMandState_Card_OpenEdit_Moves
+open mode	OpenNew	corpus-pr3057:"PGC ShowMandSib Tests"/ShowMandState_Card_OpenNew_Writes
