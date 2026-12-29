@@ -58,7 +58,7 @@ codeunit 50210 "RN Tests"
     begin
         OpenCard(P, W);
         W.Ref.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,ref,f:ref e=F(=) GX CX');
     end;
 
     [Test]
@@ -69,7 +69,7 @@ codeunit 50210 "RN Tests"
     begin
         OpenCard(P, W);
         W.Ins.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,old,f:old e=');
     end;
 
     [Test]
@@ -80,7 +80,7 @@ codeunit 50210 "RN Tests"
     begin
         OpenCard(P, W);
         asserterror W.Fail.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,old,f:old e=');
     end;
 
     [Test]
@@ -97,7 +97,7 @@ codeunit 50210 "RN Tests"
         W.OpenEdit();
         Log.Take();
         W.PutX.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,var,f:var e=F(=) GX CX');
     end;
 
     [Test]
@@ -113,7 +113,7 @@ codeunit 50210 "RN Tests"
         Page.Run(Page::"RN Writer");
         Log.Take();
         W.PutX.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,var,f:var e=F(=) GX CX');
     end;
 
     [Test]
@@ -129,7 +129,7 @@ codeunit 50210 "RN Tests"
         Q.Last();
         Log.Take();
         Q.Note.SetValue('table');
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,tval,f:tval e=F(=) GX CX');
     end;
 
     [Test]
@@ -140,7 +140,7 @@ codeunit 50210 "RN Tests"
     begin
         OpenCard(P, W);
         W.Hit.Lookup();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,old,f:old e=');
     end;
 
     [Test]
@@ -151,7 +151,7 @@ codeunit 50210 "RN Tests"
     begin
         OpenCard(P, W);
         W.Hit.Drilldown();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,old,f:old e=');
     end;
 
     [Test]
@@ -162,7 +162,7 @@ codeunit 50210 "RN Tests"
     begin
         OpenCard(P, W);
         W.Hit.AssistEdit();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,old,f:old e=');
     end;
 
     [Test]
@@ -175,7 +175,7 @@ codeunit 50210 "RN Tests"
         P.New();
         Log.Take();
         W.PutX.Invoke();
-        Check(P."No.".Value() + ',' + P.Txt.Value() + ' e=' + Log.Take(), '?');
+        Check(P."No.".Value() + ',' + P.Txt.Value() + ' e=' + Log.Take(), ', e=GX F(=) GX CX');
     end;
 
     [Test]
@@ -187,7 +187,7 @@ codeunit 50210 "RN Tests"
     begin
         OpenCard(P, W);
         W.Modal.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,modal,f:modal e=F(=) GX CX in:modal');
     end;
 
     [ModalPageHandler]
@@ -212,7 +212,7 @@ codeunit 50210 "RN Tests"
         Change.Txt('X', 'code');
         Log.Take();
         P.View().Invoke();
-        Check(P.Txt.Value() + ' e=' + Log.Take(), '?');
+        Check(P.Txt.Value() + ' e=' + Log.Take(), 'code e=GX CX');
     end;
 
     [Test]
@@ -227,9 +227,10 @@ codeunit 50210 "RN Tests"
         W.OpenEdit();
         Log.Take();
         W.PutX.Invoke();
-        Check(P.Txt.Value() + ' e=' + Log.Take(), '?');
+        Check(P.Txt.Value() + ' e=' + Log.Take(), 'var e=GX CX');
     end;
 
+    // BC 28.5 ends this one with a System.NullReferenceException, so no value can match.
     [Test]
     procedure Worksheet_View()
     var
@@ -241,7 +242,7 @@ codeunit 50210 "RN Tests"
         Change.Txt('X', 'code');
         Log.Take();
         P.View().Invoke();
-        Check(P.Txt.Value() + ' e=' + Log.Take(), '?');
+        Check(P.Txt.Value() + ' e=' + Log.Take(), 'NullReferenceException');
     end;
 
     [Test]
@@ -256,7 +257,7 @@ codeunit 50210 "RN Tests"
         W.OpenEdit();
         Log.Take();
         W.PutX.Invoke();
-        Check(P.Txt.Value() + ' e=' + Log.Take(), '?');
+        Check(P.Txt.Value() + ' e=' + Log.Take(), 'var e=GX CX');
     end;
 
     [Test]
@@ -270,7 +271,7 @@ codeunit 50210 "RN Tests"
         P.Note.SetValue('typed');
         Log.Take();
         P.View().Invoke();
-        Check(P.Note.Value() + ' e=' + Log.Take(), '?');
+        Check(P.Note.Value() + ' e=' + Log.Take(), 'typed e=MX GX CX');
     end;
 
     [Test]
@@ -286,7 +287,7 @@ codeunit 50210 "RN Tests"
         P.Note.SetValue('typed');
         Log.Take();
         W.Ins.Invoke();
-        Check(P.Note.Value() + ' e=' + Log.Take(), '?');
+        Check(P.Note.Value() + ' e=' + Log.Take(), 'typed e=MX');
     end;
 
     [Test]
@@ -300,7 +301,7 @@ codeunit 50210 "RN Tests"
         Change.Txt('X', 'code');
         Log.Take();
         P.View().Invoke();
-        Check(P.Txt.Value() + ' e=' + Log.Take(), '?');
+        Check(P.Txt.Value() + ' e=' + Log.Take(), 'code e=pC0 GX CX');
     end;
 
     [Test]
@@ -313,7 +314,7 @@ codeunit 50210 "RN Tests"
         P.First();
         Log.Take();
         P.View().Invoke();
-        Check(P.Txt.Value() + ' e=' + Log.Take(), '?');
+        Check(P.Txt.Value() + ' e=' + Log.Take(), 'old e=xGX xCX');
     end;
 
     [Test]
@@ -326,6 +327,6 @@ codeunit 50210 "RN Tests"
         W.Ref.Invoke();
         W.PutX.Invoke();
         W.PutX.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
+        Check(Card(P) + ' e=' + Log.Take(), 'X,var,f:var e=F(=) GX CX F(=) GX CX');
     end;
 }

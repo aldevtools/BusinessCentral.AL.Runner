@@ -1,0 +1,22 @@
+# axis	value	cell
+row lost by	deleted	corpus-pr3047:"RC Close Tests"/Del_Yes
+row lost by	left the view	corpus-pr3047:"RC Close Tests"/Out_Yes
+row lost by	left the test filter	corpus-pr3047:"RC Close Tests"/Filter_Yes
+row lost by	OnFindRecord answers another row	corpus-pr3047:"RC Close Tests"/Jump_Yes
+row lost by	deleted and inserted again	corpus-pr3047:"RC Close Tests"/Reinsert_SameKey
+event	another page	corpus-pr3047:"RC Close Tests"/Del_Yes
+event	built-in View	corpus-pr3047:"RC Close Tests"/ViewDel_Yes
+event	PageHandler page writes	corpus-pr3047:"RC Close Tests"/PageHandlerWrites_HeldCard
+parts	none	corpus-pr3047:"RC Close Tests"/Del_Yes
+parts	shown	corpus-pr3047:"RC Close Tests"/Doc_Del_Yes
+parts	hidden by expression	corpus-pr3047:"RC Close Tests"/HLast_Del_Yes
+parts	Visible false	corpus-pr3047:"RC Close Tests"/QuietNever_ViewOut
+query answer	true	corpus-pr3047:"RC Close Tests"/Del_Yes
+query answer	false	corpus-pr3047:"RC Close Tests"/Del_No
+query answer	error	corpus-pr3047:"RC Close Tests"/Del_QueryErr
+query answer	error without text	corpus-pr3047:"RC Close Tests"/Host_Del_PartQEmpty
+query answer	error taken by MessageHandler	corpus-pr3047:"RC Close Tests"/Host_Del_PartQErr_Msg
+close code	ok	corpus-pr3047:"RC Close Tests"/Del_Yes
+close code	error	corpus-pr3047:"RC Close Tests"/Del_CloseErr
+close answered by	extension	corpus-pr3047:"RC Close Tests"/Ext_No
+close answered by	subscriber	corpus-pr3047:"RC Close Tests"/Sub_No

@@ -1,0 +1,7 @@
+# gate: al-vm/src/pages/close_without_row.rs, close_without_row (reached from al-vm/src/pages/read_page_again.rs)
+row lost by	cells	deleted|left the view|left the test filter|OnFindRecord answers another row|deleted and inserted again
+event	cells	another page|built-in View|PageHandler page writes
+parts	cells	none|shown|hidden by expression|Visible false
+query answer	cells	true|false|error|error without text|error taken by MessageHandler
+close code	cells	ok|error
+close answered by	cells	extension|subscriber

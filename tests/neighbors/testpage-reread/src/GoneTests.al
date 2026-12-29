@@ -100,7 +100,7 @@ codeunit 50211 "RN Gone Tests"
         W.OpenEdit();
         Log.Take();
         W.Del.Invoke();
-        Check(Card(P), '?');
+        Check(Card(P), 'The TestPage is not open. e=');
     end;
 
     [Test]
@@ -115,7 +115,7 @@ codeunit 50211 "RN Gone Tests"
         W.OpenEdit();
         Log.Take();
         W.Ren.Invoke();
-        Check(Card(P), '?');
+        Check(Card(P), 'X2,old e=GX2 F(=) GX2 CX2');
     end;
 
     [Test]
@@ -130,7 +130,7 @@ codeunit 50211 "RN Gone Tests"
         W.OpenEdit();
         Log.Take();
         W.Out.Invoke();
-        Check(Filtered(P), '?');
+        Check(Filtered(P), 'The TestPage is not open. e=Q Z');
     end;
 
     [Test]
@@ -149,7 +149,7 @@ codeunit 50211 "RN Gone Tests"
         asserterror P.Close();
         T := GetLastErrorText();
         P.OpenEdit();
-        Check(T + ' e=' + Log.Take(), '?');
+        Check(T + ' e=' + Log.Take(), 'The TestPage is not open. e=GX CX');
     end;
 
     [Test]
@@ -166,7 +166,7 @@ codeunit 50211 "RN Gone Tests"
         P.First();
         Log.Take();
         W.PutX.Invoke();
-        Check(Card(P), '?');
+        Check(Card(P), 'The TestPage is not open. e=F(=)');
     end;
 
     [Test]
@@ -180,7 +180,7 @@ codeunit 50211 "RN Gone Tests"
         Change.Kind('X', 'B');
         Log.Take();
         P.View().Invoke();
-        Check(Filtered(P), '?');
+        Check(Filtered(P), 'The TestPage is not open. e=Q Z');
     end;
 
     [Test]
@@ -196,7 +196,7 @@ codeunit 50211 "RN Gone Tests"
         Row.Delete();
         Log.Take();
         P.View().Invoke();
-        Check(Card(P), '?');
+        Check(Card(P), 'The TestPage is not open. e=F(=)');
     end;
 
     [Test]
@@ -212,7 +212,7 @@ codeunit 50211 "RN Gone Tests"
         Row.Rename('X2');
         Log.Take();
         P.View().Invoke();
-        Check(Card(P), '?');
+        Check(Card(P), 'The TestPage is not open. e=F(=)');
     end;
 
     [Test]
@@ -226,7 +226,7 @@ codeunit 50211 "RN Gone Tests"
         Change.Txt('X', 'code');
         Log.Take();
         P.View().Invoke();
-        Check(Jump(P), '?');
+        Check(Jump(P), 'The TestPage is not open. e=F(=) GY CY');
     end;
 
     [Test]
@@ -241,7 +241,7 @@ codeunit 50211 "RN Gone Tests"
         W.OpenEdit();
         Log.Take();
         W.PutX.Invoke();
-        Check(Jump(P), '?');
+        Check(Jump(P), 'The TestPage is not open. e=F(=) GY CY');
     end;
 
     local procedure OpenList(var P: TestPage "RN List"; var W: TestPage "RN Writer")
@@ -261,7 +261,7 @@ codeunit 50211 "RN Gone Tests"
     begin
         OpenList(P, W);
         W.Del.Invoke();
-        Check(List(P), '?');
+        Check(List(P), 'Y,yold e=GY F(=) GY CY');
     end;
 
     [Test]
@@ -272,7 +272,7 @@ codeunit 50211 "RN Gone Tests"
     begin
         OpenList(P, W);
         W.Ren.Invoke();
-        Check(List(P), '?');
+        Check(List(P), 'X2,old e=GX2 F(=) GX2 CX2');
     end;
 
     [Test]
@@ -283,7 +283,7 @@ codeunit 50211 "RN Gone Tests"
     begin
         OpenList(P, W);
         W.Ins.Invoke();
-        Check(List(P), '?');
+        Check(List(P), 'X,old e=GW F(=) GW CW');
     end;
 
     [Test]
@@ -297,7 +297,7 @@ codeunit 50211 "RN Gone Tests"
         P.First();
         Log.Take();
         W.PutX.Invoke();
-        Check(List(P), '?');
+        Check(List(P), 'Y,yold e=F(=) GY F(=) GY CY');
     end;
 
     [Test]
@@ -311,7 +311,7 @@ codeunit 50211 "RN Gone Tests"
         P.First();
         Log.Take();
         W.PutX.Invoke();
-        Check(List(P), '?');
+        Check(List(P), ', e=F(=) C');
     end;
 
     [Test]
@@ -327,7 +327,7 @@ codeunit 50211 "RN Gone Tests"
         Row.Delete();
         Log.Take();
         P.View().Invoke();
-        Check(List(P), '?');
+        Check(List(P), 'Y,yold e=F(=) GY F(=) GY CY');
     end;
 
     [Test]
@@ -342,7 +342,7 @@ codeunit 50211 "RN Gone Tests"
         Change.Txt('X', 'code');
         Log.Take();
         P.View().Invoke();
-        Check(List(P), '?');
+        Check(List(P), 'Y,yold e=F(=) GY F(=) GY CY');
     end;
 
     [Test]
@@ -368,6 +368,6 @@ codeunit 50211 "RN Gone Tests"
         Log.Take();
         W.DelLine.Invoke();
         T := P.Lines.Txt.Value();
-        Check(T + ' e=' + Log.Take(), '?');
+        Check(T + ' e=' + Log.Take(), 'l2 e=pG2 pG2 pC2');
     end;
 }
