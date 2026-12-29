@@ -43,8 +43,10 @@ impl Rebuild<'_> {
     fn measured(&self) -> bool {
         let plain = !self.linked && !self.extended;
         // With OnAfterGetCurrRecord on the host, only one written row on both sides was measured (`CurrentCard_*`,
-        // `LinkedCard_*`, `Full_*`), and an extended part only there (`Full_*`).
-        if self.host_curr && !(self.written && (self.before, self.after) == (1, 1)) || self.extended && !self.host_curr
+        // `LinkedCard_*`, `Full_*`). A linked part was measured only there, an extended one only linked (`Full_*`).
+        if self.host_curr && !(self.written && (self.before, self.after) == (1, 1))
+            || self.linked && !self.host_curr
+            || self.extended && !self.linked
         {
             return false;
         }
