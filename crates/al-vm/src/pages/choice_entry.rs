@@ -35,6 +35,38 @@ pub(super) fn record_choice_field(program: &ir::Program, report: usize, ctl: &ir
 }
 
 impl Session {
+    /// Whether `text` selects the blank member `member` on this control: one or two spaces on the report's own request page
+    /// control over an Enum variable, where `member` is the only one with an explicit caption of spaces and has ordinal 0 or 1
+    /// (al-runner issue 12433; corpus probe EnumBlankRequestPage.al, corpus pull request 3039). The empty text, a Text in a
+    /// Variant and a control of an extension or over a record field keep the caller's refusal.
+    pub(super) fn request_variable_takes_spaces(
+        &self,
+        st: &St,
+        idx: usize,
+        (id, member): (u32, i32),
+        text: &str,
+        from_variant: bool,
+    ) -> bool {
+        if from_variant || !matches!(text, " " | "  ") || !matches!(member, 0 | 1) || !self.is_request_page(st) {
+            return false;
+        }
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        let blank_members = engine.program.objects[id as usize]
+            .enum_captions
+            .iter()
+            .filter(|(_, c)| !c.is_empty() && c.chars().all(|c| c == ' '))
+            .count();
+        let serves = matches!(ctl.binding, ir::Binding::Var(_))
+            && ctl.owner.is_none()
+            && ctl.ext_triggers.is_empty()
+            && blank_members == 1;
+        if serves {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RequestPageVariableEnumSpaces);
+        }
+        serves
+    }
+
     /// The Option or Enum field of a request page control of the pinned shape (`record_choice_field`).
     pub(super) fn request_record_choice_type(&self, st: &St, idx: usize) -> Option<RtType> {
         if !self.is_request_page(st) {

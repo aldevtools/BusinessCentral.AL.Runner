@@ -1,0 +1,20 @@
+# axis	value	cell
+page	request page	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+bound to	variable of the report	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+declared by	the report	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+input	one space	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+blank member ordinal	0	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+blank member ordinal	1	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+blank captions	1	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+OnValidate	yes	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+OnValidate	no	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+group depth	0	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+group depth	2	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+in a Variant	no	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+modify of an extension	no	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+input	two spaces	corpus-pr3039:"LT RqBlank Tests"/TwoSpacesSelectTheBlankMember
+opened by	Report.Run	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+opened by	RunModal	corpus-pr3039:"LT RqBlank Tests"/SpaceSelectsTheBlankMemberUnderRunModal
+opened by	RunRequestPage	corpus-pr3039:"LT RqBlank Tests"/RunRequestPageReturnsTheBlankMember
+processing only	yes	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+processing only	no	corpus-pr3039:"LT RqBlank Tests"/SpaceSelectsTheBlankMemberOnADatasetReport

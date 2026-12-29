@@ -1,0 +1,13 @@
+# gate: al-vm/src/pages/choice_entry.rs, request_variable_takes_spaces
+page	cells	request page
+bound to	cells	variable of the report
+declared by	cells	the report
+input	cells	one space|two spaces
+blank member ordinal	cells	0|1
+blank captions	cells	1
+in a Variant	cells	no
+modify of an extension	cells	no
+OnValidate	rule
+group depth	rule
+opened by	rule
+processing only	rule
