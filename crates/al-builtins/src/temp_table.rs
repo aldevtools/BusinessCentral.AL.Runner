@@ -20,8 +20,22 @@ pub struct TempId(Rc<TempToken>, HandleMarks);
 struct HandleMarks {
     /// The record's reads and writes of the rows rest on an assumption (al-vm `Session::store_for` notes it).
     rows: bool,
-    /// The record is the content of a Variant that was assigned a record variable.
-    assigned: bool,
+    /// The record's reads and writes of the rows are refused (al-vm `Session::store_for`): what they hold is not measured.
+    refused: bool,
+    content: VariantContent,
+}
+
+/// How a temporary record came into the Variant that holds it, as far as it decides which table the next Variant gets (al-vm
+/// `variant_copy.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VariantContent {
+    /// Over the table of a record variable. Also every record no Variant holds.
+    #[default]
+    Shared,
+    /// By an assignment of a record variable the probes measured.
+    Assigned,
+    /// By an assignment of a record from a source no probe measured.
+    Unmeasured,
 }
 
 /// What al-vm `variant_copy.rs` notes at a temporary table whose rows may rest on an assumption. The tables of the "assigned"
@@ -137,9 +151,9 @@ impl TempId {
         assumed.by_insert.get()
     }
 
-    /// Whether [`TempId::use_rows`] has something to answer or to note.
+    /// Whether a use of the rows is refused ([`TempId::rows_refused`]), or [`TempId::use_rows`] has something to answer or to note.
     pub fn rows_watched(&self) -> bool {
-        self.rows_flagged() || self.0.flagged_use.get().is_some()
+        self.rows_refused() || self.rows_flagged() || self.0.flagged_use.get().is_some()
     }
 
     /// A use of the rows through this handle while the table's store counts `changes`: whether it rests on an assumption.
@@ -156,14 +170,24 @@ impl TempId {
         self.rows_flagged()
     }
 
-    /// Notes at this handle whether its record is the content of a Variant that was assigned a record variable.
-    pub fn set_assigned(&mut self, assigned: bool) {
-        self.1.assigned = assigned;
+    /// Notes at this handle how its record came into the Variant that holds it.
+    pub fn set_variant_content(&mut self, content: VariantContent) {
+        self.1.content = content;
     }
 
-    /// What [`TempId::set_assigned`] noted.
-    pub fn assigned(&self) -> bool {
-        self.1.assigned
+    /// What [`TempId::set_variant_content`] noted.
+    pub fn variant_content(&self) -> VariantContent {
+        self.1.content
+    }
+
+    /// Refuses the rows for this handle: what its record's table holds is not measured (al-vm `variant_copy.rs`).
+    pub fn refuse_rows(&mut self) {
+        self.1.refused = true;
+    }
+
+    /// Whether [`TempId::refuse_rows`] refused the rows.
+    pub fn rows_refused(&self) -> bool {
+        self.1.refused
     }
 
     /// The record state whose Insert [`TempId::note_empty_blob_insert`] last noted, while it lives (al-vm `login_image`

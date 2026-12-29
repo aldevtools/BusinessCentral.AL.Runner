@@ -362,9 +362,16 @@ pub(crate) enum Store {
     /// The caller's Variant takes the temporary record its `var` Variant parameter holds at the end of the call
     /// (`Session::handed_back`).
     MoveBack,
+    /// `V := Rec` of a temporary record, `Rec` the running object's own (`variant_copy::OwnRecord`).
+    AssignOwn(crate::variant_copy::OwnRecord),
 }
 
 impl Store {
+    /// Whether the store is a plain `:=`, of whatever record variable.
+    pub(crate) fn is_plain(self) -> bool {
+        matches!(self, Store::Assign | Store::AssignOwn(_))
+    }
+
     /// Whether the store is an assignment: every store but a builtin's write-back.
     pub(crate) fn assigns(self) -> bool {
         !matches!(self, Store::Builtin(_) | Store::HandedBack)

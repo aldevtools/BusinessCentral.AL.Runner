@@ -270,7 +270,7 @@ impl Session {
             return false;
         };
         let is_b = |v: &Value| matches!(v, Value::Blob(o) if Arc::ptr_eq(o, b));
-        let Ok(store) = self.store_for(rec);
+        let Ok(store) = self.store_for(rec) else { return false };
         id.with_empty_blob_insert_key(|key| key.is_some_and(|key| store.row_field_holds(&cx, t, key, pos, is_b)))
     }
 

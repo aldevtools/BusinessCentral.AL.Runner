@@ -6,7 +6,7 @@
 pub use crate::buffer_assumption::BufferAssumption;
 pub use crate::collections::ListVec;
 use crate::page_handle::{ControlHandle, PageHandle};
-pub use crate::temp_table::{CopyPair, TempId, TempTokenParts};
+pub use crate::temp_table::{CopyPair, TempId, TempTokenParts, VariantContent};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::rc::Rc;

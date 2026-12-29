@@ -2553,6 +2553,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let aliases = std::mem::take(&mut self.events.next_aliases);
         let subscriber = std::mem::take(&mut self.events.next_is_subscriber);
+        let own_records = std::mem::take(&mut self.next_call.own_records);
         let by_value = records::ByValueCall::new(
             (object, routine),
             &instance,
@@ -2740,6 +2741,7 @@ impl Session {
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
             bound_fields: self.take_bound_fields(facts.binds_fields),
+            own_records,
         };
         let is_try = facts.is_try;
         // [CommitBehavior] governs the whole dynamic extent of the procedure and ends when it
@@ -2973,6 +2975,9 @@ struct Frame {
     option_carried: Vec<crate::var_option::Carried>,
     /// Per parameter: what a `var` Codeunit parameter got from its caller (set by `finish_call`, `clear_shared_codeunit`).
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
+    /// The `var` parameters bound to an object's own `Rec` that holds a temporary record (`Session::own_record_args`). Empty
+    /// for almost every call.
+    own_records: Vec<(usize, variant_copy::OwnRecord)>,
     /// The `var` parameters bound to a record field (`var_decimal_field::Bound`).
     bound_fields: Option<Box<var_decimal_field::Bound>>,
     /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made

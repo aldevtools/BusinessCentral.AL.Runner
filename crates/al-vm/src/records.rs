@@ -559,12 +559,18 @@ impl Session {
     }
 
     /// The store that holds the rows of `rec`'s table: every read of its rows and every write comes here, so a record that
-    /// uses rows on an assumption notes it here (`TempId::use_rows`, see `variant_copy.rs`). It never fails.
-    pub(crate) fn store_for(&mut self, rec: &Rec) -> Result<&mut MemStore, crate::variant_copy::Never> {
+    /// uses rows on an assumption notes it here (`TempId::use_rows`, see `variant_copy.rs`). It is
+    /// refused for a record whose rows no cell measured (`TempId::rows_refused`).
+    pub(crate) fn store_for(&mut self, rec: &Rec) -> Result<&mut MemStore, crate::variant_copy::RowsUnmeasured> {
         self.mark_key_order(rec.borrow().table, false);
         let (store, watched) = self.store_of(rec);
-        if watched && (rec.borrow().temp_id.as_ref()).is_some_and(|t| t.use_rows(store.change_counter())) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VariantMoveKeepsTable);
+        if watched && let Some(t) = &rec.borrow().temp_id {
+            if t.rows_refused() {
+                return Err(crate::variant_copy::RowsUnmeasured);
+            }
+            if t.use_rows(store.change_counter()) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VariantMoveKeepsTable);
+            }
         }
         Ok(store)
     }

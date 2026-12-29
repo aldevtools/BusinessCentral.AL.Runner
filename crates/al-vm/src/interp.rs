@@ -2018,7 +2018,7 @@ impl Session {
             // to (a temporary record's rows): replacing that gave the callee an empty table (Find Record
             // Management.GetLastEntryIntFieldValue, called from "Price Asset".OnInsert; Tests-ERM Price Calculation - V16).
             let into_variant = matches!(self.place_type(p, f), RtType::Variant);
-            if into_variant && how == Store::Assign {
+            if into_variant && how.is_plain() {
                 self.copied_crm_record_check(src)?;
             }
             let replaces_variant = into_variant
@@ -2046,7 +2046,7 @@ impl Session {
                             self.single_replaced(&f.instance, *i);
                         }
                         self.assign_record_fields(&dst, src)?;
-                    } else if how == Store::Assign {
+                    } else if how.is_plain() {
                         // `R := R` writes nothing here; after a media import it is not measured.
                         dst.borrow_mut().uncreated_import.end();
                     }
@@ -2086,6 +2086,7 @@ impl Session {
                 let copy = match how {
                     Store::Move { .. } => self.out_of_variant(rc, true),
                     Store::MoveBack => crate::variant_copy::moved(&rc.borrow(), true),
+                    Store::AssignOwn(crate::variant_copy::OwnRecord::Shares) => self.own_into_variant(rc),
                     _ => {
                         let copy = self.record_into_variant(rc);
                         crate::variant_copy::mark_assigned(how, &rc.borrow(), &copy);

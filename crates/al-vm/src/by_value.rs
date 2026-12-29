@@ -84,7 +84,7 @@ impl Session {
         r: &al_ir::Routine,
     ) -> Value {
         let value = Self::returned_record(&r.ret, value);
-        let value = crate::variant_copy::returned(value, locals, r);
+        let value = self.returned(value, locals, r);
         // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
         crate::dotnet::unstamp_out_stream(&value);
         self.returned_array(value, locals, object, r)

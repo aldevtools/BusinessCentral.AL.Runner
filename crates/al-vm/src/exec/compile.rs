@@ -1762,8 +1762,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// `CallSite::record_params` of a call with `args`.
-    fn record_params(&self, args: &'a [ir::Arg]) -> Box<[u16]> {
-        crate::variant_copy::record_params(args, &self.locals_ty, self.params, self.by_var)
+    fn record_params(&self, args: &'a [ir::Arg]) -> Box<[(u16, crate::variant_copy::RecordArg)]> {
+        crate::variant_copy::record_params(self.program, args, &self.locals_ty, self.params, self.by_var)
     }
 
     /// The by-value arguments of a call that are a plain local Record variable of this routine, not a parameter

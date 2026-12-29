@@ -97,7 +97,9 @@ impl Session {
         let Ok(cx) = self.cx_for(rec, &t) else {
             return false;
         };
-        let Ok(store) = self.store_for(rec);
+        let Ok(store) = self.store_for(rec) else {
+            return false;
+        };
         store.count(&cx, &t, &[]).ok() == Some(0)
     }
 }
