@@ -326,7 +326,10 @@ fn a_tree_shows_its_first_row_and_keeps_the_row_at_a_second_fill() {
 /// A temporary tree keeps its answer for an action that assigns Rec without storing it.
 #[test]
 fn an_action_that_assigns_a_temporary_row_is_answered() {
-    let src = page(Layout::Tree, false).replace("SourceTable = \"SW Row\";", "SourceTable = \"SW Row\"; SourceTableTemporary = true;");
+    let src = page(Layout::Tree, false).replace(
+        "SourceTable = \"SW Row\";",
+        "SourceTable = \"SW Row\"; SourceTableTemporary = true;",
+    );
     let out = al_testkit::text(al_testkit::run_in(&src, "C", "TempAssigns"));
     assert_eq!(out, "101/1010{} close{}");
 }
