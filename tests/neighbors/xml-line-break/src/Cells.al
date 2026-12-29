@@ -487,7 +487,90 @@ codeunit 69860 "Line Break Cells"
     begin
         LoadRoot('@ <a/>', Doc, Root);
         Doc.SetDeclaration(XmlDeclaration.Create('1.0' + Char(1), 'utf-8', ''));
-        Eq('<?xml version="1.0" encoding="utf-8" standalone=""?> <a />', Stripped(Doc, false));
+        Eq('<?xml version="1.0" encoding="utf-8" standalone=""?>| <a />', Stripped(Doc, false));
+    end;
+
+    [Test]
+    procedure Disallowed_DeclarationEncoding_Indented_Space()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@ <a/>', Doc, Root);
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8' + Char(1), ''));
+        Eq('<?xml version="1.0" encoding="utf-8" standalone=""?>| <a />', Stripped(Doc, false));
+    end;
+
+    [Test]
+    procedure Disallowed_DeclarationStandalone_Indented_Space()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@ <a/>', Doc, Root);
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', Format(Char(1))));
+        Eq('<?xml version="1.0" encoding="utf-8" standalone=""?>| <a />', Stripped(Doc, false));
+    end;
+
+    [Test]
+    procedure Disallowed_DeclarationVersion_KeptWhitespace_Lf()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@^<a/>', Doc, Root);
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0' + Char(1), 'utf-8', ''));
+        Eq('<?xml version="1.0" encoding="utf-8" standalone=""?>|<a />', Stripped(Doc, true));
+    end;
+
+    [Test]
+    procedure Disallowed_DeclarationStandalone_Stream_Space()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@ <a/>', Doc, Root);
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', Char(1)));
+        Eq('S=<?xml version="1.0" encoding="utf-8" standalone=""?>| <a />;SK=<?xml version="1.0" encoding="utf-8" standalone=""?> <a />;SI=<?xml version="1.0" encoding="utf-8" standalone=""?>| <a />;', StreamForms(Doc).Replace(Format(Char(1)), ''));
+    end;
+
+    [Test]
+    procedure Disallowed_ReadVersion_Indented_Space()
+    var
+        Doc: XmlDocument;
+        Declaration: XmlDeclaration;
+        Root: XmlElement;
+    begin
+        LoadRoot('@ <a/>', Doc, Root);
+        Doc.GetDeclaration(Declaration);
+        Declaration.Version('1.0' + Char(1));
+        Eq('<?xml version="1.0" encoding="utf-8"?>| <a />', Stripped(Doc, false));
+    end;
+
+    [Test]
+    procedure Disallowed_ReadVersion_KeptWhitespace_Lf()
+    var
+        Doc: XmlDocument;
+        Declaration: XmlDeclaration;
+        Root: XmlElement;
+    begin
+        LoadRoot('@^<a/>', Doc, Root);
+        Doc.GetDeclaration(Declaration);
+        Declaration.Version('1.0' + Char(1));
+        Eq('<?xml version="1.0" encoding="utf-8"?>|<a />', Stripped(Doc, true));
+    end;
+
+    // BC raises here (a character XML does not allow in an element); the runner keeps the older answer.
+    [Test]
+    procedure Disallowed_DeclarationVersion_AndText_Indented_Space()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        LoadRoot('@ <a/>', Doc, Root);
+        Root.Add(XmlText.Create(Char(1)));
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0' + Char(1), 'utf-8', ''));
+        Eq('<?xml version="1.0" encoding="utf-8" standalone=""?> <a></a>', Stripped(Doc, false));
     end;
 
     local procedure LoadRoot(Code: Text; var Doc: XmlDocument; var Root: XmlElement)

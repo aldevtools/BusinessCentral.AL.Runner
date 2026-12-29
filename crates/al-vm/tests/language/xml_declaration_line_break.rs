@@ -117,50 +117,59 @@ fn a_disallowed_character_in_an_element_value_keeps_the_older_line_end() {
     }
 }
 
-/// The same for a text no element holds: a document type's system identifier and the three values of a declaration.
+/// Reads a utf-8 declaration, the character `code` and `<a/>`, runs `edit`, and writes keeping whitespace (LF) or
+/// indented (a space). Returns what follows the declaration up to the next `<`, and whether the write was flagged.
+fn write_edited(edit: &str, code: u8, indented: bool) -> (String, bool) {
+    let again = if indented { "W.PreserveWhitespace(false);" } else { "" };
+    let src = format!(
+        "codeunit 50100 C {{ procedure F(): Text var W: XmlWriteOptions; Doc: XmlDocument; Declaration: XmlDeclaration; Root: XmlElement; C: Text[1]; B: Text[1]; T: Text;
+            begin
+                C[1] := {code};
+                B[1] := 1;
+                W.PreserveWhitespace(true);
+                {again}
+                XmlDocument.ReadFrom('{UTF8}' + C + '<a/>', Doc);
+                Doc.GetRoot(Root);
+                Doc.GetDeclaration(Declaration);
+                {edit}
+                Doc.WriteTo(W, T);
+                exit(T);
+            end; }}"
+    );
+    take_hits();
+    let written = text(al_testkit::run_with(&src, "C", "F", vec![]).map(|(v, _)| v));
+    let after = written.split_once("?>").map_or("", |(_, rest)| rest);
+    let between = after.split_once('<').map_or(after, |(between, _)| between);
+    (between.to_string(), take_hits().contains(&Assumption::XmlDeclarationLineBreak))
+}
+
+/// The same for a text no element holds, a document type's system identifier, also beside a declaration value that has
+/// such a character.
 #[test]
-fn a_disallowed_character_in_a_document_type_or_declaration_keeps_the_older_line_end() {
-    // The second value is what one LF gives: the added line end belongs to a read declaration, not one AL sets.
-    for (edit, after_lf) in [
-        (
-            "Root.AddBeforeSelf(XmlDocumentType.Create('a', '', B, ''));",
-            "\r\n\r\n",
-        ),
-        (
-            "Doc.SetDeclaration(XmlDeclaration.Create('1.0' + B, 'utf-8', ''));",
-            "\r\n",
-        ),
-        (
-            "Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8' + B, ''));",
-            "\r\n",
-        ),
-        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', B));", "\r\n"),
+fn a_disallowed_character_in_a_document_type_keeps_the_older_line_end() {
+    let doc_type = "Root.AddBeforeSelf(XmlDocumentType.Create('a', '', B, ''));";
+    let both = format!("Declaration.Version('1.0' + B); {doc_type}");
+    for edit in [doc_type, &both] {
+        assert_eq!(write_edited(edit, 10, false), ("\r\n\r\n".into(), false), "{edit}");
+        assert_eq!(write_edited(edit, 32, true), (" ".into(), false), "{edit}");
+    }
+}
+
+/// A declaration value with such a character is written as it is and changes nothing about the line end (measured on
+/// a local BC of the 28 series, corpus PR 3025, the DisallowedValue tests).
+#[test]
+fn a_disallowed_character_in_a_declaration_value_does_not_change_the_line_end() {
+    // Unindented, a declaration AL made writes what it wrote before, so only the other writes are flagged.
+    for (edit, unindented_flagged) in [
+        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0' + B, 'utf-8', ''));", false),
+        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8' + B, ''));", false),
+        ("Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', B));", false),
+        ("Declaration.Version('1.0' + B);", true),
+        ("Declaration.Encoding('utf-8' + B);", true),
+        ("Declaration.Standalone(B);", true),
     ] {
-        for (code, indented, line_end) in [(10u8, false, after_lf), (32, true, " ")] {
-            let again = if indented { "W.PreserveWhitespace(false);" } else { "" };
-            let src = format!(
-                "codeunit 50100 C {{ procedure F(): Text var W: XmlWriteOptions; Doc: XmlDocument; Root: XmlElement; C: Text[1]; B: Text[1]; T: Text;
-                    begin
-                        C[1] := {code};
-                        B[1] := 1;
-                        W.PreserveWhitespace(true);
-                        {again}
-                        XmlDocument.ReadFrom('{UTF8}' + C + '<a/>', Doc);
-                        Doc.GetRoot(Root);
-                        {edit}
-                        Doc.WriteTo(W, T);
-                        exit(T);
-                    end; }}"
-            );
-            take_hits();
-            let written = text(al_testkit::run_with(&src, "C", "F", vec![]).map(|(v, _)| v));
-            let after = written.split_once("?>").map_or("", |(_, rest)| rest);
-            assert!(after.starts_with(&format!("{line_end}<")), "{edit} {code}: {written:?}");
-            assert!(
-                !take_hits().contains(&Assumption::XmlDeclarationLineBreak),
-                "{edit} {code}"
-            );
-        }
+        assert_eq!(write_edited(edit, 10, false), ("\r\n".into(), unindented_flagged), "{edit}");
+        assert_eq!(write_edited(edit, 32, true), ("\r\n ".into(), true), "{edit}");
     }
 }
 
