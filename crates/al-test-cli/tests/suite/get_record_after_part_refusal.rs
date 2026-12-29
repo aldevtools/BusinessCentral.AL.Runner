@@ -1,0 +1,123 @@
+//! Page.GetRecord after a part's OnQueryClosePage refused or raised at the handler's OK (al-vm `pages/page_get_record.rs`,
+//! `row_after_part_ended_ok`): a page with a repeater hands back the first row of its filtered view, a page without one the
+//! row it is on, and so does every page whose row the handler changed.
+
+use al_builtins::assumptions::Assumption;
+use al_test_cli::report::Outcome;
+use al_testkit::outcomes_and_marks_in;
+
+const SRC: &str = r#"
+table 50100 "GR Row" { fields { field(1; Id; Integer) { } field(2; Name; Text[20]) { } } keys { key(PK; Id) { } } }
+codeunit 50101 "GR Ctl"
+{
+    SingleInstance = true;
+    var Move: Text; Ending: Text;
+    procedure Arm(NewMove: Text; NewEnding: Text) begin Move := NewMove; Ending := NewEnding; end;
+    procedure GetMove(): Text begin exit(Move); end;
+    procedure PartQuery(): Boolean begin if Ending = 'raise' then Error('PARTERR'); exit(Ending <> 'refuse'); end;
+    procedure HostQuery(): Boolean begin exit(Ending <> 'host'); end;
+}
+page 50100 "GR Part"
+{
+    PageType = ListPart; SourceTable = "GR Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } } }
+    trigger OnQueryClosePage(A: Action): Boolean var C: Codeunit "GR Ctl"; begin exit(C.PartQuery()); end;
+}
+page 50101 "GR List"
+{
+    PageType = List; SourceTable = "GR Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Nm; Rec.Name) { } } part(P; "GR Part") { } } }
+    trigger OnQueryClosePage(A: Action): Boolean var C: Codeunit "GR Ctl"; begin exit(C.HostQuery()); end;
+}
+page 50102 "GR Card Rep"
+{
+    PageType = Card; SourceTable = "GR Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Nm; Rec.Name) { } } part(P; "GR Part") { } } }
+}
+page 50103 "GR Card"
+{
+    PageType = Card; SourceTable = "GR Row";
+    layout { area(Content) { field(Id; Rec.Id) { } field(Nm; Rec.Name) { } part(P; "GR Part") { } } }
+}
+codeunit 50102 "GR Tests"
+{
+    Subtype = Test;
+    local procedure Fill(NewMove: Text; NewEnding: Text)
+    var R: Record "GR Row"; C: Codeunit "GR Ctl"; I: Integer;
+    begin
+        for I := 1 to 5 do begin R.Id := I; R.Name := 'N' + Format(I); R.Insert(); end;
+        C.Arm(NewMove, NewEnding);
+    end;
+    local procedure List(NewMove: Text; NewEnding: Text; View: Text; SetRow: Integer; Expected: Text)
+    var P: Page "GR List"; R: Record "GR Row"; V: Record "GR Row";
+    begin
+        Fill(NewMove, NewEnding);
+        V.SetFilter(Id, View);
+        P.SetTableView(V);
+        if SetRow <> 0 then begin R.Get(SetRow); P.SetRecord(R); end;
+        P.LookupMode(true);
+        P.RunModal();
+        Clear(R);
+        P.GetRecord(R);
+        if Format(R.Id) + R.Name <> Expected then Error('%1%2, expected %3', R.Id, R.Name, Expected);
+    end;
+    [Test] [HandlerFunctions('HList')] procedure List_Move_Refuse() begin List('4', 'refuse', '', 0, '1N1'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_Last_Refuse() begin List('last', 'refuse', '', 0, '1N1'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_Set_Refuse() begin List('', 'refuse', '', 3, '1N1'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_View_Refuse() begin List('4', 'refuse', '2..', 0, '2N2'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_ViewSet_Refuse() begin List('4', 'refuse', '2..', 3, '2N2'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_Move_Raise() begin List('4', 'raise', '', 0, '1N1'); end;
+    [Test] [HandlerFunctions('HList,Msg')] procedure List_Move_RaiseShown() begin List('4', 'raise', '', 0, '1N1'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_Edit_Refuse() begin List('edit', 'refuse', '', 3, '3EDIT'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_Move_Host() begin List('4', 'host', '', 0, '4N4'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_Move_Close() begin List('4', '', '', 0, '4N4'); end;
+    [Test] [HandlerFunctions('HList')] procedure Same_Row_Refuse() begin List('', 'refuse', '', 0, '1N1'); end;
+    [Test] [HandlerFunctions('HCardRep')] procedure CardRepeater_Move_Refuse()
+    var P: Page "GR Card Rep"; R: Record "GR Row";
+    begin
+        Fill('4', 'refuse'); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
+        if R.Id <> 1 then Error('%1, expected 1', R.Id);
+    end;
+    [Test] [HandlerFunctions('HCard')] procedure Card_Move_Refuse()
+    var P: Page "GR Card"; R: Record "GR Row";
+    begin
+        Fill('4', 'refuse'); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
+        if R.Id <> 4 then Error('%1, expected 4', R.Id);
+    end;
+    [ModalPageHandler] procedure HList(var P: TestPage "GR List")
+    var C: Codeunit "GR Ctl";
+    begin
+        case C.GetMove() of
+            '4': P.GoToKey(4);
+            'last': P.Last();
+            'edit': P.Nm.SetValue('EDIT');
+        end;
+        asserterror begin P.OK().Invoke(); Error('returned'); end;
+    end;
+    [ModalPageHandler] procedure HCardRep(var P: TestPage "GR Card Rep")
+    begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
+    [ModalPageHandler] procedure HCard(var P: TestPage "GR Card")
+    begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
+    [MessageHandler] procedure Msg(M: Text) begin end;
+}
+"#;
+
+#[test]
+fn a_page_with_a_repeater_hands_back_the_first_row_of_its_view() {
+    let outcomes = outcomes_and_marks_in(SRC, "GR Tests");
+    assert_eq!(outcomes.len(), 13);
+    let mut wrong = Vec::new();
+    for (name, outcome, marks) in outcomes {
+        if !matches!(outcome, Outcome::Pass) {
+            wrong.push(format!("{name}: {outcome:?}"));
+            continue;
+        }
+        // Raises and the first row are under the assumption; a refusal that answers as before is not.
+        let served = name.contains("Raise") || name.contains("Refuse") && !name.contains("Edit");
+        let served = served && !matches!(name.as_str(), "Same_Row_Refuse" | "Card_Move_Refuse");
+        if marks.contains(&Assumption::PartCloseOrderLastFirst) != served {
+            wrong.push(format!("{name}: marks {marks:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

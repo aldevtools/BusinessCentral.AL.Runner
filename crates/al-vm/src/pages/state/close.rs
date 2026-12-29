@@ -121,9 +121,20 @@ pub struct CloseOutcome {
     part_raise_shown: bool,
     /// A part's error reached the ModalPageHandler at its OK and closed the page: a lookup takes no row.
     part_raise_closed: bool,
+    /// A part refused or raised at the last close, and that close was the ModalPageHandler's OK or the platform's after it.
+    part_ended_ok: bool,
 }
 
 impl CloseOutcome {
+    pub fn part_ended_ok(&mut self) {
+        self.part_ended_ok = true;
+    }
+
+    /// Whether `part_ended_ok` was called for the last close: GetRecord answers by its own rule (`pages/page_get_record.rs`).
+    pub fn ended_by_part_at_ok(&self) -> bool {
+        self.part_ended_ok
+    }
+
     pub fn part_raise_closed(&mut self) {
         self.part_raise_closed = true;
     }
@@ -152,6 +163,7 @@ impl CloseOutcome {
     pub fn close_started(&mut self) -> bool {
         let raise_shown = std::mem::take(&mut self.part_raise_shown);
         let after_refused_ok = std::mem::take(&mut self.measured_ok) && (self.refused() || raise_shown);
+        self.part_ended_ok = false;
         self.vetoed = false;
         self.vetoed_by_subscriber = false;
         after_refused_ok
@@ -304,6 +316,7 @@ impl CloseOutcome {
         self.test_closed_in_handler = false;
         self.measured_ok = false;
         self.part_raise_closed = false;
+        self.part_ended_ok = false;
     }
 
     /// Whether a `TestPage.Close()` in the handler was vetoed; reading it clears it.

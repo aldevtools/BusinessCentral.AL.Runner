@@ -214,7 +214,11 @@ impl Session {
                 // corpus PR 2985: RefusedClose_LastError, RefusedOk_LastError.
                 self.last_error = veto_error();
             }
-            st.borrow_mut().close.vetoed_by_part();
+            let mut s = st.borrow_mut();
+            s.close.vetoed_by_part();
+            if route == Some(Route::ModalOk) {
+                s.close.part_ended_ok();
+            }
             return Ok(false);
         }
         Ok(true)
@@ -227,6 +231,10 @@ impl Session {
         assume(Assumption::PartCloseOrderLastFirst);
         let test_ok = asked.by_ok();
         let modal = st.borrow().modal;
+        // A modal page is here on the route of its OK only (`part_raise_measured`).
+        if modal && !self.unhandled_statement(&e) {
+            st.borrow_mut().close.part_ended_ok();
+        }
         // Error('') is shown to nobody and stays the last error (corpus PR 2985, "LT MXE Caught Raise": Card_RN_No,
         // List_AN_No, CardClose_RN_No). A test-opened page stays open after its OK, so the parts are asked again at the next
         // close (CardOk_RN_No, "LT MXS More Cells" O_TE).

@@ -112,8 +112,46 @@ impl Session {
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);
         }
-        self.replace_page_record(dst, &src);
+        let row = self.row_after_part_ended_ok(st, &src)?.unwrap_or(src);
+        self.replace_page_record(dst, &row);
         Ok(Value::Null)
+    }
+
+    /// The row a closed page hands back where it is not the one the page stands on: the first row of the page's filtered view,
+    /// after a part refused or raised at the ModalPageHandler's OK, when the page has a repeater and the handler changed no
+    /// value and started no row. Measured by the standalone app of runner issue 11616 on a List, a Worksheet, a Card and a
+    /// temporary List with a repeater, over rows moved to, SetRecord and SetTableView; and by the lookup mode cells of corpus
+    /// PR 2985 (`LookupMode(true)` with Last()). Without a repeater, and after every other end, it is the row the page stands on.
+    ///
+    /// `None`, so the row the page stands on, for what BC was not asked, or answers by a rule nobody knows: a page other than
+    /// a List on the last row of its view (Last() on a Worksheet or a Card with a repeater gives a blank record), a view not in
+    /// the ascending order of the primary key, and a page with code that finds or reads its rows.
+    fn row_after_part_ended_ok(&mut self, st: &St, src: &Rec) -> Result<Option<Rec>, Signal> {
+        let ended_unchanged = {
+            let s = st.borrow();
+            s.close.ended_by_part_at_ok() && !s.dirty && !s.draft && !s.set_value_changed_rec
+        };
+        let key_order = {
+            let r = src.borrow();
+            r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
+        };
+        let row_code = ["onfindrecord", "onnextrecord", "onaftergetrecord", "onaftergetcurrrecord"];
+        if !ended_unchanged
+            || !key_order
+            || !self.has_own_repeater(st)
+            || row_code.iter().any(|name| self.declares_or_ext_declares(st, name))
+            || (!self.is_list_page(st) && self.on_last_row_of_view(src)?)
+        {
+            return Ok(None);
+        }
+        let first = Rc::new(RefCell::new(src.borrow().clone()));
+        self.ret_used = true;
+        let found = matches!(self.record_op(RecordOp::FindFirst, &first, &mut [])?, Value::Boolean(true));
+        if !found || Self::same_key(&self.row_key(&first)?, &self.row_key(src)?) {
+            return Ok(None);
+        }
+        assume(Assumption::PartCloseOrderLastFirst);
+        Ok(Some(first))
     }
 
     /// Puts the buffer of `src` into the record `dst`, as a page hands it to another record variable.
