@@ -4,7 +4,7 @@
 
 use crate::native::{Signal, unsupported};
 use crate::stream::{BlobBuf, BlobRef};
-use crate::stream_state::{StreamState, state};
+use crate::stream_state::StreamState;
 use crate::value::{LibraryValue, Value};
 
 /// The `File` stream state of a buffer ([`BlobBuf::file_streams`]).
@@ -14,8 +14,11 @@ pub struct FileStreams {
     /// generation it was made in: a stream of an older generation writing after a newer stream was created after a seek
     /// is not measured.
     pub stream_gen: u32,
-    /// `Query.SaveAsCsv` wrote into the file's `OutStream` and closed it ([`closed_check`]).
+    /// `Query.SaveAsCsv` wrote into an `OutStream` of the file ([`closed_check`]). Only a new `Create` or `Open`, which
+    /// gives a new buffer, clears it.
     pub closed: bool,
+    /// The File has had a second `OutStream` (`stream_state::file_out_opened`).
+    pub(crate) second_out: bool,
     /// An `InStream` on this file was used: a `Seek` after that leaves the reads of it unmeasured.
     pub read: bool,
     /// A `Seek` came after a read from an `InStream` on this file: every later read of a stream on it refuses.
@@ -35,9 +38,10 @@ pub fn out_write_check(b: &BlobRef, stream_gen: Option<u32>) -> Result<(), Signa
     }
 }
 
-/// Whether `Query.SaveAsCsv` closed the one `OutStream` of the file. With another stream on it no cell measures the error.
+/// Whether `Query.SaveAsCsv` closed the one `OutStream` of the file. With a second one no cell measures the error. Neither
+/// fact depends on [`crate::stream_state::state`]: old content and an `InStream` do not open the stream again.
 fn is_closed(buf: &BlobBuf) -> bool {
-    buf.file_streams.closed && state(buf) == StreamState::Only
+    buf.file_streams.closed && !buf.file_streams.second_out
 }
 
 /// Refuses a write into the `OutStream` of a file that `Query.SaveAsCsv` closed. BC raises an error for each writer; its text and
@@ -57,12 +61,7 @@ pub fn write_text_check(stream: Option<&Value>) -> Result<(), Signal> {
         return Ok(());
     };
     match &*h.borrow() {
-        LibraryValue::OutStream(b, _, _, stamp, view) if b.borrow().file_streams.closed => {
-            crate::stream_copy_cut::used(b, crate::stream_copy_cut::stamp_here(*stamp, view));
-            if !is_closed(&b.borrow()) {
-                return Ok(());
-            }
-        }
+        LibraryValue::OutStream(b, ..) if is_closed(&b.borrow()) => {}
         _ => return Ok(()),
     }
     crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteDeclaredEncoding);

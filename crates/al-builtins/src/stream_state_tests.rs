@@ -105,6 +105,52 @@ fn a_document_behind_content_needs_a_blob_opened_once_while_empty() {
     assert!(documents(&b.borrow()));
 }
 
+/// A File with one OutStream, made on `content`, that `Query.SaveAsCsv` wrote into.
+fn saved_as_csv(content: &[u8]) -> BlobRef {
+    let b = file(content);
+    file_out_opened(&mut b.borrow_mut(), false, false);
+    write_routed(&b, b"CSV", Route::SaveAsCsv).expect("served");
+    b
+}
+
+fn closed(b: &BlobRef) -> bool {
+    crate::file_streams::closed_check(&b.borrow()).is_err()
+}
+
+#[test]
+fn save_as_csv_closes_the_one_stream_of_a_file_with_content() {
+    assert!(closed(&saved_as_csv(b"OLD")));
+}
+
+#[test]
+fn an_in_stream_does_not_open_a_closed_file_again() {
+    for content in [&b""[..], b"OLD"] {
+        let b = saved_as_csv(content);
+        file_in_opened(&mut b.borrow_mut());
+        assert!(closed(&b), "{content:?}");
+    }
+}
+
+#[test]
+fn an_assigned_stream_is_the_closed_one() {
+    let b = saved_as_csv(b"");
+    use_stream(&b, None).expect("served");
+    assert!(closed(&b));
+}
+
+/// With a second OutStream, before or after the save, no cell measures the error: main's answer.
+#[test]
+fn a_file_with_two_streams_stays_open() {
+    let after = saved_as_csv(b"");
+    file_out_opened(&mut after.borrow_mut(), true, true);
+    assert!(!closed(&after));
+    let before = file(b"");
+    file_out_opened(&mut before.borrow_mut(), false, false);
+    file_out_opened(&mut before.borrow_mut(), true, false);
+    write_routed(&before, b"CSV", Route::SaveAsCsv).expect("served");
+    assert!(!closed(&before));
+}
+
 #[test]
 fn a_stream_that_leaves_the_measured_states_goes_to_mains_place_or_refuses() {
     crate::assumptions::clear_hits();

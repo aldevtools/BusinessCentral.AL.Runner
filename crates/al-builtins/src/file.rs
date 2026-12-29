@@ -492,8 +492,6 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
             };
             buf.write_pos = at;
             crate::stream_state::file_out_opened(&mut buf, second, s.seeked);
-            // A new OutStream after `Query.SaveAsCsv` closed the last one is not measured: main's answer.
-            buf.file_streams.closed = false;
             // Without a Seek both streams write in turn, as on main; after a Seek an older stream's place is not measured.
             if s.seeked {
                 // The Seek chose the position, not a writer (`stream_borrowed::position_measured`, `to_mains_place`).

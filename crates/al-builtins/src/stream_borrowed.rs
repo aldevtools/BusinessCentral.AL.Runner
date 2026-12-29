@@ -401,7 +401,7 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
             buf.write_pos = buf.bytes.len();
             buf.dotnet_ahead = false;
         }
-        (Route::SaveAsCsv, false) if buf.file => buf.file_streams.closed = state(&buf) == StreamState::Only,
+        (Route::SaveAsCsv, false) if buf.file => buf.file_streams.closed = true,
         (Route::Stays | Route::SaveAsCsv, false) => {
             let end = buf.write_pos;
             keep_position(&mut buf, at, (mains && !kept).then_some(end));
