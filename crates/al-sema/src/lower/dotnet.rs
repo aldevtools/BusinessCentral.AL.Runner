@@ -89,11 +89,18 @@ impl Lowerer<'_> {
             let simple = simple.split('`').next().unwrap_or("").to_string();
             // The client features' static IsAvailable() answers No in a test session
             // (corpus:"LT BG RunOnClient"/BG_RunOnClient_ClientFeatures_IsAvailable, the seven types of the probe; measured on Windows).
-            if name.eq_ignore_ascii_case("IsAvailable")
-                && args.is_empty()
-                && ty.is_some_and(|i| al_builtins::dotnet_sigs::is_client_capability(&self.ws.dotnet[i].decl.type_name))
-            {
-                return Ok(ir::Expr::Const(ir::Const::Boolean(false)));
+            // `Tour` answers the same, on an assumption (corpus PR 3036, open).
+            if name.eq_ignore_ascii_case("IsAvailable") && args.is_empty() {
+                let clr = ty
+                    .map(|i| self.ws.dotnet[i].decl.type_name.as_str())
+                    .unwrap_or_default();
+                let tour = clr == al_builtins::dotnet_sigs::CLIENT_TOUR;
+                if tour {
+                    self.assume(al_builtins::assumptions::Assumption::RunOnClientTourIsAvailable);
+                }
+                if tour || al_builtins::dotnet_sigs::is_client_capability(clr) {
+                    return Ok(ir::Expr::Const(ir::Const::Boolean(false)));
+                }
             }
             let ctor = ty.is_some_and(|i| self.ws.dotnet[i].decl.alias.eq_ignore_ascii_case(name))
                 || simple.eq_ignore_ascii_case(name);

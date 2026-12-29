@@ -1,0 +1,3 @@
+# axis	value	cell
+declaration	codeunit local	corpus-pr3036:"LT BG RunOnClient"/BG_RunOnClient_Tour_IsAvailable_IsNo
+declaration	page global WithEvents with triggers	corpus-pr3036:"LT BG RunOnClient"/BG_RunOnClient_TourPageWithTriggers_OpensAndNoTriggerRuns
