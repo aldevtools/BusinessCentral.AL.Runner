@@ -38,7 +38,7 @@ impl Session {
     /// Whether `text` selects the blank member `member` on this control: one or two spaces on the report's own request page
     /// control over an Enum variable, where `member` has ordinal 0 or 1, has the caption `' '` and is the only member that
     /// shows blank (al-runner issue 12433; corpus probe EnumBlankRequestPage.al, corpus pull request 3039). The control has no
-    /// property but ApplicationArea, Caption and ToolTip and no trigger of an extension, and the report has no source record.
+    /// property but ApplicationArea, Caption and ToolTip, no `modify` of an extension names it, and the report has no source record.
     /// The empty text, a Text in a Variant and every other control keep the caller's refusal.
     pub(super) fn request_variable_takes_spaces(
         &self,
@@ -63,6 +63,7 @@ impl Session {
         let serves = matches!(ctl.binding, ir::Binding::Var(_))
             && ctl.owner.is_none()
             && ctl.ext_triggers.is_empty()
+            && ctl.ext_modifies.is_empty()
             && ctl
                 .props
                 .iter()

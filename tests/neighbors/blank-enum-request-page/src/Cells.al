@@ -80,6 +80,7 @@ report 77330 "BERP Report"
                 field(OfElement; Elements[1]) { ApplicationArea = All; }
                 field(LongCaption; LongVar) { ApplicationArea = All; }
                 field(Sibling; SiblingVar) { ApplicationArea = All; }
+                field(Modified; ModifiedVar) { ApplicationArea = All; }
                 field(NotBlankControl; NotBlankVar)
                 {
                     ApplicationArea = All;
@@ -99,6 +100,7 @@ report 77330 "BERP Report"
         LongVar: Enum "BERP Long Caption";
         SiblingVar: Enum "BERP Blank Sibling";
         NotBlankVar: Enum "BERP Choice";
+        ModifiedVar: Enum "BERP Choice";
 }
 
 reportextension 77330 "BERP Extension" extends "BERP Report"
@@ -107,6 +109,10 @@ reportextension 77330 "BERP Extension" extends "BERP Report"
     {
         layout
         {
+            modify(Modified)
+            {
+                ToolTip = 'Changed';
+            }
             addlast(Content)
             {
                 field(Extended; ExtendedVar) { ApplicationArea = All; }
@@ -238,6 +244,13 @@ codeunit 77330 "BERP Tests"
     end;
 
     [Test]
+    [HandlerFunctions('Handler')]
+    procedure ControlAnExtensionModifies()
+    begin
+        Run('modified');
+    end;
+
+    [Test]
     [HandlerFunctions('SourceHandler')]
     procedure RequestPageWithASourceTable()
     begin
@@ -296,6 +309,8 @@ codeunit 77330 "BERP Tests"
                 Page.LongCaption.SetValue(' ');
             'sibling':
                 Page.Sibling.SetValue(' ');
+            'modified':
+                Page.Modified.SetValue(' ');
             'notblank':
                 Page.NotBlankControl.SetValue(' ');
         end;
