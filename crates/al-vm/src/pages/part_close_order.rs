@@ -15,7 +15,7 @@ mod order_unseen;
 use super::modal_close_outside_lookup::{PAGE_TYPES, is_empty_error, run_form_measured};
 use super::page_run_close::{PageRunClose, PageRunPhase};
 use super::platform_close::action_value;
-use super::state::{ModalRun, PageMode, PartEnd, veto_error};
+use super::state::{ModalRun, PageMode, veto_error};
 use super::*;
 use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume};
@@ -170,6 +170,7 @@ impl Session {
             }
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
                 Err(Signal::Error(e)) if self.part_raise_measured(route, asked, &e) => {
+                    st.borrow_mut().close.part_error_ends_ok();
                     return self.part_close_raised(st, e, asked);
                 }
                 Err(Signal::Error(_)) => {
@@ -188,6 +189,10 @@ impl Session {
                 match self.page_event(part, "onqueryclosepageevent", Some(true), None) {
                     Ok(allowed) => vetoed = !allowed,
                     Err(Signal::Error(e)) if self.part_raise_measured(route, asked, &e) => {
+                        // After the trigger's false answer the close was served before the subscribers ran.
+                        if !refused {
+                            st.borrow_mut().close.part_error_ends_ok();
+                        }
                         return self.part_close_raised(st, e, asked);
                     }
                     // An unmeasured error after the refusal: the close answers as it does without the subscribers.
@@ -216,12 +221,8 @@ impl Session {
             }
             let mut s = st.borrow_mut();
             s.close.vetoed_by_part();
-            if route == Some(Route::ModalOk) {
-                s.close.part_ended_ok(if refused {
-                    PartEnd::FalseAnswer
-                } else {
-                    PartEnd::ErrorOrSubscriber
-                });
+            if route == Some(Route::ModalOk) && !refused {
+                s.close.part_error_ends_ok();
             }
             return Ok(false);
         }
@@ -235,10 +236,6 @@ impl Session {
         assume(Assumption::PartCloseOrderLastFirst);
         let test_ok = asked.by_ok();
         let modal = st.borrow().modal;
-        // A modal page is here on the route of its OK only (`part_raise_measured`).
-        if modal && !self.unhandled_statement(&e) {
-            st.borrow_mut().close.part_ended_ok(PartEnd::ErrorOrSubscriber);
-        }
         // Error('') is shown to nobody and stays the last error (corpus PR 2985, "LT MXE Caught Raise": Card_RN_No,
         // List_AN_No, CardClose_RN_No). A test-opened page stays open after its OK, so the parts are asked again at the next
         // close (CardOk_RN_No; "LT MXS Close Matrix" TestOk_TE).

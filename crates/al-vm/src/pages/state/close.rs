@@ -121,56 +121,19 @@ pub struct CloseOutcome {
     part_raise_shown: bool,
     /// A part's error reached the ModalPageHandler at its OK and closed the page: a lookup takes no row.
     part_raise_closed: bool,
-    /// A part refused or raised at the last close, and that close was the ModalPageHandler's OK or the platform's after it.
-    part_ended_ok: Option<PartEnd>,
-    /// The handler's last row move was `Last()`.
-    moved_last: bool,
-    /// The handler made a call that no GetRecord cell has.
-    unmeasured_step: bool,
-}
-
-/// A handler's call on its page, as GetRecord's rule reads it (`pages/page_get_record.rs`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HandlerStep {
-    ToLast,
-    /// Another measured row move.
-    Move,
-    /// Any call without a cell: what it does to the row is not known.
-    Unmeasured,
-}
-
-/// How a part ended a close.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PartEnd {
-    /// The part's own trigger answered false.
-    FalseAnswer,
-    /// An error, or a subscriber's veto: the runner refused such a close before the part order was measured.
-    ErrorOrSubscriber,
+    /// A part's error or a subscriber's veto ended the last close, and that close was the ModalPageHandler's OK or the
+    /// platform's after it.
+    part_error_ended_ok: bool,
 }
 
 impl CloseOutcome {
-    pub fn part_ended_ok(&mut self, how: PartEnd) {
-        self.part_ended_ok = Some(how);
+    pub fn part_error_ends_ok(&mut self) {
+        self.part_error_ended_ok = true;
     }
 
-    /// What `part_ended_ok` was called with for the last close: GetRecord answers by its own rule (`pages/page_get_record.rs`).
-    pub fn ended_by_part_at_ok(&self) -> Option<PartEnd> {
-        self.part_ended_ok
-    }
-
-    /// Every move and row change of a handler comes through here: any of them ends what `Last()` reached.
-    pub fn handler_called(&mut self, step: HandlerStep) {
-        self.moved_last = step == HandlerStep::ToLast;
-        self.unmeasured_step |= step == HandlerStep::Unmeasured;
-    }
-
-    /// Whether the last `handler_called` was `ToLast`.
-    pub fn moved_to_last(&self) -> bool {
-        self.moved_last
-    }
-
-    pub fn unmeasured_step(&self) -> bool {
-        self.unmeasured_step
+    /// Whether `part_error_ends_ok` was called for the last close. `Page.GetRecord` reads it (`pages/page_get_record.rs`).
+    pub fn part_error_ended_ok(&self) -> bool {
+        self.part_error_ended_ok
     }
 
     pub fn part_raise_closed(&mut self) {
@@ -201,7 +164,7 @@ impl CloseOutcome {
     pub fn close_started(&mut self) -> bool {
         let raise_shown = std::mem::take(&mut self.part_raise_shown);
         let after_refused_ok = std::mem::take(&mut self.measured_ok) && (self.refused() || raise_shown);
-        self.part_ended_ok = None;
+        self.part_error_ended_ok = false;
         self.vetoed = false;
         self.vetoed_by_subscriber = false;
         after_refused_ok
@@ -354,9 +317,7 @@ impl CloseOutcome {
         self.test_closed_in_handler = false;
         self.measured_ok = false;
         self.part_raise_closed = false;
-        self.part_ended_ok = None;
-        self.moved_last = false;
-        self.unmeasured_step = false;
+        self.part_error_ended_ok = false;
     }
 
     /// Whether a `TestPage.Close()` in the handler was vetoed; reading it clears it.

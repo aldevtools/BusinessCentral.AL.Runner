@@ -495,7 +495,6 @@ impl Session {
             _ => None,
         };
         self.note_tree_call(st, call, on);
-        Self::note_get_record_step(st, call, control);
         if let Some(log) = self.pages.lookup_calls.borrow_mut().as_mut() {
             log.push((Rc::downgrade(st), call));
         }

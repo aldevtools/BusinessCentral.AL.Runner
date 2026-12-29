@@ -5,8 +5,6 @@ test open mode	cells	OpenEdit|OpenView|OpenNew
 host source table	cells	yes|no
 modal run form	cells	Page variable RunModal|Page variable lookup mode|static RunModal(Id)|static RunModal(Id, Rec)|TestField.Lookup|static RunModal(0, Rec) as lookup
 MessageHandler at the OK of a test-opened page	cells	yes|no
-repeater of the page at GetRecord after a part refusal	cells	yes|no
-value changed by the handler before GetRecord	cells	no
 part page type	cells	ListPart|CardPart
 refusing part kind	cells	ListPart in content|ListPart in FactBoxes|CardPart in content|CardPart in FactBoxes
 raising part kind	cells	ListPart in content|CardPart in content|ListPart in FactBoxes|CardPart in FactBoxes
@@ -33,9 +31,4 @@ hidden part	cells	no
 host is itself a part or a request page	cells	no
 declared PageType omitted	no-shape	a page that declares no PageType is a Card, the gate reads it as one
 app of a part or subscriber	no-shape	the gate does not read the app (CLAUDE.md rule 3)
-page type of a page with a repeater at GetRecord after a part ended the OK	cells	List|Worksheet
-temporary source of a page with a repeater at that GetRecord	cells	none
-how a Worksheet or Card reached the last row of its view	cells	TestPage Last()
-view order at that GetRecord	cells	ascending primary key
-page code that finds or reads rows	cells	no
-handler call on the page before that GetRecord	cells	Last|Next or GoToKey
+repeater of the page at GetRecord after a part error or veto	cells	no

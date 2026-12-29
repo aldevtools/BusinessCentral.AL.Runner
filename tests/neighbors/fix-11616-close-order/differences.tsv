@@ -43,7 +43,6 @@ NPC Raise Tests::Worksheet_Raise_ViewClose	ASSUMED part-close-order-last-first (
 NPC Tests::Worksheet_Ok	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Ok_P (host 9)
 NPC Kind Tests::CardPartSubscriberRaises_Close	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Close_Raise_SA (host 2)
 NPC End Tests::Field_Raise_NoHandler	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Field_TS
-NPC End Tests::GetRecord_AfterRefusal	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/PageLookup_R (List hosts give row 1)
 NPC End Tests::Run0_Raise_Handler	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Run0_TS_MH
 NPC End Tests::Run0_Raise_NoHandler	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Run0_TS
 NPC End Tests::TestOk_Empty	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/TestOk_TE

@@ -2,10 +2,6 @@
 modal run form	static RunModal(0, Rec) as lookup	corpus-pr2985:"LT MXS Close Matrix"/Run0_P, Run0_R, Run0_TS_MH
 MessageHandler at the OK of a test-opened page	yes	corpus-pr2985:"LT MXS Close Matrix"/TestOk_TS_MH
 MessageHandler at the OK of a test-opened page	no	corpus-pr2985:"LT MXS Close Matrix"/TestOk_TS
-repeater of the page at GetRecord after a part refusal	yes	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-repeater of the page at GetRecord after a part refusal	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (host 1, a Card without a repeater, gives the row it is on)
-value changed by the handler before GetRecord	yes	NOT MEASURED in the corpus
-value changed by the handler before GetRecord	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
 close call	handler OK	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct
 close call	platform close after refused OK	corpus-pr2401:"LT MX Close Events B"/LH2_Var_Ok_RPage
 close call	TestPage.Close	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
@@ -94,19 +90,5 @@ part with parts of its own	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_
 hidden part	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 host is itself a part or a request page	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 close call	left open at test end	corpus-pr2985:"LT MXR Close Routes"/LeftCard_2_Read
-page type of a page with a repeater at GetRecord after a part ended the OK	List	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-page type of a page with a repeater at GetRecord after a part ended the OK	Worksheet	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-page type of a page with a repeater at GetRecord after a part ended the OK	Card	NOT MEASURED in the corpus: a standalone run on a local BC only
-page type of a page with a repeater at GetRecord after a part ended the OK	Document, ListPlus or Dialog	NOT MEASURED no probe page
-temporary source of a page with a repeater at that GetRecord	none	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-temporary source of a page with a repeater at that GetRecord	temporary List	NOT MEASURED in the corpus: a standalone run on a local BC only
-temporary source of a page with a repeater at that GetRecord	temporary Worksheet or Card	NOT MEASURED no probe page
-how a Worksheet or Card reached the last row of its view	TestPage Last()	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-how a Worksheet or Card reached the last row of its view	another way	NOT MEASURED no probe cell
-view order at that GetRecord	ascending primary key	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-view order at that GetRecord	another order	NOT MEASURED no probe cell
-page code that finds or reads rows	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-page code that finds or reads rows	yes	NOT MEASURED no probe page
-handler call on the page before that GetRecord	Last	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-handler call on the page before that GetRecord	Next or GoToKey	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
-handler call on the page before that GetRecord	any other call, a new row, a part call	NOT MEASURED no probe cell
+repeater of the page at GetRecord after a part error or veto	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (host 1, a Card without a repeater)
+repeater of the page at GetRecord after a part error or veto	yes	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (another row than the current one: refused)

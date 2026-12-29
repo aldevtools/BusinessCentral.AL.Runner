@@ -8,22 +8,9 @@
 //! TV_GetRecord_AfterLookupCancel_FilteredToNoRow, a filter on Grp gives `grp=`). A Page-typed handler, which opens no page,
 //! hands back the blank record (corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupCancel_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_EditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_Card, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_RowsInView_NonEditableList).
 
-use super::pinned_shape::TestCall;
-use super::state::{HandlerStep, PartEnd};
 use super::*;
 use crate::records::WholeWriter;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::page_op::PageMethod;
-use al_builtins::record_op::RecordOp;
-
-/// The record GetRecord hands back after a part ended a close.
-enum HandBack {
-    /// The row the page stands on.
-    Current,
-    /// Another row of the page's view.
-    Row(Rec),
-    Blank,
-}
 
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
@@ -125,105 +112,15 @@ impl Session {
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);
         }
-        match self.hand_back_after_part_ended_ok(st, &src)? {
-            HandBack::Current => self.replace_page_record(dst, &src),
-            HandBack::Row(row) => self.replace_page_record(dst, &row),
-            HandBack::Blank => {
-                let blank = self.initial_fields(dst.borrow().table as usize);
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), blank, WholeWriter::Page);
-            }
+        // BC hands back another row than the current one here (runner issue 12511, not served). The runner refused such a
+        // close before parts were served at it, so no earlier result changes.
+        if st.borrow().close.part_error_ended_ok() && self.has_own_repeater(st) {
+            return unsupported(
+                "Page.GetRecord of a page with a repeater after a part's error or veto at its OK (not pinned)",
+            );
         }
+        self.replace_page_record(dst, &src);
         Ok(Value::Null)
-    }
-
-    /// A test's `call` on `st` or on a part of it, noted for the rule below. Reading a value and invoking OK move nothing.
-    pub(super) fn note_get_record_step(st: &St, call: TestCall, control: Option<&ControlTarget>) {
-        let (root, part) = Self::tree_root(st);
-        let step = match (call, control) {
-            (TestCall::Read, _) | (TestCall::Page(PageMethod::OK), None) => return,
-            (TestCall::Other(PageMethod::Invoke), Some(ControlTarget::BuiltIn(name)))
-                if name.eq_ignore_ascii_case("ok") =>
-            {
-                return;
-            }
-            (TestCall::Page(PageMethod::Last), None) if part.is_none() => HandlerStep::ToLast,
-            (TestCall::Page(PageMethod::Next | PageMethod::GoToKey), None) if part.is_none() => HandlerStep::Move,
-            _ => HandlerStep::Unmeasured,
-        };
-        root.borrow_mut().close.handler_called(step);
-    }
-
-    /// What GetRecord hands back after a part refused or raised at the ModalPageHandler's OK.
-    ///
-    /// A List or a Worksheet with a repeater hands back the first row of its filtered view; a Worksheet whose handler went to
-    /// the last row with `Last()` hands back the blank record (the lookup mode cells of corpus PR 2985, and the standalone app
-    /// of runner issue 11616 over rows moved to by GoToKey, Next and Last, SetRecord and SetTableView). A page without a
-    /// repeater hands back the row it stands on.
-    ///
-    /// No cell has the rest: a handler that changed a value, started a row or made any other call, another page type with a
-    /// repeater, a temporary source, the last row of a Worksheet reached without `Last()`, a view not in the ascending order
-    /// of the primary key, and a page with OnOpenPage, row triggers or subscribers to their events. There it is the row the
-    /// page stands on where the part's own trigger answered false, and a refusal where an error or a subscriber ended the
-    /// close.
-    fn hand_back_after_part_ended_ok(&mut self, st: &St, src: &Rec) -> Result<HandBack, Signal> {
-        let (end, unmeasured, to_last) = {
-            let s = st.borrow();
-            let changed = s.dirty || s.draft || s.set_value_changed_rec;
-            let unmeasured = changed || s.close.unmeasured_step();
-            (s.close.ended_by_part_at_ok(), unmeasured, s.close.moved_to_last())
-        };
-        let Some(end) = end else {
-            return Ok(HandBack::Current);
-        };
-        let repeater = self.has_own_repeater(st);
-        if !unmeasured && !repeater {
-            return Ok(HandBack::Current);
-        }
-        let list = self.is_list_page(st);
-        let object = st.borrow().object as usize;
-        let worksheet = self.engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
-        let page_asked = repeater && (list || worksheet) && !src.borrow().temporary;
-        let key_order = {
-            let r = src.borrow();
-            r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
-        };
-        // OnOpenPage may move Rec: which one does is not read from its body.
-        let row_code = [
-            "onopenpage",
-            "onfindrecord",
-            "onnextrecord",
-            "onaftergetrecord",
-            "onaftergetcurrrecord",
-        ];
-        let row_events = ["onopenpageevent", "onaftergetrecordevent", "onaftergetcurrrecordevent"];
-        let moved_by_code = row_code.iter().any(|name| self.declares_or_ext_declares(st, name))
-            || row_events
-                .iter()
-                .any(|name| self.engine.events.is_subscribed(object, name));
-        if !unmeasured && page_asked && key_order && !moved_by_code {
-            let blanks = !list && self.on_last_row_of_view(src)?;
-            if !blanks || to_last {
-                let first = Rc::new(RefCell::new(src.borrow().clone()));
-                self.ret_used = true;
-                let found = matches!(
-                    self.record_op(RecordOp::FindFirst, &first, &mut [])?,
-                    Value::Boolean(true)
-                );
-                if found && !Self::same_key(&self.row_key(&first)?, &self.row_key(src)?) {
-                    assume(Assumption::PartCloseOrderLastFirst);
-                    return Ok(if blanks { HandBack::Blank } else { HandBack::Row(first) });
-                }
-                if !blanks {
-                    return Ok(HandBack::Current);
-                }
-            }
-        }
-        match end {
-            PartEnd::FalseAnswer => Ok(HandBack::Current),
-            PartEnd::ErrorOrSubscriber => {
-                unsupported("Page.GetRecord after a part's error or veto on a page or row not measured (not pinned)")
-            }
-        }
     }
 
     /// Puts the buffer of `src` into the record `dst`, as a page hands it to another record variable.
