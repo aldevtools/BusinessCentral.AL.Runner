@@ -17,6 +17,7 @@
 //! reset in place in the cells of corpus PRs 2018 (merged, pin pending) and 2345 (open; `tableno_temp_store.rs`).
 
 mod self_tree;
+mod shared_instance;
 mod tableno_temp_store;
 mod temp_rows;
 mod uncalled_tree;
@@ -54,11 +55,8 @@ impl Session {
     /// [`measured`] names. Any other shared instance refuses: main's fresh instance would detach it. Any other with rows now
     /// refuses: main's fresh instance would lose them. So does an unshared one whose table a record outside shares. A global array of "CLB Store"
     /// instances in a plain codeunit resets each element in place ([`Session::clear_all_store_array`]). Any other global
-    /// nothing else holds keeps main's answer.
-    ///
-    /// Where none of these cells answers, the walk over the instances the global reaches decides
-    /// ([`Session::clear_all_walk_in_place`], `walk.rs`); where it does not serve either, the answer above stands.
-    ///
+    /// nothing else holds keeps main's answer. Where none of these cells answers, the walk decides (`walk.rs`), then for a
+    /// shared instance the general rule (`shared_instance.rs`); where neither serves, the answer above stands.
     /// Only a global declared as a codeunit or an interface takes this path. One declared as an interface that the walk
     /// does not serve refuses when another holder shares its instance; any other (an interface nothing else holds, a
     /// Variant) keeps main's answer.
@@ -85,10 +83,12 @@ impl Session {
                         Some(RtType::Codeunit(_)) => {}
                         // BC resets the instance in place and keeps the binding (corpus PR 1564
                         // ClearSharedCodeunitStoreShapes.al Whse_InterfaceHolder_HolderClearAll :2001; the walk,
-                        // `walk.rs`). Where the walk does not serve, a shared one refuses and an unshared one keeps main's
-                        // answer (the interface cleared).
+                        // `walk.rs`). Where the walk does not serve, a shared one follows `shared_instance.rs` or refuses,
+                        // and an unshared one keeps main's answer (the interface cleared).
                         Some(RtType::Interface(_)) => {
-                            if self.clear_all_walk_in_place(site, i, rc, true)? {
+                            if self.clear_all_walk_in_place(site, i, rc, true)?
+                                || shared && self.clear_all_shared_instance(owner, rc)?
+                            {
                                 kept.push(i);
                                 continue;
                             } else if !shared {
@@ -172,6 +172,7 @@ impl Session {
                             && self.owner_kind(owner) == Some(Owner::SingleInstance);
                         if (holding == Holding::Shared || unwritten_session)
                             && self.clear_all_walk_in_place(site, i, rc, false)?
+                            || shared && self.clear_all_shared_instance(owner, rc)?
                         {
                             kept.push(i);
                             continue;
