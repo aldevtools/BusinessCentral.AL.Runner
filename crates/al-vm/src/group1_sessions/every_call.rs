@@ -142,9 +142,7 @@ impl Session {
     pub(crate) fn holds_lookup_filter(&self, rec: &Rec, f: &FieldFilter) -> bool {
         let r = rec.borrow();
         let schema = self.engine.program.objects[r.table as usize].table.as_ref();
-        let calc = schema
-            .and_then(|s| s.fields.get(f.field))
-            .and_then(|d| d.calc.as_ref());
+        let calc = schema.and_then(|s| s.fields.get(f.field)).and_then(|d| d.calc.as_ref());
         let entry = self.global_group1.filters.by_table.get(&r.table);
         f.group == 1
             && calc.is_some_and(|c| c.method == CalcMethod::Lookup)

@@ -1607,7 +1607,8 @@ impl Session {
         // The `where()` of the data item whose record a Validate statement hands on ([`Session::own_rec_hand_on`]).
         let where_held = measured == Some(Evidence::Assumed(Assumption::ByValueValidateHandOn))
             && self.holds_item_view_filters(source);
-        let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s, Some(source));
+        let session_caller =
+            self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s, Some(source));
         let mut c = copy.borrow_mut();
         if auto_calc_dropped {
             c.auto_calc.clear();

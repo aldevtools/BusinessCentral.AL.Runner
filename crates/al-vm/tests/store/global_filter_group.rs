@@ -882,7 +882,10 @@ fn the_holder_of_a_lookup_set_handed_by_value_keeps_the_table_s_set() {
         assert!(!al_builtins::assumptions::take_hits().is_empty(), "{p}");
     }
     let refused = Built::from_source(FLOW_SET).run_in("G", "ExistReads");
-    assert!(matches!(refused, Err(Signal::Unsupported(_))), "{refused:?}");
+    assert!(
+        matches!(refused, Err(al_builtins::native::Signal::Unsupported(_))),
+        "{refused:?}"
+    );
 }
 
 // Issue 12500, cell C9RefRecordId.

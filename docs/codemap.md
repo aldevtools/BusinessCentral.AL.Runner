@@ -242,6 +242,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `flowfield_validate.rs`: FlowField `Validate`.
 - `flowfields.rs`: FlowFields, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
+- `group1_sessions/every_call.rs`: Every call under a table's group 1 set, and the calls that write it. Entry: `Session::every_call`.
 - `group1_sessions/forms.rs`: Group 1 forms of corpus PR 2446. Entry: `Session::forms_read`.
 - `group1_sessions/key_entry.rs`: Another record's read of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
 - `group1_sessions/main_rows.rs`: Rows read without the group 1 set, beside a refused call. Entry: `Session::keep_main_rows`.
