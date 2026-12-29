@@ -80,7 +80,8 @@ codeunit 51607 C
 }
 "#;
 
-const GET_RECORD: &str = "trigger OnAfterGetRecord() begin Shown := Rec.\"Line No.\" * 10; L.Add('R' + Format(Rec.\"Line No.\")); end;";
+const GET_RECORD: &str =
+    "trigger OnAfterGetRecord() begin Shown := Rec.\"Line No.\" * 10; L.Add('R' + Format(Rec.\"Line No.\")); end;";
 
 #[derive(Clone, Copy)]
 enum Layout {
@@ -92,9 +93,7 @@ enum Layout {
 fn page(layout: Layout, get_record: bool) -> String {
     let layout = match layout {
         Layout::Flat => "",
-        Layout::Tree => {
-            "ShowAsTree = true; IndentationColumn = Rec.Indent; IndentationControls = LineNo;"
-        }
+        Layout::Tree => "ShowAsTree = true; IndentationColumn = Rec.Indent; IndentationControls = LineNo;",
         Layout::Indented => "IndentationColumn = Rec.Indent; IndentationControls = LineNo;",
     };
     PAGE.replace("TREE", layout)
@@ -122,14 +121,8 @@ fn answered(layout: Layout, get_record: bool, routine: &str) -> String {
 /// Cell `Same_NoUpd`: a second fill without `CurrPage.Update` shows what one with it shows.
 #[test]
 fn a_second_fill_without_update_keeps_the_row_of_the_client() {
-    assert_eq!(
-        answered(Layout::Flat, false, "NoUpdateAgain"),
-        "102 101 102"
-    );
-    assert_eq!(
-        answered(Layout::Flat, true, "NoUpdateAgain"),
-        "102 101 102"
-    );
+    assert_eq!(answered(Layout::Flat, false, "NoUpdateAgain"), "102 101 102");
+    assert_eq!(answered(Layout::Flat, true, "NoUpdateAgain"), "102 101 102");
 }
 
 #[test]

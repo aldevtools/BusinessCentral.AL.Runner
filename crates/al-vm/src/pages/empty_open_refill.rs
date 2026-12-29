@@ -39,12 +39,7 @@ impl Session {
     /// the client keeps its row when its key is in the view again, else it goes to Rec's row. Built without
     /// OnAfterGetCurrRecord and for a view the OnValidate left as it was. A third fill is built with OnAfterGetRecord or on a
     /// tree; on a flat or indented page without row triggers it is not measured.
-    pub(super) fn reread_next_refill(
-        &mut self,
-        st: &St,
-        start: &ValidateStart,
-        by_update: bool,
-    ) -> Result<(), Signal> {
+    pub(super) fn reread_next_refill(&mut self, st: &St, start: &ValidateStart, by_update: bool) -> Result<(), Signal> {
         let third = matches!(st.borrow().client_arrival.stored_fill, StoredFill::Later { .. })
             && !self.declares(st, "onaftergetrecord")
             && !self.has_tree_repeater(st);
@@ -62,11 +57,7 @@ impl Session {
     /// A header field's OnValidate that ran no `CurrPage.Update` on a filled page: BC shows a second fill as with it (cells
     /// `Same_NoUpd`, `More_NoUpd`, `Fewer_NoUpd`). One that filled no rows changes nothing, when it left the view and Rec's
     /// key. A trigger that turned MarkedOnly on or ran CurrPage.SaveRecord is not measured.
-    pub(super) fn reread_later_fill_without_update(
-        &mut self,
-        st: &St,
-        start: &ValidateStart,
-    ) -> Result<(), Signal> {
+    pub(super) fn reread_later_fill_without_update(&mut self, st: &St, start: &ValidateStart) -> Result<(), Signal> {
         if matches!(
             st.borrow().client_arrival.stored_fill,
             StoredFill::None | StoredFill::FirstWithoutUpdate
@@ -81,9 +72,7 @@ impl Session {
             return self.reread_next_refill(st, start, false);
         }
         let then = self.table(&rec)?.primary_key(&start.fields);
-        if !self.same_view_as_at_validate(st, start)
-            || !Self::same_key(&self.row_key(&rec)?, &then)
-        {
+        if !self.same_view_as_at_validate(st, start) || !Self::same_key(&self.row_key(&rec)?, &then) {
             return self.refuse_row_after_update();
         }
         Ok(())
@@ -103,10 +92,7 @@ impl Session {
         let table = self.table(&rec)?;
         for row in self.view_rows(&Self::full_view(&rec), usize::MAX)? {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-            if self
-                .row_written_at(&probe, &table, &row)?
-                .is_some_and(|m| m > since.0)
-            {
+            if self.row_written_at(&probe, &table, &row)?.is_some_and(|m| m > since.0) {
                 return Ok(true);
             }
         }
@@ -130,12 +116,7 @@ impl Session {
 
     /// Reads the rows of the view and leaves the client on its row: the first fill (`next` is `None`) or a later one. False, and
     /// nothing read, in a shape that is not built.
-    fn read_refilled_view(
-        &mut self,
-        st: &St,
-        next: Option<&ValidateStart>,
-        by_update: bool,
-    ) -> Result<bool, Signal> {
+    fn read_refilled_view(&mut self, st: &St, next: Option<&ValidateStart>, by_update: bool) -> Result<bool, Signal> {
         if !self.plain_refill_page(st)? || !self.is_worksheet(st) || !self.top_level_refill_list(st) {
             return Ok(false);
         }
@@ -300,18 +281,15 @@ impl Session {
 
     fn has_indented_repeater(&self, st: &St) -> bool {
         let engine = self.engine();
-        page_of(&engine, st).controls.iter().any(|c| {
-            c.kind == ir::ControlKind::Repeater && c.prop("indentationcolumn").is_some()
-        })
+        page_of(&engine, st)
+            .controls
+            .iter()
+            .any(|c| c.kind == ir::ControlKind::Repeater && c.prop("indentationcolumn").is_some())
     }
 
     /// Only actions that read, move Rec or do nothing are measured on a filled page: one that asked for `CurrPage.Update` or
     /// changed the rows is refused.
-    pub(super) fn refuse_action_that_changed_refill(
-        &mut self,
-        st: &St,
-        refresh_asked: bool,
-    ) -> Result<(), Signal> {
+    pub(super) fn refuse_action_that_changed_refill(&mut self, st: &St, refresh_asked: bool) -> Result<(), Signal> {
         let Some(since) = st.borrow_mut().client_arrival.action_writes.take() else {
             return Ok(());
         };
