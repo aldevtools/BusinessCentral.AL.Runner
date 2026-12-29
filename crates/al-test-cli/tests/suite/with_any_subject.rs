@@ -91,10 +91,19 @@ const OBJECTS: &str = "
             with C do with P.Filter do SetFilter(Name, ''); end;
         [Test] procedure Unmeasured() var P: TestPage \"W Page\"; begin with P.Filter do SetFilter(Name, ''); end;
         [Test] procedure Other() begin end;
+        [Test] procedure BaseVariable() var P: Page \"W Base\"; begin Want(P.BaseList(), '2/99'); end;
         [Test] procedure ThisGlobalVariable() var C: Codeunit \"W This\"; begin Want(C.GlobalVsLocal(), '7/100'); end;
         [Test] procedure ThisLocalProcedure() var C: Codeunit \"W This\"; begin Want(C.LocalProcVsLocal(), 'local/lproc'); end;
         [Test] procedure ThisGlobalProcedure() var C: Codeunit \"W This\"; begin Want(C.GlobalProcVsLocal(), 'gproc/this'); end;
         [Test] procedure ThisInsideOuter() var C: Codeunit \"W This\"; begin Want(C.InsideOuter(), 'outer/7/this'); end;
+    }
+    page 63148 \"W Base\" { PageType = Card; protected var Items: List of [Integer]; }
+    pageextension 63149 \"W Base Ext\" extends \"W Base\" {
+        procedure BaseList() R: Text var Count: Integer; begin
+            Count := 99;
+            with Items do begin Add(1); Add(2); R := Format(Count); end;
+            R += '/' + Format(Count);
+        end;
     }
     codeunit 63146 \"W Outer\" {
         procedure LProc(): Text begin exit('outer'); end;

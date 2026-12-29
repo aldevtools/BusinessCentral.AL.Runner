@@ -430,11 +430,19 @@ impl<'a> Checker<'a> {
         ) || (subject.kind() == SyntaxKind::NameRef && self.is_variable(sc, subject))
     }
 
-    /// Whether the name `n` is a variable, not a call written without parentheses.
+    /// Whether the name `n` is a variable, not a call written without parentheses: also a protected variable of the page or
+    /// report an extension of the same app extends (corpus-pr3073:"WOBBaseVars"/V01_PageExtensionList,
+    /// corpus-pr3073:"WOBBaseVars"/V09_ReportExtensionList). One of another app was not measured.
     fn is_variable(&self, sc: &Scope, n: &SyntaxNode) -> bool {
         let r = n.text_range();
         let res = self.resolutions.get(&(sc.file, r.start().into(), r.end().into()));
-        matches!(res.map(Res::inner), Some(Res::Local(_) | Res::Global(_)))
+        match res.map(Res::inner) {
+            Some(Res::Local(_) | Res::Global(_)) => true,
+            Some(Res::BaseGlobal(_)) => sc
+                .base_obj
+                .is_some_and(|b| self.ws.objects[b].app == self.ws.objects[sc.oi].app),
+            _ => false,
+        }
     }
 
     /// Checks the code statement `with` stands for and records it. The diagnostics from `raised` on are those of the
