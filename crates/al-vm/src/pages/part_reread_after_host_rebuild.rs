@@ -14,12 +14,12 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 /// A part over a temporary table before the OnValidate: its store's change counter and, for a part of the measured shape
-/// with 1 or 3 rows, how many.
-#[derive(Debug, Clone, Copy)]
+/// with 1 or 3 rows, their primary keys.
+#[derive(Debug, Clone)]
 pub(super) struct PartBefore {
     index: usize,
     changes: u64,
-    rows: Option<usize>,
+    keys: Option<Vec<Vec<Value>>>,
 }
 
 /// What the cells measured of one rebuild: the part's rows before and after, whether its procedure wrote them, and the
@@ -70,25 +70,40 @@ impl Session {
             if !rec.borrow().temporary {
                 continue;
             }
-            let rows = if self.rebuild_part_measured(host, *index, part) {
-                Some(self.rows_up_to_four(&rec)?).filter(|r| *r == 1 || *r == 3)
+            let keys = if self.rebuild_part_measured(host, *index, part) {
+                Some(self.keys_up_to_four(&rec)?).filter(|k| k.len() == 1 || k.len() == 3)
             } else {
                 None
             };
             before.push(PartBefore {
                 index: *index,
                 changes: self.store_changes(&rec),
-                rows,
+                keys,
             });
         }
         Ok(before)
     }
 
-    fn rows_up_to_four(&mut self, rec: &Rec) -> Result<usize, Signal> {
+    fn keys_up_to_four(&mut self, rec: &Rec) -> Result<Vec<Vec<Value>>, Signal> {
         let used = self.ret_used;
         let rows = self.view_rows(rec, 4);
         self.ret_used = used;
-        Ok(rows?.len())
+        let table = self.table(rec)?;
+        Ok(rows?.iter().map(|r| table.primary_key(r)).collect())
+    }
+
+    /// Whether the rebuild left the keys as the cells do: each row that was there keeps its key and place (or no row is left),
+    /// and `Rec` stands on the first row, or of three on the second (`OpenCard_OnSecondRow_StaysOnIt`). A new key was not
+    /// measured.
+    fn keys_as_measured(&mut self, rec: &Rec, before: &[Vec<Value>], after: &[Vec<Value>]) -> Result<bool, Signal> {
+        if after.is_empty() {
+            return Ok(true);
+        }
+        let standing = self.row_key(rec)?;
+        let stands = before.iter().position(|k| Self::same_key(k, &standing));
+        Ok(after.len() >= before.len()
+            && before.iter().zip(after).all(|(b, a)| Self::same_key(b, a))
+            && matches!(stands, Some(0 | 1)))
     }
 
     /// After the OnValidate of control `idx` of `host` returned: when it wrote or asked (`part_updates`) exactly one part, and
@@ -120,13 +135,13 @@ impl Session {
             let rec = self.page_rec(part);
             let written = self.store_changes(&rec) != b.changes;
             if written || !asks.is_empty() {
-                touched.push((*b, part.clone(), asks, written));
+                touched.push((b.clone(), part.clone(), asks, written));
             }
         }
         let [(b, part, asks, written)] = &touched[..] else {
             return Ok(());
         };
-        let Some(rows_before) = b.rows else {
+        let Some(keys_before) = &b.keys else {
             return Ok(());
         };
         if part_updates.iter().any(|(i, _)| *i != b.index) {
@@ -134,9 +149,13 @@ impl Session {
         }
         let rec = self.page_rec(part);
         let engine = self.engine();
+        let keys_after = self.keys_up_to_four(&rec)?;
+        if !self.keys_as_measured(&rec, keys_before, &keys_after)? {
+            return Ok(());
+        }
         let shape = Rebuild {
-            before: rows_before,
-            after: self.rows_up_to_four(&rec)?,
+            before: keys_before.len(),
+            after: keys_after.len(),
             written: *written,
             asks,
             open_edit: host.borrow().test_open_edit(),
