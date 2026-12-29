@@ -159,6 +159,35 @@ reportextension 50151 "x Two Layouts" extends "RLN Two Layouts"
     var M: Codeunit "RLN Log";
 }
 
+// No layout property on an extension, and only the first of the two adds to the request page: a save from the request page
+// handler runs both.
+report 50121 "Rx0,0"
+{
+    UsageCategory = None;
+    RDLCLayout = './l/rx00.rdlc';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = filter(1 .. 2)); column(Number; Number) { } trigger OnAfterGetRecord() begin L.Add('Row'); end; } }
+    requestpage { layout { area(Content) { field(Opt; Opt) { ApplicationArea = All; } } } }
+    trigger OnPreReport() begin L.Add('Pre' + Format(Opt, 0, 9)); end;
+    trigger OnPostReport() begin L.Add('Post'); end;
+    var L: Codeunit "RLN Log"; Opt: Integer;
+}
+reportextension 50121 "x Rx0,0" extends "Rx0,0"
+{
+    dataset { modify(Row) { trigger OnAfterAfterGetRecord() begin M.Add('XRow'); end; } }
+    requestpage { layout { addlast(Content) { field(XOpt; XOpt) { ApplicationArea = All; } } } }
+    trigger OnPreReport() begin M.Add('XPre' + Format(XOpt, 0, 9)); end;
+    trigger OnPostReport() begin M.Add('XPost'); end;
+    var M: Codeunit "RLN Log"; XOpt: Integer;
+}
+reportextension 50221 "y Rx0,0" extends "Rx0,0"
+{
+    dataset { modify(Row) { trigger OnAfterAfterGetRecord() begin M.Add('YRow' + Format(Kept, 0, 9)); end; } }
+    trigger OnPreReport() begin M.Add('YPre'); end;
+    trigger OnPostReport() begin M.Add('YPost'); end;
+    procedure Keep(Value: Integer) begin Kept := Value; end;
+    var M: Codeunit "RLN Log"; Kept: Integer;
+}
+
 // The extension of a report of another app.
 reportextension 50150 "x Other" extends "RLN Other App"
 {
