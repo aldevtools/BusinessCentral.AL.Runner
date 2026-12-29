@@ -42,6 +42,7 @@ mod failure_after_unfinished_test;
 mod failure_after_untrusted_failure_test;
 mod fieldref_calcfield_blob;
 mod filter_page_caption_assign;
+mod group1_stored_rows;
 mod hidden_part_turns;
 mod hub_function_storage;
 mod hub_reach_loose_calls;

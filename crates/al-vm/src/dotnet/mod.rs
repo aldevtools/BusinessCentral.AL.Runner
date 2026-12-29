@@ -434,7 +434,8 @@ fn is_run_on_client_null(v: &Value) -> bool {
 }
 
 /// A member of a `var` parameter that stands for a `[RunOnClient]` variable: the call runs on the client, and a test session
-/// has none. The lowering answers the same members of the variable itself (al-sema lower/dotnet.rs `dotnet_member`).
+/// has none. The lowering answers the same members of the variable itself (al-sema lower/dotnet.rs `dotnet_member`), and also
+/// `Tour.IsAvailable()` for the declarations of `run-on-client-tour-is-available`, which through a `var` parameter is not measured.
 fn run_on_client_call(kind: MemberKind, member: &str, clr_type: Option<&str>, args: &[Value]) -> Result<Value, Signal> {
     if kind == MemberKind::Call
         && args.is_empty()
