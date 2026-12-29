@@ -1,0 +1,19 @@
+# axis	value	cell
+# Where Find starts under a Code lookup key. NOT MEASURED values keep main's refusal.
+buffer	read under the key	corpus-pr3024:"REC KLC Tests"/Equal_Rec
+buffer	never read, lookups blank	corpus-pr3013:"RIF Matrix Tests"/Blank_CodeKey
+buffer	SetPosition after a read	corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads
+buffer	read under another key	NOT MEASURED no cell found
+buffer	a call that ends the read (Mark, MarkedOnly, Rename)	NOT MEASURED no cell found
+assigned since the read	nothing	corpus-pr3024:"REC KLC Tests"/Equal_Rec
+assigned since the read	a link field, then Modify	corpus-pr3024:"REC KLC Tests"/Equal_Rec_AfterModify
+assigned since the read	a primary key field	NOT MEASURED no cell found
+assigned since the read	a stored field of the key	NOT MEASURED no cell found
+assigned since the read	the lookup field	NOT MEASURED no cell found
+assigned since the read	a link field without Modify	NOT MEASURED no cell found
+lookup source	another table	corpus-pr3024:"REC KLC Tests"/Equal_Rec
+lookup source	the own table, written since the read	NOT MEASURED no cell found
+looked up value after SetPosition	the same	corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads
+looked up value after SetPosition	another	NOT MEASURED no cell found
+form after SetPosition	=	corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads
+form after SetPosition	another form	NOT MEASURED no cell found

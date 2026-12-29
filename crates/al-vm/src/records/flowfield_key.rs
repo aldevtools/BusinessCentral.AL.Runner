@@ -253,11 +253,19 @@ impl Session {
     pub(super) fn place_in_buffer(&self, rec: &Rec, t: &TableDef) -> Place {
         let r = rec.borrow();
         let walk = &r.key_walk;
+        // The position, and what the lookups read it with.
+        let mut deciding = Session::position_fields(t, r.key);
+        deciding.extend(self.walk_condition_fields(rec, t));
+        // A lookup of the record's own table: a write of the table is a write of the lookup source.
+        let reads_itself = self.walk_formula_tables(rec, t).contains(&t.object);
         let stands = |s: Option<&al_builtins::key_walk::Stamp>| {
             walk.stand.read == r.fields.read_id()
-                && s.is_some_and(|s| s.sorts_as(&r) && s.rollbacks == self.rollbacks)
-                && (Session::position_fields(t, r.key).iter())
-                    .all(|&p| walk.row.get(p).is_some_and(|v| v.identical(&r.fields[p])))
+                && s.is_some_and(|s| {
+                    let own_written = (s.writes.iter())
+                        .any(|&(o, n)| o == t.object && self.tx.write_counts.of_tables(&[o]) != n);
+                    s.sorts_as(&r) && s.rollbacks == self.rollbacks && !(reads_itself && own_written)
+                })
+                && (deciding.iter()).all(|&p| walk.row.get(p).is_some_and(|v| v.identical(&r.fields[p])))
         };
         if stands(walk.stand.stamp.as_deref()) {
             return Place::Read;

@@ -242,3 +242,22 @@ FUB Tests::FindEqualGreater_AssignedKeyOnABlankRow_FindsIt	ASSUMED flowfield-loo
 FUB Tests::FindEqual_BlankRowAfterARead_FindsIt	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): Find after a read under a Code lookup key
 FUB Tests::FindEqual_AssignedKeyOnABlankRow_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 FUB Tests::FindWithoutArgument_AssignedKeyOnABlankRow_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+# Where Find starts under a Code lookup key, and a lookup of the own table. A REFUSED row is main's answer (main does
+# not run the call), not a BC value: no cell measures the state.
+FFP Tests::FindEqual_SetPositionToTheSameValue_FindsIt	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): SetPosition after a read, Find of a row with the same looked up value
+FFS Tests::FindEqual_NoWriteSinceTheRead_FindsIt	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): Find after a read under a Code lookup key
+FFP Tests::FindEqual_AssignedRecordAfterSourceWrite_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_BlankRowPrimaryKeyAssignedAfterFindFirst_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_KeyFieldAssignedAfterARead_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_LinkFieldAssignedAfterARead_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_LookupAssignedAfterARead_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_MarkAfterSourceWrite_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_MarkedOnlyAfterSourceWrite_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_PrimaryKeyAssignedAfterARead_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_RenameAfterSourceWrite_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_SetPositionToAnotherValue_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_SetPositionToTheSameRowAfterSourceWrite_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindWithoutArgument_AfterSetPosition_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindEqual_CopyAfterSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
+FFS Tests::FindEqual_ParentRowChanged_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFS Tests::FindGreater_ParentRowChanged_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField

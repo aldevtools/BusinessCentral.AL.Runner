@@ -1,0 +1,6 @@
+# gate: al-vm/src/records/flowfield_key.rs, place_in_buffer and find_from_measured_place
+buffer	cells	read under the key|never read, lookups blank|SetPosition after a read
+assigned since the read	cells	nothing|a link field, then Modify
+lookup source	cells	another table
+looked up value after SetPosition	cells	the same
+form after SetPosition	cells	=

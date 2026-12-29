@@ -1167,6 +1167,7 @@ fn other_finds_after_set_position_refuse() {
     let start = "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('B', 20); L.SetPosition(Other.GetPosition());";
     for call in [
         "if L.Find('=') then;", // The looked up values differ: BC's answer is not measured.
+        "L.Find('=');", // Nor the error of the statement form.
         "if L.Find() then;",
         "if L.Find('=>') then;",
         "if L.Find('>') then;",

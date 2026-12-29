@@ -2434,7 +2434,13 @@ impl Session {
         if !(rekeys && r.is_ok()) {
             rec.borrow_mut().unpinned_buffer = flag;
         }
-        if matches!(r, Ok(Value::Boolean(found)) if unmeasured == Some(found)) {
+        // A `Find` that answers false raises when its result is not used.
+        let answer = match &r {
+            Ok(Value::Boolean(found)) => Some(*found),
+            Err(Signal::Error(_)) => Some(false),
+            _ => None,
+        };
+        if unmeasured.is_some() && unmeasured == answer {
             return unsupported(format!("Record.{}(): {why}", method.name()));
         }
         self.read_lookup_key_values(method, rec, &r)?;

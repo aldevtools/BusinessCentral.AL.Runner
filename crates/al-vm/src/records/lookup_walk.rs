@@ -351,8 +351,16 @@ impl Session {
                 self.stored_place(rec, t)
                     .is_some_and(|after| before.iter().zip(&after).all(|(x, y)| x.identical(y)))
             });
+        // Its one write stored a link field assigned since the read (corpus PR 3024, "REC KLC Tests"/Equal_Rec_AfterModify).
+        let mut links = self.walk_condition_fields(rec, t);
+        links.retain(|p| by_itself && !Session::position_fields(t, rec.borrow().key).contains(p));
         let mut r = rec.borrow_mut();
         let mut walk = std::mem::take(&mut r.key_walk);
+        for p in links {
+            if let Some(v) = walk.row.get_mut(p) {
+                *v = r.fields[p].clone();
+            }
+        }
         if !kept {
             walk.stand.own_moved = true;
         } else if let Some(s) = walk.stand.stamp.as_deref_mut().filter(|_| from.valid) {
