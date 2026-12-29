@@ -1295,7 +1295,7 @@ impl Lowerer<'_> {
     /// table and another app's table extension declare with the same parameters (`same_signature_in_two_objects`).
     fn report_item_same_name_refusal(&self, node: &SyntaxNode) -> L<()> {
         let (app, path) = (self.ws.files[self.file].app, &self.ws.files[self.file].path);
-        let at: usize = node.text_range().start().into();
+        let at = self.file_offset(node);
         match self.checked.diagnostic_at(app, path, at, &["AR1006"]) {
             Some(d) => Err(d.message.clone()),
             None => Ok(()),
@@ -1322,7 +1322,7 @@ impl Lowerer<'_> {
     /// extension (`twin_call_refusal`). An overload chosen by an assumed rule (AR1009) marks the assumption.
     fn proc_call_refusal(&mut self, node: &SyntaxNode, object: usize, offset: usize) -> L<()> {
         let (app, path) = (self.ws.files[self.file].app, &self.ws.files[self.file].path);
-        let at: usize = node.text_range().start().into();
+        let at = self.file_offset(node);
         let here = |code: &str| self.checked.diagnostic_at(app, path, at, &[code]);
         if let Some(d) = here("AR1008") {
             return Err(d.message.clone());
@@ -1352,7 +1352,7 @@ impl Lowerer<'_> {
     /// (an app below the runtime floor calls a builtin AL Runner cannot clear for it; al-runner issue 5573).
     pub(crate) fn runtime_refusal(&self, node: &SyntaxNode) -> Option<String> {
         let (app, path) = (self.ws.files[self.file].app, &self.ws.files[self.file].path);
-        let at: usize = node.text_range().start().into();
+        let at = self.file_offset(node);
         self.checked
             .diagnostic_at(app, path, at, &["AL0666", "AR1007"])
             .map(|d| format!("{} {}", d.code, d.message))

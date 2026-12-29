@@ -307,6 +307,7 @@ impl<'a> Checker<'a> {
         for (t, w) in sc.withs.clone().iter().rev() {
             if let Some(E::Callable(mut cs)) = self.member(sc, t, n) {
                 cs.iter_mut().for_each(|c| c.with_off = Some(*w));
+                self.note_with_name(node, *w);
                 return Some(cs);
             }
         }
@@ -748,6 +749,7 @@ impl<'a> Checker<'a> {
                 if let E::Callable(cs) = &mut e {
                     cs.iter_mut().for_each(|c| c.with_off = Some(*w));
                 }
+                self.note_with_name(node, *w);
                 return Some(e);
             }
         }

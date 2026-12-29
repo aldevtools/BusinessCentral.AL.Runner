@@ -1,0 +1,82 @@
+//! The `with` statement in the lowering, and what the checker found for a node: of the file, or of the code a `with`
+//! statement stands for (`check/with_region.rs`), which has its own types, resolutions and offsets.
+//!
+//! Entry points: `with_stmt`, `raw_res`, `raw_ty`, `file_offset`, `file_span`.
+use super::*;
+use crate::check::with_region::WithRegion;
+
+impl<'a> Lowerer<'a> {
+    /// `with X do S`. A record subject is read as a place each time a name of `S` reads or writes it
+    /// (corpus:"LT P114 With Statement", corpus:"LT WithN"); every other subject is lowered as the qualified code the
+    /// checker wrote out.
+    pub(super) fn with_stmt(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> L<Vec<ir::Stmt>> {
+        self.has_with = true;
+        let start = usize::from(n.text_range().start());
+        let checked: &'a CheckResult = self.checked;
+        let region = match checked.resolutions.get(&key(self.file, n)) {
+            Some(Res::WithRegion(region)) => Some(&**region),
+            _ => None,
+        };
+        // A statement inside this one with another kind of subject is written out in the region of this one only.
+        let region_only = region.is_some()
+            && kids[1..].iter().flat_map(|b| b.descendants()).any(|w| {
+                w.kind() == SyntaxKind::WithStmt
+                    && w.children()
+                        .next()
+                        .is_some_and(|s| !matches!(self.ty_ref(&s), Ty::Record { .. }))
+            });
+        let no_place = match self.ty_ref(&kids[0]) {
+            Ty::Record { .. } if region_only => String::new(),
+            Ty::Record { .. } => match self.place(&kids[0]) {
+                Ok(p) => {
+                    self.with_places.insert(start, p);
+                    let body = self.stmt_or_empty(kids.get(1));
+                    self.with_places.remove(&start);
+                    return Ok(body);
+                }
+                Err(e) => e,
+            },
+            other => format!("with on a value of type {other} is not lowered"),
+        };
+        let Some(region) = region else { return Err(no_place) };
+        let body = region.body();
+        let outer = self.region.replace(region);
+        let body = self.stmt_or_empty(body.as_ref());
+        self.region = outer;
+        Ok(body)
+    }
+
+    /// The region `n` is a node of; `None` for a node of the file.
+    fn region_of(&self, n: &SyntaxNode) -> Option<&'a WithRegion> {
+        self.region.filter(|r| r.holds(n))
+    }
+
+    /// What the checker recorded for the name `n`.
+    pub(super) fn raw_res(&self, n: &SyntaxNode) -> Option<&'a Res> {
+        let checked: &'a CheckResult = self.checked;
+        let of = self.region_of(n).map_or(&checked.resolutions, |r| &r.resolutions);
+        of.get(&key(self.file, n))
+    }
+
+    /// The type the checker recorded for the expression `n`.
+    pub(super) fn raw_ty(&self, n: &SyntaxNode) -> Option<&'a Ty> {
+        let checked: &'a CheckResult = self.checked;
+        let of = self.region_of(n).map_or(&checked.types, |r| &r.types);
+        of.get(&key(self.file, n))
+    }
+
+    /// Where the code of `n` starts in the file.
+    pub(super) fn file_offset(&self, n: &SyntaxNode) -> usize {
+        let at = usize::from(n.text_range().start());
+        self.region_of(n).map_or(at, |r| r.origin(at))
+    }
+
+    /// [`significant_span`] of the code of `n`, in the file.
+    pub(super) fn file_span(&self, n: &SyntaxNode) -> Option<(usize, usize)> {
+        let (start, end) = significant_span(n)?;
+        Some(match self.region_of(n) {
+            Some(r) => (r.origin(start), r.origin(end.saturating_sub(1)) + 1),
+            None => (start, end),
+        })
+    }
+}
