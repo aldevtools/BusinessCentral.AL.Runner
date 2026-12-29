@@ -1597,6 +1597,9 @@ pub struct Control {
     /// a property it adds leaves no trace in `ext_replaced`.
     #[serde(default)]
     pub ext_modifies: Vec<usize>,
+    /// A page extension's `move...` moved this control. Only a move inside the compiling unit is recorded.
+    #[serde(default)]
+    pub moved: bool,
     /// For actions: what `RunObject` runs (ADR-012 follow-up).
     #[serde(default)]
     pub run_object: Option<RunObject>,
