@@ -230,7 +230,7 @@ fn execute_of_a_variable_and_with_a_parameters_text_refuses() {
     );
 }
 
-// al-runner issue 10582, "RXM Start Tests" S11.
+// corpus-pr3054:"RXI Tests"/S11_Execute.
 #[test]
 fn execute_by_id_with_empty_parameters_runs() {
     all_pass(run(&codeunit("", 5, "Report.Execute(Report::\"Get Demand\", '');")));
@@ -241,7 +241,7 @@ fn print_refuses() {
     refused("", "Demand.Print('');", START);
 }
 
-// al-runner issue 10582, "RXM Start Tests" S02 and S03.
+// corpus-pr3054:"RXI Tests" S02 and S03.
 #[test]
 fn run_and_run_modal_without_a_request_page_run() {
     let start = "Demand.SetParameters('ALL'); Demand.UseRequestPage(false);";
@@ -249,7 +249,7 @@ fn run_and_run_modal_without_a_request_page_run() {
     start_cell("", &format!("{start} Demand.RunModal();"), "5;", "5;");
 }
 
-// al-runner issue 10582, "RXM Start Tests" S08 and S09.
+// corpus-pr3054:"RXI Tests" S08 and S09.
 #[test]
 fn static_run_and_run_modal_run() {
     for start in ["Run", "RunModal"] {

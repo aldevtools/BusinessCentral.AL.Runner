@@ -371,8 +371,8 @@ fn run_partly_ordered(a: &str, ext: fn(u32, &str) -> String, user: &str) -> Vec<
     run(&[(a, &[]), (&b, &[0]), (&d, &[0]), (&c, &[0, 1]), (user, &[0, 1, 2, 3])])
 }
 
-/// A report whose extensions come from apps of which only some have a dependency path runs (al-runner issue 10582, "RXM Order
-/// Tests" O1 and O6), and an object that holds a variable of it (a table, a codeunit's local and global) runs its other code.
+/// A report whose extensions come from apps of which only some have a dependency path runs (corpus-pr3054:"RXI Tests" O1
+/// and O6), and an object that holds a variable of it (a table, a codeunit's local and global) runs its other code.
 #[test]
 fn a_report_extended_by_apps_of_which_only_some_have_a_path_runs() {
     let a = format!("{BASE}{HOLDER}{USERS}{}", ext(62950, "A"));

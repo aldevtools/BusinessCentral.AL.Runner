@@ -1889,7 +1889,7 @@ pub(crate) fn measured_dependency_modify(sec: &ast::Section) -> bool {
 
 /// A consumer's `modify` of an item of `sibling_dependency_items`: one or more of the six triggers (corpus pull request 2717,
 /// reportextension 68753 "RMI Modify Zeta" has all six on ServiceOrderLine and AssemblyLine), and no property other than
-/// RequestFilterFields, which sets no filter on the item (al-runner issue 10582, "RXM Start Tests" S02 to S05 and S11).
+/// RequestFilterFields, which sets no filter on the item (corpus-pr3054:"RXI Tests" S02 to S05 and S11).
 fn measured_sibling_modify(sec: &ast::Section) -> bool {
     sec.properties()
         .all(|p| p.name().eq_ignore_ascii_case("RequestFilterFields"))
@@ -2210,7 +2210,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
         });
     }
     // An extension that only places its own items in or beside another extension's item reads that item's record too
-    // (al-runner issue 10582, "RXM Item Tests"/I08_ConsumerNestsUnderItem).
+    // (corpus-pr3054:"RXI Tests"/I08_ConsumerNestsUnderItem).
     let names = |item: ir::ForeignReportItem| {
         let anchor = ir::ItemAnchor::Foreign(item);
         modifies.iter().any(|m| m.item == anchor)

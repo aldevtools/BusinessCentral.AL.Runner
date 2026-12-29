@@ -82,7 +82,7 @@ pub(crate) enum Start {
     Variable,
     /// Every other start: Print, WordXmlPart, Execute of a variable, a SaveAs in another format, SaveAsPdf or SaveAsExcel from the
     /// request page's handler, and RunRequestPage and Execute with parameters: BC's parameters text names the added items too
-    /// (al-runner issue 10582, "RXM Start Tests" S12), `request_parameters` writes only the items of the report.
+    /// (corpus-pr3054:"RXI Tests"/S12_RunRequestPageThenExecute), `request_parameters` writes only the items of the report.
     Other,
 }
 
@@ -127,7 +127,7 @@ impl Session {
 
     /// What CurrReport.Break and Skip do in `trigger` of a `modify` of an item another extension adds. Each serves one call
     /// (corpus-pr2717:"RMI Modify Added DataItems", the four cells ModifyAddedDataItem_BreakIn* and
-    /// ModifyAddedDataItem_SkipIn*; with a dataset and a nested item al-runner issue 10582, "RXM Item Tests" I12 to I14): Break
+    /// ModifyAddedDataItem_SkipIn*; with a dataset and a nested item corpus-pr3054:"RXI Tests" I12 to I14): Break
     /// before or after OnPreDataItem leaves the item without rows; Skip before or after OnAfterGetRecord leaves the row out of the
     /// dataset, and the items nested in the item do not run for it. The item's own trigger and every later trigger still run, as
     /// for an item of the report (corpus:"LT P129 Report Ext Break"/P129_ReportExtension_BreakAndSkip).
@@ -168,7 +168,9 @@ impl Session {
     /// corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem). Every other start rests on
     /// `report-dependency-sibling-items`: corpus-pr2717:"RMI Modify Added DataItems" (SaveAs and RunModal of a variable),
     /// corpus:"Rpt Multi-Line DataItem View" (Run closed by Cancel or by an error of the handler),
-    /// corpus-pr2727:"RMI Run Added DataItems" (Run closed by OK, the variable is empty afterwards), and al-runner issue 10582, "RXM Start Tests" S01 to S14 (the starts by id, without the request page, with a RecordRef and SaveAsXml of the handler).
+    /// corpus-pr2727:"RMI Run Added DataItems" (Run closed by OK, the variable is empty afterwards), and
+    /// corpus-pr3054:"RXI Tests" S01 to S14 (the starts by id, without the request page, with a RecordRef and SaveAsXml of the
+    /// handler).
     pub(crate) fn admit_start(&self, object: usize, start: Start) -> Result<(), Signal> {
         if self.foreign_items(object) == ForeignItems::Unused || start == Start::SaveById(SaveShape::PlainXml) {
             return Ok(());
@@ -256,7 +258,7 @@ impl Session {
     }
 
     /// The instances a save from the request page's handler runs when an extension of the report uses a data item of another:
-    /// those of every extension, also of one that adds nothing to the page (al-runner issue 10582, "RXM Start Tests" S13).
+    /// those of every extension, also of one that adds nothing to the page (corpus-pr3054:"RXI Tests"/S13_RunModalPageSaveAsXml).
     /// None: no extension does.
     pub(crate) fn page_save_extensions(&mut self, inst: &Inst, report: &ir::Report) -> Option<Vec<(Inst, usize)>> {
         let object = inst.borrow().object as usize;
