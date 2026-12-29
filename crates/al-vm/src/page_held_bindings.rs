@@ -25,9 +25,9 @@
 //! on the two dialog types) or a procedure before the Run; a global of a part or of its page extension, the part a ListPart,
 //! CardPart or List, in either area, hidden or not (entry text has the cells), bound by the part's OnOpenPage, a host
 //! procedure before the Run or a host control's OnValidate. BC runs no OnOpenPage of a `Visible = false` part, nor of a
-//! FactBoxes part on NavigatePage and the two dialog types (al-runner issue 12458); the runner does. `Clear` of an open
-//! TestPage is refused. A refused close keeps the binding without any mark. An unknown holder does not move with the
-//! instance.
+//! FactBoxes part on NavigatePage and the two dialog types (al-runner issue 12458); the runner does. A `Visible = false`
+//! part bound before the Run keeps its binding (al-runner issue 12463). `Clear` of an open TestPage is refused. A refused
+//! close keeps the binding without any mark. An unknown holder does not move with the instance.
 //!
 //! The runtime's page values form a reference cycle (`CurrPage` in the page's globals holds the page), so a page never
 //! drops by itself: the binding is ended here, by one rule (`page_fate`). Refused when an event would reach the binding: a

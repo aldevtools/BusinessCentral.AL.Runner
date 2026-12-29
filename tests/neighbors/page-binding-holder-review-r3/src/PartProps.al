@@ -1,7 +1,6 @@
 // Part properties (round 7). One Card host, one bound part per cell. Measured on 80 standalone hosts: BC 28 ends the
 // binding whatever the part's area, Visible, Enabled, Editable or SubPageLink, and whether it is a ListPart, CardPart
-// or List. `HiddenPart_ProcedureBeforeRun` keeps main's answer: the runner drops a `Visible = false` part's instance
-// when the page opens, so nothing ends it. BC ends that one too ('oSx').
+// or List. A `Visible = false` part bound before the Run is al-runner issue 12463 and has no cell here.
 page 79034 "NB3 PP Part"
 {
     PageType = ListPart;
@@ -175,12 +174,5 @@ codeunit 79037 "NB3 Part Property Tests"
     procedure ListUsedAsPart_Ends()
     begin
         Both(4, ';%1:oSx;%2:oSx');
-    end;
-
-    // Main's answer (see the file comment).
-    [Test]
-    procedure HiddenPart_ProcedureBeforeRun()
-    begin
-        Both(2, ';%1:oSxS;%2:oSxS');
     end;
 }
