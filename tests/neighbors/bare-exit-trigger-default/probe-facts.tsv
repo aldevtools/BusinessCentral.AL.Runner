@@ -45,3 +45,45 @@ before the answer	caught TryFunction error	corpus-pr3020:"PTA Trigger Rule Tests
 page and extension answers	page No, extension silent	corpus-pr3020:"PTA Trigger Rule Tests"/PageNoSilentExtensionModify
 page and extension answers	page Yes, extension No	corpus-pr3020:"PTA Trigger Rule Tests"/PageYesExtensionNoModify
 page and extension answers	page Yes, extension Yes	corpus-pr3020:"PTA Trigger Rule Tests"/PageYesExtensionYesInsertSaves
+veto: page column	Card	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteCardClose
+veto: page column	List	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: page column	ListPart	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWritePartClose
+veto: how the page was opened	OpenNew	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: how the page was opened	OpenEdit then New	corpus-pr3020:"PTA Trigger Rule Tests"/OpenEditNewExtensionNoSecondClose
+veto: how the page was opened	modal by variable	corpus-pr3020:"PTA Trigger Rule Tests"/ModalListByVariableOwnNo
+veto: how the page was opened	lookup	corpus-pr3020:"PTA Trigger Rule Tests"/LookupListOwnNo
+veto: how the page was opened	Page.Run	corpus-pr3020:"PTA Trigger Rule Tests"/PageRunListOwnNo
+veto: source table	stored	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: source table	temporary	corpus-pr3020:"PTA Trigger Rule Tests"/TemporaryListOpenNewOwnNo
+veto: who says No	page exit(false)	corpus-pr3020:"PTA Trigger Rule Tests"/ModalListByVariableOwnNo
+veto: who says No	extension Ok := false	corpus-pr3020:"PTA Trigger Rule Tests"/ModalListByVariableExtensionNo
+veto: OnValidate on the written control	none	corpus-pr3020:"PTA Validate Veto Tests"/CardNoValidate
+veto: OnValidate on the written control	logs	corpus-pr3020:"PTA Validate Veto Tests"/CardCtlNameLog
+veto: OnValidate on the written control	writes another field	corpus-pr3020:"PTA Validate Veto Tests"/CardCtlNameOther
+veto: OnValidate on the written control	raises	corpus-pr3020:"PTA Validate Veto Tests"/CardCtlNameError
+veto: key type after a refused key	Integer	corpus-pr3020:"PTA Validate Veto Tests"/CardCtlIdError
+veto: next call	Close	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: next call	Action	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListAction
+veto: next call	New	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListNew
+veto: next call	GoToKey	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListGoToKey
+veto: next call	Next	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListNext
+veto: next call	Previous	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListPrevious
+veto: next call	OK	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListOK
+veto: scope end, page column	Card	corpus-pr3020:"PTA Trigger Rule Tests"/LocalTestPageCardOpenNewExtensionNo
+veto: scope end, page column	List	corpus-pr3020:"PTA Trigger Rule Tests"/LocalTestPageOpenNewOwnNo
+veto: scope end, page column	ListPart	NOT MEASURED refused
+veto: scope end, source table	stored	corpus-pr3020:"PTA Trigger Rule Tests"/LocalTestPageOpenNewOwnNo
+veto: scope end, source table	temporary	NOT MEASURED refused
+veto: handler after the error	ends with the error	corpus-pr3020:"PTA Trigger Rule Tests"/PageRunListOwnNo
+veto: handler after the error	catches it and ends	NOT MEASURED refused
+previous: page kind	List	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+previous: page kind	ListPart	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnListPart_PreviousShowsTheTypedRow
+previous: page kind	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnCard_PreviousShowsTheStoredRow
+previous: kind of No	named Ok := false	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+previous: kind of No	own exit(false)	NOT MEASURED on a list
+previous: kind of No	extension No	NOT MEASURED on a list
+previous: exit statement in the trigger	no	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+previous: exit statement in the trigger	yes	NOT MEASURED refused
+stored key: page column	Card	corpus-pr3020:"PTA Trigger Rule Tests"/YesInsertOnExistingKeyFailsOnPage
+stored key: page column	List	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteExistingKeyList
+stored key: page column	ListPart	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteExistingKeyPart

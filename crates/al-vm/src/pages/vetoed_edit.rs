@@ -6,6 +6,7 @@
 //! Entry points: `note_vetoed_edit` (from the save), `show_vetoed_edit` (after a move) and `refuse_after_shown_edit` (from a
 //! page call and a control call).
 
+use super::vetoed_insert::Column;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -34,7 +35,7 @@ impl Session {
             .any(|(n, r)| n == "onmodifyrecord" && super::has_exit(&engine.program.objects[object].routines[*r].body));
         let next = Self::root_page(st).borrow().tree_calls.last().map(|c| c.call);
         let measured = matches!(next, Some(pinned_shape::TestCall::Page(PageMethod::Next)))
-            && self.is_list(st)
+            && matches!(self.measured_write_column(st), Some(Column::List | Column::Part))
             && !rec.borrow().temporary
             && !self.pages.own_exited
             && !self.pages.ext_vetoed;

@@ -15,3 +15,18 @@ exit not run: insert trigger stored the row	cells	no
 value left in the named return value	rule
 before the answer	cells	own Rec.Modify|row changed by another variable|caught TryFunction error
 page and extension answers	rule
+# gate: al-vm/src/pages/vetoed_insert.rs, hold_vetoed_insert, vetoed_insert_scope_end, refused_key_measured; al-vm/src/pages/vetoed_edit.rs, note_vetoed_edit, show_vetoed_edit; al-vm/src/pages/insert_on_stored_key.rs, new_row_of_test_page
+veto: page column	cells	Card|List|ListPart
+veto: how the page was opened	cells	OpenNew|OpenEdit then New|modal by variable|lookup|Page.Run
+veto: source table	rule
+veto: who says No	rule
+veto: OnValidate on the written control	rule
+veto: key type after a refused key	cells	Integer
+veto: next call	rule
+veto: scope end, page column	cells	Card|List
+veto: scope end, source table	cells	stored
+veto: handler after the error	cells	ends with the error
+previous: page kind	cells	List|ListPart
+previous: kind of No	cells	named Ok := false
+previous: exit statement in the trigger	cells	no
+stored key: page column	cells	Card|List|ListPart

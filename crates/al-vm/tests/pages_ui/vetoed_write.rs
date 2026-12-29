@@ -68,8 +68,35 @@ page 75468 "VW Plain Card"
     PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
     layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } }
 }
+page 75471 "VW Worksheet"
+{
+    PageType = Worksheet; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin exit(false); end;
+}
+page 75472 "VW Split List"
+{
+    PageType = List; SourceTable = "VW Row"; AutoSplitKey = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin exit(false); end;
+}
 codeunit 75469 VW
 {
+    procedure WorksheetWrite(): Text
+    var P: TestPage "VW Worksheet";
+    begin
+        Seed(); P.OpenEdit(); P.New(); P.Id.SetValue(1); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
+    procedure SplitWrite(): Text
+    var P: TestPage "VW Split List";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
+    procedure BlankKeyWrite(): Text
+    var P: TestPage "VW List";
+    begin
+        Seed(); P.OpenNew(); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
     local procedure Seed()
     var Row: Record "VW Row";
     begin
@@ -222,6 +249,15 @@ fn the_end_of_the_scope_closes_a_vetoed_insert() {
         matches!(&r, Err(Signal::Unsupported(w)) if w.contains("goes out of scope")),
         "{r:?}"
     );
+}
+
+#[test]
+fn an_unmeasured_page_or_key_keeps_mains_silent_veto() {
+    take_hits();
+    for proc in ["WorksheetWrite", "SplitWrite", "BlankKeyWrite"] {
+        assert_eq!(text(run_in(SRC, "VW", proc)), "2a,3c,", "{proc}");
+    }
+    assert_eq!(take_hits(), Vec::<Assumption>::new());
 }
 
 #[test]
