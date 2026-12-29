@@ -223,8 +223,8 @@ impl Session {
     }
 
     /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
-    /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
-    /// two errors raised once the value is written: the insert on the row OnOpenPage inserted
+    /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), the
+    /// insert on a key that is stored already (`insert_on_stored_key.rs`), and two errors raised once the value is written: the insert on the row OnOpenPage inserted
     /// (`set_value_insert_hits_onopenpage_row`) and a vetoed insert whose row the page keeps (`vetoed_insert.rs`).
     pub(super) fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let writes = self.write_mark();
@@ -246,7 +246,7 @@ impl Session {
                     self.pages.set_value_insert_error = Some(signal);
                     Ok(())
                 }
-                None => Err(Signal::Error(e)),
+                None => Err(self.set_value_insert_on_stored_key(st, &e)?.unwrap_or(Signal::Error(e))),
             },
             other => other,
         }

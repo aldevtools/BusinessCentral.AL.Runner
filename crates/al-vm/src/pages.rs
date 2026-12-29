@@ -354,6 +354,7 @@ mod gotokey_find;
 pub(crate) mod handler_statements;
 mod held_page_part;
 mod host_follows;
+mod insert_on_stored_key;
 mod inserted_rows;
 mod leave_new_line;
 mod list_factbox_new_line;
