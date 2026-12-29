@@ -690,6 +690,47 @@ page 50011 "NB Ext Action"
     end;
 }
 
+page 50012 "NB Silent"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+}
+
 codeunit 50020 "NB Subscribers"
 {
     [EventSubscriber(ObjectType::Page, Page::"NB Nobody", 'OnRaise', '', false, false)]
@@ -883,6 +924,86 @@ codeunit 50030 "NB Tests"
     begin
         P.Trap();
         Host.Run();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    procedure RunAfterRaiseAndTrapped()
+    var
+        P: TestPage "NB Test Calls";
+        Host: Page "NB Test Calls";
+    begin
+        P.Trap();
+        Host.Raise();
+        Host.Run();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=1');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure StaticRunAndTrapped()
+    var
+        P: TestPage "NB Test Calls";
+    begin
+        P.Trap();
+        Page.Run(Page::"NB Test Calls");
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    procedure SetRecordRunAndTrapped()
+    var
+        P: TestPage "NB Test Calls";
+        Host: Page "NB Test Calls";
+        Line: Record "NB Line" temporary;
+    begin
+        P.Trap();
+        Host.SetRecord(Line);
+        Host.Run();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    procedure RunAndTrappedOtherBooleanWord()
+    var
+        P: TestPage "NB Test Calls";
+        Host: Page "NB Test Calls";
+    begin
+        P.Trap();
+        Host.Run();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=Yes');
+    end;
+
+    [Test]
+    procedure RunAndTrappedNoSubscriber()
+    var
+        P: TestPage "NB Silent";
+        Host: Page "NB Silent";
+    begin
+        P.Trap();
+        Host.Run();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    [HandlerFunctions('TestCallsHandler')]
+    procedure RunModalHandled()
+    var
+        Host: Page "NB Test Calls";
+    begin
+        Host.RunModal();
+    end;
+
+    [ModalPageHandler]
+    procedure TestCallsHandler(var P: TestPage "NB Test Calls")
+    begin
         P.Fill.Invoke();
         P.Filter.SetFilter(IsHist, '=0');
     end;

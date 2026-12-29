@@ -11,3 +11,5 @@ page opened by	Page.Run and Trap	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilt
 InsertAllowed	false	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
 event publisher attribute	IntegrationEvent(false, false)	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
 app of the subscriber and the caller	another app	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
+subscriber to an event of the trapped page	yes	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnTestCalledEqZero_NoFilter
+raising procedure called before Run	yes	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnTestCalledEqZero_NoFilter
