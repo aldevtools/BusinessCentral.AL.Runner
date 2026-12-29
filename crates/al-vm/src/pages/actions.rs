@@ -1521,6 +1521,10 @@ impl Session {
     /// new-row line, a list or a card opened for view that shows nothing (corpus:"LT PnG Show Row", corpus:"W1 Show Row Tests").
     /// A page with OnFindRecord or OnNextRecord, a part, a host of parts, and a page with an edit pending are not this shape.
     fn empty_page_shape(&mut self, st: &St) -> Result<Option<EmptyShape>, Signal> {
+        // `find_row_after_action` reads for such a page (corpus PR 3047, NoFind_ViewDel_No).
+        if st.borrow().close.is_left_open_without_row() {
+            return Ok(None);
+        }
         let shape = {
             let s = st.borrow();
             if !s.open || s.host.is_some() || !s.parts.is_empty() || !s.window.is_empty() || s.dirty {

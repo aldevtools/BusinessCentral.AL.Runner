@@ -4,8 +4,11 @@
 //! again (`read_left_row_before_action`, `find_row_after_action`). Test names are those of codeunit "RC Close Tests", cited by
 //! the assumption `testpage-row-reread`.
 
+use super::modal_close_outside_lookup::{EMPTY_ERROR_TEXT, is_empty_error};
+use super::relation_lookup_close::closing_error;
 use super::state::RowGoneBy;
 use super::*;
+use al_builtins::native::AlError;
 
 impl Session {
     /// OnQueryClosePage and OnClosePage run, then the page is not open any more (Del_Yes, Out_Yes, ViewDel_Yes). A false answer
@@ -13,31 +16,133 @@ impl Session {
     /// OnClosePage and with its text as a message (Del_QueryErr), of OnClosePage as at `TestPage.Close()` (Del_CloseErr); by
     /// View neither is shown (ViewOut_QueryErr, ViewOut_CloseErr).
     pub(super) fn close_without_row(&mut self, st: &St, by: RowGoneBy) -> Result<(), Signal> {
-        st.borrow_mut().close.row_gone(by);
-        let (r, origin) = self.traced(st, |s| s.close_with(st, "Close", false, false));
-        st.borrow_mut().close.row_gone_close_ended();
-        if st.borrow().close.error() {
-            self.mark_closed(st);
-            return r.map(|_| ());
+        // A read over an empty view leaves an empty Rec; a deleted row is not read after another page's code (Both_OutOnly_PageNo,
+        // Both_ViewDelOnly_PageNo, against Both_DelOnly_PartNo).
+        let rec = self.page_rec(st);
+        let was_read = by == RowGoneBy::View || self.stored_row(&rec)?.is_some();
+        if was_read && self.view_row_count(st)? == 0 {
+            self.clear_rec(st);
         }
-        match r {
-            Err(Signal::Error(e)) if origin.as_deref() == Some("onclosepage") => {
-                self.mark_closed(st);
-                match by {
-                    RowGoneBy::OtherPage => Err(crate::pages::relation_lookup_close::close_page_error(&e)),
-                    RowGoneBy::View => Ok(()),
-                }
+        st.borrow_mut().close.row_gone(by);
+        let r = self.close_with(st, "Close", false, false);
+        st.borrow_mut().close.row_gone_close_ended();
+        r?;
+        if st.borrow().open {
+            let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
+            for part in parts {
+                Self::show_no_row(&part);
+                self.clear_rec(&part);
             }
-            Err(e) => Err(e),
-            Ok(_) => {
-                if st.borrow().open {
-                    let mut s = st.borrow_mut();
-                    s.cursor = Cursor::None;
-                    s.window.set_rows(Vec::new());
-                    s.close.left_open_without_row();
+            Self::show_no_row(st);
+            st.borrow_mut().close.left_open_without_row();
+        }
+        Ok(())
+    }
+
+    fn show_no_row(page: &St) {
+        let mut s = page.borrow_mut();
+        s.cursor = Cursor::None;
+        s.window.set_rows(Vec::new());
+    }
+
+    fn clear_rec(&mut self, page: &St) {
+        if self.has_source(page) {
+            let rec = self.page_rec(page);
+            let table = rec.borrow().table as usize;
+            rec.borrow_mut().fields = self.initial_fields(table);
+        }
+    }
+
+    /// The close code of that close: `parts` from the layout's end, those of the FactBoxes area first, parts hidden by an
+    /// expression included, then the page (Doc_Del_Yes, HLast_Del_Yes, HFirst_Del_Yes). The first refusal or error of the query
+    /// ends the walk (Doc_Del_BNo, Doc_Del_BQErr). An error of close code does not: the others still close, and the first error
+    /// is the one shown (Doc_Del_AZErr, Both_Del_TwoZErr).
+    pub(super) fn close_code_without_row(
+        &mut self,
+        st: &St,
+        by: RowGoneBy,
+        mut parts: Vec<St>,
+        action: &str,
+    ) -> Result<Value, Signal> {
+        parts.reverse();
+        parts.sort_by_key(|part| !self.part_in_factboxes(st, part));
+        let part_shows_row = parts.iter().any(|part| part.borrow().cursor == Cursor::Row);
+        for page in parts.iter().chain([st]) {
+            let asked = if Rc::ptr_eq(page, st) { action } else { "None" };
+            let allowed = match self.query_without_row(page, asked) {
+                Err(Signal::Error(e)) => {
+                    self.query_error_without_row(st, by, *e)?;
+                    false
                 }
-                Ok(())
+                other => other?,
+            };
+            if !allowed {
+                return Ok(Value::Null);
             }
+        }
+        st.borrow_mut().own_set_record.close_code_started();
+        let mut first_error = None;
+        for page in parts.iter().chain([st]) {
+            match self.closed_without_row(page) {
+                Err(Signal::Error(e)) => first_error = first_error.or(Some(e)),
+                other => other?,
+            }
+        }
+        match &first_error {
+            Some(_) => self.mark_closed(st),
+            None => {
+                self.finish_close(st, action, false, false)?;
+            }
+        }
+        match (by, first_error) {
+            (RowGoneBy::OtherPage, Some(e)) => {
+                let text = if is_empty_error(&e) { EMPTY_ERROR_TEXT } else { &e.message };
+                Err(closing_error(text))
+            }
+            // View goes on with the parts of the closed page (Quiet_ViewOut), not over a part without rows (Quiet_ViewOut_NoLine)
+            // or one that never opened (QuietNever_ViewOut).
+            (RowGoneBy::View, _) if part_shows_row => {
+                Err(error_code("Server page is not open.".into(), "NSFormNotOpened"))
+            }
+            _ => Ok(Value::Null),
+        }
+    }
+
+    /// OnQueryClosePage of `page` and its subscribers, which are asked whatever it answered and cannot take its refusal back
+    /// (Both_Del_PartNo_SubForce, Both_Del_PageNo_SubForce).
+    fn query_without_row(&mut self, page: &St, action: &str) -> Result<bool, Signal> {
+        let own = self.query_close_answer(page, vec![super::platform_close::action_value(action)])?;
+        let subscribers = self.page_event(page, "onqueryclosepageevent", Some(true), None)?;
+        Ok(own != Some(false) && subscribers)
+    }
+
+    /// OnClosePage of `page`, then its subscribers unless it failed (Host_Del_PartZErr).
+    fn closed_without_row(&mut self, page: &St) -> Result<(), Signal> {
+        self.page_trigger(page, "onclosepage", vec![])?;
+        self.page_event(page, "onclosepageevent", None, None).map(|_| ())
+    }
+
+    /// The error `e` of a query is shown as a message; `Ok`: the page stays open without a row, because a MessageHandler took it
+    /// (Host_Del_PartQErr_Msg) or it has no text (Host_Del_PartQEmpty). Otherwise the page closes: another page's code gets the
+    /// message's own error, or the dialog's of `e` (Both_Del_PartConfirm_NoHandler); View keeps it as the last error
+    /// (Both_ViewOut_PageQWrite).
+    fn query_error_without_row(&mut self, st: &St, by: RowGoneBy, e: AlError) -> Result<(), Signal> {
+        if is_empty_error(&e) {
+            return Ok(());
+        }
+        let raised = if e.code == "MissingUIHandler" {
+            AlError { code: "TestWrapped".into(), ..e }
+        } else {
+            al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
+            match self.ui_message(e.message) {
+                Err(Signal::Error(raised)) => *raised,
+                other => return other,
+            }
+        };
+        self.mark_closed(st);
+        match by {
+            RowGoneBy::OtherPage => Err(Signal::Error(Box::new(raised))),
+            RowGoneBy::View => self.hold_error(raised),
         }
     }
 
@@ -82,6 +187,8 @@ impl Session {
             rec.borrow_mut().fields = self.initial_fields(table);
         }
         self.current_record_trigger(st, None)?;
+        // The parts follow (Both_Del_PartNo `r2=ok:Y,ok:Y`).
+        self.refresh_linked_parts_after_save(st)?;
         self.shown_refresh(st);
         Ok(())
     }

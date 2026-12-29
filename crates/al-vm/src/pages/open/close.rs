@@ -89,11 +89,11 @@ impl Session {
                 // handler (`page_run_test_close_confirm`).
                 let confirm = (e.code == "MissingUIHandler" && self.relation_closed_in_handler(st))
                     || self.page_run_test_close_confirm(page_run, st, &e);
-                if confirm {
-                    return Err(crate::pages::relation_lookup_close::closing_error(&e.message));
+                if e.code != "Dialog" && e.code != crate::control_add_in::NOT_CREATED && !confirm {
+                    return Err(Signal::Error(Box::new(al_builtins::native::unpinned_error())));
                 }
                 // Pinned by corpus:"LT AC ControlAddIn" TZ_CallInOnAfterGetRecord_TestPageOpen, TZ_CallInOnAfterGetCurrRecord_TestPageOpen, TZ_CallInOnClosePage_TestPageClose, TZ_TwoProceduresFromActions_PageStaysUsable (was assumption `control-add-in-call-trigger-contexts`).
-                Err(crate::pages::relation_lookup_close::close_page_error(&e))
+                Err(crate::pages::relation_lookup_close::closing_error(&e.message))
             }
             other => other,
         };
@@ -380,6 +380,10 @@ impl Session {
             all.sort_by_key(|(i, _, _)| *i);
             all
         };
+        if let Some(by) = st.borrow().close.row_gone_by() {
+            let parts = open_parts.into_iter().map(|(_, c, _)| c).collect();
+            return self.close_code_without_row(st, by, parts, action);
+        }
         let observes = |hidden: bool| {
             open_parts
                 .iter()
@@ -441,7 +445,35 @@ impl Session {
         // An AL error raised in OnQueryClosePage is shown as a message and refuses the close
         // (corpus:"QCE Query Close Error Tests").
         let veto = match self.query_close_answer(st, vec![action_value(action)]) {
-            Err(Signal::Error(e)) => return self.query_close_raised(st, page_run, test_close, *e),
+            Err(Signal::Error(e)) => {
+                // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
+                if let Some(raised) = test_close.then(|| self.unhandled_confirm_in_query_close(&e)).flatten() {
+                    st.borrow_mut().close.refused_by_error(&e.code);
+                    return Err(raised);
+                }
+                if let Some(r) = self.page_run_query_close_error(page_run, st, &e) {
+                    return r;
+                }
+                al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
+                st.borrow_mut().close.refused_by_error(&e.code);
+                // The error stays the last error once a MessageHandler consumed it: GetLastErrorText after Close() is its text, with
+                // its code (corpus master corpus:"LT QCM Close Error Tests": clean row, row dirty from another
+                // field, row dirty after a confirmed OnValidate; al-runner issue 7457).
+                self.hold_error((*e).clone())?;
+                let shown = self.ui_message(e.message);
+                let mut shown = self.request_ext_query_error_shown(st, shown);
+                if let Err(Signal::Error(delivery)) = &mut shown {
+                    st.borrow_mut()
+                        .close
+                        .query_message_failed(delivery, &mut self.pages.query_message_deliveries);
+                }
+                shown?;
+                // With a MessageHandler, Close() returns and the variable is not open (corpus:"QCV Close Veto Tests"/ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen
+                // ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen, corpus:"QCM Query Close Msg Tests"/ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl
+                // ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl, corpus:"TPNO Never Opened Tests"/ErrorConsumedClose_VariableOpensAgain
+                // ErrorConsumedClose_VariableOpensAgain).
+                return Ok(Value::Null);
+            }
             other => other?,
         };
         // A veto of a modal page with open parts answers as one without parts: the parts are asked first, with None, once per
@@ -454,61 +486,12 @@ impl Session {
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
-        let allowed = match self.page_event(st, "onqueryclosepageevent", Some(true), None) {
-            // The close of a page whose row is gone takes a subscriber's error as the trigger's own (corpus PR 3047, Sub_QueryErr).
-            Err(Signal::Error(e)) if st.borrow().close.row_gone_by().is_some() => {
-                return self.query_close_raised(st, page_run, test_close, *e);
-            }
-            other => other?,
-        };
-        if !allowed {
+        if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
             st.borrow_mut().close.refused_by_subscriber();
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
         self.run_close_page_code(st, action, via_action, test_close, page_run, &open_parts)
-    }
-
-    /// OnQueryClosePage raised the AL error `e`: its text is shown as a message and the close does not go on
-    /// (corpus:"QCE Query Close Error Tests").
-    fn query_close_raised(
-        &mut self,
-        st: &St,
-        page_run: Option<PageRunClose>,
-        test_close: bool,
-        e: al_builtins::native::AlError,
-    ) -> Result<Value, Signal> {
-        // The page's own View shows nothing (corpus PR 3047, ViewOut_QueryErr).
-        if st.borrow().close.row_gone_by() == Some(crate::pages::state::RowGoneBy::View) {
-            st.borrow_mut().close.refused_by_error(&e.code);
-            return Ok(Value::Null);
-        }
-        // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
-        if let Some(raised) = test_close.then(|| self.unhandled_confirm_in_query_close(&e)).flatten() {
-            st.borrow_mut().close.refused_by_error(&e.code);
-            return Err(raised);
-        }
-        if let Some(r) = self.page_run_query_close_error(page_run, st, &e) {
-            return r;
-        }
-        al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
-        st.borrow_mut().close.refused_by_error(&e.code);
-        // The error stays the last error once a MessageHandler consumed it: GetLastErrorText after Close() is its text, with
-        // its code (corpus master corpus:"LT QCM Close Error Tests": clean row, row dirty from another
-        // field, row dirty after a confirmed OnValidate; al-runner issue 7457).
-        self.hold_error(e.clone())?;
-        let shown = self.ui_message(e.message);
-        let mut shown = self.request_ext_query_error_shown(st, shown);
-        if let Err(Signal::Error(delivery)) = &mut shown {
-            st.borrow_mut()
-                .close
-                .query_message_failed(delivery, &mut self.pages.query_message_deliveries);
-        }
-        shown?;
-        // With a MessageHandler, Close() returns and the variable is not open (corpus:"QCV Close Veto Tests"/ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen,
-        // corpus:"QCM Query Close Msg Tests"/ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl,
-        // corpus:"TPNO Never Opened Tests"/ErrorConsumedClose_VariableOpensAgain).
-        Ok(Value::Null)
     }
 
     /// What a close OnQueryClosePage allowed runs, also when it was the second query of a close that first raised an error
@@ -540,8 +523,7 @@ impl Session {
         }
         st.borrow_mut().own_set_record.close_code_started();
         let r = self.page_trigger(st, "onclosepage", vec![]);
-        if test_close || st.borrow().close.row_gone_by().is_some() {
-            // `page_close` and `close_without_row` settle the error.
+        if test_close {
             r?;
         } else if let Some(e) = self.relation_close_page_error(st, &r) {
             return Err(e);
@@ -560,7 +542,7 @@ impl Session {
     }
 
     /// What a close that ran does after its close code: what SaveValues keeps, the row handed back, the page marked closed.
-    fn finish_close(&mut self, st: &St, action: &str, via_action: bool, test_close: bool) -> Result<Value, Signal> {
+    pub(in crate::pages) fn finish_close(&mut self, st: &St, action: &str, via_action: bool, test_close: bool) -> Result<Value, Signal> {
         // SaveValues: what the page's variable-bound controls hold is stored unless the Cancel
         // action closed it (corpus:"Page SaveValues Tests", corpus:"TPC Closing Action Tests"/SaveValuesDialog_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt, corpus:"TPC Closing Action Tests"/SaveValuesDialog_Cancel_StoresNothing, corpus:"TPC Closing Action Tests"/SaveValuesCard_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt;
         // Close() and a platform close store too, docs/probes-needed.md).
