@@ -63,6 +63,9 @@ struct Entry {
     /// The readers whose FindSet read the filters and found a row, and whose Next calls since then found one: only such a
     /// reader's Next reads the filters (`Fresh*`, corpus:"REC FG1 Other Variable"/Fresh1).
     find_set_readers: Vec<Weak<RefCell<RecordState>>>,
+    /// The readers that read a row since this set was made ([`Session::reads_on_from_before`]). Unlike
+    /// `find_set_readers`, no other call takes a reader off.
+    positioned: Vec<Weak<RefCell<RecordState>>>,
     /// The temporary Record that set the measured `<>@` sequence still has this many of its two SetRange clears to run
     /// (AtSignAloneMethods.al:507 `ClearKinds`); it remains when the first clear empties the entry.
     temporary_not_at_clears: Option<(Weak<RefCell<RecordState>>, u8)>,
@@ -217,6 +220,13 @@ impl Entry {
     fn taken_back(&self) -> bool {
         self.signature.is_empty() && self.temporary_not_at_clears.is_none()
     }
+
+    /// `rec` is one of [`Entry::positioned`].
+    fn read_a_row(&self, rec: &Rec) -> bool {
+        self.positioned
+            .iter()
+            .any(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+    }
 }
 
 impl Group1Filters {
@@ -272,7 +282,8 @@ impl Group1Filters {
             return None;
         }
         let entry = |(&t, e): (&u32, &Entry)| {
-            let unread = e.find_set_readers.iter().all(|w| w.strong_count() == 0)
+            let mut readers = e.find_set_readers.iter().chain(&e.positioned);
+            let unread = readers.all(|w| w.strong_count() == 0)
                 && e.temporary_not_at_clears.is_none()
                 && e.marks == HitBits::EMPTY;
             unread.then(|| {
@@ -305,6 +316,7 @@ impl Group1Filters {
                     filters: e.filters.clone(),
                     setter: e.setter,
                     find_set_readers: Vec::new(),
+                    positioned: Vec::new(),
                     temporary_not_at_clears: None,
                     worker: e.worker,
                     marks: HitBits::EMPTY,
@@ -451,6 +463,7 @@ impl Session {
             filters,
             setter,
             find_set_readers: Vec::new(),
+            positioned: Vec::new(),
             temporary_not_at_clears,
             marks: HitBits::EMPTY,
             by_rule,
@@ -493,6 +506,7 @@ impl Session {
                 filters: Vec::new(),
                 setter: None,
                 find_set_readers: Vec::new(),
+                positioned: Vec::new(),
                 temporary_not_at_clears: None,
                 worker: WorkerReads::None,
                 by_rule: true,
@@ -582,6 +596,23 @@ impl Group1Op<'_> {
             Group1Op::Page => "A page reading its rows".to_string(),
             Group1Op::RowRead => "A report or XmlPort reading its next row".to_string(),
             Group1Op::OwnRead => "A read of rows by the runtime itself".to_string(),
+        }
+    }
+
+    /// A call that puts a row into the variable when it answers true, or not 0.
+    fn reads_row(self) -> bool {
+        use RecordOp::*;
+        match self {
+            Group1Op::Record(m) => {
+                matches!(m, Get | GetBySystemId | Find | FindFirst | FindLast | FindSet | Next)
+            }
+            Group1Op::RecordRef(m) => {
+                matches!(
+                    m,
+                    "Get" | "GetBySystemId" | "Find" | "FindFirst" | "FindLast" | "FindSet" | "Next"
+                )
+            }
+            Group1Op::Page | Group1Op::RowRead | Group1Op::OwnRead => false,
         }
     }
 
@@ -714,6 +745,8 @@ fn is_definition_read(m: RecordOp) -> bool {
 pub(crate) enum LoopStep {
     FindSet,
     Next,
+    /// A read of a row outside such a loop.
+    Read,
     Other,
 }
 
@@ -1097,6 +1130,7 @@ impl Session {
             // A reader in group 1 also steps on from FindFirst (assumption `group-one-filter-forms-other-variable`).
             Group1Op::Record(RecordOp::FindFirst) if group == 1 => LoopStep::FindSet,
             Group1Op::Record(RecordOp::Next) => LoopStep::Next,
+            _ if op.reads_row() => LoopStep::Read,
             _ => LoopStep::Other,
         };
         let in_loop = || (entry.find_set_readers.iter()).any(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
@@ -1236,17 +1270,22 @@ impl Session {
                 t.name
             ));
         }
-        let found = match (step, &r) {
-            (LoopStep::FindSet, Ok(Value::Boolean(true))) => true,
-            (LoopStep::Next, Ok(Value::Integer(n))) => *n != 0,
+        let row = match &r {
+            Ok(Value::Boolean(found)) => *found,
+            Ok(Value::Integer(steps)) => *steps != 0,
             _ => false,
         };
+        let found = row && matches!(step, LoopStep::FindSet | LoopStep::Next);
         if let Some(e) = self.global_group1.filters.by_table.get_mut(&table) {
             let here = Rc::as_ptr(rec);
             e.find_set_readers
                 .retain(|w| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), here));
             if found {
                 e.find_set_readers.push(Rc::downgrade(rec));
+            }
+            if row && step != LoopStep::Other && !e.read_a_row(rec) {
+                e.positioned.retain(|w| w.strong_count() > 0);
+                e.positioned.push(Rc::downgrade(rec));
             }
         }
         r

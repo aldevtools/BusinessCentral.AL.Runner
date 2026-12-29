@@ -6,8 +6,12 @@
 //! call. The set is never kept on the variable. Keyed access (Get, GetBySystemId, a write by primary key) reads no filter,
 //! so the set changes nothing there. A call that sets filters while its variable stands in group 1 changes the set
 //! ([`Session::view_changes_set`]). [`Session::rest`] names the one condition of each call that stays refused.
+//!
+//! The older rules of `group1_use` run first because their calls are pinned: a pass through them is clean, one through this
+//! module is flagged. The bump that pins the cells of issue 12500 can delete those lists.
 //! Entry points: `every_call` (by `group1_use`), `field_set_by_any` (by `group1_set`), `view_changes_set` (by
-//! `with_group1`), `session_set_taken` (by `records/by_value_view.rs` `record_param_copy`).
+//! `with_group1`), `holds_row_outside_set` (by `partial.rs` `load_fields_row`), `group1_set_reads_other_tables` (by
+//! `records/delete_all_flow.rs`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -88,10 +92,17 @@ impl Session {
             }
             _ => {}
         }
+        if let Some(why) = self.unmeasured_call(rec, e, op, args) {
+            return Some(why.to_string());
+        }
         if e.temporary_not_at_clears.is_some() {
             return Some("the filter is the '<>@' a temporary record set".to_string());
         }
-        if let Some(why) = e.filters.iter().find_map(|f| self.set_field_rest(rec, f.field, Some(&f.expr))) {
+        if let Some(why) = e
+            .filters
+            .iter()
+            .find_map(|f| self.set_field_rest(rec, f.field, Some(&f.expr)))
+        {
             return Some(why);
         }
         if self.database_trigger_on(rec, op) {
@@ -113,6 +124,63 @@ impl Session {
         None
     }
 
+    /// The calls no cell has, each with its condition.
+    fn unmeasured_call(&self, rec: &Rec, e: &Entry, op: Group1Op, args: &[Value]) -> Option<&'static str> {
+        // The cell's source holds a filter in group 0 (cell TransferFields: `O.SetRange(Id, 2, 4)`).
+        let filtered_source =
+            || matches!(args.first(), Some(Value::Record(s)) if s.borrow().filters.iter().any(|f| f.group != 0));
+        match op {
+            Group1Op::Record(RecordOp::Consistent) | Group1Op::RecordRef("Consistent") => Some("Consistent"),
+            Group1Op::Record(RecordOp::DeleteLink) | Group1Op::RecordRef("DeleteLink") => Some("DeleteLink"),
+            Group1Op::Record(RecordOp::CopyLinks) | Group1Op::RecordRef("CopyLinks") => Some("CopyLinks"),
+            Group1Op::Record(RecordOp::TransferFields) if filtered_source() => {
+                Some("TransferFields from a record that holds filters in a group other than 0")
+            }
+            Group1Op::Record(RecordOp::Next) | Group1Op::RecordRef("Next") if Self::reads_on_from_before(rec, e) => {
+                Some("Next from a row the variable did not read under the filter")
+            }
+            Group1Op::Record(RecordOp::LoadFields) | Group1Op::RecordRef("LoadFields")
+                if Self::row_out_of_own_filters(rec) =>
+            {
+                Some("LoadFields of a row outside the filters by a temporary record or one with filters of its own")
+            }
+            // The calls of cells T_RRNone and T_GetTable.
+            Group1Op::RecordRef("GetTable" | "GetFilters" | "Count" | "FindSet" | "Next" | "Field") => None,
+            Group1Op::RecordRef(_) if rec.borrow().temporary => Some("the RecordRef is temporary"),
+            _ => None,
+        }
+    }
+
+    /// A Next of `rec` would step on from a row it got before the set `e` was made, or from another variable. A database
+    /// record that holds no row reads as after no read (cell NextNoFind).
+    fn reads_on_from_before(rec: &Rec, e: &Entry) -> bool {
+        let r = rec.borrow();
+        (r.temporary || r.position.is_some() || r.row_id.is_some()) && !e.read_a_row(rec)
+    }
+
+    /// `rec` holds no row that passes its filters, and it is not the measured record: a database record with no filter of
+    /// its own ([`Self::holds_row_outside_set`]).
+    fn row_out_of_own_filters(rec: &Rec) -> bool {
+        let r = rec.borrow();
+        let own = r.filters.iter().any(|f| f.group != 1);
+        r.position.is_none() && (r.temporary || r.row_id.is_some() && own)
+    }
+
+    /// The call that runs has the set of its table on `rec` ([`Session::with_group1`]), which does not hold it.
+    pub(crate) fn carries_group1_set(&self, rec: &Rec) -> bool {
+        self.global_group1.sharing && {
+            let r = rec.borrow();
+            let entry = self.global_group1.filters.by_table.get(&r.table);
+            entry.is_some_and(|e| !e.signature.is_empty() && e.signature == group1_signature(&r))
+        }
+    }
+
+    /// `rec` carries the set and holds a row a Get read outside it: a fetched row for `LoadFields` (cell LoadFieldsCall
+    /// under the lookup and the exist set).
+    pub(crate) fn holds_row_outside_set(&self, rec: &Rec) -> bool {
+        rec.borrow().row_id.is_some() && self.carries_group1_set(rec)
+    }
+
     /// Why a set with a filter on field `field` is not served: `None` for a stored field or a FlowFilter of a form the
     /// other rules of the set serve, and for a Lookup or Exist FlowField of one of those types.
     fn set_field_rest(&self, rec: &Rec, field: usize, expr: Option<&FilterExpr>) -> Option<String> {
@@ -128,18 +196,14 @@ impl Session {
             .map(|c| c.method);
         let typed = matches!(
             def.ty,
-            RtType::Integer
-                | RtType::Option(_)
-                | RtType::Date
-                | RtType::Boolean
-                | RtType::Enum(_)
-                | RtType::Code(_)
+            RtType::Integer | RtType::Option(_) | RtType::Date | RtType::Boolean | RtType::Enum(_) | RtType::Code(_)
         );
         match method {
             Some(CalcMethod::Lookup | CalcMethod::Exist) if typed => None,
-            Some(CalcMethod::Lookup | CalcMethod::Exist) => {
-                Some(format!("the filter is on the FlowField '{}' of a type no test filters", def.name))
-            }
+            Some(CalcMethod::Lookup | CalcMethod::Exist) => Some(format!(
+                "the filter is on the FlowField '{}' of a type no test filters",
+                def.name
+            )),
             Some(_) => Some(format!(
                 "the filter is on the FlowField '{}', whose method is neither Lookup nor Exist",
                 def.name
@@ -188,23 +252,20 @@ impl Session {
         self.group1_changed_in_export(table, RecordOp::SetView)
     }
 
-    /// Takes the filters of its table's set off `rec`, for a hand-over by value: the set is the table's, so the copy reads it
-    /// without holding it. `None` when `rec` holds no filter of the set; the caller puts them back.
-    pub(crate) fn session_set_taken(&self, rec: &Rec) -> Option<Vec<FieldFilter>> {
-        if !self.global_group1.has_tables() {
-            return None;
+    /// A `DeleteAll(true)` of `rec` on table `t`, which has no OnDelete trigger, runs as `DeleteAll()` (cell DeleteAll under
+    /// the lookup and the exist set, database and temporary): `rec` carries the set, and every FlowField it filters reads
+    /// another table, so no delete changes which rows the later ones find.
+    pub(crate) fn group1_set_reads_other_tables(&self, t: &TableDef, rec: &Rec) -> bool {
+        let table = t.object as usize;
+        let schema = self.engine.program.objects[table].table.as_ref();
+        let reads_itself = |f: &FieldFilter| {
+            let calc = schema.and_then(|s| s.fields.get(f.field)).and_then(|d| d.calc.as_ref());
+            calc.is_some_and(|c| c.table == table)
+        };
+        let served = self.carries_group1_set(rec) && !rec.borrow().filters.iter().any(reads_itself);
+        if served {
+            assume(Assumption::GroupOneSetEveryCall);
         }
-        let e = self.global_group1.filters.read(rec.borrow().table)?;
-        if e.signature.is_empty()
-            || e.signature != group1_signature(&rec.borrow())
-            || (e.filters.iter()).any(|f| self.set_field_rest(rec, f.field, Some(&f.expr)).is_some())
-        {
-            return None;
-        }
-        let mut r = rec.borrow_mut();
-        let (set, own) = r.filters.iter().cloned().partition(|f| f.group == 1);
-        r.filters.clear();
-        r.filters.extend::<Vec<FieldFilter>>(own);
-        Some(set)
+        served
     }
 }

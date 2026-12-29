@@ -686,6 +686,7 @@ impl Session {
         let wanted = positions(args)?;
         let engine = self.engine.clone();
         let schema = engine.program.objects[t.object as usize].table.as_ref();
+        let fetched = rec.borrow().position.is_some() || self.holds_row_outside_set(rec);
         // A FlowField or a FlowFilter field in the list (corpus:"LT R6795 LoadFields Flow", BC 28.5, every state
         // and list of Statement_* and Function_*): on a record that holds no fetched row the call is the same as with stored fields (the
         // statement raises nothing, the function form answers No, the FlowField is not calculated); on a fetched row the function
@@ -695,7 +696,7 @@ impl Session {
             .copied()
             .find(|&p| !schema.is_some_and(|s| s.fields.get(p).is_some_and(|f| f.stored)))
         {
-            if rec.borrow().position.is_none() || self.ret_used {
+            if !fetched || self.ret_used {
                 return Ok(Value::Boolean(false));
             }
             let name = schema.and_then(|s| s.fields.get(p)).map_or("", |f| f.name.as_str());
@@ -736,6 +737,6 @@ impl Session {
             }
             None => {}
         }
-        Ok(Value::Boolean(rec.borrow().position.is_some()))
+        Ok(Value::Boolean(fetched))
     }
 }
