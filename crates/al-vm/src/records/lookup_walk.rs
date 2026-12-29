@@ -7,12 +7,14 @@
 //! So `Next` runs only from a stamp ([`al_builtins::key_walk::Stamp`]) that a measured read left on the variable. Reading
 //! a row ends the stamp (`Session::load`), and so does every method that is not in [`stands`]: a route nobody thought of
 //! loses the stamp, and `Next` keeps the answer it had before the assumption. `ReadIsolation` and `LockTable()` are in it
-//! only under a key whose lookups are all Date fields ([`Stamp::lock_kept`]).
+//! only directly after a measured read on a Record ([`Stamp::lock_kept`]).
 //!
 //! Entry points: `lookup_walk_before`, `lookup_walk_after`, `stamp_lookup_walk`.
 
 use super::flowfield_key::Place;
 use super::*;
+use crate::bg_readisolation_lock::ISOLATION_READ_COMMITTED;
+use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use al_builtins::key_walk::{FindOnly, KeyWalk, Stamp, Stand};
 
 /// What the call under way starts from, for [`Session::lookup_walk_after`].
@@ -49,8 +51,20 @@ enum Stands {
 /// The keep list. A name in brackets is the cell of a `Next` after the method. `lock_kept`: [`Stamp::lock_kept`].
 fn stands(method: RecordOp, args: &[Value], lock_kept: bool) -> Stands {
     match method {
-        // `ReadIsolation`, read or set, and `LockTable()` change no row, order or value read.
-        RecordOp::ReadIsolation if lock_kept => Stands::Kept,
+        // `ReadIsolation`, read or set to one of these levels, and `LockTable()` change nothing in the next step:
+        // corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey (and one test per key type).
+        RecordOp::ReadIsolation
+            if lock_kept
+                && matches!(
+                    args,
+                    [] | [Value::Option(
+                        ISOLATION_READ_UNCOMMITTED | ISOLATION_READ_COMMITTED | ISOLATION_UPDLOCK,
+                        _
+                    )]
+                ) =>
+        {
+            Stands::Kept
+        }
         RecordOp::LockTable if lock_kept && args.is_empty() => Stands::Kept,
         // No cell sets the filter group between a read and `Next`.
         RecordOp::FilterGroup if !args.is_empty() => Stands::Dropped,
@@ -104,16 +118,6 @@ impl Session {
         Some(fields.iter().map(|&f| row[f].clone()).collect())
     }
 
-    /// Whether every lookup of the key of `r` is a Date field: the only type with cells for `ReadIsolation` set after a
-    /// read, after `FindFirst` and inside a `FindSet` loop, under a key with stored fields before the lookup
-    /// (corpus-pr3013:"RIF Call Order Tests"/IsolationAfterFindFirst_ThenNext and IsolationChangedInsideFindSetLoop).
-    /// `LockTable()` and a read by `Get` after the read rest on their steps (assumption `flowfield-lookup-key-isolation`).
-    fn lock_after_read_measured(&self, r: &al_builtins::value::RecordState, t: &TableDef) -> bool {
-        let calc = self.calc_of(t);
-        let mut lookups = t.keys[r.key].iter().filter(|&&p| calc(p).is_some());
-        lookups.all(|&p| matches!(t.fields[p].ty, RtType::Date))
-    }
-
     /// The one place that makes a stamp: `rec` has just read its row through a measured fill of
     /// [`super::flowfield_key`]. `forward`: by `FindSet`.
     pub(super) fn stamp_lookup_walk(&self, rec: &Rec, t: &TableDef, forward: bool) {
@@ -131,7 +135,7 @@ impl Session {
                     writes,
                     rollbacks: self.rollbacks,
                     point: true,
-                    lock_kept: self.lock_after_read_measured(&r, t),
+                    lock_kept: false,
                 })),
                 own_moved: false,
                 source_written: false,
@@ -249,6 +253,8 @@ impl Session {
             return;
         }
         if let Some(op) = RecordOp::from_name(method) {
+            // No cell has `ReadIsolation` or `LockTable` on a RecordRef after a read.
+            Self::set_lock_kept(rec, false);
             Self::method_on_walk(op, rec, args);
         }
     }
@@ -281,6 +287,14 @@ impl Session {
             };
         let before = equal.then(|| rec.borrow().key_walk.turned());
         let find_only = self.find_only_after(method, rec, t, args);
+        // No cell has a write between the read and `ReadIsolation` or `LockTable()`.
+        if matches!(method, RecordOp::ReadIsolation | RecordOp::LockTable) {
+            let unwritten =
+                (rec.borrow().key_walk.stand.stamp.as_deref()).is_some_and(|s| self.stamp_unwritten(rec, t, s));
+            if !unwritten {
+                Self::set_lock_kept(rec, false);
+            }
+        }
         Self::method_on_walk(method, rec, args);
         if find_only.is_some() {
             return Ok(WalkFrom::FindOnly(KeyWalk {
@@ -325,6 +339,10 @@ impl Session {
     ) {
         match from {
             WalkFrom::Next(mut walk) => {
+                // No cell has `ReadIsolation` or `LockTable()` after a `Next`.
+                if let Some(stamp) = walk.stand.stamp.as_deref_mut() {
+                    stamp.lock_kept = false;
+                }
                 let stepped = one_step(args) && matches!(done, Ok(Value::Integer(1)));
                 let mut r = rec.borrow_mut();
                 if !stepped || !goes_forward(&walk, &r) {
@@ -367,6 +385,22 @@ impl Session {
                     rec.borrow_mut().set_read_of_key_walk();
                 }
             }
+        }
+        // The reads with a cell for a `ReadIsolation` or `LockTable()` after them, none in a page background task
+        // (corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_DateKey). `Get` stamps in its own fill.
+        let read = matches!(
+            method,
+            RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast | RecordOp::Get
+        );
+        if read && self.pages.bg_worker.is_none() && !matches!(done, Err(_) | Ok(Value::Boolean(false))) {
+            Self::set_lock_kept(rec, true);
+        }
+    }
+
+    /// [`Stamp::lock_kept`] of the stamp of `rec`, when it has one.
+    fn set_lock_kept(rec: &Rec, kept: bool) {
+        if let Some(stamp) = rec.borrow_mut().key_walk.stand.stamp.as_deref_mut() {
+            stamp.lock_kept = kept;
         }
     }
 

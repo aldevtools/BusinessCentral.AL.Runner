@@ -66,7 +66,7 @@ pub struct Stamp {
     pub rollbacks: u64,
     /// Read by `Get` or `GetBySystemId`, with no other read since. A set read keeps looked up values that `Find('=')` compares.
     pub point: bool,
-    /// `ReadIsolation` and `LockTable()` leave the stamp: measured after a read under this key.
+    /// `ReadIsolation` and `LockTable()` leave the stamp: a measured read left it on a Record, with no `Next` since.
     pub lock_kept: bool,
 }
 

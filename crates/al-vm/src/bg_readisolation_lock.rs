@@ -57,7 +57,7 @@ use crate::state::TxWriteKind;
 type Rec = Rc<RefCell<RecordState>>;
 
 /// The IsolationLevel member ReadCommitted (`al_builtins::sysenum`, "isolationlevel").
-const ISOLATION_READ_COMMITTED: i32 = 2;
+pub(crate) const ISOLATION_READ_COMMITTED: i32 = 2;
 
 /// The start of every refusal of this module.
 const REFUSAL: &str = "page background task read under ReadIsolation";
