@@ -37,13 +37,28 @@ preview: default layout	extension Word	corpus-pr3053:"XLP Preview Tests"/ExtWord
 preview: default layout	extension Excel rendering	corpus-pr3053:"XLP Preview Tests"/ExtRenderingExcel_PreviewIsHidden
 preview: default layout	two kinds	NOT MEASURED in the corpus header
 preview: default layout	DefaultLayout Excel	NOT MEASURED
+preview: default layout	extension Word rendering without a property	corpus-pr3053:"XLP Preview Tests"/ExtRenderingWord_PreviewIsHidden
+preview: default layout	extension RDLC rendering without a property	corpus-pr3053:"XLP Preview Tests"/ExtRenderingRdlc_PreviewIsShown
+preview: default layout	own RDLC + extension Word rendering	corpus-pr3053:"XLP Preview Tests"/OwnRdlcAndExtRenderingWord_PreviewIsShown
+preview: default layout	own RDLC + extension Excel rendering	corpus-pr3053:"XLP Preview Tests"/OwnRdlcAndExtRenderingExcel_PreviewIsShown
+preview: default layout	own Word + extension RDLC rendering	corpus-pr3053:"XLP Preview Tests"/OwnWordAndExtRenderingRdlc_PreviewIsHidden
+preview: default layout	own Word + extension Word rendering	corpus-pr3053:"XLP Preview Tests"/OwnWordAndExtRenderingWord_PreviewIsHidden
+preview: default layout	own rendering Word + extension Word rendering	corpus-pr3053:"XLP Preview Tests"/OwnRenderingWordAndExtRenderingWord_PreviewIsHidden
+preview: default layout	own Excel + extension Excel rendering	corpus-pr3053:"XLP Preview Tests"/OwnExcelAndExtRenderingExcel_PreviewIsHidden
+preview: default layout	own Excel rendering + extension Excel rendering	corpus-pr3053:"XLP Preview Tests"/OwnRenderingExcelAndExtRenderingExcel_PreviewIsHidden
 preview: extension trigger	none	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
 preview: extension trigger	present	corpus-pr3053:"XLP Preview Tests"/ExtRdlcWithTrigger_PreviewIsShown
 preview: extension content without a layout	trigger only	corpus-pr3053:"XLP Preview Tests"/ExtTriggerOnly_PreviewIsHidden
 preview: number of extensions	1	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
 preview: number of extensions	2	corpus-pr3053:"XLP Preview Tests"/TwoExtRdlc_PreviewIsShown
 preview: opened by	Report.Run	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
-preview: opened by	Report.RunModal	NOT MEASURED
+preview: opened by	Report.RunModal	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: opened by	variable Run	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: opened by	variable RunModal	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: opened by	RunRequestPage	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: variable run shape	no extension rendering layout without a property	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: variable run shape	extension Excel rendering on a report without a layout	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRenderingExcel
+preview: variable run shape	any other extension rendering layout without a property	NOT MEASURED keeps the refusal
 excel: default declaration	rendering default Excel	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
 excel: default declaration	DefaultLayout Excel	NOT MEASURED a run next to extensions stays refused
 excel: extensions	none	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
@@ -53,9 +68,14 @@ excel: extensions	trigger only	corpus-pr3053:"XLP Excel Default Tests"/NoRequest
 excel: OnInitReport	present	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
 excel: OnInitReport	absent	corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
 excel: request page	none	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
-excel: request page	Print and Preview	corpus-pr3053:"XLP Excel Default Tests"/RequestPage_NoExtension
+excel: request page	OK	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
+excel: request page	Cancel	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
+excel: request page	Preview	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
+excel: request page	Print	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
+excel: request page	return	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
 excel: route	Run	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
 excel: route	variable Run	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
 excel: route	Execute	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
 excel: route	SaveAs Pdf	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
 excel: route	RunModal	corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
+excel: route	variable RunModal	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPageEveryOpener_NoExtension

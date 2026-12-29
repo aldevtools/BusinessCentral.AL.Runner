@@ -125,7 +125,10 @@ impl Session {
     /// the page of `RunRequestPage`, in another `RunModal` and on a report with SaveValues they are not pinned and refused.
     /// The CloseAction they close with formats as their name (:731 `rp close Preview`, :750 `rp close Print`), a member the
     /// Action type here does not have: a request page with an OnQueryClosePage is refused.
-    pub(super) fn request_preview_print_pinned(&self, st: &St, which: &str) -> Result<(), Signal> {
+    ///
+    /// The lookup of the action and its `Invoke` (`invoking`) both ask. In another `RunModal` only the lookup of a Preview
+    /// with a measured `Visible` passes, so that `Visible` and `Enabled` can be read; `Invoke` stays refused.
+    pub(super) fn request_preview_print_pinned(&self, st: &St, which: &str, invoking: bool) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let o = &self.engine.program.objects[object];
         let report = o.report.as_ref();
@@ -137,7 +140,10 @@ impl Session {
                 return Ok(());
             }
             "the page RunRequestPage opens"
-        } else if self.report.run_modal && !report.is_some_and(|r| r.excel_rendering_default()) {
+        } else if self.report.run_modal
+            && !report.is_some_and(|r| r.excel_rendering_default())
+            && (invoking || which != "Preview" || report.and_then(|r| self.preview_cell(r)).is_none())
+        {
             "the request page of a report started by RunModal"
         } else if o
             .properties
