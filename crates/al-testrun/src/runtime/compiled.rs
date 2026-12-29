@@ -830,6 +830,7 @@ impl Compiled {
 #[derive(Default)]
 pub struct Warm {
     pub(crate) slot: Option<WarmSlot>,
+    compiles: u64,
 }
 
 pub(crate) struct WarmSlot {
@@ -860,6 +861,11 @@ impl Warm {
     /// The compile that is kept.
     pub fn compiled(&self) -> Option<&Compiled> {
         self.slot.as_ref().map(|s| &s.compiled)
+    }
+
+    /// How often this has compiled, a complete and an incremental compile alike.
+    pub fn compiles(&self) -> u64 {
+        self.compiles
     }
 
     /// Runs like [`CorpusRuntime::try_run_suites_with`], keeping the compile for the next call. `key` names everything
@@ -904,8 +910,32 @@ impl Warm {
         suites: &[SuiteRun],
         opts: &RunOptions,
     ) -> Result<(CorpusRuntime, WarmUse), String> {
-        use std::hash::{Hash, Hasher};
         let compile_started = std::time::Instant::now();
+        let used = self.compile_with_resources(key, files, resources, build, symbols, target, suites, opts)?;
+        let compile_time = compile_started.elapsed();
+        let slot = self.slot.as_ref().expect("a compile is kept");
+        // The compile has no selection (`only: None`, not lean), so its outcomes are the full run's: nothing is redone
+        // (`narrowing::Narrowing::Full`) and the tests stream as they finish.
+        let mut rt = CorpusRuntime::run_compiled_kept(&slot.compiled, target, dotnet, opts, true);
+        rt.phases.warm_compile = Some(compile_time);
+        Ok((rt, used))
+    }
+
+    /// The compile of [`Warm::run_with_resources`] without its run: the same kept compile, so a run with the same
+    /// arguments that follows compiles nothing (issue 10393).
+    #[allow(clippy::too_many_arguments)]
+    pub fn compile_with_resources(
+        &mut self,
+        key: &str,
+        files: &[FileChange<'_>],
+        resources: Option<&[&Resources]>,
+        build: impl FnOnce() -> (Vec<al_sema::workspace::AppSource>, Vec<al_sema::AppKind>, Vec<Manifest>),
+        symbols: &BTreeSet<String>,
+        target: Option<&al_version::Target>,
+        suites: &[SuiteRun],
+        opts: &RunOptions,
+    ) -> Result<WarmUse, String> {
+        use std::hash::{Hash, Hasher};
         let mut build = Some(build);
         let hashes: Vec<(usize, String, u64)> = files
             .iter()
@@ -920,11 +950,11 @@ impl Warm {
         let mut broken = false;
         // The kept compile is made for its runs: it reads them (the baseline decision, `may_skip_baseline`; the
         // selected tests, `selected_tests`; the key of the workspace layer) and its run phase runs them
-        // (`Compiled::suites`). So it is reused only by a request with the same runs (al-runner issue 10210: serve's
-        // `settle_wrapper` compiles a statement list with no runs, and the run that followed reused that compile and
-        // ran nothing). The runs are compared here, not put in `key`: they are this call's `suites`, numbered by the
-        // caller, and the slot keeps them as given (the compile renumbers its copy). The selection (`opts.only`) is
-        // not a run: another selection still reuses the compile (issue 7978).
+        // (`Compiled::suites`). So it is reused only by a request with the same runs (al-runner issue 10210: a compile
+        // made with no runs was reused by the run that followed, which then ran nothing). The runs are compared here,
+        // not put in `key`: they are this call's `suites`, numbered by the caller, and the slot keeps them as given
+        // (the compile renumbers its copy). The selection (`opts.only`) is not a run: another selection still reuses
+        // the compile (issue 7978).
         if let Some(slot) = self.slot.as_mut().filter(|s| s.key == key && s.suites == suites) {
             let same_files = slot.files.len() == hashes.len()
                 && slot.files.iter().zip(&hashes).all(|(a, b)| a.0 == b.0 && a.1 == b.1);
@@ -948,6 +978,7 @@ impl Warm {
                     match slot.compiled.update_files(&changed) {
                         Ok(()) => {
                             slot.files = hashes.clone();
+                            self.compiles += 1;
                             reusable = true;
                             used = WarmUse::Updated;
                             // ALRUNNER_CHECK_INCREMENTAL=1: a complete compile of the same texts must hold the same
@@ -1002,6 +1033,7 @@ impl Warm {
             }
             let compiled =
                 CorpusRuntime::compile_suites(apps, kinds, &manifests, symbols, target, suites, &compile_opts)?;
+            self.compiles += 1;
             self.slot = Some(WarmSlot {
                 key: key.to_string(),
                 files: hashes,
@@ -1013,12 +1045,7 @@ impl Warm {
         if let Some(resources) = resources {
             slot.compiled.set_resources(resources);
         }
-        let compile_time = compile_started.elapsed();
-        // The compile has no selection (`only: None`, not lean), so its outcomes are the full run's: nothing is redone
-        // (`narrowing::Narrowing::Full`) and the tests stream as they finish.
-        let mut rt = CorpusRuntime::run_compiled_kept(&slot.compiled, target, dotnet, opts, true);
-        rt.phases.warm_compile = Some(compile_time);
-        Ok((rt, used))
+        Ok(used)
     }
 
     /// Drops what is kept.

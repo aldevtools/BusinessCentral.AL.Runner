@@ -1,0 +1,1 @@
+Tooling change no AL code sees: which compile a warm serve server keeps and reuses; `al-runner test` compiles and runs as before. Rust tests cover it (tests/serve.rs, serve.rs).
