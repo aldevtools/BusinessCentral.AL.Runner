@@ -215,6 +215,7 @@ mod update_new_line_filter;
 mod update_no_arg_never_run;
 mod validate_filter_refresh;
 mod validate_xrec_main_path;
+mod vetoed_write;
 mod view_blank_date;
 mod view_boolean_filter_text;
 mod view_filters_unprobed;

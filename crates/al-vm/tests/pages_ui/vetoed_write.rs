@@ -1,0 +1,238 @@
+//! A write on a TestPage that does not reach the store as typed (open corpus PR 3020): a No on the insert a SetValue makes
+//! (`pages/vetoed_insert.rs`), a No on the modify of a list row (`pages/vetoed_edit.rs`), and an insert that meets a stored
+//! key (`pages/insert_on_stored_key.rs`). The corpus and the standalone probe app pin each value. The routes that need a
+//! page handler are in the neighbor app.
+
+use al_builtins::assumptions::{Assumption, take_hits};
+use al_builtins::native::Signal;
+use al_testkit::{run_in, text};
+
+const SRC: &str = r#"
+table 75460 "VW Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+page 75461 "VW Card"
+{
+    PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin Result := false; end;
+}
+page 75462 "VW List"
+{
+    PageType = List; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin Result := false; end;
+}
+page 75470 "VW Named No List"
+{
+    PageType = List; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnModifyRecord() Result: Boolean begin Result := false; end;
+}
+page 75463 "VW Boom Card"
+{
+    PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) {
+        field(Id; Rec.Id) { trigger OnValidate() begin if Rec.Id = 9 then Error('key boom'); end; }
+        field(Name; Rec.Name) { trigger OnValidate() begin Error('boom'); end; } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin Result := false; end;
+}
+page 75464 "VW Temp List"
+{
+    PageType = List; SourceTable = "VW Row"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin Result := false; end;
+}
+page 75465 "VW Exit No List"
+{
+    PageType = List; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnModifyRecord(): Boolean begin exit(false); end;
+}
+page 75466 "VW Bare Exit List"
+{
+    PageType = List; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnModifyRecord() Result: Boolean begin Result := false; exit; end;
+}
+page 75467 "VW Yes Card"
+{
+    PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } }
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin exit(true); end;
+}
+page 75468 "VW Plain Card"
+{
+    PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } }
+}
+codeunit 75469 VW
+{
+    local procedure Seed()
+    var Row: Record "VW Row";
+    begin
+        Row.Id := 2; Row.Name := 'a'; Row.Insert();
+        Row.Id := 3; Row.Name := 'c'; Row.Insert();
+        Commit();
+    end;
+    local procedure Rows() R: Text
+    var Row: Record "VW Row";
+    begin
+        if Row.FindSet() then repeat R += Format(Row.Id) + Row.Name + ','; until Row.Next() = 0;
+    end;
+    local procedure Code(): Text
+    begin
+        exit(GetLastErrorCode() + ' ');
+    end;
+    procedure CardClose() R: Text
+    var P: TestPage "VW Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b'); R := Code() + P.Name.Value() + ' ' + Rows();
+    end;
+    procedure ListClose() R: Text
+    var P: TestPage "VW List";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b'); R := Code() + P.Name.Value() + ' ';
+        asserterror P.Close(); R += Code() + Rows();
+    end;
+    procedure ListEditNewClose() R: Text
+    var P: TestPage "VW List";
+    begin
+        Seed(); P.OpenEdit(); P.New(); P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b'); R := Code();
+        asserterror P.Close(); R += Code() + Rows();
+    end;
+    procedure TempListClose() R: Text
+    var P: TestPage "VW Temp List";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b'); R := Code();
+        asserterror P.Close(); R += Code() + Rows();
+    end;
+    procedure NameRefused() R: Text
+    var P: TestPage "VW Boom Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b'); R := Code() + '[' + P.Name.Value() + '] ';
+        P.Close(); R += Rows();
+    end;
+    procedure KeyRefused() R: Text
+    var P: TestPage "VW Boom Card";
+    begin
+        Seed(); P.OpenNew();
+        asserterror P.Id.SetValue(9); R := Code();
+        asserterror P.Name.SetValue('b'); R += GetLastErrorText() + ' ';
+        P.Close(); R += Rows();
+    end;
+    local procedure ListScope()
+    var P: TestPage "VW List";
+    begin
+        P.OpenNew(); P.Id.SetValue(1); P.Name.SetValue('b');
+    end;
+    procedure ListScopeEnd(): Text
+    begin
+        Seed(); asserterror ListScope(); exit(Code() + Rows());
+    end;
+    procedure NamedNoPrevious() R: Text
+    var P: TestPage "VW Named No List";
+    begin
+        Seed(); P.OpenEdit(); P.Name.SetValue('b'); P.Next(); R := P.Name.Value() + ' ';
+        P.Previous(); R += P.Name.Value() + ' '; P.Close(); R += Rows();
+    end;
+    procedure ExitNoPrevious() R: Text
+    var P: TestPage "VW Exit No List";
+    begin
+        Seed(); P.OpenEdit(); P.Name.SetValue('b'); P.Next(); R := P.Name.Value() + ' ';
+        P.Previous(); R += P.Name.Value() + ' '; P.Close(); R += Rows();
+    end;
+    procedure BareExitPrevious(): Text
+    var P: TestPage "VW Bare Exit List";
+    begin
+        Seed(); P.OpenEdit(); P.Name.SetValue('b'); P.Next(); P.Previous(); exit(P.Name.Value());
+    end;
+    procedure StoredKeyClose() R: Text
+    var P: TestPage "VW Yes Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(2);
+        asserterror P.Name.SetValue('b'); R := Code() + '[' + P.Name.Value() + '] ';
+        P.Close(); R += Rows();
+    end;
+    procedure StoredKeyOpenNewClose() R: Text
+    var P: TestPage "VW Yes Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(2);
+        asserterror P.Close(); R := Code() + Rows();
+    end;
+    procedure StoredKeyNoTrigger() R: Text
+    var P: TestPage "VW Plain Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(2);
+        asserterror P.Name.SetValue('b'); R := Code() + Rows();
+    end;
+}
+"#;
+
+fn flagged(proc: &str, want: &str) {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "VW", proc)), want, "{proc}");
+    assert!(!take_hits().is_empty(), "{proc}: clean");
+}
+
+#[test]
+fn a_vetoed_insert_raises_at_the_write_and_close_differs_by_page_type() {
+    // Close of the Card raises an unhandled message, which needs a test run: the neighbor app has it.
+    flagged("CardClose", "TestValidation b 2a,3c,");
+    flagged("ListClose", "TestValidation b TestWrapped 2a,3c,");
+}
+
+#[test]
+fn a_vetoed_insert_is_held_on_the_other_opens() {
+    flagged("ListEditNewClose", "TestValidation TestWrapped 2a,3c,");
+    flagged("TempListClose", "TestValidation TestWrapped 2a,3c,");
+}
+
+#[test]
+fn a_refused_value_at_a_vetoed_insert_closes_cleanly() {
+    flagged("NameRefused", "TestValidation [] 2a,3c,");
+    flagged(
+        "KeyRefused",
+        "TestValidation Validation error for Field: Name,  Message = 'This field cannot be validated since the key fields are not valid.' 2a,3c,",
+    );
+}
+
+#[test]
+fn the_end_of_the_scope_closes_a_vetoed_insert() {
+    flagged("ListScopeEnd", "DB:RecordNotFound 2a,3c,");
+}
+
+#[test]
+fn previous_shows_the_typed_row_after_the_named_no_only() {
+    flagged("NamedNoPrevious", "c b 2a,3c,");
+    // The page's own `exit(false)` is pinned: it runs no assumption.
+    assert_eq!(text(run_in(SRC, "VW", "ExitNoPrevious")), "c a 2a,3c,");
+    let r = run_in(SRC, "VW", "BareExitPrevious");
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(w)) if w.contains("with an exit statement vetoed")),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn an_insert_on_a_stored_key_fails_once_at_the_write() {
+    flagged("StoredKeyClose", "TestValidation [] 2a,3c,");
+    flagged("StoredKeyOpenNewClose", "TestWrapped 2a,3c,");
+}
+
+#[test]
+fn a_stored_key_on_a_page_without_on_insert_record_keeps_mains_error() {
+    take_hits();
+    assert_eq!(
+        text(run_in(SRC, "VW", "StoredKeyNoTrigger")),
+        "DB:RecordExists 2a,3c,"
+    );
+    assert_eq!(take_hits(), Vec::<Assumption>::new());
+}
