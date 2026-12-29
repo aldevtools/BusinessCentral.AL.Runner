@@ -4,18 +4,18 @@
 //! The set is a property of the table in the session. A Record or RecordRef call of a variable that does not hold it
 //! behaves as if the variable carried the set in its own filter group 1: [`Session::every_call`] hands it over for the one
 //! call. The set is never kept on the variable. Keyed access (Get, GetBySystemId, a write by primary key) reads no filter,
-//! so the set changes nothing there. A call that sets filters while its variable stands in group 1 changes the set
-//! ([`Session::view_changes_set`]). [`Session::rest`] names the one condition of each call that stays refused.
+//! so the set changes nothing there. A call that sets a filter of a variable that stands in group 1 writes the set,
+//! whichever variable it is ([`Session::group1_write`]). [`Session::rest`] names the one condition of each call that stays
+//! refused.
 //!
 //! The older rules of `group1_use` run first because their calls are pinned: a pass through them is clean, one through this
 //! module is flagged. The bump that pins the cells of issue 12500 can delete those lists.
-//! Entry points: `every_call` (by `group1_use`), `field_set_by_any` (by `group1_set`), `view_changes_set` (by
-//! `with_group1`), `holds_row_outside_set` (by `partial.rs` `load_fields_row`), `group1_set_reads_other_tables` (by
+//! Entry points: `every_call` (by `group1_use`), `field_set_by_any` (by `group1_set`), `group1_write` (by the two callers of
+//! `with_group1`), `group1_written` (by `with_group1`), `holds_row_outside_set` (by `partial.rs` `load_fields_row`), `group1_set_reads_other_tables` (by
 //! `records/delete_all_flow.rs`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::LibraryValue;
 use al_ir::CalcMethod;
 
 /// The calls that hand the variable to another one or to another table, or run code on it without reading its view: they
@@ -29,24 +29,18 @@ fn reads_no_set(op: Group1Op) -> bool {
     }
 }
 
-/// The calls beside SetRange and SetFilter that set filters in the group the variable stands in.
-fn sets_view(op: Group1Op) -> bool {
-    matches!(
-        op,
-        Group1Op::Record(RecordOp::SetView | RecordOp::SetRecFilter) | Group1Op::RecordRef("SetView" | "SetRecFilter")
-    )
-}
-
-/// The source record of a Copy or CopyFilters.
-fn copy_source(op: Group1Op, args: &[Value]) -> Option<Rec> {
-    match (op, args.first()) {
-        (Group1Op::Record(RecordOp::Copy | RecordOp::CopyFilters), Some(Value::Record(r))) => Some(r.clone()),
-        (Group1Op::RecordRef("Copy"), Some(Value::Library(_, lib))) => match &*lib.borrow() {
-            LibraryValue::RecordRef(r) => Some(r.clone()),
-            _ => None,
-        },
-        _ => None,
-    }
+/// A call beside SetRange and SetFilter that sets a filter in filter group 1, noted before it runs
+/// ([`Session::group1_write`]).
+pub(crate) struct Group1Write {
+    /// The variable whose filters the call sets, on table `table`; it stands in group 1.
+    target: Rec,
+    table: u32,
+    method: RecordOp,
+    set: Group1Set,
+    /// `target` is a Record variable of AL code.
+    by_record: bool,
+    /// `target` holds the set, or its table has none.
+    holds: bool,
 }
 
 impl Session {
@@ -77,7 +71,6 @@ impl Session {
             filters: e.filters.clone(),
             step,
             asks: Self::write_trigger(op),
-            sets_view: sets_view(op) && rec.borrow().filter_group == 1,
         })
     }
 
@@ -90,10 +83,15 @@ impl Session {
             Group1Op::Record(RecordOp::Truncate) | Group1Op::RecordRef("Truncate") => {
                 return Some("Truncate under such a filter".to_string());
             }
+            Group1Op::Record(RecordOp::LoadFields) | Group1Op::RecordRef("LoadFields")
+                if Self::row_out_of_own_filters(rec) =>
+            {
+                return Some(
+                    "LoadFields of a row outside the filters by a temporary record or one with filters of its own"
+                        .to_string(),
+                );
+            }
             _ => {}
-        }
-        if let Some(why) = self.unmeasured_call(rec, e, op, args) {
-            return Some(why.to_string());
         }
         if e.temporary_not_at_clears.is_some() {
             return Some("the filter is the '<>@' a temporary record set".to_string());
@@ -108,54 +106,12 @@ impl Session {
         if self.database_trigger_on(rec, op) {
             return Some("the write raises a global database trigger".to_string());
         }
-        if copy_source(op, args).is_some_and(|s| !group1_signature(&s.borrow()).is_empty()) {
-            return Some("the source of the copy holds filters in filter group 1 of its own".to_string());
-        }
         let group = rec.borrow().filter_group;
         let filtered = |field: &Value| matches!(field, Value::Integer(p) if e.filters.iter().any(|f| usize::try_from(*p) == Ok(f.field)));
         if matches!(op, Group1Op::Record(RecordOp::CopyFilter)) && group == 1 && args.first().is_some_and(filtered) {
             return Some("CopyFilter in filter group 1 of a field the filter is on".to_string());
         }
-        // What it copies would be a filter of the target table's set, which no cell measured.
-        let into_group1 = |target: &Value| matches!(target, Value::Record(t) if t.borrow().filter_group == 1);
-        if matches!(op, Group1Op::Record(RecordOp::CopyFilter)) && args.get(1).is_some_and(into_group1) {
-            return Some("CopyFilter into a record that stands in filter group 1".to_string());
-        }
         None
-    }
-
-    /// The calls no cell has, each with its condition.
-    fn unmeasured_call(&self, rec: &Rec, e: &Entry, op: Group1Op, args: &[Value]) -> Option<&'static str> {
-        // The cell's source holds a filter in group 0 (cell TransferFields: `O.SetRange(Id, 2, 4)`).
-        let filtered_source =
-            || matches!(args.first(), Some(Value::Record(s)) if s.borrow().filters.iter().any(|f| f.group != 0));
-        match op {
-            Group1Op::Record(RecordOp::Consistent) | Group1Op::RecordRef("Consistent") => Some("Consistent"),
-            Group1Op::Record(RecordOp::DeleteLink) | Group1Op::RecordRef("DeleteLink") => Some("DeleteLink"),
-            Group1Op::Record(RecordOp::CopyLinks) | Group1Op::RecordRef("CopyLinks") => Some("CopyLinks"),
-            Group1Op::Record(RecordOp::TransferFields) if filtered_source() => {
-                Some("TransferFields from a record that holds filters in a group other than 0")
-            }
-            Group1Op::Record(RecordOp::Next) | Group1Op::RecordRef("Next") if Self::reads_on_from_before(rec, e) => {
-                Some("Next from a row the variable did not read under the filter")
-            }
-            Group1Op::Record(RecordOp::LoadFields) | Group1Op::RecordRef("LoadFields")
-                if Self::row_out_of_own_filters(rec) =>
-            {
-                Some("LoadFields of a row outside the filters by a temporary record or one with filters of its own")
-            }
-            // The calls of cells T_RRNone and T_GetTable.
-            Group1Op::RecordRef("GetTable" | "GetFilters" | "Count" | "FindSet" | "Next" | "Field") => None,
-            Group1Op::RecordRef(_) if rec.borrow().temporary => Some("the RecordRef is temporary"),
-            _ => None,
-        }
-    }
-
-    /// A Next of `rec` would step on from a row it got before the set `e` was made, or from another variable. A database
-    /// record that holds no row reads as after no read (cell NextNoFind).
-    fn reads_on_from_before(rec: &Rec, e: &Entry) -> bool {
-        let r = rec.borrow();
-        (r.temporary || r.position.is_some() || r.row_id.is_some()) && !e.read_a_row(rec)
     }
 
     /// `rec` holds no row that passes its filters, and it is not the measured record: a database record with no filter of
@@ -240,16 +196,56 @@ impl Session {
         })
     }
 
-    /// After a call that sets filters on `rec` in group 1: each field it filtered replaces that field's filter in the set of
-    /// `table`, for every variable; the other fields' filters stay. A call that left no filter changes nothing.
-    pub(super) fn view_changes_set(&mut self, rec: &Rec, table: u32) -> Result<(), Signal> {
-        let own = group1_signature(&rec.borrow());
-        let held = self.global_group1.filters.by_table.get(&table);
-        if own.is_empty() || held.is_none_or(|e| e.signature == own) {
-            return Ok(());
+    /// What the call `op` of `rec` writes to filter group 1; `None`: nothing, or it is a SetRange or SetFilter
+    /// ([`Session::set_global_group_filter`]). SetView and SetRecFilter write the fields they filter, CopyFilter writes the
+    /// one field of its target (cells C5* and C6*: by the holder, by another variable and with no set yet).
+    pub(crate) fn group1_write(&self, rec: &Rec, op: Group1Op, args: &[Value]) -> Option<Group1Write> {
+        use RecordOp::{CopyFilter, SetRecFilter, SetView};
+        let (target, method, set, by_record) = match (op, args) {
+            (Group1Op::Record(CopyFilter), [_, Value::Record(target), Value::Integer(to)]) => {
+                (target, CopyFilter, Group1Set::Field(usize::try_from(*to).ok()?), true)
+            }
+            (Group1Op::Record(m @ (SetView | SetRecFilter)), _) => {
+                (rec, m, Group1Set::View, self.is_al_record_call(m, rec))
+            }
+            (Group1Op::RecordRef("SetView"), _) => (rec, SetView, Group1Set::View, false),
+            (Group1Op::RecordRef("SetRecFilter"), _) => (rec, SetRecFilter, Group1Set::View, false),
+            _ => return None,
+        };
+        let r = target.borrow();
+        if r.filter_group != 1 {
+            return None;
         }
-        self.note_group1(table, rec, true, Group1Set::View)?;
-        self.group1_changed_in_export(table, RecordOp::SetView)
+        let entry = self.global_group1.filters.by_table.get(&r.table);
+        let holds = entry.is_none_or(|e| e.signature.is_empty() || e.signature == group1_signature(&r));
+        Some(Group1Write {
+            target: target.clone(),
+            table: r.table,
+            method,
+            set,
+            by_record,
+            holds,
+        })
+    }
+
+    /// The call of `w` ran: what it left in group 1 of its variable goes into the set of the table, for every variable. A
+    /// variable that held the set holds the new one. A SetView that left no filter changes nothing.
+    pub(super) fn group1_written(&mut self, w: Group1Write) -> Result<(), Signal> {
+        let left = group1_signature(&w.target.borrow());
+        let mut changed = false;
+        if !(left.is_empty() && matches!(w.set, Group1Set::View)) {
+            self.global_group1.note_worker_session(w.table);
+            self.global_group1.note_worker_filter(w.table);
+            changed = self.write_group1((w.table, &w.target), w.method, (w.by_record, !w.holds), w.set)?;
+        }
+        let entry = self.global_group1.filters.by_table.get(&w.table).filter(|_| w.holds);
+        let mut r = w.target.borrow_mut();
+        r.filters.retain(|f| f.group != 1);
+        r.filters.extend(entry.iter().flat_map(|e| e.filters.iter().cloned()));
+        if changed || group1_signature(&r) != left {
+            assume(Assumption::GroupOneSetEveryCall);
+        }
+        Ok(())
     }
 
     /// A `DeleteAll(true)` of `rec` on table `t`, which has no OnDelete trigger, runs as `DeleteAll()` (cell DeleteAll under

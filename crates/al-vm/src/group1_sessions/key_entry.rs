@@ -48,7 +48,6 @@ impl Session {
             filters: e.filters.clone(),
             step: LoopStep::Other,
             asks: None,
-            sets_view: false,
         };
         match (method, args) {
             // Neither reads a row: Copy takes the other record's filters (:1311), GetView(false) shows the reader's own

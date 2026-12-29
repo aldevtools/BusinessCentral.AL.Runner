@@ -20,11 +20,14 @@
 //! as they were after the task (:489, :521) ([`Group1Filters::enter_worker`], [`Group1Filters::leave_worker`]). What the
 //! worker may do on a table whose entry it runs without is in `worker.rs`.
 //!
-//! Modules: `forms` (the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
+//! `write_group1` is the one write of a set: SetRange and SetFilter reach it by `set_global_group_filter`, every other call
+//! that sets a filter in group 1 by `group1_write` in `every_call.rs`.
+//!
+//! Modules: `every_call` (every other call of a variable that does not hold the set), `forms`(the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
 //! second variable's SetFilter or SetRange changes; assumption `group-one-filter-forms-other-variable`), `key_entry` (an
 //! entry on a Code key field), `main_rows` (rows read without the set, beside a call only the assumption runs), `running_export` (the set changes while an XmlPort reads the table),
 //! `worker` (a page background task's worker). `measured_read` here holds the calls corpus:"REC FG1 Other Variable"
-//! measured for the pinned one-Integer entry; a call that neither it nor a module allows is refused.
+//! measured for the pinned one-Integer entry.
 //! Entry points: `Session::set_global_group_filter`, `group1_use`, `with_group1`, `end_group1_install_session`, `Group1Filters::enter_worker`, `leave_worker`, `worker_owns_group1` (the query
 //! cache's key of a worker's own group 1 filters).
 
@@ -35,6 +38,7 @@ mod main_rows;
 mod running_export;
 mod worker;
 
+pub(crate) use every_call::Group1Write;
 pub(crate) use main_rows::MovedGroup1;
 pub use main_rows::Part;
 
@@ -63,9 +67,6 @@ struct Entry {
     /// The readers whose FindSet read the filters and found a row, and whose Next calls since then found one: only such a
     /// reader's Next reads the filters (`Fresh*`, corpus:"REC FG1 Other Variable"/Fresh1).
     find_set_readers: Vec<Weak<RefCell<RecordState>>>,
-    /// The readers that read a row since this set was made ([`Session::reads_on_from_before`]). Unlike
-    /// `find_set_readers`, no other call takes a reader off.
-    positioned: Vec<Weak<RefCell<RecordState>>>,
     /// The temporary Record that set the measured `<>@` sequence still has this many of its two SetRange clears to run
     /// (AtSignAloneMethods.al:507 `ClearKinds`); it remains when the first clear empties the entry.
     temporary_not_at_clears: Option<(Weak<RefCell<RecordState>>, u8)>,
@@ -220,13 +221,6 @@ impl Entry {
     fn taken_back(&self) -> bool {
         self.signature.is_empty() && self.temporary_not_at_clears.is_none()
     }
-
-    /// `rec` is one of [`Entry::positioned`].
-    fn read_a_row(&self, rec: &Rec) -> bool {
-        self.positioned
-            .iter()
-            .any(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
-    }
 }
 
 impl Group1Filters {
@@ -282,8 +276,7 @@ impl Group1Filters {
             return None;
         }
         let entry = |(&t, e): (&u32, &Entry)| {
-            let mut readers = e.find_set_readers.iter().chain(&e.positioned);
-            let unread = readers.all(|w| w.strong_count() == 0)
+            let unread = e.find_set_readers.iter().all(|w| w.strong_count() == 0)
                 && e.temporary_not_at_clears.is_none()
                 && e.marks == HitBits::EMPTY;
             unread.then(|| {
@@ -316,7 +309,6 @@ impl Group1Filters {
                     filters: e.filters.clone(),
                     setter: e.setter,
                     find_set_readers: Vec::new(),
-                    positioned: Vec::new(),
                     temporary_not_at_clears: None,
                     worker: e.worker,
                     marks: HitBits::EMPTY,
@@ -411,9 +403,33 @@ impl Group1Filters {
 }
 
 impl Session {
-    /// Notes what group 1 of table `table` holds after `rec` ran the set `set`; `by_record`: a Record variable of AL code
-    /// ran it.
-    fn note_group1(&mut self, table: u32, rec: &Rec, by_record: bool, set: Group1Set) -> Result<(), Signal> {
+    /// The one write of the group 1 set of table `table`: `rec` ran `method`, which changes the set as `set` says.
+    /// `by_record`: a Record variable of AL code ran it. `by_another`: `rec` did not hold the set. Whether the set changed.
+    fn write_group1(
+        &mut self,
+        (table, rec): (u32, &Rec),
+        method: RecordOp,
+        (by_record, by_another): (bool, bool),
+        set: Group1Set,
+    ) -> Result<bool, Signal> {
+        let held =
+            |s: &Self| (s.global_group1.filters.by_table.get(&table)).map_or(String::new(), |e| e.signature.clone());
+        let before = held(self);
+        self.note_group1((table, rec), (by_record, by_another), set)?;
+        let changed = held(self) != before;
+        if changed {
+            self.group1_changed_in_export(table, method)?;
+        }
+        Ok(changed)
+    }
+
+    /// Notes what group 1 of the table holds after the set `set` of [`Self::write_group1`], its only caller.
+    fn note_group1(
+        &mut self,
+        (table, rec): (u32, &Rec),
+        (by_record, by_another): (bool, bool),
+        set: Group1Set,
+    ) -> Result<(), Signal> {
         let old = self.global_group1.filters.by_table.get(&table);
         let temporary_not_at_clears = match set {
             Group1Set::TemporaryNotAtSet => Some((Rc::downgrade(rec), 2)),
@@ -438,7 +454,6 @@ impl Session {
             }
             _ => own.cloned().collect(),
         };
-        let by_another = matches!(set, Group1Set::Field(_) | Group1Set::View);
         let by_rule = by_another || old.is_some_and(|e| e.by_rule);
         let field_written = by_another || old.is_some_and(|e| e.field_written);
         // A set that lost its last filter stays, empty: a variable that still holds an old filter, the holder's copy
@@ -463,7 +478,6 @@ impl Session {
             filters,
             setter,
             find_set_readers: Vec::new(),
-            positioned: Vec::new(),
             temporary_not_at_clears,
             marks: HitBits::EMPTY,
             by_rule,
@@ -506,7 +520,6 @@ impl Session {
                 filters: Vec::new(),
                 setter: None,
                 find_set_readers: Vec::new(),
-                positioned: Vec::new(),
                 temporary_not_at_clears: None,
                 worker: WorkerReads::None,
                 by_rule: true,
@@ -596,23 +609,6 @@ impl Group1Op<'_> {
             Group1Op::Page => "A page reading its rows".to_string(),
             Group1Op::RowRead => "A report or XmlPort reading its next row".to_string(),
             Group1Op::OwnRead => "A read of rows by the runtime itself".to_string(),
-        }
-    }
-
-    /// A call that puts a row into the variable when it answers true, or not 0.
-    fn reads_row(self) -> bool {
-        use RecordOp::*;
-        match self {
-            Group1Op::Record(m) => {
-                matches!(m, Get | GetBySystemId | Find | FindFirst | FindLast | FindSet | Next)
-            }
-            Group1Op::RecordRef(m) => {
-                matches!(
-                    m,
-                    "Get" | "GetBySystemId" | "Find" | "FindFirst" | "FindLast" | "FindSet" | "Next"
-                )
-            }
-            Group1Op::Page | Group1Op::RowRead | Group1Op::OwnRead => false,
         }
     }
 
@@ -745,8 +741,6 @@ fn is_definition_read(m: RecordOp) -> bool {
 pub(crate) enum LoopStep {
     FindSet,
     Next,
-    /// A read of a row outside such a loop.
-    Read,
     Other,
 }
 
@@ -763,8 +757,6 @@ pub(crate) enum Group1Use {
         /// The global database trigger of a write whose setup no write asked for yet: the write asks, and is refused when the
         /// answer turns the trigger on ([`Session::write_trigger`]).
         asks: Option<GlobalOp>,
-        /// The call sets filters in group 1, where the variable stands: they change the set ([`Session::view_changes_set`]).
-        sets_view: bool,
     },
 }
 
@@ -780,7 +772,7 @@ enum Group1Set {
     ClearByAnother,
     /// Another variable changes the filter of the field at this position ([`Session::field_set_measured`]).
     Field(usize),
-    /// Another variable's SetView or SetRecFilter in group 1 ([`Session::view_changes_set`]).
+    /// Each field the record filters in group 1 replaces that field's filter in the set ([`Session::group1_write`]).
     View,
     /// The temporary Record set `<>@` in the measured sequence (AtSignAloneMethods.al:507).
     TemporaryNotAtSet,
@@ -814,13 +806,8 @@ impl Session {
         if matches!(set, Group1Set::TemporaryNotAtSet) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
         }
-        let held =
-            |s: &Self| (s.global_group1.filters.by_table.get(&table)).map_or(String::new(), |e| e.signature.clone());
-        let before = held(self);
-        self.note_group1(table, rec, by_record, set)?;
-        if held(self) != before {
-            self.group1_changed_in_export(table, method)?;
-        }
+        let by_another = matches!(set, Group1Set::Field(_));
+        self.write_group1((table, rec), method, (by_record, by_another), set)?;
         Ok(r)
     }
 
@@ -1130,7 +1117,6 @@ impl Session {
             // A reader in group 1 also steps on from FindFirst (assumption `group-one-filter-forms-other-variable`).
             Group1Op::Record(RecordOp::FindFirst) if group == 1 => LoopStep::FindSet,
             Group1Op::Record(RecordOp::Next) => LoopStep::Next,
-            _ if op.reads_row() => LoopStep::Read,
             _ => LoopStep::Other,
         };
         let in_loop = || (entry.find_set_readers.iter()).any(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
@@ -1163,7 +1149,6 @@ impl Session {
                 filters: entry.filters.clone(),
                 step,
                 asks: Self::write_trigger(op),
-                sets_view: false,
             });
         }
         // The calls above that already run stay clean. FieldNo, TableName, TableCaption, FieldName and FieldCaption read the
@@ -1231,19 +1216,26 @@ impl Session {
 
     /// Runs `f` with `use_` applied to `rec`: the entry's group 1 filters of a [`Group1Use::Shared`] are on the record
     /// only for the call, in place of any it holds. The reader stays in its FindSet loop while FindSet
-    /// and Next find a row ([`Entry::find_set_readers`]).
+    /// and Next find a row ([`Entry::find_set_readers`]). `write`: what `f` writes to group 1 ([`Self::group1_write`]).
     pub(crate) fn with_group1(
         &mut self,
         rec: &Rec,
         use_: Group1Use,
+        write: Option<Group1Write>,
         f: impl FnOnce(&mut Self) -> Result<Value, Signal>,
     ) -> Result<Value, Signal> {
+        let f = |s: &mut Self| {
+            let r = f(s)?;
+            if let Some(w) = write {
+                s.group1_written(w)?;
+            }
+            Ok(r)
+        };
         let Group1Use::Shared {
             table,
             filters,
             step,
             asks,
-            sets_view,
         } = use_
         else {
             return f(self);
@@ -1254,12 +1246,7 @@ impl Session {
         let sharing = std::mem::replace(&mut self.global_group1.sharing, true);
         let r = f(self);
         self.global_group1.sharing = sharing;
-        let changed = match sets_view && r.is_ok() {
-            true => self.view_changes_set(rec, table),
-            false => Ok(()),
-        };
         rec.borrow_mut().filters.retain(|f| f.group != 1);
-        changed?;
         if let Some(op) = asks
             && let Ok(t) = self.table(rec)
             && self.global_asked_on(&t, op)
@@ -1270,22 +1257,17 @@ impl Session {
                 t.name
             ));
         }
-        let row = match &r {
-            Ok(Value::Boolean(found)) => *found,
-            Ok(Value::Integer(steps)) => *steps != 0,
+        let found = match (step, &r) {
+            (LoopStep::FindSet, Ok(Value::Boolean(true))) => true,
+            (LoopStep::Next, Ok(Value::Integer(n))) => *n != 0,
             _ => false,
         };
-        let found = row && matches!(step, LoopStep::FindSet | LoopStep::Next);
         if let Some(e) = self.global_group1.filters.by_table.get_mut(&table) {
             let here = Rc::as_ptr(rec);
             e.find_set_readers
                 .retain(|w| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), here));
             if found {
                 e.find_set_readers.push(Rc::downgrade(rec));
-            }
-            if row && step != LoopStep::Other && !e.read_a_row(rec) {
-                e.positioned.retain(|w| w.strong_count() > 0);
-                e.positioned.push(Rc::downgrade(rec));
             }
         }
         r
