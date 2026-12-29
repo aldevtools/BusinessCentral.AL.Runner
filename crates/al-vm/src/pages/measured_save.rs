@@ -62,7 +62,9 @@ impl Session {
         }
         let table = self.table(&rec)?;
         Ok(Self::key_is_blank(&rec, &table)?
-            || !by_test && Self::vetoed_insert_route(&root, column, temporary).is_none() && !self.temporary_card_write(st))
+            || !by_test
+                && Self::vetoed_insert_route(&root, column, temporary).is_none()
+                && !self.temporary_card_write(st))
     }
 
     /// The one cell of a temporary Card: corpus PR 3020, Insert_VetoedOnTemporaryCard_SetValueRaises. No cell measures what
