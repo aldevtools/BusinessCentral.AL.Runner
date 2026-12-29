@@ -152,7 +152,7 @@ fn a_link_from_a_missing_row_refuses_when_a_row_holds_the_default() {
 }
 
 /// The unlinked rows are found by comparing values: the case counts, trailing blanks do not
-/// (corpus-pr3045: "MissingLink_Text_ComparesDefault_TrailingBlanksIgnored").
+/// (corpus-pr3045:"LT OL Link Tests"/MissingLink_Text_ComparesDefault_TrailingBlanksIgnored).
 #[test]
 fn a_right_join_keeps_which_text_rows_count_as_unlinked() {
     assert_eq!(text(run(SRC, "RightByNote")), "0:13 1:11 1:15 2:12 3:14 ");
