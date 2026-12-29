@@ -15,23 +15,36 @@ page 51605 "SW Ws"
             repeater(Rows) { Editable = false; TREE field(LineNo; Rec."Line No.") { } field(Shown; Shown) { } }
         }
     }
-    actions { area(Processing) { action(Nop) { trigger OnAction() begin end; } } }
-    trigger OnAfterGetRecord() begin Shown := Rec."Line No." * 10; L.Add('R' + Format(Rec."Line No.")); end;
+    actions
+    {
+        area(Processing)
+        {
+            action(Nop) { trigger OnAction() begin end; }
+            action(Refill) { trigger OnAction() begin Fill(); end; }
+            action(Upd) { trigger OnAction() begin CurrPage.Update(false); end; }
+        }
+    }
+    GETREC
     var L: Codeunit "SW Log"; Zone: Code[10]; Other: Code[10]; Shown: Integer;
     local procedure Fill() var I: Integer;
     begin
         Rec.DeleteAll();
         for I := 101 to 105 do if I <= L.Last() then begin Rec."Line No." := I; Rec.Indent := (I - 101) mod 3; Rec.Insert(); end;
-        Rec.Get(L.Stand());
-        CurrPage.Update(false);
+        if Rec.Get(L.Stand()) then;
+        case L.Mode() of
+            1: CurrPage.Update(false);
+            2: CurrPage.Update(true);
+        end;
     end;
 }
 table 51604 "SW Row" { fields { field(1; "Line No."; Integer) { } field(2; Indent; Integer) { } } keys { key(PK; "Line No.") { } } }
 codeunit 51606 "SW Log"
 {
     SingleInstance = true;
-    var E: Text; LastNo: Integer; StandNo: Integer;
-    procedure Set(NewLast: Integer; NewStand: Integer) begin LastNo := NewLast; StandNo := NewStand; E := ''; end;
+    var E: Text; LastNo: Integer; StandNo: Integer; UpdateMode: Integer;
+    procedure Set(NewLast: Integer; NewStand: Integer) begin LastNo := NewLast; StandNo := NewStand; E := ''; UpdateMode := 1; end;
+    procedure SetMode(NewMode: Integer) begin UpdateMode := NewMode; end;
+    procedure Mode(): Integer begin exit(UpdateMode); end;
     procedure Last(): Integer begin exit(LastNo); end;
     procedure Stand(): Integer begin exit(StandNo); end;
     procedure Add(T: Text) begin E += T + ';'; end;
@@ -51,20 +64,90 @@ codeunit 51607 C
     procedure TreeTwice(): Text begin Open(105, 101); Ws.Next(); Ws.Zone.SetValue('X'); Note(); exit(Done()); end;
     procedure Action(): Text begin Open(103, 101); Ws.Nop.Invoke(); exit(Done()); end;
     procedure Filter(): Text begin Open(103, 101); Ws.Filter.SetFilter("Line No.", '102..'); exit(Done()); end;
+    procedure NoUpdateAgain(): Text
+    begin
+        Open(103, 101); Ws.Next(); L.SetMode(0); Ws.Zone.SetValue('X'); Out := Ws.LineNo.Value();
+        Ws.First(); Out += ' ' + Ws.LineNo.Value(); Ws.Next(); exit(Out + ' ' + Ws.LineNo.Value());
+    end;
+    procedure NoUpdateEmpty(): Text begin Open(103, 101); L.Set(0, 0); L.SetMode(0); Ws.Zone.SetValue('X'); exit(Done()); end;
+    procedure ActionAfterSave(): Text
+    begin L.Set(103, 101); L.SetMode(2); Ws.OpenEdit(); Ws.Zone.SetValue('X'); Ws.Nop.Invoke(); exit(Done()); end;
+    procedure ActionLater(): Text begin Open(103, 101); Ws.Zone.SetValue('X'); Ws.Nop.Invoke(); exit(Ws.LineNo.Value()); end;
+    procedure ThirdFill(): Text begin Open(103, 101); Ws.Zone.SetValue('X'); Ws.Zone.SetValue('Y'); exit(Done()); end;
+    procedure ActionRefills(): Text begin Open(103, 101); Ws.Refill.Invoke(); exit(Done()); end;
+    procedure ActionUpdates(): Text begin Open(103, 101); Ws.Upd.Invoke(); exit(Done()); end;
+    procedure ActionKept(): Text begin Open(103, 102); Ws.Nop.Invoke(); exit(Ws.LineNo.Value()); end;
 }
 "#;
 
-fn page(tree: bool) -> String {
-    let tree = if tree {
-        "ShowAsTree = true; IndentationColumn = Rec.Indent; IndentationControls = LineNo;"
-    } else {
-        ""
+const GET_RECORD: &str = "trigger OnAfterGetRecord() begin Shown := Rec.\"Line No.\" * 10; L.Add('R' + Format(Rec.\"Line No.\")); end;";
+
+#[derive(Clone, Copy)]
+enum Layout {
+    Flat,
+    Tree,
+    Indented,
+}
+
+fn page(layout: Layout, get_record: bool) -> String {
+    let layout = match layout {
+        Layout::Flat => "",
+        Layout::Tree => {
+            "ShowAsTree = true; IndentationColumn = Rec.Indent; IndentationControls = LineNo;"
+        }
+        Layout::Indented => "IndentationColumn = Rec.Indent; IndentationControls = LineNo;",
     };
-    PAGE.replace("TREE", tree)
+    PAGE.replace("TREE", layout)
+        .replace("GETREC", if get_record { GET_RECORD } else { "" })
 }
 
 fn run(tree: bool, routine: &str) -> String {
-    al_testkit::text(al_testkit::run_in(&page(tree), "C", routine))
+    let layout = if tree { Layout::Tree } else { Layout::Flat };
+    al_testkit::text(al_testkit::run_in(&page(layout, true), "C", routine))
+}
+
+fn refused(layout: Layout, get_record: bool, routine: &str) {
+    let src = page(layout, get_record);
+    let why = al_testkit::refusal(al_testkit::run_in(&src, "C", routine));
+    assert!(
+        why.contains("CurrPage.Update on a page that shows no row"),
+        "{routine}: {why}"
+    );
+}
+
+fn answered(layout: Layout, get_record: bool, routine: &str) -> String {
+    al_testkit::text(al_testkit::run_in(&page(layout, get_record), "C", routine))
+}
+
+/// Cell `Same_NoUpd`: a second fill without `CurrPage.Update` shows what one with it shows.
+#[test]
+fn a_second_fill_without_update_keeps_the_row_of_the_client() {
+    assert_eq!(
+        answered(Layout::Flat, false, "NoUpdateAgain"),
+        "102 101 102"
+    );
+    assert_eq!(
+        answered(Layout::Flat, true, "NoUpdateAgain"),
+        "102 101 102"
+    );
+}
+
+#[test]
+fn the_unmeasured_steps_after_a_fill_are_refused() {
+    refused(Layout::Flat, false, "NoUpdateEmpty");
+    refused(Layout::Flat, false, "ActionAfterSave");
+    refused(Layout::Indented, false, "ActionKept");
+    refused(Layout::Flat, false, "ThirdFill");
+    refused(Layout::Flat, false, "ActionRefills");
+    refused(Layout::Flat, false, "ActionUpdates");
+}
+
+/// An action that leaves the rows alone stays answered: after the first fill of a flat page and after a second fill of an
+/// indented one.
+#[test]
+fn an_action_that_leaves_the_rows_is_answered() {
+    assert_eq!(answered(Layout::Flat, false, "ActionKept"), "102");
+    assert_eq!(answered(Layout::Indented, false, "ActionLater"), "101");
 }
 
 /// Cells `Close_Get` and `Other_Get`: the client reads its row again when the server read another row last.
@@ -107,10 +190,6 @@ fn a_tree_shows_its_first_row_and_keeps_the_row_at_a_second_fill() {
 #[test]
 fn an_action_or_a_filter_after_the_fill_is_refused() {
     for routine in ["Action", "Filter"] {
-        let why = al_testkit::refusal(al_testkit::run_in(&page(false), "C", routine));
-        assert!(
-            why.contains("CurrPage.Update on a page that shows no row"),
-            "{routine}: {why}"
-        );
+        refused(Layout::Flat, true, routine);
     }
 }
