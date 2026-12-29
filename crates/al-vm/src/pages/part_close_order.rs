@@ -86,7 +86,7 @@ impl Session {
             // `TestField.Lookup()` over a TableRelation (corpus-pr2401:"LT MX Close Events B"/LH2_Field_Ok_RPage).
             let field_lookup =
                 (host.modal_run, host.lookup, host.lookup_kind) == (ModalRun::Other, true, LookupKind::Relation);
-            // `Page.RunModal(0, Rec)` with its result used, on the table's lookup page ("LT MXS More Cells", Z_*).
+            // `Page.RunModal(0, Rec)` with its result used, on the table's lookup page (corpus PR 2985: "LT MXS Close Matrix" Run0_*).
             let table_lookup = (host.modal_run, host.lookup, host.lookup_kind)
                 == (ModalRun::Static, true, LookupKind::StaticRunModal)
                 && host.lookup_page_from_table
@@ -110,7 +110,7 @@ impl Session {
         if !host.opened_by_test {
             return None;
         }
-        // corpus PR 2985: "LT MXS Close Matrix" Close_* and "LT MXS More Cells" O_*, each page type in each open mode. BC does
+        // corpus PR 2985: "LT MXS Close Matrix" Close_*, TClose_* and TestOk_*, each page type in each open mode. BC does
         // not open a Worksheet with OpenNew, so that close keeps the earlier order.
         let host_measured = match host.mode {
             PageMode::Edit | PageMode::View => PAGE_TYPES.contains(&page_type(st)),
@@ -120,7 +120,7 @@ impl Session {
     }
 
     /// Whether a refusal of a part on `route` ends the close as measured, by its trigger or a subscriber. No page type, part
-    /// kind, area or open mode changes it (corpus PR 2985: "LT MXS Close Matrix" *_R, *_V, *_TS, "LT MXS More Cells").
+    /// kind, area or open mode changes it (corpus PR 2985: "LT MXS Close Matrix" *_R, *_V, *_TS).
     fn part_refusal_measured(route: Option<Route>) -> bool {
         matches!(route, Some(Route::ModalOk | Route::TestOpened))
     }
@@ -237,7 +237,7 @@ impl Session {
         }
         // Error('') is shown to nobody and stays the last error (corpus PR 2985, "LT MXE Caught Raise": Card_RN_No,
         // List_AN_No, CardClose_RN_No). A test-opened page stays open after its OK, so the parts are asked again at the next
-        // close (CardOk_RN_No, "LT MXS More Cells" O_TE).
+        // close (CardOk_RN_No; "LT MXS Close Matrix" TestOk_TE).
         if is_empty_error(&e) {
             st.borrow_mut().close.refused_by_error(&e.code);
             self.hold_error(*e)?;
@@ -252,7 +252,7 @@ impl Session {
             e
         } else {
             match self.show_query_close_error(st, e, asked.page_run) {
-                // The page stays open and a test-opened page's OK returns ("LT MXS More Cells" O_TS_MH, O_SA_MH, O_SR_MH).
+                // The page stays open and a test-opened page's OK returns (corpus PR 2985: "LT MXS Close Matrix" TestOk_TS_MH, TestOk_SA_MH, TestOk_SR_MH).
                 Ok(_) => {
                     // The platform's close after a modal OK refused by the raise asks in the same order, and raises
                     // again (corpus PR 2985, "LT MXR Close Routes", RaiseAfterRefusal_ModalOk).
@@ -274,7 +274,7 @@ impl Session {
         // The error reached the ModalPageHandler: its page is closed and nothing is asked again, whatever the handler does
         // next. A handler that catches the error and returns gives RunModal the action of its OK (corpus PR 2985,
         // "LT MXE Caught Raise": Card_S_AN_return, List_S_AN_return, CardLookup_S_A1_return), but the row of a lookup is not
-        // taken ("LT MXS More Cells" F_TS, Z_TS). A test-opened page is closed too (O_TS).
+        // taken ("LT MXS Close Matrix" Field_TS, Run0_TS). A test-opened page is closed too (TestOk_TS).
         if test_ok {
             self.mark_closed(st);
             if modal {
