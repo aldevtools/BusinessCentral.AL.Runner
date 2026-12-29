@@ -767,7 +767,7 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
     let is_doc = with(h, |d| matches!(d, XData::Document { .. }));
     let is_element = |n: &Handle| with(n, |d| matches!(d, XData::Element { .. }));
     w.path.whole = true;
-    w.path.root = Some(h.clone()).filter(|_| is_element(h) && parent_of(h).is_some_and(|p| is_element(&p)));
+    w.path.root = (is_element(h) && parent_of(h).is_some_and(|p| is_element(&p))).then_some(h.clone());
     if is_doc {
         let decl = with(h, |d| match d {
             XData::Document { decl, .. } => decl.clone(),
