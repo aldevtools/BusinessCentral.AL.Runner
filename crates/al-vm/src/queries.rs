@@ -1468,17 +1468,17 @@ impl Session {
         // replaced.
         let code = |ty: &RtType| matches!(ty, RtType::Code(_));
         let orphans_never_pass = matches!(def.items.as_slice(), [parent, child] if child.right_outer
-            && (parent.table_filter.iter().any(|f| {
-                let table = self.engine.program.objects[parent.table].table.as_ref();
-                table.and_then(|t| t.fields.get(f.field)).is_some_and(|field| code(&field.ty))
-            }) || def.columns.iter().enumerate().any(|(ci, c)| {
-                c.item == 0
-                    && c.method.is_none()
-                    && c.static_filter.is_some()
-                    && column_state(runtime, ci).is_none()
-                    && code(&c.ty)
-                    && measured(c)
-            })));
+        && (parent.table_filter.iter().any(|f| {
+            let table = self.engine.program.objects[parent.table].table.as_ref();
+            table.and_then(|t| t.fields.get(f.field)).is_some_and(|field| code(&field.ty))
+        }) || def.columns.iter().enumerate().any(|(ci, c)| {
+            c.item == 0
+                && c.method.is_none()
+                && c.static_filter.is_some()
+                && column_state(runtime, ci).is_none()
+                && code(&c.ty)
+                && measured(c)
+        })));
         MeasuredJoin {
             kept_outer,
             orphans_never_pass,
