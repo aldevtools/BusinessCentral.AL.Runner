@@ -40,6 +40,10 @@ impl Session {
         }
         // A trigger that runs during the move clears the lag (`page_call`).
         let moved = self.page_move_inner(st, how)?;
+        // Last passes the new line before it settles on the last row, on a part too, where the line itself is not landed on.
+        if moved && how == PageMethod::Last && st.borrow().new_line {
+            st.borrow_mut().agr_row_left = true;
+        }
         if lagging && moved && self.write_mark() == writes {
             self.note_next_held_row(st)?;
         }
