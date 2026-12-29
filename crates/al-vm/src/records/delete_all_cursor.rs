@@ -10,7 +10,7 @@
 //!
 //! The assumption is marked where the run differs from main's snapshot, which read every row first and ran each without
 //! the caller's filters: a read of the record's view while it holds the caller's filters
-//! (`RecordState::view_assumption`), a view a row's code changed before the next read ([`EnteredView`]), a next row
+//! (`RecordState::view_assumptions`), a view a row's code changed before the next read ([`EnteredView`]), a next row
 //! other than the next one the table held at the start, rows deleted meanwhile apart (pinned:
 //! corpus:"LT DelAll Skips Deleted"), and every run whose rows left end as main's. Over two or more rows of a record
 //! sorted descending with row code, the rows keep the gates of `delete_all_order.rs`: its record and table facts, and
@@ -59,8 +59,8 @@ impl Session {
         let cursor = {
             let mut st = state_with_fields(rec, rec.borrow().fields.clone());
             st.globals = shared.share();
-            if !st.filters.is_empty() && st.view_assumption.is_none() {
-                st.view_assumption = Some(Assumption::DeleteAllLiveCursor);
+            if !st.filters.is_empty() && st.view_assumptions.is_empty() {
+                st.view_assumptions.insert(Assumption::DeleteAllLiveCursor);
             }
             Rc::new(RefCell::new(st))
         };
@@ -148,8 +148,9 @@ impl Session {
     /// of main's snapshot does (`delete_all.rs` `row_record`, a copy of the statement's record): a whole write an
     /// earlier row's code made into the cursor (`Rec := Other`) stays with that row, since the next row is read from the
     /// table.
-    fn cursor_reads(&mut self, cr: &CursorRun, row: Vec<Value>, load: &RowLoad) -> Result<(), Signal> {
+    fn cursor_reads(&mut self, cr: &CursorRun, mut row: Vec<Value>, load: &RowLoad) -> Result<(), Signal> {
         let cursor = &cr.cursor;
+        crate::blob_copy::own_row_blobs(cursor, &mut row);
         match load {
             RowLoad::Callers => {}
             RowLoad::Under(_) => {
@@ -159,6 +160,8 @@ impl Session {
             RowLoad::Whole => crate::partial::note_full_fetch(&mut cursor.borrow_mut()),
         }
         let mut c = cursor.borrow_mut();
+        c.row_id =
+            (self.engine.tables[c.table as usize].as_deref()).and_then(|t| crate::version_entry::held_row(t, &row));
         c.fields = row.into();
         c.fields_from_other = cr.at_start.fields_from_other;
         Ok(())

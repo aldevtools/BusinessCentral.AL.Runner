@@ -193,8 +193,8 @@ Every new refusal gets a Rust test that reaches it, unless a corpus case reaches
   not only the entry the pull request adds (al-runner PR 7979).
 - Do not mark where the assumed change has no reader on that page: a pinned clean pass turns into a flagged
   pass. Check `--top-assumptions` for corpus passes under the new id.
-- Regenerate `docs/probes-needed.md` (`--assumptions-doc`) when an entry changes. Do not delete a row while
-  unprobed shapes remain.
+- The entry file is the row a reviewer reads; the merge train regenerates the table in `docs/probes-needed.md`.
+  Do not delete an entry while unprobed shapes remain.
 - The flag must be raised on every pass through the assumed path, at the place the path runs, not at a later
   sync point that a test can skip (close, test end, an undo).
 - A mark or flag on a value must survive every copy path: a second stream on the same buffer, `push_str`,
@@ -273,9 +273,9 @@ A perf cost on a hot path (a check on every write) is measured before and after.
   branch before hand-back (al-runner PR 8005).
 - A "walk from the newest row" shortcut assumes keys rise. Measure with keys that fall too (al-runner PR 8005).
 
-## 10. Checks run on one major only, or on an old binary (4 of 34)
+## 10. Checks run on an old binary, or not on the version a rule names (4 of 34)
 
-Run `--baseline-diff` on BC 27, 28 and 29. Rerun Microsoft suite comparisons with the head binary, not the
+Run `--baseline-diff` on BC 29 and on every version the changed rule names. Rerun Microsoft suite comparisons with the head binary, not the
 first commit. A rule gated to BC 28 must still answer the BC 27 cells the corpus measures.
 
 ## 11. The answer says more than the pin (4 of 34)
@@ -394,6 +394,7 @@ it. PR 8536 round 3: the SaveRecord cells' gate named the table's OnInsert and O
 OnModify that inserted into another table, set a field or raised, and an OnAfterGetCurrRecord that wrote, ran flagged.
 State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require them all with `page_is`, `table_is` and
 `callees_are`. Extend the renderer when the pin holds a statement it does not write yet; never compare less.
+This comparison is for a body the runner does not run itself. Where it runs the body, check state at run time instead.
 
 ## 26. A value kind a new lowering builds reaches every reader of the old kind (al-runner PR 8003, and the TextConstant readers of main 233c9ea)
 
@@ -440,7 +441,7 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
   for both caller shapes (corpus PR 1669 `VarArg_TryResultDiscarded`, `VarArg_CallerAndRecordOrigin`).
 - Round 3 H1: the callee gate accepted any `[TryFunction]` callee. The one cell (`field_trycallee_1e16`) calls it as a
   statement; the entry said so, the gate did not read it. `if TrySetTo(Row.Amount, 1e16) then` was served with no cell.
-  Fix: `decimal_fields_of` requires `try_call` false for a TryFunction callee.
+  Fix: `bound_fields_of` requires `try_call` false for a TryFunction callee.
 
 ## 46. A probe that scrubs a value does not pin that value (al-runner PR 10155 round 3)
 

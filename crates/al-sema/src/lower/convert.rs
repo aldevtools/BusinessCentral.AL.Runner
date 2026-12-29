@@ -942,6 +942,12 @@ impl<'a> Lowerer<'a> {
         let mut out = Vec::new();
         for (i, a) in args.iter().enumerate() {
             let p = sig.params.get(i).ok_or("too many arguments")?;
+            self.note_mock_param_by_var(p.by_var, a);
+            // A by-value `MockGraphQuery` parameter of the interface procedure goes by reference, as in a call by name.
+            if let Some(arg) = self.mock_by_ref(self.ws.objects[iface].file, p.by_var, &p.ty, a) {
+                out.push(arg);
+                continue;
+            }
             if p.by_var {
                 let arg = ir::Arg::Ref(self.place(a)?);
                 if let Some(why) = self.var_option_arg_refusal(None, &p.ty, a, &arg) {
@@ -949,8 +955,11 @@ impl<'a> Lowerer<'a> {
                 }
                 out.push(arg);
             } else {
-                let value = self.expr_into(&p.ty, a)?;
+                let mut value = self.expr_into(&p.ty, a)?;
                 self.refuse_variant_argument(&p.ty, a, TextConstantSite::Other)?;
+                if matches!(self.ty_ref(a), Ty::Variant) {
+                    value = self.variant_into_measured(&p.ty, value, 0)?;
+                }
                 out.push(ir::Arg::Value(self.convert_arg(&p.ty, self.ty_ref(a), value)?));
             }
         }

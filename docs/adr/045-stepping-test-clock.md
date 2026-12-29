@@ -191,3 +191,29 @@ Stamps stay strictly increasing over the codeunits that carry data (item 4 above
 baseline that a test codeunit left (`Baseline::codeunit_left`) keeps its last stamp and moves the clock up to it. A baseline of
 install code keeps the clamp (the install's Sleep calls moved its clock ahead). Pin: the case DLW_G1B_AfterDisabledA of the corpus bump 1210
 (LgnDisabledLoginWrites.al:470-493). Tests: `a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp`, `a_baseline_install_code_left_does_not_move_the_start_of_the_next_session`, `a_session_that_takes_over_no_codeunit_data_keeps_its_start_time`, `a_restored_session_does_not_stamp_ahead_of_the_clock`.
+
+## Amendment: a corpus codeunit starts at the run clock's time of day of its oracle day (2026-12-23, issue 11268)
+
+### Status: Accepted (2026-12-23)
+
+1. **The clock of a corpus codeunit starts at 12:34:56.789 UTC of the UTC day real BC ran its suite**
+   (`RunOptions::codeunit_clock`, by `run_clock_start`, the one owner of the time of day). Before, it started at the second
+   the oracle's JUnit `timestamp` names. This replaces the words in brackets of item 4 of the 2026-11-15 amendment.
+2. **Why the day stays.** The oracle holds values derived from `Today` on the day BC ran.
+3. **Why the second goes.** It says when BC's queue reached the codeunit. It is not part of the test, and item 4 of the
+   2026-11-15 amendment already says that no corpus case depends on the start. The second made every session's clock, and
+   with it the login key of ADR-073, another one: 590 sessions of the record area had 368 clock starts and 368 keys, while
+   every session counter (row version, Guid draws, clock draws) was the same in all of them.
+4. **What does not change.** A run without an oracle (`al-runner`), the day, stepping, and the catch-up rules.
+5. **A second reason: install code and tests stay on one day.** A corpus codeunit starts at 12:34:56.789 also because
+   the install lead of 12 hours then stays on the same day. The install clock rule of 2026-12-21 (issue 11009: install code runs on the
+   run clock minus 12 hours) is not built yet. It holds with this start: 12 hours before 12:34:56.789 is 00:34:56.789 of the
+   same day. Keep it so when the rule is built. With the oracle's second, a suite BC ran before noon would have had its
+   install time on the previous day. The design of that rule assumes one run start for the install code and the tests; a
+   corpus codeunit on another day than the run is not covered by it (that was so before this amendment). Test: `twelve_hours_before_a_codeunit_clock_is_the_same_day`.
+6. **Evidence:** full corpus on BC 29 (all passes), one run each, user instructions. As CI runs it (replay on, 4000 starts):
+   main's clock start 3,822 G, this one 1,951 G (-49 %). Replay off: 5,641 G and 5,643 G. Outcomes and failure texts of the
+   main app (50,489 tests) and of the seven other apps: 0 differ between the old and the new clock start, and 0 between
+   replay off and on. BC 27, 28 and 29: 0 differ against the reports of main's CI run (main app). Check mode on BC 29
+   (`ALRUNNER_LOGIN_REPLAY_CHECK=1`): 5,605 replays compared with their run, 0 differ. On `--area record` (590 sessions):
+   750.5 G off, 398.4 G on (-47 %). Test: `test_codeunits_the_oracle_ran_at_other_times_of_one_day_share_a_start`.

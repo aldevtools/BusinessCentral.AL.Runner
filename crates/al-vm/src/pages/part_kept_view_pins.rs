@@ -149,16 +149,19 @@ pub(super) enum PartCells {
     KeptView,
     /// The logging card with OnAfterGetCurrRecord (page 91150 over 91149): its open, which sets the part's filters back to
     /// the view it opened with (`opened_view_at_host_open`), a GoToRecord that sets back the opened or the kept view
-    /// (`kept_view_at_host_move`), and the link after its field's OnValidate (`link_again_after_host_validate`).
+    /// (`kept_view_at_host_move`), and the link after its field's OnValidate (`relink_parts_after_validate`).
     LogCard,
     /// The logging card without OnAfterGetCurrRecord (page 91153 over 91149): the link after its field's OnValidate.
     LogPlainCard,
     /// The logging card with OnAfterGetCurrRecord over the part whose refill runs no `CurrPage.Update` (page 91163 over
     /// 91162): the view it opened with at the open (`opened_view_at_host_open`), and that view and the link after its field's
-    /// OnValidate (`link_again_after_host_validate`).
+    /// OnValidate (`relink_parts_after_validate`).
     QuietLogCard,
     /// The same without OnAfterGetCurrRecord (page 91164 over 91162).
     QuietLogPlainCard,
+    /// The plain card over the temporary part (page 91144 over 91143): the GoToRecord that walks to a later row and its
+    /// repeat (`goto_walk_reads_parts`).
+    CurrRecCard,
 }
 
 /// A measured cell's pages: the host's lines, the part's lines, the lines of the part procedures the host calls (with what
@@ -237,6 +240,7 @@ fn cell_shapes(cells: PartCells) -> Vec<Shape> {
                 reporter,
             ]
         }
+        PartCells::CurrRecCard => vec![Shape::new(&CARD, &TEMPORARY_PART, refill(UPDATE_FALSE))],
         PartCells::LogCard => vec![Shape::new(&LOG_CARD, &TEMPORARY_PART, logs(UPDATE_FALSE))],
         PartCells::LogPlainCard => vec![Shape::new(&LOG_CARD[..11], &TEMPORARY_PART, logs(UPDATE_FALSE))],
         PartCells::QuietLogCard => vec![Shape::new(&LOG_CARD, &TEMPORARY_PART, logs(NO_UPDATE))],

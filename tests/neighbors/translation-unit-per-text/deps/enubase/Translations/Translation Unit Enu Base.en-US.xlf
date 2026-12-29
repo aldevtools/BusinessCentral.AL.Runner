@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="en-US" original="Translation Unit Enu Base">
+    <body>
+      <group id="body">
+        <trans-unit id="Enum 2097836543 - EnumValue 3592160600 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu base one</source>
+          <target>Enu base one US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT Enu Base Enum - EnumValue One - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 1764016737 - EnumValue 3592160600 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu base two</source>
+          <target>Enu base two US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT Enu Base Enum 2 - EnumValue One - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

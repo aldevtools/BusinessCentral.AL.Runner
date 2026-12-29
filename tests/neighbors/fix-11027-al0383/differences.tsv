@@ -1,5 +1,0 @@
-# key	entry
-# Every shape in this app is one alc 16.2, 17.0 and 18.0 accept (BC 27.5, 28.5, 29.0, each on its own symbols), so head gives no diagnostic and no test differs
-# from main. The refused shapes cannot sit in this app (a compile error fails the whole app): they are the Rust tests of
-# crates/al-sema/src/alcodes/tests/option_values.rs and the must-not-compile cases 2276, 2277, 3109 and corpus pull
-# request 2416 (5764, 5765).

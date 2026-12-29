@@ -82,6 +82,23 @@ pub(crate) fn row_version(t: &TableDef, fields: &[Value]) -> i64 {
     }
 }
 
+/// The SystemId `row` of table `t` holds, `None` for the null Guid.
+pub(crate) fn system_id_of(t: &TableDef, row: &[Value]) -> Option<[u8; 16]> {
+    let slot = t.fields.iter().position(|f| f.id == 2_000_000_000)?;
+    match row[slot] {
+        Value::Guid(g) => (g != [0; 16]).then_some(g),
+        _ => None,
+    }
+}
+
+/// [`RecordState::row_id`] of a buffer that just read or wrote `row` of table `t`: `None` for a row without a row version,
+/// which a temporary table holds after the Insert of a buffer that never held one (corpus PR 2555, not yet pinned:
+/// `TmpIns` holds none, `TmpGet` holds the version `:=` brought into the temporary record).
+pub(crate) fn held_row(t: &TableDef, row: &[Value]) -> Option<(i64, [u8; 16])> {
+    let version = row_version(t, row);
+    system_id_of(t, row).filter(|_| version != 0).map(|id| (version, id))
+}
+
 impl Session {
     /// A LockTable of `table` through `rec` counts as a write of the table (R1 :621, R1b :643; through a Record
     /// variable).
@@ -249,6 +266,7 @@ impl Session {
             return;
         };
         let mut r = rec.borrow_mut();
+        r.row_id = held_row(t, &r.fields);
         let Value::BigInteger(v) = r.fields[i] else {
             return;
         };
@@ -408,9 +426,8 @@ impl Session {
         let source = matches!(
             (e.how, held.via, moved),
             (Get, Own, _)
-                | (FilteredBatchFindSet, Assigned, true)
                 | (
-                    Get | Find | FindSet | FindSetNext | FindSetNextAfterModify,
+                    Get | Find | FindSet | FindSetNext | FindSetNextAfterModify | FilteredBatchFindSet,
                     Assigned | Copied | ByValue | GetTable | SetTable,
                     true
                 )
@@ -496,7 +513,7 @@ impl Session {
             || row.load.list != Default::default()
             || row.load.partial
             || !row.auto_calc.is_empty()
-            || row.read_isolation != 0
+            || row.read_isolation != Default::default()
             || row.security_filtering != 0
             || row.security_filtering_unpinned
             || row.security_filtering_array
@@ -705,7 +722,7 @@ impl Session {
                 field,
                 expr: FilterExpr::Range(Some(value.clone()), Some(value.clone())),
                 group: 0,
-                typed_equal_ends: false,
+                equal_ends: None,
             })
             .collect::<Vec<_>>();
         let cx = self.cx_for(rec, t)?;

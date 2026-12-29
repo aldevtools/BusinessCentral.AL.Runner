@@ -219,6 +219,32 @@ fn the_required_names_are_gates_that_fail_when_a_leg_fails() {
     assert!(job(&ci, "corpus-run").contains("fail-fast: false"));
 }
 
+/// `dev_tooling` and `awaiting_registry` each need most of a runner's memory: side by side on one machine the job
+/// lost its machine (2026-12-22). The job is a matrix with one machine per binary, and no job names both.
+#[test]
+fn the_two_end_to_end_binaries_never_share_a_machine() {
+    let ci = read(".github/workflows/ci.yml");
+    let cli = job(&ci, "cli-end-to-end");
+    for line in [
+        "fail-fast: false",
+        "binary: [dev_tooling, awaiting_registry]",
+        "name: CLI end-to-end tests (${{ matrix.binary }})",
+    ] {
+        assert!(cli.lines().any(|l| l.trim() == line), "missing `{line}`:\n{cli}");
+    }
+    // The only test binary the job runs is the one of its matrix entry.
+    let runs: Vec<&str> = cli
+        .split_whitespace()
+        .filter(|w| w.starts_with("al-test-cli:"))
+        .collect();
+    assert_eq!(runs, ["al-test-cli:${{"], "{cli}");
+    assert!(cli.contains("al-test-cli:${{ matrix.binary }}"), "{cli}");
+    // No other step of any job starts one of the two by name.
+    for name in ["al-test-cli:dev_tooling", "al-test-cli:awaiting_registry"] {
+        assert!(!ci.contains(name), "`{name}` is run outside the matrix");
+    }
+}
+
 /// A one-version run writes the names it is given; the comparison scripts read the names of an `--all-versions` run.
 #[test]
 fn a_leg_names_its_files_like_an_all_versions_run() {

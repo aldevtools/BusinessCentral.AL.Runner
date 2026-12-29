@@ -5,6 +5,20 @@ use super::shared::with_field_guard;
 use super::*;
 
 impl Lowerer<'_> {
+    /// The position of the field `name` in the source table `table`.
+    fn field_position(&self, table: Option<usize>, name: &str) -> Option<usize> {
+        let fields = &self.members[table?].fields;
+        fields.iter().position(|x| x.name.eq_ignore_ascii_case(name))
+    }
+
+    /// Whether object `o` has a procedure or trigger named `name`.
+    pub(super) fn has_routine(&self, o: usize, name: &str) -> bool {
+        self.routine_nodes
+            .get(o)
+            .iter()
+            .any(|r| r.name().eq_ignore_ascii_case(name))
+    }
+
     /// The binding of a control over `Rec.<name>`: the field of that name, else, in an extension, the source routine
     /// (`pages::needed` made it) when `name` is a parameterless procedure of the table: the control shows its value as the call
     /// does (corpus:"PAG Record Method Tests"/PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue,
@@ -17,11 +31,7 @@ impl Lowerer<'_> {
         source: impl FnOnce() -> Option<usize>,
     ) -> Option<ir::Binding> {
         let t = table?;
-        if let Some(p) = self.members[t]
-            .fields
-            .iter()
-            .position(|x| x.name.eq_ignore_ascii_case(name))
-        {
+        if let Some(p) = self.field_position(table, name) {
             return Some(ir::Binding::Field(p));
         }
         let method = self
@@ -32,13 +42,7 @@ impl Lowerer<'_> {
         // On the page's own layout (List or Card), `Rec.Count` and the five other Record methods language pages/controls/RecCountControl.al
         // measured (open corpus PR 1525, assumption `page-control-rec-method-source`, issue 7875), when the table declares no
         // procedure of that name.
-        let rec_method = own_rec_methods
-            && crate::pages::rec_method::measured_name(name)
-            && !self
-                .routine_nodes
-                .get(t)
-                .iter()
-                .any(|r| r.name().eq_ignore_ascii_case(name));
+        let rec_method = own_rec_methods && crate::pages::rec_method::measured_name(name) && !self.has_routine(t, name);
         ((in_extension && method) || rec_method)
             .then(source)
             .flatten()
@@ -49,12 +53,7 @@ impl Lowerer<'_> {
     /// named Count: the Record method (RecCountControl.al `CountParens_List`, `BareCount_List`, `CountFieldParens_TableHasFieldNamedCount`).
     fn rec_count_call(&self, src: &str, oi: usize, table: Option<usize>) -> bool {
         let t = src.trim().to_ascii_lowercase();
-        let named = |o: usize| {
-            self.routine_nodes
-                .get(o)
-                .iter()
-                .any(|r| r.name().eq_ignore_ascii_case("count"))
-        };
+        let named = |o: usize| self.has_routine(o, "count");
         (t == "rec.count()" || t == "count") && !named(oi) && !table.is_some_and(named)
     }
 
@@ -123,6 +122,15 @@ impl Lowerer<'_> {
         let routine_of = |ow: &Owner, r: &ast::Routine| {
             self.routine_at
                 .get(&(ow.object, usize::from(r.syntax().text_range().start())))
+        };
+        // A control over a bare name that is a variable and field `p` of the source table (`bare_control_name` owns the rule).
+        let bare_name_binds_field = |ow: &Owner, raw: &crate::pages::RawControl, p: usize| {
+            let binds =
+                table.and_then(|t| self.bare_name_binds_field((oi, obj), (ow.object, &ow.obj), (layout, raw), (t, p)));
+            let mut assumes = ext_assumes.borrow_mut();
+            let new = binds.flatten().filter(|a| !assumes.contains(a));
+            assumes.extend(new);
+            binds.is_some()
         };
         // The routine behind an expression-valued property written at `p` in `ow`.
         let prop_value = |ow: &Owner,
@@ -263,35 +271,8 @@ impl Lowerer<'_> {
             if let Some(before) = props_before {
                 self.page_mods.borrow_mut().before.push((controls.len(), before));
             }
-            // What Page Control Field reports for an expression-valued Visible, Enabled or Editable of the page's own control
-            // that no extension changes (crate::pages::control_expr_text). A plain field or variable is no expression.
-            let mut prop_texts = Vec::new();
-            if raw.owner.is_none() {
-                let changed: Vec<String> = raw
-                    .modifies
-                    .iter()
-                    .flat_map(|(_, m)| m.properties().map(|p| p.name().to_ascii_lowercase()))
-                    .collect();
-                for p in sec.properties() {
-                    let name = p.name().to_ascii_lowercase();
-                    if !["visible", "enabled", "editable"].contains(&name.as_str()) || changed.contains(&name) {
-                        continue;
-                    }
-                    let fields = expr_fields.get_or_init(|| {
-                        table
-                            .map(|t| self.members[t].fields.iter().map(|f| f.name.clone()).collect())
-                            .unwrap_or_default()
-                    });
-                    let globals = expr_globals
-                        .get_or_init(|| obj.var_decls().flat_map(|v| v.names()).map(|n| n.to_string()).collect());
-                    if let Some(text) = obj
-                        .id()
-                        .and_then(|id| crate::pages::control_expr_text(&p.value_text(), id, globals, fields))
-                    {
-                        prop_texts.push((name, text));
-                    }
-                }
-            }
+            // What Page Control Field reports for an expression-valued property of the control (`expr_prop_texts`).
+            let prop_texts = self.expr_prop_texts(raw, obj, table, (&expr_fields, &expr_globals));
             let mut binding = ir::Binding::None;
             let mut var_field = None;
             let mut var_slot = None;
@@ -329,16 +310,15 @@ impl Lowerer<'_> {
                             None => unsupported.push(format!("control {} is bound to unknown field {f}", raw.name)),
                         }
                     }
-                    // A page variable with the name of a field of the source table: which one a bare name binds is not pinned.
-                    Some(crate::pages::Source::Var(v))
-                        if table.is_some_and(|t| {
-                            self.members[t].fields.iter().any(|x| x.name.eq_ignore_ascii_case(&v))
-                        }) =>
-                    {
-                        unsupported.push(format!(
-                            "control {} is bound to the bare name {v}, which is a page variable and also a field of the source table (which one BC binds is not pinned)",
-                            raw.name
-                        ));
+                    // A page variable with the name of a field of the source table.
+                    Some(crate::pages::Source::Var(v)) if let Some(p) = self.field_position(table, &v) => {
+                        match bare_name_binds_field(&ow, raw, p) {
+                            true => binding = ir::Binding::Field(p),
+                            false => unsupported.push(format!(
+                                "control {} is bound to the bare name {v}, which is a page variable and also a field of the source table (which one BC binds is not pinned)",
+                                raw.name
+                            )),
+                        }
                     }
                     Some(crate::pages::Source::Var(v)) => {
                         let slot = match raw.owner {
@@ -355,32 +335,23 @@ impl Lowerer<'_> {
                     }
                     // A bare name of a field of the source table (no `Rec.`, warning AL0604) is that field: the control shows
                     // the field's caption and value (corpus:"LT AA Controls Tests"/AA_BP_Page_BareSystemIdField, `SystemId`). Pinned only where
-                    // nothing else in scope has the name; with a procedure of the page or the table or a page variable of that
-                    // name, which one BC binds is not pinned: refused. Another CONTROL of that name does not change the binding: both
+                    // nothing else in scope has the name; with a procedure of the page or the table of that name which one BC binds
+                    // is not pinned: refused. In a page extension, a variable of the base page: `bare_control_name` (a control's own
+                    // page variable: the arm above). Another CONTROL of that name does not change the binding: both
                     // read and write the field (corpus:"LT R6858 Control Names", al-runner issue 6858).
                     Some(crate::pages::Source::Expr)
                         if let Some((n, p)) = crate::pages::plain_name(raw_args.get(1).map_or("", |a| a.as_str()))
-                            .and_then(|n| {
-                                let t = table?;
-                                let p = self.members[t]
-                                    .fields
-                                    .iter()
-                                    .position(|x| x.name.eq_ignore_ascii_case(&n))?;
-                                Some((n, p))
-                            }) =>
+                            .and_then(|n| self.field_position(table, &n).map(|p| (n, p))) =>
                     {
-                        let named = |o: usize| {
-                            self.routine_nodes
-                                .get(o)
-                                .iter()
-                                .any(|r| r.name().eq_ignore_ascii_case(&n))
-                        };
+                        let named = |o: usize| self.has_routine(o, &n);
                         let other = named(oi)
                             || named(ow.object)
                             || table.is_some_and(named)
                             || ow.names.contains(&n.to_lowercase())
                             || globals.iter().any(|g| g.name.eq_ignore_ascii_case(&n));
-                        if other {
+                        if other && bare_name_binds_field(&ow, raw, p) {
+                            binding = ir::Binding::Field(p);
+                        } else if other {
                             unsupported.push(format!(
                                 "control {} is bound to the bare name {n}, which is a field of the source table and also another name in scope (which one BC binds is not pinned)",
                                 raw.name
@@ -527,6 +498,7 @@ impl Lowerer<'_> {
                 run_object,
                 action_ref,
                 prop_texts,
+                client_xor: client_xor_errors(raw, obj),
                 var_field,
                 var_slot,
                 array_element_field,
@@ -586,7 +558,50 @@ impl Lowerer<'_> {
             action_areas: layout.action_areas.clone(),
             assumes: ext_assumes.into_inner(),
             big_integer_expressions,
+            dropped_parts: layout.dropped_parts,
+            user_controls: layout.user_controls,
         }
+    }
+
+    /// What Page Control Field reports for an expression-valued Visible, Enabled or Editable of the page's own control
+    /// `raw` that no extension changes (crate::pages::control_expr_text). A plain field or variable is no expression.
+    /// `expr_fields` and `expr_globals` are the table's field names and the page's global names, made once per page, when
+    /// the first control needs them.
+    fn expr_prop_texts(
+        &self,
+        raw: &crate::pages::RawControl,
+        obj: &ast::Object,
+        table: Option<usize>,
+        (expr_fields, expr_globals): (&std::cell::OnceCell<Vec<String>>, &std::cell::OnceCell<Vec<String>>),
+    ) -> Vec<(String, String)> {
+        let mut prop_texts = Vec::new();
+        if raw.owner.is_none() {
+            let changed: Vec<String> = raw
+                .modifies
+                .iter()
+                .flat_map(|(_, m)| m.properties().map(|p| p.name().to_ascii_lowercase()))
+                .collect();
+            for p in raw.section.properties() {
+                let name = p.name().to_ascii_lowercase();
+                if !["visible", "enabled", "editable"].contains(&name.as_str()) || changed.contains(&name) {
+                    continue;
+                }
+                let fields = expr_fields.get_or_init(|| {
+                    table
+                        .map(|t| self.members[t].fields.iter().map(|f| f.name.clone()).collect())
+                        .unwrap_or_default()
+                });
+                let globals = expr_globals
+                    .get_or_init(|| obj.var_decls().flat_map(|v| v.names()).map(|n| n.to_string()).collect());
+                if let Some(text) = obj
+                    .id()
+                    .and_then(|id| crate::pages::control_expr_text(&p.value_text(), id, globals, fields))
+                {
+                    prop_texts.push((name, text));
+                }
+            }
+        }
+        prop_texts
     }
 
     /// The `RunObject` of action `sec` of page `oi` with its `RunPageLink`, `RunPageView`,
@@ -1003,6 +1018,27 @@ fn action_ref(sec: &ast::Section, layout: &crate::pages::Layout) -> Option<ir::A
     })
 }
 
+/// `Control::client_xor` of a control of the page `obj` itself: the properties no `modify` block sets.
+fn client_xor_errors(raw: &crate::pages::RawControl, obj: &ast::Object) -> Vec<(String, String)> {
+    let Some(id) = obj.id().filter(|_| raw.owner.is_none() && raw.modifies.is_empty()) else {
+        return Vec::new();
+    };
+    let expressions: Vec<(String, String)> = raw
+        .section
+        .properties()
+        .map(|p| (p.name().to_ascii_lowercase(), p.value_text()))
+        .filter(|(n, v)| ["visible", "enabled", "editable"].contains(&n.as_str()) && v.contains(" xor "))
+        .collect();
+    if expressions.is_empty() {
+        return Vec::new();
+    }
+    let globals: Vec<String> = obj.var_decls().flat_map(|v| v.names()).map(|n| n.to_string()).collect();
+    expressions
+        .into_iter()
+        .filter_map(|(n, v)| Some((n, crate::pages::xor_client_error(v.trim(), id, &globals)?)))
+        .collect()
+}
+
 fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
     ir::Control {
         name: name.to_string(),
@@ -1021,6 +1057,7 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
         run_object: None,
         action_ref: None,
         prop_texts: Vec::new(),
+        client_xor: Vec::new(),
         var_field: None,
         var_slot: None,
         array_element_field: None,

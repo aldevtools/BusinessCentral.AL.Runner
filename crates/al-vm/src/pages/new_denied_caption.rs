@@ -31,7 +31,7 @@
 //! read keep main's answer too: the read is a step main never takes, and such a shape is not measured (an unmeasured
 //! shape keeps main's path, with no new refusal). Main's answer there is the page name; since every cell names what
 //! `Caption()` read, it is right only where that caption is the name. The neighbor test
-//! `DcfList_TextFilter_CaptionRefused_KeepsName` (tests/neighbors/10821-new-denied-caption) holds it.
+//! `DcfList_TextFilter_CaptionRefused_KeepsName` (10821-new-denied-caption of runner PR 10824) holds it.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};

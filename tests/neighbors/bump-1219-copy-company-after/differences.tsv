@@ -1,2 +1,0 @@
-# key	entry
-# No test differs from main: an After subscriber of the Company insert (that reads, copies another company, inserts a Company) keeps main's answer.

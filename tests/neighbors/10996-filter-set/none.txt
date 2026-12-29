@@ -1,1 +1,0 @@
-Speed only: a replacement of the filters of one field and group gives the same filters in the same order (al-builtins filter_set tests); no AL behavior changes.

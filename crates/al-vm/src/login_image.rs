@@ -58,6 +58,8 @@ pub struct LoginImage {
     temp_blob_fields: Vec<(arena::NodeId, usize)>,
     /// The shape of the store the login started from ([`Session::base_shape`]): a replay needs the target's to be equal.
     base_shape: BaseShape,
+    /// [`LoginImage::kept_bytes`], measured on the first ask: the image is not changed after it is made.
+    kept: std::sync::OnceLock<u64>,
 }
 
 // The image is kept and given to sessions of other threads: `Send + Sync` by its types, no `unsafe`.
@@ -204,6 +206,9 @@ pub struct LoginBase {
     data: Option<crate::Baseline>,
     shape: BaseShape,
     target: Option<&'static str>,
+    /// The session's own `codeunit_left` flag, not `data`'s (which also holds that the session runs inside its test
+    /// codeunit): the check's twin starts with it.
+    codeunit_left: bool,
 }
 
 impl LoginBase {
@@ -233,6 +238,7 @@ impl LoginBase {
         Some(PortableBase {
             bytes: self.data.as_ref()?.to_bytes()?,
             emptied: marks.emptied.clone(),
+            codeunit_left: self.codeunit_left,
         })
     }
 
@@ -244,6 +250,7 @@ impl LoginBase {
             data: None,
             shape: BaseShape::default(),
             target: None,
+            codeunit_left: false,
         }
     }
 }
@@ -253,6 +260,8 @@ impl LoginBase {
 pub struct PortableBase {
     bytes: Vec<u8>,
     emptied: Vec<(String, u32)>,
+    /// `Baseline::codeunit_left`, which the bytes do not hold.
+    codeunit_left: bool,
 }
 
 impl Session {
@@ -263,6 +272,7 @@ impl Session {
             data: Some(self.data_now()),
             shape: self.base_shape(),
             target: self.thaw_target_why(),
+            codeunit_left: self.codeunit_left,
         }
     }
 
@@ -292,8 +302,9 @@ impl Session {
     /// the store back is none of the session's (they read the count again, as `restore_install_left` has them do).
     pub fn start_from(&mut self, base: &PortableBase) {
         let at_rest = self.sql.left_inactive();
-        let b = (crate::Baseline::from_bytes(&base.bytes).expect("a base read back from its own bytes"))
+        let mut b = (crate::Baseline::from_bytes(&base.bytes).expect("a base read back from its own bytes"))
             .backed_by(&self.engine);
+        b.codeunit_left = base.codeunit_left;
         self.restore_baseline(&b);
         let marked = rows::marked_as(&self.store, &base.emptied, &Default::default())
             .expect("an emptied table has an entry, and the bytes keep an empty one");
@@ -334,6 +345,7 @@ impl Session {
             bindings: walk.bindings,
             temp_blob_fields: walk.temp_blob_fields,
             base_shape: base.shape.clone(),
+            kept: std::sync::OnceLock::new(),
         })
     }
 

@@ -200,9 +200,14 @@ fn the_option_filter_minus_one_raises_the_not_an_option_error() {
         "error:The filter \"-1\" is not valid for the Kind field on the NM Row table. '-1' is not an option. The existing options are: Alpha,Beta,Gamma|Filter:CSide",
         None,
     );
+    // corpus/tests/al-language/record/filters/FilterNonMemberOptionEnum.al:160
+    gives(
+        "DanishMinusOneFilter",
+        "error:Filteret \"-1\" er ikke gyldigt for feltet Kind i tabellen NM Row. '-1' er ikke en indstilling. De tilgængelige indstillinger er: Alpha,Beta,Gamma|Filter:CSide",
+        None,
+    );
     for r in [
         "MinusTwoFilter",
-        "DanishMinusOneFilter",
         "FieldRefMinusOneFilter",
         "TemporaryMinusOneFilter",
         "FilterGroupMinusOneFilter",

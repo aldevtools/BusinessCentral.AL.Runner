@@ -210,7 +210,7 @@ mod tests {
             ty: SqlType::BigInteger,
             assumed: Default::default(),
         });
-        let size = Value::PlaceholderSize("mark".into(), SqlType::Integer);
+        let size = al_builtins::placeholder_output::size(&"mark".into());
         for (what, v) in [("SqlCount", count), ("PlaceholderSize", size)] {
             let table = vec![vec![Value::Integer(1)], vec![Value::Integer(2), v.clone()]];
             let got = table_digest("C", 7, table.len(), table.iter());

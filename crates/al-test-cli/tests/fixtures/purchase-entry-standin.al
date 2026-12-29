@@ -1,5 +1,5 @@
 // The dependency app of al-test-cli tests/suite/purchase_entries.rs, run with the Base Application's app id and publisher
-// Microsoft: the non-test objects of tests/neighbors/fix-lost-8970-rest/src/ConsistentGuardedRunPreviewArgs.al (corpus
+// Microsoft: the non-test objects of src/ConsistentGuardedRunPreviewArgs.al in fix-lost-8970-rest of runner PR 9789 (corpus
 // PR 1709) with GRV GL Post.ModifyEntry, UseEntry, OpenStream and WriteStream and a Blob field of GRV W added, then the purchase entry stand-ins (from LookAlike.al there).
 
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/record/record-consistent-method

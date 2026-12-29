@@ -3870,16 +3870,15 @@ page 50925 "Action Link Part"
     layout { area(Content) { repeater(Rows) { field(Code; Rec.Code) { } } } }
 }
 "#;
-    for (shape, changed) in [("View action", view_action), ("part", with_part)] {
-        let outcome = outcome_named(&run_with_deps(&[], &changed), "CalculatedFieldDoesNotSaveStaleDocument");
-        assert_eq!(
-            outcome,
-            Outcome::NotRun(
-                "Modify(true) of a stale committed-read Action Header Row buffer from a Find (not pinned)".into()
-            ),
-            "{shape}"
-        );
-    }
+    let run = |changed: &str| outcome_named(&run_with_deps(&[], changed), "CalculatedFieldDoesNotSaveStaleDocument");
+    assert_eq!(
+        run(&view_action),
+        Outcome::NotRun(
+            "Modify(true) of a stale committed-read Action Header Row buffer from a Find (not pinned)".into()
+        ),
+    );
+    // A list part is measured (corpus-pr2303:"PAG DocumentFlowField Tests"/Document_Action_NoCardParts_KeepsCommittedWrite).
+    assert_eq!(run(&with_part), Outcome::Pass);
 }
 
 /// Issue 7886: a second drilldown, or a read of a part field, between the drilldown and the host's SetValue was not
@@ -4211,6 +4210,47 @@ codeunit 52013 T {",
     ] {
         let result = run_with_deps(&[], &src);
         assert!(matches!(&result[0].1, Outcome::NotRun(_)), "{shape}: {result:?}");
+    }
+}
+
+#[test]
+fn table_id_membership_blank_enum_in_table_subscriber() {
+    let dep = include_str!("../fixtures/table-id-membership-blank-enum/deps/External/src/External.al");
+    let src =
+        include_str!("../fixtures/table-id-membership-blank-enum/Checks.al").replace("\"IP Membership Tests\"", "T");
+    let results = run_with_deps(&[dep], &src);
+    assert_eq!(results.len(), 44);
+    all_pass(results);
+    // Keep the grouped control independent of the mutated predicate. The selected
+    // case still reaches the subscriber when the blank value moves off ordinal zero.
+    let src = src.replace('\r', "").replace(
+        "    begin\n        Row.Visited",
+        "    var Other: Record \"IP Source\";\n    begin\n        Row.Visited",
+    );
+    for (from, to) in [
+        ("and (Row.Choice", "and (Other.Choice"),
+        ("Row.Choice::\" \"", "Other.Choice::\" \""),
+        ("and (Row.Choice", "or (Row.Choice"),
+        ("and (Row.Choice", "xor (Row.Choice"),
+        ("Row.Choice = ", "Row.Choice <> "),
+        ("Row.Choice::\" \"", "Row.Choice::Selected"),
+        ("Row.Choice::\" \"", "\"IP Choice\"::\" \""),
+        ("Database::\"IP First\", Database::\"IP Second\"", "69982, 69983"),
+        (
+            "Database::\"IP First\", Database::\"IP Second\"",
+            "Database::\"IP First\"",
+        ),
+        ("Database::\"IP Second\"]", "Database::\"IP First\"]"),
+        ("Database::\"IP Second\"]", "Codeunit::\"IP Subscriber\"]"),
+        ("value(0;", "value(2;"),
+    ] {
+        let changed = src.replacen(from, to, 1);
+        assert_ne!(src, changed);
+        let result = run_with_deps(&[dep], &changed);
+        assert!(
+            matches!(&result[1].1, Outcome::NotRun(why) if why.contains("set followed by")),
+            "{to}: {result:?}"
+        );
     }
 }
 

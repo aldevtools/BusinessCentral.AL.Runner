@@ -286,6 +286,37 @@ pub trait DotNetSession {
     fn stream_read(&mut self, _handle: DotNetHandle, _max: Option<usize>) -> Result<Vec<u8>, DotNetFailure> {
         Err(DotNetFailure::Refused("this host cannot copy a stream".into()))
     }
+    /// Writes `bytes` into the `byte[]` held under `handle`, from index `at` on; the caller has checked that they fit. The
+    /// default makes a second array from Base64 and copies it with `Array.Copy`.
+    fn array_write(&mut self, handle: DotNetHandle, at: usize, bytes: &[u8]) -> Result<(), DotNetFailure> {
+        let arg = |value| DotNetArg { value, by_ref: false };
+        let array = |handle| {
+            arg(DotNetValue::Handle {
+                handle,
+                ty: "System.Byte[]".into(),
+            })
+        };
+        let int = |n: usize| match i32::try_from(n) {
+            Ok(n) => Ok(arg(DotNetValue::Int32(n))),
+            Err(_) => Err(DotNetFailure::Refused("a byte array index past Int32".into())),
+        };
+        let text = arg(DotNetValue::Str(crate::inproc::to_base64(bytes)));
+        let made = self.invoke(
+            DotNetTarget::Static(crate::inproc::net_type("System.Convert")),
+            "FromBase64String",
+            vec![text],
+        )?;
+        let DotNetValue::Handle { handle: from, .. } = made.value else {
+            return Err(DotNetFailure::Refused("Convert.FromBase64String gave no array".into()));
+        };
+        let copied = self.invoke(
+            DotNetTarget::Static(crate::inproc::net_type("System.Array")),
+            "Copy",
+            vec![array(from), int(0)?, array(handle), int(at)?, int(bytes.len())?],
+        );
+        self.release(&[from]);
+        copied.map(|_| ())
+    }
     /// Whether `handle` is a `TimeZoneInfo` this session made in process for the id `UTC` and still holds (ADR-038
     /// amendment 2026-10-27): its `GetUtcOffset(DateTime)` is 0 at any instant, from no host data. The default: no.
     fn is_in_process_utc_zone(&self, _handle: DotNetHandle) -> bool {

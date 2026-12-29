@@ -628,9 +628,19 @@ pub(crate) struct Unread {
     variables: Vec<usize>,
     /// Where the member of the first pair starts, a property or a section.
     from: Option<usize>,
+    /// Where the first section with an AL0926 starts.
+    misplaced: Option<usize>,
 }
 
 impl Unread {
+    /// Whether alc judges no property that starts where `node` starts, in a table extension: [`Unread::covers`], and any
+    /// from the first AL0926 on (corpus pull request 2689: must-not-compile 5440). The other checks do not ask this: no
+    /// case has their diagnostics after an AL0926.
+    pub(super) fn covers_after_misplaced(&self, node: &SyntaxNode) -> bool {
+        let at: usize = node.text_range().start().into();
+        self.covers(node) || self.misplaced.is_some_and(|from| at >= from)
+    }
+
     /// Whether alc does not read what starts where `node` starts, by position only: a property read as a variable
     /// declaration, or any member from the first pair's property on, a property or a section (the text attribute of
     /// 4657).
@@ -752,6 +762,7 @@ impl Walk<'_> {
                                 body.keyword,
                                 body.list.join(", ")
                             );
+                            self.unread.misplaced.get_or_insert(start_of(&member));
                             self.push(start_of(&member), "AL0926", message, out);
                             continue;
                         }

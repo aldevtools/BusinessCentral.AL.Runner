@@ -64,8 +64,6 @@ pub enum ScratchRuns {
     /// The inline app's only (serve's `execute` with inline `code`; the apps under `sourcePaths` are its dependencies,
     /// issue 9987).
     Only(PathBuf),
-    /// None: the request is compiled only (serve's `settle_wrapper`).
-    Nothing,
 }
 
 /// `al-runner test`.
@@ -890,6 +888,7 @@ PROFILE (docs/manual/profiling.md)
     --profile-mode M     instrumentation (default: exact times, call counts, statement times) or sampling
                          (a sample of every thread each --profile-interval, BC's kind 1 file).
     --profile-interval US  Microseconds between samples (default 1000, at least 50).
+    --profile-filter-values  Put the filter values into alRunner.recordOperations (test data).
 
 IMPACT (ADR-043)
     --impact-of APP      Measure what an extension changes in the tests of the APPs (for example
@@ -1251,12 +1250,17 @@ OTHER
                          build on it: SOAP with port 7047, OData, ODataV4 and Api with port 7048, Default
                          with dynamicsnav://. They need an http address; with https only Web, Current,
                          Background, Management and NAS answer, the other forms are refused.
-    --environment ENV    The server Environment Information describes: `saas` (default; the probed
-                         sandbox container: IsSaaS, IsSandbox and IsOnPrem all Yes, as there) or
+    --environment ENV    The server Environment Information describes: `saas` (default; a sandbox:
+                         IsSaaS, IsSandbox and IsOnPrem all Yes) or
                          `onprem` (IsSaaS and IsSandbox No until a test library's
                          SetTestability* calls change them; Microsoft's own test suites expect this,
                          for example codeunit 134614). The on-prem values are an unprobed assumption
                          (docs/probes-needed.md). Business Central online is not measured.
+                         After the next corpus update, corpus runs (the runner's own tests against
+                         real BC) and user runs answer IsOnPrem differently on `saas` until issue
+                         12168 is closed: a newer sandbox container answers No. al-runner keeps Yes,
+                         because on that container the tenant id is 'common' and code that expects a
+                         Guid there fails when IsOnPrem is No; an online sandbox is not measured.
     --companies NAMES    The companies of the database, comma separated, the session company first, or
                          `all` (every company of the restored test data, the session company first). The
                          per-company install code of the apps under test runs once in each company, then

@@ -67,14 +67,7 @@ const EMPTY_IN_CORPUS_OTHER_COMPANY: [(&str, u32); 7] = [
 impl Session {
     /// The Company table, if the program compiled it.
     pub(crate) fn company_table(&self) -> Option<std::sync::Arc<TableDef>> {
-        let oi = self
-            .engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.id == Some(COMPANY_TABLE) && o.table.is_some())?;
-        self.engine.tables[oi].clone()
+        self.engine.tables[self.engine.program.objects.table(COMPANY_TABLE)?].clone()
     }
 
     /// CompanyProperty.DisplayName: non-empty (corpus:"Test BC Platform Contracts"/CompanyProperty_DisplayName_NonEmpty).
@@ -173,6 +166,13 @@ impl Session {
             .filter(|stored| stored == name))
     }
 
+    /// Whether the company `name` exists: `find_company`, or the corpus database's second company `My Company`, which
+    /// the Company table lacks unless `--companies` declares it (corpus PR 2323, the case "GU7586 Service Clients":
+    /// `GetUrl(ClientType::Api, 'My Company')` names an existing company, `'MY COMPANY'` does not).
+    pub(crate) fn company_exists(&self, name: &str) -> Result<bool, Signal> {
+        Ok(name == CORPUS_OTHER_COMPANY || self.find_company(name)?.is_some())
+    }
+
     /// The error of a company that does not exist, for `ChangeCompany` with the answer dropped and
     /// for `RecordRef.Open` (record/TestChangeCompanyFiltersCopyDeleteContracts.al:225-227, 253-256).
     pub(crate) fn company_missing(name: &str) -> Signal {
@@ -184,12 +184,17 @@ impl Session {
     /// baseline made for the session company, since a company BC creates holds such rows too.
     pub(crate) fn cx_for(&self, rec: &Rec, t: &TableDef) -> Result<AccessContext, Signal> {
         let r = rec.borrow();
-        let company = r.company.as_deref().unwrap_or(&self.cx.company);
+        self.cx_in(r.company.as_deref(), r.temporary, t)
+    }
+
+    /// [`Self::cx_for`] of a record whose own company is `switched` (none: the session's).
+    pub(crate) fn cx_in(&self, switched: Option<&str>, temporary: bool, t: &TableDef) -> Result<AccessContext, Signal> {
+        let company = switched.unwrap_or(&self.cx.company);
         let backed_company = self.backed_companies.iter().any(|known| known == company);
         // ADR-046 decision 5, under the `--companies` opt-in: in a declared company other than the session company only
         // the per-company tables of the apps under test are answered, unless the backup was explicitly selected to supply
         // that company's rows.
-        if !self.companies.is_empty() && t.per_company && !r.temporary {
+        if !self.companies.is_empty() && t.per_company && !temporary {
             if let Some(why) = self.company_unknown.get(&(company.to_string(), t.object)) {
                 return unsupported(format!("{} in company {company}: {why}", t.name));
             }
@@ -229,7 +234,7 @@ impl Session {
                     t.name
                 ));
             }
-            if r.company.is_some()
+            if switched.is_some()
                 && self.companies.iter().any(|c| c == company)
                 && !self.engine.unseeded.contains_key(&(t.object as usize))
             {
@@ -241,15 +246,15 @@ impl Session {
         }
         // A temporary record keeps its rows when it changes company (record/TestChangeCompanyFiltersCopy
         // DeleteContracts.al:133-136): its rows do not belong to a company.
-        let Some(company) = r.company.as_ref().filter(|_| !r.temporary) else {
+        let Some(company) = switched.filter(|_| !temporary) else {
             return Ok(self.cx.clone());
         };
         // A company `Database.CopyCompany` made from the session company holds its rows as they were
         // (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows), install rows included,
         // and the rows of the restored database (test data) too: the store serves the source's there (al-runner issue 6507).
-        let full_copy = self.full_copies.contains(company.as_str());
+        let full_copy = self.full_copies.contains(company);
         if t.per_company
-            && !r.temporary
+            && !temporary
             && (self.engine.unseeded.contains_key(&(t.object as usize))
                 || ((self.baseline_rows.contains(&t.object) || self.backs_rows(t.object))
                     && !full_copy
@@ -261,7 +266,7 @@ impl Session {
             ));
         }
         Ok(AccessContext {
-            company: company.clone().into(),
+            company: company.into(),
             user: self.cx.user.clone(),
         })
     }

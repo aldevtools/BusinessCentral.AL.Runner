@@ -19,6 +19,7 @@
 //! under those sets keeps assumption `runner-permission-sets-grant-all`. Called from the Record
 //! branch of `ctx.rs`. Entry points: `Session::runner_sets_insert`.
 use crate::Session;
+use crate::permissions::permission_probed::grant::Calc;
 use crate::permissions::{Access, Op, SetModel, Verdict};
 use al_builtins::native::Signal;
 
@@ -47,7 +48,7 @@ impl Session {
         }
         let access = access(Op::Insert);
         self.permissions = Some(eff);
-        let verdict = self.permission_verdict(access, Some(table), false);
+        let verdict = self.permission_verdict(access, Some(table), Calc::No);
         self.permissions = None;
         match verdict {
             Verdict::Deny { indirect: false, by: b } if b == by => {
@@ -101,7 +102,7 @@ impl Session {
         };
         let table_properties =
             |k: &str, v: &str| k.eq_ignore_ascii_case("DataClassification") && v.eq_ignore_ascii_case("SystemMetadata");
-        let measured = self.test_object == Some(test)
+        let measured = self.test_object() == Some(test)
             && codeunit(test)
             && codeunit(by)
             && heads[test].app == app

@@ -40,9 +40,10 @@ Rule 1 in `CLAUDE.md` applies: a corpus case run red then green counts as the re
    `ALRUNNER_EAGER_SOURCES=1`, and compare the two `--junit` files with `tools/compare_junit.py`: 0 differences.
 5. No corpus case may newly fail. A case that was not run and now fails counts
    as wrong behavior (hard rule 4); the lists do not catch it (a listed case may fail or be refused). Run
-   `al-test-cli --root . --bc-version 27 --junit FILE` on `origin/main` and on
-   your branch, and list every case that fails on the branch but not on main.
-   Fix each one or refuse its path. Before each commit, check
+   `al-test-cli --root . --bc-version 29 --junit FILE` on `origin/main` and on
+   your branch (and on a version the change names), and list every case that fails on the branch but not on main.
+   Fix each one or refuse its path. Accepted trade of the local-run rule: a listed case that starts to fail
+   only on a BC version you did not run gets no signal from CI. Before each commit, check
    `git submodule status` (the corpus must stay at the oracle's
    `corpus_commit`), and stage explicit paths: never `git add -A` or
    `git commit -a`.

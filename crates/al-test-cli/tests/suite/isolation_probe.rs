@@ -24,7 +24,7 @@ fn run() -> CorpusRuntime {
     // ADR-074: the oracle is BcContainerHelper's run (the Windows nightly), so the discovery pass runs first.
     let run = |name: &str, runner| SuiteRun {
         name: name.into(),
-        app: Some(0),
+        apps: Some(vec![0]),
         runner: Some(runner),
         driver: Some(runtime::TestDriver::BcContainerHelper),
     };
@@ -170,7 +170,7 @@ fn start_session_ends_as_measured_under_every_runner() {
         .iter()
         .map(|(name, id)| SuiteRun {
             name: (*name).into(),
-            app: Some(0),
+            apps: Some(vec![0]),
             runner: Some(*id),
             driver: None,
         })
@@ -233,7 +233,7 @@ fn the_pr_735_probe_under_every_runner_ends_as_measured() {
         .iter()
         .map(|(name, id)| SuiteRun {
             name: (*name).into(),
-            app: Some(0),
+            apps: Some(vec![0]),
             runner: Some(*id),
             driver: None,
         })

@@ -1333,18 +1333,18 @@ impl CorpusRuntime {
         share_with_pool(memory.pool(), &engine, baseline_engine.as_ref(), opts);
         let baseline_time = started.elapsed();
         let baseline_rows = baseline_run.as_ref().map(|b| b.baseline.rows());
-        let mut baseline_run = baseline_run;
-        let baseline_trace = baseline_run.as_mut().and_then(|b| b.trace.take());
-        let baseline = baseline_run.map(|b| b.baseline);
+        let (baseline, baseline_trace, baseline_entered) = crate::baseline::parts(baseline_run);
         // An impact run selects its test codeunits here: after the compile and the install baseline, whose trace says
         // whether the install code reached an impact point (`RunOptions::narrow`).
         if let Some(narrow) = &opts.narrow {
             let input = NarrowInput {
                 program: &lowered.program,
                 lowered,
+                engine: &engine,
                 order,
                 only: opts.only.as_deref(),
                 baseline: baseline_trace.as_deref(),
+                baseline_entered: &baseline_entered,
             };
             if let Some(only) = (narrow.0)(&input) {
                 opts_only = Some(in_program_order(&only));
@@ -1414,7 +1414,7 @@ impl CorpusRuntime {
             for (si, suite) in suites.iter().enumerate() {
                 if opts.execute {
                     // A scratch run: the `OnRun` trigger of one codeunit of the suite's app.
-                    if let Some(oi) = on_run_target(lowered, suite.app) {
+                    if let Some(oi) = on_run_target(lowered, suite.apps.as_deref()) {
                         units.push(scratch_unit(lowered, si, oi, opts, &order_arc, &pass.hooks, clock));
                     }
                     continue;
@@ -1449,7 +1449,6 @@ impl CorpusRuntime {
                             order: order_arc.clone(),
                             hooks: pass.hooks.clone(),
                             clock: opts.codeunit_clock(id, clock),
-                            clock_set: opts.clock_starts.as_ref().is_some_and(|m| m.contains_key(&id)),
                             impact: opts.impact_trace,
                             run_only: pass.run_only.clone(),
                             on_run_rows: opts.on_run_rows,
@@ -1631,35 +1630,36 @@ impl CorpusRuntime {
                 let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
                 if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
                     let storage = after.read_storage(&r);
-                    let refused = after.outside_refusal(&r).cloned();
-                    match refused {
-                        Some(why) => {
-                            if let Ok(done) = &mut r.result {
-                                refuse_all(&mut done.0, &why);
-                            }
+                    // A refusal of every test ends the run; else the codeunit runs again from what the carry left, and the
+                    // tests a refusal of some tests names are judged again on that run.
+                    if let Some(all @ super::carry_after::Refused::All(_)) = after.outside_refusal(&r) {
+                        if let Ok(done) = &mut r.result {
+                            all.apply(&mut done.0);
                         }
-                        None => {
-                            // The run again is the one reported, so `--explain` names its site.
-                            let (si, id) = (units[k].si, units[k].id);
-                            let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
-                                details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
-                            };
-                            let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
-                            r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
-                            after.mark_read(&mut r);
-                            r.note_carry(at, None);
-                            chain_report.reruns.push(super::ChainEntry {
-                                id,
-                                name: lowered.program.objects[units[k].oi].name.clone(),
-                                why: if storage {
-                                    super::RerunWhy::ReachesCarriedStorage
-                                } else {
-                                    super::RerunWhy::ReadCarriedTable
-                                },
-                                took: r.took,
-                                left: false,
-                            });
+                    } else {
+                        // The run again is the one reported, so `--explain` names its site.
+                        let (si, id) = (units[k].si, units[k].id);
+                        let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
+                            details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
+                        };
+                        let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
+                        r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
+                        if let (Some(refused), Ok(done)) = (after.refused(&r), &mut r.result) {
+                            refused.apply(&mut done.0);
                         }
+                        after.mark_read(&mut r);
+                        r.note_carry(at, None);
+                        chain_report.reruns.push(super::ChainEntry {
+                            id,
+                            name: lowered.program.objects[units[k].oi].name.clone(),
+                            why: if storage {
+                                super::RerunWhy::ReachesCarriedStorage
+                            } else {
+                                super::RerunWhy::ReadCarriedTable
+                            },
+                            took: r.took,
+                            left: false,
+                        });
                     }
                 }
                 slots[k] = Some(r);
@@ -1911,6 +1911,7 @@ fn set_run_options(e: &mut Engine, opts: &RunOptions) {
     e.write_in_try_allowed = opts.allow_write_in_try_functions;
     e.dependencies_published_global = opts.dependencies_published_global;
     e.skipped_apps = opts.skipped_dependencies.clone();
+    e.unsourced_objects = opts.unsourced_objects.clone();
     crate::login_start::starts(e).set_limits(opts.login_replay_limits);
 }
 
@@ -2492,7 +2493,12 @@ fn check_baseline_rule(lowered: &Lowered, units: &mut [Unit]) {
 
 /// Every outcome of a codeunit becomes not run, for `why`.
 pub(super) fn refuse_all(done: &mut [(String, Outcome)], why: &str) {
-    for (_, o) in done.iter_mut() {
+    refuse_from(done, 0, why);
+}
+
+/// The outcomes of a codeunit from index `first` on become not run, for `why`.
+pub(super) fn refuse_from(done: &mut [(String, Outcome)], first: usize, why: &str) {
+    for (_, o) in done.iter_mut().skip(first) {
         // A test the run did not reach before it stopped at its memory limit keeps that reason (ADR-066 amendment 10).
         if !super::memory::stopped_by_limit(o) {
             *o = Outcome::NotRun(why.to_string());

@@ -11,18 +11,17 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
-const PROBE: &str = include_str!("../../../../tests/neighbors/9655-indirect-enqueue/src/ProbeIndirectEnqueue.al");
+const PROBE: &str = include_str!("../fixtures/9655-indirect-enqueue/ProbeIndirectEnqueue.al");
 
 /// The neighbor just past the cells, with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-indirect-enqueue/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9655-indirect-enqueue/Neighbors.al");
 
 /// The probe of the page properties with the third FactBox enqueuing through a procedure (corpus pull request 1753, open, 5 of 5
 /// green on BC 29.1 in 3 runs), whole, as the neighbor app holds it.
-const COMBO: &str =
-    include_str!("../../../../tests/neighbors/9655-indirect-enqueue/src/ProbePagePropertiesIndirectEnqueue.al");
+const COMBO: &str = include_str!("../fixtures/9655-indirect-enqueue/ProbePagePropertiesIndirectEnqueue.al");
 
 /// The neighbors the review of PR 9713 asks for, each with BC's answer (BC 29.1).
-const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-indirect-enqueue/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/9655-indirect-enqueue/ReviewNeighbors.al");
 
 /// Both cells pass, flagged with the new entry: a local procedure (the repro) and one that is not local.
 #[test]

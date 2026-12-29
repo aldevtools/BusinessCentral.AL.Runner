@@ -1,3 +1,0 @@
-# RequiredTestIsolation on the test codeunits: BC's TestRunnerHub (al-runner issue 9815).
---isolation
-required

@@ -59,7 +59,12 @@ fn run(apps: Vec<AppSource>) -> (String, bool) {
         Err(Signal::Unsupported(why)) => format!("refused: {why}"),
         Err(e) => panic!("{e:?}"),
     };
-    (got, take_hits().contains(&Assumption::SameAppTableExtOrderById))
+    let hits = take_hits();
+    let got = match hits.contains(&Assumption::CrossAppTableExtTriggerOrder) {
+        true => format!("cross:{got}"),
+        false => got,
+    };
+    (got, hits.contains(&Assumption::SameAppTableExtOrderById))
 }
 
 fn one_app(exts: &[(u32, &str)], field: &str) -> (String, bool) {
@@ -93,18 +98,28 @@ fn two_extensions_whose_names_agree_with_their_ids_stay_pinned() {
     assert!(!assumed);
 }
 
-#[test]
-fn four_extensions_of_one_app_refuse() {
-    let (got, _) = one_app(&[(50552, "A"), (50553, "B"), (50554, "C"), (50555, "D")], "F");
-    assert!(got.starts_with("refused: Validate of SAR T.F"), "{got}");
+/// The served order of `ids`: every before trigger, the table's OnValidate, every after trigger.
+fn served(ids: &[u32]) -> String {
+    let of = |when: &str| ids.iter().map(|id| format!("{id}-{when};")).collect::<String>();
+    format!("{}table;{}", of("before"), of("after"))
 }
 
 #[test]
-fn an_assumed_pair_beside_an_extension_of_another_app_refuses() {
-    let main = format!("{TABLE}{}", ext(50552, "Z", "F"));
+fn four_extensions_of_one_app_run_in_id_order() {
+    // Corpus PR 2284 TxNameTests.al N9: four in the table's own app, whatever their names.
+    let (got, assumed) = one_app(&[(50552, "D"), (50553, "C"), (50554, "B"), (50555, "A")], "F");
+    assert_eq!(got, served(&[50552, 50553, 50554, 50555]));
+    assert!(assumed);
+}
+
+#[test]
+fn an_assumed_pair_beside_an_extension_of_another_app_runs_app_by_app() {
+    // Corpus PR 2284 TxNameTests.al N6: the table's app first, then the other app, by object id inside each.
+    let main = format!("{TABLE}{}", ext(50558, "Z", "F"));
     let other = format!("{}{}{}", ext(50556, "B", "F"), ext(50557, "A", "F"), caller("F"));
-    let (got, _) = run(vec![app("a", &[], main), app("b", &["a"], other)]);
-    assert!(got.starts_with("refused: Validate of SAR T.F"), "{got}");
+    let (got, assumed) = run(vec![app("a", &[], main), app("b", &["a"], other)]);
+    assert_eq!(got, format!("cross:{}", served(&[50558, 50556, 50557])));
+    assert!(!assumed);
 }
 
 #[test]
@@ -123,16 +138,19 @@ fn foreign_table(exts: &[(u32, &str)], field: &str) -> (String, bool) {
 }
 
 #[test]
-fn three_extensions_on_a_table_of_another_app_refuse() {
-    // Corpus PR 1739 measures tables of the extensions' own app only.
-    let (got, _) = foreign_table(&[(50554, "B"), (50552, "C"), (50553, "A")], "F");
-    assert!(got.starts_with("refused: Validate of SAR T.F"), "{got}");
+fn three_extensions_on_a_table_of_another_app_run_in_id_order() {
+    // Corpus PR 2284 TxNameTests.al N0.
+    let (got, assumed) = foreign_table(&[(50554, "B"), (50552, "C"), (50553, "A")], "F");
+    assert_eq!(got, format!("cross:{}", served(&[50552, 50553, 50554])));
+    assert!(!assumed);
 }
 
 #[test]
-fn a_swapped_pair_on_a_table_of_another_app_refuses() {
-    let (got, _) = foreign_table(&[(50553, "A"), (50552, "Z")], "F");
-    assert!(got.starts_with("refused: Validate of SAR T.F"), "{got}");
+fn a_swapped_pair_on_a_table_of_another_app_runs_in_id_order() {
+    // Corpus PR 2284 TxNameTests.al N0: the names do not order.
+    let (got, assumed) = foreign_table(&[(50553, "A"), (50552, "Z")], "F");
+    assert_eq!(got, format!("cross:{}", served(&[50552, 50553])));
+    assert!(!assumed);
 }
 
 /// Two extensions 50552 "A" and 50553 "B" of the table's app (or of app `b` with `foreign`) declaring `trigger`, and a caller

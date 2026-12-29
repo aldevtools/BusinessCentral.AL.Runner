@@ -28,6 +28,34 @@ pub struct Elem {
     /// import with PreserveWhiteSpace tells them apart: a CDATA section of white space only is kept, plain white space is not
     /// (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_1#'cdata_space' `cdata_space`, corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_3#'n_cdata_space' `n_cdata_space`).
     pub text_source: TextSource,
+    /// The document stops being well-formed inside this element: the reader's error, which an import raises when it has read
+    /// what the element holds (`parse_broken`). `None` for every element of a well-formed document.
+    pub broken: Option<String>,
+}
+
+/// How a document stops being well-formed inside its root element, for `parse_broken`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BreakKind {
+    /// The text ends between two nodes of an open element.
+    EndOfFile,
+    /// The text ends right after the prefixed name of a start tag.
+    EndOfFileInName,
+    /// An end tag has another name than the open element.
+    EndTag,
+    /// The name of a start tag has a prefix the document does not declare.
+    UndeclaredPrefix,
+}
+
+/// What `parse_broken` reads of a document that is not well-formed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrokenTree {
+    /// The root element with everything before the failure; the innermost open element carries the error (`Elem::broken`).
+    pub root: Elem,
+    /// How many elements were open, the root included.
+    pub open: usize,
+    pub kind: BreakKind,
+    /// The error text with its place.
+    pub message: String,
 }
 
 impl TextSource {
@@ -70,6 +98,7 @@ impl Elem {
             children: Vec::new(),
             self_closed: false,
             text_source: TextSource::None,
+            broken: None,
         }
     }
 
@@ -124,6 +153,12 @@ pub fn parse_prefixed_root(text: &str, prefix: &str, uri: &str) -> Result<Elem, 
     crate::xml::read_tree(text.strip_prefix('\u{feff}').unwrap_or(text), Some((prefix, uri)))
 }
 
+/// What an import reads of a document that stops being well-formed inside its root, a root written with `prefix` in namespace
+/// `uri`; `None` for every other document.
+pub fn parse_broken(text: &str, prefix: &str, uri: &str) -> Option<BrokenTree> {
+    crate::xml::read_broken_tree(text.strip_prefix('\u{feff}').unwrap_or(text), prefix, uri)
+}
+
 /// What an import into a port whose elements are all in one namespace (`UseDefaultNamespace = true`) finds in a document.
 #[derive(Debug, Clone, PartialEq)]
 pub enum InNamespace {
@@ -147,6 +182,16 @@ pub fn parse_in_namespace(text: &str, ns: &str, root_decls: &[(String, String)])
         Ok(Err(message)) => Err(ReadFailure::Malformed(message)),
         Err(why) => Err(ReadFailure::Unsupported(why)),
     }
+}
+
+/// The refusal of an import document a port whose `Namespaces` no element uses is not measured for.
+pub const UNUSED_PREFIX_DOCUMENT_OTHER: &str =
+    "an XmlPort document other than the measured ones, for a port whose Namespaces no element uses (not pinned)";
+
+/// Whether an import document is one a port whose `Namespaces` no element uses (`decls`) is measured for (corpus PR 2280
+/// XpNestedNsImportTests.al; `xml::read_tree_in` checks the same for a port with a default namespace).
+pub fn unused_prefix_document_measured(text: &str, decls: &[(String, String)]) -> bool {
+    crate::xml::unused_prefix_document_measured(text.strip_prefix('\u{feff}').unwrap_or(text), decls)
 }
 
 /// The document text as an export writes it: the declaration, a carriage return and a line feed, then the root with
@@ -255,7 +300,30 @@ fn write_elem(e: &Elem, level: usize, out: &mut String) {
     // indentation inside it (corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_TextElement_Child, corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_FieldElement_Child: `<Name>Alpha<Child>c1</Child></Name>`).
     let mixed = e.children.iter().any(|c| matches!(c, Node::Text(t) if !t.is_empty()))
         && e.children.iter().any(|c| matches!(c, Node::Elem(_)));
-    if mixed {
+    // The own text of a container follows its last child: the children are indented, the text comes right after the last one and
+    // the end tag right after the text (corpus PR 2280 XpNestedNsOwnTextTests.al XNS_O1_Export, XNS_O4_Export:
+    // `<Severity>a</Severity>\r\n    <Detail>b</Detail>grp</Status>`).
+    let first_text = e
+        .children
+        .iter()
+        .position(|c| matches!(c, Node::Text(t) if !t.is_empty()));
+    if let Some(at @ 1..) = first_text.filter(|&at| e.children[at..].iter().all(|c| matches!(c, Node::Text(_)))) {
+        out.push_str("\r\n");
+        let (elems, texts) = e.children.split_at(at);
+        for (k, c) in elems.iter().enumerate() {
+            if k > 0 {
+                out.push_str("\r\n");
+            }
+            if let Node::Elem(c) = c {
+                write_elem(c, level + 1, out);
+            }
+        }
+        for c in texts {
+            if let Node::Text(t) = c {
+                escape_with_refs(t, out, crate::xml::escape_text);
+            }
+        }
+    } else if mixed {
         for c in &e.children {
             match c {
                 Node::Elem(c) => write_elem(c, 0, out),
@@ -447,8 +515,10 @@ mod tests {
             parse_in_namespace("<p:a xmlns:p=\"urn:n\" p:V=\"1\"><p:b p:W=\"2\"/></p:a>", ns, &[]),
             Ok(InNamespace::RootAttributeInNamespace("V".into()))
         );
-        // A port whose Namespaces no element uses (corpus PR 1663, XpUnusedNsPrefix.al:486): its own export and a plain root
-        // are read; any other document is refused.
+        // A port whose Namespaces no element uses (corpus PR 1663, XpUnusedNsPrefix.al:486; corpus PR 2280 XpNestedNsImportTests.al
+        // XNS_B1_Import): its own export, the default namespace alone and a root elsewhere that declares the port's prefixes or
+        // none are read; any other document is refused (declarations reordered, partial or foreign, a plain attribute on the
+        // root, a prefixed root or element, a declaration below the root: cells R1 to R11 are not measured yet).
         let decls = [
             ("xsd".to_string(), "urn:xsd".to_string()),
             ("xsi".to_string(), "urn:xsi".to_string()),
@@ -460,12 +530,22 @@ mod tests {
             panic!()
         };
         assert_eq!((e.name.as_str(), e.attrs.len()), ("a", 0));
-        assert_eq!(read("<a><b/></a>"), Ok(InNamespace::RootElsewhere("a".into())));
+        assert!(matches!(read("<a xmlns=\"urn:n\"><b/></a>"), Ok(InNamespace::Tree(_))));
         for doc in [
-            "<a xmlns=\"urn:n\"><b/></a>",
-            "<a xmlns:xsi=\"urn:xsi\" xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",
+            "<a><b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\"><b/></a>",
+            "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:other\"><b/></a>",
+        ] {
+            assert_eq!(read(doc), Ok(InNamespace::RootElsewhere("a".into())), "{doc}");
+        }
+        for doc in [
+            "<a xmlns:xsi=\"urn:xsi\" xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",
+            "<a xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",
+            "<a xmlns:zz=\"urn:zz\" xmlns=\"urn:n\"><b/></a>",
+            "<a Ver=\"1\" xmlns=\"urn:n\"><b/></a>",
             "<xsd:a xmlns:xsd=\"urn:xsd\"/>",
+            "<p:a xmlns:p=\"urn:n\"><p:b/></p:a>",
+            "<a xmlns=\"urn:n\" xmlns:p=\"urn:n\"><p:b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><b xmlns=\"\"/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><xsd:b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><b xmlns:xsd=\"urn:xsd\"/></a>",
