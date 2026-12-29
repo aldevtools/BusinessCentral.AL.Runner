@@ -3,7 +3,7 @@
 //!
 //! Entry points: `with_stmt`, `raw_res`, `raw_ty`, `file_offset`, `file_span`.
 use super::*;
-use crate::check::with_region::WithRegion;
+use crate::check::with_region::{WithRegion, measured_subject};
 
 impl<'a> Lowerer<'a> {
     /// `with X do S`. A record subject is read as a place each time a name of `S` reads or writes it
@@ -36,9 +36,20 @@ impl<'a> Lowerer<'a> {
                 }
                 Err(e) => e,
             },
-            other => format!("with on a value of type {other} is not lowered"),
+            other => {
+                // The statement that keeps the region from being written may be one inside this one.
+                let unmeasured = n
+                    .descendants()
+                    .filter(|w| w.kind() == SyntaxKind::WithStmt)
+                    .filter_map(|w| w.children().next())
+                    .map(|s| self.ty_ref(&s))
+                    .find(|t| !measured_subject(t));
+                format!("with on a value of type {} is not lowered", unmeasured.unwrap_or(other))
+            }
         };
         let Some(region) = region else { return Err(no_place) };
+        // What main refused runs as an assumption; the place path above stays unmarked.
+        self.assume(al_builtins::assumptions::Assumption::WithAnySubject);
         let body = region.body();
         let outer = self.region.replace(region);
         let body = self.stmt_or_empty(body.as_ref());

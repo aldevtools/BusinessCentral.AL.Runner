@@ -80,8 +80,9 @@ pub(crate) struct WithDraft {
     unserved: bool,
 }
 
-/// The subject types whose `with` statement BC was measured with. Every other one is refused when the lowering reaches it.
-fn measured_subject(t: &Ty) -> bool {
+/// The subject types whose `with` statement BC was measured with (corpus-pr3073:"WOBFlow"; assumption
+/// with-any-subject). Every other one is refused when the lowering reaches it.
+pub(crate) fn measured_subject(t: &Ty) -> bool {
     match t {
         Ty::Record { .. } | Ty::TestPage(_) | Ty::List(_) | Ty::Dictionary(..) => true,
         Ty::Object(kind, _) => matches!(
@@ -223,8 +224,8 @@ impl<'a> Checker<'a> {
     }
 
     /// Member `name` of a subject of type `t`. The data items, elements and controls of an object are no members of a
-    /// variable of it (probe cells F05, F06, N12, N13, N14 of al-runner issue 12504: `R` is the local variable, not the
-    /// data item `R`), except the columns of a query.
+    /// variable of it (corpus-pr3073:"WOBFlow"/F06_QueryBuiltins, corpus-pr3073:"WOBNames"/N13_QueryColumnVsGlobal),
+    /// except the columns of a query.
     pub(crate) fn with_member(&mut self, sc: &Scope, t: &Ty, name: &str) -> Option<E> {
         self.member(sc, t, name).filter(|e| {
             !matches!(

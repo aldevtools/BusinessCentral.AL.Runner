@@ -1,6 +1,6 @@
-//! al-runner issue 12504: `with X do` for a subject that is no record variable. Each test is one cell of the probe
-//! "Probe With Xml ClearAll" (its name without the number: F07, F08, F10, F24, N01, N13, N15, N16, N18), with
-//! BC's result as the expected value.
+//! al-runner issue 12504: `with X do` for a subject that is no record variable. Each expected value is BC's, from
+//! corpus-pr3073:"WOBFlow" (F07, F08, F10, F24) and corpus-pr3073:"WOBNames" (N01, N13, N15, N16, N18), under
+//! assumption with-any-subject. Errors and coverage name the line the statement is written on, as for `X.Name`.
 
 use al_test_cli::report::Outcome;
 
@@ -95,13 +95,62 @@ const OBJECTS: &str = "
 fn a_with_over_any_measured_subject_gives_bc_s_result() {
     for (name, outcome) in al_testkit::outcomes_in(OBJECTS, "T") {
         match &*name {
-            "Unmeasured" | "UnmeasuredInside" => {
-                assert!(
-                    matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type")),
-                    "{name}: {outcome:?}"
-                )
-            }
+            "Unmeasured" => assert!(
+                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type SessionSettings")),
+                "{name}: {outcome:?}"
+            ),
+            // The refusal names the statement that has no pin, not the codeunit around it.
+            "UnmeasuredInside" => assert!(
+                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type FieldRef")),
+                "{name}: {outcome:?}"
+            ),
             _ => assert_eq!(outcome, Outcome::Pass, "{name}"),
         }
     }
+}
+
+/// The same code twice, line by line: once with `with C do`, once with `C.` before each name.
+fn boom(written: (&str, &str, &str)) -> String {
+    let (open, q, close) = written;
+    format!(
+        "codeunit 63150 \"P Sub\" {{
+    procedure Num(): Integer begin exit(1); end;
+    procedure Boom(N: Integer) begin Error('boom %1', N); end;
+}}
+codeunit 63151 P {{
+    procedure Run() var C: Codeunit \"P Sub\"; I: Integer; begin
+        {open}
+            I :=
+                {q}Num();
+            if I = 1 then
+                {q}Boom(I);
+        {close}
+    end;
+    procedure Stack(): Text begin asserterror Run(); exit(GetLastErrorCallStack()); end;
+}}"
+    )
+}
+
+/// The error's call stack, and how often the statement on each line of the body of `Run` ran.
+fn stack_and_hits(src: &str) -> (String, std::collections::BTreeMap<u32, u32>) {
+    let mut built = al_testkit::Built::from_source(src);
+    built.session.enable_coverage();
+    let stack = al_testkit::text(built.run_in("P", "Stack"));
+    let hits: std::collections::HashMap<u32, u32> = built.session.take_coverage().into_iter().collect();
+    let statements = al_testrun::coverage::statements(&built.lowered.program, |_| true, |a| a);
+    let body = statements
+        .iter()
+        .filter(|s| s.scope == "Run" && (8..=11).contains(&s.line))
+        .map(|s| (s.line, hits.get(&s.pos).copied().unwrap_or(0)))
+        .collect();
+    (stack, body)
+}
+
+#[test]
+fn an_error_and_coverage_in_a_with_over_a_codeunit_name_the_written_lines() {
+    let with = stack_and_hits(&boom(("with C do begin", "", "end;")));
+    let dotted = stack_and_hits(&boom(("begin", "C.", "end;")));
+    assert_eq!(with, dotted);
+    assert_eq!(with.1, [(8, 1), (10, 1), (11, 1)].into(), "{}", with.0);
+    assert!(with.0.contains("line"), "{}", with.0);
 }

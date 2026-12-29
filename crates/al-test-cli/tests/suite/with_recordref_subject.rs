@@ -1,7 +1,7 @@
 //! al-runner issue 8082: a RecordRef or a FieldRef as the subject of a `with` statement. The checker accepts both
-//! (al-sema `check::tests::with_over_a_recordref_or_a_fieldref`). A RecordRef runs (al-runner issue 12504, probe cell
-//! F24_OtherTypes: `Open(50100)` and `Format(Number)` give 50100); a FieldRef was not measured, so only the test that
-//! reaches it is not run.
+//! (al-sema `check::tests::with_over_a_recordref_or_a_fieldref`). A RecordRef runs (corpus-pr3073:"WOBFlow"/
+//! F24_OtherTypes: `Open` and `Format(Number)` give the table's number; assumption with-any-subject); a FieldRef was
+//! not measured, so only the test that reaches it is not run.
 
 use al_test_cli::report::Outcome;
 
