@@ -66,10 +66,10 @@ pub fn extended_layout(own: &OwnLayouts, extensions: &[&'static str]) -> Option<
     Some(ExtendedLayout { kind, present })
 }
 
-/// `Visible` of the Preview action on the request page `Report.Run` opens: Yes exactly when the default layout is an RDLC
-/// layout, of the report or of a layout property of an extension (assumption `report-extension-layout-properties`).
-/// `rendering` and `ext_rendering` are the kinds in the rendering sections of the report and of its extensions. `None`: two
-/// kinds at once, or a declaration without a cell.
+/// `Visible` of the Preview action on a request page that offers it: Yes exactly when the default layout is an RDLC
+/// layout, of the report or of an extension (assumption `report-extension-layout-properties`). `rendering` and
+/// `ext_rendering` are the kinds in the rendering sections of the report and of its extensions. `None`: a declaration
+/// without a cell.
 pub fn preview_visible(
     own: &OwnLayouts,
     rendering: &[&str],
@@ -78,13 +78,27 @@ pub fn preview_visible(
 ) -> Option<bool> {
     match own.default_rendering {
         Some("excel") => return Some(false),
-        None if own.rendering || own.default_layout == Some("excel") => return None,
+        None if own.rendering => return None,
         _ => {}
     }
     let all: Vec<&str> = [own.properties, rendering, extensions, ext_rendering].concat();
     let only = |kind| all.iter().all(|k| *k == kind);
+    // Rendering layouts of extensions that give no layout property, next to the report's own layout property.
+    let bare = own.default_rendering.is_none() && extensions.is_empty() && !ext_rendering.is_empty();
+    let added = |kind| ext_rendering.iter().all(|k| *k == kind);
+    if own.default_layout == Some("excel") {
+        return (bare && own.properties == ["excel"] && added("excel")).then_some(false);
+    }
     if only("word") || only("excel") {
         return Some(false);
+    }
+    if bare {
+        match (own.default_layout, own.properties) {
+            (Some("rdlc"), ["rdlc"]) if added("word") || added("excel") => return Some(true),
+            (Some("word"), ["word"]) if added("rdlc") => return Some(false),
+            (None, []) if added("rdlc") => return Some(true),
+            _ => {}
+        }
     }
     let shown = ExtendedLayout {
         kind: "rdlc",
@@ -166,9 +180,35 @@ mod tests {
         assert_eq!(preview_visible(&none, &[], &["word"], &[]), Some(false));
         assert_eq!(preview_visible(&none, &[], &[], &["excel"]), Some(false));
         assert_eq!(preview_visible(&excel, &["excel"], rdlc, &[]), Some(false));
-        // Not measured: two kinds, a rendering layout of an extension without a property.
+        // Not measured: two layout properties of different kinds.
         assert_eq!(preview_visible(&own, &[], &["word"], &[]), None);
-        assert_eq!(preview_visible(&none, &[], &[], &["rdlc"]), None);
+    }
+
+    /// The part 3 reports of corpus pull request 3053, codeunit 98354: a rendering layout of an extension that gives no
+    /// layout property (R0, M1, M2, M3, X1).
+    #[test]
+    fn preview_with_a_rendering_layout_of_an_extension_without_a_property() {
+        let declared = |default_layout, properties| OwnLayouts {
+            default_layout,
+            properties,
+            ..Default::default()
+        };
+        let none = OwnLayouts::default();
+        let rdlc = declared(Some("rdlc"), &["rdlc"]);
+        let word = declared(Some("word"), &["word"]);
+        let excel = declared(Some("excel"), &["excel"]);
+        let bare = |own: &OwnLayouts, kinds: &[&str]| preview_visible(own, &[], &[], kinds);
+        assert_eq!(bare(&none, &["rdlc"]), Some(true));
+        assert_eq!(bare(&rdlc, &["word"]), Some(true));
+        assert_eq!(bare(&rdlc, &["excel"]), Some(true));
+        assert_eq!(bare(&word, &["rdlc"]), Some(false));
+        assert_eq!(bare(&excel, &["excel"]), Some(false));
+        // No cell.
+        assert_eq!(bare(&excel, &[]), None);
+        assert_eq!(bare(&excel, &["rdlc"]), None);
+        assert_eq!(bare(&declared(None, &["word"]), &["rdlc"]), None);
+        assert_eq!(bare(&rdlc, &["word", "excel"]), None);
+        assert_eq!(bare(&none, &["custom"]), None);
     }
 
     #[test]

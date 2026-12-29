@@ -1,0 +1,258 @@
+// Review round 2: every way to open the request page, and rendering layouts of extensions without a layout property.
+report 50160 "Pc Rend Rdlc"
+{
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+reportextension 50160 "x Pc Rend Rdlc" extends "Pc Rend Rdlc"
+{
+    rendering { layout(PcL0) { Type = RDLC; LayoutFile = './l/pc160.rdlc'; } }
+}
+
+report 50161 "Pc Rdlc Word"
+{
+    DefaultLayout = RDLC;
+    RDLCLayout = './l/pc161.rdlc';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+reportextension 50161 "x Pc Rdlc Word" extends "Pc Rdlc Word"
+{
+    rendering { layout(PcL1) { Type = Word; LayoutFile = './l/pc161.docx'; } }
+}
+
+report 50162 "Pc Word Rdlc"
+{
+    DefaultLayout = Word;
+    WordLayout = './l/pc162.docx';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+reportextension 50162 "x Pc Word Rdlc" extends "Pc Word Rdlc"
+{
+    rendering { layout(PcL2) { Type = RDLC; LayoutFile = './l/pc162.rdlc'; } }
+}
+
+report 50163 "Pc Excel Excel"
+{
+    DefaultLayout = Excel;
+    ExcelLayout = './l/pc163.xlsx';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+reportextension 50163 "x Pc Excel Excel" extends "Pc Excel Excel"
+{
+    rendering { layout(PcL3) { Type = Excel; LayoutFile = './l/px163.xlsx'; } }
+}
+
+// Not measured: an own Word layout without DefaultLayout, and an Excel default without an extension.
+report 50164 "Pc Word Plain"
+{
+    WordLayout = './l/pc164.docx';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+reportextension 50164 "x Pc Word Plain" extends "Pc Word Plain"
+{
+    rendering { layout(PcL4) { Type = RDLC; LayoutFile = './l/pc164.rdlc'; } }
+}
+
+report 50165 "Pc Excel Alone"
+{
+    DefaultLayout = Excel;
+    ExcelLayout = './l/pc165.xlsx';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+codeunit 50117 "RLN Preview Cell Tests"
+{
+    Subtype = Test;
+
+    var
+        R: Codeunit "RLN Routes";
+        Seen: Text;
+
+    [Test]
+    [HandlerFunctions('PrintExcel')]
+    procedure ExcelDefault_RunModalPrint()
+    begin
+        Commit();
+        asserterror Report.RunModal(Report::"Pv Own Excel");
+        R.Same('ReportUnsupportedOperation', GetLastErrorCode());
+    end;
+
+    [Test]
+    [HandlerFunctions('PreviewExcel')]
+    procedure ExcelDefault_VariableRunModalPreview()
+    var
+        Rep: Report "Pv Own Excel";
+    begin
+        Commit();
+        asserterror Rep.RunModal();
+        R.Same('ReportUnsupportedOperation', GetLastErrorCode());
+    end;
+
+    [Test]
+    [HandlerFunctions('RendRdlc')]
+    procedure RendRdlc_Run()
+    begin
+        Commit();
+        Report.Run(Report::"Pc Rend Rdlc");
+        R.Same('Yes,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('RdlcWord')]
+    procedure RdlcWord_RunModal()
+    begin
+        Commit();
+        Report.RunModal(Report::"Pc Rdlc Word");
+        R.Same('Yes,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('WordRdlc')]
+    procedure WordRdlc_VariableRun()
+    var
+        Rep: Report "Pc Word Rdlc";
+    begin
+        Commit();
+        Rep.Run();
+        R.Same('No,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('ExcelExcel')]
+    procedure ExcelExcel_VariableRunModal()
+    var
+        Rep: Report "Pc Excel Excel";
+    begin
+        Commit();
+        Rep.RunModal();
+        R.Same('No,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('WordPlain')]
+    procedure WordPlain_NotMeasured()
+    begin
+        Commit();
+        Report.Run(Report::"Pc Word Plain");
+        R.Same('not measured', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('ExcelAlone')]
+    procedure ExcelAlone_NotMeasured()
+    begin
+        Commit();
+        Report.Run(Report::"Pc Excel Alone");
+        R.Same('not measured', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('ParametersPreview')]
+    procedure RunRequestPage_Preview()
+    var
+        Parameters: Text;
+    begin
+        Commit();
+        Parameters := Report.RunRequestPage(Report::"Pv Own Rdlc");
+        R.Same('TestActionNotFound', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('ParametersPrint')]
+    procedure RunRequestPage_Print_NotMeasured()
+    var
+        Parameters: Text;
+    begin
+        Commit();
+        Parameters := Report.RunRequestPage(Report::"Pv Own Rdlc");
+        R.Same('not measured', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalRdlcPreview')]
+    procedure RdlcDefault_RunModalPreviewAction_NotMeasured()
+    begin
+        Commit();
+        Report.RunModal(Report::"Pv Own Rdlc");
+    end;
+
+    [RequestPageHandler]
+    procedure PrintExcel(var P: TestRequestPage "Pv Own Excel")
+    begin
+        P.Print().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure PreviewExcel(var P: TestRequestPage "Pv Own Excel")
+    begin
+        P.Preview().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure RendRdlc(var P: TestRequestPage "Pc Rend Rdlc")
+    begin
+        Seen := Format(P.Preview().Visible()) + ',' + Format(P.Preview().Enabled());
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure RdlcWord(var P: TestRequestPage "Pc Rdlc Word")
+    begin
+        Seen := Format(P.Preview().Visible()) + ',' + Format(P.Preview().Enabled());
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure WordRdlc(var P: TestRequestPage "Pc Word Rdlc")
+    begin
+        Seen := Format(P.Preview().Visible()) + ',' + Format(P.Preview().Enabled());
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure ExcelExcel(var P: TestRequestPage "Pc Excel Excel")
+    begin
+        Seen := Format(P.Preview().Visible()) + ',' + Format(P.Preview().Enabled());
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure WordPlain(var P: TestRequestPage "Pc Word Plain")
+    begin
+        Seen := Format(P.Preview().Visible());
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure ExcelAlone(var P: TestRequestPage "Pc Excel Alone")
+    begin
+        Seen := Format(P.Preview().Visible());
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure ParametersPreview(var P: TestRequestPage "Pv Own Rdlc")
+    var
+        Visible: Boolean;
+    begin
+        asserterror Visible := P.Preview().Visible();
+        Seen := GetLastErrorCode();
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure ParametersPrint(var P: TestRequestPage "Pv Own Rdlc")
+    begin
+        P.Print().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure ModalRdlcPreview(var P: TestRequestPage "Pv Own Rdlc")
+    begin
+        P.Preview().Invoke();
+    end;
+}
