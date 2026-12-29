@@ -78,6 +78,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `formatstr.rs`: `Format(Value, Length, FormatString)`. Entry: `format_with_string`.
 - `formatstr/comma_point.rs`: `<Comma,x>` at the end of a string.
 - `formatstr/field_places.rs`: a Decimal field's places in `<Standard Format,N>`. Entry: `standard_format`.
+- `formatstr/region.rs`: the separators a report format region gives a format string on a Decimal. Entry: `measured`.
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
 - `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue: their methods on the node of a variable. Entry: `Handle`, `JsonCell`.
