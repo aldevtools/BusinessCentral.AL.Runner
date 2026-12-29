@@ -1,27 +1,24 @@
-//! What the client reads from the page's own Boolean OnInsertRecord or OnModifyRecord (al-runner issue 7628).
+//! What the client reads from the Boolean OnInsertRecord and OnModifyRecord of a page and its extensions (al-runner
+//! issues 7628, 12341), and where a No or a changed row ends.
 //!
-//! - An `exit(value)` that ran is the answer: `exit(false)` vetoes (corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert
-//!   OnInsertRecord_ReturningFalse_SuppressesTheInsert, corpus:"LT OnInsertRecord False").
-//! - A trigger without any `exit(value)` and without a named return value does not veto (pages/currpage/
-//!   corpus:page:"ALT Page Update New Row Card": OnInsertRecord assigns the key and exits nothing, and the row is saved).
-//! - A named return value that ends true saves (corpus:"PG6 RT Trigger Return"/True_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/True_Insert_OpenNewSetValueNext, corpus:"PG6 RT Trigger Return"/True_Modify_SetValueNext, corpus:"PG6 RT Trigger Return"/True_Modify_SetValueClose, the True cells; the rule
-//!   main had).
-//! - An `exit(value)` that did not run, without a named return value, saves (corpus:"PG6 RT Trigger Return", the Cond cells; corpus
-//!   corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord), and a named return value assigned false vetoes (the False cells). Both run only in the
-//!   pinned shapes (`probe_cell`, `mod_mode_cell`); every other shape of them is refused, because the
-//!   earlier rule (the default value of an unnamed return is a veto, a named one never vetoes) is the one the probe showed
-//!   wrong. A named return value with an `exit(value)` that did not run keeps the earlier answer, the value it ends with (not
-//!   measured with such an exit).
-//! - A named return value that is never assigned keeps the earlier answer (no veto): not measured either way.
+//! The return value starts as Yes and is read when the trigger ends (`starts_yes`; OnQueryClosePage too):
+//! - An `exit(value)` that ran is the answer (corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert,
+//!   corpus:"LT OnInsertRecord False"); `Session::exited_with_value` notes it in `PageClients::own_exited`.
+//! - Without one, the answer is the value left in the return value: Yes after no exit, a bare `exit;` or an `exit(value)`
+//!   that did not run, No when a named value was left false (corpus:"PG6 RT Trigger Return", the Cond and False cells;
+//!   corpus-pr3020:"PTA Trigger Rule Tests"/ModifyClearOnPage).
+//! - The pinned cells (`probe_cell`, `mod_mode_cell`) stay clean; every other shape served from the preset is flagged
+//!   (assumption `page-trigger-answer-starts-yes`).
 //!
-//! what the client reads from the page's own Boolean OnInsertRecord and OnModifyRecord (al-runner
-//! issue 7628): an `exit(value)` that ran (`Session::exited_with_value`, noted per page call in
-//! `PageClients::own_exited`), no exit at all, a named return value; an `exit(false)` that did not
-//! run saves and a named value assigned false vetoes only in the probe's Card cells, and the exit not
-//! run also in the cell of corpus:page:"LT CC Mod Mode" (corpus:"PG6 RT Trigger Return" G6,
-//! corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord); other shapes of those two refuse. Entry points: `own_record_trigger_answer`
-//! (from `page_trigger_answer`); `insert_draft` raises the filtered-view error for the insert veto
-//! (`named_false_insert`).
+//! What keeps the earlier answer:
+//! - A row that changed before OnModifyRecord, except `test_changed_row_cell`: a refusal, or the extension's veto.
+//! - A No of the page's own `exit(value)` alone: the silent veto (`only_own_exit`).
+//!
+//! Where another No ends: `veto_raises_at_write` (the insert a write makes) and `refuse_unmeasured_veto` (the other calls).
+//! Where a changed row raises BC's not-up-to-date at a Close: `version_held_at_close` and `written_by_trigger`.
+//!
+//! Entry points: `own_record_trigger_answer` and `note_ext_trigger_answer` (from `page_trigger_answer`), the veto and
+//! version functions (from `insert_draft` and the draft's save).
 
 use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, text_log_routine, without_pos};
 use super::tree_gap::TreeGap;

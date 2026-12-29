@@ -1,5 +1,9 @@
-//! What the test wrote to the store between two calls on a page, when it is one Insert (assumption `by-value-hand-on-view`,
-//! the list line of `Session::trapped_static_list_line`).
+//! What the test wrote to the store between two calls on a page, when it is one measured write.
+//!
+//! One `Modify(false)` of a row of the page's table (`TreeGap::OneModify`) has one reader, the changed row of
+//! corpus-pr3020:"PTA Trigger Answer Tests"/CondStoredRowChangedEdit (`record_trigger_answer.rs`).
+//!
+//! One Insert is read by the list line of `Session::trapped_static_list_line` (assumption `by-value-hand-on-view`).
 //!
 //! Measured by the cells of corpus PR 1790 (merged, not pinned yet), record/filters/ByValueTriggerHandlerScopePage.al, the
 //! same on 27.5, 28.5 and 29.0: between `New()` of a list page opened by `Page.Run(Id, Rec)` and the `SetValue` of its line,
