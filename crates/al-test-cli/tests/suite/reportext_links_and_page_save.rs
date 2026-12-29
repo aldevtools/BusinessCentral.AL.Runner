@@ -23,6 +23,8 @@ fn passes_with(apps: Apps, expected: &[Assumption], what: &str) {
     if expected.is_empty() {
         assert!(ids.is_empty(), "{what}: {ids:?}");
     }
+    let layouts = Assumption::ReportExtensionLayoutProperties;
+    assert_eq!(ids.contains(&layouts), expected.contains(&layouts), "{what}: {ids:?}");
 }
 
 const BASE: &str = r#"
@@ -187,7 +189,7 @@ codeunit 62890 T
     [Test] [HandlerFunctions('Page')] procedure Run()
     var D: Record "LS Doc"; Log: Codeunit "LS Log"; Rep: Report "LS Report"; Got: Text; Xml: Text; Line: Text; F: File; S: InStream;
     begin
-        D.No := 1; D.Insert();
+        D.No := 1; D.Insert(); Commit();
         Rep.RunModal();
         Got := Log.Take();
         if Got <> '{expected}' then Error('trace: %1', Got);
@@ -206,7 +208,7 @@ codeunit 62890 T
 }
 
 /// SaveAsXml of the request page's handler runs every extension of the report, in the report's order, whether it has a
-/// `requestpage` section or not (cells A_* of the local BC run). An extension on the page alone needs no assumption.
+/// `requestpage` section or not (cells A_* of the local BC run). An extension on the page alone does not need that assumption.
 #[test]
 fn a_save_from_the_request_page_runs_every_extension() {
     let base = BASE.replace("PROCESSING", "false");
@@ -224,13 +226,13 @@ fn a_save_from_the_request_page_runs_every_extension() {
         let test = save_test(trace, both);
         passes_with(
             &[(&base, &[]), (&a, &[0]), (&b, &[0, 1]), (&test, &[0, 1, 2])],
-            &[Assumption::ReportRequestPageSaveExtensions],
+            &[Assumption::ReportExtensionLayoutProperties],
             &format!("{a_page} {b_page} {a_id} {b_id}"),
         );
     }
     for (page, trace, assumed) in [
-        (false, "preA;iA;", &[Assumption::ReportRequestPageSaveExtensions][..]),
-        (true, "openA;preA;iA;", &[][..]),
+        (false, "preA;iA;", &[Assumption::ReportExtensionLayoutProperties][..]),
+        (true, "openA;preA;iA;", &[Assumption::RpextRequestPageSteps][..]),
     ] {
         let a = saved(62820, "A", page);
         let test = save_test(trace, &["CA", "NA"]);

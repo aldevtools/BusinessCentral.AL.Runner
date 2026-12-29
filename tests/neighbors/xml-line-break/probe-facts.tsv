@@ -1,0 +1,28 @@
+# axis	value	cell
+declaration	read with an encoding	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
+declaration	set by AL	corpus-pr3025:"LT Xml WriteTo Line Break"/Built_ExplicitDeclaration
+declaration	read without an encoding	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_DeclarationWithoutEncoding
+declaration	none	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_NoDeclaration
+indented	yes	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
+indented	no	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
+first text	CR LF	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
+first text	two LF	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_TwoLf
+first text	space	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_Space
+first text	tab	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_Tab
+first text	LF, CR and empty	corpus-pr3025:"LT Xml WriteTo Line Break"/Built_ExplicitDeclaration
+encoding	utf-8	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
+encoding	utf-16	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_Utf16Declaration
+encoding	empty, set by AL	corpus-pr3025:"LT Xml WriteTo Line Break"/Built_ExplicitDeclaration_OtherEncodings
+route	WriteTo(Text)	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
+route	WriteTo(OutStream)	corpus-pr3025:"LT Xml WriteTo Line Break"/OutStream_CrLf
+route	XmlNode.WriteTo	corpus-pr3025:"LT Xml WriteTo Line Break"/NodeWriteTo_Space
+route	XmlNodeList as content	corpus-pr3025:"LT Xml WriteTo Line Break"/DocumentAsContent_CrLfSpace
+declaration	moved from a read document with an encoding	corpus-pr3025:"LT Xml WriteTo Line Break"/Moved_Lf
+declaration	encoding added or changed by AL	corpus-pr3025:"LT Xml WriteTo Line Break"/Changed_Utf16
+declaration	moved without an encoding	corpus-pr3025:"LT Xml WriteTo Line Break"/Moved_WithoutEncoding
+declaration	encoding set to empty by AL	NOT MEASURED in the corpus, a local BC writes an empty encoding attribute and the runner does not
+characters	all allowed	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
+characters	a disallowed one in a declaration value	corpus-pr3025:"LT Xml WriteTo Line Break"/DisallowedValue_Set_Version
+characters	a disallowed one elsewhere	NOT MEASURED in the corpus, a local BC raises or stops the stream elsewhere
+text written by	ReadFrom	corpus-pr3025:"LT Xml WriteTo Line Break"/Read_CrLf
+text written by	AL	corpus-pr3025:"LT Xml WriteTo Line Break"/AddedLf_TextValueSet

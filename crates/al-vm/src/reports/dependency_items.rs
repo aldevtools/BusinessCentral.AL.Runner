@@ -257,29 +257,6 @@ impl Session {
         Ok(window)
     }
 
-    /// The extensions a save from the request page's handler runs: every one that changes the run, in the order they apply. One
-    /// on the open page (`on_page`) runs on the page's instance; one that adds nothing to the page runs too (assumption
-    /// `report-request-page-save-extensions`, corpus-pr3054:"RXI Tests"/S13_RunModalPageSaveAsXml).
-    pub(crate) fn page_save_extensions(
-        &mut self,
-        inst: &Inst,
-        report: &ir::Report,
-        on_page: &[(usize, Inst)],
-    ) -> Vec<(Inst, usize)> {
-        let mut run = Vec::with_capacity(report.extensions.len());
-        for &e in &report.extensions {
-            let instance = match on_page.iter().find(|(page, _)| *page == e) {
-                Some((_, instance)) => instance.clone(),
-                None => {
-                    assume(Assumption::ReportRequestPageSaveExtensions);
-                    self.report_extension_state(inst, e)
-                }
-            };
-            run.push((instance, e));
-        }
-        run
-    }
-
     pub(super) fn dataset_extension_instance(&mut self, inst: &Inst, extension: usize) -> Result<Inst, Signal> {
         let object = inst.borrow().object as usize;
         if self.foreign_items(object) == ForeignItems::AddedLast {
@@ -297,6 +274,35 @@ impl Session {
         let inst = self.extension_instance(ext, base);
         base.borrow_mut().exts.push((ext as u32, inst.clone()));
         inst
+    }
+
+    /// The extensions, with their instances on `base`, that a save from the report's request page handler runs: every one of
+    /// `extensions`, also one that adds nothing to the page (`on_page`), with its columns, data items and triggers
+    /// (assumption `report-extension-layout-properties`, corpus pull request 3053, codeunit 98366, and
+    /// corpus-pr3054:"RXI Tests"/S13_RunModalPageSaveAsXml). The id is set only for an extension outside the page that
+    /// changes the run.
+    pub(crate) fn request_page_extensions(
+        &mut self,
+        base: &Inst,
+        extensions: &[usize],
+        on_page: &[usize],
+    ) -> Vec<(Inst, usize)> {
+        use al_builtins::assumptions::{Assumption, assume};
+        let program = &self.engine.program;
+        let changes_the_run = |e: &usize| {
+            program.objects[*e].report_ext.as_ref().is_some_and(|x| {
+                x.on_pre.is_some()
+                    || x.on_post.is_some()
+                    || x.on_pre_rendering.is_some()
+                    || !(x.modifies.is_empty() && x.added.is_empty() && x.adds.is_empty())
+            })
+        };
+        if extensions.iter().any(|e| !on_page.contains(e) && changes_the_run(e)) {
+            assume(Assumption::ReportExtensionLayoutProperties);
+        }
+        (extensions.iter())
+            .map(|&e| (self.report_extension_state(base, e), e))
+            .collect()
     }
 }
 

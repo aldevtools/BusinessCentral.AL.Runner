@@ -60,7 +60,18 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
                 Ok(())
             }
-            "excel" if report.on_init.is_none() && !report.has_request_page && report.extensions.is_empty() => {
+            // With an Excel rendering default, reportextensions, OnInitReport and the request page change nothing (assumption
+            // `report-extension-layout-properties`). Another Excel default: only a report without all three.
+            "excel" => {
+                let plain = report.on_init.is_none() && !report.has_request_page && report.extensions.is_empty();
+                if !plain {
+                    if !report.excel_rendering_default() {
+                        return refused();
+                    }
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties,
+                    );
+                }
                 Err(Signal::Error(Box::new(AlError {
                     message: "The current report operation is not supported for Excel Layout reports.".into(),
                     code: "ReportUnsupportedOperation".into(),
