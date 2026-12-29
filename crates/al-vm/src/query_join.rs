@@ -1,11 +1,17 @@
-//! The joins of a query and the filters on the joined rows. Entry points: `Session::joined_rows`, `Session::query_rows_read`.
+//! The joins of a query and the filters on the joined rows. Entry point: `Session::joined_rows`.
 //!
 //! The rule (corpus PR 3045, assumption `query-outer-join-column-filter`): every join runs first, in declaration order. Then
-//! one pass filters the finished rows (`Session::row_stays`). Grouping, the filters on totals, the order and the row limit
-//! follow (`queries.rs`). `JoinRule::Pinned` is the rule the pinned corpus covers alone. It stays until the probe is pinned:
-//! a result is marked only where the two rules differ, and a shape or a type the probe does not measure keeps its answer.
+//! one pass filters the finished rows (`Session::judge`). Grouping, the filters on totals, the order and the row limit
+//! follow (`queries.rs`).
+//!
+//! The pinned corpus covers a narrower rule alone: a static ColumnFilter on the child of an outer join makes it an inner join
+//! (`ir::QueryItem::inner_by_column_filter`), every filter judges a missing row with the defaults, and nothing links to a
+//! missing row. Each joined row carries which of the two rules gives it (`GivenBy`), so one run of the joins gives the result
+//! and the rows only the pinned rule gives. A result is marked only where they differ. A shape or a type the probe does not
+//! measure keeps the pinned rule's answer.
 
-use std::collections::HashSet;
+use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::Session;
@@ -27,7 +33,7 @@ const NO_MATCH: Vec<Value> = Vec::new();
 pub(crate) struct RowSettings {
     /// `QueryState::filters`.
     pub(crate) filters: Vec<(usize, ColumnFilterState)>,
-    /// `QueryState::cleared`: `JoinRule::Measured` reads these columns without their static ColumnFilter.
+    /// `QueryState::cleared`: columns whose static ColumnFilter only the pinned rule still applies (`RowFilter::removed`).
     pub(crate) cleared: Vec<usize>,
     /// The row limit; 0 for none.
     top: usize,
@@ -41,22 +47,68 @@ impl RowSettings {
             top: usize::try_from(q.top.unwrap_or(def.top)).unwrap_or(0),
         }
     }
+
+    /// The first row within the row limit where `rows` and `pinned`, the result of the pinned rule, differ.
+    pub(crate) fn first_difference(&self, rows: &[QueryRow], pinned: &[QueryRow]) -> Option<usize> {
+        let limit = if self.top > 0 { self.top } else { usize::MAX };
+        let (ours, theirs) = (rows.len().min(limit), pinned.len().min(limit));
+        let same = |(a, b): (&QueryRow, &QueryRow)| format!("{:?}", a.columns) == format!("{:?}", b.columns);
+        (rows[..ours].iter().zip(&pinned[..theirs]))
+            .position(|pair| !same(pair))
+            .or((ours != theirs).then_some(ours.min(theirs)))
+    }
 }
 
-/// The rows of a query, and the first of them that differs from the result of `JoinRule::Pinned`.
+/// The rows of a query, and the first of them that differs from the result of the pinned rule.
 pub(crate) struct QueryRows {
     pub(crate) rows: Vec<QueryRow>,
     pub(crate) differs_from: Option<usize>,
 }
 
-#[derive(Clone, Copy, PartialEq, Default)]
-pub(crate) enum JoinRule {
-    /// The rule of the file header.
-    #[default]
-    Measured,
-    /// A static ColumnFilter on the child of an outer join makes it an inner join (`ir::QueryItem::left_outer`), every filter
-    /// judges a missing row with the defaults, and nothing links to a missing row.
-    Pinned,
+/// The joined rows that pass the filters, one row of each dataitem's table.
+pub(crate) struct JoinedRows {
+    pub(crate) rows: Vec<JoinedRow>,
+    pub(crate) pinned: PinnedRows,
+}
+
+/// The joined rows the pinned rule gives.
+pub(crate) enum PinnedRows {
+    Same,
+    Other(Vec<JoinedRow>),
+    /// It refuses the shape of the joins.
+    Refused,
+}
+
+/// Which of the two rules of the file header gives a joined row.
+#[derive(Clone, Copy, PartialEq)]
+struct GivenBy {
+    measured: bool,
+    pinned: bool,
+}
+
+impl GivenBy {
+    const BOTH: GivenBy = GivenBy {
+        measured: true,
+        pinned: true,
+    };
+
+    fn any(self) -> bool {
+        self.measured || self.pinned
+    }
+
+    fn and(self, other: GivenBy) -> GivenBy {
+        GivenBy {
+            measured: self.measured && other.measured,
+            pinned: self.pinned && other.pinned,
+        }
+    }
+
+    fn or(self, other: GivenBy) -> GivenBy {
+        GivenBy {
+            measured: self.measured || other.measured,
+            pinned: self.pinned || other.pinned,
+        }
+    }
 }
 
 /// A filter on a stored field that decides whether a joined row stays.
@@ -69,6 +121,8 @@ pub(crate) struct RowFilter {
     pub(crate) at_scan: bool,
     /// The probe measures what it does to a missing row of this field type.
     pub(crate) measured: bool,
+    /// A `SetRange(Column)` without a value took it away: only the pinned rule still applies it.
+    pub(crate) removed: bool,
 }
 
 /// Whether the probe measures a filter on a field of type `ty` against a missing row: a DataItemTableFilter on Code, a
@@ -81,7 +135,7 @@ pub(crate) fn missing_row_measured(ty: &RtType, table: bool) -> bool {
     }
 }
 
-/// Refuses the joins `JoinRule::Pinned` does not cover.
+/// Refuses the joins the pinned rule does not cover.
 fn pinned_shape(def: &ir::Query) -> Result<(), Signal> {
     let Some(level) = def.items.iter().position(|i| i.right_outer) else {
         return Ok(());
@@ -98,13 +152,10 @@ fn pinned_shape(def: &ir::Query) -> Result<(), Signal> {
 }
 
 /// One run of the joins.
-#[derive(Default)]
 struct JoinRun {
-    out: Vec<JoinedRow>,
+    out: Vec<(JoinedRow, GivenBy)>,
     /// Per dataitem, the rows some row above links to, by primary key. Only for right and full outer joins.
-    linked: Vec<HashSet<String>>,
-    /// `JoinRule::Pinned` may give another result.
-    diverged: bool,
+    linked: Vec<HashMap<String, GivenBy>>,
 }
 
 /// The link of a dataitem to the rows chosen above it.
@@ -116,40 +167,26 @@ struct Link {
     measured: bool,
 }
 
+impl Link {
+    /// Whether the linked fields of `row` equal the link's values. The scan also finds a Text that differs in trailing blanks;
+    /// a right or full outer join then returns that row as an unlinked one too (not measured).
+    fn equals(&self, row: &[Value]) -> bool {
+        self.filters.iter().all(
+            |f| matches!(&f.expr, FilterExpr::Eq(v) if ops::compare(v, &row[f.field]).ok() == Some(Ordering::Equal)),
+        )
+    }
+}
+
 impl Session {
-    /// The rows of query `def` read from the store, by the measured rule.
-    pub(crate) fn query_rows_read(&mut self, def: &ir::Query, settings: &RowSettings) -> Result<QueryRows, Signal> {
-        let (rows, diverged) = self.rows_by_rule(def, settings, JoinRule::Measured)?;
-        let differs_from = if diverged {
-            self.first_difference(def, settings, &rows)
-        } else {
-            None
-        };
-        Ok(QueryRows { rows, differs_from })
-    }
-
-    /// The first row within the row limit where `rows` and the result of `JoinRule::Pinned` differ.
-    fn first_difference(&mut self, def: &ir::Query, settings: &RowSettings, rows: &[QueryRow]) -> Option<usize> {
-        let Ok((pinned, _)) = self.rows_by_rule(def, settings, JoinRule::Pinned) else {
-            return Some(0);
-        };
-        let limit = if settings.top > 0 { settings.top } else { usize::MAX };
-        let shown = |rows: &[QueryRow]| rows.len().min(limit);
-        let (ours, theirs) = (shown(rows), shown(&pinned));
-        let same = |(a, b): (&QueryRow, &QueryRow)| format!("{:?}", a.columns) == format!("{:?}", b.columns);
-        (rows[..ours].iter().zip(&pinned[..theirs]))
-            .position(|pair| !same(pair))
-            .or((ours != theirs).then_some(ours.min(theirs)))
-    }
-
     /// Settles the joins of `plan`, whose filters are complete: which rule applies, and which inner joins are outer joins under
     /// it. A filter over a FlowField is measured by neither the probe nor beside it, so such a query keeps the pinned rule.
     pub(crate) fn settle_joins(&mut self, def: &ir::Query, plan: &mut Plan) -> Result<(), Signal> {
         plan.kept_outer = vec![false; def.items.len()];
         if !plan.post.is_empty() {
-            plan.rule = JoinRule::Pinned;
-        }
-        if plan.rule == JoinRule::Pinned {
+            plan.pinned_joins = true;
+            for f in &mut plan.row_filters {
+                (f.measured, f.removed) = (false, false);
+            }
             return pinned_shape(def);
         }
         if let Err(refused) = pinned_shape(def) {
@@ -164,7 +201,7 @@ impl Session {
                 continue;
             }
             let mut stays_outer = true;
-            for f in plan.row_filters.iter().filter(|f| f.item == i) {
+            for f in plan.row_filters.iter().filter(|f| f.item == i && !f.removed) {
                 // Without a right or full outer join, a missing row the filter drops cannot change anything: the join stays
                 // inner and the scan keeps the filter.
                 stays_outer &= f.measured && (has_right || self.default_passes(item.table, f)?);
@@ -174,15 +211,17 @@ impl Session {
         Ok(())
     }
 
-    /// The joined rows that pass the filters, one row of each dataitem's table, and whether `JoinRule::Pinned` may give another
-    /// result.
-    pub(crate) fn joined_rows(&mut self, def: &ir::Query, plan: &Plan) -> Result<(Vec<JoinedRow>, bool), Signal> {
+    /// Joins the dataitems and filters the joined rows.
+    pub(crate) fn joined_rows(&mut self, def: &ir::Query, plan: &Plan) -> Result<JoinedRows, Signal> {
         let mut run = JoinRun {
-            linked: vec![HashSet::new(); def.items.len()],
-            diverged: plan.beyond_pinned,
-            ..JoinRun::default()
+            out: Vec::new(),
+            linked: vec![HashMap::new(); def.items.len()],
         };
-        self.join_from(def, plan, 0, &mut Vec::new(), &mut run)?;
+        let by = GivenBy {
+            measured: true,
+            pinned: !plan.beyond_pinned,
+        };
+        self.join_from(def, plan, 0, &mut Vec::new(), by, &mut run)?;
         // The rows a right or full outer join adds: those no row above links to, with the dataitems above missing
         // (corpus:"LT P71 Join None"/Join_Right_NoFilter, Join_Full_NoFilter; corpus:"LT P71 Shape Loc From Item":
         // Shape_Full_ZoneN, with the dataitem below an inner join). They go through the joins below like any other row, so the
@@ -190,67 +229,96 @@ impl Session {
         for level in (0..def.items.len()).filter(|&i| def.items[i].right_outer) {
             let t: Arc<TableDef> = self.engine.tables[def.items[level].table].clone().expect("table");
             for row in self.scanned(plan, level, &t, &plan.scan[level])? {
-                if run.linked[level].contains(&row_id(&t, &row)) {
-                    continue;
+                let mut added = by;
+                if let Some(linked) = run.linked[level].get(&row_id(&t, &row)) {
+                    added.measured &= !linked.measured;
+                    added.pinned &= !linked.pinned;
                 }
                 let mut chosen = vec![NO_MATCH; level];
                 chosen.push(row);
-                self.join_from(def, plan, level + 1, &mut chosen, &mut run)?;
+                self.join_from(def, plan, level + 1, &mut chosen, added, &mut run)?;
             }
         }
-        Ok((run.out, run.diverged))
+        let pinned = if plan.beyond_pinned {
+            PinnedRows::Refused
+        } else if run.out.iter().all(|(_, by)| *by == GivenBy::BOTH) {
+            PinnedRows::Same
+        } else {
+            let pinned = run.out.iter().filter(|(_, by)| by.pinned);
+            PinnedRows::Other(pinned.map(|(row, _)| row.clone()).collect())
+        };
+        let measured = run.out.into_iter().filter(|(_, by)| by.measured);
+        Ok(JoinedRows {
+            rows: measured.map(|(row, _)| row).collect(),
+            pinned,
+        })
     }
 
-    /// Joins the dataitems from `level` on to the rows in `chosen`.
+    /// Joins the dataitems from `level` on to the rows in `chosen`, which the rules `by` give.
     fn join_from(
         &mut self,
         def: &ir::Query,
         plan: &Plan,
         level: usize,
         chosen: &mut JoinedRow,
+        by: GivenBy,
         run: &mut JoinRun,
     ) -> Result<(), Signal> {
+        if !by.any() {
+            return Ok(());
+        }
         let Some(item) = def.items.get(level) else {
-            if self.row_stays(def, plan, chosen, run)? {
-                run.out.push(chosen.clone());
+            let by = self.judge(def, plan, chosen, by)?;
+            if by.any() {
+                run.out.push((chosen.clone(), by));
             }
             return Ok(());
         };
         let t: Arc<TableDef> = self.engine.tables[item.table].clone().expect("table");
         let link = self.link(def, level, &t, chosen)?;
         let mut rows = Vec::new();
-        let links_missing = plan.rule == JoinRule::Measured && (link.measured || plan.beyond_pinned);
+        let links_missing = by.measured && !plan.pinned_joins && (link.measured || plan.beyond_pinned);
         if !link.from_missing || links_missing {
             let mut filters = plan.scan[level].clone();
             filters.extend(link.filters.iter().cloned());
             rows = self.scanned(plan, level, &t, &filters)?;
         }
-        if link.from_missing && !rows.is_empty() {
-            if !link.measured {
-                return unsupported(
-                    "a link that reads a dataitem without a row, where a row holds the default value (not measured)",
-                );
-            }
-            run.diverged = true;
+        if link.from_missing && !link.measured && !rows.is_empty() {
+            return unsupported(
+                "a link that reads a dataitem without a row, where a row holds the default value (not measured)",
+            );
+        }
+        let matched = by.and(GivenBy {
+            measured: true,
+            pinned: !link.from_missing,
+        });
+        // corpus:"QJ Query Join Tests"/LeftOuterJoin_KeepsUnmatchedParent_WithDefaultChildColumns: the unmatched parent is
+        // kept, the child's columns hold their defaults (`NO_MATCH` stands for the row).
+        let mut unmatched = GivenBy {
+            measured: false,
+            pinned: false,
+        };
+        if item.parent.is_some() {
+            unmatched.measured = by.measured
+                && rows.is_empty()
+                && (item.left_outer
+                    || (plan.kept_outer[level] && !self.child_failed_the_scan(plan, level, &t, &link)?));
+            unmatched.pinned = by.pinned && item.left_outer && (rows.is_empty() || link.from_missing);
         }
         if item.right_outer {
-            run.linked[level].extend(rows.iter().map(|r| row_id(&t, r)));
-        }
-        if rows.is_empty() && item.parent.is_some() {
-            // corpus:"QJ Query Join Tests"/LeftOuterJoin_KeepsUnmatchedParent_WithDefaultChildColumns: the unmatched parent is
-            // kept, the child's columns hold their defaults (`NO_MATCH` stands for the row).
-            if item.left_outer {
-                rows.push(NO_MATCH);
-            } else if plan.kept_outer[level] && !self.child_failed_the_scan(plan, level, &t, &link)? {
-                run.diverged = true;
-                rows.push(NO_MATCH);
+            for row in rows.iter().filter(|r| link.equals(r)) {
+                let linked = run.linked[level].entry(row_id(&t, row)).or_insert(matched);
+                *linked = linked.or(matched);
             }
         }
         for row in rows {
             chosen.push(row);
-            self.join_from(def, plan, level + 1, chosen, run)?;
+            self.join_from(def, plan, level + 1, chosen, matched, run)?;
             chosen.pop();
         }
+        chosen.push(NO_MATCH);
+        self.join_from(def, plan, level + 1, chosen, unmatched, run)?;
+        chosen.pop();
         Ok(())
     }
 
@@ -335,35 +403,32 @@ impl Session {
     }
 
     /// The one filter pass over a finished joined row. A row that exists meets the filter with its value. A missing row never
-    /// passes a DataItemTableFilter or a filter on the first dataitem; any other filter judges it with the type's default.
-    fn row_stays(
-        &mut self,
-        def: &ir::Query,
-        plan: &Plan,
-        joined: &JoinedRow,
-        run: &mut JoinRun,
-    ) -> Result<bool, Signal> {
+    /// passes a DataItemTableFilter or a filter on the first dataitem; any other filter judges it with the type's default. Under
+    /// the pinned rule every filter does. Returns which of the rules `by` keep the row.
+    fn judge(&mut self, def: &ir::Query, plan: &Plan, joined: &JoinedRow, mut by: GivenBy) -> Result<GivenBy, Signal> {
         for f in &plan.row_filters {
             let row = &joined[f.item];
-            if row.is_empty() {
-                let never = plan.rule == JoinRule::Measured && f.measured && (f.table || f.item == 0);
-                if never {
-                    run.diverged = true;
-                    return Ok(false);
-                }
-                if !self.default_passes(def.items[f.item].table, f)? {
-                    return Ok(false);
-                }
-            } else if !f.at_scan {
+            let missing = row.is_empty();
+            let passes = if missing {
+                self.default_passes(def.items[f.item].table, f)?
+            } else if f.at_scan {
+                true
+            } else {
                 if let Some(why) = row[f.filter.field].unknown() {
                     return unsupported(why.to_string());
                 }
-                if !f.filter.expr.matches(&row[f.filter.field])? {
-                    return Ok(false);
-                }
+                f.filter.expr.matches(&row[f.filter.field])?
+            };
+            let never = missing && f.measured && (f.table || f.item == 0);
+            by = by.and(GivenBy {
+                measured: f.removed || (passes && !never),
+                pinned: passes,
+            });
+            if !by.any() {
+                break;
             }
         }
-        Ok(true)
+        Ok(by)
     }
 
     /// Whether the default value passes `f`, checked the way `f` checks a row of `table`.
@@ -384,7 +449,7 @@ fn row_id(t: &TableDef, row: &[Value]) -> String {
     format!("{:?}", t.primary_key(row))
 }
 
-/// Marks a result that differs from the pinned rule's (`QueryRows::differs_from`).
+/// Marks a result that differs from the one of the pinned rule (`QueryRows::differs_from`).
 pub(crate) fn assume_outer_join_rule() {
     assume(Assumption::QueryOuterJoinColumnFilter);
 }

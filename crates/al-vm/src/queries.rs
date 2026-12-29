@@ -13,7 +13,7 @@
 use crate::Session;
 use crate::query_getter_pins;
 use crate::query_group_key::{ScanKeys, group_columns};
-use crate::query_join::{JoinRule, QueryRows, RowFilter, RowSettings, assume_outer_join_rule, missing_row_measured};
+use crate::query_join::{PinnedRows, QueryRows, RowFilter, RowSettings, assume_outer_join_rule, missing_row_measured};
 use crate::query_opening::SaveRead;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::collation;
@@ -191,10 +191,11 @@ pub(crate) struct Plan {
     pub(crate) group_values: GroupValueFilters,
     /// The whole group keys `group_values.scan` lets through, where one dataitem holds the key.
     pub(crate) keys: Option<ScanKeys>,
-    pub(crate) rule: JoinRule,
-    /// Per dataitem: an inner join of `ir::QueryItem::inner_by_column_filter` that is an outer join under `rule`.
+    /// Only the pinned rule of `query_join.rs` applies.
+    pub(crate) pinned_joins: bool,
+    /// Per dataitem: an inner join of `ir::QueryItem::inner_by_column_filter` that the measured rule keeps outer.
     pub(crate) kept_outer: Vec<bool>,
-    /// The joins are of a shape `JoinRule::Pinned` refuses.
+    /// The joins are of a shape the pinned rule refuses.
     pub(crate) beyond_pinned: bool,
 }
 
@@ -217,6 +218,7 @@ impl Plan {
             table,
             at_scan,
             measured: missing_row_measured(ty, table),
+            removed: false,
         });
     }
 }
@@ -1234,35 +1236,47 @@ impl Session {
         Ok((rows?, stamps))
     }
 
-    /// The rows of query `def` by the join rule `rule`, and whether `JoinRule::Pinned` may give other rows
-    /// (`Session::query_rows_read`).
-    pub(crate) fn rows_by_rule(
-        &mut self,
-        def: &ir::Query,
-        settings: &RowSettings,
-        rule: JoinRule,
-    ) -> Result<(Vec<QueryRow>, bool), Signal> {
+    /// The rows of query `def`, and the first one that rests on the assumption of `query_join.rs`.
+    fn query_rows_read(&mut self, def: &ir::Query, settings: &RowSettings) -> Result<QueryRows, Signal> {
         if self.filters_assumed(def, &settings.filters) {
             assume_column_filter_removal();
         }
         let outer = self.outer_join_restored(def, &settings.filters);
         let def = outer.as_ref().unwrap_or(def);
-        let mut plan = self.query_plan(def, settings, rule)?;
+        let mut plan = self.query_plan(def, settings)?;
         self.settle_joins(def, &mut plan)?;
         self.admit_passing_values(def, &mut plan)?;
-        let (mut joined, diverged) = self.joined_rows(def, &plan)?;
-        let diverged = diverged || !settings.cleared.is_empty();
+        let joined = self.joined_rows(def, &plan)?;
+        let rows = self.finished_rows(def, &plan, joined.rows)?;
+        let differs_from = match joined.pinned {
+            PinnedRows::Same => None,
+            PinnedRows::Refused => Some(0),
+            PinnedRows::Other(pinned) => match self.finished_rows(def, &plan, pinned) {
+                Ok(pinned) => settings.first_difference(&rows, &pinned),
+                Err(_) => Some(0),
+            },
+        };
+        Ok(QueryRows { rows, differs_from })
+    }
+
+    /// The rows of the result the joined rows `joined` give: grouped, filtered on totals and sorted.
+    fn finished_rows(
+        &mut self,
+        def: &ir::Query,
+        plan: &Plan,
+        mut joined: Vec<JoinedRow>,
+    ) -> Result<Vec<QueryRow>, Signal> {
         if !plan.group_values.sources.is_empty() {
             joined = self.rows_of_passing_values(def, &plan.group_values, joined)?;
         }
         let aggregated = def.columns.iter().any(|c| c.method.is_some());
         let dirs: Vec<bool> = def.order_by.iter().map(|(_, asc)| *asc).collect();
         let mut rows = if aggregated {
-            self.group_rows(def, &plan, joined)?
+            self.group_rows(def, plan, joined)?
         } else {
             let mut rows = Vec::new();
             for j in joined {
-                let columns = self.project(def, &plan, &j)?;
+                let columns = self.project(def, plan, &j)?;
                 if columns_pass(&plan.post, &columns)? {
                     // Order by the OrderBy columns, then the primary key of each dataitem.
                     let mut key: Vec<Value> = def.order_by.iter().map(|(c, _)| columns[*c].clone()).collect();
@@ -1287,11 +1301,11 @@ impl Session {
         // (corpus:"Probe Query Outer Desc SaveAs", corpus: .
         // Groups of an aggregated query that tie on every OrderBy column stay in the order of their grouping columns, which
         // `group_rows` produced and the stable sort kept (corpus:"LT AZ Query Tests"/SG_OrderByTies_GroupingSubThenCat, corpus:"LT AZ Query Tests"/SG_OrderByTies_GroupingCatThenSub, corpus:"LT AZ Query Tests"/SG_OrderByTies_DescendingKind, corpus:"LT AZ Query Tests"/SG_OrderByTies_DescendingSum, SG_OrderByTies_*).
-        Ok((rows, diverged))
+        Ok(rows)
     }
 
     /// Sorts every filter of the query to the place it applies.
-    fn query_plan(&mut self, def: &ir::Query, settings: &RowSettings, rule: JoinRule) -> Result<Plan, Signal> {
+    fn query_plan(&mut self, def: &ir::Query, settings: &RowSettings) -> Result<Plan, Signal> {
         self.restamped_query(def)?;
         let engine = self.engine.clone();
         let mut plan = Plan {
@@ -1302,7 +1316,7 @@ impl Session {
             row_filters: Vec::new(),
             group_values: GroupValueFilters::default(),
             keys: None,
-            rule,
+            pinned_joins: false,
             kept_outer: Vec::new(),
             beyond_pinned: false,
         };
@@ -1327,9 +1341,6 @@ impl Session {
             // A runtime filter on a column replaces the column's static ColumnFilter (corpus
             // corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter); a table filter combines with either
             // (corpus:"QDTF Table Filter Tests"/DataItemTableFilterStillExcludesARowARuntimeFilterSelects, corpus:"QDTF Table Filter Tests"/DataItemTableFilterAdmitsARowBothFiltersSelect, corpus:"QDTF Table Filter Tests"/DataItemTableFilterReturnsNoRowsWhenNothingMatches, corpus:"QDTF Table Filter Tests"/RuntimeFilterAgreeingWithTheTableFilterOnOneFieldAdmitsTheRows).
-            if rule == JoinRule::Measured && settings.cleared.contains(&ci) {
-                continue;
-            }
             let expr = self.column_filter_in_force(c, column_state(&settings.filters, ci))?;
             let Some(expr) = expr else { continue };
             let item = &def.items[c.item];
@@ -1344,6 +1355,11 @@ impl Session {
             }
             let field = c.field.expect("a column over a field");
             let schema = &engine.program.objects[item.table].table.as_ref().expect("table").fields[field];
+            if settings.cleared.contains(&ci) {
+                plan.add_row_filter(c.item, field, &schema.ty, expr, false, false);
+                plan.row_filters.last_mut().expect("just added").removed = true;
+                continue;
+            }
             let joined_rows = (item.left_outer && item.parent.is_some()) || has_right;
             if aggregated && filters_group_value(c, schema, &expr) {
                 let group = &mut plan.group_values;
@@ -1890,7 +1906,7 @@ impl Session {
         for (item, filter) in &conditions {
             plan.scan[*item].push(filter.clone());
         }
-        let (passing, _) = self.joined_rows(def, plan)?;
+        let passing = self.joined_rows(def, plan)?.rows;
         plan.scan = without;
         // A filter after the join (`GroupValueFilters::outer`) lets keys through that this read does not know.
         if plan.group_values.outer.is_empty() {
