@@ -272,3 +272,5 @@ WDE Writers Behind::XmlNodeBehindTwoWriters_Served	ASSUMED ran-after-refused-ste
 WDE Writers Behind::XmlNodeBehindQueryXml_Served	ASSUMED ran-after-refused-step,xml-write-declared-encoding (corpus PR 2976)
 WDE Writers Behind::XmlNodeBehindReportXml_Served	ASSUMED ran-after-refused-step,xml-write-declared-encoding (corpus PR 2976)
 WDE Writers Behind::XmlNodeBehindMediaExport_Served	ASSUMED ran-after-refused-step,xml-write-declared-encoding (corpus PR 2976)
+WDE Two Streams::Early_Text_XmlPortSecond	ASSUMED ran-after-refused-step,xml-write-declared-encoding (corpus PR 2976)
+WDE Two Streams::Early_Windows1252Document_MarkerSecond	REFUSED WriteTo(OutStream) of a document that does not declare encoding utf-8 (not pinned)
