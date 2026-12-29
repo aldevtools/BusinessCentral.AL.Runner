@@ -1,5 +1,115 @@
-//! Which format strings `Format(Rec.Field, Length, FormatString)` of a Decimal field with places formats by the field's rule
-//! (corpus:"LT R6901 Dec Field Format", al-runner issue 6901).
+//! What applies to `Format(Rec.Field, Length, FormatString)` of a Decimal field with places ([`route`]) and to
+//! `Format(FieldRef, Length, FormatString)` ([`fieldref_formats_stored_value`]): decided from the kind of field, the string,
+//! whether there is a Length, and the BC series. `format_fns` carries the answer out
+//! (corpus:"LT R6901 Dec Field Format", al-runner issue 6901; assumption `decimal-field-format-string`).
+
+/// The kind of a Decimal field with places: the mode that `al-sema` `decimal_field_places` hands to `format_decimal_field`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum FieldKind {
+    /// Mode 0: DecimalPlaces; the places always hold.
+    DecimalPlaces,
+    /// Mode 1: an amount (AutoFormatType 1) without AutoFormatExpression. It rounds from BC 28 only; BC 27 writes every digit
+    /// (format-evaluate/AtPrecisionStandardFormat2.al:684-723, `#else` side, and :883-967).
+    Amount,
+    /// Mode 2: a unit amount (AutoFormatType 2) without one. Its places hold under a format string only (:883-967); a format
+    /// number and `<Standard Format,2>` keep every digit (:684).
+    UnitAmount,
+    /// Mode 3: a field with an AutoFormatExpression; the places always hold.
+    Expression,
+}
+
+impl FieldKind {
+    pub(super) fn of_mode(mode: i64) -> Self {
+        match mode {
+            1 => Self::Amount,
+            2 => Self::UnitAmount,
+            3 => Self::Expression,
+            _ => Self::DecimalPlaces,
+        }
+    }
+}
+
+/// How a format string on a Decimal field is carried out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Route {
+    /// As on a Decimal variable with the unrounded value.
+    Variable,
+    /// As format number 2 with the field's places.
+    Number2,
+    /// By the field's rule (`format_fns::format_field_string`). `unpadded`: `<Standard Format,N>` takes no field places.
+    Field { unpadded: bool },
+    /// Not measured.
+    Refused,
+}
+
+/// The one table. `from28`: BC 28 and later.
+/// - A string with a `<Precision,..>` code formats the value by itself (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `P22S2` and `P2S2` of every field).
+/// - A lone `<Standard Format,0|1|9>`, in any spelling and with any Length, takes the places of every kind of field, also on the
+///   27 series; there only the amount is the variable's text (corpus PR 3028).
+/// - `<Standard Format,2>` alone is format number 2 (`S2`: `1234.6` for the `<Precision,1:1>` field, `1234.57` for the amount
+///   from BC 28).
+/// - Any other lone standard format with a Length is not measured on a field.
+/// - On the 27 series the other strings are not measured for the unit amount and the field with an expression: the unit
+///   amount is the variable's text outside `FIELD_FORMAT_STRINGS`, the expression field takes the covered strings only.
+pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: bool) -> Route {
+    let unit_amount = kind == FieldKind::UnitAmount;
+    let unmeasured = if unit_amount { Route::Variable } else { Route::Refused };
+    if has_precision(template) || (kind == FieldKind::Amount && !from28) {
+        return Route::Variable;
+    }
+    match lone_standard_format(template) {
+        Some("0" | "1" | "9") => return Route::Field { unpadded: false },
+        Some(_) if template == "<Standard Format,2>" => {
+            return if unit_amount { Route::Variable } else { Route::Number2 };
+        }
+        Some(_) if with_length => return unmeasured,
+        _ => {}
+    }
+    if !template.contains('<') {
+        return unmeasured;
+    }
+    match kind {
+        FieldKind::UnitAmount if !from28 && !FIELD_FORMAT_STRINGS.contains(&template) => Route::Variable,
+        FieldKind::Expression if !from28 && !covered_field_template(template) => Route::Refused,
+        FieldKind::Expression if !from28 => Route::Field { unpadded: true },
+        _ => Route::Field { unpadded: false },
+    }
+}
+
+/// `Format(FieldRef, Length, template)` of a Decimal field formats the stored value as a variable does, for every kind of
+/// field. A string with a `<Precision,..>` code or without any code is not measured on a FieldRef.
+pub(super) fn fieldref_formats_stored_value(template: &str) -> bool {
+    template.contains('<') && !has_precision(template)
+}
+
+fn has_precision(template: &str) -> bool {
+    template.contains("<Precision,")
+}
+
+/// The number of a template that is one `<Standard Format,N>` code. The name is read in any case, as BC does
+/// (`<standard format,0>`, `<STANDARD FORMAT,9>`: corpus PR 3028).
+fn lone_standard_format(template: &str) -> Option<&str> {
+    const NAME: &str = "<Standard Format,";
+    let name = template.get(..NAME.len())?;
+    let number = template[NAME.len()..].strip_suffix('>')?;
+    (name.eq_ignore_ascii_case(NAME) && number.parse::<i32>().is_ok()).then_some(number)
+}
+
+/// The format strings measured on Decimal fields with places: DecimalPlaces 2:2, 0:0, 3:5, 0:5, and AutoFormatType 1 (2:2 from
+/// BC 28), 2 and 10 with `<Precision,1:1>` (corpus:"LT AT Precision Std Format 2"/RO_IntegerOfDecimalPlacesField_Repro, corpus:"LT AT Precision Std Format 2"/RoQsRow, corpus:"LT AT Precision Std Format 2"/RoRoRow, corpus:"LT AT Precision Std Format 2"/RoQsValues, corpus:"LT AT Precision Std Format 2"/RoRoValues, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_DeDe, RO_* tests: the
+/// values 5, 1234, 1234.5678, -0.5, 0 and -1234567.25; the same under GlobalLanguage 1031).
+pub(super) const FIELD_FORMAT_STRINGS: &[&str] = &[
+    "<Integer>",
+    "<Integer Thousand>",
+    "<Decimals>",
+    "<Integer><Decimals>",
+    "<Sign><Integer Thousand><Decimals>",
+    "<Standard Format,0>",
+    "<Standard Format,1>",
+    "<Standard Format,9>",
+    "<Integer Thousand><Decimals,3>",
+    "<Integer>.<Decimals>",
+];
 
 /// The format string holds only codes the probe measured on fields of every places: `<Integer>`, `<Integer,N>`, `<Integer Thousand>`,
 /// `<Decimals>`, `<Decimals,N>`, `<Decimal>`, `<Decimal,N>`, `<Sign>`, `<Filler Character,0>` and `<Standard Format,0|1|9>`, with
@@ -37,6 +147,7 @@ pub(super) fn covered_field_template(template: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::covered_field_template as c;
+    use super::{FieldKind, Route, route};
 
     #[test]
     fn digit_codes_are_covered_and_the_rest_is_not() {
@@ -51,5 +162,45 @@ mod tests {
         assert!(!c("<Filler Character,#>"));
         assert!(!c("plain text"));
         assert!(!c("<Integer"));
+    }
+
+    /// The rows of the table, per kind: DecimalPlaces, amount, unit amount, expression; first the 27 series, then 28 and later.
+    #[test]
+    fn route_table() {
+        const F: Route = Route::Field { unpadded: false };
+        const U: Route = Route::Field { unpadded: true };
+        use Route::{Number2 as N, Refused as R, Variable as V};
+        let rows = [
+            ("<Precision,2:2><Integer>", false, [V, V, V, V], [V, V, V, V]),
+            ("<Standard Format,0>", false, [F, V, F, F], [F, F, F, F]),
+            ("<STANDARD format,9>", true, [F, V, F, F], [F, F, F, F]),
+            ("<Standard Format,2>", true, [N, V, V, N], [N, N, V, N]),
+            ("<Standard Format,3>", true, [R, V, V, R], [R, R, V, R]),
+            ("<Standard Format,3>", false, [F, V, V, R], [F, F, F, F]),
+            ("no code", false, [R, V, V, R], [R, R, V, R]),
+            ("<Integer><Decimals>", true, [F, V, F, U], [F, F, F, F]),
+            ("<Integer><Comma,.><Decimals>", false, [F, V, V, R], [F, F, F, F]),
+            (
+                "\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}",
+                false,
+                [R, V, V, R],
+                [R, R, V, R],
+            ),
+        ];
+        for (template, with_length, on27, from28) in rows {
+            for mode in 0..4 {
+                let kind = FieldKind::of_mode(mode as i64);
+                assert_eq!(
+                    route(kind, template, with_length, false),
+                    on27[mode],
+                    "27 {kind:?} {template}"
+                );
+                assert_eq!(
+                    route(kind, template, with_length, true),
+                    from28[mode],
+                    "28 {kind:?} {template}"
+                );
+            }
+        }
     }
 }

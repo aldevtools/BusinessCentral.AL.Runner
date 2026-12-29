@@ -185,12 +185,24 @@ codeunit 87391 C
         exit(Format(Row.Custom, Len, Spec));
     end;
 
-    procedure UnitAmount(D: Decimal; Spec: Text): Text
+    procedure UnitAmount(D: Decimal; Spec: Text; Len: Integer): Text
     var
         Row: Record "FS Qs Row";
     begin
         Row.UnitAmt := D;
-        exit(Format(Row.UnitAmt, 0, Spec));
+        exit(Format(Row.UnitAmt, Len, Spec));
+    end;
+
+    procedure UnitAmountRef(D: Decimal; Spec: Text; Len: Integer): Text
+    var
+        Row: Record "FS Qs Row";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        Row.UnitAmt := D;
+        RecRef.GetTable(Row);
+        FRef := RecRef.Field(3);
+        exit(Format(FRef, Len, Spec));
     end;
 
     // One value: the field with DecimalPlaces 2:2, a Decimal variable, and a FieldRef to the field.
@@ -405,25 +417,90 @@ fn field_variable_and_fieldref_strings() {
     }
 }
 
-fn expr(bc: &str, d: &str, spec: &str, len: i32) -> Result<String, Signal> {
+fn one(bc: &str, routine: &str, d: &str, spec: &str, len: i32) -> Result<String, Signal> {
     let args = vec![
         Value::Decimal(d.parse().unwrap()),
         Value::Text(spec.into()),
         Value::Integer(len),
     ];
-    call(bc, "Expr", args).map(|v| match v {
+    call(bc, routine, args).map(|v| match v {
         Value::Text(t) => t.to_string(),
         other => panic!("{d} {spec}: {other:?}"),
     })
 }
 
-/// A field with an AutoFormatExpression is not measured on the 27 series: it refuses what it refused, and a covered string keeps
-/// the text it had (no fewest places and no minus in `<Standard Format,0>`).
+fn expr(bc: &str, d: &str, spec: &str, len: i32) -> Result<String, Signal> {
+    one(bc, "Expr", d, spec, len)
+}
+
+/// A lone `<Standard Format,0|1|9>` in any spelling, with and without a Length: the unit amount (2:5), the field with an
+/// AutoFormatExpression (1:1) and a FieldRef to the unit amount, the same on the 27 series (corpus PR 3028).
+#[test]
+fn lone_standard_formats_take_the_places_of_every_field_kind() {
+    let cases = [
+        ("-0.000001", "<Standard Format,0>", 0, "-0.00", "-0.0", "-0.000001"),
+        ("-0.000001", "<Standard Format,1>", 0, "-0.00", "-0.0", "-0.000001"),
+        ("-0.000001", "<Standard Format,9>", 0, "-0.00", "-0.0", "-0.000001"),
+        ("12", "<Standard Format,0>", 8, "   12.00", "    12.0", "      12"),
+        ("1234.5678", "<Standard Format,0>", 4, "1,23", "1,23", "1,23"),
+        ("-1234.5", "<Standard Format,9>", 4, "-123", "-123", "-123"),
+        ("-1234.5", "<Standard Format,9>", -20, "-1234.50", "-1234.5", "-1234.5"),
+        ("12", "<standard format,0>", 0, "12.00", "12.0", "12"),
+        ("12", "<STANDARD FORMAT,9>", 0, "12.00", "12.0", "12"),
+        (
+            "-0.000001",
+            "<Standard format,1>",
+            8,
+            "   -0.00",
+            "    -0.0",
+            "-0.00000",
+        ),
+    ];
+    let mut wrong = vec![];
+    for bc in ["27.0", "28.0"] {
+        for (d, spec, len, unit, custom, fieldref) in cases {
+            for (routine, want) in [("UnitAmount", unit), ("Expr", custom), ("UnitAmountRef", fieldref)] {
+                let got = one(bc, routine, d, spec, len);
+                if !matches!(&got, Ok(t) if t == want) {
+                    wrong.push(format!("{bc} {routine} {d} {spec} {len}: want {want:?}, got {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Shapes nobody measured keep the answer they had before the field's rule: another lone standard format with a Length, and
+/// a `<1000Character,x>` string that the runner rejects on a variable, which a unit amount rejects too.
+#[test]
+fn unmeasured_strings_keep_their_former_answer() {
+    for bc in ["27.0", "28.0"] {
+        let r = expr(bc, "12", "<Standard Format,3>", 8);
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{bc}: {r:?}");
+        assert_eq!(
+            one(bc, "UnitAmount", "12", "<Standard Format,2>", 0).unwrap(),
+            "12",
+            "{bc}"
+        );
+        for spec in [
+            "<1000Character,.><Integer Thousand>",
+            "<1000Character, ><Integer Thousand><Decimals>",
+        ] {
+            let r = one(bc, "UnitAmount", "1234.5678", spec, 0);
+            assert!(matches!(r, Err(Signal::Error(_))), "{bc} {spec}: {r:?}");
+            let r = expr(bc, "1234.5678", spec, 0);
+            assert!(matches!(r, Err(Signal::Unsupported(_))), "{bc} {spec}: {r:?}");
+        }
+    }
+}
+
+/// A field with an AutoFormatExpression is measured on the 27 series for a lone standard format only: it refuses what it
+/// refused, and a covered string keeps the text it had (no fewest places and no minus in `<Standard Format,0>`).
 #[test]
 fn expression_fields_keep_their_answers_on_the_27_series() {
     for (d, spec) in [
         ("12", "<Integer><Comma,.><Decimals>"),
-        ("-0.001", "<Standard Format,0>"),
+        ("-0.001", "<Standard Format,0> x"),
     ] {
         let r = expr("27.0", d, spec, 0);
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{d} {spec}: {r:?}");
@@ -443,11 +520,7 @@ fn unit_amount_keeps_its_answers_on_the_27_series() {
         ("27.0", "<Integer><Comma,.><Decimals>", "5"),
         ("28.0", "<Integer><Comma,.><Decimals>", "5.00"),
     ] {
-        let args = vec![Value::Decimal("5".parse().unwrap()), Value::Text(spec.into())];
-        match call(bc, "UnitAmount", args) {
-            Ok(Value::Text(t)) => assert_eq!(t.as_str(), want, "{bc} {spec}"),
-            other => panic!("{bc} {spec}: {other:?}"),
-        }
+        assert_eq!(one(bc, "UnitAmount", "5", spec, 0).unwrap(), want, "{bc} {spec}");
     }
 }
 

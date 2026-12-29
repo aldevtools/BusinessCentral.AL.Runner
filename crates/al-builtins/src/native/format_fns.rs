@@ -1,4 +1,6 @@
-use super::format_field_codes::covered_field_template;
+use super::format_field_codes::{
+    FIELD_FORMAT_STRINGS, FieldKind, Route, covered_field_template, fieldref_formats_stored_value, route,
+};
 use super::*;
 use crate::assumptions::{Assumption, assume};
 
@@ -81,19 +83,9 @@ pub(super) fn format_decimal_field(
         Some(Value::Text(t)) => crate::pagefmt::parse_decimal_places(t),
         _ => None,
     };
-    // When the places hold (`al-sema` `decimal_field_places`): mode 1, an amount field without AutoFormatExpression, rounds from
-    // BC 28 only; BC 27 writes every digit (format-evaluate/AtPrecisionStandardFormat2.al:684-723, `#else` side, and
-    // :883-967). Mode 2, a unit amount without one, has its places under a format string only (:883-967); a format
-    // number and `<Standard Format,2>` keep every digit (:684). Mode 3, a field with an AutoFormatExpression: see
-    // `format_field_string`.
-    let mode = int_arg(args, 4).unwrap_or(0);
-    let gated = mode == 1;
-    let lone = |t: &str| {
-        t.to_ascii_lowercase()
-            .strip_prefix("<standard format,")
-            .and_then(|n| n.strip_suffix('>'))
-            .is_some_and(|n| n.parse::<i32>().is_ok())
-    };
+    let kind = FieldKind::of_mode(int_arg(args, 4).unwrap_or(0));
+    let gated = kind == FieldKind::Amount;
+    let from28 = ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
     let plain = |ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]| {
         if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
             format_2(ctx, r, &mut args[..3])
@@ -102,57 +94,19 @@ pub(super) fn format_decimal_field(
             format_1(ctx, r, &mut args[..n])
         }
     };
-    if gated && !ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28) {
-        return plain(ctx, r, args);
-    }
-    // A format string: one with a `<Precision,..>` code formats the value by itself, the field's places do not matter
-    // (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `P22S2` and `P2S2` of every field); `<Standard Format,2>` alone is format number 2
-    // with the field's places (`S2`: `1234.6` for the `<Precision,1:1>` field, `1234.57` for the amount from BC 28). Every other
-    // string with a code formats the value rounded to the field's places (`format_field_string`).
     let std = match args.get(2) {
-        Some(Value::Text(t) | Value::Code(t)) => {
-            let t = t.as_str();
-            if t.contains("<Precision,") {
-                return plain(ctx, r, args);
+        Some(Value::Text(t) | Value::Code(t)) => match (route(kind, t, len != 0, from28), &args[0], places) {
+            (Route::Number2, ..) => 2,
+            (Route::Field { unpadded }, Value::Decimal(d), Some(places)) => {
+                return format_field_string(ctx, *d, len, t, places, kind, unpadded);
             }
-            // The unit amount (mode 2) follows the field's rule beyond the pinned strings on BC 28 and later only: the 27 series
-            // is not measured.
-            if mode == 2
-                && !FIELD_FORMAT_STRINGS.contains(&t)
-                && !ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28)
-            {
-                return plain(ctx, r, args);
-            }
-            // A lone `<Standard Format,N>` with a Length is not measured on a field: the former answer, here and in
-            // `format_field_string`, which refuses the Length of 0, 1 and 9.
-            if len != 0 && lone(t) {
-                if mode == 2 && !FIELD_FORMAT_STRINGS.contains(&t) {
-                    return plain(ctx, r, args);
-                }
-                if t != "<Standard Format,2>" && !covered_field_template(t) {
-                    return Err(unpinned_field_string(t));
-                }
-            }
-            if t != "<Standard Format,2>" {
-                // A field with an AutoFormatExpression (mode 3) takes only the covered strings on the 27 series.
-                let code = t.contains('<')
-                    && (mode != 3
-                        || covered_field_template(t)
-                        || ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28));
-                if let (Value::Decimal(d), Some(places), true) = (&args[0], places, code) {
-                    return format_field_string(ctx, *d, len, t, places, mode);
-                }
-                if mode != 2 {
-                    return Err(unpinned_field_string(t));
-                }
-            }
-            2
-        }
+            (Route::Field { .. }, ..) if kind == FieldKind::UnitAmount => return plain(ctx, r, args),
+            (Route::Variable, ..) => return plain(ctx, r, args),
+            (Route::Field { .. } | Route::Refused, ..) => return Err(unpinned_field_string(t)),
+        },
+        _ if kind == FieldKind::UnitAmount || (gated && !from28) => return plain(ctx, r, args),
         _ => int_arg(args, 2).unwrap_or(0) as i32,
     };
-    if mode == 2 {
-        return plain(ctx, r, args);
-    }
     if let (Value::Decimal(d), Some(places), 0 | 1 | 2 | 9) = (&args[0], places, std) {
         // The amount field is pinned for formats 0, 2 and 9 on values of two decimals or more (corpus:"LT AT Precision Std Format 2":
         // 663-723: 1234.5678, -0.005), and for format 0 on any value (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord
@@ -181,22 +135,6 @@ pub(super) fn format_decimal_field(
     plain(ctx, r, args)
 }
 
-/// The format strings measured on Decimal fields with places: DecimalPlaces 2:2, 0:0, 3:5, 0:5, and AutoFormatType 1 (2:2 from
-/// BC 28), 2 and 10 with `<Precision,1:1>` (corpus:"LT AT Precision Std Format 2"/RO_IntegerOfDecimalPlacesField_Repro, corpus:"LT AT Precision Std Format 2"/RoQsRow, corpus:"LT AT Precision Std Format 2"/RoRoRow, corpus:"LT AT Precision Std Format 2"/RoQsValues, corpus:"LT AT Precision Std Format 2"/RoRoValues, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_DeDe, RO_* tests: the
-/// values 5, 1234, 1234.5678, -0.5, 0 and -1234567.25; the same under GlobalLanguage 1031).
-pub(super) const FIELD_FORMAT_STRINGS: &[&str] = &[
-    "<Integer>",
-    "<Integer Thousand>",
-    "<Decimals>",
-    "<Integer><Decimals>",
-    "<Sign><Integer Thousand><Decimals>",
-    "<Standard Format,0>",
-    "<Standard Format,1>",
-    "<Standard Format,9>",
-    "<Integer Thousand><Decimals,3>",
-    "<Integer>.<Decimals>",
-];
-
 /// A string of `FIELD_FORMAT_STRINGS` on a field of `(min, max)` places: the value is first rounded half away from zero to
 /// `max` places (0:0 writes 1234.5678 as `1235` and -0.5 as `-1`, `<Integer>` of it `1`: the integer code drops the sign), then
 /// `<Decimals>` shows at least `min` places (2:2 writes 5 as `.00`, 0:5 as nothing, 3:5 -0.5 as `.500`), and `<Decimals,3>`
@@ -204,30 +142,32 @@ pub(super) const FIELD_FORMAT_STRINGS: &[&str] = &[
 /// `<Sign>` and the standard formats show the minus of a negative value that rounds to zero (`-0`, `-0.00`), no other code does
 /// (`<Sign>`: corpus:"LT R6901 Dec Field Format", v8 of the `<Sign><Integer><Decimal>` and `<Integer><Decimal>` strings). Every
 /// other string that a Decimal variable takes follows the same rule (assumption `decimal-field-format-string`).
-/// `mode`: that of `al-sema` `decimal_field_places`. A field with an AutoFormatExpression (mode 3) is not measured on the 27
-/// series: only `covered_field_template` strings get here there, and they keep their former text (no field places in
-/// `<Standard Format,N>`; a negative value that rounds to zero refused under a string that starts with that code).
+/// `unpadded` (`Route::Field`): the string keeps its former text, without field places in `<Standard Format,N>`; a negative value
+/// that rounds to zero is refused under a string that starts with that code.
 fn format_field_string(
     ctx: &mut dyn Ctx,
     d: rust_decimal::Decimal,
     len: i32,
     template: &str,
     (min, max): (u32, u32),
-    mode: i64,
+    kind: FieldKind,
+    unpadded: bool,
 ) -> Result<Value, Signal> {
-    let former = mode == 3 && !ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
     let rounded = d.round_dp_with_strategy(max, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
     let negative_zero = rounded.is_zero() && d.is_sign_negative() && !d.is_zero();
-    if former && negative_zero && template.starts_with("<Standard Format,") {
+    if unpadded && negative_zero && template.starts_with("<Standard Format,") {
         return Err(Signal::unsupported(format!(
             "Format of a Decimal field with places {min}:{max} of {d}, a negative value that rounds to zero, with `{template}` (not pinned)"
         )));
     }
-    let lone_standard = matches!(
+    // The pinned spelling without a Length runs unmarked. With a Length it goes the common way below, marked; under a format
+    // region that shape is not measured.
+    let pinned_standard = matches!(
         template,
         "<Standard Format,0>" | "<Standard Format,1>" | "<Standard Format,9>"
     );
-    if lone_standard {
+    let regional = crate::format::region_in_force(ctx).is_some() || ctx.region_unpinned().is_some();
+    if pinned_standard && (len == 0 || regional) {
         let mut text = crate::pagefmt::decimal_text(&rounded, (min, max));
         if template != "<Standard Format,0>" {
             text.retain(|c| c != ',');
@@ -239,18 +179,21 @@ fn format_field_string(
         return unmeasured_length("a Decimal field with places", text, len);
     }
     let language = ctx.language();
-    let places = (min, negative_zero, former);
+    let places = (min, negative_zero, unpadded);
     let out = format_string_out(
         crate::formatstr::format_with_field_places(&Value::Decimal(rounded), len, template, places, ctx),
         language,
     );
     // A Decimal variable raises the invalid-format error for every unmeasured `<1000Character,x>` with `<Integer Thousand>`
-    // (`formatstr::separators`), also where BC takes the string. The field does not repeat that error.
-    let unit_amount = mode == 2;
+    // (`formatstr::separators`), also where BC takes the string. The field does not repeat that error, except the unit amount, whose
+    // answer it was before the field's rule.
+    let unit_amount = kind == FieldKind::UnitAmount;
     if !unit_amount && template.contains("<1000Character,") && matches!(out, Err(Signal::Error(_))) {
         return Err(unpinned_field_string(template));
     }
-    let pinned = if unit_amount {
+    let pinned = if pinned_standard {
+        false
+    } else if unit_amount {
         FIELD_FORMAT_STRINGS.contains(&template) || formats_like_a_variable(ctx, d, len, template, &out)
     } else {
         covered_field_template(template)
@@ -594,16 +537,13 @@ pub(super) fn format_2(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
 }
 
 /// The value that `Format(FieldRef, Length, FormatString)` of a Decimal field formats: the stored one, as a Decimal variable,
-/// without the field's places (assumption `decimal-field-format-string`). `None` for every other value, and for a string with
-/// a `<Precision,..>` code or without any code, which is not measured on a FieldRef.
+/// without the field's places (assumption `decimal-field-format-string`). `None` for every other value and for a string that
+/// is not measured on a FieldRef.
 fn decimal_of_fieldref(ctx: &mut dyn Ctx, value: &Value, template: &str) -> Option<Value> {
     let Value::Library(_, l) = value else {
         return None;
     };
-    if !matches!(&*l.borrow(), crate::value::LibraryValue::FieldRef(..))
-        || !template.contains('<')
-        || template.contains("<Precision,")
-    {
+    if !matches!(&*l.borrow(), crate::value::LibraryValue::FieldRef(..)) || !fieldref_formats_stored_value(template) {
         return None;
     }
     // A FieldRef that cannot be read keeps the refusal of its own path.
