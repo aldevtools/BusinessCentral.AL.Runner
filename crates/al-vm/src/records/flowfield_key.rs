@@ -413,16 +413,25 @@ impl Session {
         Err(self.refused_key_order(rec, t))
     }
 
-    /// The refusal of a key of `rec` that holds a FlowField.
+    /// The refusal of a key of `rec` that holds a FlowField. The `Rec` of a page, where the assumption does not serve,
+    /// keeps the text from before it.
     pub(super) fn refused_key_order(&self, rec: &Rec, t: &TableDef) -> Signal {
         let calc = self.calc_of(t);
         let fields = &t.keys[rec.borrow().key];
         let name = |p: &usize| t.fields[*p].name.as_str();
-        Signal::Unsupported(format!(
-            "the order of the rows by the FlowField {} of key {}: only a sum, count, exist, Decimal average, min or max first, then stored fields, or a lookup of a Text, Code, Decimal, Boolean, Integer, Date or DateTime field with stored fields, the looked up field stored as text (issue 12277), is pinned, the lookups not on the Rec of a page",
-            fields.iter().find(|&&p| calc(p).is_some()).map_or("", name),
-            fields.iter().map(name).collect::<Vec<_>>().join(",")
-        ).into())
+        let pinned = if self.every_page_holding_rec(rec, |_| false) {
+            "only a sum, count, exist, Decimal average, min or max first, then stored fields, or a lookup of a Text, Code, Decimal, Boolean, Integer, Date or DateTime field with stored fields, the looked up field stored as text (issue 12277), is pinned"
+        } else {
+            "only a sum, count, exist, Decimal average, min or max, or a lookup of a Text, Decimal, Boolean, Integer or Date field first, then stored fields, is pinned"
+        };
+        Signal::Unsupported(
+            format!(
+                "the order of the rows by the FlowField {} of key {}: {pinned}",
+                fields.iter().find(|&&p| calc(p).is_some()).map_or("", name),
+                fields.iter().map(name).collect::<Vec<_>>().join(",")
+            )
+            .into(),
+        )
     }
 
     /// Whether the key of `rec` ran before assumption `flowfield-lookup-key-order`.

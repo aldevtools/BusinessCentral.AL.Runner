@@ -957,7 +957,7 @@ fn the_rec_of_a_page_keeps_the_refusal_of_its_own_find() {
         let r = page_walk(find_set, between);
         assert!(
             matches!(&r, Err(al_builtins::native::Signal::Unsupported(why))
-                if why.to_string().contains("Rec of a page")),
+                if why.to_string().contains("or a lookup of a Text, Decimal, Boolean, Integer or Date field first, then stored fields, is pinned")),
             "{between}: {r:?}"
         );
     }
