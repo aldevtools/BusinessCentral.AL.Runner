@@ -57,3 +57,14 @@ items: DataItemLinkReference	the data item above the parent	corpus-pr3054:"RXI T
 items: the item the consumer names	modified	corpus-pr3054:"RXI Tests"/I01_AddLastTop
 items: the item the consumer names	parent of an item of the consumer	corpus-pr3054:"RXI Tests"/I08_ConsumerNestsUnderItem
 items: the item the consumer names	beside an item of the consumer	corpus-pr3054:"RXI Tests"/I09_ConsumerBesideSiblingItem
+items: the item the consumer names	linked to by the item the consumer adds last in it	corpus-pr3054:"RXI Tests"/C5_LinkOwnerLower
+items: DataItemLinkReference	the parent, the item above it or the root, added at any place	corpus-pr3054:"RXI Tests"/B1_LinkNoForeignItem
+items: DataItemLinkReference	the same with use of another extension's item	corpus-pr3054:"RXI Tests"/B2_LinkWithForeignItem
+items: owner object id in the consumer app	lower	corpus-pr3054:"RXI Tests"/C1_ModifyOwnerLower
+items: owner object id in the consumer app	higher	NOT MEASURED BC does not compile it (AL0699)
+save from the page: requestpage section of the extension	none	corpus-pr3054:"RXI Page Tests"/A_LoNN
+save from the page: requestpage section of the extension	one of two	corpus-pr3054:"RXI Page Tests"/A_LoBN
+save from the page: requestpage section of the extension	both	corpus-pr3054:"RXI Page Tests"/A_LoBB
+save from the page: requestpage section of the extension	one extension, none	corpus-pr3054:"RXI Page Tests"/A_OneNoPage
+order: apps between a dependent and its dependencies	D's walk differs from app id order	corpus-pr3054:"RXI Tests"/D5_AboveXY_TopHighId
+order: apps between a dependent and its dependencies	D's walk equals it	corpus-pr3054:"RXI Tests"/D4_AboveNoX_YAfterA

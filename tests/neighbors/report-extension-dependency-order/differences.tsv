@@ -10,7 +10,7 @@ NB Item Tests::RunOfVariableWithoutPage	ASSUMED report-dependency-sibling-items,
 NB Item Tests::SaveAsByIdOfAddedLastItem	ASSUMED report-dependency-sibling-items,report-ext-independent-app-order (corpus PR 2134 for the order; corpus PR 3054 for the items and starts)
 NB Item Tests::SaveAsByIdWithRecordRef	ASSUMED report-dependency-sibling-items,report-ext-independent-app-order (corpus PR 2134 for the order; corpus PR 3054 for the items and starts)
 NB Item Tests::SaveAsOfVariable	ASSUMED report-dependency-sibling-items,report-ext-independent-app-order (corpus PR 2134 for the order; corpus PR 3054 for the items and starts)
-NB Item Tests::SaveAsXmlFromTheRequestPage	ASSUMED report-dependency-sibling-items,report-ext-independent-app-order (corpus PR 2134 for the order; corpus PR 3054 for the items and starts)
+NB Item Tests::SaveAsXmlFromTheRequestPage	ASSUMED report-dependency-sibling-items,report-ext-independent-app-order,report-extension-layout-properties (corpus PR 2134 for the order; corpus PR 3054 for the items, starts and the save from the request page)
 NB Item Tests::SkipInAModifyDropsTheRowAndItsNestedItem	ASSUMED report-dependency-sibling-items,report-ext-independent-app-order (corpus PR 2134 for the order; corpus PR 3054 for the items and starts)
 NB Item Tests::StaticRunClosedByOk	ASSUMED report-dependency-sibling-items,report-ext-independent-app-order (corpus PR 2134 for the order; corpus PR 3054 for the items and starts)
 NB Item Tests::StaticRunModalClosedByOk	ASSUMED report-dependency-sibling-items,report-ext-independent-app-order (corpus PR 2134 for the order; corpus PR 3054 for the items and starts)
@@ -29,3 +29,4 @@ NB Refusal Tests::RunRequestPageStaysRefused	REFUSED a report whose extension us
 NB Refusal Tests::RunTakenByAReportHandlerStaysRefused	REFUSED a report whose extension uses a data item of another extension starts only with
 NB Refusal Tests::SaveAsOfVariableWithParametersStaysRefused	REFUSED a report whose extension uses a data item of another extension starts only with
 NB Refusal Tests::TwoLabelsInOneExtensionStayRefused	REFUSED a report with two extensions that add caption labels or labels
+NB R1 Tests::SaveFromThePageRunsExtensionsWithoutASection	ASSUMED report-dependency-sibling-items,report-extension-layout-properties (review round 1: cells A_*, B1, C3, C5; corpus PR 3054)
