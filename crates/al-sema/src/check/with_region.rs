@@ -1,0 +1,259 @@
+//! The `with` statement in the checker: which subject supplies a bare name, and the code the statement stands for.
+//!
+//! `with X do S` is textual qualification: every bare name of `S` that is a member of `X` means `X.Name`, and `X` is
+//! evaluated again at each one. A record variable as the subject needs no other code, because the lowering reads the
+//! record as a place each time (`Res::With`). For every other subject the checker writes the names out: a
+//! [`WithRegion`] is the file's tree with the statement replaced by its qualified body, checked like any other code, so
+//! `X.Name` has one meaning whether the program or the compiler wrote it. Statements nested in the region are written
+//! out with it, each name with the subject of the innermost statement that has it.
+//!
+//! Entry points: `Checker::walk_with`, `WithRegion`.
+use super::*;
+use rowan::{GreenNode, GreenToken, NodeOrToken};
+
+/// The qualified body of an outermost `with` statement, recorded as [`Res::WithRegion`] at the statement.
+///
+/// Its nodes lie in a tree of their own, after a copy of the file: every offset in it is at or above `base`, so it never
+/// equals an offset of the file.
+#[derive(Debug)]
+pub struct WithRegion {
+    root: GreenNode,
+    /// The way from the root to the body: the index among the children (nodes and tokens) at each level.
+    path: Vec<usize>,
+    /// The length of the file.
+    base: usize,
+    /// For each token of the body, its offset and the offset in the file of the code it stands for, in order.
+    origins: Vec<(usize, usize)>,
+    pub(crate) types: PosMap<Ty>,
+    pub(crate) resolutions: PosMap<Res>,
+}
+
+impl WithRegion {
+    /// The body, as a node of the region's tree.
+    pub(crate) fn body(&self) -> Option<SyntaxNode> {
+        self.path.iter().try_fold(SyntaxNode::new_root(self.root.clone()), |n, &i| {
+            n.children_with_tokens().nth(i)?.into_node()
+        })
+    }
+
+    /// Whether `n` is a node of a region's tree, not of the file.
+    pub(crate) fn holds(&self, n: &SyntaxNode) -> bool {
+        usize::from(n.text_range().start()) >= self.base
+    }
+
+    /// The offset in the file of the code at `at`: of the bare name for the subject written before it.
+    pub(crate) fn origin(&self, at: usize) -> usize {
+        if at < self.base {
+            return at;
+        }
+        match self.origins.partition_point(|&(start, _)| start <= at) {
+            0 => at - self.base,
+            i => self.origins[i - 1].1,
+        }
+    }
+}
+
+/// What the walk over an outermost `with` statement finds for its region.
+#[derive(Default)]
+pub(crate) struct WithDraft {
+    /// The bare names a `with` statement supplied, by start offset: the start offset of the statement.
+    supplied: HashMap<usize, usize>,
+    /// Whether a subject in it has a type whose members the runner does not know.
+    unknown: bool,
+}
+
+/// Writes out the statements of a region.
+struct Writer<'d> {
+    draft: &'d WithDraft,
+    /// The subject of each `with` statement of the region, by start offset.
+    subjects: HashMap<usize, SyntaxNode>,
+    /// The offset the next token gets.
+    at: usize,
+    origins: Vec<(usize, usize)>,
+}
+
+impl Writer<'_> {
+    /// `n` with its names qualified. Inside a subject written before a bare name, `name` is the offset of that name.
+    fn node(&mut self, n: &SyntaxNode, name: Option<usize>) -> GreenNode {
+        let start = usize::from(n.text_range().start());
+        if n.kind() == SyntaxKind::WithStmt {
+            return match n.children().nth(1) {
+                Some(body) => self.node(&body, name),
+                None => GreenNode::new(SyntaxKind::Block.into(), []),
+            };
+        }
+        let subject = (n.kind() == SyntaxKind::NameRef)
+            .then(|| self.draft.supplied.get(&start))
+            .flatten()
+            .and_then(|w| self.subjects.get(w))
+            .cloned();
+        if let Some(subject) = subject {
+            let name = name.unwrap_or(start);
+            let qualified = [
+                NodeOrToken::Node(self.node(&subject, Some(name))),
+                NodeOrToken::Token(self.token(GreenToken::new(SyntaxKind::Dot.into(), "."), name)),
+                NodeOrToken::Node(self.children(n, Some(name))),
+            ];
+            return GreenNode::new(SyntaxKind::MemberExpr.into(), qualified);
+        }
+        self.children(n, name)
+    }
+
+    fn children(&mut self, n: &SyntaxNode, name: Option<usize>) -> GreenNode {
+        let children: Vec<_> = n
+            .children_with_tokens()
+            .map(|c| match c {
+                NodeOrToken::Node(c) => NodeOrToken::Node(self.node(&c, name)),
+                NodeOrToken::Token(t) => {
+                    let origin = name.unwrap_or_else(|| t.text_range().start().into());
+                    NodeOrToken::Token(self.token(t.green().to_owned(), origin))
+                }
+            })
+            .collect();
+        GreenNode::new(n.kind().into(), children)
+    }
+
+    fn token(&mut self, t: GreenToken, origin: usize) -> GreenToken {
+        self.origins.push((self.at, origin));
+        self.at += usize::from(t.text_len());
+        t
+    }
+}
+
+/// The region of statement `with`, without what the check of its body finds.
+fn write_out(with: &SyntaxNode, draft: &WithDraft) -> Option<WithRegion> {
+    let file = with.ancestors().last()?;
+    let base = usize::from(file.text_range().end());
+    let subjects = with
+        .descendants()
+        .filter(|n| n.kind() == SyntaxKind::WithStmt)
+        .filter_map(|n| Some((usize::from(n.text_range().start()), n.children().next()?)))
+        .collect();
+    let mut writer = Writer {
+        draft,
+        subjects,
+        at: base + usize::from(with.text_range().start()),
+        origins: Vec::new(),
+    };
+    let mut green = writer.node(with, None);
+    let mut path = Vec::new();
+    for n in with.ancestors() {
+        let Some(parent) = n.parent() else { break };
+        path.push(n.index());
+        green = parent.green().replace_child(n.index(), NodeOrToken::Node(green));
+    }
+    // The changed file follows the file itself.
+    path.push(1);
+    path.reverse();
+    let both = [
+        NodeOrToken::Node(file.green().into_owned()),
+        NodeOrToken::Node(green),
+    ];
+    Some(WithRegion {
+        root: GreenNode::new(file.kind().into(), both),
+        path,
+        base,
+        origins: writer.origins,
+        types: PosMap::default(),
+        resolutions: PosMap::default(),
+    })
+}
+
+impl<'a> Checker<'a> {
+    /// Notes that statement `with` supplied the bare name `node` starts with.
+    pub(crate) fn note_with_name(&mut self, node: &SyntaxNode, with: usize) {
+        if let Some(draft) = &mut self.with_draft {
+            draft.supplied.insert(node.text_range().start().into(), with);
+        }
+    }
+
+    /// Whether the members of type `t` are known, so that `with` can take names from it.
+    fn supplies_names(&self, sc: &Scope, t: &Ty) -> bool {
+        match t {
+            // Names are only taken from an object that is known: an unresolved one would swallow every name and hide the
+            // unresolved-name diagnostics.
+            Ty::Record { table, .. } => self.resolve(sc, ObjKind::Table, table).is_some(),
+            Ty::Object(kind, name) => self.resolve(sc, *kind, name).is_some(),
+            t => receiver_of(t).is_some_and(|r| self.catalog.knows_receiver(&r)),
+        }
+    }
+
+    /// `with X do S`: the subject's members come before every variable and procedure of the code around it (corpus:"LT
+    /// WithAmb": a field wins over a global, a local, a procedure of the codeunit and a builtin method of the same name;
+    /// corpus:"LT WithN": the inner statement's record first, then the outer's). The subject itself is read in the scope
+    /// outside this statement.
+    pub(crate) fn walk_with(&mut self, sc: &mut Scope, node: &SyntaxNode) {
+        let mut kids = node.children();
+        let subject = kids.next();
+        let body: Vec<SyntaxNode> = kids.collect();
+        let Some(subject) = subject.filter(|s| is_expr(s.kind())) else {
+            body.iter().for_each(|b| self.walk(sc, b));
+            return;
+        };
+        let raised = self.diags.len();
+        // The outermost statement whose subject is more than a record variable gets a region for all it holds. A record
+        // subject that the lowering reads as a place keeps that way (`Lowerer::with_stmt`).
+        let outermost = self.with_draft.is_none();
+        if outermost {
+            self.with_draft = Some(WithDraft::default());
+        }
+        let t = self.ty(sc, &subject);
+        let is_record = matches!(t, Ty::Record { .. });
+        let own_region = outermost && !(is_record && subject.kind() == SyntaxKind::NameRef && self.is_variable(sc, &subject));
+        if outermost && !own_region {
+            self.with_draft = None;
+        }
+        let subject_fails = self.diags.len() > raised;
+        let known = self.supplies_names(sc, &t);
+        // BC does not compile an Option as the subject, so its names stay unresolved.
+        let refuse = !known && !subject_fails && !is_record && !matches!(t, Ty::Option(_) | Ty::Object(..));
+        if let Some(draft) = &mut self.with_draft {
+            draft.unknown |= !known;
+        }
+        let found = self.diags.len();
+        if known {
+            sc.withs.push((t, usize::from(node.text_range().start())));
+        }
+        body.iter().for_each(|b| self.walk(sc, b));
+        if known {
+            sc.withs.pop();
+        }
+        if refuse {
+            // The lowering refuses the statement and names the type, so the names it may supply are no errors of the app.
+            self.diags.truncate(found);
+        }
+        if own_region && let Some(draft) = self.with_draft.take() {
+            if !draft.unknown {
+                self.check_region(sc, node, &draft, raised);
+            }
+        }
+    }
+
+    /// Whether the name `n` is a variable, not a call written without parentheses.
+    fn is_variable(&self, sc: &Scope, n: &SyntaxNode) -> bool {
+        let r = n.text_range();
+        let res = self.resolutions.get(&(sc.file, r.start().into(), r.end().into()));
+        matches!(res.map(Res::inner), Some(Res::Local(_) | Res::Global(_)))
+    }
+
+    /// Checks the code statement `with` stands for and records it. The diagnostics from `raised` on are those of the
+    /// statement as written; code that raises another one is not recorded, and the lowering refuses the statement.
+    fn check_region(&mut self, sc: &mut Scope, with: &SyntaxNode, draft: &WithDraft, raised: usize) {
+        let Some(mut region) = write_out(with, draft) else { return };
+        let Some(body) = region.body() else { return };
+        let types = std::mem::take(&mut self.types);
+        let resolutions = std::mem::take(&mut self.resolutions);
+        let written = self.diags.len();
+        self.walk(sc, &body);
+        region.types = std::mem::replace(&mut self.types, types);
+        region.resolutions = std::mem::replace(&mut self.resolutions, resolutions);
+        let more = self.diags.split_off(written);
+        let as_written = more.iter().all(|d| {
+            let at = region.origin(d.offset);
+            self.diags[raised..].iter().any(|o| o.offset == at && o.code == d.code)
+        });
+        if as_written {
+            self.record(sc, with, Res::WithRegion(std::sync::Arc::new(region)));
+        }
+    }
+}
