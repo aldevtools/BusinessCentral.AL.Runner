@@ -87,3 +87,18 @@ previous: exit statement in the trigger	yes	NOT MEASURED refused
 stored key: page column	Card	corpus-pr3020:"PTA Trigger Rule Tests"/YesInsertOnExistingKeyFailsOnPage
 stored key: page column	List	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteExistingKeyList
 stored key: page column	ListPart	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteExistingKeyPart
+veto: temporary source, page column	List	corpus-pr3020:"PTA Trigger Rule Tests"/TemporaryListOpenNewOwnNo
+veto: temporary source, page column	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_VetoedOnTemporaryCard_SetValueRaises
+veto: temporary source, page column	ListPart	NOT MEASURED refused or main
+veto: temporary Card, who says No	page named return value	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_VetoedOnTemporaryCard_SetValueRaises
+veto: temporary Card, who says No	page exit(false)	NOT MEASURED main
+veto: temporary Card, who says No	extension	NOT MEASURED main
+veto: page type	Card	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: page type	List	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: page type	Document	NOT MEASURED main
+veto: page type	Worksheet	NOT MEASURED main
+veto: page type	request page	NOT MEASURED main
+veto: page type	AutoSplitKey	NOT MEASURED main
+veto: page type	subpage in a subpage	NOT MEASURED main
+veto: key of the new row	typed	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: key of the new row	blank	NOT MEASURED main

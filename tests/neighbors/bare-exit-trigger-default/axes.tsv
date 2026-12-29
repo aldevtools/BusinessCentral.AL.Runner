@@ -30,3 +30,7 @@ previous: page kind	cells	List|ListPart
 previous: kind of No	cells	named Ok := false
 previous: exit statement in the trigger	cells	no
 stored key: page column	cells	Card|List|ListPart
+veto: temporary source, page column	cells	List|Card
+veto: temporary Card, who says No	cells	page named return value
+veto: page type	cells	Card|List
+veto: key of the new row	cells	typed
