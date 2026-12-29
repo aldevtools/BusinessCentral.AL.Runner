@@ -428,6 +428,9 @@ pub struct InstallFacts {
     /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
     /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
     pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
+    /// The routines (object, routine) whose filter group 1 sets corpus:"LT G1S Install Session Tests" measured to end with
+    /// their install session: the install codeunits' per-company triggers and the OnAfterLogin subscribers.
+    pub pinned_group1_sets: std::collections::HashSet<(usize, usize)>,
 }
 
 /// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per
@@ -1201,6 +1204,8 @@ pub struct Session {
     pub(crate) ret_used: bool,
     /// The record whose `Validate` or `Modify` on a lookup key runs now (`records/flowfield_key.rs`).
     pub(crate) lookup_write: Option<records::Rec>,
+    /// The record whose row a fill of the lookup key served in the call under way (`records/lookup_walk.rs`).
+    pub(crate) lookup_served: Option<*const RefCell<RecordState>>,
     /// The handles of a Json object that are no name of it.
     pub(crate) receiver: json_vars::ReceiverHandles,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
@@ -1679,6 +1684,7 @@ impl Session {
             seed_refusal: None,
             ret_used: true,
             lookup_write: None,
+            lookup_served: None,
             receiver: Default::default(),
             exited_with_value: false,
             field_error_form: None,

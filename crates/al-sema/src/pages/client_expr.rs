@@ -2,8 +2,68 @@
 //! the client when the page opens, with a grammar of its own. [`client_expression`] names what that compile does that the
 //! runtime cannot follow, [`binary_arithmetic`] whether the expression has an operator that grammar lacks; the lowering
 //! (`lower/page_client_expr.rs`) decides what each case does.
-//! Entry points: `client_expression`, `binary_arithmetic`.
+//! [`xor_client_error`] writes BC's message for an expression with `xor`, which that grammar lacks too.
+//! Entry points: `client_expression`, `binary_arithmetic`, `xor_client_error`.
 use al_ir::ArithOp;
+
+/// BC's message for a page control expression with `xor`, which the client compile quotes as it rewrites it: a page
+/// variable as `p<id>p<id><Name>`, parentheses spaced, and the position of `xor` in that text (al-runner issue 12096).
+/// Only the written forms a cell has, over `globals` (the page's variables as declared, written the same way):
+/// `A xor B` and `A xor true` (ControlExpressionXor.al XorExpr_Editable_OpenEdit_RaisesExpressionParse, corpus pull
+/// request 2921; ControlExpressionXorShapes.al XorShape_Reversed_OpenEdit_RaisesExpressionParse, XorShape_Literal_OpenEdit_RaisesExpressionParse, corpus pull request
+/// 2933), and `(A xor B) and A` (XorShape_Nested_OpenEdit_RaisesExpressionParse). `None`: any other form.
+pub fn xor_client_error(value: &str, page_id: u32, globals: &[String]) -> Option<String> {
+    // Every page id a cell has is five digits long (ControlExpressionXorCounts.al, pages 712xx,
+    // corpus pull request 3026); the corpus's id ranges have no other length.
+    if !(10_000..100_000).contains(&page_id) {
+        return None;
+    }
+    let variable = |w: &str| {
+        // As declared, quotes aside; a quoted name must be written quoted.
+        let quoted = w.strip_prefix('"').and_then(|w| w.strip_suffix('"'));
+        if !globals.iter().any(|g| g == quoted.unwrap_or(w)) {
+            return None;
+        }
+        // A quoted name keeps its quotes around the rewritten one (XorCount_Quoted_, a name with a space).
+        if let Some(name) = quoted {
+            let plain = name.contains(' ') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ');
+            return plain.then(|| format!("\"p{page_id}p{page_id}{name}\""));
+        }
+        // One character, long and underscore names: XorCount_Short_, XorCount_Long_, XorCount_Underscore_.
+        let plain = w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        plain.then(|| format!("p{page_id}p{page_id}{w}"))
+    };
+    let pair = |t: &str| {
+        let (a, b) = t.split_once(" xor ")?;
+        let right = match b {
+            "true" => b.to_string(),
+            _ if a != b => variable(b)?,
+            _ => return None,
+        };
+        Some((variable(a)?, right))
+    };
+    let (text, tail) = match value.strip_prefix('(') {
+        Some(rest) => {
+            let (inner, c) = rest.split_once(") and ")?;
+            let (a, b) = pair(inner)?;
+            if b == "true" || inner.split_once(" xor ")?.0 != c {
+                return None;
+            }
+            (
+                format!("( {a} xor {b} ) and {a}"),
+                "Expected the following character: ).",
+            )
+        }
+        None => {
+            let (a, b) = pair(value)?;
+            (format!("{a} xor {b}"), "End of expression expected..")
+        }
+    };
+    let index = text.find(" xor ")? + 1;
+    Some(format!(
+        "Error compiling dynamic control expression: '{text}' at index '{index}'. The error is: {tail}"
+    ))
+}
 
 /// Why BC cannot run a Boolean control expression (`Visible`, `Editable`, `Enabled`, `HideValue`) the way the runtime
 /// would: BC compiles these on the client when the page opens ("dynamic control expression"), with a grammar of its own.

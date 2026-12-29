@@ -1,44 +1,84 @@
 //! How a record variable stands in its rows under a sort key with a lookup FlowField ([`KeyWalk`]). al-vm
-//! `records/lookup_walk.rs` moves it and reads it.
+//! `records/lookup_walk.rs` sets it and reads it.
 
-/// The walk of a record variable under a lookup sort key since its last find. The number is the count of the writes that can
-/// move its rows (al-vm `Session::key_writes`) at that find; `None` when the variable itself changed a value the walk rests
-/// on.
+use crate::filter::FieldFilter;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Names one read of a row: the buffer it filled carries it, and so does a copy of that buffer. The default names no read.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ReadId(u64);
+
+impl ReadId {
+    /// A name no other read of the process has.
+    pub fn fresh() -> ReadId {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        ReadId(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+/// What a measured read left on the record variable under a lookup sort key. The default is the state of every other
+/// variable: `Next` is then not measured.
 #[derive(Debug, Default)]
-pub enum KeyWalk {
-    /// No row was read under such a key.
-    #[default]
-    None,
-    /// `FindSet`, then only `Next` that answered 1.
-    Forward(Option<u64>),
-    /// Any other position: another find, a step back, an answer 0, a changed view, a copy.
-    Turned(Option<u64>),
+pub struct KeyWalk {
+    pub stand: Stand,
+    /// `FindSet` under these filters, then only `Next` that answered 1.
+    pub forward: Option<Vec<FieldFilter>>,
+}
+
+/// The part of a [`KeyWalk`] that a copy of the variable has too.
+#[derive(Debug, Default, Clone)]
+pub struct Stand {
+    /// The buffer this says something about (`Fields::read_id`). Another one, whoever put it into the variable, ends the walk.
+    pub read: ReadId,
+    pub stamp: Option<Box<Stamp>>,
+    /// The variable's own `Modify` moved its row since the last read.
+    pub own_moved: bool,
+}
+
+/// The read that put the variable on its row: its key and direction, and the writes counted at that moment.
+#[derive(Debug, Clone)]
+pub struct Stamp {
+    pub key: usize,
+    /// The fields of the key: every `SetCurrentKey` on fields of no key has the same index (`RecordState::adhoc`).
+    pub adhoc: Option<(usize, Vec<usize>)>,
+    pub ascending: bool,
+    pub field_descending: u32,
+    /// The table and the lookup sources that decide its rows, each with its writes so far.
+    pub writes: Vec<(u32, u64)>,
+    pub rollbacks: u64,
+    /// Read by `Get` or `GetBySystemId`, with no other read since. A set read keeps looked up values that `Find('=')` compares.
+    pub point: bool,
+}
+
+impl Stamp {
+    /// Whether `r` still sorts as it did at the read, whichever call set its key or direction since.
+    pub fn sorts_as(&self, r: &crate::value::RecordState) -> bool {
+        self.key == r.key
+            && self.adhoc == r.adhoc
+            && self.ascending == r.ascending
+            && self.field_descending == r.field_descending
+    }
+}
+
+impl crate::value::RecordState {
+    /// The read the walk rests on was one of a set: a find or `Next`.
+    pub fn set_read_of_key_walk(&mut self) {
+        if let Some(s) = self.key_walk.stand.stamp.as_deref_mut() {
+            s.point = false;
+        }
+    }
+}
+
+impl From<Stand> for KeyWalk {
+    fn from(stand: Stand) -> KeyWalk {
+        KeyWalk { stand, forward: None }
+    }
 }
 
 impl KeyWalk {
-    /// The same find, no longer a loop that only goes forward.
+    /// The same read, no longer a loop that only goes forward.
     pub fn turned(&self) -> KeyWalk {
-        match *self {
-            KeyWalk::None => KeyWalk::None,
-            KeyWalk::Forward(at) | KeyWalk::Turned(at) => KeyWalk::Turned(at),
-        }
-    }
-
-    /// The writes counted at the find, `None` without a find.
-    pub fn writes(&self) -> Option<Option<u64>> {
-        match *self {
-            KeyWalk::None => None,
-            KeyWalk::Forward(at) | KeyWalk::Turned(at) => Some(at),
-        }
-    }
-
-    /// The same walk with other writes.
-    pub fn with_writes(&self, at: Option<u64>) -> KeyWalk {
-        match self {
-            KeyWalk::None => KeyWalk::None,
-            KeyWalk::Forward(_) => KeyWalk::Forward(at),
-            KeyWalk::Turned(_) => KeyWalk::Turned(at),
-        }
+        self.stand.clone().into()
     }
 }
 

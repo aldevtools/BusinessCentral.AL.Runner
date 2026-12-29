@@ -221,6 +221,8 @@ impl Session {
             ret_used: _,
             // Set only while a Validate or Modify runs.
             lookup_write: _,
+            // Set and read within one record method.
+            lookup_served: _,
             receiver: _,
             exited_with_value: _,
             field_error_form: _,

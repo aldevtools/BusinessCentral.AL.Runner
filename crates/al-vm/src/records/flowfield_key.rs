@@ -238,8 +238,10 @@ impl Session {
         }
         if let Err(denied) = self.fill_key(rec, t, row.clone(), Some(Asked::Other)) {
             self.load(rec, row)?;
+            self.stamp_lookup_walk(rec, t, false);
             return Err(denied);
         }
+        self.lookup_served = Some(Rc::as_ptr(rec));
         Ok(Some(filled))
     }
 
@@ -271,14 +273,20 @@ impl Session {
         Ok(found)
     }
 
-    /// Whether the filters of `rec` leave one value (`3`, `3|3` and `3&3`, not `3..3`) of every primary key field, or of the
-    /// SystemId. BC then sorts nothing and the lookups of the key stay blank in the row a find reads
-    /// (corpus-pr3024:"REC KLC Tests"/Single_Code), which is not built. One value of only some of the primary key fields, as
-    /// document lines filtered by document number, is the normal walk, also where one row is left.
-    fn filters_one_primary_key(rec: &Rec, t: &TableDef) -> bool {
+    /// What the filters of `rec` leave of its primary keys: [`OneKey::One`] for one value (`3`, `3|3` and `3&3`, not
+    /// `3..3`) of every primary key field, or of the SystemId.
+    fn one_primary_key(rec: &Rec, t: &TableDef) -> OneKey {
         let r = rec.borrow();
+        let system_id = t.fields.iter().rposition(|f| f.id == SYSTEM_ID);
+        let or_group = |f: &FieldFilter| f.group == -1 && (t.keys[0].contains(&f.field) || Some(f.field) == system_id);
+        if r.filters.iter().any(or_group) {
+            return OneKey::Unmeasured;
+        }
         let one = |p: usize| r.filters.iter().any(|f| f.field == p && one_value(&f.expr).is_some());
-        t.keys[0].iter().all(|&p| one(p)) || t.fields.iter().rposition(|f| f.id == SYSTEM_ID).is_some_and(one)
+        match t.keys[0].iter().all(|&p| one(p)) || system_id.is_some_and(one) {
+            true => OneKey::One,
+            false => OneKey::Open,
+        }
     }
 
     /// Whether the denied read of source table `source` (object id; `table` its index) for the FlowFields on `stack` goes
@@ -336,12 +344,18 @@ impl Session {
             return Ok(());
         }
         let row = rec.borrow().fields.to_vec();
-        let row = self.fill_key(rec, &t, row, Some(Asked::Other))?;
+        // A denied source leaves the row loaded, and `Next` goes on from it
+        // (corpus-pr3024:"REC GBM Walk Tests"/SourceNotReadable_GetAndFindEquals_RaiseAndNextGoesOn).
+        let row = self
+            .fill_key(rec, &t, row, Some(Asked::Other))
+            .inspect_err(|_| self.stamp_lookup_walk(rec, &t, false))?;
         let key = rec.borrow().key;
         let mut r = rec.borrow_mut();
         for &p in &t.keys[key] {
             r.fields[p] = row[p].clone();
         }
+        drop(r);
+        self.stamp_lookup_walk(rec, &t, false);
         Ok(())
     }
 
@@ -358,10 +372,15 @@ impl Session {
     }
 
     /// Whether `rec` is served under assumption `flowfield-lookup-key-order`: its key is a
-    /// [`Session::lookup_key_of_measured_types`], and the filters leave more than one primary key. Everything else runs or
-    /// refuses as it did before that assumption.
+    /// [`Session::lookup_key_of_measured_types`], it is not the `Rec` of a page, and the filters are known to leave more
+    /// than one primary key. Everything else runs or refuses as it did before that assumption.
+    ///
+    /// A page reads its rows through its `Rec`, and the order it shows them in under such a key is not pinned (the same
+    /// reason a page is not opened on such a record, `pages/open/record_refusals.rs`).
     pub(super) fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
-        self.lookup_key_of_measured_types(rec, t) && !Self::filters_one_primary_key(rec, t)
+        self.lookup_key_of_measured_types(rec, t)
+            && self.every_page_holding_rec(rec, |_| false)
+            && matches!(Self::one_primary_key(rec, t), OneKey::Open)
     }
 
     /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
@@ -451,16 +470,25 @@ impl Session {
         Err(self.refused_key_order(rec, t))
     }
 
-    /// The refusal of a key of `rec` that holds a FlowField.
+    /// The refusal of a key of `rec` that holds a FlowField. The `Rec` of a page, where the assumption does not serve,
+    /// keeps the text from before it.
     pub(super) fn refused_key_order(&self, rec: &Rec, t: &TableDef) -> Signal {
         let calc = self.calc_of(t);
         let fields = &t.keys[rec.borrow().key];
         let name = |p: &usize| t.fields[*p].name.as_str();
-        Signal::Unsupported(format!(
-            "the order of the rows by the FlowField {} of key {}: only a sum, count, exist, Decimal average, min or max first, then stored fields, or a lookup of a Text, Code, Decimal, Boolean, Integer, Date or DateTime field with stored fields, the looked up field stored as text (issue 12277), is pinned",
-            fields.iter().find(|&&p| calc(p).is_some()).map_or("", name),
-            fields.iter().map(name).collect::<Vec<_>>().join(",")
-        ).into())
+        let pinned = if self.every_page_holding_rec(rec, |_| false) {
+            "only a sum, count, exist, Decimal average, min or max first, then stored fields, or a lookup of a Text, Code, Decimal, Boolean, Integer, Date or DateTime field with stored fields, the looked up field stored as text (issue 12277), is pinned"
+        } else {
+            "only a sum, count, exist, Decimal average, min or max, or a lookup of a Text, Decimal, Boolean, Integer or Date field first, then stored fields, is pinned"
+        };
+        Signal::Unsupported(
+            format!(
+                "the order of the rows by the FlowField {} of key {}: {pinned}",
+                fields.iter().find(|&&p| calc(p).is_some()).map_or("", name),
+                fields.iter().map(name).collect::<Vec<_>>().join(",")
+            )
+            .into(),
+        )
     }
 
     /// Whether the key of `rec` ran before assumption `flowfield-lookup-key-order`.
@@ -772,7 +800,7 @@ impl Session {
         // Any other FlowField key keeps the plain order.
         let measured = self.measured_lookup_key(rec, t);
         if measured {
-            self.start_lookup_walk(rec, t);
+            self.lookup_served = Some(Rc::as_ptr(rec));
         }
         while let Some(stored) = self.scan_plain(rec, t, true, cursor.take())? {
             cursor = Some(position(t, key, &stored));
@@ -829,6 +857,18 @@ fn selects_by_order(e: &FilterExpr) -> bool {
         FilterExpr::UnpinnedText(inner) | FilterExpr::UnpinnedMatch(inner, _) => selects_by_order(inner),
         _ => false,
     }
+}
+
+/// What the filters of a record leave of its primary keys ([`Session::one_primary_key`]).
+enum OneKey {
+    /// One: BC sorts nothing and the lookups of the key stay blank in the row a find reads
+    /// (corpus-pr3024:"REC KLC Tests"/Single_Code), which is not built.
+    One,
+    /// More than one. One value of only some of the primary key fields, as document lines filtered by document number, is
+    /// the normal walk, also where one row is left.
+    Open,
+    /// A filter on a primary key field or on the SystemId in filter group -1, which joins its fields with OR: no cell.
+    Unmeasured,
 }
 
 /// The one value `e` leaves: `3`, `3|3` or `3&3`. The text `3..3` counts as a range in BC.

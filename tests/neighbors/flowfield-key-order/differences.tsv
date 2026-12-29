@@ -233,3 +233,7 @@ REC KPK Write Tests::AssignedStoredKeyField_Integer	ASSUMED flowfield-lookup-key
 REC KPK Write Tests::ModifyThatMovesNoRow_Code	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after an assignment or a write under a lookup key
 REC KPK Write Tests::SourceOfFilteredFlowField_Code	REFUSED the order of the rows by the FlowField Lookup Code of key Lookup Code:
 REC KPK Write Tests::WriteThatMovesARow_Code	REFUSED the order of the rows by the FlowField Lookup Code of key Lookup Code:
+FAW Tests::FindWithoutArgument_AfterSetReadAndSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
+FAW Tests::FindEqual_AfterSetReadAndSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
+FAW Tests::FindEqualGreater_AfterSetReadAndSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
+FAW Tests::FindEqualThatAnswersFalse_ThenNext_ReadsTheRowsOfNow	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after a Find that answers false, BC 28.5
