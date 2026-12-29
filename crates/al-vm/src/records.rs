@@ -375,15 +375,13 @@ pub(crate) fn run_page_link_fields_read(why: &str) -> bool {
 
 /// Whether two filter lists are the same filters, in any order.
 pub(crate) fn same_filters(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
-    a.len() == b.len()
-        && a.iter().all(|f| {
-            b.iter()
-                .any(|g| f.group == g.group && f.field == g.field && same_expr(&f.expr, &g.expr))
-        })
-        && b.iter().all(|g| {
-            a.iter()
-                .any(|f| f.group == g.group && f.field == g.field && same_expr(&f.expr, &g.expr))
-        })
+    a.len() == b.len() && a.iter().all(|f| has_filter(b, f)) && b.iter().all(|g| has_filter(a, g))
+}
+
+/// Whether `list` holds the filter `f`: the same field and group with the same expression.
+pub(crate) fn has_filter(list: &[FieldFilter], f: &FieldFilter) -> bool {
+    list.iter()
+        .any(|g| f.group == g.group && f.field == g.field && same_expr(&f.expr, &g.expr))
 }
 
 /// Whether two filter expressions are the same filter.

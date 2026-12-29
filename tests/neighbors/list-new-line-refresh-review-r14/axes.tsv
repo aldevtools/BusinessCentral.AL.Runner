@@ -1,0 +1,11 @@
+# gate: al-vm/src/pages/action_save.rs, Session::same_stored_fields, read by al-vm/src/pages/filter_new_line.rs
+row triggers	cells	none|empty OnAfterGetRecord and OnAfterGetCurrRecord|OnAfterGetRecord and OnAfterGetCurrRecord|those two and OnNewRecord
+header filter form	cells	one value
+change of Rec	cells	nothing|CalcFields|CalcFields over a FlowFilter|assigns the FlowField|assigns the FlowFilter field|assigns a stored field its own value|CalcFields then a stored field|stored field then CalcFields|Insert then CalcFields|FindLast then CalcFields|key field then CalcFields
+after the change	cells	nothing|Update(true)|Update(false)|SaveRecord
+move after the action	cells	none|Next|a second action
+FlowField control	cells	absent|present
+page type	cells	List
+open mode	cells	OpenEdit
+Blob field	cells	absent
+rows in the view	no-shape	this change reads no row count; the line keeps the counts its entry already serves
