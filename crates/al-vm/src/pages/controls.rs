@@ -1388,7 +1388,7 @@ impl Session {
         let st = &c.page;
         let m = method.method();
         self.drop_client_place(st, m, !args.is_empty());
-        if let Some(v) = self.answer_after_swallowed_part_save(st, m, Some(&c.target), args)? {
+        if let Some(v) = self.answer_after_lost_row(st, m, Some(&c.target), args)? {
             return Ok(v);
         }
         let field_read = m == PageMethod::Value && args.is_empty();

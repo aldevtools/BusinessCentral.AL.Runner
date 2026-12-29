@@ -290,6 +290,7 @@ closed_check! {
     caption_assigned_closed: !*caption_assigned_closed,
     draft_stored: !*draft_stored,
     insert_vetoed_by_ext: insert_vetoed_by_ext.is_none(),
+    vetoed_insert: vetoed_insert.is_none(),
     new_row_inserted_by_trigger: !*new_row_inserted_by_trigger,
     test_opened_new: !*test_opened_new,
     opened_by_test: !*opened_by_test,

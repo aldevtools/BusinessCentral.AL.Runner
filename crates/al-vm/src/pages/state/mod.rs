@@ -1179,6 +1179,8 @@ pub struct PageState {
     /// NewRow_FirstExtensionAnswersFalse).
     /// The primary key of that row.
     pub insert_vetoed_by_ext: Option<Vec<Value>>,
+    /// A No vetoed the insert of a SetValue in this tree; on the root (`pages/vetoed_insert.rs`).
+    pub vetoed_insert: Option<super::vetoed_insert::VetoedInsert>,
     /// The new row of a card that its OnNewRecord inserted itself: the page still holds it as a new row
     /// (corpus:"LT CF Page Leads"/TryCloseNewCard, corpus:"LT CF Page Leads"/Card_OnNewRecordInserts_OpenNewSetClose, corpus:"LT CF Page Leads"/List_FlowFilterColumn_PageAndExtension Card_OnNewRecordInserts_OpenNewSetClose).
     pub new_row_inserted_by_trigger: bool,
