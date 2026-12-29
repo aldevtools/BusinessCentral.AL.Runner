@@ -50,3 +50,11 @@ RLN Run Tests::SExRW_Xml	ASSUMED report-extension-layout-properties
 RLN Run Tests::SWxRW	ASSUMED report-extension-layout-properties,report-run-without-output
 RLN Run Tests::WxR	ASSUMED report-extension-layout-properties,report-run-without-output
 RLN Run Tests::WxW	ASSUMED report-extension-layout-properties
+RLN Preview Tests::ExcelDefault_PrintFromThePage	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Tests::ExcelDefault_SplitExecute	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Tests::ExcelDefault_SplitRun	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Tests::Preview_ExcelDefault	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_ExtExcelRendering	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_ExtRdlcAndTrigger	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_ExtWord	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_OwnRdlc	ASSUMED report-extension-layout-properties
