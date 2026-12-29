@@ -6,7 +6,8 @@
 //!
 //! So `Next` runs only from a stamp ([`al_builtins::key_walk::Stamp`]) that a measured read left on the variable. Reading
 //! a row ends the stamp (`Session::load`), and so does every method that is not in [`stands`]: a route nobody thought of
-//! loses the stamp, and `Next` keeps the answer it had before the assumption.
+//! loses the stamp, and `Next` keeps the answer it had before the assumption. `ReadIsolation` and `LockTable()` are in it
+//! only under a key whose lookups are all Date fields ([`Stamp::lock_kept`]).
 //!
 //! Entry points: `lookup_walk_before`, `lookup_walk_after`, `stamp_lookup_walk`.
 

@@ -56,3 +56,10 @@ buffer Find starts from	assigned after a read	NOT MEASURED not in this probe
 buffer Find starts from	read under another key	NOT MEASURED not in this probe
 own table written after the read, before Find('>') or Find('<')	yes	NOT MEASURED not in this probe
 own table written after the read, before Find('>') or Find('<')	no	corpus-pr3013:"RIF Matrix Tests"/AfterGet_FindAfter
+lookup type, lock after a read	Date	corpus-pr3013:"RIF Call Order Tests"/IsolationAfterFindFirst_ThenNext
+lookup type, lock after a read	Code	NOT MEASURED to measure
+lookup type, lock after a read	Integer	NOT MEASURED to measure
+lookup type, lock after a read	Text	NOT MEASURED to measure
+lookup type, lock after a read	Decimal	NOT MEASURED to measure
+lookup type, lock after a read	Boolean	NOT MEASURED to measure
+lookup type, lock after a read	DateTime	NOT MEASURED to measure

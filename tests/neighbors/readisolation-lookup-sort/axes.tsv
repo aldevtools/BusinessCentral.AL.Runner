@@ -18,3 +18,4 @@ lookup in a table extension	cells	no|yes
 write through RecordRef	no-shape	the gate does not read it and does not change how a write runs
 buffer Find starts from	cells	never read|measured read
 own table written after the read, before Find('>') or Find('<')	cells	no
+lookup type, lock after a read	cells	Date

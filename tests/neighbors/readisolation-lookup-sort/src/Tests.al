@@ -236,6 +236,178 @@ codeunit 76010 "RIN Tests"
         Check(Line, 'C');
     end;
 
+    // ReadIsolation or LockTable after a read, under stored fields then a Date lookup: the walk goes on.
+    [Test]
+    procedure DateKey_LockTableInFindSetLoop()
+    var
+        Line: Record "RIN Line";
+        Walked: Text;
+    begin
+        SeedStoredThenDate(Line);
+        Line.FindSet();
+        repeat
+            Line.LockTable();
+            Walked += Line."Document No.";
+        until Line.Next() = 0;
+        if Walked <> 'BCA' then
+            Error(Walked);
+    end;
+
+    [Test]
+    procedure DateKey_ReadIsolationInFindSetLoop()
+    var
+        Line: Record "RIN Line";
+        Walked: Text;
+    begin
+        SeedStoredThenDate(Line);
+        Line.FindSet();
+        repeat
+            Line.ReadIsolation(IsolationLevel::UpdLock);
+            Walked += Line."Document No.";
+        until Line.Next() = 0;
+        if Walked <> 'BCA' then
+            Error(Walked);
+    end;
+
+    [Test]
+    procedure DateKey_Get_LockTable_FindEquals()
+    var
+        Line: Record "RIN Line";
+    begin
+        SeedStoredThenDate(Line);
+        Line.Get('C', 10000);
+        Line.LockTable();
+        Line.Find('=');
+        Line.Next();
+        Check(Line, 'A');
+    end;
+
+    // No cell has a lock after a read under another lookup type: not run, as on main.
+    [Test]
+    procedure DateTimeKey_LockTableInFindSetLoop()
+    var
+        Line: Record "RIN Line";
+    begin
+        Seed();
+        Line.SetCurrentKey("Changed At", "Document No.", "Line No.");
+        Line.FindSet();
+        Line.LockTable();
+        Line.Next();
+        Check(Line, 'C');
+    end;
+
+    [Test]
+    procedure DateTimeKey_Get_LockTable_FindEquals()
+    var
+        Line: Record "RIN Line";
+    begin
+        Seed();
+        Line.SetCurrentKey("Changed At", "Document No.", "Line No.");
+        Line.Get('C', 10000);
+        Line.LockTable();
+        Line.Find('=');
+        Check(Line, 'C');
+    end;
+
+    // No cell has `>` or `<` after a write since the read: not run, as on main.
+    [Test]
+    procedure CodeKey_FindGreaterAfterSourceModify()
+    begin
+        FindAfterWrite('source', true);
+    end;
+
+    [Test]
+    procedure CodeKey_FindGreaterAfterOwnModify()
+    begin
+        FindAfterWrite('modify', true);
+    end;
+
+    [Test]
+    procedure CodeKey_FindGreaterAfterInsert()
+    begin
+        FindAfterWrite('insert', true);
+    end;
+
+    [Test]
+    procedure CodeKey_FindGreaterAfterDelete()
+    begin
+        FindAfterWrite('delete', true);
+    end;
+
+    [Test]
+    procedure DateKey_FindLessAfterSourceModify()
+    begin
+        FindAfterWrite('source', false);
+    end;
+
+    [Test]
+    procedure DateKey_FindLessAfterOwnModify()
+    begin
+        FindAfterWrite('modify', false);
+    end;
+
+    [Test]
+    procedure DateKey_FindLessAfterInsert()
+    begin
+        FindAfterWrite('insert', false);
+    end;
+
+    [Test]
+    procedure DateKey_FindLessAfterDelete()
+    begin
+        FindAfterWrite('delete', false);
+    end;
+
+    local procedure FindAfterWrite(Write: Text; CodeKey: Boolean)
+    var
+        Header: Record "RIN Header";
+        Line: Record "RIN Line";
+        Other: Record "RIN Line";
+    begin
+        Seed();
+        if CodeKey then
+            Line.SetCurrentKey("Customer No.", "Document No.", "Line No.")
+        else
+            Line.SetCurrentKey("Posting Date", "Document No.", "Line No.");
+        Line.FindFirst();
+        case Write of
+            'source':
+                begin
+                    Header.Get('A');
+                    Header."Customer No." := 'C0';
+                    Header."Posting Date" := 20260101D;
+                    Header.Modify();
+                end;
+            'modify':
+                begin
+                    Other.Get('A', 10000);
+                    Other."Item No." := 'OTHER';
+                    Other.Modify();
+                end;
+            'insert':
+                begin
+                    Other."Document No." := 'Z';
+                    Other."Line No." := 10000;
+                    Other.Insert();
+                end;
+            'delete':
+                begin
+                    Other.Get('A', 10000);
+                    Other.Delete();
+                end;
+        end;
+        if CodeKey then
+            Line.Find('>')
+        else
+            Line.Find('<');
+    end;
+
+    local procedure SeedStoredThenDate(var Line: Record "RIN Line")
+    begin
+        Seed();
+        Line.SetCurrentKey("Item No.", "Posting Date", "Document No.", "Line No.");
+    end;
+
     // Get, Next and each Find form from the middle row of the key.
     local procedure GetAndFinds(var Line: Record "RIN Line"; First: Code[20]; Middle: Code[20]; Last: Code[20])
     var

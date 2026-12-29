@@ -21,3 +21,12 @@ RIN Tests::DateTimeLookup_FindGreaterAfterAnotherVariableWrote	REFUSED Record.Fi
 RIN Tests::DateKey_FindEqualsGreater	ASSUMED flowfield-lookup-key-isolation corpus PR 3013 (open): Find('=>') under a Date lookup reads from the buffer
 RIN Tests::DateKey_FindWithoutArgument	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order corpus PR 3013 (open): after an assigned primary key BC raises the same does-not-exist error
 RIN Tests::DateKey_GetBySystemId	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): GetBySystemId under a lookup key
+RIN Tests::DateKey_LockTableInFindSetLoop	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): a lock in a FindSet loop keeps the walk under a Date lookup
+RIN Tests::DateKey_ReadIsolationInFindSetLoop	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): ReadIsolation in a FindSet loop keeps the walk under a Date lookup
+RIN Tests::DateKey_Get_LockTable_FindEquals	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): after Get and a lock, Find(=) reads the row and Next goes on
+RIN Tests::DateTimeKey_LockTableInFindSetLoop	REFUSED the order of the rows by the FlowField Changed At
+RIN Tests::DateTimeKey_Get_LockTable_FindEquals	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::CodeKey_FindGreaterAfterSourceModify	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::CodeKey_FindGreaterAfterOwnModify	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::CodeKey_FindGreaterAfterInsert	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::CodeKey_FindGreaterAfterDelete	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
