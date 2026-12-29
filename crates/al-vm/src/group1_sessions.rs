@@ -28,6 +28,7 @@
 //! Entry points: `Session::set_global_group_filter`, `group1_use`, `with_group1`, `end_group1_install_session`, `Group1Filters::enter_worker`, `leave_worker`, `worker_owns_group1` (the query
 //! cache's key of a worker's own group 1 filters).
 
+mod every_call;
 mod forms;
 mod key_entry;
 mod main_rows;
@@ -418,10 +419,16 @@ impl Session {
                 .chain(own.filter(|f| f.field == field))
                 .cloned()
                 .collect(),
+            Group1Set::View => {
+                let own: Vec<FieldFilter> = own.cloned().collect();
+                let kept = (old.iter().flat_map(|e| &e.filters)).filter(|f| own.iter().all(|o| o.field != f.field));
+                kept.cloned().chain(own.iter().cloned()).collect()
+            }
             _ => own.cloned().collect(),
         };
-        let by_rule = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.by_rule);
-        let field_written = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.field_written);
+        let by_another = matches!(set, Group1Set::Field(_) | Group1Set::View);
+        let by_rule = by_another || old.is_some_and(|e| e.by_rule);
+        let field_written = by_another || old.is_some_and(|e| e.field_written);
         // A set that lost its last filter stays, empty: a variable that still holds an old filter, the holder's copy
         // included, reads it and not its own (assumption `group-one-filter-forms-other-variable`, the stale-copy cells).
         if filters.is_empty() && old.is_none() {
@@ -723,6 +730,8 @@ pub(crate) enum Group1Use {
         /// The global database trigger of a write whose setup no write asked for yet: the write asks, and is refused when the
         /// answer turns the trigger on ([`Session::write_trigger`]).
         asks: Option<GlobalOp>,
+        /// The call sets filters in group 1, where the variable stands: they change the set ([`Session::view_changes_set`]).
+        sets_view: bool,
     },
 }
 
@@ -738,6 +747,8 @@ enum Group1Set {
     ClearByAnother,
     /// Another variable changes the filter of the field at this position ([`Session::field_set_measured`]).
     Field(usize),
+    /// Another variable's SetView or SetRecFilter in group 1 ([`Session::view_changes_set`]).
+    View,
     /// The temporary Record set `<>@` in the measured sequence (AtSignAloneMethods.al:507).
     TemporaryNotAtSet,
     /// One of that sequence's two clears of a stored Code or Text field (`ClearKinds` in the cell).
@@ -913,7 +924,8 @@ impl Session {
         }
         let measured = match in_export {
             true => None,
-            false => self.field_set_measured(rec, method, args, entry),
+            false => (self.field_set_measured(rec, method, args, entry))
+                .or_else(|| self.field_set_by_any(rec, method, args, entry)),
         };
         match measured {
             Some(field) => Ok(Group1Set::Field(field)),
@@ -1117,6 +1129,7 @@ impl Session {
                 filters: entry.filters.clone(),
                 step,
                 asks: Self::write_trigger(op),
+                sets_view: false,
             });
         }
         // The calls above that already run stay clean. FieldNo, TableName, TableCaption, FieldName and FieldCaption read the
@@ -1133,7 +1146,7 @@ impl Session {
             self.drop_old_group1_for_call(rec, entry, op)?;
             return Ok(Group1Use::Own);
         }
-        self.group1_refusal(taken_back, op)
+        self.every_call(rec, (table, entry), op, args, step)
     }
 
     /// The filters the cells of corpus PRs 2363 and 2378 measured (`FieldNoGlobalFilterMatrix*.al` and the keys file
@@ -1196,6 +1209,7 @@ impl Session {
             filters,
             step,
             asks,
+            sets_view,
         } = use_
         else {
             return f(self);
@@ -1206,7 +1220,12 @@ impl Session {
         let sharing = std::mem::replace(&mut self.global_group1.sharing, true);
         let r = f(self);
         self.global_group1.sharing = sharing;
+        let changed = match sets_view && r.is_ok() {
+            true => self.view_changes_set(rec, table),
+            false => Ok(()),
+        };
         rec.borrow_mut().filters.retain(|f| f.group != 1);
+        changed?;
         if let Some(op) = asks
             && let Ok(t) = self.table(rec)
             && self.global_asked_on(&t, op)
