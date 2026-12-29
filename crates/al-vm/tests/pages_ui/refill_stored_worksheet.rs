@@ -12,7 +12,7 @@ page 51605 "SW Ws"
         {
             field(Zone; Zone) { trigger OnValidate() begin Fill(); end; }
             field(Other; Other) { trigger OnValidate() begin end; }
-            repeater(Rows) { Editable = false; TREE field(LineNo; Rec."Line No.") { } field(Shown; Shown) { } }
+            repeater(Rows) { Editable = false; TREE field(LineNo; Rec."Line No.") { } field(Shown; SHOWN) { } }
         }
     }
     actions
@@ -22,6 +22,16 @@ page 51605 "SW Ws"
             action(Nop) { trigger OnAction() begin end; }
             action(Refill) { trigger OnAction() begin Fill(); end; }
             action(Upd) { trigger OnAction() begin CurrPage.Update(false); end; }
+            action(Save) { trigger OnAction() begin CurrPage.Update(true); end; }
+            action(Change) { trigger OnAction() begin Rec.Indent := 7; Rec.Modify(); end; }
+            action(Mark)
+            {
+                trigger OnAction()
+                begin
+                    if Rec.Get(102) then Rec.Mark(true); if Rec.Get(103) then Rec.Mark(true); if Rec.Get(101) then;
+                    Rec.MarkedOnly(true);
+                end;
+            }
         }
     }
     GETREC
@@ -29,7 +39,7 @@ page 51605 "SW Ws"
     local procedure Fill() var I: Integer;
     begin
         Rec.DeleteAll();
-        for I := 101 to 105 do if I <= L.Last() then begin Rec."Line No." := I; Rec.Indent := (I - 101) mod 3; Rec.Insert(); end;
+        for I := 101 to 160 do if I <= L.Last() then begin Rec."Line No." := I; Rec.Indent := (I - 101) mod 3; Rec.Insert(); end;
         if Rec.Get(L.Stand()) then;
         case L.Mode() of
             1: CurrPage.Update(false);
@@ -62,8 +72,26 @@ codeunit 51607 C
     procedure Twice(): Text begin Open(103, 101); Ws.First(); Ws.Next(); Ws.Zone.SetValue('X'); Note(); exit(Done()); end;
     procedure Tree(): Text begin Open(105, 102); Ws.Next(); Note(); exit(Done()); end;
     procedure TreeTwice(): Text begin Open(105, 101); Ws.Next(); Ws.Zone.SetValue('X'); Note(); exit(Done()); end;
-    procedure Action(): Text begin Open(103, 101); Ws.Nop.Invoke(); exit(Done()); end;
-    procedure Filter(): Text begin Open(103, 101); Ws.Filter.SetFilter("Line No.", '102..'); exit(Done()); end;
+    procedure ActionAfterMove(): Text begin Open(103, 101); Ws.Next(); Ws.Nop.Invoke(); Note(); exit(Done()); end;
+    procedure ActionOnReadRow(): Text begin Open(103, 101); Ws.Nop.Invoke(); Note(); exit(Done()); end;
+    procedure ActionMarks(): Text begin Open(103, 101); Ws.Mark.Invoke(); Note(); Ws.Next(); Note(); exit(Done()); end;
+    procedure ActionChanges(): Text begin Open(103, 101); Ws.Change.Invoke(); Note(); exit(Done()); end;
+    procedure ChangedThenFilled(): Text begin Open(103, 101); Ws.Change.Invoke(); L.SetMode(0); Ws.Zone.SetValue('X'); exit(Done()); end;
+    procedure ActionSaves(): Text begin Open(103, 101); Ws.Save.Invoke(); exit(Done()); end;
+    procedure Filter(): Text
+    begin Open(105, 101); Ws.Filter.SetFilter("Line No.", '102..104'); Note(); Ws.Next(); Ws.Next(); Note(); exit(Done()); end;
+    procedure PastTheLoad(): Text
+    var I: Integer;
+    begin
+        Open(121, 101); Out := '';
+        for I := 1 to 18 do Ws.Next(); Note(); Ws.Next(); Note(); Ws.Next(); Note(); exit(Done());
+    end;
+    procedure LastOfTwoLoads(): Text begin Open(123, 101); Out := ''; Ws.Last(); Note(); exit(Done()); end;
+    procedure FourFills(): Text
+    begin
+        Open(103, 101); L.Set(105, 101); Ws.Zone.SetValue('X'); L.Take(); L.Set(102, 101); Ws.Zone.SetValue('X'); Note();
+        L.Set(104, 101); Ws.Zone.SetValue('X'); Note(); exit(Done());
+    end;
     procedure NoUpdateAgain(): Text
     begin
         Open(103, 101); Ws.Next(); L.SetMode(0); Ws.Zone.SetValue('X'); Out := Ws.LineNo.Value();
@@ -104,7 +132,8 @@ fn page(layout: Layout, get_record: bool) -> String {
         Layout::Tree => "ShowAsTree = true; IndentationColumn = Rec.Indent; IndentationControls = LineNo;",
         Layout::Indented => "IndentationColumn = Rec.Indent; IndentationControls = LineNo;",
     };
-    PAGE.replace("TREE", layout)
+    PAGE.replace("SHOWN", "Rec.\"Line No.\" * 10")
+        .replace("TREE", layout)
         .replace("GETREC", if get_record { GET_RECORD } else { "" })
 }
 
@@ -114,8 +143,11 @@ fn run(tree: bool, routine: &str) -> String {
 }
 
 fn refused(layout: Layout, get_record: bool, routine: &str) {
-    let src = page(layout, get_record);
-    let why = al_testkit::refusal(al_testkit::run_in(&src, "C", routine));
+    refused_page(&page(layout, get_record), routine);
+}
+
+fn refused_page(src: &str, routine: &str) {
+    let why = al_testkit::refusal(al_testkit::run_in(src, "C", routine));
     assert!(
         why.contains("CurrPage.Update on a page that shows no row"),
         "{routine}: {why}"
@@ -136,18 +168,98 @@ fn a_second_fill_without_update_keeps_the_row_of_the_client() {
 #[test]
 fn the_unmeasured_steps_after_a_fill_are_refused() {
     refused(Layout::Flat, false, "NoUpdateEmpty");
-    refused(Layout::Flat, false, "ActionAfterSave");
-    refused(Layout::Indented, false, "ActionKept");
-    refused(Layout::Flat, false, "ThirdFill");
-    refused(Layout::Flat, false, "ActionRefills");
-    refused(Layout::Flat, false, "ActionUpdates");
+    refused(Layout::Flat, false, "ActionSaves");
+    refused(Layout::Flat, true, "ActionSaves");
 }
 
-/// An action that leaves the rows alone stays answered: after the first fill of a flat page and after a second fill of an
-/// indented one.
+/// Cells `MS0` and `T3m`: BC ends with "Page cannot be saved" when the row of the client changed and the fill runs no
+/// `CurrPage.Update`. That error is not built.
+#[test]
+fn a_fill_without_update_over_a_changed_client_row_is_refused() {
+    refused(Layout::Flat, false, "ChangedThenFilled");
+    refused(Layout::Flat, true, "ChangedThenFilled");
+}
+
+/// Cell `K0`: a column over a page variable shows what the first OnAfterGetRecord of the row left, which is not built.
+#[test]
+fn a_page_variable_column_with_the_row_trigger_is_refused() {
+    let src = page(Layout::Flat, true).replace("Rec.\"Line No.\" * 10) { }", "Shown) { }");
+    refused_page(&src, "CloseOnLater");
+}
+
+/// Cells `T3` and `T4`: every later fill reads as the second one.
+#[test]
+fn a_third_and_a_fourth_fill_read_as_the_second() {
+    assert_eq!(answered(Layout::Flat, false, "ThirdFill"), "101/1010{} close{}");
+    assert_eq!(
+        run(false, "FourFills"),
+        "101/1010{R101;R102;R103;R101;} 101/1010{R101;R102;R101;} 101/1010{R101;R102;R103;R104;R101;} close{}"
+    );
+}
+
+/// Cells `A3` and `50122 Action_AfterNext`: the client reads its row once more before the action when the last
+/// OnAfterGetRecord ran for another row.
+#[test]
+fn an_action_after_a_move_reads_the_unread_row_first() {
+    assert_eq!(
+        run(false, "ActionOnReadRow"),
+        "101/1010{R101;R102;R103;R101;} 101/1010{R101;R101;R101;R102;R103;R101;} close{}"
+    );
+    assert_eq!(
+        run(false, "ActionAfterMove"),
+        "101/1010{R101;R102;R103;R101;} 102/1020{R102;R102;R102;R102;R103;R102;R101;} close{R102;}"
+    );
+}
+
+/// Cells `M1` and `M0`: an action that writes the row ends with the load of any action.
+#[test]
+fn an_action_that_writes_loads_the_page_again() {
+    assert_eq!(
+        run(false, "ActionChanges"),
+        "101/1010{R101;R102;R103;R101;} 101/1010{R101;R101;R101;R102;R103;R101;} close{}"
+    );
+    assert_eq!(answered(Layout::Flat, false, "ActionRefills"), "101/1010{} close{}");
+}
+
+/// Cell `Bm`: an action that turned MarkedOnly on shows the marked rows.
+#[test]
+fn an_action_that_turned_marked_only_on_shows_the_marked_rows() {
+    assert_eq!(
+        run(false, "ActionMarks"),
+        "101/1010{R101;R102;R103;R101;} 102/1020{R101;R102;R102;R103;R102;} 103/1030{} close{R103;}"
+    );
+}
+
+/// Cells `Ga` and `Ga2`: a test filter reads the rows of the view and not the first one again.
+#[test]
+fn a_test_filter_reads_each_row_of_the_view_once() {
+    assert_eq!(
+        run(false, "Filter"),
+        "101/1010{R101;R102;R103;R104;R105;R101;} 102/1020{R102;R103;R104;} 104/1040{} close{}"
+    );
+}
+
+/// Cells `E21` and `E60L`: Next onto the last held row loads from the row before it; Last reads that row and all after it.
+#[test]
+fn moves_past_the_load_read_as_on_the_page_of_the_walk_cells() {
+    assert_eq!(
+        run(false, "PastTheLoad"),
+        "119/1190{} 120/1200{R119;R120;R121;} 121/1210{} close{}"
+    );
+    assert_eq!(
+        run(false, "LastOfTwoLoads"),
+        "123/1230{R120;R121;R122;R123;} close{}"
+    );
+}
+
+/// An action without a row trigger stays on Rec's row: after a fill with `Update(false)` or `Update(true)`, on an indented
+/// page, and when it runs `CurrPage.Update(false)` itself (cell `50117 Action_N5_A`).
 #[test]
 fn an_action_that_leaves_the_rows_is_answered() {
     assert_eq!(answered(Layout::Flat, false, "ActionKept"), "102");
+    assert_eq!(answered(Layout::Flat, false, "ActionAfterSave"), "close{}");
+    assert_eq!(answered(Layout::Flat, false, "ActionUpdates"), "101/1010{} close{}");
+    assert_eq!(answered(Layout::Indented, false, "ActionKept"), "102");
     assert_eq!(answered(Layout::Indented, false, "ActionLater"), "101");
 }
 
@@ -197,12 +309,4 @@ fn a_tree_shows_its_first_row_and_keeps_the_row_at_a_second_fill() {
         run(true, "TreeTwice"),
         "101/1010{R101;R102;R103;R104;R105;R101;} 104/1040{R104;R104;R104;R105;R104;R103;R102;R101;} close{R104;}"
     );
-}
-
-/// The reads of an action and of a test filter after the fill are not built.
-#[test]
-fn an_action_or_a_filter_after_the_fill_is_refused() {
-    for routine in ["Action", "Filter"] {
-        refused(Layout::Flat, true, routine);
-    }
 }
