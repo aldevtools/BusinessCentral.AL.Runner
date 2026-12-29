@@ -68,8 +68,9 @@ impl Session {
     /// `Visible` of a built-in action the page offers. OK and Cancel are visible (corpus:"PA Report Contracts":
     /// RequestPage_InvokeActionNotFound). On the request page `Report.Run` opens for a report that renders, Preview is not
     /// visible when the report has no layout and Print is (corpus:"W3 Order Probe"/Run_NonProcessingOnly_ActionsOfThePage
-    /// Run_NonProcessingOnly_ActionsOfThePage); Preview of a report with a layout is not pinned and refused. A report whose
-    /// layout comes only from its reportextensions is not measured either: it keeps the answer of the report alone.
+    /// Run_NonProcessingOnly_ActionsOfThePage). With layouts it is visible exactly for an RDLC default layout
+    /// (`al_ir::report_layouts::preview_visible`, assumption `report-extension-layout-properties`). Elsewhere (`RunModal`, a
+    /// declaration without a cell) a report without a layout answers No, any other is refused.
     pub(super) fn builtin_visible(&mut self, st: &St, name: &str) -> Result<Value, Signal> {
         if name != "Preview" || !self.is_request_page(st) {
             return Ok(Value::Boolean(true));
@@ -79,13 +80,20 @@ impl Session {
         let Some(report) = engine.program.objects[object].report.as_ref() else {
             return Ok(Value::Boolean(true));
         };
-        let no_layout = report.layout == ir::ReportLayout::None
-            && !report.layout_file_missing
-            && !report.output.iter().any(|r| r.contains("(a layout)"));
-        if no_layout || report.layout_only_from_extensions {
-            return Ok(Value::Boolean(false));
+        match report.preview_visible.filter(|_| !self.report.run_modal) {
+            Some(visible) => {
+                if visible || !report.preview_hidden {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties,
+                    );
+                }
+                Ok(Value::Boolean(visible))
+            }
+            None if report.preview_hidden => Ok(Value::Boolean(false)),
+            None => {
+                unsupported("Visible of the Preview action on the request page of a report with a layout (not pinned)")
+            }
         }
-        unsupported("Visible of the Preview action on the request page of a report with a layout (not pinned)")
     }
 
     /// The Preview and Print actions are pinned on the request page of a report that renders, started by `Report.Run`

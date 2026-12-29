@@ -172,8 +172,10 @@ pub struct Layout {
     pub layout_properties: Vec<String>,
     /// `ir::Report::extension_layouts`.
     pub extension_layouts: Vec<String>,
-    /// `ir::Report::layout_only_from_extensions`.
-    pub layout_only_from_extensions: bool,
+    /// `ir::Report::preview_visible`.
+    pub preview_visible: Option<bool>,
+    /// `ir::Report::preview_hidden`.
+    pub preview_hidden: bool,
 }
 
 /// The entries of a `labels` section: `Name = 'text'` with optional `Comment`, `MaxLength` and `Locked` after a comma,
@@ -453,7 +455,8 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             .find(|p| p.name().eq_ignore_ascii_case("DefaultRenderingLayout"))
             .map(|p| p.value_text().trim().trim_matches('"').to_string()),
         extension_layouts: Vec::new(),
-        layout_only_from_extensions: false,
+        preview_visible: None,
+        preview_hidden: false,
     };
     for p in obj.properties() {
         let (name, value) = (p.name().to_ascii_lowercase(), p.value_text());
@@ -1695,7 +1698,8 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         default_layout_kind: layout.default_layout_kind.clone(),
         layout_properties: layout.layout_properties.clone(),
         extension_layouts: layout.extension_layouts.clone(),
-        layout_only_from_extensions: layout.layout_only_from_extensions,
+        preview_visible: layout.preview_visible,
+        preview_hidden: layout.preview_hidden,
     }
 }
 

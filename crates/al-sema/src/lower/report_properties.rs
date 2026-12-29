@@ -6,7 +6,9 @@ use crate::reports::{ExtLayout, Layout, object_property, rendering_layouts};
 use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
 use al_ir::ReportLayout;
-use al_ir::report_layouts::{ExtendedLayout, OwnLayouts, distinct_files, extended_layout, layout_property_files};
+use al_ir::report_layouts::{
+    ExtendedLayout, OwnLayouts, distinct_files, extended_layout, layout_property_files, preview_visible,
+};
 use al_syntax::ast;
 
 /// The kinds of the layout properties, in the order `ir::Report::layout_properties` has them.
@@ -24,7 +26,7 @@ pub(super) fn apply(
 ) -> Vec<Assumption> {
     let (oi, obj, l) = report;
     let mut files = Vec::new();
-    let mut rendering: Vec<&'static str> = Vec::new();
+    let mut rendering: Vec<String> = Vec::new();
     let mut changes_a_run = false;
     for &e in ws.extensions_of(oi).iter().filter(|&&e| usable(e)) {
         let ext = ws.object_ast(e);
@@ -32,19 +34,36 @@ pub(super) fn apply(
         changes_a_run |= !own.is_empty() && changing.contains(&e);
         files.extend(own);
         // A layout of an extension's rendering section counts like a property, next to an extension with one.
-        rendering.extend(
-            rendering_layouts(&ext)
-                .iter()
-                .filter_map(|(_, kind, ..)| KINDS.into_iter().find(|k| k == kind)),
-        );
+        rendering.extend(rendering_layouts(&ext).into_iter().map(|(_, kind, ..)| kind));
     }
     let own = layout_property_files(|n| object_property(obj, n));
     let served = !files.is_empty() && distinct_files(own.iter().chain(&files).cloned());
     let mut assumes = Vec::new();
     add_extension_layouts(ws, l, changing, ext_layouts, served);
+    l.preview_hidden = l.default_layout == ReportLayout::None
+        && !l.layout_file_missing
+        && !l.output.iter().any(|why| why.contains("(a layout)"))
+        && !changes_a_run;
+    let ext_properties: Vec<&'static str> = files.iter().map(|(kind, _)| *kind).collect();
+    let default_layout = object_property(obj, "DefaultLayout").map(|v| v.to_ascii_lowercase());
+    let properties: Vec<&'static str> = KINDS
+        .into_iter()
+        .filter(|k| l.layout_properties.iter().any(|p| p == k))
+        .collect();
+    let declared = declared_layouts(obj, l, default_layout.as_deref(), &properties);
+    if !l.processing_only && !l.layout_file_missing && (files.is_empty() || served) {
+        let own_rendering: Vec<&str> = l.rendering.iter().map(|(_, kind, ..)| kind.as_str()).collect();
+        let ext_rendering: Vec<&str> = rendering.iter().map(String::as_str).collect();
+        l.preview_visible = preview_visible(&declared, &own_rendering, &ext_properties, &ext_rendering);
+    }
     if served {
-        let kinds: Vec<&'static str> = files.iter().map(|(kind, _)| *kind).chain(rendering).collect();
-        if take_layouts(obj, l, &kinds, changes_a_run) || changes_a_run {
+        let of_rendering = rendering
+            .iter()
+            .filter_map(|kind| KINDS.into_iter().find(|k| k == kind));
+        let kinds: Vec<&'static str> = ext_properties.into_iter().chain(of_rendering).collect();
+        // The extended layout is read before `take_layouts` changes what `declared` borrows from the report.
+        let extended = extended_layout(&declared, &kinds);
+        if take_layouts(l, extended, &properties, changes_a_run) || changes_a_run {
             assumes.push(Assumption::ReportExtensionLayoutProperties);
         }
     }
@@ -55,29 +74,43 @@ pub(super) fn apply(
     assumes
 }
 
-/// Gives report `obj` the default layout it has with the layouts `extensions` (their kinds) of its reportextensions. Returns
-/// whether that changed what the report declares alone. A processing-only report renders nothing: it stays as it is.
-fn take_layouts(obj: &ast::Object, l: &mut Layout, extensions: &[&'static str], changes_a_run: bool) -> bool {
-    if l.processing_only {
-        return false;
-    }
-    let default_layout = object_property(obj, "DefaultLayout").map(|v| v.to_ascii_lowercase());
-    let properties: Vec<&'static str> = KINDS
-        .into_iter()
-        .filter(|k| l.layout_properties.iter().any(|p| p == k))
-        .collect();
-    let own = OwnLayouts {
-        default_rendering: l.default_rendering.is_some().then_some(l.default_layout_kind.as_str()),
-        default_layout: default_layout.as_deref(),
+/// The layouts report `obj` declares itself. The kind of the default rendering layout is copied out of `l`.
+fn declared_layouts<'a>(
+    obj: &ast::Object,
+    l: &Layout,
+    default_layout: Option<&'a str>,
+    properties: &'a [&'static str],
+) -> OwnLayouts<'a> {
+    OwnLayouts {
+        default_rendering: l.default_rendering.is_some().then(|| {
+            KINDS
+                .into_iter()
+                .find(|k| *k == l.default_layout_kind)
+                .unwrap_or_default()
+        }),
+        default_layout,
         rendering: obj.sections().any(|s| {
             ["rendering", "rdlclayout", "wordlayout", "excellayout"]
                 .iter()
                 .any(|n| s.name().eq_ignore_ascii_case(n))
         }),
-        properties: &properties,
-    };
+        properties,
+    }
+}
+
+/// Gives the report the default layout `extended` it has with the layouts of its reportextensions. Returns whether that
+/// changed what it declares alone. A processing-only report renders nothing: it stays as it is.
+fn take_layouts(
+    l: &mut Layout,
+    extended: Option<ExtendedLayout>,
+    properties: &[&'static str],
+    changes_a_run: bool,
+) -> bool {
+    if l.processing_only {
+        return false;
+    }
     let before = (l.default_layout, l.default_layout_kind.clone(), l.layout_file_missing);
-    match extended_layout(&own, extensions) {
+    match extended {
         // No cell has such a declaration. A run that renders is refused (an empty kind), one that does not goes on. Without an
         // extension that changes a run the report keeps the answer it has alone.
         None if changes_a_run => l.default_layout_kind.clear(),
@@ -86,11 +119,6 @@ fn take_layouts(obj: &ast::Object, l: &mut Layout, extensions: &[&'static str], 
         Some(ExtendedLayout { kind, present: true }) => {
             l.default_layout_kind = kind.to_string();
             if !properties.contains(&kind) {
-                // Not for a report that runs without its request page: there an extension that changes a run gave main
-                // the layout already, and `Visible` of Preview stays refused.
-                let no_page = object_property(obj, "UseRequestPage").is_some_and(|v| v.eq_ignore_ascii_case("false"));
-                l.layout_only_from_extensions =
-                    before.0 == ReportLayout::None && !before.2 && !(no_page && changes_a_run);
                 l.default_layout = ReportLayout::Other;
                 l.layout_file_missing = false;
                 l.layout_properties = KINDS

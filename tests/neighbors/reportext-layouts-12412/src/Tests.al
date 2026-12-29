@@ -361,7 +361,7 @@ codeunit 50114 "RLN Page Tests"
     begin
         Commit();
         Report.Run(Report::"NxqR Page");
-        R.Same('No', Seen);
+        R.Same('Yes', Seen);
     end;
 
     [RequestPageHandler]

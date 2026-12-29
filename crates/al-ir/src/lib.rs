@@ -772,13 +772,21 @@ pub struct Report {
     /// the section name of any other layout section. Empty: no extension adds a layout.
     #[serde(default)]
     pub extension_layouts: Vec<String>,
-    /// The report declares no layout itself: `layout` comes from a layout property of a reportextension. The request page
-    /// keeps the answer of a report without a layout for `Visible` of Preview (al-vm `pages/request.rs`).
+    /// `Visible` of Preview on the request page `Report.Run` opens (`report_layouts::preview_visible`); `None`: not measured.
     #[serde(default)]
-    pub layout_only_from_extensions: bool,
+    pub preview_visible: Option<bool>,
+    /// The report alone has no layout and no extension that changes its run brings one: `Visible` of Preview is No on
+    /// every request page (al-vm `pages/request.rs`).
+    #[serde(default)]
+    pub preview_hidden: bool,
 }
 
 impl Report {
+    /// The default layout is an Excel layout that `DefaultRenderingLayout` names.
+    pub fn excel_rendering_default(&self) -> bool {
+        self.default_layout_kind == "excel" && self.default_rendering_layout.is_some()
+    }
+
     /// Why a run of the report is refused: the first of `unsupported`, else `extension_order`. `None`: it can run.
     pub fn run_refusal(&self) -> Option<&String> {
         self.unsupported.first().or(self.extension_order.as_ref())

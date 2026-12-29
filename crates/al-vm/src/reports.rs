@@ -1602,6 +1602,11 @@ impl Session {
                 closed @ (RequestClosed::Preview | RequestClosed::Print) => {
                     match (self.no_valid_layout(schema)?, closed) {
                         (Some(e), RequestClosed::Preview) => return Err(Signal::Error(Box::new(e))),
+                        // An Excel rendering default fails as a run does (`run_without_output`, its "excel" arm).
+                        (None, _) if schema.report().excel_rendering_default() => {
+                            let why = schema.report().output.first().cloned().unwrap_or_default();
+                            self.run_without_output(schema, &why)?;
+                        }
                         // The runtime renders no output, and what these actions print or show is not pinned.
                         (None, _) if !schema.report().output.is_empty() => {
                             return unsupported(format!(

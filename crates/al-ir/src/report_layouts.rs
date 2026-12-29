@@ -66,6 +66,33 @@ pub fn extended_layout(own: &OwnLayouts, extensions: &[&'static str]) -> Option<
     Some(ExtendedLayout { kind, present })
 }
 
+/// `Visible` of the Preview action on the request page `Report.Run` opens: Yes exactly when the default layout is an RDLC
+/// layout, of the report or of a layout property of an extension (assumption `report-extension-layout-properties`).
+/// `rendering` and `ext_rendering` are the kinds in the rendering sections of the report and of its extensions. `None`: two
+/// kinds at once, or a declaration without a cell.
+pub fn preview_visible(
+    own: &OwnLayouts,
+    rendering: &[&str],
+    extensions: &[&'static str],
+    ext_rendering: &[&str],
+) -> Option<bool> {
+    match own.default_rendering {
+        Some("excel") => return Some(false),
+        None if own.rendering || own.default_layout == Some("excel") => return None,
+        _ => {}
+    }
+    let all: Vec<&str> = [own.properties, rendering, extensions, ext_rendering].concat();
+    let only = |kind| all.iter().all(|k| *k == kind);
+    if only("word") || only("excel") {
+        return Some(false);
+    }
+    let shown = ExtendedLayout {
+        kind: "rdlc",
+        present: true,
+    };
+    (only("rdlc") && extended_layout(own, extensions) == Some(shown)).then_some(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +145,30 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(layout(no_default, &["rdlc"]), None);
+    }
+
+    #[test]
+    fn preview_shows_for_an_rdlc_default_layout() {
+        let rdlc: &[&'static str] = &["rdlc"];
+        let none = OwnLayouts::default();
+        let own = OwnLayouts {
+            properties: rdlc,
+            ..Default::default()
+        };
+        let excel = OwnLayouts {
+            default_rendering: Some("excel"),
+            rendering: true,
+            ..Default::default()
+        };
+        assert_eq!(preview_visible(&none, &[], rdlc, &[]), Some(true));
+        assert_eq!(preview_visible(&own, &[], &[], &[]), Some(true));
+        assert_eq!(preview_visible(&none, &[], &[], &[]), Some(false));
+        assert_eq!(preview_visible(&none, &[], &["word"], &[]), Some(false));
+        assert_eq!(preview_visible(&none, &[], &[], &["excel"]), Some(false));
+        assert_eq!(preview_visible(&excel, &["excel"], rdlc, &[]), Some(false));
+        // Not measured: two kinds, a rendering layout of an extension without a property.
+        assert_eq!(preview_visible(&own, &[], &["word"], &[]), None);
+        assert_eq!(preview_visible(&none, &[], &[], &["rdlc"]), None);
     }
 
     #[test]
