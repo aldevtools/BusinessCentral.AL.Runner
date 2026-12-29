@@ -203,16 +203,16 @@ codeunit 77330 "BERP Tests"
 
     [Test]
     [HandlerFunctions('Handler')]
-    procedure SpaceInAVariant()
+    procedure BlankMemberThird()
     begin
-        Run('variant');
+        Run('third');
     end;
 
     [Test]
     [HandlerFunctions('Handler')]
-    procedure BlankMemberThird()
+    procedure SpaceInAVariant()
     begin
-        Run('third');
+        Run('variant');
     end;
 
     [Test]
