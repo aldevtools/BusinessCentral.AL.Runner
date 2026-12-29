@@ -235,12 +235,12 @@ mod tests {
             for mode in 0..4 {
                 let kind = FieldKind::of_mode(mode as i64);
                 assert_eq!(
-                    route(kind, template, with_length, false, false),
+                    route(kind, template, with_length, false, true),
                     on27[mode],
                     "27 {kind:?} {template}"
                 );
                 assert_eq!(
-                    route(kind, template, with_length, true, false),
+                    route(kind, template, with_length, true, true),
                     from28[mode],
                     "28 {kind:?} {template}"
                 );
@@ -248,21 +248,22 @@ mod tests {
         }
     }
 
-    /// Under a format region, and for `<precision,..>` in another case, the former answer: DecimalPlaces, amount, unit amount,
-    /// expression from 28.
+    /// Under a format region that is not measured the former answer, and `<precision,..>` in another case under every one:
+    /// DecimalPlaces, amount, unit amount, expression from 28.
     #[test]
     fn route_keeps_the_former_answer() {
         const U: Route = Route::Field { unpadded: true };
-        use Route::{Refused as R, Variable as V};
+        use Route::{MarkedVariable as M, Refused as R, Variable as V};
         let rows = [
-            ("<Standard Format,0>", true, [U, U, U, U]),
-            ("<standard format,9>", true, [U, U, V, U]),
-            ("<Integer><Standard format,1>", true, [U, U, V, U]),
+            ("<Standard Format,0>", false, [U, U, U, U]),
+            ("<standard format,9>", false, [U, U, V, U]),
+            ("<Integer><Standard format,1>", false, [U, U, V, U]),
             ("<precision,2:2><Integer>", false, [R, R, V, R]),
+            ("<precision,2:2><Integer>", true, [M, M, V, M]),
         ];
-        for (template, regional, want) in rows {
+        for (template, measured, want) in rows {
             for (mode, want) in (0..).zip(want) {
-                let got = route(FieldKind::of_mode(mode), template, false, true, regional);
+                let got = route(FieldKind::of_mode(mode), template, false, true, measured);
                 assert_eq!(got, want, "{mode} {template}");
             }
         }

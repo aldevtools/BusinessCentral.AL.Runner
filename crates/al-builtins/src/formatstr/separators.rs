@@ -115,10 +115,11 @@ pub(super) fn format(
     if both {
         assume(Assumption::FormatLengthNumberString);
     }
+    let (thousands, region_point) = crate::format::region_separators(!whole_number_type, ctx);
     let named_point = match comma {
         Some((c, true)) => {
             let named = super::region::named_point(c, template, ctx);
-            if named.is_none() && crate::format::region_separators(ctx).1 != c {
+            if named.is_none() && region_point != c {
                 assume(Assumption::DecimalFieldFormatString);
             }
             named
@@ -158,8 +159,7 @@ pub(super) fn format(
         }
         out
     };
-    let (thousands, point) = crate::format::region_separators(ctx);
-    let out = write(thousands, point);
+    let out = write(thousands, region_point);
     // A text the region changes is assumed.
     super::assume_region_text(&out, &write(',', '.'), ctx);
     Some(Ok(out))

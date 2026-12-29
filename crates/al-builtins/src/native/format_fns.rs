@@ -1,5 +1,6 @@
 use super::format_field_codes::{
-    FIELD_FORMAT_STRINGS, FieldKind, Route, covered_field_template, fieldref_formats_stored_value, route,
+    FIELD_FORMAT_STRINGS, FieldKind, Route, covered_field_template, error_of_the_variable_only,
+    fieldref_formats_stored_value, region_measured, route,
 };
 use super::*;
 use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
@@ -96,13 +97,7 @@ pub(super) fn format_decimal_field(
     };
     let std = match args.get(2) {
         Some(Value::Text(t) | Value::Code(t)) => match (
-            route(
-                kind,
-                t,
-                len != 0,
-                from28,
-                crate::format::region_in_force(ctx).is_some() || ctx.region_unpinned().is_some(),
-            ),
+            route(kind, t, len != 0, from28, region_measured(t, ctx)),
             &args[0],
             places,
         ) {
@@ -112,6 +107,10 @@ pub(super) fn format_decimal_field(
             }
             (Route::Field { .. }, ..) if kind == FieldKind::UnitAmount => return plain(ctx, r, args),
             (Route::Variable, ..) => return plain(ctx, r, args),
+            (Route::MarkedVariable, ..) => {
+                assume(Assumption::DecimalFieldFormatString);
+                return plain(ctx, r, args);
+            }
             (Route::Field { .. } | Route::Refused, ..) => return Err(unpinned_field_string(t)),
         },
         _ if kind == FieldKind::UnitAmount || (gated && !from28) => return plain(ctx, r, args),
@@ -171,12 +170,12 @@ fn format_field_string(
         )));
     }
     // The pinned spelling without a Length runs unmarked. With a Length it goes the common way below, marked, except where
-    // it keeps its former text (`unpadded`).
+    // it keeps its former text (`unpadded`). Under a region it goes that way too: a text without a separator stays unmarked.
     let pinned_standard = matches!(
         template,
         "<Standard Format,0>" | "<Standard Format,1>" | "<Standard Format,9>"
     );
-    if pinned_standard && (len == 0 || unpadded) {
+    let pinned_text = || {
         let mut text = crate::pagefmt::decimal_text(&rounded, (min, max));
         if template != "<Standard Format,0>" {
             text.retain(|c| c != ',');
@@ -185,7 +184,10 @@ fn format_field_string(
             assume(Assumption::DecimalFieldFormatString);
             text.insert(0, '-');
         }
-        return unmeasured_length("a Decimal field with places", text, len);
+        text
+    };
+    if pinned_standard && (unpadded || (len == 0 && crate::format::region_in_force(ctx).is_none())) {
+        return unmeasured_length("a Decimal field with places", pinned_text(), len);
     }
     let language = ctx.language();
     let places = (min, negative_zero, unpadded);
@@ -196,18 +198,19 @@ fn format_field_string(
             language,
         )
     });
-    // A Decimal variable raises the invalid-format error for every unmeasured `<1000Character,x>` with `<Integer Thousand>`
-    // (`formatstr::separators`), also where BC takes the string. The field does not repeat that error, except the unit amount, whose
-    // answer it was before the field's rule.
+    // The unit amount keeps the error, its answer before the field's rule.
     let unit_amount = kind == FieldKind::UnitAmount;
-    if !unit_amount && template.contains("<1000Character,") && matches!(out, Err(Signal::Error(_))) {
+    if !unit_amount && error_of_the_variable_only(template, &out) {
         return Err(unpinned_field_string(template));
     }
     let listed = FIELD_FORMAT_STRINGS.contains(&template);
     let covered = covered_field_template(template);
-    // The answer the call had before the field's rule, where it had one: a variable's for a unit amount's string outside
-    // the list, else the covered string's without field places in `<Standard Format,N>`.
-    let former = if unit_amount && !listed {
+    // The answer the call had before the field's rule, where it had one: the pinned spelling's without a separator of the
+    // region, a variable's for a unit amount's string outside the list, else the covered string's without field places in
+    // `<Standard Format,N>`.
+    let former = if pinned_standard && len == 0 {
+        Some(with_marks_apart(|| Ok(pinned_text())))
+    } else if unit_amount && !listed {
         Some(with_marks_apart(|| {
             crate::formatstr::format_with_string(&Value::Decimal(d), len, template, ctx)
         }))
@@ -226,12 +229,13 @@ fn format_field_string(
         let field = HitBits::EMPTY.with(Assumption::DecimalFieldFormatString);
         marks = marks.without(field.without(*former_marks));
     }
-    let pinned = !pinned_standard
-        && if unit_amount {
-            listed || former.is_some()
-        } else {
-            covered
-        };
+    let pinned = if pinned_standard {
+        former.is_some()
+    } else if unit_amount {
+        listed || former.is_some()
+    } else {
+        covered
+    };
     add_hit_bits(marks);
     if !pinned && !matches!(out, Err(Signal::Unsupported(_))) {
         assume(Assumption::DecimalFieldFormatString);
@@ -555,10 +559,14 @@ pub(super) fn format_2(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
     let language = ctx.language();
     let of_field = decimal_of_fieldref(ctx, &args[0], &template);
     let value = of_field.as_ref().unwrap_or(&args[0]);
-    format_string_out(
+    let out = format_string_out(
         crate::formatstr::format_with_string(value, len, &template, ctx),
         language,
-    )
+    );
+    if of_field.is_some() && error_of_the_variable_only(&template, &out) {
+        return Err(unpinned_field_string(&template));
+    }
+    out
 }
 
 /// The value that `Format(FieldRef, Length, FormatString)` of a Decimal field formats: the stored one, as a Decimal variable,
@@ -568,7 +576,10 @@ fn decimal_of_fieldref(ctx: &mut dyn Ctx, value: &Value, template: &str) -> Opti
     let Value::Library(_, l) = value else {
         return None;
     };
-    if !matches!(&*l.borrow(), crate::value::LibraryValue::FieldRef(..)) || !fieldref_formats_stored_value(template) {
+    let from28 = ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
+    if !matches!(&*l.borrow(), crate::value::LibraryValue::FieldRef(..))
+        || !fieldref_formats_stored_value(template, from28, region_measured(template, ctx))
+    {
         return None;
     }
     // A FieldRef that cannot be read keeps the refusal of its own path.

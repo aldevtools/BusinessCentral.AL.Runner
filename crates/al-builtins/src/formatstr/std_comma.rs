@@ -109,7 +109,7 @@ pub(super) fn standard_comma(
     // region. A negative zero's sign is already in place there.
     let out = match point {
         Some(x) => match render(&crate::format::WithoutRegion(ctx)) {
-            Ok(plain) => super::write_point(plain, Some(x), ctx),
+            Ok(plain) => super::write_point(plain, Some(x), v, ctx),
             Err(e) => return Some(Err(e)),
         },
         None => out,

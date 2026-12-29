@@ -513,11 +513,12 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())
 }
 
-/// The thousands and decimal separator of the format region, en-US's without one (or with one that is unknown or unread).
-pub(crate) fn region_separators(ctx: &dyn FormatCtx) -> (char, char) {
+/// The thousands and decimal separator of the format region, en-US's without one (or with one that is unknown or unread, or not
+/// measured for a value that is no Decimal).
+pub(crate) fn region_separators(decimal_type: bool, ctx: &dyn FormatCtx) -> (char, char) {
     region_in_force(ctx)
         .filter(|_| ctx.region_unpinned().is_none())
-        .and_then(|name| Region::string_separators(&name))
+        .and_then(|name| Region::string_separators(&name, decimal_type))
         .unwrap_or((',', '.'))
 }
 
@@ -525,8 +526,8 @@ pub(crate) fn region_separators(ctx: &dyn FormatCtx) -> (char, char) {
 /// `decimal` (`None`: the region's decimal separator). The one place a format string's number elements get their
 /// separators; literal text of the string never comes here (corpus PR 2711, format-evaluate/format-length/
 /// FormatLengthNumberRegion.al, not yet pinned). The caller says whether a changed text is assumed.
-pub(crate) fn in_region_separators(plain: &str, decimal: Option<char>, ctx: &dyn FormatCtx) -> String {
-    let (thousands, region_decimal) = region_separators(ctx);
+pub(crate) fn in_region_separators(plain: &str, decimal: Option<char>, v: &Value, ctx: &dyn FormatCtx) -> String {
+    let (thousands, region_decimal) = region_separators(matches!(v, Value::Decimal(_)), ctx);
     let decimal = decimal.unwrap_or(region_decimal);
     plain
         .chars()

@@ -66,16 +66,16 @@ impl Region {
         }
     }
 
-    /// The separators of the region `name` for the number elements of a format string. fr-CH is measured there only (corpus PR
-    /// 3028, codeunit LT Decimal Field Fmt Region), so it is no `Region`.
-    pub(super) fn string_separators(name: &str) -> Option<(char, char)> {
+    /// The separators of the region `name` for the number elements of a format string. fr-CH is measured there only, and
+    /// only on a Decimal (corpus PR 3028, codeunit LT Decimal Field Fmt Region), so it is no `Region`.
+    pub(super) fn string_separators(name: &str, decimal_type: bool) -> Option<(char, char)> {
         match name {
-            "fr-CH" => Some(('\u{A0}', ',')),
+            "fr-CH" => decimal_type.then_some(('\u{A0}', ',')),
             _ => Region::parse_setter(name).map(Region::separators),
         }
     }
 
-    /// The group separator and the decimal separator of an amount.fr-FR groups with U+00A0 on BC 27, 28 and 29
+    /// The group separator and the decimal separator of an amount. fr-FR groups with U+00A0 on BC 27, 28 and 29
     /// (reports/PnH4CurrReport.al:247,311, corpus:"LT Y Report Props Tests"/FormatRegion_FrFR_XmlAndFormat; corpus bump 62, where
     /// the corpus CI's newer Linux image stopped giving U+202F on BC 27 and 28). de-CH groups with U+2019 (BdRegionTests.al:311),
     /// sv-SE, nb-NO and de-AT with U+00A0 (:371, :398, :1906).

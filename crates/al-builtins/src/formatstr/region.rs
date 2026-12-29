@@ -19,22 +19,25 @@ pub(crate) fn measured(ctx: &dyn FormatCtx) -> bool {
 pub(super) fn standard_format(v: &Value, std: i32, ctx: &dyn FormatCtx) -> Result<String, String> {
     match format_value(v, 0, std, ctx) {
         Err(FormatFail::Unsupported(_))
-            if matches!(v, Value::Decimal(_)) && (0..=9).contains(&std) && region_in_force(ctx).is_some() && measured(ctx) =>
+            if matches!(v, Value::Decimal(_))
+                && (0..=9).contains(&std)
+                && region_in_force(ctx).is_some()
+                && measured(ctx) =>
         {
             assume(Assumption::DecimalFieldFormatString);
             let plain = format_value(v, 0, std, &WithoutRegion(ctx)).map_err(fail)?;
-            Ok(standard_separators(&plain, std, ctx))
+            Ok(standard_separators(&plain, std, v, ctx))
         }
         answer => answer.map_err(fail),
     }
 }
 
-/// The en-US text of a Decimal in standard format `std` in the region's separators; 2 and 9 are the same in every region.
-pub(super) fn standard_separators(plain: &str, std: i32, ctx: &dyn FormatCtx) -> String {
+/// The en-US text of the Decimal `v` in standard format `std` in the region's separators; 2 and 9 are the same in every region.
+pub(super) fn standard_separators(plain: &str, std: i32, v: &Value, ctx: &dyn FormatCtx) -> String {
     if matches!(std, 2 | 9) {
         return plain.to_string();
     }
-    in_region_separators(plain, None, ctx)
+    in_region_separators(plain, None, v, ctx)
 }
 
 /// The decimal separator that a `<Comma,x>` code of `template` names. `<Comma,.>` names the default one, which a measured region

@@ -54,7 +54,7 @@ pub(super) fn padded(
     }
     // Padding is pinned (corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_En): assumed only where the region's
     // separators change the padded text and it is no longer the region's own text.
-    let written = region::standard_separators(&text, std, ctx);
+    let written = region::standard_separators(&text, std, v, ctx);
     if written != regional {
         region::assume_region_text(&written, &text, ctx);
     }

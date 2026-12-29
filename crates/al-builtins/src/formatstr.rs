@@ -494,23 +494,23 @@ fn separators_template(
 
 /// `out`, rendered without a region, with its decimal point written as `point` (a `<Comma,x>` element's x, or `.` for
 /// none) and its groups in the region's thousands separator. The strings of the callers have no literal `,` or `.`.
-fn write_point(out: String, point: Option<char>, ctx: &dyn FormatCtx) -> String {
+fn write_point(out: String, point: Option<char>, v: &Value, ctx: &dyn FormatCtx) -> String {
     let without = match point {
         Some(x) => out.replacen('.', &x.to_string(), 1),
         None => out.clone(),
     };
-    let text = crate::format::in_region_separators(&out, point, ctx);
+    let text = crate::format::in_region_separators(&out, point, v, ctx);
     assume_region_text(&text, &without, ctx);
     // `<Comma,.>` under a measured region (`region::named_point`).
-    if point.is_none() && text != crate::format::in_region_separators(&out, Some('.'), ctx) {
+    if point.is_none() && text != crate::format::in_region_separators(&out, Some('.'), v, ctx) {
         crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldFormatString);
     }
     text
 }
 
 /// A number element's en-US text in the region's separators.
-fn element(plain: String, ctx: &dyn FormatCtx) -> String {
-    let text = crate::format::in_region_separators(&plain, None, ctx);
+fn element(plain: String, v: &Value, ctx: &dyn FormatCtx) -> String {
+    let text = crate::format::in_region_separators(&plain, None, v, ctx);
     assume_region_text(&text, &plain, ctx);
     text
 }
@@ -568,7 +568,7 @@ fn comma_template(
             if let Some((plain, point)) = comma_point::pinned_end(template) {
                 let out = format_with_field_places(v, 0, &plain, places, &crate::format::WithoutRegion(ctx))?;
                 let point = region::named_point(point, template, ctx);
-                return Ok(crate::format::pad(write_point(out, point, ctx), length));
+                return Ok(crate::format::pad(write_point(out, point, v, ctx), length));
             }
             let (plain, point) = match template {
                 "<Integer><Comma,.><Decimals>" => ("<Integer><Decimals>", '.'),
@@ -599,7 +599,7 @@ fn comma_template(
             };
             let out = format_with_field_places(v, 0, plain, places, &crate::format::WithoutRegion(ctx))?;
             let point = region::named_point(point, template, ctx);
-            Ok(crate::format::pad(write_point(out, point, ctx), length))
+            Ok(crate::format::pad(write_point(out, point, v, ctx), length))
         }
         Value::Integer(_) if separators_template(v, template, places, ctx).is_some() => {
             separators_template(v, template, places, ctx).expect("checked")
@@ -872,8 +872,8 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
         return Ok(match width(code, "Integer Thousand")? {
             // A number that does not fit shows stars (`<Integer Thousand,3>` of 1234567 is `***`).
             Some(w) if grouped.len() > w => "*".repeat(w),
-            Some(w) => element(format!("{grouped:>w$}"), ctx),
-            None => element(grouped, ctx),
+            Some(w) => element(format!("{grouped:>w$}"), v, ctx),
+            None => element(grouped, v, ctx),
         });
     }
     // `<Decimals>` on an Integer is the invalid-format error (corpus:"LT ScT Fmt Integer"/Integer_Strings `af52`), and so is every
@@ -892,6 +892,7 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
         let frac = format!("{:.*}", digits as usize, frac);
         return Ok(element(
             frac.strip_prefix('0').map(str::to_string).unwrap_or_default(),
+            v,
             ctx,
         ));
     }
@@ -910,7 +911,7 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
             return Ok("*".repeat(w));
         }
         let frac = format!("{:.*}", digits as usize, abs.fract());
-        return Ok(element(frac.trim_start_matches('0').to_string(), ctx));
+        return Ok(element(frac.trim_start_matches('0').to_string(), v, ctx));
     }
     if code.starts_with("Filler Character,") || code.starts_with("Precision,") {
         return Ok(String::new());
