@@ -1644,7 +1644,7 @@ codeunit 50100 "HF Tests"
         P.BatchCtl.SetValue(3);
         P.SetNote.Invoke();
         P.Close();
-        Same('B1=3x;B2=3;', Notes());
+        Same('=0x;B1=3;B2=3;', Notes());
     end;
 
     [Test]
@@ -1946,9 +1946,10 @@ fn the_rows_a_fill_read_keep_what_the_page_variables_held() {
     );
 }
 
-/// An assignment that leaves the key blank stores the line as a new row on the measured pages only. A row the view holds,
-/// OnNewRecord and OnInsertRecord keep the answer from before these rules: the value goes to the row the page stood on. A
-/// value assigned after `SaveRecord` stored the row is lost (the x_Set_3_Read cell). (A line with a key: the cells below.)
+/// An assignment that leaves the key blank stores the line as a new row on the measured pages only, with OnNewRecord too
+/// where the view does not have the row (BC 28 series: the W_NoteCalc cell of corpus-pr2937:"NLF FlowField Tests"). A row
+/// the view holds and OnInsertRecord keep the answer from before these rules: the value goes to the row the page stood on.
+/// A value assigned after `SaveRecord` stored the row is lost (the x_Set_3_Read cell). (A line with a key: the cells below.)
 #[test]
 fn an_assignment_on_the_line_stores_a_row_on_the_measured_pages_only() {
     check(
