@@ -20,6 +20,7 @@ table 69981 "IM Line"
         field(4; C; Code[10]) { FieldClass = FlowField; CalcFormula = lookup("IM Head".Rank where("Code" = field(Doc))); }
         field(6; N; Integer) { FieldClass = FlowField; CalcFormula = lookup("IM Head".No where("Code" = field(Doc))); }
         field(5; B; Boolean) { FieldClass = FlowField; CalcFormula = lookup("IM Head".Flag where("Code" = field(Doc))); }
+        field(7; G; Code[10]) { }
     }
     keys { key(PK; Doc) { } }
 }
@@ -45,6 +46,7 @@ codeunit 69983 "IM Probe"
     var
         L: Record "IM Line";
         M: Record "IM Line";
+        H: Record "IM Head";
         Ref: RecordRef;
         Result: Text;
     begin
@@ -118,6 +120,75 @@ fn find_greater_or_less_after_another_variable_wrote_the_table_refuses() {
             );
         }
         gives(&format!("{start} L.Find('=>'); Result := L.Doc;"), mid);
+    }
+}
+
+#[track_caller]
+fn refuses(body: &str) {
+    let r = run(body);
+    assert!(
+        matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+        "{body}: {r:?}"
+    );
+}
+
+const LOCKS: [&str; 3] = [
+    "L.ReadIsolation(IsolationLevel::UpdLock);",
+    "if L.ReadIsolation() = IsolationLevel::UpdLock then;",
+    "L.LockTable();",
+];
+
+/// After a read only a key with Date lookups has a cell (corpus-pr3013:"RIF Call Order Tests"/IsolationAfterFindFirst_ThenNext
+/// and IsolationChangedInsideFindSetLoop): `Next` and `Find` go on.
+#[test]
+fn a_lock_after_a_read_keeps_the_walk_under_a_date_lookup_key() {
+    for lock in LOCKS {
+        gives(
+            &format!(
+                "L.SetCurrentKey(G, D); L.FindSet(); repeat {lock} Result += L.Doc; until L.Next() = 0;"
+            ),
+            "BCA",
+        );
+        gives(
+            &format!("L.SetCurrentKey(G, D); L.Get('C'); {lock} L.Find('='); L.Next(); Result := L.Doc;"),
+            "A",
+        );
+        gives(
+            &format!("L.SetCurrentKey(G, D); Ref.GetTable(L); Ref.FindSet(); Ref.LockTable(); Ref.Next(); Ref.SetTable(L); {lock} Result := L.Doc;"),
+            "C",
+        );
+    }
+}
+
+/// No cell locks after a read under another lookup type: what goes on from the read keeps its refusal.
+#[test]
+fn a_lock_after_a_read_under_another_lookup_type_keeps_the_refusal() {
+    for lock in LOCKS {
+        refuses(&format!("L.SetCurrentKey(T); L.FindSet(); {lock} L.Next();"));
+        refuses(&format!("L.SetCurrentKey(T); L.Get('C'); {lock} L.Find('=');"));
+        refuses(&format!("L.SetCurrentKey(C); L.FindSet(); {lock} L.Next();"));
+    }
+}
+
+/// No cell has `>` or `<` after a write since the read, under a Code or a Date lookup.
+#[test]
+fn find_greater_or_less_after_a_write_since_the_read_refuses() {
+    let writes = [
+        "H.Get('A'); H.Rank := 'C0'; H.OnDate := 20260101D; H.Modify();",
+        "M.Get('A'); M.G := 'Z'; M.Modify();",
+        "M.Doc := 'Z'; M.Insert();",
+        "M.Get('A'); M.Delete();",
+    ];
+    for key in ["C", "D"] {
+        for read in ["L.FindFirst();", "L.FindSet();", "L.Get('C');"] {
+            for write in writes {
+                for form in ["'>'", "'<'"] {
+                    refuses(&format!(
+                        "L.SetCurrentKey({key}); {read} {write} if L.Find({form}) then;"
+                    ));
+                }
+            }
+        }
     }
 }
 

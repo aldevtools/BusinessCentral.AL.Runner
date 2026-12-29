@@ -450,7 +450,7 @@ impl Session {
     }
 
     /// The CalcFormula of the field at a position of `t`, `None` for a stored field.
-    fn calc_of<'a>(&'a self, t: &TableDef) -> impl Fn(usize) -> Option<&'a al_ir::CalcFormula> + use<'a> {
+    pub(super) fn calc_of<'a>(&'a self, t: &TableDef) -> impl Fn(usize) -> Option<&'a al_ir::CalcFormula> + use<'a> {
         let schema = self.engine.program.objects[t.object as usize].table.as_ref();
         move |p| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref())
     }

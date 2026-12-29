@@ -45,9 +45,12 @@ enum Stands {
     Dropped,
 }
 
-/// The keep list. A name in brackets is the cell of a `Next` after the method.
-fn stands(method: RecordOp, args: &[Value]) -> Stands {
+/// The keep list. A name in brackets is the cell of a `Next` after the method. `lock_kept`: [`Stamp::lock_kept`].
+fn stands(method: RecordOp, args: &[Value], lock_kept: bool) -> Stands {
     match method {
+        // `ReadIsolation`, read or set, and `LockTable()` change no row, order or value read.
+        RecordOp::ReadIsolation if lock_kept => Stands::Kept,
+        RecordOp::LockTable if lock_kept && args.is_empty() => Stands::Kept,
         // No cell sets the filter group between a read and `Next`.
         RecordOp::FilterGroup if !args.is_empty() => Stands::Dropped,
         // `Next` and `Modify` have their own rules ([`Session::lookup_walk_after`]).
@@ -100,6 +103,16 @@ impl Session {
         Some(fields.iter().map(|&f| row[f].clone()).collect())
     }
 
+    /// Whether every lookup of the key of `r` is a Date field: the only type with cells for `ReadIsolation` set after a
+    /// read, after `FindFirst` and inside a `FindSet` loop, under a key with stored fields before the lookup
+    /// (corpus-pr3013:"RIF Call Order Tests"/IsolationAfterFindFirst_ThenNext and IsolationChangedInsideFindSetLoop).
+    /// `LockTable()` and a read by `Get` after the read rest on their steps (assumption `flowfield-lookup-key-isolation`).
+    fn lock_after_read_measured(&self, r: &al_builtins::value::RecordState, t: &TableDef) -> bool {
+        let calc = self.calc_of(t);
+        let mut lookups = t.keys[r.key].iter().filter(|&&p| calc(p).is_some());
+        lookups.all(|&p| matches!(t.fields[p].ty, RtType::Date))
+    }
+
     /// The one place that makes a stamp: `rec` has just read its row through a measured fill of
     /// [`super::flowfield_key`]. `forward`: by `FindSet`.
     pub(super) fn stamp_lookup_walk(&self, rec: &Rec, t: &TableDef, forward: bool) {
@@ -117,6 +130,7 @@ impl Session {
                     writes,
                     rollbacks: self.rollbacks,
                     point: true,
+                    lock_kept: self.lock_after_read_measured(&r, t),
                 })),
                 own_moved: false,
                 source_written: false,
@@ -204,7 +218,8 @@ impl Session {
             r.key_walk.stand.stamp = None;
             return;
         }
-        match stands(method, args) {
+        let lock_kept = (r.key_walk.stand.stamp.as_deref()).is_some_and(|s| s.lock_kept);
+        match stands(method, args, lock_kept) {
             Stands::Kept => {}
             Stands::Turned => r.key_walk.forward = None,
             Stands::Dropped => {
