@@ -504,9 +504,16 @@ impl Session {
     }
 
     /// A Worksheet that was empty at the open and that its header field filled (`empty_open_refill.rs`): the walk of
-    /// `read_part_rows_after_new_row`, with one more read before the last pair when the view is sorted by another key.
-    pub(super) fn read_rows_after_empty_open(&mut self, st: &St, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
-        self.read_refilled_rows_as(st, rows, at, Walk::EmptyOpen)
+    /// `read_part_rows_after_new_row`, with one more read before the last pair when the view is sorted by another key. `again`: the
+    /// client reads the row once more before the walk.
+    pub(super) fn read_rows_after_empty_open(
+        &mut self,
+        st: &St,
+        rows: &[Vec<Value>],
+        at: usize,
+        again: bool,
+    ) -> Result<(), Signal> {
+        self.read_refilled_rows_as(st, rows, at, Walk::EmptyOpen { again })
     }
 
     /// A part whose host reads its row again, by its own `CurrPage.Update` (`part_host_update.rs`) or by the one of another part
@@ -529,7 +536,7 @@ impl Session {
         let (which, drives) = match walk {
             Walk::Plain | Walk::Part => ("=>", false),
             Walk::NewRow(which) => (which, true),
-            Walk::EmptyOpen | Walk::OtherPart => ("=>", true),
+            Walk::EmptyOpen { .. } | Walk::OtherPart => ("=>", true),
         };
         let steps = drives && self.declares(st, "onnextrecord");
         let ends_unread = drives && !self.declares(st, "onaftergetcurrrecord");
@@ -541,7 +548,11 @@ impl Session {
         // PG7099_Doc_Line2_Note `F(=>);R2;R3;R2;R1;R2;F(=);R2;C2`, _Line3_ `F(=>);R3;R2;R1;R3;F(=);R3;C3`, on Document, Card and
         // ListPlus hosts; `both_later_row` and the exact issue 7820 later-cursor cell call it with such a part).
         let find = part && self.declares(st, "onfindrecord");
-        if walk == Walk::OtherPart && ends_unread && at > 0 {
+        if matches!(walk, Walk::EmptyOpen { .. }) {
+            // The page has rows now: the values of its page variables are noted per row read from here on (`note_row_vars`).
+            st.borrow_mut().cursor = Cursor::Row;
+        }
+        if (walk == Walk::OtherPart && ends_unread && at > 0) || walk == (Walk::EmptyOpen { again: true }) {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
         if find {
@@ -549,7 +560,7 @@ impl Session {
         }
         // A part whose view is sorted by a key other than the primary key reads the row once more at the start, once more after the
         // rows below it (also on its first row) and once more before the last pair (pinned for the two shapes below).
-        let empty_open = walk == Walk::EmptyOpen;
+        let empty_open = matches!(walk, Walk::EmptyOpen { .. });
         let by_order_key = part && !empty_open && self.part_reads_once_more_at(st, &rec, rows.len(), at);
         let mut held = Vec::new();
         if (at > 0 && !part) || by_order_key {
@@ -685,8 +696,8 @@ enum Walk {
     /// A part after its control's `CurrPage.Update` on its new row (`read_part_rows_after_new_row`), with the Which its
     /// OnFindRecord gets first.
     NewRow(&'static str),
-    /// A Worksheet that was empty at the open (`read_rows_after_empty_open`).
-    EmptyOpen,
+    /// A Worksheet that was empty at the open (`read_rows_after_empty_open`), with one more read of the row first (`again`).
+    EmptyOpen { again: bool },
     /// A part whose host reads again (`read_other_part_rows_around`).
     OtherPart,
 }

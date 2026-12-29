@@ -390,7 +390,7 @@ impl Session {
 
     /// `rec` without the tree's cut: the view the cells count, a tree's hidden rows included (TreeValidateFilterRefresh.al:794
     /// `setname` reads the hidden child C).
-    fn full_view(rec: &Rec) -> Rec {
+    pub(super) fn full_view(rec: &Rec) -> Rec {
         let full = Rc::new(RefCell::new(rec.borrow().clone()));
         full.borrow_mut().filters.retain(|f| f.group != TREE_GROUP);
         full

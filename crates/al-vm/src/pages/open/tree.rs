@@ -116,7 +116,7 @@ impl Session {
     /// level) shows whatever its level; any other row when its parent shows and is expanded (corpus:"LT AH Tree Tests"/Tree_ThroughPageRun
     /// for Expand; corpus:"LT Y28 Collapsed Tree Tests"/Y28_SetRangeChildrenInOnOpenPage
     /// Y28_SetRangeChildrenInOnOpenPage `walk` 2,3,5 for rows below level 0 whose parent the view leaves out).
-    pub(super) fn tree_visible(rows: &[(Vec<Value>, i32)], expanded: &[Vec<Value>]) -> Vec<Vec<Value>> {
+    pub(in crate::pages) fn tree_visible(rows: &[(Vec<Value>, i32)], expanded: &[Vec<Value>]) -> Vec<Vec<Value>> {
         let mut stack: Vec<(i32, bool)> = Vec::new();
         let mut shown = Vec::new();
         for (key, lvl) in rows {

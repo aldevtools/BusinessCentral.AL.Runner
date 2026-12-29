@@ -1026,6 +1026,7 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
+        self.refuse_action_on_refilled_page(st)?;
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
@@ -2441,7 +2442,7 @@ impl Session {
                 .as_ref()
                 .is_none_or(|f| f.saves_asked != st.borrow().saves_asked);
             if !saved && !(self.has_source(st) && self.page_rec(st).borrow().marked_only) {
-                self.reread_refill_of_page_empty_at_open(st)?;
+                self.reread_refill_of_page_empty_at_open(st, false)?;
             }
             return Ok(());
         };
@@ -2449,8 +2450,11 @@ impl Session {
             return self.code_inserted_refresh(st, without_curr, without_parts);
         }
         let validate_start = filters_before.clone();
-        if by_update && validate_start.is_some() && st.borrow().client_arrival.refilled_stored {
-            return self.refuse_row_after_update();
+        if by_update
+            && st.borrow().client_arrival.refilled_stored
+            && let Some(start) = &validate_start
+        {
+            return self.reread_next_refill(st, start);
         }
         if by_update && self.refresh_after_validate_filter(st, filters_before, without_curr, without_parts)? {
             return Ok(());
@@ -2469,7 +2473,7 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && self.view_row_count(st)? > 0
         {
-            if validate_start.is_some() && self.reread_refill_of_page_empty_at_open(st)? {
+            if validate_start.is_some() && self.reread_refill_of_page_empty_at_open(st, true)? {
                 return Ok(());
             }
             return self.refuse_row_after_update();
