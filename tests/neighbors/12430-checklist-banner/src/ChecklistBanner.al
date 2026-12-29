@@ -5,6 +5,7 @@ dotnet
     assembly("Microsoft.Dynamics.Nav.ClientExtensions")
     {
         type("Microsoft.Dynamics.Nav.Client.Capabilities.Tour"; NbTour) { }
+        type("Microsoft.Dynamics.Nav.Client.Capabilities.SpotlightTour"; NbSpotlightTour) { }
     }
 }
 
@@ -47,6 +48,10 @@ page 50101 "Neighbors Tour Page"
     trigger Tour::TourEnded(PageId: Integer; Completed: Boolean; Data: Text)
     begin
     end;
+
+    trigger Tour::SpotlightTourEnded(PageId: Integer; SpotlightTour: DotNet NbSpotlightTour; Completed: Boolean; Data: Text)
+    begin
+    end;
 }
 
 page 50102 "Neighbors Banner Host"
@@ -82,10 +87,6 @@ codeunit 50103 "Neighbors Checklist Tests"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    var
-        [RunOnClient]
-        GlobalTour: DotNet NbTour;
-
     [Test]
     procedure LocalTourIsAvailable()
     var
@@ -116,6 +117,16 @@ codeunit 50103 "Neighbors Checklist Tests"
         Host.OpenView();
         Host.Close();
     end;
+}
+
+codeunit 50105 "Neighbors Kept Tour Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        [RunOnClient]
+        GlobalTour: DotNet NbTour;
 
     [Test]
     procedure OtherMemberStaysRefused()
