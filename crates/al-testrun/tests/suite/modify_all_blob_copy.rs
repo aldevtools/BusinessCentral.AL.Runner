@@ -119,6 +119,17 @@ table 50575 "MAB Del"
         O.WriteText('TRIGGERED');
     end;
 }
+// The rename of a row of another company raises the related table's events (`RenameRaisesRelatedRowEvents`).
+table 2000000006 Company
+{
+    DataPerCompany = false;
+    fields { field(1; Name; Text[30]) { } field(2; "Evaluation Company"; Boolean) { } field(3; "Display Name"; Text[250]) { } field(8000; Id; Guid) { } }
+}
+table 2000000068 "Record Link"
+{
+    fields { field(1; "Link ID"; Integer) { AutoIncrement = true; } field(2; "Record ID"; RecordId) { } field(12; Company; Text[30]) { } }
+    keys { key(PK; "Link ID") { Clustered = true; } }
+}
 table 50576 "MAB Parent"
 {
     fields { field(1; Code; Code[10]) { } }
@@ -154,11 +165,16 @@ codeunit 50579 "MAB Seed Others"
         C: Record "MAB Child";
         O: OutStream;
         O2: OutStream;
+        Co: Record Company;
     begin
         D.Id := 1;
         D.Content.CreateOutStream(O);
         O.WriteText('installed');
         D.Insert();
+        Co.Name := 'OTHER';
+        Co.Insert();
+        P.ChangeCompany('OTHER');
+        C.ChangeCompany('OTHER');
         P.Code := 'A';
         P.Insert();
         C.Id := 1;
@@ -173,12 +189,19 @@ codeunit 50580 "MAB Other Writers"
     Subtype = Test;
 
     [Test]
-    procedure DeleteAllAndRenameWriteTheInstalledRows()
+    procedure DeleteAllWritesTheInstalledRow()
     var
         D: Record "MAB Del";
-        P: Record "MAB Parent";
     begin
         D.DeleteAll(true);
+    end;
+
+    [Test]
+    procedure RenameWritesTheRelatedRow()
+    var
+        P: Record "MAB Parent";
+    begin
+        P.ChangeCompany('OTHER');
         P.Get('A');
         P.Rename('B');
     end;
@@ -209,6 +232,7 @@ codeunit 50581 "MAB Other Readers"
         I: InStream;
         T: Text;
     begin
+        C.ChangeCompany('OTHER');
         C.Get(1);
         C.CalcFields(Content);
         C.Content.CreateInStream(I);
@@ -244,7 +268,8 @@ fn what_a_row_by_row_write_puts_into_a_blob_stays_out_of_the_stored_row() {
         (50572, "ModifyAllWritesTheInstalledRow"),
         (50573, "TheInstalledContentIsStillThere"),
         (50574, "ARollbackRestoresTheContent"),
-        (50580, "DeleteAllAndRenameWriteTheInstalledRows"),
+        (50580, "DeleteAllWritesTheInstalledRow"),
+        (50580, "RenameWritesTheRelatedRow"),
         (50581, "TheDeletedRowHasItsContent"),
         (50581, "TheRelatedRowHasItsContent"),
     ]
