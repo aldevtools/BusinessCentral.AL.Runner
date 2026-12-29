@@ -1,0 +1,16 @@
+# gate: al-vm/src/pages/empty_open_refill.rs, builds_moves_after_refill, reread_next_refill, refuse_action_on_refilled_page
+row triggers	cells	none|OnAfterGetRecord|OnAfterGetRecord+OnAfterGetCurrRecord
+tree shape	cells	flat|ShowAsTree|IndentationColumn without ShowAsTree
+CurrPage.Update on the fills	cells	Update(false) on both|first Update(false), second none|none on either
+move between the fills	rule
+rows of the second fill	cells	5 (more)|2 (fewer)|3 new keys|0|3 same keys
+rows of the first fill	cells	3
+number of fills	cells	2
+find in the refill	rule
+move before the action	rule
+action	rule
+action page	cells	flat, no row triggers
+action with CurrPage.Update	no-shape	the gate refuses an action that asks CurrPage.Update, so no value of it is served
+source table	cells	stored, User ID filter set at open and in the refill
+page mode	cells	OpenEdit
+BC version	cells	28.5
