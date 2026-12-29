@@ -1,0 +1,6 @@
+# key	entry
+NB Tests::PublicNobodyCalls	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)
+NB Tests::TestMethodCalls	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)
+NB Tests::ActionOfAnotherPage	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)
+NB Tests::ExtensionActionOfAnotherPage	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)
+NB Tests::ExtensionProcedureNobodyCalls	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)

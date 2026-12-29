@@ -1,0 +1,8 @@
+# gate: al-vm/src/pages/event_raise_sites.rs, called_from_outside
+where the caller chain starts	cells	nobody calls|a test calls|action of another page
+raising procedure declared in	rule
+filter text	rule
+page opened by	cells	OpenEdit
+InsertAllowed	cells	false
+event publisher attribute	cells	IntegrationEvent(false, false)
+app of the subscriber and the caller	no-shape	BC does not tell the app apart (CLAUDE.md rule 3)

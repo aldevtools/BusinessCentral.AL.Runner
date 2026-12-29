@@ -1,0 +1,899 @@
+table 50000 "NB Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; IsHist; Boolean) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+codeunit 50000 "NB Fill"
+{
+    procedure Fill(var Line: Record "NB Line" temporary)
+    var
+        I: Integer;
+    begin
+        Line.Reset();
+        Line.DeleteAll();
+        for I := 1 to 6 do begin
+            Line.Init();
+            Line.Id := I;
+            Line.IsHist := I mod 3 = 0;
+            Line.Insert(true);
+        end;
+        Line.FindFirst();
+    end;
+}
+
+page 50001 "NB Nobody"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50002 "NB Test Calls"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50003 "NB Other Action"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50004 "NB Ext Nobody"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+}
+
+pageextension 50004 "NB Ext Nobody Ext" extends "NB Ext Nobody"
+{
+    procedure NBRaise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50005 "NB Local"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    local procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50006 "NB Internal"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    internal procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50007 "NB Codeunit Proc"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+codeunit 50007 "NB Unused Caller"
+{
+    procedure CallIt()
+    var
+        Host: Page "NB Codeunit Proc";
+    begin
+        Host.Raise();
+    end;
+}
+
+page 50008 "NB Row Trigger"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50018 "NB Row Caller"
+{
+    PageType = List;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    UsageCategory = None;
+
+    trigger OnAfterGetRecord()
+    var
+        Host: Page "NB Row Trigger";
+    begin
+        Host.Raise();
+    end;
+}
+
+page 50009 "NB Source Expr"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure Raise(): Integer
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50019 "NB Expr Caller"
+{
+    PageType = Card;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Shown; Host.Raise()) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Host: Page "NB Source Expr";
+}
+
+page 50010 "NB Attributed"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    [Scope('OnPrem')]
+    procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50020 "NB Launcher"
+{
+    PageType = Card;
+    UsageCategory = None;
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Open)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Host: Page "NB Other Action";
+                begin
+                    Host.Raise();
+                end;
+            }
+        }
+    }
+}
+
+page 50021 "NB Launcher Base"
+{
+    PageType = Card;
+    UsageCategory = None;
+}
+
+pageextension 50021 "NB Launcher Base Ext" extends "NB Launcher Base"
+{
+    actions
+    {
+        addlast(Processing)
+        {
+            action(NBOpen)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Host: Page "NB Ext Action";
+                begin
+                    Host.Raise();
+                end;
+            }
+        }
+    }
+}
+
+page 50011 "NB Ext Action"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+codeunit 50020 "NB Subscribers"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB Nobody", 'OnRaise', '', false, false)]
+    local procedure Nobody(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Test Calls", 'OnRaise', '', false, false)]
+    local procedure TestCalls(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Other Action", 'OnRaise', '', false, false)]
+    local procedure OtherAction(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Ext Nobody", 'OnRaise', '', false, false)]
+    local procedure ExtNobody(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Local", 'OnRaise', '', false, false)]
+    local procedure LocalProc(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Internal", 'OnRaise', '', false, false)]
+    local procedure InternalProc(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Codeunit Proc", 'OnRaise', '', false, false)]
+    local procedure CodeunitProc(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Row Trigger", 'OnRaise', '', false, false)]
+    local procedure RowTrigger(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Source Expr", 'OnRaise', '', false, false)]
+    local procedure SourceExpr(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Attributed", 'OnRaise', '', false, false)]
+    local procedure Attributed(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Ext Action", 'OnRaise', '', false, false)]
+    local procedure ExtAction(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+}
+
+codeunit 50030 "NB Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PublicNobodyCalls()
+    var
+        P: TestPage "NB Nobody";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure TestMethodCalls()
+    var
+        P: TestPage "NB Test Calls";
+        Host: Page "NB Test Calls";
+    begin
+        Host.Raise();
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=1');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure ActionOfAnotherPage()
+    var
+        P: TestPage "NB Other Action";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure ExtensionActionOfAnotherPage()
+    var
+        P: TestPage "NB Ext Action";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure ExtensionProcedureNobodyCalls()
+    var
+        P: TestPage "NB Ext Nobody";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure LocalNobodyCalls()
+    var
+        P: TestPage "NB Local";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    procedure InternalNobodyCalls()
+    var
+        P: TestPage "NB Internal";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    procedure CodeunitProcedureNobodyCalls()
+    var
+        P: TestPage "NB Codeunit Proc";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    procedure RowTriggerOfAnotherPageCalls()
+    var
+        P: TestPage "NB Row Trigger";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    procedure SourceExpressionCalls()
+    var
+        P: TestPage "NB Source Expr";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    procedure PageOpenedByRunAndTrapped()
+    var
+        P: TestPage "NB Test Calls";
+        Host: Page "NB Test Calls";
+    begin
+        P.Trap();
+        Host.Run();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+
+    [Test]
+    procedure AttributedNobodyCalls()
+    var
+        P: TestPage "NB Attributed";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
+}

@@ -1,0 +1,13 @@
+# axis	value	cell
+where the caller chain starts	nobody calls	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
+where the caller chain starts	a test calls	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnTestEditEqZero_NoFilter
+where the caller chain starts	action of another page	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnPageEditEqZero_NoFilter
+raising procedure declared in	page	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
+raising procedure declared in	page extension	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_ExtNoneEditEqZero_NoFilter
+filter text	=0	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
+filter text	=1	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqOne_NoFilter
+page opened by	OpenEdit	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
+page opened by	Page.Run and Trap	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnTestCalledEqZero_NoFilter
+InsertAllowed	false	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
+event publisher attribute	IntegrationEvent(false, false)	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
+app of the subscriber and the caller	another app	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
