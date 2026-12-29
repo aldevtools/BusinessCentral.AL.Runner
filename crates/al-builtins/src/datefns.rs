@@ -284,7 +284,7 @@ fn defined_datetime(v: &Value, what: &str) -> Result<i64, Signal> {
 }
 
 /// corpus:"Test TestPage Temporal Value"/TemporalSetValue_RecBoundDateTimeControlKeepsANonMidnightTimeOfDay.
-fn dt2date(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
+pub(crate) fn dt2date(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     // The undefined DateTime gives the undefined Date (corpus:"PA Text Date Format"/Dates_CreateDateTimeRoundTrip).
     if matches!(a[0], Value::DateTime(0)) {
         return Ok(Value::Date(0, false));
@@ -312,7 +312,7 @@ fn datetime_time(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out
 }
 
 /// corpus:"Test TestPage Temporal Value"/TemporalSetValue_RecBoundDateTimeControlKeepsANonMidnightTimeOfDay.
-fn dt2time(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
+pub(crate) fn dt2time(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if matches!(a[0], Value::DateTime(0)) {
         return Ok(Value::Time(0));
     }
