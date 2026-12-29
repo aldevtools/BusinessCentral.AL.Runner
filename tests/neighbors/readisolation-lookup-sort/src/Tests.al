@@ -150,6 +150,102 @@ codeunit 76010 "RIN Tests"
         Check(Line, 'B');
     end;
 
+    [Test]
+    procedure DateTimeLookup_GetAndFinds()
+    var
+        Line: Record "RIN Line";
+    begin
+        Seed();
+        Line.SetCurrentKey("Changed At", "Document No.", "Line No.");
+        GetAndFinds(Line, 'B', 'C', 'A');
+    end;
+
+    [Test]
+    procedure TwoLookups_GetAndFinds()
+    var
+        Line: Record "RIN Line";
+    begin
+        Seed();
+        Line.SetCurrentKey("Posting Date", "Customer No.", "Document No.", "Line No.");
+        GetAndFinds(Line, 'B', 'C', 'A');
+    end;
+
+    [Test]
+    procedure ExtensionLookup_GetAndFinds()
+    var
+        Line: Record "RIN Line";
+    begin
+        Seed();
+        Line.SetCurrentKey("Ext Date", "Document No.", "Line No.");
+        GetAndFinds(Line, 'B', 'C', 'A');
+    end;
+
+    [Test]
+    procedure BooleanLookup_GetAndFinds()
+    var
+        Line: Record "RIN Line";
+    begin
+        Seed();
+        Line.SetCurrentKey(Released, "Document No.", "Line No.");
+        GetAndFinds(Line, 'B', 'A', 'C');
+    end;
+
+    [Test]
+    procedure BooleanLookup_FindEqualsAssignedKey()
+    var
+        Line: Record "RIN Line";
+    begin
+        Seed();
+        Line.SetCurrentKey(Released, "Document No.", "Line No.");
+        Line."Document No." := 'B';
+        Line."Line No." := 10000;
+        if not Line.Find('=') then
+            Error('not found');
+    end;
+
+    [Test]
+    procedure BooleanLookup_RecordRefFindEqualsAfterFindFirst()
+    var
+        Line: Record "RIN Line";
+        Ref: RecordRef;
+    begin
+        Seed();
+        Line.SetCurrentKey(Released, "Document No.", "Line No.");
+        Line.FindFirst();
+        Ref.GetTable(Line);
+        if not Ref.Find('=') then
+            Error('not found');
+        Ref.SetTable(Line);
+        Check(Line, 'B');
+    end;
+
+    // Get, Next and each Find form from the middle row of the key.
+    local procedure GetAndFinds(var Line: Record "RIN Line"; First: Code[20]; Middle: Code[20]; Last: Code[20])
+    var
+        Which: Text;
+    begin
+        Line.Get(Middle, 10000);
+        Line.Next();
+        Check(Line, Last);
+        Line.Get(Middle, 10000);
+        Line.Next(-1);
+        Check(Line, First);
+        Line.Get(Middle, 10000);
+        Line.Find();
+        Check(Line, Middle);
+        foreach Which in '=,=>,=<'.Split(',') do begin
+            Line.Get(Middle, 10000);
+            Line.Find(Which);
+            Check(Line, Middle);
+        end;
+        Line.Get(Middle, 10000);
+        Line.Find('>');
+        Check(Line, Last);
+        Line.Get(Middle, 10000);
+        Line.Find('<');
+        Check(Line, First);
+    end;
+
     local procedure SeedDate(var Line: Record "RIN Line")
     begin
         Seed();
@@ -177,6 +273,7 @@ codeunit 76010 "RIN Tests"
         Header."Posting Date" := PostingDate;
         Header."Customer No." := CustomerNo;
         Header."Changed At" := CreateDateTime(PostingDate, 120000T);
+        Header.Released := No <> 'B';
         Header.Insert();
         Line."Document No." := No;
         Line."Line No." := 10000;

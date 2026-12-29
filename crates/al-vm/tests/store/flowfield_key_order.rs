@@ -630,6 +630,32 @@ codeunit 69965 "NK Probe"
         exit(Ref.Find());
     end;
 
+    // The blank row, read while the filter leaves one primary key: that read is not a measured one.
+    local procedure AfterAOneKeyFind(var Ref: RecordRef)
+    var R: Record "NK Line";
+    begin
+        R."No." := '1'; R.Insert();
+        R.SetCurrentKey(Known);
+        Ref.GetTable(R);
+        Ref.Field(1).SetRange('1');
+        Ref.FindFirst();
+        Ref.Field(1).SetRange();
+    end;
+
+    procedure RefFindEqualAfterAOneKeyFind(): Boolean
+    var Ref: RecordRef;
+    begin
+        AfterAOneKeyFind(Ref);
+        exit(Ref.Find('='));
+    end;
+
+    procedure RefFindAfterAOneKeyFind(): Boolean
+    var Ref: RecordRef;
+    begin
+        AfterAOneKeyFind(Ref);
+        exit(Ref.Find());
+    end;
+
     procedure RefFindEqualOnAFilledRow(): Boolean
     var Ref: RecordRef;
     begin
@@ -684,7 +710,15 @@ fn set_table_carries_the_lookup_key_mark() {
 
 #[test]
 fn find_equal_of_a_recordref_with_blank_lookups_refuses_only_a_found_row() {
+    // After a measured read BC finds the blank row (corpus PR 3013 "RIM Matrix Tests").
     for routine in ["RefFindEqualOnABlankRow", "RefFindOnABlankRow"] {
+        assert!(
+            matches!(numbered(routine), Ok(al_builtins::value::Value::Boolean(true))),
+            "{routine}"
+        );
+    }
+    // corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank: BC finds nothing after a find of one primary key.
+    for routine in ["RefFindEqualAfterAOneKeyFind", "RefFindAfterAOneKeyFind"] {
         let r = numbered(routine);
         assert!(
             matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),

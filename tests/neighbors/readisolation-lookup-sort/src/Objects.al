@@ -7,6 +7,7 @@ table 76000 "RIN Header"
         field(2; "Posting Date"; Date) { }
         field(3; "Customer No."; Code[20]) { }
         field(4; "Changed At"; DateTime) { }
+        field(5; Released; Boolean) { }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -33,6 +34,11 @@ table 76001 "RIN Line"
         {
             FieldClass = FlowField;
             CalcFormula = lookup("RIN Header"."Changed At" where("No." = field("Document No.")));
+        }
+        field(7; Released; Boolean)
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("RIN Header".Released where("No." = field("Document No.")));
         }
     }
     keys { key(PK; "Document No.", "Line No.") { Clustered = true; } }
