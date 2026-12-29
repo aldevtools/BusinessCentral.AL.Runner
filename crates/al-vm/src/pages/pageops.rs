@@ -863,7 +863,9 @@ impl Session {
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                self.page_go_to_key_captions(st, args)
+                let r = self.page_go_to_key_captions(st, args)?;
+                self.show_vetoed_edit(st, PageMethod::GoToKey)?;
+                Ok(r)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;

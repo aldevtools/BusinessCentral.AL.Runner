@@ -359,6 +359,33 @@ codeunit 75492 "VW Answers"
         if Row.FindSet() then repeat R += Format(Row.Id) + Row.Name + ','; until Row.Next() = 0;
     end;
 }
+page 75493 "VW Named Exit List"
+{
+    PageType = List; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnModifyRecord() Result: Boolean begin exit(false); end;
+}
+codeunit 75494 "VW Edits"
+{
+    procedure NamedExitPrevious() R: Text
+    var P: TestPage "VW Named Exit List";
+    begin
+        Seed(); P.OpenEdit(); P.First(); P.Name.SetValue('b'); P.Next(); P.Previous();
+        R := P.Name.Value();
+    end;
+    procedure TwoRowsBack() R: Text
+    var P: TestPage "VW Named No List";
+    begin
+        Seed(); P.OpenEdit(); P.First(); P.Name.SetValue('b'); P.Next(); P.Name.SetValue('d'); P.Previous();
+        R := P.Name.Value(); P.Next(); R += P.Name.Value(); P.First(); R += P.Name.Value();
+    end;
+    local procedure Seed()
+    var Row: Record "VW Row";
+    begin
+        Row.Id := 2; Row.Name := 'a'; Row.Insert();
+        Row.Id := 3; Row.Name := 'c'; Row.Insert();
+    end;
+}
 page 75490 "VW Act Card"
 {
     PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
@@ -382,6 +409,15 @@ fn an_unmeasured_answer_of_a_measured_save_keeps_mains_refusal() {
         );
     }
     take_hits();
+}
+
+/// The typed values are kept per row and shown on every move back, and a named `exit(false)` is a measured No.
+#[test]
+fn every_row_with_a_vetoed_edit_shows_its_typed_values() {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "VW Edits", "NamedExitPrevious")), "b");
+    assert_eq!(text(run_in(SRC, "VW Edits", "TwoRowsBack")), "bdb");
+    assert!(!take_hits().is_empty());
 }
 
 /// Corpus PR 3020's cells measure no insert after an action of the page, and none that a move makes on a list: main's
