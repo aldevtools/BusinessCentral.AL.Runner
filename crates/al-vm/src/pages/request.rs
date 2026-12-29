@@ -132,10 +132,19 @@ impl Session {
         let object = st.borrow().object as usize;
         let o = &self.engine.program.objects[object];
         let report = o.report.as_ref();
+        let save_values = o
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("SaveValues") && v.trim().eq_ignore_ascii_case("true"));
+        let on_query_close = self.declares(st, "onqueryclosepage")
+            || o.page
+                .as_ref()
+                .is_some_and(|p| p.ext_triggers.iter().any(|(n, _, _)| n == "onqueryclosepage"));
         let why = if report.is_some_and(|r| r.processing_only) {
             "the request page of a processing-only report"
         } else if st.borrow().parameters_wanted {
-            if which == "Preview" {
+            // Codeunit 98354 has neither SaveValues nor OnQueryClosePage: with one of them the lookup stays refused.
+            if which == "Preview" && !save_values && !on_query_close {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties);
                 return Ok(());
             }
@@ -145,17 +154,9 @@ impl Session {
             && (invoking || which != "Preview" || report.and_then(|r| self.preview_cell(r)).is_none())
         {
             "the request page of a report started by RunModal"
-        } else if o
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("SaveValues") && v.trim().eq_ignore_ascii_case("true"))
-        {
+        } else if save_values {
             "the request page of a report with SaveValues"
-        } else if self.declares(st, "onqueryclosepage")
-            || o.page
-                .as_ref()
-                .is_some_and(|p| p.ext_triggers.iter().any(|(n, _, _)| n == "onqueryclosepage"))
-        {
+        } else if on_query_close {
             return unsupported(format!(
                 "the {which} action on a request page with OnQueryClosePage (its CloseAction {which} is not built)"
             ));
