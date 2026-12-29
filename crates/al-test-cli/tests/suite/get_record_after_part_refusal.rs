@@ -45,7 +45,10 @@ codeunit 50102 "GR Tests"
     local procedure Fill(NewMove: Text; NewEnding: Text)
     var R: Record "GR Row"; C: Codeunit "GR Ctl"; I: Integer;
     begin
+        R.DeleteAll();
         for I := 1 to 5 do begin R.Id := I; R.Name := 'N' + Format(I); R.Insert(); end;
+        // The handler's asserterror rolls back what is not committed.
+        Commit();
         C.Arm(NewMove, NewEnding);
     end;
     local procedure List(NewMove: Text; NewEnding: Text; View: Text; SetRow: Integer; Expected: Text)

@@ -11,6 +11,7 @@
 use super::*;
 use crate::records::WholeWriter;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
