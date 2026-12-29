@@ -1034,6 +1034,8 @@ impl Session {
     }
 
     fn query_read(&mut self, def: &ir::Query, qs: &Qs) -> Result<Value, Signal> {
+        // The rows may come from an earlier read or a cache; the set may have changed since.
+        self.query_tables_group1(def)?;
         // Read on a query that is not open returns false
         // (corpus:"Probe Query Contracts"/Query_StateMisuse_DoesNotThrow).
         // With the result unused the statement raises (corpus:"LT XpT Query Basic"/Read_BeforeOpen, Read_AfterClose).
@@ -1220,6 +1222,7 @@ impl Session {
         def: &ir::Query,
         settings: &RowSettings,
     ) -> Result<(QueryRows, Stamps), Signal> {
+        self.query_tables_group1(def)?;
         let stamps = self.query_stamps(def);
         for (table, _) in &stamps {
             self.note_table_read(*table);
