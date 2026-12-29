@@ -1,4 +1,11 @@
 # axis	value	cell
+modal run form	static RunModal(0, Rec) as lookup	corpus-pr2985:"LT MXS Close Matrix"/Run0_P, Run0_R, Run0_TS_MH
+MessageHandler at the OK of a test-opened page	yes	corpus-pr2985:"LT MXS Close Matrix"/TestOk_TS_MH
+MessageHandler at the OK of a test-opened page	no	corpus-pr2985:"LT MXS Close Matrix"/TestOk_TS
+repeater of the page at GetRecord after a part refusal	yes	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
+repeater of the page at GetRecord after a part refusal	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (host 1, a Card without a repeater, gives the row it is on)
+value changed by the handler before GetRecord	yes	NOT MEASURED in the corpus
+value changed by the handler before GetRecord	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R
 close call	handler OK	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct
 close call	platform close after refused OK	corpus-pr2401:"LT MX Close Events B"/LH2_Var_Ok_RPage
 close call	TestPage.Close	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close

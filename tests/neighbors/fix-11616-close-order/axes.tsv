@@ -3,7 +3,10 @@ close call	cells	handler OK|platform close after refused OK|TestPage.Close|TestP
 host page type	cells	Card|List|Document|ListPlus|Worksheet
 test open mode	cells	OpenEdit|OpenView|OpenNew
 host source table	cells	yes|no
-modal run form	cells	Page variable RunModal|Page variable lookup mode|static RunModal(Id)|static RunModal(Id, Rec)|TestField.Lookup
+modal run form	cells	Page variable RunModal|Page variable lookup mode|static RunModal(Id)|static RunModal(Id, Rec)|TestField.Lookup|static RunModal(0, Rec) as lookup
+MessageHandler at the OK of a test-opened page	cells	yes|no
+repeater of the page at GetRecord after a part refusal	cells	yes|no
+value changed by the handler before GetRecord	cells	no
 part page type	cells	ListPart|CardPart
 refusing part kind	cells	ListPart in content|ListPart in FactBoxes|CardPart in content|CardPart in FactBoxes
 raising part kind	cells	ListPart in content|CardPart in content|ListPart in FactBoxes|CardPart in FactBoxes
