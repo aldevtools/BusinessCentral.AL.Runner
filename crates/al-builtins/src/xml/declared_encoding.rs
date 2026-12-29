@@ -201,7 +201,7 @@ pub(super) fn refuse_document(h: &Handle, clean: bool, text: &str) -> NResult {
             "it has a line feed behind its declaration, or its stream is in a state no probe measured"
         }
         Some(_) => {
-            "the stream holds a WriteTo that stopped, .NET wrote to it, or two OutStreams were opened on the empty Blob"
+            "the stream holds a WriteTo that stopped, .NET wrote to it, or no probe measured the streams open on its Blob or File"
         }
     };
     unsupported(format!(
