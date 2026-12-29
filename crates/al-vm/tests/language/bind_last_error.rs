@@ -5,6 +5,10 @@
 use al_builtins::assumptions::Assumption;
 
 const SRC: &str = r#"
+dotnet { assembly("mscorlib") {
+    type("System.Exception"; BindExc) { }
+    type("System.Type"; BindType) { }
+} }
 codeunit 50700 Static { }
 codeunit 50701 Manual { EventSubscriberInstance = Manual; }
 
@@ -73,6 +77,72 @@ codeunit 50702 C
         exit(R + ';' + GetLastErrorText());
     end;
 
+    local procedure Object(): Text
+    var
+        Exc: DotNet BindExc;
+        T: DotNet BindType;
+    begin
+        Exc := GetLastErrorObject();
+        T := Exc.GetType();
+        exit(T.FullName + '|' + Format(Exc.Message = GetLastErrorText()) + '|' + Format(IsNull(Exc.InnerException)) + '|' +
+            Format(Format(Exc) = Exc.ToString()) + '|' + Format(StrPos(Exc.ToString(), '   at ') > 0) + '|' +
+            Format(Exc.GetBaseException().Message = Exc.Message) + '|' + Format(Exc.Equals(Exc)));
+    end;
+
+    procedure ObjectAfterUsedBind(): Text
+    var
+        S: Codeunit Static;
+    begin
+        ClearLastError();
+        if BindSubscription(S) then
+            exit('true');
+        exit(Object());
+    end;
+
+    procedure ObjectAfterStatementUnbind(): Text
+    var
+        S: Codeunit Static;
+    begin
+        asserterror Error('x');
+        asserterror UnbindSubscription(S);
+        exit(Object());
+    end;
+
+    procedure FlagTextAfterSecondBind(): Text
+    var
+        M: Codeunit Manual;
+    begin
+        asserterror Error('x');
+        BindSubscription(M);
+        if BindSubscription(M) then
+            exit('true');
+        exit(GetLastErrorText(true));
+    end;
+
+    procedure CodeAfterStatementBind(): Text
+    var
+        S: Codeunit Static;
+    begin
+        asserterror BindSubscription(S);
+        exit(Seen());
+    end;
+
+    procedure FlagTextAfterStatementBind(): Text
+    var
+        S: Codeunit Static;
+    begin
+        asserterror BindSubscription(S);
+        exit(GetLastErrorText(true));
+    end;
+
+    procedure ObjectAfterStatementBind(): Text
+    var
+        S: Codeunit Static;
+    begin
+        asserterror BindSubscription(S);
+        exit(Object());
+    end;
+
     [TryFunction]
     local procedure TryBind()
     var
@@ -118,6 +188,20 @@ fn a_failed_second_bind_replaces_the_earlier_error() {
     );
 }
 
+/// `GetLastErrorObject` and `GetLastErrorText(true)` after the failure (BC measured a `NavNCLEventBindingException` with no
+/// inner exception and the unredacted text, corpus PR 3062 "BLE Last Error Tests").
+#[test]
+fn the_exception_object_and_the_flagged_text_of_a_failure() {
+    let object =
+        "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException|Yes|Yes|Yes|Yes|Yes|Yes";
+    assert_eq!(run("ObjectAfterUsedBind"), object);
+    assert_eq!(run("ObjectAfterStatementUnbind"), object);
+    assert_eq!(
+        run("FlagTextAfterSecondBind"),
+        "The binding of codeunit 50701 was unsuccessful. The codeunit has already been bound."
+    );
+}
+
 #[test]
 fn a_success_leaves_the_last_error() {
     assert_eq!(run("SuccessKeeps"), "|;earlier");
@@ -133,4 +217,8 @@ fn a_failure_is_assumed_only_where_it_is_read() {
     assert!(hit("BindStaticUsed"));
     assert!(hit("UnbindStaticStatement"));
     assert!(!hit("SuccessKeeps"));
+    // The statement-form bind is pinned for its text and code; its flagged text and object are not.
+    assert!(!hit("CodeAfterStatementBind"));
+    assert!(hit("FlagTextAfterStatementBind"));
+    assert!(hit("ObjectAfterStatementBind"));
 }

@@ -74,7 +74,8 @@ pub(super) fn get_last_error_object(
 ) -> Result<Value, Signal> {
     use crate::dotnet_sigs::{
         AL_EXCEPTION, METADATA_NOT_FOUND_EXCEPTION, MISSING_OBJECT_EXCEPTION, NCL_DIALOG_EXCEPTION,
-        NCL_DOTNET_INVOKE_EXCEPTION, NCL_EVALUATE_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION, TEST_FIELD_EXCEPTION,
+        NCL_DOTNET_INVOKE_EXCEPTION, NCL_EVALUATE_EXCEPTION, NCL_EVENT_BINDING_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION,
+        TEST_FIELD_EXCEPTION,
     };
     let e = ctx.last_error();
     e.mark_read();
@@ -105,6 +106,11 @@ pub(super) fn get_last_error_object(
         // Set only by al-vm `refs.rs` `rr_get_record_id_no_table` (corpus PR 1877, RecordRefGetNoTableErrorObject.al).
         ExceptionKind::MetadataNotFound => METADATA_NOT_FOUND_EXCEPTION,
         ExceptionKind::MissingObject => MISSING_OBJECT_EXCEPTION,
+        ExceptionKind::EventBinding => {
+            // The statement form's error carries no read mark, so the object marks it here.
+            crate::assumptions::assume(crate::assumptions::Assumption::SubscriptionFailureLastError);
+            NCL_EVENT_BINDING_EXCEPTION
+        }
         // The class follows the error code for these (corpus:"LT LEK Tests"/Kind_FailingTestFieldWithValue, corpus:"LT LEK Tests"/Kind_FailingTestFieldWithoutValue,
         // _ModifyOfMissingRow, _DeleteOfMissingRow, _EvaluateWithoutReturnValue).
         ExceptionKind::Unknown if e.code == "Dialog" => NCL_DIALOG_EXCEPTION,

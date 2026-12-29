@@ -26,7 +26,7 @@
 
 use crate::Session;
 use al_builtins::describe::Describe;
-use al_builtins::native::{AlError, Signal, unsupported};
+use al_builtins::native::{AlError, ErrorOrigin, ExceptionKind, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
@@ -88,12 +88,18 @@ fn subscription_failure(bind: bool, manual: bool, bound: bool) -> Option<&'stati
     }
 }
 
-/// The error of a failed `BindSubscription` or `UnbindSubscription` of codeunit `id`, code `EventBinding`.
+/// The error of a failed `BindSubscription` or `UnbindSubscription` of codeunit `id`, code `EventBinding`: a
+/// NavNCLEventBindingException whose text `GetLastErrorText(true)` leaves as it is (corpus PR 3062 "BLE Last Error Tests",
+/// assumption `subscription-failure-last-error`).
 fn binding_error(id: u32, why: &str) -> AlError {
     AlError {
         message: format!("The binding of codeunit {id} was unsuccessful. {why}"),
         code: "EventBinding".into(),
-        call_stack: String::new(),
+        exception: ExceptionKind::EventBinding,
+        origin: ErrorOrigin::SameText,
+        // The statement form carries no `read_hits`: its flagged text and its exception object are unmeasured by the
+        // corpus, so those two readers mark the assumption.
+        text_read_hit: Some(al_builtins::assumptions::Assumption::SubscriptionFailureLastError),
         ..Default::default()
     }
 }
