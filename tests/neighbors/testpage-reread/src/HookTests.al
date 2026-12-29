@@ -152,6 +152,8 @@ codeunit 86667 "RH Tests"
         Log.Arm(9);
         W.Ping.Invoke();
         Check(Log.Take(), '[ACTION(st=a)]');
+        // Main saves only when the page closes: the hook must not raise there.
+        Log.Arm(0);
     end;
 
     [Test]

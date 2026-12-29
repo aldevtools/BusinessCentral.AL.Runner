@@ -74,8 +74,10 @@ table 86665 "RH Row"
     begin
         Log.Add('OnModify(st=' + Log.Stored() + ')');
         // An error that is neither Error() nor TestField.
-        if Log.Fire(9) then
-            Missing.Get(99999);
+        if Log.Fire(9) then begin
+            Missing."Line No." := 10000;
+            Missing.Insert();
+        end;
         if Log.Fire(1) then
             Error('table raised');
         if Log.Fire(3) then
