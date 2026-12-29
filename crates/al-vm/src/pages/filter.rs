@@ -7,7 +7,7 @@ use super::part_filter_find::FindPartAt;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::filter::FieldFilter;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 use al_data::TableDef;
 
@@ -26,7 +26,6 @@ impl Session {
         pos: usize,
         first: Option<&FieldFilter>,
     ) -> Result<String, Signal> {
-        use al_builtins::filter::FilterExpr;
         use al_builtins::value::RtType;
         // A SourceTableView `filter(Member)` on an Enum and `const(Member)` on an Option read as the member's number
         // (corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters, `views::page_source_view`), on a page the test opened, while the
@@ -327,34 +326,63 @@ impl Session {
     }
 
     /// Whether the test's `Filter.SetFilter` makes the client ask OnFindRecord `-` on this List over a temporary table (al-runner
-    /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`): the first call of the test but reads on a page it
-    /// opened with OpenView, no part or page extension, OnFindRecord that only finds Rec, OnAfterGetRecord, no OnNextRecord and
-    /// no OnAfterGetCurrRecord, and Rec on the last row of a filtered view of 2 or 5 rows (the measured counts).
+    /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`). Only the measured shape: a page with Editable = false
+    /// and no SourceTableView, part or page extension, opened with OpenView, with OnFindRecord that only finds Rec and with
+    /// OnAfterGetRecord but neither OnNextRecord nor OnAfterGetCurrRecord; the first call of the test but reads; one plain value
+    /// on a Code field outside the primary key that leaves 2 of more rows, in primary key order. Of the positions of Rec only
+    /// the last row of that view is served: there `=><` stays and cannot step back.
     fn find_temp_list_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
-        let shape = {
+        let page = {
             let s = st.borrow();
-            s.test_open_view() && s.host.is_none() && s.parts.is_empty() && s.hidden_parts.is_empty()
+            s.test_open_view() && s.parts.is_empty() && s.hidden_parts.is_empty()
         } && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && self.page_property_is(st, "editable", "false")
+            && !self.engine().program.objects[object]
+                .properties
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
             && matches!(Self::calls_before(st, PageMethod::SetFilter).as_deref(), Some([]))
             && page_of(&self.engine(), st).extensions.is_empty()
-            && self.page_rec(st).borrow().temporary
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onnextrecord")
             && !self.declares(st, "onaftergetcurrrecord")
             && self.find_record_only_finds(st);
-        if !shape {
+        if !page {
             return Ok(false);
         }
-        // Rec on the last row of the view is where `=><` would stay; anywhere else keeps main's landing.
         let rec = self.page_rec(st);
-        if !self.on_last_row_of_view(&rec)? {
+        let one_plain_value = {
+            let r = rec.borrow();
+            let mut filters = r.filters.iter();
+            let one = match (filters.next(), filters.next()) {
+                (Some(f), None)
+                    if f.group == 0 && matches!(&f.expr, FilterExpr::Eq(Value::Code(v)) if !v.is_empty()) =>
+                {
+                    Some(f.field)
+                }
+                _ => None,
+            };
+            let primary = r.temporary && Self::primary_key_view(&r);
+            one.filter(|_| primary)
+        };
+        let Some(field) = one_plain_value else {
+            return Ok(false);
+        };
+        if self.table(&rec)?.keys[0].contains(&field)
+            || !self.on_last_row_of_view(&rec)?
+            || self.view_row_count(st)? != 2
+        {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        let rows = self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?;
-        Ok(matches!(rows, Value::Integer(2 | 5)))
+        let mut unfiltered = rec.borrow().clone();
+        unfiltered.filters.retain(|_| false);
+        let rows = self.record_op(
+            al_builtins::record_op::RecordOp::Count,
+            &Rc::new(RefCell::new(unfiltered)),
+            &mut [],
+        )?;
+        Ok(matches!(rows, Value::Integer(n) if n > 2))
     }
 
     /// The page reads its rows again after the filter or the key changed, and stands on the first

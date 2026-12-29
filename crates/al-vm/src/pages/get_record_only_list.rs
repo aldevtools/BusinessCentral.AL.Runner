@@ -370,7 +370,7 @@ impl Session {
     }
 
     /// Rec's view is the primary key ascending, without marks, in filter group 0.
-    fn primary_key_view(r: &RecordState) -> bool {
+    pub(super) fn primary_key_view(r: &RecordState) -> bool {
         r.marks.is_empty()
             && !r.marked_only
             && r.key == 0

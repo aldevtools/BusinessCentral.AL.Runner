@@ -4,6 +4,7 @@ table 79900 "NB TG Row"
     {
         field(1; "No."; Integer) { }
         field(2; Kind; Code[10]) { }
+        field(3; Note; Text[10]) { }
     }
     keys
     {
@@ -46,6 +47,7 @@ page 79903 "NB TG Plain"
     PageType = List;
     SourceTable = "NB TG Row";
     SourceTableTemporary = true;
+    Editable = false;
 
     layout
     {
@@ -69,6 +71,7 @@ page 79903 "NB TG Plain"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -94,6 +97,7 @@ page 79904 "NB TG Curr"
     PageType = List;
     SourceTable = "NB TG Row";
     SourceTableTemporary = true;
+    Editable = false;
 
     layout
     {
@@ -117,6 +121,7 @@ page 79904 "NB TG Curr"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -145,6 +150,7 @@ page 79905 "NB TG Next"
     PageType = List;
     SourceTable = "NB TG Row";
     SourceTableTemporary = true;
+    Editable = false;
 
     layout
     {
@@ -168,6 +174,7 @@ page 79905 "NB TG Next"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -197,6 +204,7 @@ page 79906 "NB TG No Get"
     PageType = List;
     SourceTable = "NB TG Row";
     SourceTableTemporary = true;
+    Editable = false;
 
     layout
     {
@@ -220,6 +228,7 @@ page 79906 "NB TG No Get"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -241,6 +250,7 @@ page 79907 "NB TG Reads"
     PageType = List;
     SourceTable = "NB TG Row";
     SourceTableTemporary = true;
+    Editable = false;
 
     layout
     {
@@ -264,6 +274,7 @@ page 79907 "NB TG Reads"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -292,6 +303,7 @@ page 79908 "NB TG Branch"
     PageType = List;
     SourceTable = "NB TG Row";
     SourceTableTemporary = true;
+    Editable = false;
 
     layout
     {
@@ -315,6 +327,7 @@ page 79908 "NB TG Branch"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -342,6 +355,7 @@ page 79909 "NB TG Worksheet"
     PageType = Worksheet;
     SourceTable = "NB TG Row";
     SourceTableTemporary = true;
+    Editable = false;
 
     layout
     {
@@ -365,6 +379,7 @@ page 79909 "NB TG Worksheet"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -390,6 +405,7 @@ page 79910 "NB TG Hosting"
     PageType = List;
     SourceTable = "NB TG Row";
     SourceTableTemporary = true;
+    Editable = false;
 
     layout
     {
@@ -414,6 +430,7 @@ page 79910 "NB TG Hosting"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -439,6 +456,7 @@ page 79911 "NB TG Extended"
     PageType = List;
     SourceTable = "NB TG Row";
     SourceTableTemporary = true;
+    Editable = false;
 
     layout
     {
@@ -462,6 +480,7 @@ page 79911 "NB TG Extended"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -510,6 +529,7 @@ page 79912 "NB TG Stored"
             Rec.Init();
             Rec."No." := No;
             Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
             Rec.Insert();
         end;
     end;
@@ -532,4 +552,272 @@ page 79912 "NB TG Stored"
 
 pageextension 79913 "NB TG Ext" extends "NB TG Extended"
 {
+}
+
+page 79951 "NB TG Editable"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+page 79952 "NB TG Viewed"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    SourceTableView = sorting("No.");
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+page 79953 "NB TG Keyed Open"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+        Rec.SetCurrentKey(Kind);
+        Rec.FindLast();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+page 79954 "NB TG Two Only"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 29 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+page 79955 "NB TG Two Keys"
+{
+    PageType = List;
+    SourceTable = "NB TG Pair";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Part := Rec.Kind;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+table 79956 "NB TG Pair"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Kind; Code[10]) { }
+        field(3; Note; Text[10]) { }
+        field(4; Part; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; "No.", Part) { Clustered = true; }
+    }
 }

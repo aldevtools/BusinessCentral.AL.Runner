@@ -10,7 +10,11 @@ parts	cells	none
 page extensions	cells	none
 calls before SetFilter	cells	none
 Rec before SetFilter	cells	last row of the filtered view
-filtered rows	cells	2|5
+filtered rows	cells	2
 GoToRecord order	rule
-filtered field	no-shape	the client chooses the Which of OnFindRecord before the filter reaches the trigger; the gate does not read the field
-unfiltered rows	no-shape	after SetFilter the client reads only the filtered view (the logs of the cells); the gate does not read the count
+Editable	cells	false
+SourceTableView	cells	absent
+filter value	cells	one plain value
+filter field	cells	Code, outside the primary key
+view before SetFilter	cells	primary key order, no other filter or mark
+unfiltered rows	cells	more than the filtered rows
