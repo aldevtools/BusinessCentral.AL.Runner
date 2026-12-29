@@ -52,7 +52,7 @@ impl Session {
 
     /// `st` holds a new row, and `root`, its page or its host, was opened by the test: a Card or List without a part, or a
     /// ListPart, on a stored table, with an OnInsertRecord of its own or of an extension.
-    fn new_row_of_test_page(&self, st: &St, root: &St) -> bool {
+    pub(super) fn new_row_of_test_page(&self, st: &St, root: &St) -> bool {
         let page_type = |p: &St| self.engine.object_facts[p.borrow().object as usize].page_type_lower();
         let shape = if Rc::ptr_eq(st, root) {
             matches!(page_type(st), "card" | "list") && st.borrow().parts.is_empty()

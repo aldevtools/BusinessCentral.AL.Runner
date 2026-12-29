@@ -16,6 +16,7 @@
 //! Entry points: `hold_vetoed_insert` (from the draft's insert) and `answer_after_vetoed_insert` (from a page call and a
 //! control call).
 
+use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -37,6 +38,9 @@ pub enum Step {
     Dropped,
     /// An OnValidate refused the value: the page shows the row without it, and Close closes without an error.
     Refused,
+    /// The OnValidate of the key refused its value, so the write outside the key failed before any insert: Close closes
+    /// without an error, and every other call than a field read goes on as if that write had not been made.
+    KeyRefused,
     /// No later call but a field read is measured.
     Ended,
 }
@@ -53,6 +57,8 @@ pub struct VetoedInsert {
     /// The insert ran before the SetValue stored its value: `typed` is taken again after the write.
     awaits_value: bool,
     route: Route,
+    /// The veto and the write's error are pinned (`ext_insert_veto_pinned`): so is the end of the scope that follows them.
+    pinned: bool,
 }
 
 /// How the page with the vetoed new row was opened: it decides which later calls are measured.
@@ -115,6 +121,84 @@ impl Session {
         }
     }
 
+    /// Control `idx` shows the Integer key of the new row of a page on which a refused key is measured (corpus PR 3020,
+    /// PageTriggerAnswerValidate.al, the `*IdError` cells): a Card or List opened with OpenNew, or a ListPart after `New()`
+    /// on a host opened with OpenEdit, with an OnInsertRecord, which does not run.
+    fn refused_key_measured(&self, st: &St, idx: usize) -> bool {
+        let root = Self::tree_root(st).0;
+        let opened = if Rc::ptr_eq(st, &root) {
+            root.borrow().opened_in() == PageMode::New
+        } else {
+            root.borrow().opened_in() == PageMode::Edit && st.borrow().draft_from_new
+        };
+        opened && self.new_row_of_test_page(st, &root) && self.draft_integer_key(st, idx)
+    }
+
+    /// The TestValidation error for the `message` the OnValidate behind control `idx` raised, with the Refresh `hint`: a Card
+    /// adds none to the refused key of its new row (`CardCtlIdError`, `CardTabIdError`).
+    pub(super) fn onvalidate_refusal(
+        &self,
+        st: &St,
+        idx: usize,
+        message: &str,
+        mut hint: &str,
+        frame: super::validation_text::ValidationFrame<'_>,
+    ) -> Signal {
+        if !hint.is_empty() && self.refused_key_measured(st, idx) {
+            assume(Assumption::PageTriggerAnswerStartsYes);
+            hint = "";
+        }
+        let (engine, message) = (self.engine(), message.to_string());
+        super::validation_text::validation_signal(&engine, st, idx, message, hint, "TestValidation", frame)
+    }
+
+    /// The error of a SetValue of control `idx`, outside the key, right after an OnValidate of the key refused its value:
+    /// the page raises it before OnInsertRecord and keeps the row without both values (cells as `refused_key_measured`).
+    /// `None`: the write goes its usual way.
+    pub(super) fn set_value_after_refused_key(&mut self, st: &St, idx: usize) -> Option<Signal> {
+        if !self.has_source(st) || !st.borrow().draft {
+            return None;
+        }
+        let root = Self::tree_root(st).0;
+        let key = {
+            let r = root.borrow();
+            let [earlier @ .., key, running] = r.tree_calls.as_slice() else {
+                return None;
+            };
+            let measured = !r.tree_calls_unknown
+                && key.failed
+                && key.part == running.part
+                && running.call == TestCall::Write(idx)
+                && earlier.iter().all(|c| !c.failed && !c.no);
+            match key.call {
+                TestCall::Write(k) if measured => k,
+                _ => return None,
+            }
+        };
+        let by_trigger = st.borrow().trigger_errors.iter().any(|(i, _)| *i == key);
+        if !by_trigger || !self.control_outside_key(st, idx) || !self.refused_key_measured(st, key) {
+            return None;
+        }
+        assume(Assumption::PageTriggerAnswerStartsYes);
+        let hosted = !Rc::ptr_eq(&root, st);
+        let column = match (hosted, self.is_list(st)) {
+            (true, _) => Column::Part,
+            (false, true) => Column::List,
+            (false, false) => Column::Card,
+        };
+        root.borrow_mut().vetoed_insert = Some(VetoedInsert {
+            column,
+            step: Step::KeyRefused,
+            part: hosted.then(|| st.clone()),
+            typed: self.page_rec(st).borrow().fields.to_vec(),
+            awaits_value: false,
+            route: Route::OpenNew,
+            pinned: false,
+        });
+        let name = page_of(&self.engine(), st).controls[idx].name.clone();
+        Some(super::dirty_step::key_fields_not_valid(&name, false))
+    }
+
     /// How the page `root` with the new row came to be, when it is measured; `None` for every other page.
     fn vetoed_insert_route(root: &St, column: Column, temporary: bool) -> Option<Route> {
         use super::page_run_close::PageRunCall::StaticWithoutRecord;
@@ -172,12 +256,14 @@ impl Session {
                 typed: Vec::new(),
                 awaits_value: false,
                 route,
+                pinned: false,
             });
             return Ok(Held::Silent);
         }
-        // The error of the write alone is pinned in one cell; every later call passes the assumption in
+        // The error of the write alone is pinned in two cells; every later call passes the assumption in
         // `answer_after_vetoed_insert`.
-        if !self.insert_veto_pinned(st)? {
+        let pinned = route == Route::EditNew && self.ext_insert_veto_pinned(st);
+        if !pinned && !self.insert_veto_pinned(st)? {
             assume(Assumption::PageTriggerAnswerStartsYes);
         }
         let key = self.row_key(rec)?;
@@ -195,6 +281,7 @@ impl Session {
             typed: rec.borrow().fields.to_vec(),
             awaits_value: true,
             route,
+            pinned,
         });
         if route != Route::Handler && !self.pages.scope_unpinned.iter().any(|p| Rc::ptr_eq(p, &root)) {
             self.pages.scope_unpinned.push(root);
@@ -235,7 +322,10 @@ impl Session {
         if v.step != Step::Kept || !by_write {
             return None;
         }
-        assume(Assumption::PageTriggerAnswerStartsYes);
+        // Pinned: `try|text`, `try|code` and `log` of corpus:"LT UE Trigger Tests"/NewRow_FirstExtensionAnswersFalse.
+        if !v.pinned {
+            assume(Assumption::PageTriggerAnswerStartsYes);
+        }
         if v.column == Column::Part {
             return Some(Signal::unsupported(
                 "a TestPage goes out of scope after the OnInsertRecord of its part vetoed the insert of a SetValue (not pinned)",
@@ -302,6 +392,10 @@ impl Session {
         }
         let on_holder = Rc::ptr_eq(&holder, st);
         let on_root = Rc::ptr_eq(&root, st);
+        if step == Step::KeyRefused && !(target.is_none() && m == Close && on_root) {
+            root.borrow_mut().vetoed_insert = None;
+            return Ok(None);
+        }
         let kind = self.target_kind(st, target);
         let ok = matches!(target, Some(ControlTarget::BuiltIn(n)) if n == "OK");
         let not_measured =
@@ -322,7 +416,7 @@ impl Session {
             _ => return not_measured(),
         }
         match (step, target, m) {
-            (Step::Dropped | Step::Refused, None, Close) if on_root => {
+            (Step::Dropped | Step::Refused | Step::KeyRefused, None, Close) if on_root => {
                 self.end_vetoed_insert(&root);
                 Ok(Some(super::Value::Null))
             }

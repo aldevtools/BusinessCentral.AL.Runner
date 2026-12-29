@@ -14,22 +14,23 @@ use al_builtins::page_op::PageMethod;
 #[derive(Debug, Clone)]
 pub struct VetoedEdit {
     typed: Vec<Value>,
-    /// Main knew this No (`exit(false)` ran, or a page extension's): shapes without a cell keep main's answer.
-    known_no: bool,
     /// Previous landed on the row: the page shows `typed`.
     shown: bool,
 }
 
 impl Session {
-    /// A No just vetoed the modify of `rec`, the edited row of `st`: kept when the test's Next leaves the row of a list.
+    /// A No just vetoed the modify of `rec`, the edited row of `st`: kept when the test's Next leaves the row of a list and
+    /// the No is the page's own named return value, the measured one. After an `exit(false)` or an extension's No the page
+    /// shows the stored row, as before (not measured).
     pub(super) fn note_vetoed_edit(&mut self, st: &St, rec: &Rec) {
         let next = Self::root_page(st).borrow().tree_calls.last().map(|c| c.call);
         let measured = matches!(next, Some(pinned_shape::TestCall::Page(PageMethod::Next)))
             && self.is_list(st)
-            && !rec.borrow().temporary;
+            && !rec.borrow().temporary
+            && !self.pages.own_exited
+            && !self.pages.ext_vetoed;
         st.borrow_mut().vetoed_edit = measured.then(|| VetoedEdit {
             typed: rec.borrow().fields.to_vec(),
-            known_no: self.pages.own_exited || self.pages.ext_vetoed,
             shown: false,
         });
     }
@@ -56,13 +57,9 @@ impl Session {
         .iter()
         .any(|t| self.declares_or_ext_declares(st, t));
         if row_code || how != PageMethod::Previous {
-            st.borrow_mut().vetoed_edit = None;
-            return match edit.known_no {
-                true => Ok(()),
-                false => unsupported(format!(
-                    "{how}() back onto a list row whose edit OnModifyRecord vetoed (only Previous on a list without row triggers is pinned)"
-                )),
-            };
+            return unsupported(format!(
+                "{how}() back onto a list row whose edit OnModifyRecord vetoed (only Previous on a list without row triggers is pinned)"
+            ));
         }
         assume(Assumption::PageTriggerAnswerStartsYes);
         rec.borrow_mut().fields = edit.typed.into();
@@ -73,8 +70,8 @@ impl Session {
         Ok(())
     }
 
-    /// While the page shows the typed values of a vetoed edit, a call that is not measured goes main's way: onto the stored
-    /// row for a No main knew, a refusal for another one. Field reads, moves and Close keep the shown row.
+    /// While the page shows the typed values of a vetoed edit, a call that is not measured is refused. Field reads, moves and
+    /// Close keep the shown row.
     pub(super) fn refuse_after_shown_edit(&mut self, st: &St, m: PageMethod, reads: bool) -> Result<(), Signal> {
         use PageMethod::*;
         let Some(edit) = st.borrow().vetoed_edit.clone() else {
@@ -83,19 +80,10 @@ impl Session {
         if matches!(m, First | Last | Next | Previous | Close) || m == Value && reads || m == SetValue && !edit.shown {
             return Ok(());
         }
-        if !edit.shown {
-            st.borrow_mut().vetoed_edit = None;
-            return Ok(());
-        }
-        if !edit.known_no {
+        if edit.shown {
             return unsupported("a call on a list row that shows an edit OnModifyRecord vetoed (not pinned)");
         }
         st.borrow_mut().vetoed_edit = None;
-        let rec = self.page_rec(st);
-        if let Some(stored) = self.stored_row(&rec)? {
-            rec.borrow_mut().fields = stored.into();
-            self.set_xrec(st);
-        }
         Ok(())
     }
 }

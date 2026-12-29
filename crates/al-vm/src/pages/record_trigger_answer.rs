@@ -136,6 +136,20 @@ impl Session {
             && self.probe_cell(st, "oninsertrecord", ProbeForm::False)?)
     }
 
+    /// The No that just vetoed the insert of the list `st` is the pinned one of an extension: every trigger ended with an
+    /// `exit(value)`, after `New()` on the page opened with OpenEdit, a SetValue of the key and one outside it
+    /// (corpus:"LT UE Trigger Tests"/NewRow_FirstExtensionAnswersFalse).
+    pub(super) fn ext_insert_veto_pinned(&self, st: &St) -> bool {
+        let Some(calls) = Self::test_calls_all_succeeded(st) else {
+            return false;
+        };
+        self.pages.own_exited
+            && self.pages.ext_vetoed
+            && !self.pages.ext_preset
+            && matches!(calls.as_slice(), [TestCall::Page(PageMethod::New), TestCall::Write(k), TestCall::Write(f)]
+                if !self.control_outside_key(st, *k) && self.control_outside_key(st, *f))
+    }
+
     /// The No is that of the page's own `exit(value)` alone, the one veto that always ran: it keeps its silent end.
     pub(super) fn only_own_exit(&self) -> bool {
         self.pages.own_exited && !self.pages.ext_vetoed && !self.pages.ext_preset

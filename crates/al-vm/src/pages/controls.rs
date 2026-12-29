@@ -223,6 +223,9 @@ impl Session {
     /// insert on a key that is stored already (`insert_on_stored_key.rs`), and two errors raised once the value is written: the insert on the row OnOpenPage inserted
     /// (`set_value_insert_hits_onopenpage_row`) and a vetoed insert whose row the page keeps (`vetoed_insert.rs`).
     pub(super) fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        if let Some(refused) = self.set_value_after_refused_key(st, idx) {
+            return Err(refused);
+        }
         let writes = self.write_mark();
         let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
         let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
@@ -1202,7 +1205,7 @@ impl Session {
                 // An error of the table's validation (its trigger, the length of the text) carries TestValidation
                 // (corpus:"LT P81 Page Validate"/TestPage_SetValue_NegativeQty_TableTriggerRaises,
                 // TestPage_SetValue_NameTooLong).
-                let refusal = refuse_bound(e.message.clone());
+                let refusal = self.onvalidate_refusal(st, idx, &e.message, suffix, frame);
                 if matches!(refusal, Signal::Error(_)) {
                     st.borrow_mut().trigger_errors.push((idx, e.message));
                 }
