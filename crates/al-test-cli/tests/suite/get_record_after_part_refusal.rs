@@ -101,10 +101,7 @@ fn get_record_is_refused_after_a_part_error_or_veto_ended_the_ok() {
         // A trigger's false answer, alone or followed by what the handler never sees, keeps main's answer.
         let refused = !matches!(
             name.as_str(),
-            "List_Refuse"
-                | "Card_Refuse"
-                | "List_RefuseThenSubscriberRaisesEmpty"
-                | "List_RefuseThenSubscriberVetoes"
+            "List_Refuse" | "Card_Refuse" | "List_RefuseThenSubscriberRaisesEmpty" | "List_RefuseThenSubscriberVetoes"
         );
         let ok = if refused {
             matches!(&outcome, Outcome::NotRun(why) if format!("{why:?}").contains("GetRecord"))
