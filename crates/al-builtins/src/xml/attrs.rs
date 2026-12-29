@@ -268,7 +268,7 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         assume(Assumption::XmlMadeUpPrefix);
         with(&x, |d| {
             if let XData::Attribute { value: v, .. } = d {
-                *v = value;
+                lone_halves::replace(v, value);
             }
         });
         return Ok(Value::Null);
