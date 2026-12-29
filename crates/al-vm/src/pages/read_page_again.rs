@@ -408,7 +408,11 @@ impl Session {
     /// (`measured_modify_code`).
     fn save_typed_beside_action(&mut self, st: &St) -> Result<(), Signal> {
         for page in self.other_test_pages(st) {
-            if !page.borrow().dirty || !self.has_source(&page) || self.page_rec(&page).borrow().temporary {
+            if !page.borrow().dirty
+                || page.borrow().save_failed_beside_action
+                || !self.has_source(&page)
+                || self.page_rec(&page).borrow().temporary
+            {
                 continue;
             }
             if !self.measured_modify_code(&page) || !self.typed_row_as_read(&page)? {
@@ -420,7 +424,7 @@ impl Session {
                 None
             };
             assume(Assumption::TestPageRowReread);
-            self.save_row(&page)?;
+            self.save_beside_action(&page)?;
             if let Some(stored) = own {
                 self.read_changed_rows(vec![ShownStoredRow {
                     page: st.clone(),
@@ -429,6 +433,33 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// The save of `save_typed_beside_action` (assumption `testpage-row-reread`). An AL error of the modify code raises
+    /// nothing: the action runs and the typed value stays shown (cells H_TableModify_Card to H_ExtAfter_List). With an Error text, the page counts one validation error
+    /// and the edit is not saved again. A TestField error (one validation error) and Error('') (none) leave the edit for the
+    /// close, and the next action does not save it (H_TestField_Card, H_EmptyError_Card).
+    fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
+        let e = match self.save_row(page) {
+            Err(Signal::Error(e)) => e,
+            other => return other,
+        };
+        if !matches!(e.code.as_ref(), "Dialog" | "TestField") {
+            return unsupported(
+                "an error other than Error or TestField in the save of a typed value before an action on another page (not measured)",
+            );
+        }
+        let silent = e.message.is_empty();
+        let left_for_close = silent || e.code == "TestField";
+        {
+            let mut s = page.borrow_mut();
+            s.dirty = left_for_close;
+            s.save_failed_beside_action = left_for_close;
+            if !silent {
+                s.errors.push((usize::MAX, e.message.clone()));
+            }
+        }
+        self.hold_error(*e)
     }
 
     /// The current row of `st`, read again: OnFindRecord(`=`), OnAfterGetRecord, OnAfterGetCurrRecord. A read nobody can see (no

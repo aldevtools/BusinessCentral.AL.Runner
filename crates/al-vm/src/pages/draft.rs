@@ -763,6 +763,7 @@ impl Session {
         let changed = !Self::same_but_unwritten_blobs(&self.page_rec(st).borrow().fields, before);
         let mut s = st.borrow_mut();
         s.set_value_changed_rec = changed || (dirty_before && s.set_value_changed_rec);
+        s.save_failed_beside_action = false;
     }
 
     pub(super) fn save_row(&mut self, st: &St) -> Result<(), Signal> {

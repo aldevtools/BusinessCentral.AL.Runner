@@ -474,6 +474,9 @@ pub struct PageState {
     /// The save of a changed row failed on a page whose ModifyAllowed is false (`SaveAbort`): the change stays shown, nothing is
     /// stored and a Next no longer moves (corpus:"LT Y80 Modify Denied Tests" Y80_MD_List_Set_Next_Next).
     pub save_aborted: bool,
+    /// A TestField error or Error('') ended the save before an action on another page: the edit waits for the close
+    /// (`read_page_again.rs` `save_beside_action`), until a SetValue.
+    pub save_failed_beside_action: bool,
     /// `Visible` of each control as it was when the page opened (the property is frozen then,
     /// corpus:"TPCL Tests"/AfterTheGlobalChanges_TheControlsOwnVisibleIsUnchanged).
     pub frozen_visible: Vec<bool>,

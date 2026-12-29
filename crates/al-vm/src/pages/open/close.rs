@@ -287,7 +287,9 @@ impl Session {
         // its edits (the earlier behavior; not pinned: docs/probes-needed.md, Close after a refused entry).
         let list = self.is_list(st);
         let list_trigger_refusal = list && !st.borrow().trigger_errors.is_empty();
-        if !st.borrow().errors.is_empty() && (!list || list_trigger_refusal) {
+        // Not the error of a save before another page's action that left the edit for this close (H_TestField_Card).
+        let left = st.borrow().save_failed_beside_action;
+        if !left && !st.borrow().errors.is_empty() && (!list || list_trigger_refusal) {
             let trigger_errors = st.borrow().trigger_errors.clone();
             match trigger_errors.as_slice() {
                 [] => {}
