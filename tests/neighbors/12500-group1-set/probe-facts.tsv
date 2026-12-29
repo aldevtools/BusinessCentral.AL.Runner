@@ -1,0 +1,19 @@
+# axis	value	cell
+kind of field in the set	stored field	corpus-pr3070:"REC G1C Calls Tests"/Reads_StoredSet
+kind of field in the set	FlowFilter	corpus-pr3070:"REC G1C Calls Tests"/Reads_FlowFilterSet
+kind of field in the set	Lookup FlowField	corpus-pr3070:"REC G1C Calls Tests"/Reads_LookupSet
+kind of field in the set	Exist FlowField	corpus-pr3070:"REC G1C Calls Tests"/Reads_ExistSet
+kind of field in the set	other FlowField	NOT MEASURED no cell has a Sum, Count, Min, Max or Average filter
+caller of a read	database record	corpus-pr3070:"REC G1C Calls Tests"/Reads_StoredSet
+caller of a read	temporary record	corpus-pr3070:"REC G1C Calls Tests"/Temporary_StoredSet
+variable that writes	holder	corpus-pr3071:"REC G1T Stored Set"/Record_SetViewInGroup1_BySettingVariable_AddsToStoredSet
+variable that writes	reader	corpus-pr3071:"REC G1T Stored Set"/Record_CopyFilter_IntoGroup1OfReader_AddsToStoredSet
+variable that writes	no set yet	corpus-pr3071:"REC G1T Stored Set"/Record_SetViewInGroup1_NoSetYet_CreatesSet_StoredRun
+variable that writes	temporary record	corpus-pr3071:"REC G1T Stored Set"/TempRecord_Group1Filter_NoSetYet_WritesDatabaseSet_StoredRun
+writing call	SetView	corpus-pr3071:"REC G1T Stored Set"/Record_SetViewInGroup1_NoSetYet_CreatesSet_StoredRun
+writing call	SetRecFilter	corpus-pr3071:"REC G1T Stored Set"/Record_SetRecFilterInGroup1_NoSetYet_CreatesSet_StoredRun
+writing call	CopyFilter	corpus-pr3071:"REC G1T Stored Set"/Record_CopyFilter_IntoGroup1_NoSetYet_CreatesSet_StoredRun
+set of a holder handed by value	stored field	corpus-pr3071:"REC G1T Stored Set"/Record_ByValue_Callee_SeesStoredSet
+set of a holder handed by value	Lookup FlowField	corpus-pr3071:"REC G1T Lookup Set"/Record_ByValue_Callee_SeesLookupSet
+set of a holder handed by value	Exist FlowField	NOT MEASURED the second cells have a stored and a lookup set only
+set of a holder handed by value	FlowFilter	NOT MEASURED the second cells have a stored and a lookup set only
