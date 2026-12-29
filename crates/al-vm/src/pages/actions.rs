@@ -2433,6 +2433,16 @@ impl Session {
             from_code_inserted_line: code_inserted_line,
         }) = taken
         else {
+            // A field's OnValidate that ran no CurrPage.Update fills a page empty at the open the same way (al-runner issue
+            // 12355; corpus-pr2947:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N2_First_NoUpd reads as _UpdF does; 3 to 20 rows:
+            // corpus-pr3015:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N20_Get102_NoUpd_Shows102Of20Rows). A trigger that turned
+            // MarkedOnly on or ran CurrPage.SaveRecord is not measured.
+            let saved = filters_before
+                .as_ref()
+                .is_none_or(|f| f.saves_asked != st.borrow().saves_asked);
+            if !saved && !(self.has_source(st) && self.page_rec(st).borrow().marked_only) {
+                self.reread_refill_of_page_empty_at_open(st)?;
+            }
             return Ok(());
         };
         if self.code_inserted_refresh_due(st, code_inserted_line, by_update)? {
