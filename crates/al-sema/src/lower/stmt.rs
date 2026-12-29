@@ -1360,8 +1360,7 @@ impl Lowerer<'_> {
                     }
                     Ok(ir::Stmt::Exit(Some(match (self.ty_ref(e), &self.ret_ty) {
                         (Ty::DotNet(a), Some(rt)) if a.is_empty() && !matches!(rt, RtType::DotNet(_)) => {
-                            let value = ir::Expr::DotNetCoerce(rt.clone(), Box::new(v));
-                            super::convert::into_store(value, Some(ir::OperandUse::StoreUncheckedRechecked))
+                            super::convert::exit_store(rt, v)
                         }
                         _ => v,
                     })))

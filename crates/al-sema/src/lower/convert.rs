@@ -1068,6 +1068,17 @@ pub(super) fn into_store(value: ir::Expr, how: Option<ir::OperandUse>) -> ir::Ex
     }
 }
 
+/// `into_store` for a by-value argument, which checks the length.
+pub(super) fn argument_store(value: ir::Expr) -> ir::Expr {
+    into_store(value, Some(ir::OperandUse::StoreChecked))
+}
+
+/// `exit(<DotNet result>)` in a procedure that returns `rt`: coerced, with no length check.
+pub(super) fn exit_store(rt: &RtType, value: ir::Expr) -> ir::Expr {
+    let value = ir::Expr::DotNetCoerce(rt.clone(), Box::new(value));
+    into_store(value, Some(ir::OperandUse::StoreUncheckedRechecked))
+}
+
 const MAX_LEN_OF_SKU_ID: &str =
     "MaxStrLen of a variable that takes SkuInfo.SkuId: BC answers 2048 there, not the declared length (not served)";
 
