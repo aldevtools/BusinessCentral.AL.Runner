@@ -100,7 +100,13 @@ impl Session {
                 return false;
             }
             let inside: usize = (reach.reset.iter())
-                .map(|i| i.borrow().globals.iter().map(|g| references(g, Some(rc))).sum::<usize>())
+                .map(|i| {
+                    i.borrow()
+                        .globals
+                        .iter()
+                        .map(|g| references(g, Some(rc)))
+                        .sum::<usize>()
+                })
                 .sum();
             // One reference more is the walk's own.
             Rc::strong_count(rc) > references(v, Some(rc)) + inside + 1
