@@ -619,7 +619,7 @@ impl Session {
         // A limit did not cancel this form at the same row counts as the others (`dataset_limit.rs`).
         self.dataset_limit_refuses_output(&schema)?;
         let items = self.item_view_copies(&inst);
-        let (written, run) = self.request_page_report_run(st, object, &inst, &schema, (true, None))?;
+        let (written, run) = self.request_page_report_run(object, &inst, &schema, (true, None))?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
         let parameters = self.save_as_xml_parameters();
@@ -693,7 +693,7 @@ impl Session {
                 "SaveAs{format} of a report that declares a TransactionType (not pinned)"
             ));
         }
-        let (written, _) = self.request_page_report_run(st, object, &inst, &schema, (false, placeholder.as_ref()))?;
+        let (written, _) = self.request_page_report_run(object, &inst, &schema, (false, placeholder.as_ref()))?;
         // The dataset is built to run the triggers and dropped.
         let rows = written.rows;
         drop(written);
@@ -709,28 +709,17 @@ impl Session {
     /// `output`: what another save writes.
     fn request_page_report_run(
         &mut self,
-        st: &St,
         object: usize,
         inst: &Inst,
         schema: &crate::reports::Schema,
         (xml, output): (bool, Option<&crate::report_placeholder::SaveOutput>),
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
         self.admit_start(object, crate::reports::dependency_items::Start::Other)?;
-        let ext: Vec<(Inst, usize)> = {
-            let state = st.borrow();
-            schema
-                .report()
-                .extensions
-                .iter()
-                .filter_map(|want| {
-                    state
-                        .ext_instances
-                        .iter()
-                        .find(|(e, _)| e == want)
-                        .map(|(e, i)| (i.clone(), *e))
-                })
-                .collect()
-        };
+        // Every extension that changes the run, on the instance `report_prepare` made for it, also one that adds
+        // nothing to the request page.
+        let ext: Vec<(Inst, usize)> = (schema.report().extensions.iter())
+            .map(|&e| (self.report_extension_state(inst, e), e))
+            .collect();
         let run = self.report_run_for(object, inst, ext, true);
         let layout = self.layout_evaluates_once(output, schema, xml)?;
         let evaluations = crate::reports::format_evaluations(true, xml, layout.once);
