@@ -186,6 +186,7 @@ impl Session {
         }
         if let Err(denied) = self.fill_key(rec, t, row.clone(), Some(Asked::Other)) {
             self.load(rec, row)?;
+            self.stamp_lookup_walk(rec, t, false);
             return Err(denied);
         }
         self.lookup_served = Some(Rc::as_ptr(rec));
@@ -286,7 +287,11 @@ impl Session {
         }
         assume(Assumption::FlowfieldLookupKeyOrder);
         let row = rec.borrow().fields.to_vec();
-        let row = self.fill_key(rec, &t, row, Some(Asked::Other))?;
+        // A denied source leaves the row loaded, and `Next` goes on from it
+        // (corpus-pr3024:"REC GBM Walk Tests"/SourceNotReadable_GetAndFindEquals_RaiseAndNextGoesOn).
+        let row = self
+            .fill_key(rec, &t, row, Some(Asked::Other))
+            .inspect_err(|_| self.stamp_lookup_walk(rec, &t, false))?;
         let key = rec.borrow().key;
         let mut r = rec.borrow_mut();
         for &p in &t.keys[key] {

@@ -61,7 +61,9 @@ fn stands(method: RecordOp) -> Stands {
         | RecordOp::GetRangeMin
         | RecordOp::GetRangeMax
         | RecordOp::GetPosition
-        | RecordOp::RecordId => Stands::Kept,
+        | RecordOp::RecordId
+        // Without an argument only: with one it does not run under a lookup key.
+        | RecordOp::FilterGroup => Stands::Kept,
         // corpus-pr3024:"REC KPK Tests"/Filter_Added, corpus-pr3024:"REC KPK Tests"/Filter_Removed,
         // corpus-pr3024:"REC KPK Tests"/Copy_AutoCalc, corpus-pr3024:"REC KPK Tests"/CalcSums_Next.
         RecordOp::SetRange | RecordOp::SetFilter | RecordOp::SetAutoCalcFields | RecordOp::CalcSums => Stands::Turned,
