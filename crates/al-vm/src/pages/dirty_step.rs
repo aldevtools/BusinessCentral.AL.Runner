@@ -313,13 +313,13 @@ impl Session {
         {
             return false;
         }
-        let earlier = s.tree_calls.iter().rev().skip(1);
+        let mut earlier = s.tree_calls.iter().rev().skip(1);
         let Some(&TreeCall {
             part: None,
             call: TestCall::Write(idx),
             failed: true,
             ..
-        }) = earlier.skip_while(|c| Self::call_only_reads(c.call)).next()
+        }) = earlier.find(|c| !Self::call_only_reads(c.call))
         else {
             return false;
         };
