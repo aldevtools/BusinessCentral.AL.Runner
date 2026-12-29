@@ -189,8 +189,9 @@ impl Session {
             .enumerate()
             .filter(|(_, c)| matches!(c.binding, ir::Binding::Field(p) if p == pos))
             .all(|(i, c)| {
-                // Directly in the content area: no group or repeater around it.
+                // Directly in the content area: no group or repeater around it, and not area(FactBoxes).
                 let placed = c.parent.is_none()
+                    && !c.factbox
                     && c.owner.is_none()
                     && c.ext_modifies.is_empty()
                     && !c.moved
