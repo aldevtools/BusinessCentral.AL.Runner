@@ -251,6 +251,41 @@ impl Session {
         base.borrow_mut().exts.push((ext as u32, inst.clone()));
         inst
     }
+
+    /// The extensions, with their instances on `base`, that a save from the report's request page handler runs: those of
+    /// `extensions` whose instance the page holds (`on_page`), and those the page does not show in one of two shapes. A report
+    /// that takes layout properties of its extensions runs every extension. Else an extension that adds no data item and no
+    /// column runs too (issue 12412, two extensions of which one adds to the page); one that adds some stays left out, as
+    /// BC's answer for it is not measured.
+    pub(crate) fn request_page_extensions(
+        &mut self,
+        base: &Inst,
+        extensions: &[usize],
+        on_page: &[usize],
+        layouts_taken: bool,
+    ) -> Vec<(Inst, usize)> {
+        use al_builtins::assumptions::{Assumption, assume};
+        let mut run = Vec::new();
+        for &e in extensions {
+            if !on_page.contains(&e) && !layouts_taken {
+                let Some(x) = self.engine.program.objects[e].report_ext.as_ref() else {
+                    continue;
+                };
+                if !x.added.is_empty() || !x.adds.is_empty() {
+                    continue;
+                }
+                let triggers = x.on_pre.is_some()
+                    || x.on_post.is_some()
+                    || x.on_pre_rendering.is_some()
+                    || !x.modifies.is_empty();
+                if triggers {
+                    assume(Assumption::ReportExtensionLayoutProperties);
+                }
+            }
+            run.push((self.report_extension_state(base, e), e));
+        }
+        run
+    }
 }
 
 /// The arguments of the SaveAs the cells of `admit_start` call: to XML, into a stream, empty parameters, no RecordRef.

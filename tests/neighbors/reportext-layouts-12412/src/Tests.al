@@ -329,7 +329,7 @@ codeunit 50114 "RLN Page Tests"
     [RequestPageHandler]
     procedure PreviewHandler(var P: TestRequestPage "NxqR Page")
     begin
-        Seen := Format(P.Preview.Visible());
+        Seen := Format(P.Preview().Visible());
         P.Cancel().Invoke();
     end;
 }

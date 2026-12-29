@@ -192,6 +192,8 @@ reportextension 50221 "y Rx0,0" extends "Rx0,0"
 report 50122 "NxqR Page"
 {
     dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = filter(1 .. 2)); column(Number; Number) { } } }
+    requestpage { layout { area(Content) { field(Opt; Opt) { ApplicationArea = All; } } } }
+    var Opt: Integer;
 }
 reportextension 50122 "x NxqR Page" extends "NxqR Page" { RDLCLayout = './l/x122.rdlc'; }
 
