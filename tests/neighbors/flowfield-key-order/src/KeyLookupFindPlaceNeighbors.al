@@ -317,4 +317,62 @@ codeunit 69614 "FFS Tests"
         Rename('P', 'T');
         L.Find('>');
     end;
+
+    // `>` and `<` after a write of a lookup source in another table, and after the variable's own Modify of the field the
+    // lookup reads by: no open probe has them.
+    local procedure WriteSource()
+    var
+        S: Record "FUB Source";
+    begin
+        S.Get('Y');
+        S.Rank := 'T';
+        S.Modify();
+    end;
+
+    [Test]
+    procedure FindGreater_SourceWrittenAfterAGet_NotRun()
+    var
+        L: Record "FUB Line";
+    begin
+        ReadE(L);
+        WriteSource();
+        L.Find('>');
+    end;
+
+    [Test]
+    procedure FindLess_SourceWrittenAfterAFindSet_NotRun()
+    var
+        L: Record "FUB Line";
+    begin
+        Seed();
+        L.SetCurrentKey(ByRank);
+        L.FindSet();
+        L.Next();
+        WriteSource();
+        L.Find('<');
+    end;
+
+    [Test]
+    procedure FindGreater_AfterOwnModifyOfTheLink_NotRun()
+    var
+        L: Record "FUB Line";
+    begin
+        ReadE(L);
+        L.Link := 'Y';
+        L.Modify();
+        L.Find('>');
+    end;
+
+    [Test]
+    procedure FindLess_AfterOwnModifyOfTheLink_NotRun()
+    var
+        L: Record "FUB Line";
+    begin
+        Seed();
+        L.SetCurrentKey(ByRank);
+        L.FindLast();
+        L.Link := 'X';
+        L.Modify();
+        L.Find('<');
+    end;
 }
