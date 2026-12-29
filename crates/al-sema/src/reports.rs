@@ -1962,19 +1962,20 @@ fn pinned_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> boo
         })
 }
 
-/// Whether item `j` of the extension has a DataItemLink without DataItemLinkReference and stands, directly or through the
-/// extension's own items, at another extension's item: its parent is then not measured. `pinned_sibling` keeps what ran
+/// Refuses item `j` of the extension if it has a DataItemLink without DataItemLinkReference and stands, directly or through
+/// the extension's own items, at another extension's item: its parent is then not measured. `pinned_sibling` keeps what ran
 /// before the assumption `report-dependency-sibling-items`.
-fn unmeasured_implicit_link(
+fn refuse_implicit_link(
     cx: &ExtContext,
     j: usize,
     pinned_owner: bool,
     placement: impl Fn(&str) -> Option<ir::ItemAnchor>,
-) -> bool {
+    reasons: &mut Vec<String>,
+) {
     let mut root = &cx.layout.items[j];
     let has = |name: &str| root.section.properties().any(|p| p.name().eq_ignore_ascii_case(name));
     if !has("DataItemLink") || has("DataItemLinkReference") {
-        return false;
+        return;
     }
     for own in cx.layout.items[..j].iter().rev() {
         if root.target.as_ref().is_some_and(|t| t.eq_ignore_ascii_case(&own.name)) {
@@ -1982,7 +1983,12 @@ fn unmeasured_implicit_link(
         }
     }
     let anchor = root.target.as_deref().and_then(placement);
-    anchor.is_some_and(|a| matches!(a, ir::ItemAnchor::Foreign(_)) && !(pinned_owner && pinned_sibling(cx, root, a)))
+    if anchor.is_some_and(|a| matches!(a, ir::ItemAnchor::Foreign(_)) && !(pinned_owner && pinned_sibling(cx, root, a))) {
+        reasons.push(format!(
+            "dataitem {}: DataItemLink without DataItemLinkReference on an item at another extension's item is not pinned",
+            cx.layout.items[j].name
+        ));
+    }
 }
 
 /// The IR of the `modify` section `sec` of data item `item`.
@@ -2225,12 +2231,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
                 raw.name
             ));
         }
-        if unmeasured_implicit_link(cx, j, pinned_owner, placement_index) {
-            reasons.push(format!(
-                "dataitem {}: DataItemLink without DataItemLinkReference on an item at another extension's item is not pinned",
-                raw.name
-            ));
-        }
+        refuse_implicit_link(cx, j, pinned_owner, placement_index, &mut reasons);
         added.push(ir::AddedItem {
             item,
             base_parent,
