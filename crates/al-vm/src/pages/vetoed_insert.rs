@@ -65,7 +65,7 @@ pub struct VetoedInsert {
 
 /// How the page with the vetoed new row was opened: it decides which later calls are measured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Route {
+pub enum Route {
     /// The test's OpenNew (or any open of the host, for a part): the table of the module header.
     OpenNew,
     /// The test's OpenEdit and New on a list: Close raises once, and a SetValue outside the key is silent.
@@ -202,7 +202,7 @@ impl Session {
     }
 
     /// How the page `root` with the new row came to be, when it is measured; `None` for every other page.
-    fn vetoed_insert_route(root: &St, column: Column, temporary: bool) -> Option<Route> {
+    pub(super) fn vetoed_insert_route(root: &St, column: Column, temporary: bool) -> Option<Route> {
         use super::page_run_close::PageRunCall::StaticWithoutRecord;
         let r = root.borrow();
         if temporary {
@@ -229,39 +229,17 @@ impl Session {
         }
     }
 
-    /// The column of the row of `st` on the page types the cells of the vetoed and stored-key writes have (corpus PR
-    /// 3020): a Card or a list without parts, or a ListPart on a Card, none with AutoSplitKey.
-    pub(super) fn measured_write_column(&self, st: &St) -> Option<Column> {
-        if self.has_auto_split_key(st) {
-            return None;
-        }
-        let page_type = |p: &St| self.engine.object_facts[p.borrow().object as usize].page_type_lower();
-        let root = Self::tree_root(st).0;
-        if !Rc::ptr_eq(&root, st) {
-            let part = page_type(st) == "listpart" && self.is_list(st) && page_type(&root) == "card";
-            return part.then_some(Column::Part);
-        }
-        match page_type(st) {
-            _ if !st.borrow().parts.is_empty() => None,
-            "list" if self.is_list(st) => Some(Column::List),
-            "card" if !self.is_list(st) => Some(Column::Card),
-            _ => None,
-        }
-    }
-
     /// Keeps the new row of `st` that a No just vetoed at a write, when the page is one of the measured columns and routes.
     pub(super) fn hold_vetoed_insert(&mut self, st: &St, rec: &Rec) -> Result<Held, Signal> {
         let root = Self::tree_root(st).0;
         let hosted = !Rc::ptr_eq(&root, st);
-        let Some(column) = self.measured_write_column(st) else {
+        let Some(column) = self.measured_column(st).filter(|_| !self.pages.unmeasured_save) else {
             return Ok(Held::Unmeasured);
         };
         let Some(route) = Self::vetoed_insert_route(&root, column, rec.borrow().temporary) else {
             return Ok(Held::Unmeasured);
         };
-        // Every cell has a typed key: a blank one is not measured.
-        let table = self.table(rec)?;
-        if Self::key_is_blank(rec, &table)? || self.stored_row(rec)?.is_some() {
+        if self.stored_row(rec)?.is_some() {
             return Ok(Held::Unmeasured);
         }
         if route == Route::Lookup {

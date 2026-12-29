@@ -35,7 +35,7 @@ impl Session {
             .any(|(n, r)| n == "onmodifyrecord" && super::has_exit(&engine.program.objects[object].routines[*r].body));
         let next = Self::root_page(st).borrow().tree_calls.last().map(|c| c.call);
         let measured = matches!(next, Some(pinned_shape::TestCall::Page(PageMethod::Next)))
-            && matches!(self.measured_write_column(st), Some(Column::List | Column::Part))
+            && matches!(self.measured_column(st), Some(Column::List | Column::Part))
             && !rec.borrow().temporary
             && !self.pages.own_exited
             && !self.pages.ext_vetoed;

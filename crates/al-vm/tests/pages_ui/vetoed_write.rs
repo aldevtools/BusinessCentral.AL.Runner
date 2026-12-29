@@ -80,6 +80,12 @@ page 75472 "VW Split List"
     layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
     trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin exit(false); end;
 }
+page 75473 "VW Exit No Insert List"
+{
+    PageType = List; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin exit(false); end;
+}
 codeunit 75469 VW
 {
     procedure WorksheetWrite(): Text
@@ -93,6 +99,11 @@ codeunit 75469 VW
         Seed(); P.OpenNew(); P.Id.SetValue(1); P.Name.SetValue('b'); P.Close(); exit(Rows());
     end;
     procedure BlankKeyWrite(): Text
+    var P: TestPage "VW Exit No Insert List";
+    begin
+        Seed(); P.OpenNew(); P.Name.SetValue('b'); P.Close(); exit(Rows());
+    end;
+    procedure BlankKeyNamedWrite(): Text
     var P: TestPage "VW List";
     begin
         Seed(); P.OpenNew(); P.Name.SetValue('b'); P.Close(); exit(Rows());
@@ -257,6 +268,12 @@ fn an_unmeasured_page_or_key_keeps_mains_silent_veto() {
     for proc in ["WorksheetWrite", "SplitWrite", "BlankKeyWrite"] {
         assert_eq!(text(run_in(SRC, "VW", proc)), "2a,3c,", "{proc}");
     }
+    // Main refuses a named No there.
+    let r = run_in(SRC, "VW", "BlankKeyNamedWrite");
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(w)) if w.contains("named return value set to false")),
+        "{r:?}"
+    );
     assert_eq!(take_hits(), Vec::<Assumption>::new());
 }
 

@@ -833,7 +833,7 @@ codeunit 75355 T
     var P: TestPage "RT Own No Card";
     begin
         Setup(); P.OpenNew(); P."Code".SetValue('N1');
-        P.Name.SetValue('new'); exit(Done());
+        asserterror P.Name.SetValue('new'); exit(GetLastErrorCode());
     end;
     procedure OwnNoSilentExtClose(): Text
     var P: TestPage "RT Own No Card";
@@ -1098,8 +1098,9 @@ fn a_named_no_is_served_outside_the_pinned_card() {
     served("FalseGoToKeyMissClose", "M R1 edited; | R1=start R2=second (2 rows)");
 }
 
-/// The body stored the row itself and answers Yes: the platform's insert meets a duplicate, as after any Yes (BC reports it
-/// as a TestValidation error, which the runner does not do for any trigger yet).
+/// The body stored the row itself and answers Yes: the platform's insert meets a duplicate, which BC reports as a
+/// TestValidation error (corpus PR 3020, OwnInsertThenYesAlreadyExistsOnPage and OwnInsertThenYesAlreadyExistsOnExtension; a
+/// list as the standalone cells `c.I.List`).
 #[test]
 fn a_yes_after_the_body_stored_the_row_is_a_duplicate() {
     for proc in [
@@ -1111,7 +1112,7 @@ fn a_yes_after_the_body_stored_the_row_is_a_duplicate() {
     ] {
         let r = run_in(SRC, "T", proc);
         assert!(
-            matches!(&r, Err(Signal::Error(e)) if e.code == "DB:RecordExists"),
+            matches!(&r, Err(Signal::Error(e)) if e.code == "TestValidation" && e.message.contains("already exists")),
             "{proc}: {r:?}"
         );
     }
@@ -1130,11 +1131,7 @@ fn an_extension_whose_exit_did_not_run_saves() {
 /// raises the filtered-view error, at Close nothing (corpus PR 3020; standalone cells `exitfalse+none:N k1 nb`, `N k1 C`).
 #[test]
 fn an_own_no_beside_a_silent_extension_raises_at_the_write() {
-    let r = run_in(SRC, "T", "OwnNoSilentExtWrite");
-    assert!(
-        matches!(&r, Err(Signal::Error(e)) if e.code == "TestValidation"),
-        "{r:?}"
-    );
+    assert_eq!(text(run_in(SRC, "T", "OwnNoSilentExtWrite")), "TestValidation");
     assert_eq!(
         text(run_in(SRC, "T", "OwnNoSilentExtClose")),
         "| R1=start R2=second (2 rows)"
@@ -1222,10 +1219,10 @@ fn a_negated_preset_is_a_named_no() {
 /// The controls of the test above: `Ok := true` ran, so the value is the trigger's own and the answer is main's.
 #[test]
 fn an_assigned_named_yes_is_served_in_the_same_shapes() {
-    // The insert of the row the trigger stored itself is main's answer: the duplicate error.
+    // The insert of the row the trigger stored itself: standalone cell `b.I.O.selfsave.n.settrue`, `N k1 nb C`.
     let r = run_in(SRC, "T", "NamedSelfTrueNew");
     assert!(
-        matches!(&r, Err(Signal::Error(e)) if e.code == "DB:RecordExists"),
+        matches!(&r, Err(Signal::Error(e)) if e.code == "TestValidation" && e.message.contains("already exists")),
         "{r:?}"
     );
     clean("NamedSetRaisedEdit", "T-mod R1 edited; | R1=edited R2=second (2 rows)");

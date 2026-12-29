@@ -53,7 +53,7 @@ impl Session {
     /// `st` holds a new row, and `root`, its page or its host, was opened by the test: a Card or List without a part, or a
     /// ListPart, on a stored table, with an OnInsertRecord of its own or of an extension.
     pub(super) fn new_row_of_test_page(&self, st: &St, root: &St) -> bool {
-        let shape = self.measured_write_column(st).is_some();
+        let shape = self.measured_column(st).is_some();
         let opened = {
             let r = root.borrow();
             r.opened_by_test && !r.modal && !r.lookup && matches!(r.opened_in(), PageMode::Edit | PageMode::New)
@@ -78,6 +78,10 @@ impl Session {
             return Ok(false);
         }
         let table = self.table(&rec)?;
+        // No cell has a blank key (`measured_save.rs`).
+        if Self::key_is_blank(&rec, &table)? {
+            return Ok(false);
+        }
         let fields = rec.borrow().fields.to_vec();
         let identification = self.identification(&table, &fields)?;
         Ok(*e.message

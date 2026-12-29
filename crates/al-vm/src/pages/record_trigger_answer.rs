@@ -11,10 +11,11 @@
 //!   (assumption `page-trigger-answer-starts-yes`).
 //!
 //! What keeps the earlier answer:
-//! - A row that changed before OnModifyRecord, except `test_changed_row_cell`: a refusal, or the extension's veto.
+//! - Every save outside the measured pages, opens and keys (`measured_save.rs`), and a row that changed before
+//!   OnModifyRecord, except `test_changed_row_cell`: a refusal, or the extension's veto.
 //! - A No of the page's own `exit(value)` alone: the silent veto (`only_own_exit`).
 //!
-//! Where another No ends: `veto_raises_at_write` (the insert a write makes) and `refuse_unmeasured_veto` (the other calls).
+//! Where another No ends: `vetoed_insert.rs` (the insert a write makes) and `refuse_unmeasured_veto` (the other calls).
 //! Where a changed row raises BC's not-up-to-date at a Close: `version_held_at_close` and `written_by_trigger`.
 //!
 //! Entry points: `own_record_trigger_answer` and `note_ext_trigger_answer` (from `page_trigger_answer`), the veto and
@@ -75,7 +76,7 @@ impl Session {
             // corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord agrees: its `case` runs no exit and sets Rec to
             // row 2, and the save leaves both rows as they were (`row1` a, `row2` b).
             if !self.probe_cell(st, name, ProbeForm::Cond)? && !self.mod_mode_cell(st, name)? {
-                if self.pages.stale_row {
+                if self.pages.unmeasured_save {
                     return unsupported(format!(
                         "the page's {name} trigger ended without running its exit(value) (measured only for the probe's Card)"
                     ));
@@ -97,6 +98,11 @@ impl Session {
         // corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext,
         // corpus:"PG6 RT Trigger Return"/False_Modify_SetValueClose _Close: `Ok := false;` vetoes.
         if !self.probe_cell(st, name, ProbeForm::False)? {
+            if self.pages.unmeasured_save {
+                return unsupported(format!(
+                    "the page's {name} trigger ended with its named return value set to false (measured only for the probe's Card)"
+                ));
+            }
             assume(Assumption::PageTriggerAnswerStartsYes);
         }
         Ok(Some(false))
@@ -111,9 +117,11 @@ impl Session {
         let states = super::has_value_exit(&routine.body);
         if matches!(name, "oninsertrecord" | "onmodifyrecord") {
             let preset = states && !self.exited_with_value && routine.ret_local.is_none();
-            if preset && self.pages.stale_row {
-                // Main's veto, for a row that changed before the save and that nobody measured.
-                self.pages.ext_answers.push(false);
+            if self.pages.unmeasured_save {
+                // Main's answer: an exit that did not run is a veto, and a trigger without one is not read.
+                if states {
+                    self.pages.ext_answers.push(b && !preset);
+                }
                 return;
             }
             self.pages.ext_preset |= preset;
@@ -155,20 +163,13 @@ impl Session {
         self.pages.own_exited && !self.pages.ext_vetoed && !self.pages.ext_preset
     }
 
-    /// Whether the insert a write outside the key makes, which a No just vetoed, raises the filtered-view error (corpus PR
-    /// 3020): on a page opened with OpenNew, when no row has the key. After OpenEdit and New a list raises nothing there
-    /// (corpus:"LT UE Trigger Tests"/NewRow_FirstExtensionAnswersFalse), so that stays refused. A page whose own
-    /// `exit(false)` ran keeps the silent veto it always had.
-    pub(super) fn veto_raises_at_write(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+    /// A No that vetoed the insert a write outside the key makes, on a page `hold_vetoed_insert` did not hold. The page's
+    /// own `exit(value)` keeps the silent veto it always had, and so does a row the trigger stored itself.
+    pub(super) fn refuse_unmeasured_write_veto(&mut self, rec: &Rec) -> Result<(), Signal> {
         if self.only_own_exit() || self.stored_row(rec)?.is_some() {
-            return Ok(false);
+            return Ok(());
         }
-        if st.borrow().mode != PageMode::New {
-            return unsupported(
-                "OnInsertRecord vetoed the insert of a SetValue on a page not opened with OpenNew (not pinned)",
-            );
-        }
-        Ok(true)
+        unsupported("OnInsertRecord vetoed the insert of a SetValue on a page not opened with OpenNew (not pinned)")
     }
 
     /// A No that vetoed the insert at a call other than a write: BC and the runner agree at Close, at New and at a built-in

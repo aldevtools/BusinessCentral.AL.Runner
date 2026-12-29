@@ -374,6 +374,7 @@ mod lookup_start;
 mod lookup_trigger;
 mod marked_only_action;
 mod marked_refill_goto;
+mod measured_save;
 mod modal_after_action;
 mod modal_answer;
 mod modify_denied;
@@ -1024,7 +1025,10 @@ impl Session {
         self.pages.own_exited = false;
         self.pages.ext_preset = false;
         self.pages.stale_row = name == "onmodifyrecord" && self.unmeasured_stale_row(st)?;
+        let unmeasured = self.pages.stale_row || self.unmeasured_save(st, name)?;
+        self.pages.unmeasured_save = unmeasured;
         let v = self.page_trigger(st, name, args)?;
+        self.pages.unmeasured_save = unmeasured; // The trigger's code can save another page.
         let own = self.own_record_trigger_answer(st, name, routine, v)?;
         // OnInsertRecord and OnModifyRecord of the page extensions: all of them run, the page's first, whatever the others
         // answered, and one false answer of an extension vetoes the insert or the modify (testpage/

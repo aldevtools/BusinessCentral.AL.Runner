@@ -1232,22 +1232,15 @@ impl Session {
             self.set_xrec(st);
             return Ok(());
         }
-        if go == Some(false) && by_write && self.veto_raises_at_write(st, &rec)? {
-            // The insert of a SetValue is vetoed: the SetValue raises
-            // the filtered-view error and nothing is stored (corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose
-            // False_Insert_OpenNewSetValueClose `end|text`, `log` `I N1 ; `).
-            // What the page holds afterwards is not measured: every later call on it, Close too, is refused.
-            {
-                let mut s = st.borrow_mut();
-                s.unpinned_state =
-                    Some("a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)".into());
-                s.unpinned_close = true;
-            }
-            return Err(view_filtered_error());
-        }
         if go == Some(false) {
-            if !by_write {
-                self.refuse_unmeasured_veto(st)?;
+            if self.pages.ext_vetoed && self.pages.unmeasured_save {
+                return unsupported(
+                    "a page extension's OnInsertRecord answered false on a page that is not a top-level list (not pinned)",
+                );
+            }
+            match by_write {
+                true => self.refuse_unmeasured_write_veto(&rec)?,
+                false => self.refuse_unmeasured_veto(st)?,
             }
             // A trigger that inserted the row itself and answered false leaves the page on a stored row: its next edit is
             // a modify (as for a template step in `start_draft`). Pinned for a database table, in a card (OpenNew) and a list
