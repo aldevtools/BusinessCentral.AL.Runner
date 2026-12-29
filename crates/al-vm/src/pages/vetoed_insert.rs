@@ -48,9 +48,32 @@ pub struct VetoedInsert {
     part: Option<St>,
     /// The typed row. The page shows it after each of the errors, which would else undo the SetValue.
     typed: Vec<Value>,
+    /// The insert ran before the SetValue stored its value: `typed` is taken again after the write.
+    awaits_value: bool,
 }
 
 impl Session {
+    /// Whether the insert a SetValue on `st` just made was vetoed and held: its error waits until the value is written.
+    pub(super) fn vetoed_insert_awaits_value(st: &St) -> bool {
+        let root = Self::tree_root(st).0;
+        let r = root.borrow();
+        r.vetoed_insert.as_ref().is_some_and(|v| v.awaits_value)
+    }
+
+    /// The SetValue whose insert was vetoed has stored its value: the page keeps the row with it (the shown value and
+    /// OnModifyRecord's Rec in the `VetoedWrite*` cells).
+    pub(super) fn vetoed_insert_value_written(&mut self, st: &St) {
+        if !Self::vetoed_insert_awaits_value(st) {
+            return;
+        }
+        let typed = self.page_rec(st).borrow().fields.to_vec();
+        let root = Self::tree_root(st).0;
+        if let Some(v) = &mut root.borrow_mut().vetoed_insert {
+            v.typed = typed;
+            v.awaits_value = false;
+        }
+    }
+
     /// Keeps the new row of `st` that a No just vetoed at a write, when the page is one of the measured columns. The caller
     /// raises the filtered-view error then.
     pub(super) fn hold_vetoed_insert(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
@@ -83,6 +106,7 @@ impl Session {
             step: Step::Kept,
             part: hosted.then(|| st.clone()),
             typed: rec.borrow().fields.to_vec(),
+            awaits_value: true,
         });
         assume(Assumption::PageTriggerAnswerStartsYes);
         Ok(true)
@@ -119,6 +143,7 @@ impl Session {
             step,
             part,
             typed,
+            ..
         }) = root.borrow().vetoed_insert.clone()
         else {
             return Ok(None);

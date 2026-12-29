@@ -55,7 +55,10 @@ impl Session {
             self.control_set_value_now(st, idx, args),
             self.pages.set_value_insert_error.take(),
         ) {
-            (Ok(_), Some(failed_insert)) => Err(failed_insert),
+            (Ok(_), Some(failed_insert)) => {
+                self.vetoed_insert_value_written(st);
+                Err(failed_insert)
+            }
             (Ok(_), None) if no_row => Err(row_not_found()),
             (r, _) => r,
         };
@@ -221,7 +224,8 @@ impl Session {
 
     /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
     /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
-    /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
+    /// two errors raised once the value is written: the insert on the row OnOpenPage inserted
+    /// (`set_value_insert_hits_onopenpage_row`) and a vetoed insert whose row the page keeps (`vetoed_insert.rs`).
     pub(super) fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let writes = self.write_mark();
         let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
@@ -233,6 +237,10 @@ impl Session {
             return Err(self.insert_trigger_error(st, e, writes)?);
         }
         match activated {
+            Err(e) if Self::vetoed_insert_awaits_value(st) => {
+                self.pages.set_value_insert_error = Some(e);
+                Ok(())
+            }
             Err(Signal::Error(e)) => match self.set_value_insert_hits_onopenpage_row(st, &e)? {
                 Some(signal) => {
                     self.pages.set_value_insert_error = Some(signal);
