@@ -679,6 +679,8 @@ pub struct PageState {
     pub static_run_record_only: bool,
     /// What page code assigned to `CurrPage.Editable` while this page opened (`OpenEditable`). Set again at each open.
     pub open_editable: OpenEditable,
+    /// `LookupMode` was called and `open_editable` forgot an assignment (`lookup_ok_assigned.rs`).
+    pub open_editable_forgotten: bool,
     /// Page code assigned `CurrPage.Editable` after the page opened (a row trigger, an action, a procedure another page
     /// called). Set again at each open.
     pub editable_set_after_open: bool,
@@ -1952,6 +1954,7 @@ impl PageState {
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
         self.filter_reading = Default::default();
+        self.open_editable_forgotten |= self.open_editable != OpenEditable::Unset;
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
         self.empty_selection_given = false;
@@ -2015,23 +2018,35 @@ pub enum OpenEditable {
     Unset,
     /// One assignment, in OnOpenPage, of this value.
     InOpenPage(bool),
-    /// An assignment in OnInit, or more than one.
+    /// At most one assignment in OnInit, then any number in OnOpenPage: the OnInit value and the last OnOpenPage one.
+    Assigned {
+        init: Option<bool>,
+        open: Option<bool>,
+    },
+    /// More than one assignment in OnInit.
     Other,
 }
 
 impl OpenEditable {
     /// Page code assigns `on` while the page opens.
     pub(crate) fn assigned(self, on: bool) -> Self {
+        let open = Some(on);
         match self {
             OpenEditable::Unset => OpenEditable::InOpenPage(on),
-            _ => OpenEditable::Other,
+            OpenEditable::InOpenPage(_) => OpenEditable::Assigned { init: None, open },
+            OpenEditable::Assigned { init, .. } => OpenEditable::Assigned { init, open },
+            OpenEditable::Other => OpenEditable::Other,
         }
     }
 
-    /// OnInit has run: an assignment made in it is `Other`.
+    /// OnInit has run: what was assigned so far was assigned in it.
     pub(crate) fn after_init(self) -> Self {
         match self {
             OpenEditable::Unset => OpenEditable::Unset,
+            OpenEditable::InOpenPage(on) => OpenEditable::Assigned {
+                init: Some(on),
+                open: None,
+            },
             _ => OpenEditable::Other,
         }
     }

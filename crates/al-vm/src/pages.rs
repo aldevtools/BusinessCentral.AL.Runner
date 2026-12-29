@@ -374,6 +374,7 @@ mod lookup_trigger;
 mod marked_only_action;
 mod marked_refill_goto;
 mod modal_after_action;
+mod lookup_ok_assigned;
 mod modal_answer;
 mod modify_denied;
 pub(crate) mod modify_record_xrec;
