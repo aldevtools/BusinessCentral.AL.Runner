@@ -13,7 +13,8 @@ impl Session {
     /// twice and runs OnAfterGetCurrRecord, without that trigger it ends before the two reads
     /// (corpus-pr2947:"PGWR Empty BOTH Tests" E_Fld_Edit_BOTH_N2_First_UpdF `R101;R102;R101;R101;C101;`,
     /// E_Fld_Edit_BOTH_N3_Get102_UpdF; corpus-pr2947:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N2_Last_UpdF `R102;R101;`;
-    /// the same for OpenView, `Update(true)` and one row).
+    /// the same for OpenView, `Update(true)` and one row). A stored table, assumption `stored-worksheet-header-fill`:
+    /// corpus-pr3060:"PGWF SF Both Tests"/More, and a tree corpus-pr3060:"PGWF Tree None Tests"/N5_A_First.
     /// On a page `plain_refill_page` accepts, by the first call after the open. `by_update`: the OnValidate ran
     /// `CurrPage.Update`. Returns whether it handled the refresh.
     pub(super) fn reread_refill_of_page_empty_at_open(&mut self, st: &St, by_update: bool) -> Result<bool, Signal> {
@@ -38,7 +39,9 @@ impl Session {
     /// A header field's refill of a page whose stored rows a header field filled before (`ClientArrival::stored_fill`):
     /// the client keeps its row when its key is in the view again, else it goes to Rec's row. Built without
     /// OnAfterGetCurrRecord and for a view the OnValidate left as it was. A third fill is built with OnAfterGetRecord or on a
-    /// tree; on a flat or indented page without row triggers it is not measured.
+    /// tree; on a flat or indented page without row triggers it is not measured (assumption `stored-worksheet-header-fill`:
+    /// corpus-pr3060:"PGWF SF None Tests"/Other, corpus-pr3060:"PGWF SF Agr Tests"/Fewer,
+    /// corpus-pr3060:"PGWF SF Tree Agr Tests"/More, corpus-pr3060:"PGWF SF Ind Tests"/Same).
     pub(super) fn reread_next_refill(&mut self, st: &St, start: &ValidateStart, by_update: bool) -> Result<(), Signal> {
         let third = matches!(st.borrow().client_arrival.stored_fill, StoredFill::Later { .. })
             && !self.declares(st, "onaftergetrecord")
@@ -54,8 +57,10 @@ impl Session {
         self.refuse_row_after_update()
     }
 
-    /// A header field's OnValidate that ran no `CurrPage.Update` on a filled page: BC shows a second fill as with it (cells
-    /// `Same_NoUpd`, `More_NoUpd`, `Fewer_NoUpd`). One that filled no rows changes nothing, when it left the view and Rec's
+    /// A header field's OnValidate that ran no `CurrPage.Update` on a filled page: BC shows a second fill as with it
+    /// (assumption `stored-worksheet-header-fill`:
+    /// corpus-pr3060:"PGWF SF None Tests"/Same_NoUpd, corpus-pr3060:"PGWF SF None Tests"/More_NoUpd,
+    /// corpus-pr3060:"PGWF SF Agr Tests"/Fewer_NoUpd). One that filled no rows changes nothing, when it left the view and Rec's
     /// key. A trigger that turned MarkedOnly on or ran CurrPage.SaveRecord is not measured.
     pub(super) fn reread_later_fill_without_update(&mut self, st: &St, start: &ValidateStart) -> Result<(), Signal> {
         if matches!(
@@ -171,7 +176,11 @@ impl Session {
                 return Ok(false);
             }
         }
-        assume(Assumption::TempWorksheetRefillReadOrder);
+        assume(if rec.borrow().temporary {
+            Assumption::TempWorksheetRefillReadOrder
+        } else {
+            Assumption::StoredWorksheetHeaderFill
+        });
         if level.is_some() {
             rec.borrow_mut().filters = Self::full_view(&rec).borrow().filters.clone();
         }
@@ -252,14 +261,15 @@ impl Session {
         let Some(at) = at else {
             return self.refuse_row_after_update();
         };
-        assume(Assumption::TempWorksheetRefillReadOrder);
+        assume(Assumption::StoredWorksheetHeaderFill);
         self.read_held_row(st, at)
     }
 
     /// An action on a page whose stored rows a header field filled. With OnAfterGetRecord BC reads the client's row twice before
     /// the trigger and the view again after it; on a tree the rows after an action that fills it again differ. Neither is built,
-    /// nor an action after `Update(true)`, with OnAfterGetCurrRecord, or on an indented page after the first fill (cell `R` of
-    /// the flat page after the first and after a second fill, of the indented one after a second fill).
+    /// nor an action after `Update(true)`, with OnAfterGetCurrRecord, or on an indented page after the first fill. Served
+    /// (assumption `stored-worksheet-header-fill`): the flat page after a fill, corpus-pr3060:"PGWF Act Tests"/F1_Read, and
+    /// the indented one after a second fill, corpus-pr3060:"PGWF SF Ind Tests"/Same.
     pub(super) fn refuse_action_on_refilled_page(&mut self, st: &St) -> Result<(), Signal> {
         let (first, saved) = match st.borrow().client_arrival.stored_fill {
             StoredFill::None | StoredFill::FirstWithoutUpdate => return Ok(()),
