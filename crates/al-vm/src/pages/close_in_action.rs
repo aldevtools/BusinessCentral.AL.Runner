@@ -1,6 +1,8 @@
 //! `CurrPage.Close()` in an action of a list: the row and view the list showed come back into Rec, and the client reads the
 //! row once more after the action. Entry points: `restore_shown_row_on_close`, `read_after_close_in_action`.
 //!
+//! From the new-row line of a header filter: `filter_line_close` (`filter_new_line/assigned.rs`).
+//!
 //! An error in that close leaves the page open (`close_error_queued`, corpus PR 2643).
 //!
 //! Two paths. The measured path (`close_in_action_measured`; without an assumption where the pinned read back ends the same) puts back what the action started with, whatever the action did
@@ -19,6 +21,9 @@ pub(super) fn refuse_moved_close<T>() -> Result<T, Signal> {
 
 impl Session {
     pub(super) fn restore_shown_row_on_close(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().open {
+            self.filter_line_close(st)?;
+        }
         let Some(shown) = st.borrow().action_shown_row.clone() else {
             return Ok(());
         };

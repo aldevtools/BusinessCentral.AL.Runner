@@ -234,7 +234,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         }
     }
     resources.sort();
-    if let Some(logo) = manifest["logo"].as_str().map(|l| dir.join(l)).filter(|l| is_outside(l)) {
+    if let Some(logo) = al_deps::load::folder_logo_path(dir, manifest["logo"].as_str()).filter(|l| is_outside(l)) {
         outside.push(logo);
     }
     let manifest = Manifest {
