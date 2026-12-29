@@ -117,7 +117,12 @@ impl Writer {
             Some(ap.to_string())
         } else {
             let written = looked_up.clone().filter(|q| mapped(&self.scope, q).as_deref() == Some(uri));
-            written.or_else(|| scope_prefix(&self.scope, uri))
+            let nearest = scope_prefix(&self.scope, uri);
+            // `InnerXml` takes the tree's choice, which can differ from the nearest one written (X38).
+            if !self.path.whole && written.is_some() && written != nearest {
+                assume(Assumption::XmlMadeUpPrefix);
+            }
+            written.or(nearest)
         };
         if let Some(p) = declared {
             self.path.implied |= !tag.bound.contains(&p);
