@@ -623,6 +623,7 @@ impl Session {
                 // PW_RaisedEvents_ProcessingOnlyRuns `SubstituteReport(86147,Execute,in=-1)`).
                 let number = self.substitute_static(args.first(), 2, parameters.as_deref().unwrap_or(""))?;
                 let (inst, schema) = self.report_start_by_number(id, number.as_ref().or(args.first()))?;
+                self.admit_execute_by_id(schema.object, parameters.as_deref(), args.get(2))?;
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
@@ -2273,10 +2274,10 @@ impl Session {
         let mut output = SaveOutput::Dataset;
         // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
         let mut document_ready = false;
-        let save_call = dependency_items::save_call(&format, &parameters, record_ref, &target);
+        let save_shape = dependency_items::save_shape(&format, &parameters, record_ref, &target);
         let (inst, schema, quit) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
-            self.admit_start(inst.borrow().object as usize, Start::SaveVariable(save_call))?;
+            self.admit_start(inst.borrow().object as usize, Start::SaveVariable(save_shape))?;
             let schema = self.report_schema_started(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
             // false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
@@ -2290,7 +2291,7 @@ impl Session {
             (inst, schema, quit)
         } else {
             let (mut inst, mut schema) = self.report_start_by_number(id, args.first())?;
-            self.admit_start(schema.object, Start::SaveById(save_call))?;
+            self.admit_start(schema.object, Start::SaveById(save_shape))?;
             // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
             // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
@@ -2303,7 +2304,7 @@ impl Session {
             {
                 if let Some(n) = self.substitute_static(args.first(), 4, &parameters)? {
                     (inst, schema) = self.report_start_by_number(id, Some(&n))?;
-                    self.admit_start(schema.object, Start::SaveById(save_call))?;
+                    self.admit_start(schema.object, Start::SaveById(save_shape))?;
                 }
             }
             // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
@@ -2329,7 +2330,7 @@ impl Session {
                 let xml = Value::Text(parameters.to_string().into());
                 if let Some(new_id) = self.raise_substitute_save(&schema, xml)? {
                     let (i, s) = self.report_start_by_number(id, Some(&Value::Integer(new_id)))?;
-                    self.admit_start(s.object, Start::SaveById(save_call))?;
+                    self.admit_start(s.object, Start::SaveById(save_shape))?;
                     if !self.save_as_raises_events(&s, &format, &parameters, record_ref, &target, true) {
                         return unsupported(format!(
                             "SubstituteReport set report {new_id} \"{}\" for an Xml SaveAs: only a report with an RDLC layout \

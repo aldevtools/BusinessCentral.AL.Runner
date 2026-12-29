@@ -732,6 +732,7 @@ impl Session {
                 })
                 .collect()
         };
+        let ext = self.page_save_extensions(inst, schema.report()).unwrap_or(ext);
         let run = self.report_run_for(object, inst, ext, true);
         let layout = self.layout_evaluates_once(output, schema, xml)?;
         let evaluations = crate::reports::format_evaluations(true, xml, layout.once);

@@ -8,14 +8,8 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
-/// The refusal of `Run` whose request page closed with OK. BC 28.5 runs the triggers as RunModal does, but the report variable
-/// holds nothing of the run afterwards (corpus-pr2727:"RMI Run Added DataItems"/Run_Ok_DemandAll): not implemented.
-const RUN_WITH_OK: &str = "Run of a report variable with dependency report data items, after OK on its request page (not pinned: \
-     corpus codeunit 68756 \"RMI Run Added DataItems\", tests Run_Ok_DemandAll, Run_Ok_DemandAssemblyComponents and \
-     Run_Ok_RequestPageFieldOfTheExtension)";
-
 const NOT_MEASURED_START: &str = "a report whose extension uses a data item of another extension starts only with SaveAs to an \
-     XML stream with empty parameters, Run, RunModal, or RunRequestPage and Execute by id (not measured)";
+     XML stream with empty parameters, Run, RunModal, or Execute by id with empty parameters (not measured)";
 
 pub(super) fn item_anchor(report: &ir::Report, owner: usize, anchor: ir::ItemAnchor) -> Option<ItemRef> {
     match anchor {
@@ -71,39 +65,30 @@ impl Session {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Start {
     /// `Report.SaveAs(Id, ..)`.
-    SaveById(SaveCall),
+    SaveById(SaveShape),
     /// `SaveAs` of a report variable.
-    SaveVariable(SaveCall),
+    SaveVariable(SaveShape),
     /// `Run` or `RunModal` of a report variable, with or without its request page. `outside`: code outside the report calls it,
     /// and no [ReportHandler] takes it.
     RunVariable { outside: bool },
-    /// `Report.Run` or `Report.RunModal` by id that no [ReportHandler] takes, `Report.RunRequestPage` and `Report.Execute` by id.
+    /// `Report.Run` or `Report.RunModal` by id that no [ReportHandler] takes, and `Report.Execute` by id with empty parameters and
+    /// no RecordRef.
     ById,
-    /// The request page of a run closed.
-    PageClosed { run: PageOf, closed: RequestClosed },
+    /// The request page of a run closed. `modal`: a RunModal, of a variable or by id.
+    PageClosed { modal: bool, closed: RequestClosed },
     /// `SaveAsXml` of the request page's handler.
     SaveAsXmlFromPage,
     /// A method or a procedure sets a report variable up or reads it. The start that follows has its own check.
     Variable,
-    /// Every other start: Print, WordXmlPart, Execute and RunRequestPage of a variable, a SaveAs in another format and SaveAsPdf or
-    /// SaveAsExcel from the request page's handler.
+    /// Every other start: Print, WordXmlPart, Execute of a variable, a SaveAs in another format, SaveAsPdf or SaveAsExcel from the
+    /// request page's handler, and RunRequestPage and Execute with parameters: BC's parameters text names the added items too
+    /// (al-runner issue 10582, "RXM Start Tests" S12), `request_parameters` writes only the items of the report.
     Other,
-}
-
-/// The run whose request page closed.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PageOf {
-    /// `RunModal`, of a variable or by id.
-    RunModal,
-    /// `Run` by id.
-    RunById,
-    /// `Run` of a report variable.
-    RunVariable,
 }
 
 /// The arguments of a SaveAs.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SaveCall {
+pub(crate) enum SaveShape {
     /// To XML, into a stream, with empty parameters and no RecordRef.
     PlainXml,
     /// The same with a RecordRef.
@@ -182,50 +167,53 @@ impl Session {
     /// The static SaveAs is pinned (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem,
     /// corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem). Every other start rests on
     /// `report-dependency-sibling-items`: corpus-pr2717:"RMI Modify Added DataItems" (SaveAs and RunModal of a variable),
-    /// corpus:"Rpt Multi-Line DataItem View" (Run closed by Cancel or by an error of the handler), and al-runner issue 10582,
-    /// "RXM Start Tests" S01 to S14 (the starts by id, without the request page, with a RecordRef and SaveAsXml of the handler).
+    /// corpus:"Rpt Multi-Line DataItem View" (Run closed by Cancel or by an error of the handler),
+    /// corpus-pr2727:"RMI Run Added DataItems" (Run closed by OK, the variable is empty afterwards), and al-runner issue 10582, "RXM Start Tests" S01 to S14 (the starts by id, without the request page, with a RecordRef and SaveAsXml of the handler).
     pub(crate) fn admit_start(&self, object: usize, start: Start) -> Result<(), Signal> {
-        if self.foreign_items(object) == ForeignItems::Unused || start == Start::SaveById(SaveCall::PlainXml) {
+        if self.foreign_items(object) == ForeignItems::Unused || start == Start::SaveById(SaveShape::PlainXml) {
             return Ok(());
         }
         match start {
-            Start::SaveById(SaveCall::RecordRefXml)
-            | Start::SaveVariable(SaveCall::PlainXml)
+            Start::SaveById(SaveShape::RecordRefXml)
+            | Start::SaveVariable(SaveShape::PlainXml)
             | Start::RunVariable { outside: true }
             | Start::ById
             | Start::SaveAsXmlFromPage
             | Start::Variable
             | Start::PageClosed {
-                closed: RequestClosed::Cancel,
+                closed: RequestClosed::Ok | RequestClosed::Cancel,
                 ..
             }
             | Start::PageClosed {
-                run: PageOf::RunModal,
-                closed: RequestClosed::Ok | RequestClosed::SavedAsXml,
-            }
-            | Start::PageClosed {
-                run: PageOf::RunById,
-                closed: RequestClosed::Ok,
+                modal: true,
+                closed: RequestClosed::SavedAsXml,
             } => {
                 assume(Assumption::ReportDependencySiblingItems);
                 Ok(())
             }
-            Start::PageClosed {
-                run: PageOf::RunVariable,
-                closed: RequestClosed::Ok,
-            } => unsupported(RUN_WITH_OK),
             _ => unsupported(NOT_MEASURED_START),
         }
     }
 
-    /// `admit_start` for the start `id` names by report number. SaveAs has its own check, where its arguments are known.
+    /// `admit_start` for `Report.Execute(Id, parameters, ?RecordRef)`; `parameters` is None for the empty text.
+    pub(super) fn admit_execute_by_id(
+        &self,
+        object: usize,
+        parameters: Option<&str>,
+        record_ref: Option<&Value>,
+    ) -> Result<(), Signal> {
+        let plain = parameters.is_none() && record_ref.is_none();
+        self.admit_start(object, if plain { Start::ById } else { Start::Other })
+    }
+
+    /// `admit_start` for the start `id` names by report number. SaveAs and Execute have their own check, where their arguments
+    /// are known.
     pub(super) fn admit_start_by_number(&self, id: al_ir::BuiltinId, object: usize) -> Result<(), Signal> {
         let start = match id {
-            ids::REPORT_SAVEAS_2 => return Ok(()),
+            ids::REPORT_SAVEAS_2 | ids::REPORT_EXECUTE_3 => return Ok(()),
             ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3 if !self.has_page_handler(UiKind::Report, object as u32) => {
                 Start::ById
             }
-            ids::REPORT_EXECUTE_3 | ids::REPORT_RUNREQUESTPAGE_2 => Start::ById,
             _ => Start::Other,
         };
         self.admit_start(object, start)
@@ -233,12 +221,8 @@ impl Session {
 
     /// `admit_start` for the request page of the running report, which closed.
     pub(super) fn admit_page_closed(&self, object: usize, closed: RequestClosed) -> Result<(), Signal> {
-        let run = match (self.report.run_modal, self.report.run_by_variable) {
-            (true, _) => PageOf::RunModal,
-            (false, true) => PageOf::RunVariable,
-            (false, false) => PageOf::RunById,
-        };
-        self.admit_start(object, Start::PageClosed { run, closed })
+        let modal = self.report.run_modal;
+        self.admit_start(object, Start::PageClosed { modal, closed })
     }
 
     /// `admit_start` for the methods of a report variable that start the report and are not measured. Run, RunModal and SaveAs
@@ -271,6 +255,23 @@ impl Session {
         Ok(window)
     }
 
+    /// The instances a save from the request page's handler runs when an extension of the report uses a data item of another:
+    /// those of every extension, also of one that adds nothing to the page (al-runner issue 10582, "RXM Start Tests" S13).
+    /// None: no extension does.
+    pub(crate) fn page_save_extensions(&mut self, inst: &Inst, report: &ir::Report) -> Option<Vec<(Inst, usize)>> {
+        let object = inst.borrow().object as usize;
+        if self.foreign_items(object) == ForeignItems::Unused {
+            return None;
+        }
+        Some(
+            report
+                .extensions
+                .iter()
+                .map(|&e| (self.report_extension_state(inst, e), e))
+                .collect(),
+        )
+    }
+
     pub(super) fn dataset_extension_instance(&mut self, inst: &Inst, extension: usize) -> Result<Inst, Signal> {
         let object = inst.borrow().object as usize;
         if self.foreign_items(object) == ForeignItems::AddedLast {
@@ -292,12 +293,12 @@ impl Session {
 }
 
 /// Which SaveAs of the cells of `admit_start` these arguments are.
-pub(super) fn save_call(format: &str, parameters: &str, record_ref: Option<&Value>, target: &SaveTarget) -> SaveCall {
+pub(super) fn save_shape(format: &str, parameters: &str, record_ref: Option<&Value>, target: &SaveTarget) -> SaveShape {
     let xml = format == "Xml" && parameters.is_empty() && matches!(target, SaveTarget::Stream(_));
     match (xml, record_ref) {
-        (true, None) => SaveCall::PlainXml,
-        (true, Some(_)) => SaveCall::RecordRefXml,
-        (false, _) => SaveCall::Other,
+        (true, None) => SaveShape::PlainXml,
+        (true, Some(_)) => SaveShape::RecordRefXml,
+        (false, _) => SaveShape::Other,
     }
 }
 
