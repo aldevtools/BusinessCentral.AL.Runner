@@ -137,6 +137,15 @@ codeunit 75469 VW
     begin
         Seed(); asserterror ListScope(); exit(Code() + Rows());
     end;
+    local procedure TempListScope()
+    var P: TestPage "VW Temp List";
+    begin
+        P.OpenNew(); P.Id.SetValue(1); P.Name.SetValue('b');
+    end;
+    procedure TempListScopeEnd()
+    begin
+        Seed(); asserterror TempListScope();
+    end;
     procedure NamedNoPrevious() R: Text
     var P: TestPage "VW Named No List";
     begin
@@ -207,6 +216,12 @@ fn a_refused_value_at_a_vetoed_insert_closes_cleanly() {
 #[test]
 fn the_end_of_the_scope_closes_a_vetoed_insert() {
     flagged("ListScopeEnd", "DB:RecordNotFound 2a,3c,");
+    // No cell measures the end of the scope on a temporary source: refused, as for a part.
+    let r = run_in(SRC, "VW", "TempListScopeEnd");
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(w)) if w.contains("goes out of scope")),
+        "{r:?}"
+    );
 }
 
 #[test]

@@ -328,9 +328,10 @@ impl Session {
         if !v.pinned {
             assume(Assumption::PageTriggerAnswerStartsYes);
         }
-        if v.column == Column::Part {
+        // No cell ends the scope of a part or of a temporary source.
+        if v.column == Column::Part || v.route == Route::TemporaryList {
             return Some(Signal::unsupported(
-                "a TestPage goes out of scope after the OnInsertRecord of its part vetoed the insert of a SetValue (not pinned)",
+                "a TestPage goes out of scope after OnInsertRecord of a part or temporary list vetoed the insert of a SetValue (not pinned)",
             ));
         }
         // The client saves the row, as at a Close inside a TryFunction.
