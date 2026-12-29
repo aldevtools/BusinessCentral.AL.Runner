@@ -410,6 +410,7 @@ closed_check! {
     coded_typed_save_at: coded_typed_save_at.is_none(),
     control_failed_as_measured: !*control_failed_as_measured,
     control_onvalidate: control_onvalidate.is_none(),
+    validation_left: untouched(validation_left),
     found_row_save_assumed: !*found_row_save_assumed,
     failed_step: failed_step.is_none(),
     failed_step_blank: !*failed_step_blank,
