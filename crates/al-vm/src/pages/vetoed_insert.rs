@@ -1,8 +1,10 @@
-//! What a page does after a No vetoed the insert that a SetValue outside the key makes (DelayedInsert off, the page opened
-//! with OpenNew, no row with the key stored): corpus PR 3020, the `VetoedWrite*` cells, whoever says the No.
+//! What a page does after a No vetoed the insert that a SetValue outside the key makes (DelayedInsert off, no row with the
+//! key stored): corpus PR 3020, the `VetoedWrite*` cells, whoever says the No. How the page was opened decides which later
+//! calls are measured (`Route`); an OnValidate of the written control runs between the No and the error
+//! (PageTriggerAnswerValidate.al), and a refused key fails the next write (`set_value_after_refused_key`).
 //!
 //! The SetValue raises the filtered-view error and the page keeps the typed row as an edit of a row that is not stored.
-//! The call that leaves it runs OnModifyRecord and the table's OnModify, and the write finds no row:
+//! The call that leaves it runs OnModifyRecord and the table's OnModify, and the write finds no row. After OpenNew:
 //!
 //! | call | Card | List | ListPart |
 //! |---|---|---|---|
