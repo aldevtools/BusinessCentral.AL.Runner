@@ -1086,7 +1086,8 @@ impl Session {
             self.run_ext_validate(st, &ext_before, &from_validation)?;
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
-                    let start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
+                    let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
+                    start.saves_asked = st.borrow().saves_asked;
                     st.borrow_mut().filters_before_validate = Some(start);
                 }
                 self.note_saved_scan_validating(st);
