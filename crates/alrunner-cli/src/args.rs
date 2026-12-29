@@ -64,8 +64,6 @@ pub enum ScratchRuns {
     /// The inline app's only (serve's `execute` with inline `code`; the apps under `sourcePaths` are its dependencies,
     /// issue 9987).
     Only(PathBuf),
-    /// None: the request is compiled only (serve's `settle_wrapper`).
-    Nothing,
 }
 
 /// `al-runner test`.
