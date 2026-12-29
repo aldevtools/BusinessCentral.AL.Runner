@@ -89,10 +89,7 @@ pub(crate) fn source_of(inner: &ir::Expr, locals: &[RtType], params: usize, by_v
             })
         }
         ir::Expr::Load(
-            p @ (ir::Place::Global(_)
-            | ir::Place::BaseGlobal(_)
-            | ir::Place::RecGlobal(..)
-            | ir::Place::Index(..)),
+            p @ (ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::RecGlobal(..) | ir::Place::Index(..)),
         ) => Some(VariantSource::Place(p.clone())),
         ir::Expr::Call {
             object,

@@ -925,8 +925,7 @@ fn a_record_parameter_over_an_assigned_variant_shares_its_table() {
 }
 
 /// `src/BaseGlobals.al` of the neighbor app: each of its tests ends in `Error` with the rows it saw.
-const BASE_GLOBALS: &str =
-    include_str!("../../../../tests/neighbors/variant-temp-record-moves/src/BaseGlobals.al");
+const BASE_GLOBALS: &str = include_str!("../../../../tests/neighbors/variant-temp-record-moves/src/BaseGlobals.al");
 
 /// The text test `routine` of the neighbor app ends with, and whether it marked an assumption.
 fn base_globals(routine: &str) -> (String, bool) {
