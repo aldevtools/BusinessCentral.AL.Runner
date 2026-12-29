@@ -56,7 +56,7 @@ TY T1 First::OtherDictTextInteger	REFUSED a read of a global of SingleInstance c
 TY T1 First::OtherHelperHoldsListDecimal	REFUSED a read of a global of SingleInstance codeunit TY Other
 TY T1 First::OtherInterfaceUnassigned	REFUSED a read of a global of SingleInstance codeunit TY Other
 TY T1 First::OtherAskFedDecimal	REFUSED a read of a global of SingleInstance codeunit TY Other
-TY T2 Changes::A_LaterCodeunitReadsASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR 2996)
+TY T2 Changes::A_LaterCodeunitReads	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR 2996)
 TY T2 Changes::B_AskInsideTest	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR 2996)
 TY T2 Changes::C_ConsumedStreamStays	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR 2996)
 TY T2 Changes::D_Change	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR 2996)
