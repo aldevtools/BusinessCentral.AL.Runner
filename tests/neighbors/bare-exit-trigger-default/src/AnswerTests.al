@@ -35,6 +35,61 @@ codeunit 78662 "Neighbors BE Answer Tests"
     end;
 
     [Test]
+    procedure Modify_NList_ExtNo()
+    begin
+        ModifyNList('X:no', 'a');
+    end;
+
+    [Test]
+    procedure Modify_NList_ExtNo_BackOnTheRow()
+    var
+        P: TestPage "Neighbors BE NList";
+    begin
+        Start('X:no');
+        Seed(1);
+        Seed(2);
+        P.OpenEdit();
+        P.First();
+        P.Name.SetValue('b');
+        P.Next();
+        P.Previous();
+        Check(P.Name.Value(), 'b');
+        P.Name.SetValue('c');
+        P.Close();
+        Check(Stored(1), 'a');
+    end;
+
+    [Test]
+    procedure InsertByWrite_NCard_ExtNo()
+    begin
+        InsertByWriteNCard('X:no', true);
+    end;
+
+    [Test]
+    procedure InsertByWrite_NList_ExtNo()
+    var
+        P: TestPage "Neighbors BE NList";
+    begin
+        Start('X:no');
+        P.OpenNew();
+        P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b');
+        Filtered();
+    end;
+
+    [Test]
+    procedure InsertByClose_NCard_ExtNo()
+    begin
+        InsertByCloseNCard('X:no', '-');
+    end;
+
+    [Test]
+    procedure InsertByClose_NList_ExtNo()
+    begin
+        InsertByCloseNList('X:no');
+    end;
+
+    [Test]
     procedure Modify_ReturnValueNamedLikeAField()
     var
         P: TestPage "Neighbors BE Member";
@@ -101,12 +156,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
     procedure Modify_NList_OwnNo()
     begin
         ModifyNList('O:no', 'a');
-    end;
-
-    [Test]
-    procedure Modify_NList_ExtNo()
-    begin
-        ModifyNList('X:no', 'a');
     end;
 
     [Test]
@@ -197,25 +246,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
     end;
 
     [Test]
-    procedure Modify_NList_ExtNo_BackOnTheRow()
-    var
-        P: TestPage "Neighbors BE NList";
-    begin
-        Start('X:no');
-        Seed(1);
-        Seed(2);
-        P.OpenEdit();
-        P.First();
-        P.Name.SetValue('b');
-        P.Next();
-        P.Previous();
-        Check(P.Name.Value(), 'b');
-        P.Name.SetValue('c');
-        P.Close();
-        Check(Stored(1), 'a');
-    end;
-
-    [Test]
     procedure Modify_Part_BackOnTheRow()
     var
         H: TestPage "Neighbors BE Host";
@@ -254,12 +284,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
     procedure InsertByWrite_NCard_OwnNo()
     begin
         InsertByWriteNCard('O:no', true);
-    end;
-
-    [Test]
-    procedure InsertByWrite_NCard_ExtNo()
-    begin
-        InsertByWriteNCard('X:no', true);
     end;
 
     [Test]
@@ -311,18 +335,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
     end;
 
     [Test]
-    procedure InsertByWrite_NList_ExtNo()
-    var
-        P: TestPage "Neighbors BE NList";
-    begin
-        Start('X:no');
-        P.OpenNew();
-        P.Id.SetValue(1);
-        asserterror P.Name.SetValue('b');
-        Filtered();
-    end;
-
-    [Test]
     procedure InsertByWrite_UList_OwnNo()
     var
         P: TestPage "Neighbors BE UList";
@@ -354,12 +366,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
     end;
 
     [Test]
-    procedure InsertByClose_NCard_ExtNo()
-    begin
-        InsertByCloseNCard('X:no', '-');
-    end;
-
-    [Test]
     procedure InsertByClose_NCard_OwnBare()
     begin
         InsertByCloseNCard('O:bare', '');
@@ -387,12 +393,6 @@ codeunit 78662 "Neighbors BE Answer Tests"
     procedure InsertByClose_NList_OwnNo()
     begin
         InsertByCloseNList('O:no');
-    end;
-
-    [Test]
-    procedure InsertByClose_NList_ExtNo()
-    begin
-        InsertByCloseNList('X:no');
     end;
 
     [Test]

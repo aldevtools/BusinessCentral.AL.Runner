@@ -31,6 +31,6 @@ exit not run: body writes a record	another row	corpus-pr3020:"PTA Trigger Answer
 exit not run: stored row changed by test code	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
 exit not run: stored row changed by test code	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondStoredRowChangedEdit
 exit not run: earlier call raised	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
-exit not run: earlier call raised	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondKeyFailedNew
+exit not run: earlier call raised	yes	NOT MEASURED no corpus case: the runner raises on a value too long for the key field where BC does not, on main too
 exit not run: insert trigger stored the row	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
 exit not run: insert trigger stored the row	yes	corpus-pr3020:"PTA Trigger Answer Tests"/InsSelfCondNew
