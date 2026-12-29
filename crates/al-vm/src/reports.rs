@@ -1692,7 +1692,7 @@ impl Session {
         for r in run.all_items() {
             let rec = self.report_item_record(run, r)?;
             let view = crate::records::View::of(&rec.borrow());
-            kept.push((rec, view, saves && matches!(r, ItemRef::Base(_))));
+            kept.push((r, rec, view, saves && matches!(r, ItemRef::Base(_))));
         }
         self.dataset_limit_start(run, schema)?;
         if let Some(r) = report.on_pre {
@@ -1710,7 +1710,8 @@ impl Session {
                 }
             }
         }
-        for (rec, view, whole) in kept {
+        for (r, mut rec, view, whole) in kept {
+            self.item_after_clear_all(run, r, &mut rec)?;
             self.after_pre_report(&run.base, &rec, view, whole)?;
         }
         for (i, item) in report.items.iter().enumerate() {
@@ -1746,6 +1747,18 @@ impl Session {
                 other = other.describe()
             )),
         }
+    }
+
+    /// Points `rec` at the fresh record a `ClearAll()` in a trigger gave data item `r`, so the run goes on with that one: the
+    /// view is put on it again after OnPreReport, and after OnAfterGetRecord the next row is the first one with no filter
+    /// (cells B10 and B11 of issue 12493, assumption clear-all-shared-instance).
+    fn item_after_clear_all(&self, run: &Run, r: ItemRef, rec: &mut Rec) -> Result<(), Signal> {
+        let now = self.report_item_record(run, r)?;
+        if !Rc::ptr_eq(&now, rec) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ClearAllSharedInstance);
+            *rec = now;
+        }
+        Ok(())
     }
 
     /// One data item: `OnPreDataItem`, `OnAfterGetRecord` per row with the nested items run for
@@ -1920,6 +1933,7 @@ impl Session {
                 }
                 break 'rows;
             }
+            self.item_after_clear_all(run, r, &mut rec)?;
             more = self.runtime_row_read(RecordOp::Next, &rec, base_item)?;
         }
         if let (Some((since, read_any)), Some(d)) = (dataset_mark, self.report.dataset.as_mut()) {

@@ -55,11 +55,9 @@ impl Session {
     /// [`measured`] names. Any other shared instance refuses: main's fresh instance would detach it. Any other with rows now
     /// refuses: main's fresh instance would lose them. So does an unshared one whose table a record outside shares. A global array of "CLB Store"
     /// instances in a plain codeunit resets each element in place ([`Session::clear_all_store_array`]). Any other global
-    /// nothing else holds keeps main's answer. Where none of these cells answers, the walk decides (`walk.rs`), then for a
-    /// shared instance the general rule (`shared_instance.rs`); where neither serves, the answer above stands.
-    /// Only a global declared as a codeunit or an interface takes this path. One declared as an interface that the walk
-    /// does not serve refuses when another holder shares its instance; any other (an interface nothing else holds, a
-    /// Variant) keeps main's answer.
+    /// nothing else holds keeps main's answer. Where none of these cells answers, the walk decides (`walk.rs`), then
+    /// the one rule for every owner and sharer (`shared_instance.rs`); where neither serves, the answer above stands.
+    /// Only a global declared as a codeunit or an interface takes this path; a Variant keeps main's answer.
     ///
     /// `ClearAll` takes a copy of the globals, so the instance of a global nothing shares has two holders; an element of an
     /// array of codeunits has one, the array.
@@ -82,12 +80,11 @@ impl Session {
                     match self.engine.program.objects[owner].globals.get(i).map(|g| &g.ty) {
                         Some(RtType::Codeunit(_)) => {}
                         // BC resets the instance in place and keeps the binding (corpus PR 1564
-                        // ClearSharedCodeunitStoreShapes.al Whse_InterfaceHolder_HolderClearAll :2001; the walk,
-                        // `walk.rs`). Where the walk does not serve, a shared one follows `shared_instance.rs` or refuses,
-                        // and an unshared one keeps main's answer (the interface cleared).
+                        // ClearSharedCodeunitStoreShapes.al Whse_InterfaceHolder_HolderClearAll :2001; `walk.rs`,
+                        // `shared_instance.rs`). Where neither serves, main's answer: the interface cleared.
                         Some(RtType::Interface(_)) => {
                             if self.clear_all_walk_in_place(site, i, rc, true)?
-                                || shared && self.clear_all_shared_instance(owner, rc)?
+                                || self.clear_all_shared_instance(owner, rc)?
                             {
                                 kept.push(i);
                                 continue;
@@ -138,16 +135,18 @@ impl Session {
                         self.reset_keeping_rows(rc)?;
                         kept.push(i);
                         continue;
-                    } else if self.wrapped_store_shared(rc) {
-                        return Err(Signal::unsupported(
-                            "ClearAll of a global codeunit variable whose inner store another variable shares, in a \
-                             shape the corpus does not pin",
-                        ));
                     } else {
                         // Main's fresh instance, unless a reference outside the walk holds an instance the global reaches
                         // (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :160: the local reads 0).
-                        if self.clear_all_walk_in_place(site, i, rc, false)? {
+                        if self.clear_all_walk_in_place(site, i, rc, false)?
+                            || self.holds_shared_link(rc) && self.clear_all_shared_instance(owner, rc)?
+                        {
                             kept.push(i);
+                        } else if self.wrapped_store_shared(rc) {
+                            return Err(Signal::unsupported(
+                                "ClearAll of a global codeunit variable whose inner store another variable shares, in a \
+                                 shape the corpus does not pin",
+                            ));
                         }
                         continue;
                     };
@@ -215,6 +214,7 @@ impl Session {
                     self.clear_all_store_array(owner, i, items)?;
                     kept.push(i);
                 }
+                _ if self.clear_all_interface(owner, i, v)? => kept.push(i),
                 _ => {}
             }
         }
@@ -232,7 +232,8 @@ impl Session {
         slot: usize,
         items: &Rc<RefCell<Vec<Value>>>,
     ) -> Result<(), Signal> {
-        let ty = &self.engine.program.objects[owner].globals[slot].ty;
+        let engine = self.engine.clone();
+        let ty = &engine.program.objects[owner].globals[slot].ty;
         let holds: Vec<TempHold> = items.borrow().iter().map(|e| self.temp_hold(e)).collect();
         let hold = holds.iter().copied().max().unwrap_or(TempHold::Empty);
         if hold.shared() {
@@ -244,6 +245,9 @@ impl Session {
             && (items.borrow().iter().zip(&holds)).all(|(e, h)| !self.shared_element(e) || *h == TempHold::Rows)
             && (items.borrow().iter()).all(|e| !self.holds_bound_codeunit(e) && !self.store_runs(e));
         if !measured {
+            if self.clear_all_shared_elements(owner, ty, items)? {
+                return Ok(());
+            }
             return Err(if hold == TempHold::Rows {
                 let why = "an array of codeunits is measured as one dimension of \"CLB Store\" in a plain codeunit, \
                            each shared element holding rows, none bound and no routine of it running";
@@ -1162,7 +1166,9 @@ impl Session {
                 }
                 // Each element of an array of codeunits is reset in place and the variable that shares it sees the reset
                 // (ClearSharedCodeunitGlobalKinds.al ClearAll_SetterVar_Codeunits :801-802 'arr1' 'arr2' 0, :809 'ha' 0).
-                (Value::Array(items), RtType::Array(_, e)) if matches!(**e, RtType::Codeunit(_)) => {
+                (Value::Array(items), RtType::Array(_, e))
+                    if matches!(**e, RtType::Codeunit(_) | RtType::Interface(_)) =>
+                {
                     for e in items.borrow().iter() {
                         if let Value::Codeunit(inner) = e {
                             self.reset_once(inner, seen)?;
