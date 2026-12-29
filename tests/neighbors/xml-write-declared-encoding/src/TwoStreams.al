@@ -150,7 +150,7 @@ codeunit 79614 "WDE Two Streams"
             Error('%1: expected <<%2>> was <<%3>>', Steps, CopyStr(Expected, 1, 80), CopyStr(Actual, 1, 80));
     end;
 
-    local procedure Write(Code: Text; var Target: OutStream)
+    procedure Write(Code: Text; var Target: OutStream)
     var
         Rec: Record "WDE Rec";
         Source: Codeunit "Temp Blob";
@@ -169,6 +169,8 @@ codeunit 79614 "WDE Two Streams"
                 Target.WriteText('ZZ');
             'W':
                 Target.WriteText('ABC');
+            'B':
+                Target.Write(1094795585);
             'E':
                 begin
                     Element := XmlElement.Create('r');
@@ -217,7 +219,7 @@ codeunit 79614 "WDE Two Streams"
     end;
 
     // Every byte: a printable character as it is, any other as ~XX.
-    local procedure Dump(var InS: InStream) Result: Text
+    procedure Dump(var InS: InStream) Result: Text
     var
         B: Byte;
         Hex: Text;
