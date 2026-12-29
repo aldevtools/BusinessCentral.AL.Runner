@@ -310,10 +310,15 @@ impl Session {
     }
 
     /// Whether `rec` is served under assumption `flowfield-lookup-key-order`: its key is a
-    /// [`Session::lookup_key_of_measured_types`], and the filters are known to leave more than one primary key. Everything
-    /// else runs or refuses as it did before that assumption.
+    /// [`Session::lookup_key_of_measured_types`], it is not the `Rec` of a page, and the filters are known to leave more
+    /// than one primary key. Everything else runs or refuses as it did before that assumption.
+    ///
+    /// A page reads its rows through its `Rec`, and the order it shows them in under such a key is not pinned (the same
+    /// reason a page is not opened on such a record, `pages/open/record_refusals.rs`).
     pub(super) fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
-        self.lookup_key_of_measured_types(rec, t) && matches!(Self::one_primary_key(rec, t), OneKey::Open)
+        self.lookup_key_of_measured_types(rec, t)
+            && self.every_page_holding_rec(rec, |_| false)
+            && matches!(Self::one_primary_key(rec, t), OneKey::Open)
     }
 
     /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
@@ -409,7 +414,7 @@ impl Session {
         let fields = &t.keys[rec.borrow().key];
         let name = |p: &usize| t.fields[*p].name.as_str();
         Signal::Unsupported(format!(
-            "the order of the rows by the FlowField {} of key {}: only a sum, count, exist, Decimal average, min or max first, then stored fields, or a lookup of a Text, Code, Decimal, Boolean, Integer, Date or DateTime field with stored fields, the looked up field stored as text (issue 12277), is pinned",
+            "the order of the rows by the FlowField {} of key {}: only a sum, count, exist, Decimal average, min or max first, then stored fields, or a lookup of a Text, Code, Decimal, Boolean, Integer, Date or DateTime field with stored fields, the looked up field stored as text (issue 12277), is pinned, the lookups not on the Rec of a page",
             fields.iter().find(|&&p| calc(p).is_some()).map_or("", name),
             fields.iter().map(name).collect::<Vec<_>>().join(",")
         ).into())

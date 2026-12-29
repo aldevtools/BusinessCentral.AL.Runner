@@ -929,18 +929,26 @@ fn page_walk(start: &str, between: &str) -> Result<al_builtins::value::Value, al
     al_testkit::run_in(&src, "WS Probe", "Run")
 }
 
+/// The order a page shows its rows in under such a key is not pinned, so the page's own Rec is refused where it was
+/// before the assumption: at the page code's own `FindSet`.
 #[test]
-fn a_row_the_page_put_into_rec_is_not_the_row_of_the_stamp() {
+fn the_rec_of_a_page_keeps_the_refusal_of_its_own_find() {
     let find_set = "Rec.SetCurrentKey(ByFirst); Rec.FindSet();";
-    for between in [
-        "Lines.Next(); MoveInFirst('P4', 'P0');",
-        "MoveInFirst('P4', 'P0'); Lines.Next();",
-        "MoveInFirst('P4', 'P0');",
-    ] {
+    for between in ["", "Lines.Next();", "Lines.Last();", "Lines.GoToKey('A', 20);"] {
         let r = page_walk(find_set, between);
         assert!(
-            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            matches!(&r, Err(al_builtins::native::Signal::Unsupported(why))
+                if why.to_string().contains("Rec of a page")),
             "{between}: {r:?}"
         );
     }
+}
+
+/// Another variable of the same table is served while a page is open.
+#[test]
+fn a_record_beside_an_open_page_is_served() {
+    let body = r#"Lines.OpenEdit(); L.SetCurrentKey(ByFirst); L.FindSet(); Steps := L.Next(); exit(At(Steps, L));"#;
+    let vars = r#"Lines: TestPage "WS Lines"; StepResult: Codeunit "WS Step";"#;
+    let src = WALK.replace("BODY", body).replace("PAGEVARS", vars) + &WALK_PAGE.replace("START", "");
+    assert_eq!(text(al_testkit::run_in(&src, "WS Probe", "Run")), "1A20", "{body}");
 }
