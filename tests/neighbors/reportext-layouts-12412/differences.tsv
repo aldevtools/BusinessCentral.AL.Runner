@@ -10,7 +10,7 @@ RLN Page Tests::OtherApp_Xml_SavedValue_Cancel	ASSUMED report-extension-layout-p
 RLN Page Tests::QuietExtension_PreviewVisible	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Page Tests::Reporter_RequestPage	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Page Tests::TwoLayouts_OtherApp	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-layout-list-property-rows,report-pdf-placeholder
-RLN Render Tests::DWNxW_Excel	REFUSED Report "DWNxW": reportextension "x DWNxW": reportextension p
+RLN Render Tests::DWNxW_Excel	REFUSED Report.SaveAs as Excel of report "DWNxW", as a statement
 RLN Render Tests::DWNxW_Pdf	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-pdf-placeholder
 RLN Render Tests::DWRxR_Pdf	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Render Tests::DWRxW_Word	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-word-placeholder
@@ -18,9 +18,9 @@ RLN Render Tests::NxSW_AndExtensionRdlc_Pdf	ASSUMED ran-after-refused-step,repor
 RLN Render Tests::QuietExtension_NxqR_Pdf	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-pdf-placeholder
 RLN Render Tests::RxRW_Excel	ASSUMED report-excel-placeholder,report-extension-layout-properties
 RLN Render Tests::RxRW_Pdf	ASSUMED report-extension-layout-properties,report-pdf-placeholder
-RLN Render Tests::SExRW_Pdf	REFUSED Report "SExRW": reportextension "x SExRW": reportextension p
+RLN Render Tests::SExRW_Pdf	REFUSED Report.SaveAs as Pdf of report "SExRW": not measured on BC
 RLN Render Tests::SRxR_Pdf	ASSUMED report-extension-layout-properties,report-pdf-placeholder
-RLN Render Tests::SWxRW_Excel	REFUSED Report "SWxRW": reportextension "x SWxRW": reportextension p
+RLN Render Tests::SWxRW_Excel	REFUSED Report.SaveAs as Excel of report "SWxRW", as a statement
 RLN Render Tests::SWxRW_Pdf	ASSUMED report-extension-layout-properties,report-pdf-placeholder
 RLN Render Tests::SWxRW_Word	ASSUMED report-extension-layout-properties,report-word-placeholder
 RLN Render Tests::WxR_Pdf	ASSUMED report-extension-layout-properties,report-pdf-placeholder
