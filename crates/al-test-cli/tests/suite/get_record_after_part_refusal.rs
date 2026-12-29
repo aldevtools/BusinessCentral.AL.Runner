@@ -1,12 +1,12 @@
-//! Page.GetRecord after a part ended a ModalPageHandler's OK (al-vm `pages/page_get_record.rs`): the row the page is on, and
-//! a refusal on a page with a repeater after a part's error or a subscriber's veto. BC hands back another row there
-//! (runner issue 12511), and such a close was refused as a whole before parts were served at it.
+//! Page.GetRecord after a part ended a ModalPageHandler's OK (al-vm `pages/page_get_record.rs`): a refusal after a part's
+//! error, a subscriber's error or a subscriber's veto. BC hands back another row there on a page with a repeater (runner
+//! issue 12511), and nobody measured a page without one.
 
 use al_test_cli::report::Outcome;
 use al_testkit::outcomes_in;
 
 const SRC: &str = r#"
-table 50100 "GR Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 50100 "GR Row" { fields { field(1; Id; Integer) { } field(2; Name; Text[10]) { } } keys { key(PK; Id) { } } }
 codeunit 50101 "GR Ctl"
 {
     SingleInstance = true;
@@ -16,12 +16,13 @@ codeunit 50101 "GR Ctl"
     begin
         if Ending = 'raise' then Error('PARTERR');
         if Ending = 'confirm' then if Confirm('PARTQ') then;
-        exit((Ending <> 'refuse') and (Ending <> 'refuseraise'));
+        exit(not (Ending in ['refuse', 'refuseraise', 'refuseempty', 'refuseveto']));
     end;
     procedure Subscriber(var AllowClose: Boolean)
     begin
         if Ending = 'refuseraise' then Error('SUBERR');
-        if Ending = 'veto' then AllowClose := false;
+        if Ending = 'refuseempty' then Error('');
+        if Ending in ['veto', 'refuseveto'] then AllowClose := false;
     end;
 }
 page 50100 "GR Part"
@@ -43,7 +44,7 @@ page 50101 "GR List"
 page 50102 "GR Card"
 {
     PageType = Card; SourceTable = "GR Row";
-    layout { area(Content) { field(Id; Rec.Id) { } part(P; "GR Part") { } } }
+    layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } part(P; "GR Part") { } } }
 }
 codeunit 50102 "GR Tests"
 {
@@ -77,6 +78,12 @@ codeunit 50102 "GR Tests"
     [Test] [HandlerFunctions('HList')] procedure List_Veto() begin List('veto'); end;
     [Test] [HandlerFunctions('HCard')] procedure Card_Raise() begin Card('raise'); end;
     [Test] [HandlerFunctions('HCard')] procedure Card_Veto() begin Card('veto'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_RefuseThenSubscriberRaisesEmpty() begin List('refuseempty'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_RefuseThenSubscriberVetoes() begin List('refuseveto'); end;
+    [Test] [HandlerFunctions('HCard')] procedure Card_Refuse() begin Card('refuse'); end;
+    [Test] [HandlerFunctions('HCardChanged')] procedure Card_RaiseChanged() begin Card('raise'); end;
+    [ModalPageHandler] procedure HCardChanged(var P: TestPage "GR Card")
+    begin P.GoToKey(4); P.Name.SetValue('x'); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
     [ModalPageHandler] procedure HList(var P: TestPage "GR List")
     begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
     [ModalPageHandler] procedure HCard(var P: TestPage "GR Card")
@@ -86,14 +93,18 @@ codeunit 50102 "GR Tests"
 "#;
 
 #[test]
-fn get_record_is_refused_only_on_a_repeater_page_after_a_part_error_or_veto() {
+fn get_record_is_refused_after_a_part_error_or_veto_ended_the_ok() {
     let outcomes = outcomes_in(SRC, "GR Tests");
-    assert_eq!(outcomes.len(), 8);
+    assert_eq!(outcomes.len(), 12);
     let mut wrong = Vec::new();
     for (name, outcome) in outcomes {
-        let refused = matches!(
+        // A trigger's false answer, alone or followed by what the handler never sees, keeps main's answer.
+        let refused = !matches!(
             name.as_str(),
-            "List_Raise" | "List_RaiseShown" | "List_Confirm" | "List_Veto"
+            "List_Refuse"
+                | "Card_Refuse"
+                | "List_RefuseThenSubscriberRaisesEmpty"
+                | "List_RefuseThenSubscriberVetoes"
         );
         let ok = if refused {
             matches!(&outcome, Outcome::NotRun(why) if format!("{why:?}").contains("GetRecord"))

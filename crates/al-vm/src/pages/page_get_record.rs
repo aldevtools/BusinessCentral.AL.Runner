@@ -112,12 +112,11 @@ impl Session {
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);
         }
-        // BC hands back another row than the current one here (runner issue 12511, not served). The runner refused such a
-        // close before parts were served at it, so no earlier result changes.
-        if st.borrow().close.part_error_ended_ok() && self.has_own_repeater(st) {
-            return unsupported(
-                "Page.GetRecord of a page with a repeater after a part's error or veto at its OK (not pinned)",
-            );
+        // BC hands back another row than the current one here on a page with a repeater (runner issue 12511, not served);
+        // a page without one is not measured. A trigger's false answer alone does not set the mark and keeps the current
+        // row, also with a repeater, where that is wrong.
+        if st.borrow().close.part_error_ended_ok() {
+            return unsupported("Page.GetRecord after a part's error or veto at the page's OK (not pinned)");
         }
         self.replace_page_record(dst, &src);
         Ok(Value::Null)

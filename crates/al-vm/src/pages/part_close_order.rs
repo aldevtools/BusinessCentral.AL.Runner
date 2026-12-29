@@ -189,8 +189,8 @@ impl Session {
                 match self.page_event(part, "onqueryclosepageevent", Some(true), None) {
                     Ok(allowed) => vetoed = !allowed,
                     Err(Signal::Error(e)) if self.part_raise_measured(route, asked, &e) => {
-                        // After the trigger's false answer the close was served before the subscribers ran.
-                        if !refused {
+                        // Error('') after a trigger's false answer shows nothing, so that answer is what ended the OK.
+                        if !(refused && is_empty_error(&e)) {
                             st.borrow_mut().close.part_error_ends_ok();
                         }
                         return self.part_close_raised(st, e, asked);
