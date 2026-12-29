@@ -21,6 +21,9 @@
 //!
 //! Only streams of a Blob are measured: an `InStream` that reads none and the streams of a `File` are not [`open`]ed.
 //!
+//! [`write_routed`] places the bytes of every writer but two: `OutStream.Write` itself, and an XML `WriteTo`, which
+//! `xml/write_to_position.rs` `write_ruled` places because it encodes per declaration and puts the root element apart.
+//!
 //! Entry points: `open`, `Lent::untouched`, `Lent::rest`, `Lent::took`, `left`, `read_to_end_of`, `write_in_place`, `write_routed`.
 
 use crate::assumptions::{Assumption, assume};
