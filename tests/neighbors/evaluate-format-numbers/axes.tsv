@@ -1,0 +1,5 @@
+# gate: al-builtins/src/evaluate/format_number.rs, reading_number
+target type	cells	Integer|Date|Duration|RecordId
+format number	cells	1|2
+variable kind	no-shape	the reader changes the value of the number only; where the result is stored is the same step for every variable kind
+language	cells	1033

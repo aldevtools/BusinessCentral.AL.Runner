@@ -1,0 +1,9 @@
+# axis	value	cell
+target type	Integer	corpus-pr3064:"Eval Format Numbers"/IntegerFormat1SameAsFormat0
+target type	Date	corpus-pr3064:"Eval Format Numbers"/DateFormat1SameAsFormat0
+target type	Duration	corpus-pr3064:"Eval Format Numbers"/DurationFormat2ReadsItsOwnText
+target type	RecordId	corpus-pr3064:"Eval Format Numbers"/RecordIdFormat1SameAsFormat0
+format number	1	corpus-pr3064:"Eval Format Numbers"/IntegerFormat1SameAsFormat0
+format number	2	corpus-pr3064:"Eval Format Numbers"/IntegerFormat2SameAsFormat0
+variable kind	local	corpus-pr3064:"Eval Format Numbers"/IntegerFormat1SameAsFormat0
+language	1033	corpus-pr3064:"Eval Format Numbers"/IntegerFormat1SameAsFormat0
