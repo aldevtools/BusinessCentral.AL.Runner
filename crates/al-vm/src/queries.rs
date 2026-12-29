@@ -793,35 +793,22 @@ impl Session {
         }
         // A second SaveAsCsv into the stream a SaveAsCsv wrote, with nothing written between them: the file is the second one
         // (corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_UnknownId, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Twice, a longer second file). Whether a shorter one
-        // leaves the end of the first is not pinned. Behind a WriteText in the default encoding or an XML document it goes over the
-        // bytes from the stream's position on (assumed `xml-write-declared-encoding`, `Text_QueryCsv`, `Windows1252_QueryCsv`,
-        // `Utf8_QueryCsv`: to the end of the Blob or past it).
+        // leaves the end of the first, and any other content, are the position rules' (assumed `xml-write-declared-encoding`).
         al_builtins::stream_after_stop::before_other_writer(&blob);
-        let (pos, len, kept, behind) = {
-            let b = blob.borrow();
-            let behind = al_builtins::stream_borrowed::behind_text_or_xml(&b);
-            (b.write_pos, b.bytes.len(), b.xml_position, behind)
-        };
-        if pos > 0 || kept {
-            // The stream of a `File` moved on, as main's.
-            let after_csv = (pos == 0 || pos == len)
+        {
+            let mut buf = blob.borrow_mut();
+            let len = buf.bytes.len();
+            let after_csv = buf.write_pos == 0
+                && out.len() >= len
                 && matches!(&self.report.csv_written, Some((b, l)) if std::sync::Arc::ptr_eq(b, &blob) && *l == len);
-            let at = if after_csv { 0 } else { pos };
-            if !(after_csv || behind) || at + out.len() < len {
-                return unsupported(
-                    "Query.SaveAsCsv into a stream that holds bytes already (only a longer file after another SaveAsCsv is pinned)",
-                );
-            }
             if after_csv {
                 // Pinned, not assumed.
-                let mut buf = blob.borrow_mut();
-                buf.write_pos = 0;
                 buf.xml_position = false;
-            } else {
+            } else if buf.write_pos > 0 {
                 assume(Assumption::XmlWriteDeclaredEncoding);
             }
         }
-        write_routed(&blob, out.as_bytes(), Route::Stays)?;
+        write_routed(&blob, out.as_bytes(), Route::SaveAsCsv)?;
         let len = blob.borrow().bytes.len();
         self.report.csv_written = Some((blob.clone(), len));
         self.query_save_answer(failed)

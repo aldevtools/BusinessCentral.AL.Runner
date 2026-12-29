@@ -2437,6 +2437,7 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
     match r {
         Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
+                crate::file_streams::closed_check(&b.borrow())?;
                 if !out_stays(&b.borrow(), *stream_gen, view) {
                     crate::stream_live_view::follow_out(b, view)?;
                     crate::file_streams::out_write_check(b, *stream_gen)?;
@@ -2598,6 +2599,7 @@ fn accent_fit(enc: Encoding, text: String) -> String {
 /// `WriteText(Text)` writes the text in the stream's encoding and no terminator; `WriteText()` writes
 /// CR LF (:OutStream_WriteText_WithoutArgument_WritesCarriageReturnLineFeed).
 fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    crate::file_streams::write_text_check(r.as_deref())?;
     if let Some(answer) = crate::stream_cleared::write_text_uncreated(r.as_deref(), a, c.ret_used()) {
         return answer;
     }

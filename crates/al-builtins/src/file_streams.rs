@@ -4,6 +4,7 @@
 
 use crate::native::{Signal, unsupported};
 use crate::stream::{BlobBuf, BlobRef};
+use crate::value::{LibraryValue, Value};
 
 /// The `File` stream state of a buffer ([`BlobBuf::file_streams`]).
 #[derive(Debug, Clone, Default)]
@@ -12,6 +13,8 @@ pub struct FileStreams {
     /// generation it was made in: a stream of an older generation writing after a newer stream was created after a seek
     /// is not measured.
     pub stream_gen: u32,
+    /// `Query.SaveAsCsv` wrote into the file's `OutStream` and closed it ([`closed_check`]).
+    pub closed: bool,
     /// An `InStream` on this file was used: a `Seek` after that leaves the reads of it unmeasured.
     pub read: bool,
     /// A `Seek` came after a read from an `InStream` on this file: every later read of a stream on it refuses.
@@ -27,6 +30,34 @@ pub fn out_write_check(b: &BlobRef, stream_gen: Option<u32>) -> Result<(), Signa
         ),
         _ => Ok(()),
     }
+}
+
+/// Refuses a write into the `OutStream` of a file that `Query.SaveAsCsv` closed. BC raises an error for each writer; its text and
+/// code are measured for `WriteText` alone ([`write_text_check`]). Main writes on, which passes a test that fails in BC.
+pub fn closed_check(buf: &BlobBuf) -> Result<(), Signal> {
+    if buf.file_streams.closed {
+        return unsupported(
+            "a write into the OutStream of a File after Query.SaveAsCsv closed it (the error is measured for WriteText only)",
+        );
+    }
+    Ok(())
+}
+
+/// The error of `OutStream.WriteText` where [`closed_check`] refuses (assumed `xml-write-declared-encoding`).
+pub fn write_text_check(stream: Option<&Value>) -> Result<(), Signal> {
+    let Some(Value::Library(_, h)) = stream else {
+        return Ok(());
+    };
+    let closed = matches!(&*h.borrow(), LibraryValue::OutStream(b, ..) if b.borrow().file_streams.closed);
+    if !closed {
+        return Ok(());
+    }
+    crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteDeclaredEncoding);
+    Err(Signal::Error(Box::new(crate::native::AlError {
+        message: "Unable to write data to stream.".into(),
+        code: "StreamIO:StreamAccess".into(),
+        ..Default::default()
+    })))
 }
 
 /// A use of an `InStream` on a file: refuses after a seek that followed an earlier use, and notes the use.

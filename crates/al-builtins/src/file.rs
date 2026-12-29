@@ -487,6 +487,8 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
                 0
             };
             buf.write_pos = at;
+            // A new OutStream after `Query.SaveAsCsv` closed the last one is not measured: main's answer.
+            buf.file_streams.closed = false;
             // Without a Seek both streams write in turn, as on main; after a Seek an older stream's place is not measured.
             if s.seeked {
                 buf.file_streams.stream_gen = buf.file_streams.stream_gen.wrapping_add(1);

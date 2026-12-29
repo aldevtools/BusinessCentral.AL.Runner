@@ -321,18 +321,19 @@ impl Lent {
 /// Where a write that is not `OutStream.Write` goes and where it leaves the stream ([`write_routed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
-    /// At the stream's position, over what is there, and the position stays: a query (Xml, Csv), `Media.ExportStream`, a report as
-    /// Xml. After a `CopyTo(OutStream)`: GZipDotNet_CopyToOutStream_ThenQuery, .._ThenMedia, .._ThenReport. In any other Blob
-    /// assumed `xml-write-declared-encoding` (`Query_Query`, `Query_Port`, `Text_Media`, `Report_Report`, `Windows1252_Report`).
+    /// At the stream's position, over what is there, and the position stays: a query as Xml, `Media.ExportStream`, a report as Xml.
+    /// After a `CopyTo(OutStream)`: GZipDotNet_CopyToOutStream_ThenQuery, .._ThenMedia, .._ThenReport. Elsewhere, in a Blob and a
+    /// File, assumed `xml-write-declared-encoding`, as every other route's place outside a copy.
     Stays,
+    /// As [`Route::Stays`]; into a File it closes the File's stream ([`crate::file_streams::closed_check`]).
+    SaveAsCsv,
     /// As [`Route::Stays`] after a `CopyTo(OutStream)`, where alone it is measured: `FromBase64`, an `XmlDocument`
     /// (.._ThenCopyStreamAndBase64, .._ThenXml). Elsewhere as [`Route::Unmeasured`].
     StaysAfterCopy,
-    /// Over the copied bytes, and AL's position goes to the end of the Blob: an XMLport as Xml (.._ThenXmlPort).
+    /// At the stream's position, which goes to the end of the content: an XMLport as Xml (after a copy .._ThenXmlPort).
     ToTheEnd,
-    /// At the stream's position, which goes behind the bytes: an XMLport as VariableText or FixedText (assumed
-    /// `xml-write-declared-encoding`, `Windows1252_CsvPort`, `Windows1252_FixedPort`). After a `CopyTo(OutStream)` no cell measures it.
-    BehindItself,
+    /// As [`Route::ToTheEnd`]: an XMLport as VariableText or FixedText. After a `CopyTo(OutStream)` no cell measures it.
+    TextPort,
     /// No cell measures it: main's answer, after the copied bytes and where main left the stream ([`to_mains_place`]).
     Unmeasured,
 }
@@ -344,31 +345,18 @@ pub fn write_routed(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Si
 
 /// [`write_routed`] of an XMLport or a query as Xml, which leaves its byte order mark out where [`unmarked_behind_bytes`] says.
 pub fn write_export(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Signal> {
-    let unmarked = if file_without_a_cell(blob, route) {
-        bytes
-    } else {
-        unmarked_behind_bytes(blob, bytes)
-    };
+    let unmarked = unmarked_behind_bytes(blob, bytes);
     write_placed(blob, unmarked, route, unmarked.len() == bytes.len())
-}
-
-/// A query, a report as Xml and `Media.ExportStream` ([`Route::Stays`]) into a `File` are measured by no cell (the `File_*` cells are a
-/// `WriteText`, a second document and an `XmlElement`): main's answer, also behind an XML document.
-fn file_without_a_cell(blob: &BlobRef, route: Route) -> bool {
-    let buf = blob.borrow();
-    route == Route::Stays && buf.file && !buf.dotnet_ahead
 }
 
 /// `mains`: main writes the same bytes.
 fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Result<(), Signal> {
+    crate::file_streams::closed_check(&blob.borrow())?;
     let ahead = blob.borrow().dotnet_ahead;
-    if route == Route::Unmeasured
-        || (route, ahead) == (Route::StaysAfterCopy, false)
-        || file_without_a_cell(blob, route)
-    {
+    if route == Route::Unmeasured || (route, ahead) == (Route::StaysAfterCopy, false) {
         to_mains_place(blob)?;
     }
-    if matches!(route, Route::Unmeasured | Route::BehindItself) {
+    if matches!(route, Route::Unmeasured | Route::TextPort) {
         past_the_copy(blob);
     }
     let (at, kept) = {
@@ -378,7 +366,7 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
     crate::stream::write_bytes(blob, bytes);
     let mut buf = blob.borrow_mut();
     match (route, ahead) {
-        (Route::Stays | Route::StaysAfterCopy, true) => {
+        (Route::Stays | Route::SaveAsCsv | Route::StaysAfterCopy, true) => {
             buf.write_pos = at;
             buf.dotnet_ahead = true;
         }
@@ -386,10 +374,13 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
             buf.write_pos = buf.bytes.len();
             buf.dotnet_ahead = false;
         }
-        (Route::Stays, false) if !buf.file => {
+        (Route::SaveAsCsv, false) if buf.file => buf.file_streams.closed = true,
+        (Route::Stays | Route::SaveAsCsv, false) => {
             let end = buf.write_pos;
             keep_position(&mut buf, at, (mains && !kept).then_some(end));
         }
+        // From a position no rule set (a second OutStream on old content, not measured) it stays behind its own bytes, as main's.
+        (Route::ToTheEnd | Route::TextPort, false) if kept => buf.write_pos = buf.bytes.len(),
         _ => {}
     }
     Ok(())
@@ -446,20 +437,12 @@ pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -
     write_routed(&blob, bytes, route)
 }
 
-/// Whether a default-encoding `WriteText` or an XML `WriteTo` wrote into the Blob, or its position is one [`keep_position`] set.
-pub fn behind_text_or_xml(buf: &BlobBuf) -> bool {
-    let history = &buf.line_breaks;
-    buf.xml_position || history.xml_write_tos > 0 || history.default_text_writes() > 0
-}
-
-/// `bytes` as an XMLport or a query as Xml writes them: without the byte order mark behind other bytes. After a `CopyTo(OutStream)` that
-/// starts behind other bytes: GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport, or another write came in between: .._ThenAnAlWrite_ThenAnExport.
-/// Behind a default-encoding `WriteText` or an XML `WriteTo`: assumed `xml-write-declared-encoding` (`PORT_after_text`,
-/// `QXML_after_text`, `PORT_P_*`, `QXML_P_*`, `BuiltUtf8_Port`), whatever was written since (`Text_Port_Port`, `Windows1252_Port_Port`,
-/// `Windows1252_Binary_Port`, `Windows1252_Open_Port_Port`). Behind anything else, and in a report, the mark stays.
+/// `bytes` as an XMLport or a query as Xml writes them: with the byte order mark only at position 0. After a `CopyTo(OutStream)`:
+/// GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport, .._ThenAnAlWrite_ThenAnExport; elsewhere assumed
+/// `xml-write-declared-encoding`. A report as Xml keeps its mark at every position and goes through [`write_routed`].
 fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
     let buf = blob.borrow();
-    if buf.write_pos == 0 || !(buf.dotnet_ahead || behind_text_or_xml(&buf)) {
+    if buf.write_pos == 0 {
         return bytes;
     }
     let unmarked = bytes

@@ -138,6 +138,9 @@ fn attribute_write(h: &Handle, stream: &mut Value, placed: &mut Option<Placed>) 
                 *placed = Some(p);
                 return Ok(Value::Boolean(true));
             }
+            if super::write_to_position::write_ruled(Receiver::Own, h, stream, &text, (false, true), false, false)? {
+                return Ok(Value::Boolean(true));
+            }
         }
         // A value with U+0001 writes nothing into the stream 77583 measured and raises.
         Err(bad) => {

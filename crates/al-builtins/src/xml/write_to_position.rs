@@ -567,17 +567,26 @@ pub(super) fn write_ruled(
     let declared = match kind(h) {
         "XmlDocument" => measured_declaration(h),
         "XmlElement" => Some(Declared::NONE),
+        // Measured through their own type and without XmlWriteOptions.
+        "XmlComment" | "XmlText" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute"
+            if (recv, options) == (Receiver::Own, false) =>
+        {
+            Some(Declared::NONE)
+        }
         _ => None,
     };
+    let attribute = kind(h) == "XmlAttribute";
     let Some(Declared { enc, named, .. }) = declared.filter(|_| !elsewhere) else {
         return Ok(false);
     };
     let Some(body) = enc.encode(text) else {
         return Ok(false);
     };
-    let mark = if start == 0 { enc.mark() } else { &[] };
+    let mark = if start == 0 && !attribute { enc.mark() } else { &[] };
     let lead = named.then(|| declaration_len(text, enc, indent));
     let (bytes, after) = over_old_bytes(&b.borrow(), mark, &body, lead);
+    // An attribute, unlike the other nodes, moves the stream behind its bytes.
+    let after = if attribute { start + bytes.len() } else { after };
     let (clean, as_main) = {
         let buf = b.borrow();
         let history = &buf.line_breaks;

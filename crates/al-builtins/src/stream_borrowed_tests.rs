@@ -251,27 +251,51 @@ fn out_on(b: &BlobRef) -> Value {
 }
 
 #[test]
-fn a_query_a_report_and_a_media_behind_an_xml_document_in_a_file_keep_mains_answer() {
+fn a_file_and_a_blob_follow_the_same_position_rules() {
     clear_hits();
-    // A document that left its stream at `at`, `main_end` being where main's write of the same bytes would be.
-    let file_behind_a_document = |at, main_end| {
-        let b = blob(b"DOC");
-        b.borrow_mut().file = true;
-        keep_position(&mut b.borrow_mut(), at, main_end);
-        b
-    };
-    let b = file_behind_a_document(0, Some(3));
-    write_routed(&b, b"Q", Route::Stays).expect("main's bytes");
-    assert_eq!((&b.borrow().bytes[..], b.borrow().write_pos), (&b"DOCQ"[..], 4));
-    // A query as Xml keeps its byte order mark there, as main writes it.
-    let b = file_behind_a_document(1, Some(3));
-    write_export(&b, b"\xEF\xBB\xBFQ", Route::Stays).expect("main's bytes");
-    assert_eq!(&b.borrow().bytes[..], b"DOC\xEF\xBB\xBFQ");
-    assert!(!marked());
-    // Behind a document main writes with other bytes there is no answer of main's to keep.
-    let b = file_behind_a_document(0, None);
-    let refused = write_routed(&b, b"Q", Route::Stays);
-    assert!(matches!(refused, Err(Signal::Unsupported(_))), "{refused:?}");
+    for file in [false, true] {
+        let at = |at| {
+            let b = blob(b"DOC");
+            b.borrow_mut().file = file;
+            keep_position(&mut b.borrow_mut(), at, None);
+            b
+        };
+        for (start, route, bytes, position) in [
+            (0, Route::Stays, &b"\xEF\xBB\xBFQ"[..], 0),
+            (1, Route::Stays, &b"DQC"[..], 1),
+            (0, Route::ToTheEnd, &b"\xEF\xBB\xBFQ"[..], 4),
+            (1, Route::ToTheEnd, &b"DQC"[..], 3),
+            (1, Route::TextPort, &b"DQC"[..], 3),
+        ] {
+            let b = at(start);
+            write_export(&b, b"\xEF\xBB\xBFQ", route).expect("served");
+            assert_eq!(
+                (&b.borrow().bytes[..], b.borrow().write_pos),
+                (bytes, position),
+                "{file} {start} {route:?}"
+            );
+        }
+    }
+    assert!(!crate::assumptions::take_hits().is_empty());
+}
+
+#[test]
+fn save_as_csv_closes_the_stream_of_a_file_only() {
+    clear_hits();
+    let b = blob(b"");
+    write_routed(&b, b"CSV", Route::SaveAsCsv).expect("served");
+    write_routed(&b, b"X", Route::SaveAsCsv).expect("served");
+    assert_eq!(&b.borrow().bytes[..], b"XSV");
+    let b = blob(b"");
+    b.borrow_mut().file = true;
+    write_routed(&b, b"CSV", Route::SaveAsCsv).expect("served");
+    for route in [Route::Stays, Route::Unmeasured] {
+        let refused = write_routed(&b, b"Q", route);
+        assert!(matches!(refused, Err(Signal::Unsupported(_))), "{refused:?}");
+    }
+    let raised = crate::file_streams::write_text_check(Some(&out_on(&b)));
+    assert!(matches!(raised, Err(Signal::Error(_))), "{raised:?}");
+    assert_eq!(&b.borrow().bytes[..], b"CSV");
     clear_hits();
 }
 

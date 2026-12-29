@@ -291,7 +291,7 @@ impl Session {
             self.xp_export_text(inst, schema, top)?
         };
         if xp.format != ir::XmlFormat::Xml {
-            write_routed(&blob, &bytes, Route::BehindItself)?;
+            write_routed(&blob, &bytes, Route::TextPort)?;
         } else if xp.xml_utf8 {
             write_routed(&blob, &bytes, Route::Unmeasured)?;
         } else {
