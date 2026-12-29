@@ -812,9 +812,7 @@ fn a_point_read_stamps_and_a_source_write_refuses_the_next() {
         for (step, want) in [("1", "1B20"), ("-1", "-1A20")] {
             let start = format!("L.SetCurrentKey(ByFirst); {read}");
             walk_gives(&format!("{start} Steps := L.Next({step});"), want);
-            walk_refuses(&format!(
-                "{start} MoveInFirst('P1', 'P9'); Steps := L.Next({step});"
-            ));
+            walk_refuses(&format!("{start} MoveInFirst('P1', 'P9'); Steps := L.Next({step});"));
         }
     }
     for (step, want) in [("1", "1B20"), ("-1", "-1A20")] {
@@ -835,7 +833,8 @@ fn a_recordref_point_read_ends_the_forward_loop() {
 
 #[test]
 fn a_removed_filter_source_does_not_hide_a_key_source_write() {
-    let start = "TouchSecond(); L.SetCurrentKey(ByFirst); L.SetRange(BySecond, 'S'); L.FindFirst(); L.SetRange(BySecond);";
+    let start =
+        "TouchSecond(); L.SetCurrentKey(ByFirst); L.SetRange(BySecond, 'S'); L.FindFirst(); L.SetRange(BySecond);";
     walk_gives(&format!("{start} Steps := L.Next();"), "1A20");
     walk_refuses(&format!("{start} MoveInFirst('P4', 'P0'); Steps := L.Next();"));
 }

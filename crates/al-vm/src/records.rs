@@ -1854,6 +1854,7 @@ impl Session {
         // A temporary table keeps whole milliseconds; only a write to a database table rounds them to 1/300 s
         // (corpus:"LT P130 Date Filters"/QA_TempRecord_Milliseconds_InsertGetModify, corpus:"LT P130 Date Filters"/QA_TempRecord_Milliseconds_ToAndFromDatabaseRecord).
         let t = self.table(rec)?;
+        rec.borrow_mut().key_walk = Default::default();
         if rec.borrow().temp_id.is_none() {
             for (pos, v) in row.iter_mut().enumerate() {
                 if let Value::Blob(b) = v {

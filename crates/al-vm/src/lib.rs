@@ -1201,6 +1201,8 @@ pub struct Session {
     pub(crate) ret_used: bool,
     /// The record whose `Validate` or `Modify` on a lookup key runs now (`records/flowfield_key.rs`).
     pub(crate) lookup_write: Option<records::Rec>,
+    /// The record whose row a fill of the lookup key served in the call under way (`records/lookup_walk.rs`).
+    pub(crate) lookup_served: Option<*const RefCell<RecordState>>,
     /// The handles of a Json object that are no name of it.
     pub(crate) receiver: json_vars::ReceiverHandles,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
@@ -1679,6 +1681,7 @@ impl Session {
             seed_refusal: None,
             ret_used: true,
             lookup_write: None,
+            lookup_served: None,
             receiver: Default::default(),
             exited_with_value: false,
             field_error_form: None,

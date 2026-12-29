@@ -188,6 +188,7 @@ impl Session {
             self.load(rec, row)?;
             return Err(denied);
         }
+        self.lookup_served = Some(Rc::as_ptr(rec));
         Ok(Some(filled))
     }
 
@@ -219,14 +220,20 @@ impl Session {
         Ok(found)
     }
 
-    /// Whether the filters of `rec` leave one value (`3`, `3|3` and `3&3`, not `3..3`) of every primary key field, or of the
-    /// SystemId. BC then sorts nothing and the lookups of the key stay blank in the row a find reads
-    /// (corpus-pr3024:"REC KLC Tests"/Single_Code), which is not built. One value of only some of the primary key fields, as
-    /// document lines filtered by document number, is the normal walk, also where one row is left.
-    fn filters_one_primary_key(rec: &Rec, t: &TableDef) -> bool {
+    /// What the filters of `rec` leave of its primary keys: [`OneKey::One`] for one value (`3`, `3|3` and `3&3`, not
+    /// `3..3`) of every primary key field, or of the SystemId.
+    fn one_primary_key(rec: &Rec, t: &TableDef) -> OneKey {
         let r = rec.borrow();
+        let system_id = t.fields.iter().rposition(|f| f.id == SYSTEM_ID);
+        let or_group = |f: &FieldFilter| f.group == -1 && (t.keys[0].contains(&f.field) || Some(f.field) == system_id);
+        if r.filters.iter().any(or_group) {
+            return OneKey::Unmeasured;
+        }
         let one = |p: usize| r.filters.iter().any(|f| f.field == p && one_value(&f.expr).is_some());
-        t.keys[0].iter().all(|&p| one(p)) || t.fields.iter().rposition(|f| f.id == SYSTEM_ID).is_some_and(one)
+        match t.keys[0].iter().all(|&p| one(p)) || system_id.is_some_and(one) {
+            true => OneKey::One,
+            false => OneKey::Open,
+        }
     }
 
     /// Whether the denied read of source table `source` (object id; `table` its index) for the FlowFields on `stack` goes
@@ -285,6 +292,8 @@ impl Session {
         for &p in &t.keys[key] {
             r.fields[p] = row[p].clone();
         }
+        drop(r);
+        self.stamp_lookup_walk(rec, &t, false);
         Ok(())
     }
 
@@ -301,10 +310,10 @@ impl Session {
     }
 
     /// Whether `rec` is served under assumption `flowfield-lookup-key-order`: its key is a
-    /// [`Session::lookup_key_of_measured_types`], and the filters leave more than one primary key. Everything else runs or
-    /// refuses as it did before that assumption.
+    /// [`Session::lookup_key_of_measured_types`], and the filters are known to leave more than one primary key. Everything
+    /// else runs or refuses as it did before that assumption.
     pub(super) fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
-        self.lookup_key_of_measured_types(rec, t) && !Self::filters_one_primary_key(rec, t)
+        self.lookup_key_of_measured_types(rec, t) && matches!(Self::one_primary_key(rec, t), OneKey::Open)
     }
 
     /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
@@ -703,7 +712,7 @@ impl Session {
         // Any other FlowField key keeps the plain order.
         let measured = self.measured_lookup_key(rec, t);
         if measured {
-            self.start_lookup_walk(rec, t);
+            self.lookup_served = Some(Rc::as_ptr(rec));
         }
         while let Some(stored) = self.scan_plain(rec, t, true, cursor.take())? {
             cursor = Some(position(t, key, &stored));
@@ -760,6 +769,18 @@ fn selects_by_order(e: &FilterExpr) -> bool {
         FilterExpr::UnpinnedText(inner) | FilterExpr::UnpinnedMatch(inner, _) => selects_by_order(inner),
         _ => false,
     }
+}
+
+/// What the filters of a record leave of its primary keys ([`Session::one_primary_key`]).
+enum OneKey {
+    /// One: BC sorts nothing and the lookups of the key stay blank in the row a find reads
+    /// (corpus-pr3024:"REC KLC Tests"/Single_Code), which is not built.
+    One,
+    /// More than one. One value of only some of the primary key fields, as document lines filtered by document number, is
+    /// the normal walk, also where one row is left.
+    Open,
+    /// A filter on a primary key field or on the SystemId in filter group -1, which joins its fields with OR: no cell.
+    Unmeasured,
 }
 
 /// The one value `e` leaves: `3`, `3|3` or `3&3`. The text `3..3` counts as a range in BC.

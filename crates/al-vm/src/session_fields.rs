@@ -240,6 +240,8 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Reset at the start of each method on such a record and read at its end (`records/lookup_walk.rs`).
+                lookup_served,
                 // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
                 background_measured_at,
                 background_notes,
