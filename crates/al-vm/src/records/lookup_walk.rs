@@ -205,7 +205,7 @@ impl Session {
         }
         rec.borrow_mut().end_key_walk_of_other_buffer();
         // `Find()` and the forms that begin at the row in the variable: an answer of false leaves it on its row, and `Next`
-        // goes on from there (corpus PR 3024, "REC KLC Tests").
+        // goes on from there (assumption `flowfield-lookup-key-order`; `=` is corpus PR 3024, "REC KLC Tests"/Equal_Rec).
         let equal = method == RecordOp::Find
             && match args {
                 [] => true,
@@ -216,8 +216,8 @@ impl Session {
         Self::method_on_walk(method, rec, args);
         if let Some(before) = before.filter(|b| b.stamp.is_some()) {
             // After a set read BC compares the looked up values it kept, not those of now: after a write of a lookup source
-            // every one of these forms stays on the row, and the answer and the next row are others (corpus PR 3024,
-            // "REC KLC Tests").
+            // every one of these forms stays on the row, and the answer and the next row are others (assumption
+            // `flowfield-lookup-key-order`, measured on a local BC for corpus PR 3024).
             let source_written = (before.stamp.as_deref()).is_some_and(|s| {
                 let mut sources = s.writes.iter().filter(|(o, _)| *o != t.object);
                 !s.point && sources.any(|&(o, n)| self.tx.write_counts.of_tables(&[o]) != n)
