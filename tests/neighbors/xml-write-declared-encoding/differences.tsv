@@ -261,4 +261,9 @@ WDE Writers Behind::StoredContentWithoutCalcFields_IsNoOldContent	ASSUMED xml-wr
 WDE Writers Behind::TemporaryStoredContent_IsNoOldContent	ASSUMED xml-write-declared-encoding (corpus PR 2976)
 WDE Writers Behind::Base64BehindTwoQueries_Refused	REFUSED a write into a stream behind an XML document or an export, by a writer whose place there is not measured
 WDE Writers Behind::Base64BehindWindows1252Document_Refused	REFUSED a write into a stream behind an XML document or an export, by a writer whose place there is not measured
-WDE Writers Behind::XmlCommentBehindWindows1252Document_Refused	REFUSED a write into a stream behind an XML document or an export, by a writer whose place there is not measured
+WDE Writers Behind::XmlCommentOverDocumentRoot_Served	ASSUMED xml-write-declared-encoding (corpus PR 2976)
+WDE Writers Behind::Attribute_StreamGoesBehind	ASSUMED xml-write-declared-encoding (corpus PR 2976)
+WDE Writers Behind::DocumentSecond_DeclarationAtThePositionRootAtTheEnd	ASSUMED xml-write-declared-encoding (corpus PR 2976)
+WDE Writers Behind::IntoAFile_TheBlobBytes	ASSUMED xml-write-declared-encoding (corpus PR 2976)
+WDE Writers Behind::NodeWriters_StreamStays	ASSUMED xml-write-declared-encoding (corpus PR 2976)
+WDE Writers Behind::QueryCsvIntoAFile_TheNextWriteTextFails	ASSUMED xml-write-declared-encoding (corpus PR 2976)

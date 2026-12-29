@@ -1,6 +1,6 @@
 // What a writer other than OutStream.Write does behind the last write into the Blob, and an XML WriteTo over the stored content of
 // a Blob field that was read without CalcFields. One rule per test; every expected value is BC's (corpus PR 2976), except in the
-// first test and the last three: no cell measures those writers.
+// first test and the two FromBase64 refusals: no cell measures that writer.
 codeunit 79610 "WDE Writers Behind"
 {
     Subtype = Test;
@@ -146,6 +146,60 @@ codeunit 79610 "WDE Writers Behind"
         StoredTemp(20, 'Dw', '52:' + W1252() + '<r />');
     end;
 
+    [Test]
+    procedure XmlCommentOverDocumentRoot_Served()
+    begin
+        Cell('Dw,K', '55:' + W1252() + '<!--c-->');
+    end;
+
+    // The writer matrix (corpus PR 2976): one row per rule and per writer no test above has, then the same into a File.
+    [Test]
+    procedure NodeWriters_StreamStays()
+    begin
+        Cell('D8,TX', '48:' + Utf8() + 'tr />');
+        Cell('D8,CD', '56:' + Utf8() + '<![CDATA[d]]>');
+        Cell('D8,PI', '50:' + Utf8() + '<?i n?>');
+        Cell('D8,E', '48:' + Utf8() + '<r />');
+    end;
+
+    [Test]
+    procedure Attribute_StreamGoesBehind()
+    begin
+        Cell('D8,AT,W', '51:' + Utf8() + 'a="u"ABC');
+    end;
+
+    [Test]
+    procedure DocumentSecond_DeclarationAtThePositionRootAtTheEnd()
+    begin
+        Cell('T,D8', '47:12<?xml version="1.0" encoding="utf-8"?>~0D~0A<r />');
+        Cell('D8,D8', '88:' + Utf8() + '<?xml version="1.0" encoding="utf-8"?>~0D~0A<r />');
+        Cell('Q,D8', '878:' + Utf8() + '...');
+        Cell('DO,W', '46:~EF~BB~BF<?xml version="1.0" encoding="utf-8"?>ABC/>');
+    end;
+
+    [Test]
+    procedure IntoAFile_TheBlobBytes()
+    begin
+        FileCell('Dw,W', '52:' + W1252() + 'ABC/>');
+        FileCell('D8,K', '51:' + Utf8() + '<!--c-->');
+        FileCell('D8,D8', '88:' + Utf8() + '<?xml version="1.0" encoding="utf-8"?>~0D~0A<r />');
+    end;
+
+    [Test]
+    procedure QueryCsvIntoAFile_TheNextWriteTextFails()
+    var
+        F: File;
+        OutS: OutStream;
+    begin
+        F.Create(TemporaryPath() + 'wde-closed.bin');
+        F.CreateOutStream(OutS);
+        Write('QC', OutS);
+        asserterror OutS.WriteText('ABC');
+        if GetLastErrorText() <> 'Unable to write data to stream.' then
+            Error('expected the write to fail, was <<%1>>', GetLastErrorText());
+        F.Close();
+    end;
+
     // Main wrote the second query behind the first, BC over it: no answer of main's is left to give.
     [Test]
     procedure Base64BehindTwoQueries_Refused()
@@ -157,12 +211,6 @@ codeunit 79610 "WDE Writers Behind"
     procedure Base64BehindWindows1252Document_Refused()
     begin
         Cell('Dw,64', '');
-    end;
-
-    [Test]
-    procedure XmlCommentBehindWindows1252Document_Refused()
-    begin
-        Cell('Dw,K', '');
     end;
 
     local procedure W1252(): Text
@@ -227,6 +275,7 @@ codeunit 79610 "WDE Writers Behind"
 
     // T, W: WriteText. B: Write(Integer). J: JsonObject. C: CopyStream. E, K: an XmlElement, an XmlComment. 64: FromBase64.
     // P, CSV, FIX: an XMLport as Xml, VariableText, FixedText. Q, QC: a query as Xml, Csv. R: a report as Xml. M: Media.ExportStream.
+    // AT, TX, CD, PI: an XmlAttribute, XmlText, XmlCData, XmlProcessingInstruction. DO: a document with XmlWriteOptions.
     // D*, X*: an XmlDocument that was read, built.
     local procedure Write(Step: Text; var Target: OutStream)
     var
@@ -239,6 +288,8 @@ codeunit 79610 "WDE Writers Behind"
         Comment: XmlComment;
         Q: Query "WDE Query";
         J: JsonObject;
+        Doc: XmlDocument;
+        Options: XmlWriteOptions;
     begin
         Rec.DeleteAll();
         Rec.PK := 5;
@@ -297,9 +348,48 @@ codeunit 79610 "WDE Writers Behind"
                     Rec.Pic.ImportStream(SourceIn, 'm', 'text/plain');
                     Rec.Pic.ExportStream(Target);
                 end;
+            'AT':
+                XmlAttribute.Create('a', 'u').WriteTo(Target);
+            'TX':
+                XmlText.Create('t').WriteTo(Target);
+            'CD':
+                XmlCData.Create('d').WriteTo(Target);
+            'PI':
+                XmlProcessingInstruction.Create('i', 'n').WriteTo(Target);
+            'DO':
+                begin
+                    XmlDocument.ReadFrom('<?xml version="1.0" encoding="utf-8"?><r/>', Doc);
+                    Options.PreserveWhitespace(true);
+                    Doc.WriteTo(Options, Target);
+                end;
             else
                 WriteDoc(Step, Target);
         end;
+    end;
+
+    local procedure FileCell(Steps: Text; Expected: Text)
+    var
+        F: File;
+        OutS: OutStream;
+        InS: InStream;
+        Path: Text;
+        Step: Text;
+        Actual: Text;
+    begin
+        Path := TemporaryPath() + 'wde-matrix.bin';
+        if File.Exists(Path) then
+            File.Erase(Path);
+        F.Create(Path);
+        F.CreateOutStream(OutS);
+        foreach Step in Steps.Split(',') do
+            Write(Step, OutS);
+        F.Close();
+        F.Open(Path);
+        F.CreateInStream(InS);
+        Actual := Format(F.Len()) + ':' + Dump(InS);
+        F.Close();
+        File.Erase(Path);
+        Same(Steps, Expected, Actual);
     end;
 
     // The bytes the writer Step leaves in an empty Blob, without a byte order mark.
