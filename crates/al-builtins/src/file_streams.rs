@@ -95,10 +95,7 @@ pub(crate) fn al_file_reopened(old: &BlobRef, new: &BlobRef) {
 /// `File.Len`, `File.Seek` and `File.Write` on a File that got an `OutStream` while its underlying stream was closed: main
 /// refused that `OutStream`, and BC raises for these.
 pub(crate) fn behind_check(buf: &BlobBuf, what: &str) -> Result<(), Signal> {
-    if matches!(
-        buf.file_streams.underlying,
-        Underlying::Closed { stream_behind: true }
-    ) {
+    if matches!(buf.file_streams.underlying, Underlying::Closed { stream_behind: true }) {
         return unsupported(format!(
             "{what} after File.CreateOutStream behind Query.SaveAsCsv (BC raises an error that is not served)"
         ));

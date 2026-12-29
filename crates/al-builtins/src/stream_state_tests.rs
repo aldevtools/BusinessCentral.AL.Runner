@@ -2,10 +2,10 @@
 //! codeunit 79615.
 
 use super::*;
+use crate::library_kind::LibraryKind;
 use crate::stream::{Encoding, new_blob};
 use crate::stream_borrowed::{Route, keep_position, measured_next, write_routed};
 use crate::value::{LibraryValue, Value};
-use crate::library_kind::LibraryKind;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -168,7 +168,9 @@ fn an_old_stream_writes_into_the_file_opened_again_after_close() {
     let stream = Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(stream)));
     crate::file_streams::write_text_check(Some(&stream)).expect("writes");
     let Value::Library(_, h) = &stream else { unreachable!() };
-    let LibraryValue::OutStream(now, ..) = &*h.borrow() else { unreachable!() };
+    let LibraryValue::OutStream(now, ..) = &*h.borrow() else {
+        unreachable!()
+    };
     assert!(std::sync::Arc::ptr_eq(now, &reopened));
 }
 
