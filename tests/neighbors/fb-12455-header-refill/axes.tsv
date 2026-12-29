@@ -1,4 +1,4 @@
-# gate: al-vm/src/pages/refill.rs, header_refill_of_held_rows; al-vm/src/pages/client_row.rs, read_held_row_before_header_set
+# gate: al-vm/src/pages/header_refill.rs, start_header_refill and header_refilled_rows
 row triggers	cells	AGR|BOTH
 CurrPage.Update	rule
 open mode	rule

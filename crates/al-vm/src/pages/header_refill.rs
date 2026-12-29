@@ -1,0 +1,172 @@
+//! A header field's OnValidate that refills the rows of a temporary Worksheet the client holds (al-runner issue 12455):
+//! which rows the client reads after it, and the read of the client's row before it. Entry points: `start_header_refill`,
+//! `header_refill_reads_after_update`, `read_header_refill`. Every shape they do not admit is read as before.
+
+use super::state::client_arrival::Step;
+use super::*;
+
+/// What a measured header refill was before its OnValidate ran.
+#[derive(Debug, Clone)]
+pub struct HeaderRefill {
+    /// The keys of the rows the client held: the whole view.
+    held: Vec<Vec<Value>>,
+    /// The row the client stood on, as an index into `held`.
+    at: usize,
+    /// The write mark and `saves_asked` when the OnValidate began.
+    writes: i64,
+    saves: u32,
+    /// The trigger's `CurrPage.Update` was dropped: the reads follow also on a page with OnAfterGetCurrRecord.
+    update_dropped: bool,
+}
+
+/// The new view, and the row of it a client that keeps its row reads from (`None`: every held row was replaced).
+type RefilledRows = (Vec<Vec<Value>>, Option<usize>);
+
+impl Session {
+    /// Before a SetValue: notes in `PageState::header_refill` a header field (a page variable outside the repeater) on a
+    /// plain temporary Worksheet the test opened, holding its whole view, up to a load, with no move or after `Next`
+    /// (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H1_S1_All2_First_UpdF_Shows101Of2Rows,
+    /// G_Fld_Edit_AGR_H20_S2_All3_First_UpdF_Shows101Of3Rows). On a later row of a page without OnAfterGetCurrRecord the
+    /// server first reads that row once more (G_Fld_Edit_AGR_H3_S3_All2_First_UpdF_Shows101Of2Rows).
+    pub(super) fn start_header_refill(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        st.borrow_mut().header_refill = None;
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        if !matches!(ctl.binding, ir::Binding::Var(_) | ir::Binding::BaseVar(_))
+            || ctl.trigger("onvalidate").is_none()
+            || self.in_repeater(st, idx)
+            || self.has_tree_repeater(st)
+        {
+            return Ok(());
+        }
+        let step = st.borrow().client_arrival.step;
+        let arrived = match step {
+            Step::SetFromOpen | Step::SetFromUnreadNext => true,
+            Step::SetFromReadNext => self.declares(st, "onaftergetcurrrecord"),
+            _ => false,
+        };
+        if !arrived || !st.borrow().opened_by_test || !self.is_plain_refill_worksheet(st)? {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let held: Vec<Vec<Value>> = st.borrow().window.iter().map(|w| w.key.clone()).collect();
+        let rows = self.view_rows(&rec, load_size() + 1)?;
+        let table = self.table(&rec)?;
+        if held.is_empty()
+            || exceeds_a_load(rows.len())
+            || rows.len() != held.len()
+            || !rows
+                .iter()
+                .zip(&held)
+                .all(|(r, k)| Self::same_key(&table.primary_key(r), k))
+        {
+            return Ok(());
+        }
+        let now = self.row_key(&rec)?;
+        let Some(at) = held.iter().position(|k| Self::same_key(k, &now)) else {
+            return Ok(());
+        };
+        if step == Step::SetFromUnreadNext
+            && held.len() >= 2
+            && !self.declares(st, "onaftergetcurrrecord")
+            && !self.stands_on_first_held_row(st)?
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+            self.populate_current(st)?;
+        }
+        let start = HeaderRefill {
+            held,
+            at,
+            writes: self.write_mark().0,
+            saves: st.borrow().saves_asked,
+            update_dropped: false,
+        };
+        st.borrow_mut().header_refill = Some(start);
+        Ok(())
+    }
+
+    fn is_plain_refill_worksheet(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(self.temp_refill_shape_any_current(st)
+            && self.is_worksheet(st)
+            && self.plain_refill_page(st)?
+            && !self.page_rec(st).borrow().marked_only)
+    }
+
+    /// The rows to read after the OnValidate, Rec left on the first of them, up to a load: every held row replaced by new
+    /// keys (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows), or two or three
+    /// held rows put back under their keys, the client on the first or second (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
+    /// G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows). A trigger that runs `CurrPage.SaveRecord` is read as before.
+    fn header_refilled_rows(&mut self, st: &St, start: &HeaderRefill) -> Result<Option<RefilledRows>, Signal> {
+        if start.saves != st.borrow().saves_asked || !self.is_plain_refill_worksheet(st)? {
+            return Ok(None);
+        }
+        let rec = self.page_rec(st);
+        let rows = self.view_rows(&rec, load_size() + 1)?;
+        if rows.is_empty() || exceeds_a_load(rows.len()) {
+            return Ok(None);
+        }
+        let table = self.table(&rec)?;
+        let now = self.row_key(&rec)?;
+        if !Self::same_key(&table.primary_key(&rows[0]), &now) {
+            return Ok(None);
+        }
+        let position = |key: &[Value]| rows.iter().position(|r| Self::same_key(&table.primary_key(r), key));
+        if start.held.iter().all(|k| position(k).is_none()) {
+            return Ok(Some((rows, None)));
+        }
+        let kept = (2..=3).contains(&start.held.len())
+            && start.at <= 1
+            && rows.len() == start.held.len()
+            && start.held.iter().all(|k| position(k).is_some());
+        match position(&start.held[start.at]) {
+            Some(at) if kept && self.every_row_written(st, &rows, start.writes)? => Ok(Some((rows, Some(at)))),
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether each of `rows` was written since the write mark `since` (`row_writes.rs`).
+    fn every_row_written(&mut self, st: &St, rows: &[Vec<Value>], since: i64) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        for row in rows {
+            if self.row_written_at(&rec, &table, row)?.is_none_or(|m| m <= since) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// At the OnValidate's `CurrPage.Update`: whether `read_header_refill` reads the rows, the update then dropped.
+    pub(super) fn header_refill_reads_after_update(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(start) = st.borrow().header_refill.clone() else {
+            return Ok(false);
+        };
+        if self.header_refilled_rows(st, &start)?.is_none() {
+            return Ok(false);
+        }
+        let mut s = st.borrow_mut();
+        s.refresh.cancel();
+        s.filters_before_validate = None;
+        if let Some(start) = &mut s.header_refill {
+            start.update_dropped = true;
+        }
+        Ok(true)
+    }
+
+    /// After the SetValue: reads the refilled rows, and says whether it did. A page with OnAfterGetCurrRecord whose trigger
+    /// asked no `CurrPage.Update` is read as before.
+    pub(super) fn read_header_refill(&mut self, st: &St, start: HeaderRefill) -> Result<bool, Signal> {
+        if st.borrow().refresh.asked() || (!start.update_dropped && self.declares(st, "onaftergetcurrrecord")) {
+            return Ok(false);
+        }
+        let Some((rows, at)) = self.header_refilled_rows(st, &start)? else {
+            return Ok(false);
+        };
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+        match at {
+            Some(at) => self.read_refilled_rows(st, &rows, at)?,
+            None => self.read_part_rows_after_new_row(st, &rows, 0, "=>")?,
+        }
+        Ok(true)
+    }
+}

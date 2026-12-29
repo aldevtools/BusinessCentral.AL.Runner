@@ -414,8 +414,6 @@ pub struct ValidateStart {
     pub fields: Vec<Value>,
     /// The page's `saves_asked` when the OnValidate began.
     pub saves_asked: u32,
-    /// The write mark when the OnValidate began (`held_rows_changed`).
-    pub writes: i64,
     /// A save in the OnValidate moved a List from its new-row line onto the row page code found, in the cells of
     /// `refresh_new_line.rs` `found_row_cell`: the refresh reads the view as from that line (`validate_refresh_offers_line`).
     pub left_new_line: bool,
@@ -432,7 +430,6 @@ impl ValidateStart {
             filters: r.filters.to_vec(),
             fields: r.fields.to_vec(),
             saves_asked: 0,
-            writes: 0,
             left_new_line: false,
             ran: None,
         }
@@ -1123,8 +1120,8 @@ pub struct PageState {
     pub updates_asked: u32,
     /// Each `CurrPage.SaveRecord` its code asked (`client_part_filters.rs`).
     pub saves_asked: u32,
-    /// A header refill dropped the `CurrPage.Update` of the OnValidate running now: its reads follow (`header_refill_of_held_rows`).
-    pub update_dropped: bool,
+    /// The header refill of the OnValidate running now, when the page stood in a measured shape before it (`header_refill.rs`).
+    pub header_refill: Option<crate::pages::header_refill::HeaderRefill>,
     /// The client's place on this part after a host action moved `Rec` and replaced no filter (`client_part_filters.rs`).
     pub client_place: Option<crate::pages::client_part_filters::ClientPlace>,
     /// The part had exactly one `Update(false)` asked, before its first read at its host's open.

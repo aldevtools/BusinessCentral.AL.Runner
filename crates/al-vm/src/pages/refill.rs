@@ -7,86 +7,11 @@ use super::*;
 use crate::pages::WindowRow;
 use al_builtins::record_op::RecordOp;
 
-/// The view from its start, and the row of it a client that keeps its row reads from.
-pub(super) type RefilledRows = (Vec<Vec<Value>>, Option<usize>);
-
 impl Session {
     /// The pinned shape: a top-level Worksheet over a temporary source in its primary key without filters, with OnAfterGetRecord
     /// and OnAfterGetCurrRecord and without OnFindRecord or OnNextRecord, standing on a stored row.
     pub(super) fn temp_refill_shape(&mut self, st: &St) -> bool {
         self.declares(st, "onaftergetcurrrecord") && self.temp_refill_shape_any_current(st)
-    }
-
-    /// The rows a header field's OnValidate refilled on a plain temporary Worksheet with OnAfterGetRecord, Rec left on the first of them, up to a load (al-runner issue 12455): every held row replaced by new
-    /// keys (`None`: the client reads them as after a page's new row, `read_part_rows_after_new_row`; corpus-pr3044:"PGWR Gone AGR Tests"
-    /// G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows), or the held keys put back (`Some`: it reads from the row it stood on,
-    /// `held`; G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows). `writes_before`: `held_rows_changed`, a trigger that wrote
-    /// nothing reads nothing (G_Fld_Edit_AGR_H2_S2_NoRefill_NoUpd). With or without `CurrPage.Update`. Every other refill is
-    /// read as before.
-    pub(super) fn header_refill_of_held_rows(
-        &mut self,
-        st: &St,
-        idx: usize,
-        held: &[Value],
-        writes_before: i64,
-    ) -> Result<Option<RefilledRows>, Signal> {
-        let engine = self.engine();
-        let ctl = &page_of(&engine, st).controls[idx];
-        if !matches!(ctl.binding, ir::Binding::Var(_) | ir::Binding::BaseVar(_)) || ctl.trigger("onvalidate").is_none()
-        {
-            return Ok(None);
-        }
-        if st.borrow().window.is_empty()
-            || !self.temp_refill_shape_any_current(st)
-            || !self.is_worksheet(st)
-            || !self.plain_refill_page(st)?
-        {
-            return Ok(None);
-        }
-        let rec = self.page_rec(st);
-        if rec.borrow().marked_only {
-            return Ok(None);
-        }
-        let rows = self.view_rows(&rec, load_size() + 1)?;
-        if rows.is_empty() || exceeds_a_load(rows.len()) {
-            return Ok(None);
-        }
-        let table = self.table(&rec)?;
-        let now = self.row_key(&rec)?;
-        if !Self::same_key(&table.primary_key(&rows[0]), &now) {
-            return Ok(None);
-        }
-        let window: Vec<Vec<Value>> = st.borrow().window.iter().map(|w| w.key.clone()).collect();
-        let position = |key: &[Value]| rows.iter().position(|r| Self::same_key(&table.primary_key(r), key));
-        if window.iter().all(|k| position(k).is_none()) {
-            return Ok(Some((rows, None)));
-        }
-        let same_keys = window.len() == rows.len() && window.iter().all(|k| position(k).is_some());
-        let at = position(held);
-        match at {
-            Some(at) if same_keys && self.held_rows_changed(st, writes_before)? => Ok(Some((rows, Some(at)))),
-            _ => Ok(None),
-        }
-    }
-
-    /// Whether the refill's reads of `header_refill_of_held_rows` follow this OnValidate: its `CurrPage.Update` is then
-    /// dropped. A `CurrPage.SaveRecord` in the trigger keeps the refresh.
-    pub(super) fn header_refill_reads_after_update(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
-        let Some(start) = st.borrow().filters_before_validate.clone() else {
-            return Ok(false);
-        };
-        if start.saves_asked != st.borrow().saves_asked {
-            return Ok(false);
-        }
-        let held = self.table(&self.page_rec(st))?.primary_key(&start.fields);
-        if self.header_refill_of_held_rows(st, idx, &held, start.writes)?.is_none() {
-            return Ok(false);
-        }
-        let mut s = st.borrow_mut();
-        s.refresh.cancel();
-        s.filters_before_validate = None;
-        s.update_dropped = true;
-        Ok(true)
     }
 
     /// `temp_refill_shape`, or the same shape on a tree page whose only filter on Rec is the tree's cut (`apply_tree_cut`): a

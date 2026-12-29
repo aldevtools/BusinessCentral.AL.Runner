@@ -404,6 +404,7 @@ mod empty_part_rec;
 mod empty_part_rec_list;
 mod empty_part_rec_list_triggers;
 mod go_to_key_read_up;
+pub(crate) mod header_refill;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod host_moved_part_rec;

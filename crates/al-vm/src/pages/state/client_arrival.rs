@@ -16,6 +16,10 @@ pub enum Step {
     SetFromOpen,
     /// One `SetValue` from `UnreadNext`.
     SetFromUnreadNext,
+    /// `Next` calls after no move that ran a trigger (a page with OnAfterGetCurrRecord).
+    ReadNext,
+    /// One `SetValue` from `ReadNext`.
+    SetFromReadNext,
     /// Anything else.
     Other,
 }

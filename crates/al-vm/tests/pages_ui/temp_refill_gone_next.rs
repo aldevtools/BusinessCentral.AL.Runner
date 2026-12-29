@@ -140,3 +140,56 @@ fn gate_a_header_refill_under_marked_only_keeps_main() {
     );
     assert_eq!(got, "R20;T;E;R101;");
 }
+
+/// The controls of the gates: each keeps main's reads.
+fn with_rows(open_rows: &str, trigger: &str) -> String {
+    let src = PAGE
+        .replace("Insert(10);\n        Insert(20);", open_rows)
+        .replace("Rec.Reset();\n                    Rec.DeleteAll();\n                    Insert(101);\n                    Insert(102);", trigger);
+    let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
+    got.split('|').next().unwrap_or_default().to_owned()
+}
+
+/// A filtered page is not the measured shape: its `CurrPage.Update` runs, whatever the trigger does to the filter.
+#[test]
+fn gate_a_filtered_page_whose_header_trigger_resets_keeps_main() {
+    let got = with_rows(
+        "Insert(10);\n        Insert(20);\n        Rec.SetRange(\"Key\", 10, 20);",
+        "Rec.Reset();\n                    Rec.DeleteAll();\n                    Insert(101);\n                    Insert(102);",
+    );
+    assert_eq!(got, "T;E;R101;");
+}
+
+/// Not measured: main's reads.
+#[test]
+fn gate_one_row_modified_in_place_keeps_main() {
+    let got = with_rows(
+        "Insert(10);\n        Insert(20);",
+        "Rec.Get(20);\n                    Rec.Modify();",
+    );
+    assert_eq!(got, "T;E;R10;");
+}
+
+/// Not measured: main's reads.
+#[test]
+fn gate_a_partly_replaced_view_keeps_main() {
+    let got = with_rows(
+        "Insert(10);\n        Insert(20);",
+        "Rec.Get(20);\n                    Rec.Delete();\n                    Insert(30);",
+    );
+    assert_eq!(got, "T;E;R10;");
+}
+
+/// The page with OnAfterGetCurrRecord too: its `Next` runs triggers, and the refill's reads follow the dropped update.
+#[test]
+fn a_header_refill_from_a_later_row_of_a_page_with_both_triggers_reads_the_new_rows() {
+    let src = PAGE.replace(
+        "    var\n        Log: Codeunit \"HG Log\";\n        Zone",
+        "    trigger OnAfterGetCurrRecord()\n    begin\n        Log.Add('C' + Format(Rec.\"Key\"));\n    end;\n\n    var\n        Log: Codeunit \"HG Log\";\n        Zone",
+    ).replace(
+        "        Log.Take();\n        Ws.Zone",
+        "        Ws.Next();\n        Log.Take();\n        Ws.Zone",
+    );
+    let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
+    assert_eq!(got.split('|').next(), Some("T;E;R101;R102;R101;R101;C101;"));
+}
