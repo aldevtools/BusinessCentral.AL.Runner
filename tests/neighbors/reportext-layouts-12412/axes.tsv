@@ -1,0 +1,12 @@
+# gates: al-ir/src/report_layouts.rs, extended_layout ("layout"); al-vm/src/reports/dependency_items.rs, request_page_extensions ("save")
+layout: extension layout properties	rule
+layout: base declaration	rule
+layout: base DefaultLayout	cells	Word
+layout: ProcessingOnly	rule
+layout: rendering section without DefaultRenderingLayout	no-shape	AL with this shape does not compile, so no report has it
+save: extension layout property	rule
+save: extension on the request page	rule
+save: extension content	rule
+save: variable stored before RunModal	rule
+save: number of extensions	no-shape	the save runs each extension of the list in turn and does not read the count
+app of the report	no-shape	the gates do not read the app of the report
