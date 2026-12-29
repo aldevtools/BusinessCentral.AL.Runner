@@ -53,16 +53,21 @@ impl Session {
             return Ok(None);
         }
         let rec = self.page_rec(st);
+        self.action_start_on(&rec, typed).map(Some)
+    }
+
+    /// The start of an action on the row `rec` read.
+    pub(super) fn action_start_on(&mut self, rec: &Rec, typed: bool) -> Result<ActionStart, Signal> {
         let fields = rec.borrow().fields.to_vec();
-        let in_store = match self.stored_row(&rec)? {
-            Some(stored) => self.same_stored_fields(&rec, &fields, &stored)?,
+        let in_store = match self.stored_row(rec)? {
+            Some(stored) => self.same_stored_fields(rec, &fields, &stored)?,
             None => false,
         };
-        Ok(Some(ActionStart {
+        Ok(ActionStart {
             fields,
             typed,
             in_store,
-        }))
+        })
     }
 
     /// Whether the client saves a typed edit before the action's trigger and reads nothing in between, on a Document that
