@@ -1180,6 +1180,7 @@ impl Session {
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }
+        self.group1_set_at_open(st, with_record)?;
         let row_before_open = self.card_opens_from_row_before_open(st, with_record)?;
         if with_record || row_before_open.is_some() {
             // The page opens on the record the caller handed it, when that row exists
