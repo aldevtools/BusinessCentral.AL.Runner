@@ -85,6 +85,8 @@ codeunit 69741 C
                 'lockotherthird': begin InThird.ChangeCompany('SLC C'); InThird.LockTable(); end;
                 'find': begin Any.SetRange("No.", 1); Any.FindFirst(); end;
                 'count': N := Any.Count();
+                'forupdate': if Side.FindSet(true) then;
+                'forupdateother': begin SideInOther.ChangeCompany('SLC B'); if SideInOther.FindSet(true) then; end;
                 'findset': if Any.FindSet() then repeat until Any.Next() = 0;
                 'side': begin Side."No." := 2; Side.Insert(false); end;
                 'sidetrue': begin Side."No." := 3; Side.Insert(true); end;
@@ -387,6 +389,18 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother write", "modify", "beside a RecordRef lock"),
         ("locksiderefother lockrefother", "modify", "beside a RecordRef lock"),
         ("lockother locksiderefother", "modify", "beside a RecordRef lock"),
+    ]);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A `FindSet(true)` of the buffer's company beside an UpdLock read is served (corpus PR 3018,
+/// StaleFindSetTrueLockingReads.Codeunit.al). One in another company has no cell and keeps main's refusal.
+#[test]
+fn a_findset_true_in_another_company_beside_a_locking_read_is_refused() {
+    let wrong = wrong(&[
+        ("forupdate getupdlock", "modify", "raised"),
+        ("forupdateother getupdlock", "modify", "not pinned"),
+        ("getupdlock forupdateother", "modify", "not pinned"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
