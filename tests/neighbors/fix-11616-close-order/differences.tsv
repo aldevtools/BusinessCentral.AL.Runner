@@ -17,7 +17,8 @@ NPC Route Tests::PartSubscriberMessage_Ok_NoHandler	ASSUMED part-close-order-las
 NPC Route Tests::PartSubscriberRaises_Close	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_MessageHandler
 NPC Route Tests::PartSubscriberRaises_Close_NoMessageHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_Close_NoHandler
 NPC Route Tests::PartSubscriberRaises_Ok_NoMessageHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_Ok_NoHandler
-NPC Route Tests::PartSubscriberRaises_Ok_PageStaysOpen	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_MessageHandler
+NPC Route Tests::PartSubscriberRaises_Ok_PageStaysOpen	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_MessageHandler. Fails on main too: the subscriber's error comes out of OK().Invoke() of a test-opened page although the MessageHandler took the message, so the test stops at that call (main first meets an earlier refused test)
+NPC Raise Tests::Card_Empty_TestOk	ASSUMED part-close-order-last-first (corpus PR 2985): Error('') at a test's OK keeps main's answer (no cell); main's flag is ran-after-refused-step from an earlier test, the head runs that test and flags only the close order
 NPC Route Tests::PartSubscriberRaises_ViewPage_Close	ASSUMED part-close-order-last-first (corpus PR 2985): cell RaiseAfterRefusal_OpenView_Close
 NPC Route Tests::SubscriberAfterRefusal_Confirm	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberConfirm_AfterRefusingTrigger
 NPC Route Tests::SubscriberAfterRefusal_Error	ASSUMED part-close-order-last-first (corpus PR 2985): the subscribers run after the refusing trigger and their error ends the close, cell RaiseAfterRefusal_Close
