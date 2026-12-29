@@ -3,19 +3,20 @@
 //! `partner_login::kept`. [`first_unmeasured`] is the one check.
 //!
 //! The list's cells (the pinned login-session app and corpus PR 2996) read holders that only the login subscriber fills. A
-//! codeunit that the row-write trigger events reach as well ([`trigger_fed`]) is filled in an order against the login's own
-//! reads that those cells do not have: it keeps [`measured_when_trigger_fed`].
+//! codeunit that the row-write trigger events change as well ([`trigger_fed`]) is filled in an order against the login's
+//! own reads that those cells do not have: it keeps [`measured_when_trigger_fed`].
 
+use crate::runtime::written::{ReachIndex, global_triggers_reach_facts};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::{RtType, Value};
 use al_sema::lower::Lowered;
-use al_vm::Session;
-use al_vm::events::Registry;
+use al_vm::{Engine, Session};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// The name of the first global of SingleInstance codeunit `memo` whose value type the list does not name, if any.
 pub(crate) fn first_unmeasured<'a>(lowered: &'a Lowered, session: &Session, memo: usize) -> Option<&'a str> {
-    let fed = trigger_fed(lowered, &session.engine.events, memo);
+    let fed = trigger_fed(lowered, &session.engine).0.contains(&memo);
     let mut seen = BTreeSet::from([memo]);
     let globals = lowered.program.objects[memo].globals.iter().enumerate();
     (globals.into_iter())
@@ -26,17 +27,19 @@ pub(crate) fn first_unmeasured<'a>(lowered: &'a Lowered, session: &Session, memo
         .map(|(_, def)| def.name.as_str())
 }
 
-/// Whether codeunit `memo` subscribes to an event that a row write raises: of `Global Triggers`, of codeunit 49
-/// GlobalTriggerManagement, or of a codeunit that itself subscribes to one of those (an app's wrapper, whatever its body).
-fn trigger_fed(lowered: &Lowered, events: &Registry, memo: usize) -> bool {
-    let passing: Vec<usize> = crate::login_ask_cache::passing_on(lowered).collect();
-    let raises = |publisher: usize| publisher == events.global_key || passing.contains(&publisher);
-    let wrappers: BTreeSet<usize> = (events.subscribers.iter())
-        .filter(|((publisher, _), _)| raises(*publisher))
-        .flat_map(|(_, subscribers)| subscribers.iter().map(|s| s.object))
-        .collect();
-    events.subscribers.iter().any(|((publisher, _), subscribers)| {
-        (raises(*publisher) || wrappers.contains(publisher)) && subscribers.iter().any(|s| s.object == memo)
+/// The codeunits a row write can change ([`trigger_fed`]), made once per engine.
+struct TriggerFed(BTreeSet<usize>);
+
+/// The codeunits that own a global which the static reach of the subscribers of the `Global Triggers` database events
+/// writes (`written::global_triggers_reach_facts`): the codeunit's own subscriber, one that calls it, or one behind an
+/// app's own event. A subscriber that only reads the codeunit does not feed it. What the login subscribers themselves
+/// write is not looked at: their change is the one judged here.
+fn trigger_fed(lowered: &Lowered, engine: &Engine) -> Arc<TriggerFed> {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    engine.derived(|| {
+        let login = crate::login::after_login_subscribers(lowered, &engine.events);
+        let facts = global_triggers_reach_facts(&engine.events, lowered, &index, &login);
+        TriggerFed(facts.globals_written.into_iter().map(|(object, _)| object).collect())
     })
 }
 

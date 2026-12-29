@@ -1609,13 +1609,18 @@ impl Rec<'_> {
             Expr::BaseInstance => {}
             Expr::Builtin { id, receiver, args, .. } => {
                 self.arg_writes(o, args);
-                // A method call on a variable may change it (a record's filters, a list's items).
+                // A method call on a variable may change it (a record's filters, a list's items), but for the methods
+                // that only ask it something.
                 let receiver_place = receiver.as_deref().and_then(|a| match a {
                     Arg::Ref(p) | Arg::Value(Expr::Load(p)) => Some(p),
                     _ => None,
                 });
-                if let Some(p) = receiver_place {
-                    self.write_place(o, p);
+                match receiver_place {
+                    Some(p) if builtin_class::only_asks(id.written_base().name()) => {
+                        self.out.globals_read.extend(self.global_of(o, p));
+                    }
+                    Some(p) => self.write_place(o, p),
+                    None => {}
                 }
                 self.builtin(o, r, *id, receiver_place, args);
             }

@@ -471,6 +471,15 @@ const NEUTRAL_NAVAPP: &[&str] = &[
     "ListResources",
 ];
 
+/// Whether builtin `name` only asks the variable it is called on and cannot change it: a closed list. `Get` is not on
+/// it: it can hand out a List or a Dictionary the caller then changes, and on a record it moves the row.
+pub(super) fn only_asks(name: &str) -> bool {
+    matches!(
+        name,
+        "Dictionary.ContainsKey" | "Dictionary.Count" | "List.Contains" | "List.Count" | "Record.Count" | "Record.IsEmpty"
+    )
+}
+
 /// The class of builtin `kind.method`. `has_args`: the call has arguments; `has_receiver`: it is called on a variable.
 pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool) -> Class {
     use Class::*;
