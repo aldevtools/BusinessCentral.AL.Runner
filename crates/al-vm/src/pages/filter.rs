@@ -376,7 +376,7 @@ impl Session {
             return Ok(false);
         }
         let mut unfiltered = rec.borrow().clone();
-        unfiltered.filters.retain(|_| false);
+        unfiltered.filters = Default::default();
         let rows = self.record_op(
             al_builtins::record_op::RecordOp::Count,
             &Rc::new(RefCell::new(unfiltered)),

@@ -784,9 +784,165 @@ page 79955 "NB TG Two Keys"
         for No := 1 to 30 do begin
             Rec.Init();
             Rec."No." := No;
-            Rec.Part := Rec.Kind;
+            Rec.Part := Setup.KindOf(No);
             Rec.Kind := Setup.KindOf(No);
             Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+page 79957 "NB TG Open Filter"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+        Rec.SetRange(Note, 'YES');
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+page 79958 "NB TG Group Filter"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            Rec.Insert();
+        end;
+        Rec.FilterGroup(2);
+        Rec.SetRange(Note, 'YES');
+        Rec.FilterGroup(0);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Seen := Rec."No.";
+    end;
+
+
+    var
+        Setup: Codeunit "NB TG Setup";
+        Seen: Integer;
+}
+
+page 79959 "NB TG Blank Kind"
+{
+    PageType = List;
+    SourceTable = "NB TG Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Kind := Setup.KindOf(No);
+            Rec.Note := Rec.Kind;
+            if Rec.Kind = 'YES' then
+                Rec.Kind := '';
             Rec.Insert();
         end;
     end;
