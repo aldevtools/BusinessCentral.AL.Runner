@@ -646,11 +646,11 @@ mod tests {
         }
     }
 
-    /// Issue 8389: a Decimal field with places, in a standard format or a lone `<Standard Format,N>` string, takes no length:
-    /// no case measures one. The Length cells of corpus-pr3028:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithTheFewestPlaces
-    /// are all other strings.
+    /// Issue 8389: a Decimal field with places takes no length with a format number, and none with a lone `<Standard Format,N>`
+    /// of another number than 0, 1 and 9. Those three take one
+    /// (corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormats_OnATwoPlaceAndANoPlaceField_PadAndCut).
     #[test]
-    fn a_decimal_field_with_places_and_a_length_refuses() {
+    fn a_decimal_field_with_places_takes_a_length_only_in_lone_standard_formats_0_1_and_9() {
         let field = |len: i32, std: Value| {
             vec![
                 Value::Decimal(Decimal::new(12345, 1)),
@@ -661,19 +661,36 @@ mod tests {
             ]
         };
         let mut ctx = TestCtx::default();
-        for std in [Value::Integer(0), t("<Standard Format,0>")] {
-            for len in [3, -3, 20] {
-                assert!(
-                    refused(call(&mut ctx, "System.FormatDecimalField#1", field(len, std.clone()))),
-                    "{len} {std:?}"
-                );
-            }
-            assert_eq!(
-                text(call(&mut ctx, "System.FormatDecimalField#1", field(0, std))),
-                "1,234.50"
+        for len in [3, -3, 20] {
+            assert!(
+                refused(call(
+                    &mut ctx,
+                    "System.FormatDecimalField#1",
+                    field(len, Value::Integer(0))
+                )),
+                "{len}"
             );
         }
-        for n in [1, 2, 3, 4, 9] {
+        assert_eq!(
+            text(call(
+                &mut ctx,
+                "System.FormatDecimalField#1",
+                field(0, Value::Integer(0))
+            )),
+            "1,234.50"
+        );
+        for (n, whole, cut) in [(0, "1,234.50", "1,23"), (1, "1234.50", "1234"), (9, "1234.50", "1234")] {
+            let padded = format!("{whole:>20}");
+            for (len, want) in [(0, whole), (20, padded.as_str()), (4, cut), (-20, whole)] {
+                let string = t(&format!("<Standard Format,{n}>"));
+                assert_eq!(
+                    text(call(&mut ctx, "System.FormatDecimalField#1", field(len, string))),
+                    want,
+                    "{len} {n}"
+                );
+            }
+        }
+        for n in [2, 3, 4] {
             for len in [3, -3, 20] {
                 let string = t(&format!("<Standard Format,{n}>"));
                 assert!(
