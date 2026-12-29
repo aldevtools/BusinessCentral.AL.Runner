@@ -149,6 +149,9 @@ pub struct LineBreakHistory {
     /// The [`BlobBuf::content_edits`] right after the last XML export, while exports alone wrote the content
     /// (al-builtins `stream_borrowed::write_export`).
     pub exports_only: Option<u32>,
+    /// The [`BlobBuf::content_edits`] right after the last write, while only writers the writer matrix measured set the stream's
+    /// position, from an empty buffer on with one OutStream (al-builtins `stream_borrowed::position_measured`).
+    pub measured_place: Option<u32>,
 }
 
 /// Replaces the buffer's bytes with `bytes`, the position at their end: a .NET writer rewrote the whole content of the stream
@@ -252,6 +255,7 @@ impl LineBreakHistory {
             after_stop,
             main_end,
             exports_only,
+            measured_place,
         } = self;
         for n in [
             base_edits,
@@ -293,6 +297,8 @@ impl LineBreakHistory {
         crate::value_codec::put_u32(out, end);
         crate::value_codec::put_u8(out, u8::from(exports_only.is_some()));
         crate::value_codec::put_u32(out, exports_only.unwrap_or_default());
+        crate::value_codec::put_u8(out, u8::from(measured_place.is_some()));
+        crate::value_codec::put_u32(out, measured_place.unwrap_or_default());
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.
@@ -331,6 +337,10 @@ impl LineBreakHistory {
                 on.then_some((edits, end))
             },
             exports_only: {
+                let (on, edits) = (r.u8()? == 1, r.u32()?);
+                on.then_some(edits)
+            },
+            measured_place: {
                 let (on, edits) = (r.u8()? == 1, r.u32()?);
                 on.then_some(edits)
             },

@@ -378,9 +378,9 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
     if matches!(route, Route::Unmeasured | Route::TextPort) {
         past_the_copy(blob);
     }
-    let (at, kept) = {
+    let (at, kept, measured) = {
         let buf = blob.borrow();
-        (buf.write_pos, buf.xml_position)
+        (buf.write_pos, buf.xml_position, measured_next(&buf))
     };
     crate::stream::write_bytes(blob, bytes);
     let mut buf = blob.borrow_mut();
@@ -407,7 +407,31 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
         }
         _ => {}
     }
+    // The routes the writer matrix measured outside a copy.
+    note_measured(
+        &mut buf,
+        measured && !ahead && !matches!(route, Route::Unmeasured | Route::StaysAfterCopy),
+    );
     Ok(())
+}
+
+/// Whether writers of the writer matrix (corpus PR 2976) alone set the stream's position
+/// ([`crate::stream_line_breaks::LineBreakHistory::measured_place`]).
+pub fn position_measured(buf: &BlobBuf) -> bool {
+    buf.line_breaks.measured_place == Some(buf.content_edits)
+}
+
+/// Asked before a measured writer: whether [`position_measured`] holds after it. A second OutStream has its own position in BC,
+/// which no cell measures.
+pub(crate) fn measured_next(buf: &BlobBuf) -> bool {
+    buf.line_breaks.out_opens() <= 1 && (buf.bytes.is_empty() || position_measured(buf))
+}
+
+/// Records after a measured writer what [`measured_next`] answered before it.
+pub(crate) fn note_measured(buf: &mut BlobBuf, before: bool) {
+    if before {
+        buf.line_breaks.measured_place = Some(buf.content_edits);
+    }
 }
 
 /// The stream stands at `at` by the rule of assumption `xml-write-declared-encoding`; main's write gives the same bytes and leaves it

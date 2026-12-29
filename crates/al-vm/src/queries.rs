@@ -798,14 +798,23 @@ impl Session {
         {
             let mut buf = blob.borrow_mut();
             let len = buf.bytes.len();
-            let after_csv = buf.write_pos == 0
-                && out.len() >= len
+            let after_csv = out.len() >= len
                 && matches!(&self.report.csv_written, Some((b, l)) if std::sync::Arc::ptr_eq(b, &blob) && *l == len);
-            if after_csv {
+            if after_csv && buf.write_pos == 0 {
                 // Pinned, not assumed.
                 buf.xml_position = false;
-            } else if buf.write_pos > 0 {
-                assume(Assumption::XmlWriteDeclaredEncoding);
+            } else if buf.write_pos > 0 || (buf.xml_position && len > 0) {
+                // The stream stands behind content: served where the measured writers put it.
+                if al_builtins::stream_borrowed::position_measured(&buf) {
+                    assume(Assumption::XmlWriteDeclaredEncoding);
+                } else if after_csv {
+                    buf.write_pos = 0;
+                    buf.xml_position = false;
+                } else {
+                    return unsupported(
+                        "Query.SaveAsCsv into a stream that holds bytes already (only a longer file after another SaveAsCsv is pinned)",
+                    );
+                }
             }
         }
         write_routed(&blob, out.as_bytes(), Route::SaveAsCsv)?;

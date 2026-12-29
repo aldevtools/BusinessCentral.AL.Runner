@@ -487,6 +487,10 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
                 0
             };
             buf.write_pos = at;
+            // A Seek chose the position, not a writer (`stream_borrowed::position_measured`).
+            if s.seeked {
+                buf.line_breaks.measured_place = None;
+            }
             // A new OutStream after `Query.SaveAsCsv` closed the last one is not measured: main's answer.
             buf.file_streams.closed = false;
             // Without a Seek both streams write in turn, as on main; after a Seek an older stream's place is not measured.

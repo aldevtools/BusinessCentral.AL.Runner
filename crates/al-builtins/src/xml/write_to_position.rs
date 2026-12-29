@@ -567,12 +567,7 @@ pub(super) fn write_ruled(
     let declared = match kind(h) {
         "XmlDocument" => measured_declaration(h),
         "XmlElement" => Some(Declared::NONE),
-        // Measured through their own type and without XmlWriteOptions.
-        "XmlComment" | "XmlText" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute"
-            if (recv, options) == (Receiver::Own, false) =>
-        {
-            Some(Declared::NONE)
-        }
+        "XmlComment" | "XmlText" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute" => Some(Declared::NONE),
         _ => None,
     };
     let attribute = kind(h) == "XmlAttribute";
@@ -600,6 +595,7 @@ pub(super) fn write_ruled(
     if !clean {
         assume(Assumption::XmlWriteDeclaredEncoding);
     }
+    let measured = crate::stream_borrowed::measured_next(&b.borrow());
     let write = || {
         crate::stream::write_bytes(&b, &bytes);
         Ok(())
@@ -614,6 +610,7 @@ pub(super) fn write_ruled(
     // Main's write goes behind its bytes; a document without a declaration of its own that resets the shared position too.
     let main_end = as_main.then_some(buf.write_pos);
     crate::stream_borrowed::keep_position(&mut buf, after, main_end);
+    crate::stream_borrowed::note_measured(&mut buf, measured);
     buf.line_breaks.xml_differs_from_main = false;
     crate::stream_copy_cut::own_positions(&mut buf);
     Ok(true)
@@ -668,8 +665,10 @@ pub(super) fn write_at_position(
     let contiguous = mark.len() + bytes.len();
     let (bytes, after) = over_old_bytes(&b.borrow(), mark, &bytes, lead);
     let after = if attribute { pos + bytes.len() } else { after };
+    let measured = crate::stream_borrowed::measured_next(&b.borrow());
     crate::stream::write_bytes(&b, &bytes);
     b.borrow_mut().write_pos = after;
+    crate::stream_borrowed::note_measured(&mut b.borrow_mut(), measured);
     // Main leaves no old bytes inside the document.
     let main_state = main_state && bytes.len() == contiguous;
     if named {

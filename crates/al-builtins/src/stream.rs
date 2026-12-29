@@ -2458,7 +2458,10 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
 /// :WriteTo_OutStream_MsDos_AsciiAndNonAscii).
 pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<(), Signal> {
     let (b, enc) = out_buf(Some(stream))?;
-    crate::stream_after_stop::measured(&b, enc, None, || write_serialised_at_start(&b, text))
+    let measured = crate::stream_borrowed::measured_next(&b.borrow());
+    crate::stream_after_stop::measured(&b, enc, None, || write_serialised_at_start(&b, text))?;
+    crate::stream_borrowed::note_measured(&mut b.borrow_mut(), measured);
+    Ok(())
 }
 
 fn write_serialised_at_start(b: &BlobRef, text: &str) -> Result<(), Signal> {
@@ -2651,9 +2654,11 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     };
     if a.len() < 2 {
         // `WriteText(Text)` carries the position the Blob's streams share (`stream_self_copy`, OutWritten_ThenCopy).
+        let measured = crate::stream_borrowed::measured_next(&b.borrow());
         crate::stream_after_stop::write_text(&b, enc, &bytes, a.len() == 1, || write_text_bytes(&b, &bytes, &text))?;
         if a.len() == 1 {
             b.borrow_mut().line_breaks.note_text_write(enc);
+            crate::stream_borrowed::note_measured(&mut b.borrow_mut(), measured);
         }
     } else {
         write_text_bytes(&b, &bytes, &text);
@@ -2859,7 +2864,12 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         Value::Text(t) | Value::Code(t) => {
             crate::stream_after_stop::write_text(&b, enc, &bytes, false, || write_text_bytes(&b, &bytes, t.as_str()))?;
         }
-        _ => write_bytes(&b, &bytes),
+        // `Write(Integer)` is the binary form the writer matrix has.
+        _ => {
+            let measured = crate::stream_borrowed::measured_next(&b.borrow()) && matches!(a[0], Value::Integer(_));
+            write_bytes(&b, &bytes);
+            crate::stream_borrowed::note_measured(&mut b.borrow_mut(), measured);
+        }
     }
     Ok(Value::Integer(bytes.len() as i32))
 }

@@ -249,9 +249,9 @@ codeunit 79610 "WDE Writers Behind"
     procedure XmlNodeBehindTwoWriters_Served()
     begin
         Cell('Q,Q,oK', '873:~EF~BB~BF<!--c-->...');
-        Cell('D8,Q,nK', '873:~EF~BB~BF<!--c-->...');
-        Cell('D8,Q,oK', '873:~EF~BB~BF<!--c-->...');
-        Cell('W,M,oK', '11:~EF~BB~BF<!--c-->');
+        Cell('D8,Q,nK', '913:' + Utf8() + '<!--c-->...');
+        Cell('D8,Q,oK', '913:' + Utf8() + '<!--c-->...');
+        Cell('W,M,oK', '11:ABC<!--c-->');
     end;
 
     // The nodes through XmlNode, with and without XmlWriteOptions, leave the stream where their own types do.
