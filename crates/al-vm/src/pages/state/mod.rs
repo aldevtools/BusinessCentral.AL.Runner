@@ -22,6 +22,7 @@ pub mod client_arrival;
 mod close;
 mod closed;
 mod control_onvalidate;
+mod editable_left;
 mod list_view;
 mod lookup_left;
 mod marked_action;
@@ -40,6 +41,7 @@ pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
 pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, RowGoneBy, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
+pub use editable_left::{EditableLeft, LeftValue};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use marked_action::{LastSave, MarkedAction};
@@ -688,6 +690,8 @@ pub struct PageState {
     pub static_run_record_only: bool,
     /// What page code assigned to `CurrPage.Editable` while this page opened (`OpenEditable`). Set again at each open.
     pub open_editable: OpenEditable,
+    /// What OnInit and the opens before this one left for the OK of a lookup run (`lookup_ok_assigned.rs`).
+    pub editable_left: EditableLeft,
     /// Page code assigned `CurrPage.Editable` after the page opened (a row trigger, an action, a procedure another page
     /// called). Set again at each open.
     pub editable_set_after_open: bool,
@@ -1970,8 +1974,10 @@ impl PageState {
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
         self.filter_reading = Default::default();
+        self.keep_editable_left();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
+        self.close.refusal_if_query_raises = None;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;
@@ -2033,23 +2039,32 @@ pub enum OpenEditable {
     Unset,
     /// One assignment, in OnOpenPage, of this value.
     InOpenPage(bool),
-    /// An assignment in OnInit, or more than one.
+    /// At most one assignment in OnInit, then any number in OnOpenPage: the OnInit value and the last OnOpenPage one.
+    Assigned { init: Option<bool>, open: Option<bool> },
+    /// More than one assignment in OnInit.
     Other,
 }
 
 impl OpenEditable {
     /// Page code assigns `on` while the page opens.
     pub(crate) fn assigned(self, on: bool) -> Self {
+        let open = Some(on);
         match self {
             OpenEditable::Unset => OpenEditable::InOpenPage(on),
-            _ => OpenEditable::Other,
+            OpenEditable::InOpenPage(_) => OpenEditable::Assigned { init: None, open },
+            OpenEditable::Assigned { init, .. } => OpenEditable::Assigned { init, open },
+            OpenEditable::Other => OpenEditable::Other,
         }
     }
 
-    /// OnInit has run: an assignment made in it is `Other`.
+    /// OnInit has run: what was assigned so far was assigned in it.
     pub(crate) fn after_init(self) -> Self {
         match self {
             OpenEditable::Unset => OpenEditable::Unset,
+            OpenEditable::InOpenPage(on) => OpenEditable::Assigned {
+                init: Some(on),
+                open: None,
+            },
             _ => OpenEditable::Other,
         }
     }
