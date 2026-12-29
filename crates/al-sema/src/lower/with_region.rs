@@ -43,7 +43,7 @@ impl<'a> Lowerer<'a> {
                     .filter(|w| w.kind() == SyntaxKind::WithStmt)
                     .filter_map(|w| w.children().next())
                     .map(|s| self.ty_ref(&s))
-                    .find(|t| !measured_subject(t));
+                    .find(|t| !measured_subject(self.catalog, t));
                 format!("with on a value of type {} is not lowered", unmeasured.unwrap_or(other))
             }
         };

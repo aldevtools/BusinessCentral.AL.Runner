@@ -1076,7 +1076,7 @@ impl<'a> Checker<'a> {
         None
     }
 
-    fn ty_of_inferred(&mut self, sc: &mut Scope, node: &SyntaxNode, e: E) -> Ty {
+    pub(crate) fn ty_of_inferred(&mut self, sc: &mut Scope, node: &SyntaxNode, e: E) -> Ty {
         let t = match e {
             E::Val(t) => t,
             E::Callable(c) => self.pick(sc, node, &c, &[], &name_of(node)),

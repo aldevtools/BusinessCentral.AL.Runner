@@ -31,6 +31,7 @@ const OBJECTS: &str = "
             if Got <> Expected then Error('got %1, BC gives %2', Got, Expected);
         end;
         local procedure MakeSub() C: Codeunit \"W Sub\" begin Made += 1; end;
+        local procedure MakeText(): Text begin Made += 1; exit('m' + Format(Made)); end;
         [Test] procedure TestPageSet() var Row: Record \"W Row\"; S: TestPage \"W Page\"; begin
             Row.\"No.\" := 'A'; Row.Insert();
             with S do begin OpenEdit(); NameCtl.SetValue('typed'); Close(); end;
@@ -91,6 +92,25 @@ const OBJECTS: &str = "
             with C do with P.Filter do SetFilter(Name, ''); end;
         [Test] procedure Unmeasured() var P: TestPage \"W Page\"; begin with P.Filter do SetFilter(Name, ''); end;
         [Test] procedure Other() begin end;
+        [Test] procedure ValueSubjects() var V: Text; I: Integer; Info: ErrorInfo; Year: Integer; D: Date; R: Text; begin
+            V := 'Ab'; I := 41; Year := 1; D := 20240315D;
+            with V do begin R := ToUpper(); V := 'zz'; R += '/' + ToUpper(); end;
+            with I do begin I := 42; R += '/' + ToText(); end;
+            with D do R += '/' + Format(Year);
+            with Info do begin Message := 'set'; R += '/' + Message; end;
+            Want(R + '/' + Info.Message, 'AB/ZZ/42/2024/set/set');
+        end;
+        [Test] procedure FunctionResultText() var R: Text; begin
+            Made := 0;
+            with MakeText() do R := ToUpper() + '/' + ToUpper();
+            with MakeText() do begin end;
+            Want(R + '/' + Format(Made), 'M1/M2/2');
+        end;
+        [Test] procedure StaticClass() var G: Guid; R: Text; begin
+            with System do R := Format(IsNullGuid(G)) + '/' + Format(Round(1.6, 1));
+            with ProductName do R += '/' + Short();
+            Want(R, 'Yes/2/' + ProductName.Short());
+        end;
         [Test] procedure BaseVariable() var P: Page \"W Base\"; begin Want(P.BaseList(), '2/99'); end;
         [Test] procedure ThisGlobalVariable() var C: Codeunit \"W This\"; begin Want(C.GlobalVsLocal(), '7/100'); end;
         [Test] procedure ThisLocalProcedure() var C: Codeunit \"W This\"; begin Want(C.LocalProcVsLocal(), 'local/lproc'); end;

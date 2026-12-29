@@ -111,26 +111,39 @@ pub(crate) struct With {
     ty: Ty,
     /// The start offset of the statement.
     at: usize,
-    /// Whether the subject is the keyword `this`.
-    this: bool,
+    source: Source,
 }
 
-/// The subject types whose `with` statement BC was measured with (corpus-pr3073:"WOBFlow"; assumption
-/// with-any-subject). Every other one is refused when the lowering reaches it.
-pub(crate) fn measured_subject(t: &Ty) -> bool {
+/// What the subject of a `with` statement is.
+#[derive(Clone, Copy, PartialEq)]
+enum Source {
+    /// The keyword `this`.
+    This,
+    /// The name of a type that has static methods only.
+    Class,
+    /// Any other expression.
+    Value,
+}
+
+/// Whether BC's rule for a `with` statement covers a value of type `t` as its subject: every type that has methods and
+/// that the AL compiler accepts there (corpus-pr3073:"WOBFlow", corpus-pr3073:"WOBValues"; assumption with-any-subject).
+/// The part, the filter and the request page of a test page, a .NET value and a system option were not measured; the
+/// lowering refuses those.
+pub(crate) fn measured_subject(catalog: &Catalog, t: &Ty) -> bool {
     match t {
-        Ty::Record { .. } | Ty::TestPage(_) | Ty::List(_) | Ty::Dictionary(..) => true,
-        Ty::Object(kind, _) => matches!(
-            kind,
+        Ty::Record { .. }
+        | Ty::Object(
             ObjKind::Codeunit
-                | ObjKind::Report
-                | ObjKind::Page
-                | ObjKind::XmlPort
-                | ObjKind::Query
-                | ObjKind::Interface
-        ),
-        Ty::Builtin(name) => matches!(&**name, "RecordRef" | "JsonObject" | "TextBuilder" | "XmlElement"),
-        _ => false,
+            | ObjKind::Report
+            | ObjKind::Page
+            | ObjKind::XmlPort
+            | ObjKind::Query
+            | ObjKind::Interface,
+            _,
+        ) => true,
+        Ty::Object(..) | Ty::TestRequestPage(_) | Ty::TestPart(_) | Ty::TestFilter(_) | Ty::DotNet(_) => false,
+        Ty::Builtin(name) if al_builtins::sysenum::members(name).is_some() => false,
+        t => !no_with_subject(t) && receiver_of(t).is_some_and(|r| catalog.knows_receiver(&r)),
     }
 }
 
@@ -282,6 +295,9 @@ impl<'a> Checker<'a> {
     /// variable of it (corpus-pr3073:"WOBFlow"/F06_QueryBuiltins, corpus-pr3073:"WOBNames"/N13_QueryColumnVsGlobal),
     /// except the columns of a query.
     fn with_member(&mut self, sc: &Scope, with: &With, name: &str) -> Option<E> {
+        if with.source == Source::Class {
+            return self.static_members(&with.ty, name).map(E::Callable);
+        }
         let e = self.member(sc, &with.ty, name).filter(|e| {
             !matches!(
                 (&with.ty, e),
@@ -302,7 +318,13 @@ impl<'a> Checker<'a> {
     /// corpus-pr3073:"WOBThis"/H15_OuterVsThisLocalProcedure), its internal ones are
     /// (corpus-pr3073:"WOBThis"/H17_OuterVsThisInternalProcedure). Its global variables are not either
     /// (corpus-pr3073:"WOBThis"/H04_LocalVsGlobalVariable); `member` has none for an object.
-    fn without_local_procedures(&mut self, sc: &Scope, with: &With, name: &str, mut cs: Vec<Cand>) -> Option<Vec<Cand>> {
+    fn without_local_procedures(
+        &mut self,
+        sc: &Scope,
+        with: &With,
+        name: &str,
+        mut cs: Vec<Cand>,
+    ) -> Option<Vec<Cand>> {
         let members = &self.members;
         let is_local = |c: &Cand| {
             matches!(c.target, Res::Proc { object, offset } if members[object]
@@ -310,7 +332,7 @@ impl<'a> Checker<'a> {
                 .iter()
                 .any(|p| p.declared_in == object && p.offset == offset && p.local))
         };
-        let own = with.this && matches!(with.ty, Ty::Object(..));
+        let own = with.source == Source::This && matches!(with.ty, Ty::Object(..));
         let before = cs.len();
         if own {
             cs.retain(|c| !is_local(c));
@@ -321,7 +343,10 @@ impl<'a> Checker<'a> {
         // Not measured: overloads of which some are local, and a local procedure of a subject that is not `this`. `this`
         // of a page, report or XmlPort has a type only here, so `this.Name` is served for a procedure alone; and `this.Name`
         // is the global variable where the object has one of that name too.
-        let page_like = matches!(with.ty, Ty::Object(ObjKind::Page | ObjKind::Report | ObjKind::XmlPort, _));
+        let page_like = matches!(
+            with.ty,
+            Ty::Object(ObjKind::Page | ObjKind::Report | ObjKind::XmlPort, _)
+        );
         let unserved = if own {
             cs.len() < before
                 || sc.globals.contains_key(&name.to_lowercase())
@@ -341,6 +366,29 @@ impl<'a> Checker<'a> {
         let o = &self.ws.objects[sc.oi];
         (sc.self_obj == sc.oi && matches!(o.kind, ObjKind::Page | ObjKind::Report | ObjKind::XmlPort))
             .then(|| Ty::Object(o.kind, o.name.as_str().into()))
+    }
+
+    /// What `subject` is, and the type whose members it supplies.
+    fn with_subject(&mut self, sc: &mut Scope, subject: &SyntaxNode) -> (Source, Ty) {
+        let e = self.infer(sc, subject);
+        // `with Session do`: the name of a type of which every method is a static one
+        // (corpus-pr3073:"WOBValues"/StaticClassSubjects). A type that also has values was not measured.
+        if let E::TypeName(class @ Ty::Builtin(name)) = &e
+            && subject.kind() == SyntaxKind::NameRef
+            && self.catalog.knows_receiver(name)
+            && !self
+                .catalog
+                .signatures
+                .iter()
+                .any(|s| s.instance && s.receiver.eq_ignore_ascii_case(name))
+        {
+            return (Source::Class, class.clone());
+        }
+        let t = self.ty_of_inferred(sc, subject, e);
+        if !is_this_keyword(&without_parens(subject.clone())) {
+            return (Source::Value, t);
+        }
+        (Source::This, self.this_object(sc).unwrap_or(t))
     }
 
     /// Whether the members of type `t` are known, so that `with` can take names from it.
@@ -374,11 +422,7 @@ impl<'a> Checker<'a> {
         if outermost {
             self.with_draft = Some(WithDraft::default());
         }
-        let this = is_this_keyword(&without_parens(subject.clone()));
-        let mut t = self.ty(sc, &subject);
-        if this && let Some(own) = self.this_object(sc) {
-            t = own;
-        }
+        let (source, t) = self.with_subject(sc, &subject);
         let is_record = matches!(t, Ty::Record { .. });
         let own_region =
             outermost && !(is_record && subject.kind() == SyntaxKind::NameRef && self.is_variable(sc, &subject));
@@ -386,23 +430,21 @@ impl<'a> Checker<'a> {
             self.with_draft = None;
         }
         let subject_fails = self.diags.len() > raised;
-        let known = self.supplies_names(sc, &t);
+        let known = source == Source::Class || self.supplies_names(sc, &t);
         let refuse = !known && !subject_fails && !is_record && !no_with_subject(&t) && !matches!(t, Ty::Object(..));
-        if let Some(draft) = &mut self.with_draft {
-            draft.unserved |= !known || !measured_subject(&t);
-        }
-        // `this` in the default body of an interface procedure was not measured.
-        let measured = match this {
-            true => !matches!(t, Ty::Object(ObjKind::Interface, _)),
-            false => self.measured_subject_expression(sc, &subject, &t),
+        let measured = match source {
+            Source::Class => true,
+            // `this` in the default body of an interface procedure was not measured.
+            Source::This => !matches!(t, Ty::Object(ObjKind::Interface, _)),
+            Source::Value => measured_subject(self.catalog, &t) && self.measured_subject_expression(sc, &subject, &t),
         };
         if let Some(draft) = &mut self.with_draft {
-            draft.unserved |= !measured;
+            draft.unserved |= !known || !measured;
         }
         let found = self.diags.len();
         if known {
             let at = usize::from(node.text_range().start());
-            sc.withs.push(With { ty: t, at, this });
+            sc.withs.push(With { ty: t, at, source });
         }
         body.iter().for_each(|b| self.walk(sc, b));
         if known {
@@ -421,28 +463,55 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether BC was measured with a subject of type `t` written as `subject`: a variable of any measured type; a
-    /// function result or an array element for a codeunit, a record and an interface only (cells F08, F09, F11 and F23:
-    /// corpus-pr3073:"WOBFlow").
+    /// function result or an array element for a codeunit, a record and an interface (cells F08, F09, F11 and F23:
+    /// corpus-pr3073:"WOBFlow"); a function result that is a Text or an ErrorInfo
+    /// (corpus-pr3073:"WOBValues"/FunctionResultSubject_EvaluatedAtEveryReference); a Text, Blob, Media or MediaSet field
+    /// of a record (corpus-pr3073:"WOBValues"/TextSubjects_MemberWinsOverCallerName,
+    /// corpus-pr3073:"WOBValues"/FieldSubjects_BlobMediaAndMediaSet).
     fn measured_subject_expression(&self, sc: &Scope, subject: &SyntaxNode, t: &Ty) -> bool {
-        matches!(
-            t,
-            Ty::Record { .. } | Ty::Object(ObjKind::Codeunit | ObjKind::Interface, _)
-        ) || (subject.kind() == SyntaxKind::NameRef && self.is_variable(sc, subject))
+        if subject.kind() == SyntaxKind::NameRef && self.is_variable(sc, subject) {
+            return true;
+        }
+        let read = matches!(
+            subject.kind(),
+            SyntaxKind::NameRef | SyntaxKind::CallExpr | SyntaxKind::MemberExpr
+        );
+        match t {
+            Ty::Record { .. } => return true,
+            Ty::Object(ObjKind::Codeunit | ObjKind::Interface, _) => {}
+            Ty::Text(_) if read => {}
+            Ty::Builtin(name) if read && matches!(&**name, "ErrorInfo" | "Blob" | "Media" | "MediaSet") => {}
+            _ => return false,
+        }
+        // The variable of a base object of another app, or of another extension, was not measured.
+        subject.descendants().all(|n| match self.recorded_res(sc, &n) {
+            Some(Res::BaseGlobal(_)) => self.extends_own_app(sc),
+            Some(Res::ExtGlobal { .. } | Res::RecGlobal { .. } | Res::ThisBaseGlobal(_)) => false,
+            _ => true,
+        })
     }
 
     /// Whether the name `n` is a variable, not a call written without parentheses: also a protected variable of the page or
     /// report an extension of the same app extends (corpus-pr3073:"WOBBaseVars"/V01_PageExtensionList,
     /// corpus-pr3073:"WOBBaseVars"/V09_ReportExtensionList). One of another app was not measured.
     fn is_variable(&self, sc: &Scope, n: &SyntaxNode) -> bool {
-        let r = n.text_range();
-        let res = self.resolutions.get(&(sc.file, r.start().into(), r.end().into()));
-        match res.map(Res::inner) {
+        match self.recorded_res(sc, n) {
             Some(Res::Local(_) | Res::Global(_)) => true,
-            Some(Res::BaseGlobal(_)) => sc
-                .base_obj
-                .is_some_and(|b| self.ws.objects[b].app == self.ws.objects[sc.oi].app),
+            Some(Res::BaseGlobal(_)) => self.extends_own_app(sc),
             _ => false,
         }
+    }
+
+    fn recorded_res(&self, sc: &Scope, n: &SyntaxNode) -> Option<&Res> {
+        let r = n.text_range();
+        let res = self.resolutions.get(&(sc.file, r.start().into(), r.end().into()));
+        res.map(Res::inner)
+    }
+
+    /// Whether the code is in an extension of a page or report of the same app.
+    fn extends_own_app(&self, sc: &Scope) -> bool {
+        sc.base_obj
+            .is_some_and(|b| self.ws.objects[b].app == self.ws.objects[sc.oi].app)
     }
 
     /// Checks the code statement `with` stands for and records it. The diagnostics from `raised` on are those of the

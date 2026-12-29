@@ -1,7 +1,7 @@
 //! al-runner issue 8082: a RecordRef or a FieldRef as the subject of a `with` statement. The checker accepts both
 //! (al-sema `check::tests::with_over_a_recordref_or_a_fieldref`). A RecordRef runs: `Open` and `Format(Number)` give
-//! the table's number (corpus-pr3073:"WOBFlow"/F24_OtherTypes, assumption with-any-subject). A FieldRef was not
-//! measured, so only the test that reaches it is not run.
+//! the table's number (corpus-pr3073:"WOBFlow"/F24_OtherTypes, assumption with-any-subject). So does a FieldRef
+//! (corpus-pr3073:"WOBValues"/ReferenceAndMetadataSubjects).
 
 use al_test_cli::report::Outcome;
 
@@ -29,13 +29,10 @@ const OBJECTS: &str = "
     }";
 
 #[test]
-fn a_with_over_a_recordref_runs_and_only_the_test_over_a_fieldref_is_not_run() {
+fn a_with_over_a_recordref_and_one_over_a_fieldref_run() {
     let o = al_testkit::outcomes_in(OBJECTS, "T");
     let get = |n: &str| o.iter().find(|(t, _)| t == n).map(|(_, r)| r.clone()).unwrap();
     assert_eq!(get("RecordRefSubject"), Outcome::Pass, "{o:?}");
-    assert!(
-        matches!(get("FieldRefSubject"), Outcome::NotRun(why) if why.contains("with on a value of type")),
-        "{o:?}"
-    );
+    assert_eq!(get("FieldRefSubject"), Outcome::Pass, "{o:?}");
     assert_eq!(get("Other"), Outcome::Pass);
 }
