@@ -1,7 +1,13 @@
-# gate: al-sema/src/check/with_region.rs, measured_subject and measured_subject_expression
-subject type	cells	codeunit|report|page|XmlPort|query|TestPage|interface|record|List|Dictionary|JsonObject|TextBuilder|XmlElement|RecordRef
-non-variable subject type	cells	codeunit|record|interface
+# gate: al-sema/src/check/with_region.rs, measured_subject, measured_subject_expression, with_subject and without_local_procedures
+subject type	cells	codeunit|report|page|XmlPort|query|TestPage|interface|record|List|Dictionary|JsonObject|TextBuilder|XmlElement|RecordRef|value type|Text|date or time value|static class|platform object|FieldRef
+non-variable subject type	cells	codeunit|record|interface|Text|Blob or Media field
+subject expression	cells	variable|function result|this in a codeunit|this in a page|this in a report|this in an XmlPort|this in a table|codeunit array element|interface array element
+this member kind	rule
+index evaluation	rule
+base variable	cells	page extension of the same app|report extension of the same app
 clashing caller name	rule
 subject changed in block	rule
 control flow	rule
 nesting	rule
+this in an interface default body	no-shape	the gate keeps the refusal main has
+BC version	no-shape	the gate does not read the version

@@ -1,7 +1,8 @@
 //! al-runner issue 8082: a RecordRef or a FieldRef as the subject of a `with` statement. The checker accepts both
 //! (al-sema `check::tests::with_over_a_recordref_or_a_fieldref`). A RecordRef runs: `Open` and `Format(Number)` give
 //! the table's number (corpus-pr3073:"WOBFlow"/F24_OtherTypes, assumption with-any-subject). So does a FieldRef
-//! (corpus-pr3073:"WOBValues"/ReferenceAndMetadataSubjects).
+//! (corpus-pr3073:"WOBValues"/ReferenceAndMetadataSubjects). That case reads `Value` only: `Name()` here follows
+//! the rule of the assumption, that a member of the subject's type is taken, and has no cell of its own.
 
 use al_test_cli::report::Outcome;
 

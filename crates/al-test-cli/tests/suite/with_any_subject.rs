@@ -177,6 +177,29 @@ fn a_with_over_any_measured_subject_gives_bc_s_result() {
     }
 }
 
+/// A record subject that is written without a call or an index is the record itself: it runs as before and carries no
+/// assumption.
+#[test]
+fn a_with_over_a_record_without_a_call_or_an_index_is_no_assumed_step() {
+    let objects = "
+    table 63152 \"W Plain\" { fields { field(1; \"No.\"; Code[10]) { } } keys { key(PK; \"No.\") { } }
+        procedure Own(): Code[10] begin with this do exit(\"No.\"); end; }
+    codeunit 63153 T { Subtype = Test;
+        [Test] procedure Parenthesized() var Row: Record \"W Plain\"; begin
+            with (Row) do \"No.\" := 'A';
+            if Row.\"No.\" <> 'A' then Error('x');
+        end;
+        [Test] procedure ThisInATable() var Row: Record \"W Plain\"; begin
+            Row.\"No.\" := 'B';
+            if Row.Own() <> 'B' then Error('x');
+        end;
+    }";
+    for (name, outcome, marks) in al_testkit::outcomes_and_marks_alone_in(objects, "T") {
+        assert_eq!(outcome, Outcome::Pass, "{name}");
+        assert!(!marks.contains(&Assumption::WithAnySubject), "{name}: {marks:?}");
+    }
+}
+
 /// The runner's Test ID and Method ID are its own numbers, so a local that keeps one may only be used in the measured
 /// ways (`al-sema` lower/coverage_ids.rs). The uses after the `with` statement count as much as those in it.
 #[test]

@@ -13,7 +13,6 @@ subject type	JsonObject	corpus-pr3073:"WOBFlow"/F24_OtherTypes
 subject type	TextBuilder	corpus-pr3073:"WOBFlow"/F24_OtherTypes
 subject type	XmlElement	corpus-pr3073:"WOBFlow"/F24_OtherTypes
 subject type	RecordRef	corpus-pr3073:"WOBFlow"/F24_OtherTypes
-subject type	FieldRef, stream, Dialog, value type	NOT MEASURED compiles, not run
 non-variable subject type	codeunit	corpus-pr3073:"WOBFlow"/F08_EvalCountCodeunitResult
 non-variable subject type	record	corpus-pr3073:"WOBFlow"/F09_EvalCountRecordResult
 non-variable subject type	interface	corpus-pr3073:"WOBFlow"/F23_IfaceFunctionResult
@@ -31,3 +30,32 @@ control flow	Error	corpus-pr3073:"WOBFlow"/F22_Error
 nesting	codeunit in codeunit	corpus-pr3073:"WOBNames"/N16_NestedCuCuSameMember
 nesting	record in codeunit	corpus-pr3073:"WOBNames"/N17_NestedCuOuterRecInner
 nesting	codeunit in record	corpus-pr3073:"WOBNames"/N18_NestedRecOuterCuInner
+subject expression	this in a codeunit	corpus-pr3073:"WOBThis"/H01_GlobalVariable
+subject expression	this in a codeunit	corpus-pr3073:"WOBThis"/H03_LocalProcedure
+subject expression	this in a page	corpus-pr3073:"WOBThis"/H11_PageThis
+subject expression	this in a report	corpus-pr3073:"WOBThis"/H12_ReportThis
+subject expression	this in an XmlPort	corpus-pr3073:"WOBThis"/H13_XmlPortThis
+subject expression	this in a table	corpus-pr3073:"WOBThis"/H14_TableThis
+this member kind	global variable is not a member	corpus-pr3073:"WOBThis"/H04_LocalVsGlobalVariable
+this member kind	global procedure is a member	corpus-pr3073:"WOBThis"/H06_LocalVsGlobalProcedure
+this member kind	internal procedure is a member	corpus-pr3073:"WOBThis"/H17_OuterVsThisInternalProcedure
+this member kind	local procedure is not a member	corpus-pr3073:"WOBThis"/H07_LocalVsLocalProcedure
+subject expression	codeunit array element	corpus-pr3073:"WOBElements"/E01_CodeunitConstantIndex
+subject expression	interface array element	corpus-pr3073:"WOBElements"/E06_InterfaceConstantIndex
+subject expression	variable	corpus-pr3073:"WOBFlow"/F01_CuCallAndRun
+subject expression	function result	corpus-pr3073:"WOBFlow"/F08_EvalCountCodeunitResult
+index evaluation	every member reference	corpus-pr3073:"WOBElements"/E02_CodeunitFunctionIndex
+index evaluation	empty block, none	corpus-pr3073:"WOBElements"/E03_CodeunitEmptyBlock
+base variable	page extension of the same app	corpus-pr3073:"WOBBaseVars"/V03_PageExtensionCodeunit
+base variable	report extension of the same app	corpus-pr3073:"WOBBaseVars"/V11_ReportExtensionCodeunit
+base variable	another app or a table extension	NOT MEASURED same-app extension only
+this in an interface default body	any	NOT MEASURED the compiler rejects a procedure body in an interface (AL0413)
+BC version	27.5, 29.0	NOT MEASURED compile check only until the CI of the corpus pull request
+subject type	value type	corpus-pr3073:"WOBValues"/NumberAndSimpleValueSubjects
+subject type	Text	corpus-pr3073:"WOBValues"/TextSubjects_MemberWinsOverCallerName
+subject type	date or time value	corpus-pr3073:"WOBValues"/DateAndTimeSubjects
+subject type	static class	corpus-pr3073:"WOBValues"/StaticClassSubjects
+subject type	platform object	corpus-pr3073:"WOBValues"/PlatformObjectSubjects_SettersChangeTheVariable
+subject type	FieldRef	corpus-pr3073:"WOBValues"/ReferenceAndMetadataSubjects
+non-variable subject type	Text	corpus-pr3073:"WOBValues"/FunctionResultSubject_EvaluatedAtEveryReference
+non-variable subject type	Blob or Media field	corpus-pr3073:"WOBValues"/FieldSubjects_BlobMediaAndMediaSet
