@@ -632,15 +632,19 @@ fn unmeasured_strings_keep_their_former_answer() {
         let blank = "<1000Character, ><Integer Thousand><Decimals>";
         let got = one(bc, "UnitAmount", "1234.5678912", blank, 0).unwrap();
         assert_eq!(got, "1,234.56789", "{bc}");
-        for spec in [dot, blank] {
-            let r = expr(bc, "1234.5678", spec, 0);
-            assert!(matches!(r, Err(Signal::Unsupported(_))), "{bc} {spec}: {r:?}");
-        }
+        let r = expr(bc, "1234.5678", dot, 0);
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{bc}: {r:?}");
     }
+    // The blank string on a field with an expression is measured from BC 28 (same corpus PR), not on the 27 series.
+    let blank = "<1000Character, ><Integer Thousand><Decimals>";
+    let r = expr("27.0", "1234.5678", blank, 0);
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+    assert_eq!(expr("28.0", "1234.5678", blank, 0).unwrap(), "1,234.6");
 }
 
-/// A field with an AutoFormatExpression is measured on the 27 series for a lone standard format only: it refuses what it
-/// refused, and a covered string keeps the text it had (no fewest places and no minus in `<Standard Format,0>`).
+/// A field with an AutoFormatExpression is measured on the 27 series for a lone standard format and for
+/// `<Standard Format,0> EUR`: it refuses what it refused, and another covered string keeps the text it had (no fewest places
+/// and no minus in `<Standard Format,0>`).
 #[test]
 fn expression_fields_keep_their_answers_on_the_27_series() {
     for (d, spec) in [
@@ -650,6 +654,7 @@ fn expression_fields_keep_their_answers_on_the_27_series() {
         let r = expr("27.0", d, spec, 0);
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{d} {spec}: {r:?}");
     }
+    assert_eq!(expr("27.0", "12", "<Standard Format,0> EUR", 0).unwrap(), "12.0 EUR");
     assert_eq!(expr("27.0", "5", "x <Standard Format,0>", 0).unwrap(), "x 5");
     assert_eq!(expr("28.0", "5", "x <Standard Format,0>", 0).unwrap(), "x 5.0");
     assert_eq!(expr("27.0", "12", "<Integer><Decimals>", 0).unwrap(), "12.0");
@@ -660,12 +665,14 @@ fn expression_fields_keep_their_answers_on_the_27_series() {
 /// the variable's text.
 #[test]
 fn unit_amount_keeps_its_answers_on_the_27_series() {
-    for (bc, spec, want) in [
-        ("27.0", "<Decimals>", ".00"),
-        ("27.0", "<Integer><Comma,.><Decimals>", "5"),
-        ("28.0", "<Integer><Comma,.><Decimals>", "5.00"),
+    for (bc, d, spec, want) in [
+        ("27.0", "5", "<Decimals>", ".00"),
+        ("27.0", "12", "<Integer><Comma,.><Decimals>", "12.00"),
+        ("28.0", "12", "<Integer><Comma,.><Decimals>", "12.00"),
+        // Not measured on the 27 series: the variable's text.
+        ("27.0", "5", "<Integer><Comma,;><Decimals>", "5"),
     ] {
-        assert_eq!(one(bc, "UnitAmount", "5", spec, 0).unwrap(), want, "{bc} {spec}");
+        assert_eq!(one(bc, "UnitAmount", d, spec, 0).unwrap(), want, "{bc} {spec}");
     }
 }
 
