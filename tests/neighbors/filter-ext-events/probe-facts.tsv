@@ -24,6 +24,17 @@ write OnValidate body	SetRange	corpus-pr2919:"XA HXW Tests"/Range_Bool
 write OnValidate body	CurrPage.Update	corpus-pr2919:"XA HXW Tests"/Update_Bool
 write left Rec on another row	no	corpus-pr2919:"XA HXW Tests"/Modify_Bool
 write left Rec on another row	yes	corpus-pr2919:"XA HXW Tests"/Move_Bool
+validation left view	unchanged	corpus-pr2923:"XA HXQ Tests"/E_None_Land
+validation left view	changed	corpus-pr2923:"XA HXQ Tests"/E_RangeIn_Land
+validation left Rec fields	saved	corpus-pr2923:"XA HXQ Tests"/E_Modify_Land
+validation left Rec fields	unsaved	corpus-pr2923:"XA HXQ Tests"/E_Assign_Land
+validation left rows held	same keys	corpus-pr2923:"XA HXQ Tests"/E_GetOther_Land
+validation left rows held	a row inserted	corpus-pr2923:"XA HXQ Tests"/E_InsertFront_Land
+test call after another row	First	corpus-pr2923:"XA HXQ Tests"/E_GetOther_Land
+test call after another row	GoToKey	corpus-pr2923:"XA HXQ Tests"/E_GetOther_Land
+test call after another row	filter	corpus-pr2923:"XA HXQ Tests"/E_GetOther_Stay
+test call after another row	action	corpus-pr2923:"XA HXQ Tests"/P_GetOther_Stay
+test call after another row	value read	corpus-pr2923:"XA HXQ Tests"/E_GetOther_Stay
 variable shows a control	yes	corpus-pr2919:"XA HXW Tests"/BoolTrue_Bool
 variable shows a control	no	corpus-pr2919:"XA HXW Tests"/NoneBeforeKey_Bool
 filtered field type	Boolean	corpus-pr2919:"XA HXW Tests"/Code_Bool

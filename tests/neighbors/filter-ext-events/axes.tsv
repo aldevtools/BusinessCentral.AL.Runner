@@ -3,7 +3,11 @@ write variable type	cells	Boolean|Text|Code|Integer|Decimal|Date|Option|Enum
 write control source	cells	variable
 write position	rule	before GoToKey|after First|twice
 write OnValidate body	rule
-write left Rec on another row	cells	no
+write left Rec on another row	cells	no|yes
+validation left view	cells	unchanged
+validation left Rec fields	cells	saved
+validation left rows held	rule
+test call after another row	cells	First|GoToKey|filter|action
 variable shows a control	rule
 filtered field type	rule
 event declared by	rule
