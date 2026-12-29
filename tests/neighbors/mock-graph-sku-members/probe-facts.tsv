@@ -47,4 +47,4 @@ member on a null PrepaidUnits	Suspended	corpus-pr3056:"LT Y58 Sku Guid And Units
 member on a null PrepaidUnits	Warning	corpus-pr3056:"LT Y58 Sku Guid And Units"/MockGraph_NullPrepaidUnits_ErrorTexts
 member on a null PrepaidUnits	set Enabled	corpus-pr3056:"LT Y58 Sku Guid And Units"/MockGraph_NullPrepaidUnits_ErrorTexts
 form of the null receiver	variable	corpus-pr3056:"LT Y58 Sku Guid And Units"/MockGraph_NullPrepaidUnits_ErrorTexts
-form of the null receiver	by-value parameter	MEASURED on a local BC, in no corpus case: refused, BC names the member alone
+form of the null receiver	by-value parameter	NOT MEASURED in a corpus case: refused; a local run shows BC naming the member alone

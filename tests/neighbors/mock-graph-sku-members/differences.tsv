@@ -10,15 +10,15 @@ Nb Mock Graph Sku::Pinned_DuplicateSkuIdRaises	ASSUMED mock-graph-query-sku-memb
 Nb Mock Graph Sku::Pinned_DuplicateOfAnIdChangedAfterAdd	ASSUMED mock-graph-query-sku-members (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_IdChangedThroughTheWalkedItem	ASSUMED mock-graph-query-sku-members (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_IdChangedToAnotherHeldId	ASSUMED mock-graph-query-sku-members (corpus PR 3056)
-Nb Mock Graph Sku::Pinned_SameInstanceAgainAfterIdChange	ASSUMED mock-graph-query-sku-members (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_SameInstanceAgainAfterIdChange	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 # The second id is there because tests before it in the codeunit refuse.
 Nb Mock Graph Sku::Pinned_NullUnitsChainTexts	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Neighbor_SkuIdAsTextArgument	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 # Not run on main too; only the reason is another one.
 Nb Mock Graph Sku::Neighbor_AddAfterEnumerator	REFUSED a collection of the in-memory Graph used after its source changed
-Nb Mock Graph Sku::Neighbor_ArrayListGuidAfterSkuIdRead	REFUSED a .NET result of kind Guid stored into Text
+Nb Mock Graph Sku::Neighbor_ArrayListGuidAfterSkuIdRead	REFUSED DotNet foreach element: a .NET result of kind Guid stored into Text
 Nb Mock Graph Sku::Neighbor_CurrentBeforeMoveNext	REFUSED Current of a walk that stands on no item
-Nb Mock Graph Sku::Neighbor_NullUnitsInAParameter	REFUSED LicenseUnitsInfo
+Nb Mock Graph Sku::Neighbor_NullUnitsInAParameter	REFUSED DotNet Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo.Enabled on a variable
 Nb Mock Graph Sku::Neighbor_NullUnitsInAVariable	REFUSED DotNet Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo.Enabled on a variable
 Nb Mock Graph Sku::Neighbor_SkuIdIntoCode	REFUSED a .NET result of kind Guid stored into Code[50]
 Nb Mock Graph Sku::Neighbor_SkuIdIntoShortText	REFUSED a .NET result of kind Guid stored into Text[50]
