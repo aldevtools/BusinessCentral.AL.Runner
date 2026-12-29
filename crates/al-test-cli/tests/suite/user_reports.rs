@@ -4523,10 +4523,7 @@ fn dependency_report_extension_refuses_unmeasured_targets() {
     let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
     let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
     let test = include_str!("../fixtures/cross-app-report-items-tests.al");
-    let changed = consumer.replace(
-        "DataItemLinkReference = AddedRow",
-        "DataItemLinkReference = BaseRow",
-    );
+    let changed = consumer.replace("DataItemLinkReference = AddedRow", "DataItemLinkReference = BaseRow");
     let outcomes = dependency_report_outcomes(owner, &changed, test);
     assert!(
         matches!(&outcomes[0].1, Outcome::NotRun(why) if why.contains("DataItemLinkReference")),
