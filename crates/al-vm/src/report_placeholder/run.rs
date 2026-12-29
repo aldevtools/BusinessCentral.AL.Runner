@@ -60,7 +60,7 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
                 Ok(())
             }
-            // Next to reportextensions it is measured where one has a layout property (cells SExRW and Q84 of issue 12412).
+            // Next to reportextensions it is measured where one has a layout property (local BC cells SExRW and Q84 of issue 12412).
             "excel"
                 if report.on_init.is_none()
                     && !report.has_request_page
