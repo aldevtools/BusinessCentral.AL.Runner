@@ -208,12 +208,9 @@ codeunit 79616 "WDE Closed File"
     procedure Reopened_OldStream() begin Run('C1,Q,W1'); end;
 
     // Main refuses the tests below. They stand last, so that no other test runs behind a refused one.
-    // A stream made after the save, and the length behind it.
+    // A stream made after the save.
     [Test]
     procedure Closed_NewStream_Text() begin Run('C1,O,W2'); end;
-
-    [Test]
-    procedure Closed_NewStream_Len() begin Run('C1,O,L'); end;
 
     // A second save into a File with old content.
     [Test]
@@ -233,6 +230,10 @@ codeunit 79616 "WDE Closed File"
 
     [Test]
     procedure Filled_Two_InAfter_Csv() begin Run('F,O,C1,I,C2'); end;
+
+    // The length behind a stream made after the save. The head refuses it too, so it is the last test.
+    [Test]
+    procedure Closed_NewStream_Len() begin Run('C1,O,L'); end;
 
     local procedure Run(Steps: Text)
     var

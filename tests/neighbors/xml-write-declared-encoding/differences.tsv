@@ -308,53 +308,33 @@ WDE Closed File::Empty_One_InBefore_Text	ASSUMED xml-write-declared-encoding a w
 WDE Closed File::Empty_One_NoIn_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Empty_One_NoIn_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Empty_One_NoIn_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Empty_Two_InAfter_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Empty_Two_InAfter_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Empty_Two_InAfter_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Empty_Two_InAfter_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
-WDE Closed File::Empty_Two_InAfter_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Empty_Two_InAfter_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Empty_Two_InBefore_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Empty_Two_InBefore_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Empty_Two_InBefore_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Empty_Two_InBefore_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
-WDE Closed File::Empty_Two_InBefore_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Empty_Two_InBefore_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Empty_Two_NoIn_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Empty_Two_NoIn_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Empty_Two_NoIn_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
-WDE Closed File::Empty_Two_NoIn_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Empty_Two_NoIn_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Filled_One_InAfter_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_One_InAfter_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Filled_One_InAfter_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
-WDE Closed File::Filled_One_InAfter_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_One_InAfter_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Filled_One_InBefore_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_One_InBefore_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Filled_One_InBefore_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
-WDE Closed File::Filled_One_InBefore_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_One_InBefore_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Filled_One_NoIn_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_One_NoIn_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
-WDE Closed File::Filled_One_NoIn_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_One_NoIn_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Filled_Two_InAfter_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_Two_InAfter_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Filled_Two_InAfter_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
-WDE Closed File::Filled_Two_InAfter_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_Two_InAfter_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Filled_Two_InBefore_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_Two_InBefore_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
 WDE Closed File::Filled_Two_InBefore_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
-WDE Closed File::Filled_Two_InBefore_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_Two_InBefore_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Filled_Two_NoIn_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_Two_NoIn_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
-WDE Closed File::Filled_Two_NoIn_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Closed File::Filled_Two_NoIn_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
-WDE Closed File::Recreated_Text	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
-WDE Closed File::Reopened_Text	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
 WDE Stream States::Assigned_Csv_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
 WDE Stream States::ByValue_Csv_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
 WDE Stream States::Csv_Assigned_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
