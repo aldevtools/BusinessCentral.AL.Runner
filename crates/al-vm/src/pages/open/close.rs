@@ -380,7 +380,8 @@ impl Session {
             all.sort_by_key(|(i, _, _)| *i);
             all
         };
-        if let Some(by) = st.borrow().close.row_gone_by() {
+        let row_gone = st.borrow().close.row_gone_by();
+        if let Some(by) = row_gone {
             let parts = open_parts.into_iter().map(|(_, c, _)| c).collect();
             return self.close_code_without_row(st, by, parts, action);
         }

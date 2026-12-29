@@ -31,16 +31,6 @@ pub(crate) fn closing_error(message: &str) -> Signal {
     error_code(format!("{CLOSING_ERRORS}\\\\{message}"), "TestWrapped")
 }
 
-/// `closing_error` for the error `e` of an OnClosePage: pinned for an AL Error (code Dialog) and for a control add-in call; the
-/// text and code of another error cannot be read.
-pub(crate) fn close_page_error(e: &al_builtins::native::AlError) -> Signal {
-    if e.code == "Dialog" || e.code == crate::control_add_in::NOT_CREATED {
-        closing_error(&e.message)
-    } else {
-        Signal::Error(Box::new(al_builtins::native::unpinned_error()))
-    }
-}
-
 /// Where the control whose `Lookup()` opened the relation's list page sits, for the places the corpus pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelationOrigin {

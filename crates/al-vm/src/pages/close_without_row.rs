@@ -30,16 +30,16 @@ impl Session {
         if st.borrow().open {
             let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
             for part in parts {
-                Self::show_no_row(&part);
+                Self::lose_cursor(&part);
                 self.clear_rec(&part);
             }
-            Self::show_no_row(st);
+            Self::lose_cursor(st);
             st.borrow_mut().close.left_open_without_row();
         }
         Ok(())
     }
 
-    fn show_no_row(page: &St) {
+    fn lose_cursor(page: &St) {
         let mut s = page.borrow_mut();
         s.cursor = Cursor::None;
         s.window.set_rows(Vec::new());
@@ -102,7 +102,7 @@ impl Session {
             // View goes on with the parts of the closed page (Quiet_ViewOut), not over a part without rows (Quiet_ViewOut_NoLine)
             // or one that never opened (QuietNever_ViewOut).
             (RowGoneBy::View, _) if part_shows_row => {
-                Err(error_code("Server page is not open.".into(), "NSFormNotOpened"))
+                Err(error_code("Server page is not open.","NSFormNotOpened"))
             }
             _ => Ok(Value::Null),
         }
