@@ -26,17 +26,22 @@ impl Session {
     /// corpus:"LT R7187 Page Caption"/R7187_SetValueError_OwnControl_Dutch, corpus:"LT R7187 Page Caption"/R7187_SetValueError_OwnControl_English, corpus:"LT R7187 Page Caption"/R7187_SetValueError_FieldControlCode_Dutch, corpus:"LT R7187 Page Caption"/R7187_SetValueError_FieldControlText_English, both languages, al-runner issue 7187). Other draft shapes
     /// are not pinned and keep the hint.
     pub(super) fn draft_integer_key(&self, st: &St, idx: usize) -> bool {
+        matches!(self.draft_key_type(st, idx), Some(RtType::Integer))
+    }
+
+    /// The type of the primary key field control `idx` shows on a draft row.
+    pub(super) fn draft_key_type(&self, st: &St, idx: usize) -> Option<RtType> {
         if !st.borrow().draft || !self.has_source(st) {
-            return false;
+            return None;
         }
         let engine = self.engine();
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
-            return false;
+            return None;
         };
         let table = self.page_rec(st).borrow().table as usize;
-        engine.program.objects[table].table.as_ref().is_some_and(|t| {
-            matches!(t.fields[pos].ty, RtType::Integer) && t.keys.first().is_some_and(|k| k.contains(&pos))
-        })
+        let t = engine.program.objects[table].table.as_ref()?;
+        let in_key = t.keys.first().is_some_and(|k| k.contains(&pos));
+        in_key.then(|| t.fields[pos].ty.clone())
     }
 
     pub(super) fn validation_suffix(&self, st: &St, idx: usize, rec_bound: bool) -> &'static str {

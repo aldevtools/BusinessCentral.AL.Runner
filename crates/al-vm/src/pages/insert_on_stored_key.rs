@@ -2,7 +2,7 @@
 //! stored: corpus PR 3020 `OwnInsertThenYesAlreadyExistsOnPage`, `OwnInsertThenYesAlreadyExistsOnExtension` and
 //! `YesInsertOnExistingKeyFailsOnPage`, and the standalone cells of that probe (Card, List and ListPart; OpenNew, and New()
 //! after OpenEdit).
-//! In every cell the call just before the one that inserts typed the Integer key. A row the page's code stored in an
+//! In every cell the call just before the one that inserts typed the primary key. A row the page's code stored in an
 //! earlier call, under a key no call typed, keeps the insert's own error.
 //!
 //! - At a SetValue outside the key the SetValue raises TestValidation, `Validation error for Field: ,  Message = '<text>'`,
@@ -73,7 +73,7 @@ impl Session {
         shape && opened && answered && st.borrow().draft && !self.page_rec(st).borrow().temporary
     }
 
-    /// The call before the one running now typed into an Integer key control of `st` without an error.
+    /// The call before the one running now typed into a primary key control of `st` without an error.
     fn key_typed_just_before(&self, st: &St) -> bool {
         let (root, part) = Self::tree_root(st);
         let root = root.borrow();
@@ -82,7 +82,7 @@ impl Session {
         };
         before.part == part
             && !before.failed
-            && matches!(before.call, TestCall::Write(idx) if self.draft_integer_key(st, idx))
+            && matches!(before.call, TestCall::Write(idx) if self.draft_key_type(st, idx).is_some())
     }
 
     /// `e` is the platform's error that the row of `st` is stored already, not one of a trigger about another row.
