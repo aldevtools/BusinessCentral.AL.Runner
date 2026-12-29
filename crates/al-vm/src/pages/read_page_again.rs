@@ -292,7 +292,7 @@ impl Session {
         let shown = rec.borrow().fields.to_vec();
         let key = self.row_key(&rec)?;
         let row_code = ["onfindrecord", "onaftergetrecord", "onaftergetcurrrecord"].iter().any(|t| self.declares(st, t))
-            || self.engine().events.any_subscriber_of(st.borrow().object as usize);
+            || !self.unextended_unsubscribed(st);
         if row_code || !Self::same_values(&before, &shown) {
             assume(Assumption::TestPageRowReread);
         }
