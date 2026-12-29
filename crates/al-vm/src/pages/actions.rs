@@ -1309,7 +1309,7 @@ impl Session {
                     let rec = self.page_rec(st);
                     self.stored_row(&rec)?.is_none()
                 };
-            let unsaved = self.refilled_row_left_unsaved(st)?;
+            self.refuse_unsaved_row_of_refilled_page(st)?;
             // What the action left in Rec is saved when the client leaves the row (corpus
             // corpus:"PW Table Globals Probe"/PageModify_AfterActionChangedRec_NoValidation, PageModify_AfterActionChangedRec_NoValidation).
             if let Some(start) = start
@@ -1380,7 +1380,7 @@ impl Session {
                 let r = self.run_refresh(st);
                 st.borrow_mut().refresh.pinned_run_done();
                 r?;
-            } else if self.reload_after_action_on_refilled_page(st, refresh_asked, unsaved)? {
+            } else if self.reload_after_action_on_refilled_page(st, refresh_asked)? {
                 // The client loaded the page again (`empty_open_refill.rs`).
             } else if !self.close_error_queued(st) && self.refresh_marked_only_action(st)? {
                 // The refresh read the rows itself, with CurrPage.Update or without (`marked_only_action.rs`).

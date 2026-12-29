@@ -301,25 +301,28 @@ impl Session {
         }
     }
 
-    /// Whether an action on a refilled page left Rec with values its stored row does not have, before the client saves or settles.
-    pub(super) fn refilled_row_left_unsaved(&mut self, st: &St) -> Result<bool, Signal> {
+    /// Refuses an action that left Rec with values its stored row does not have, on a refilled page: not measured. Asked before the
+    /// client saves the row or settles on another.
+    pub(super) fn refuse_unsaved_row_of_refilled_page(&mut self, st: &St) -> Result<(), Signal> {
         if !st.borrow().client_arrival.filled {
-            return Ok(false);
+            return Ok(());
         }
         let rec = self.page_rec(st);
         let fields = rec.borrow().fields.to_vec();
-        self.stored_with_other_values(&rec, &fields)
+        if self.stored_with_other_values(&rec, &fields)? {
+            return self.refuse_row_after_update();
+        }
+        Ok(())
     }
 
     /// An action ended on a refilled page: the client loads it from the view the action left, on Rec's row or the next one the view
     /// holds (assumption `stored-worksheet-header-fill`: corpus-pr3060:"PGWF Act Tests"/F1_Read), also when it wrote rows, turned
-    /// MarkedOnly on or ran `CurrPage.Update(false)`. Not measured: `CurrPage.Update(true)`, `CurrPage.SaveRecord`, and a change
-    /// of Rec that the action did not store (`unsaved`). Returns whether it handled the refresh.
+    /// MarkedOnly on or ran `CurrPage.Update(false)`. Not measured: `CurrPage.Update(true)` and `CurrPage.SaveRecord`. Returns
+    /// whether it handled the refresh.
     pub(super) fn reload_after_action_on_refilled_page(
         &mut self,
         st: &St,
         refresh_asked: bool,
-        unsaved: bool,
     ) -> Result<bool, Signal> {
         if !st.borrow().client_arrival.filled || !st.borrow().open {
             return Ok(false);
@@ -327,7 +330,6 @@ impl Session {
         let rec = self.page_rec(st);
         if (refresh_asked && !st.borrow().refresh.update_false())
             || st.borrow().save_record_called
-            || unsaved
             || !self.settle_in_view(&rec)?
             || !self.load_from_rec_view(st, Load::Action)?
         {
