@@ -33,17 +33,30 @@ struct Rebuild<'a> {
     open_edit: bool,
     linked: bool,
     extended: bool,
+    /// The run that was trapped is a page variable's.
+    variable_run: bool,
+    /// The host declares OnAfterGetCurrRecord.
+    host_curr: bool,
 }
 
 impl Rebuild<'_> {
     fn measured(&self) -> bool {
         let plain = !self.linked && !self.extended;
+        // With OnAfterGetCurrRecord on the host, only one written row on both sides was measured (`CurrentCard_*`,
+        // `LinkedCard_*`, `Full_*`), and an extended part only there (`Full_*`).
+        if self.host_curr && !(self.written && (self.before, self.after) == (1, 1)) || self.extended && !self.host_curr
+        {
+            return false;
+        }
         match (self.before, self.after) {
             // `OpenCard_KeptRowsWithUpdate_RereadsTheRow`.
             (1, 1) if !self.written => self.asks == [false] && self.open_edit && plain,
-            // Other than by OpenEdit, with an extension or a link: no ask or two `Update(false)`
-            // (`Full_RunVariableNoUpdate_RereadsTheNewRow`, `LinkedCard_Trap_RereadsTheNewRow`).
-            (1, 1) if !self.open_edit => matches!(self.asks, [] | [false, false]),
+            // A trapped run, measured with a linked part: a page variable's with an extension, no ask or two `Update(false)`
+            // (`Full_RunVariableNoUpdate_RereadsTheNewRow`); `Page.Run` with none, two (`LinkedCard_Trap_RereadsTheNewRow`).
+            (1, 1) if !self.open_edit && self.variable_run => {
+                self.linked && self.extended && matches!(self.asks, [] | [false, false])
+            }
+            (1, 1) if !self.open_edit => self.linked && !self.extended && self.asks == [false, false],
             // `Full_OpenEdit_RereadsTheNewRow`.
             (1, 1) if self.extended => self.asks == [false, false],
             (1, 1) if self.linked => matches!(self.asks, [] | [false] | [false, false]),
@@ -60,8 +73,12 @@ impl Rebuild<'_> {
 impl Session {
     /// Before a control's OnValidate of `host`: each part over a temporary table.
     pub(super) fn temporary_parts_before(&mut self, host: &St) -> Result<Vec<PartBefore>, Signal> {
-        let parts = host.borrow().parts.clone();
         let mut before = Vec::new();
+        let object = host.borrow().object as usize;
+        if self.engine().object_facts[object].page_type != Some(ir::PageType::Card) {
+            return Ok(before);
+        }
+        let parts = host.borrow().parts.clone();
         for (index, part) in &parts {
             if !self.has_source(part) {
                 continue;
@@ -153,6 +170,7 @@ impl Session {
         if !self.keys_as_measured(&rec, keys_before, &keys_after)? {
             return Ok(());
         }
+        let variable_run = host.borrow().trapped_run_after_view_and_record();
         let shape = Rebuild {
             before: keys_before.len(),
             after: keys_after.len(),
@@ -164,6 +182,8 @@ impl Session {
                 .as_ref()
                 .is_some_and(|l| !l.entries.is_empty()),
             extended: !page_of(&engine, part).extensions.is_empty(),
+            variable_run,
+            host_curr: self.declares(host, "onaftergetcurrrecord"),
         };
         // The part may have left the shape during the OnValidate (an edit of its own).
         if !shape.measured() || !self.rebuild_part_measured(host, b.index, part) {
