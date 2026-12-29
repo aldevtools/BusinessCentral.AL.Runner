@@ -389,6 +389,53 @@ page 60215 "SN Document"
         VarF: Boolean;
 }
 
+page 60250 "SN GroupSibling"
+{
+    PageType = Card;
+    SourceTable = "SN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(G)
+            {
+                Visible = false;
+                field(C1; Rec.A) { ApplicationArea = All; ShowMandatory = VarT; }
+            }
+            field(C2; Rec.A) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        VarT: Boolean;
+}
+page 60251 "SN TriggerSibling"
+{
+    PageType = Card;
+    SourceTable = "SN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(C1; Rec.A)
+            {
+                ApplicationArea = All;
+                ShowMandatory = VarT;
+
+                trigger OnValidate()
+                begin
+                end;
+            }
+            field(C2; Rec.A) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        VarT: Boolean;
+}
+
 codeunit 60298 "SN Served Tests"
 {
     Subtype = Test;
@@ -673,5 +720,35 @@ codeunit 60299 "SN Tests"
             Format(P.C3.ShowMandatory(), 0, 2);
         P.Close();
 
+    end;
+
+    [Test]
+    procedure GroupSibling()
+    var
+        Row: Record "SN Row";
+        P: TestPage "SN GroupSibling";
+        Result: Boolean;
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Insert();
+        P.OpenEdit();
+        Result := P.C2.ShowMandatory();
+        P.Close();
+    end;
+
+    [Test]
+    procedure TriggerSibling()
+    var
+        Row: Record "SN Row";
+        P: TestPage "SN TriggerSibling";
+        Result: Boolean;
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Insert();
+        P.OpenEdit();
+        Result := P.C2.ShowMandatory();
+        P.Close();
     end;
 }

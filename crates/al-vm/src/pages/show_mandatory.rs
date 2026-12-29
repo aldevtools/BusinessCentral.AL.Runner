@@ -164,7 +164,7 @@ impl Session {
     }
 
     /// Whether the controls of table field `pos`, one or more of them computed, stand as a cell has them: a Card that
-    /// opens, each control outside a repeater, declared by the page and changed by no extension, with no `Visible` and no
+    /// opens, each control directly in the content area, declared by the page and modified by no extension, with no `Visible` and no
     /// trigger; each ShowMandatory a Boolean page variable alone; and the controls without the property after every
     /// computed one (corpus-pr2872:"PGC ShowMand Tests" `VarCtl`, `SibCtl`; corpus-pr2949:"PGC ShowMandSib Tests", one,
     /// two and five computed, true, false and mixed). A literal ShowMandatory beside two computed ones is not measured.
@@ -180,7 +180,8 @@ impl Session {
             .enumerate()
             .filter(|(_, c)| matches!(c.binding, ir::Binding::Field(p) if p == pos))
             .all(|(i, c)| {
-                let placed = !self.in_repeater(st, i)
+                // Directly in the content area: no group or repeater around it.
+                let placed = c.parent.is_none()
                     && c.owner.is_none()
                     && c.ext_modifies.is_empty()
                     && c.triggers.is_empty()
