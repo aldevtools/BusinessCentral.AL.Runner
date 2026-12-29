@@ -60,7 +60,15 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
                 Ok(())
             }
-            "excel" if report.on_init.is_none() && !report.has_request_page && report.extensions.is_empty() => {
+            // Next to reportextensions it is measured where one has a layout property (cells SExRW and Q84 of issue 12412).
+            "excel"
+                if report.on_init.is_none()
+                    && !report.has_request_page
+                    && (report.extensions.is_empty()
+                        || report
+                            .assumes
+                            .contains(&al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties)) =>
+            {
                 Err(Signal::Error(Box::new(AlError {
                     message: "The current report operation is not supported for Excel Layout reports.".into(),
                     code: "ReportUnsupportedOperation".into(),
