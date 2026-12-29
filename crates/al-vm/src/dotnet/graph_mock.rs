@@ -27,11 +27,11 @@
 use super::registry::{MemberFn, MemberKind, Pin, RegistryMember, RegistryType};
 use super::server_classes::{member, no_args};
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::dotnet_sigs::{
     GRAPH_LIST, GRAPH_LIST_ENUMERATOR, GROUP_INFO, LICENSE_UNITS_INFO, MOCK_GRAPH_QUERY, ROLE_INFO, SERVICE_PLAN_INFO,
     SKU_INFO, USER_INFO,
 };
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, raise, unsupported};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
 use std::cell::RefCell;
@@ -382,11 +382,7 @@ fn get_enumerator(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) 
     walk_of(this)
 }
 
-fn walk_this<'a>(
-    this: Option<&'a Rc<DotNetObject>>,
-    args: Args,
-    what: &str,
-) -> Result<&'a Rc<DotNetObject>, Signal> {
+fn walk_this<'a>(this: Option<&'a Rc<DotNetObject>>, args: Args, what: &str) -> Result<&'a Rc<DotNetObject>, Signal> {
     let this = this_object(this, GRAPH_LIST_ENUMERATOR, what)?;
     no_args(args, what)?;
     mark();
@@ -921,9 +917,7 @@ fn add_user_group(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) 
 fn add_sku(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddDirectorySubscribedSku")?;
     let sku = arg_of(args, SKU_INFO, "AddDirectorySubscribedSku")?;
-    let sku_id = |v: &Value| {
-        state(object_of(v, SKU_INFO).expect("a SkuInfo"), SKU_INFO).borrow()[S_ID].clone()
-    };
+    let sku_id = |v: &Value| state(object_of(v, SKU_INFO).expect("a SkuInfo"), SKU_INFO).borrow()[S_ID].clone();
     let id = sku_id(sku);
     let (skus, ids) = (slot(mock, M_SKUS), slot(mock, M_SKU_IDS));
     // A held SKU whose SkuId changed after the add is not measured: it does not count.

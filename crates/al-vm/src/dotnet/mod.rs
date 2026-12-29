@@ -581,7 +581,7 @@ impl Session {
         self.note_dotnet();
         self.dotnet.null_string = false;
         let null_units = self.dotnet.sku_read.take() == Some(graph_mock::SkuRead::NullUnits);
-        let declared =|i: usize| {
+        let declared = |i: usize| {
             let d = &self.engine.program.dotnet_types[i];
             DotNetType {
                 assembly: d.assembly.clone(),
