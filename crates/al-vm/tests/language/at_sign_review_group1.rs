@@ -1,6 +1,7 @@
 //! Review neighbors of the temporary-record filter-group-1 sequence at AtSignAloneMethods.al:507.
 
 use al_builtins::native::Signal;
+use al_builtins::value::Value;
 
 const SRC: &str = r#"
 table 69620 "At Sign Review Group1 Row"
@@ -49,18 +50,28 @@ codeunit 69620 "At Sign Review Group1"
         Row.SetRange("No.");
     end;
 
-    procedure DatabaseIntegerPrimaryKeyCopy()
+    procedure DatabaseIntegerPrimaryKeyCopy(): Text
     var
         Db: Record "At Sign Review Group1 Row";
+        Other: Record "At Sign Review Group1 Row";
         Temp: Record "At Sign Review Group1 Row" temporary;
+        Seen: Integer;
     begin
         Db."No." := 1;
+        Db.Insert();
+        Db."No." := 2;
         Db.Insert();
         Db.FilterGroup(1);
         Db.SetRange("No.", 1);
         Temp.Copy(Db);
+        Seen := Other.Count();
         Temp.FilterGroup(1);
         Temp.SetRange("No.");
+        Temp."No." := 1;
+        Temp.Insert();
+        Temp."No." := 2;
+        Temp.Insert();
+        exit(StrSubstNo('%1|%2|%3|%4', Seen, Other.Count(), Db.Count(), Temp.Count()));
     end;
 
     procedure ExactSequence()
@@ -94,6 +105,29 @@ codeunit 69620 "At Sign Review Group1"
         Temp.Insert();
         Temp.FilterGroup(0);
         Temp.FindSet();
+    end;
+
+    procedure DatabaseSetterCounts(): Text
+    var
+        Db: Record "At Sign Review Group1 Row";
+        Other: Record "At Sign Review Group1 Row";
+        Temp: Record "At Sign Review Group1 Row" temporary;
+        Before: Integer;
+        Found: Boolean;
+    begin
+        Db."No." := 1;
+        Db.Insert();
+        Db.FilterGroup(1);
+        Db.SetFilter(Kind, '<>@');
+        Temp := Db;
+        Temp.Insert();
+        Temp.FilterGroup(0);
+        Before := Temp.Count();
+        Found := Temp.FindSet();
+        Temp."No." := 2;
+        Temp.Kind := 'X';
+        Temp.Insert();
+        exit(StrSubstNo('%1|%2|%3|%4', Before, Found, Temp.Count(), Other.Count()));
     end;
 
     procedure FieldRefSetter()
@@ -149,14 +183,12 @@ fn the_main_temporary_integer_primary_key_sequence_keeps_running() {
     assert!(al_testkit::run_in(SRC, "At Sign Review Group1", "MainIntegerPrimaryKeySequence").is_ok());
 }
 
+// BC 28 cell `PrimaryKeyCopy` (12500-group1-cells-3.md, "cells 4"): these statements on BC give 1|2|2|2, so the
+// database set on the Integer key narrows another variable and the temporary take-back removes it for every variable.
 #[test]
-fn a_temporary_copy_of_a_database_integer_primary_key_entry_keeps_main() {
-    let Err(Signal::Unsupported(why)) =
-        al_testkit::run_in(SRC, "At Sign Review Group1", "DatabaseIntegerPrimaryKeyCopy")
-    else {
-        panic!("expected main's refusal");
-    };
-    assert!(why.contains("another record set"), "{why}");
+fn a_temporary_take_back_after_a_copy_removes_the_database_set() {
+    let r = al_testkit::run_in(SRC, "At Sign Review Group1", "DatabaseIntegerPrimaryKeyCopy");
+    assert!(matches!(&r, Ok(Value::Text(t)) if &**t == "1|2|2|2"), "{r:?}");
 }
 
 #[test]
@@ -164,12 +196,20 @@ fn the_exact_temporary_sequence_still_runs() {
     assert!(al_testkit::run_in(SRC, "At Sign Review Group1", "ExactSequence").is_ok());
 }
 
+// BC 28 cells `Setter` and `SetterCounts` (12500-group1-cells-3.md, "cells 4"): the database set '<>@' applies to the
+// temporary reader, so its FindSet finds no row and errors; the counts are 0|No|0|0 on BC.
 #[test]
-fn a_temporary_reader_does_not_claim_a_database_setter() {
-    let Err(Signal::Unsupported(why)) = al_testkit::run_in(SRC, "At Sign Review Group1", "DatabaseSetter") else {
-        panic!("expected a refusal");
+fn a_temporary_reader_sees_the_set_of_a_database_setter() {
+    let r = al_testkit::run_in(SRC, "At Sign Review Group1", "DatabaseSetter");
+    let Err(Signal::Error(e)) = &r else {
+        panic!("expected BC's FindSet error: {r:?}");
     };
-    assert!(why.contains("another record set"), "{why}");
+    assert_eq!(e.message.to_string(), "The At Sign Review Group1 Row table is empty.");
+    let counts = al_testkit::run_in(SRC, "At Sign Review Group1", "DatabaseSetterCounts");
+    assert!(
+        matches!(&counts, Ok(Value::Text(t)) if &**t == "0|No|0|0"),
+        "{counts:?}"
+    );
 }
 
 #[test]
