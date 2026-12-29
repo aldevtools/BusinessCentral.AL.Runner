@@ -207,8 +207,8 @@ pub(crate) struct TxLocks {
     pub(crate) isolation_lock_tables: Vec<(u32, Option<String>)>,
     /// The database reads under a locking ReadIsolation since the last Commit or rollback (`records/locking_reads.rs`).
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
-    /// A `FindSet(true)` without a locking ReadIsolation read the database since the last Commit or rollback.
-    pub(crate) find_for_update: bool,
+    /// The database `FindSet(true)` reads without a locking ReadIsolation since the last Commit or rollback, each kind once.
+    pub(crate) find_for_updates: Vec<crate::records::ForUpdateRead>,
     /// How many database reads (record methods that read a table that is not temporary) ran since the last Commit or rollback.
     pub(crate) db_reads: u32,
     /// The one read seen while classifying a failed-Insert database callback, absent outside that callback.
@@ -1439,7 +1439,7 @@ impl OpenTx {
                     isolation_lock,
                     isolation_lock_tables,
                     locking_reads,
-                    find_for_update,
+                    find_for_updates,
                     db_reads,
                     failed_insert_hook_get,
                     locking_read_tx_unpinned,
@@ -1474,7 +1474,7 @@ impl OpenTx {
             && !isolation_lock
             && isolation_lock_tables.is_empty()
             && locking_reads.is_empty()
-            && !find_for_update
+            && find_for_updates.is_empty()
             && *db_reads == 0
             && failed_insert_hook_get.is_none()
             && !locking_read_tx_unpinned
