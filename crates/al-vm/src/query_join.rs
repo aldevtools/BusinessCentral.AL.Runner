@@ -125,12 +125,14 @@ pub(crate) struct RowFilter {
     pub(crate) removed: bool,
 }
 
-/// Whether the probe measures a filter on a field of type `ty` against a missing row: a DataItemTableFilter on Code, a
-/// ColumnFilter or run-time filter on these six types.
-pub(crate) fn missing_row_measured(ty: &RtType, table: bool) -> bool {
+/// Whether the probe measures a filter on a field of type `ty` against a missing row of dataitem `item`: these six types, and
+/// only Code for a DataItemTableFilter (`table`) below the first dataitem.
+pub(crate) fn missing_row_measured(ty: &RtType, item: usize, table: bool) -> bool {
     match ty {
         RtType::Code(_) => true,
-        RtType::Text(_) | RtType::Integer | RtType::Boolean | RtType::Option(_) | RtType::Enum(_) => !table,
+        RtType::Text(_) | RtType::Integer | RtType::Boolean | RtType::Option(_) | RtType::Enum(_) => {
+            !table || item == 0
+        }
         _ => false,
     }
 }

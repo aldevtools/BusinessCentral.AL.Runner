@@ -217,7 +217,7 @@ impl Plan {
             filter,
             table,
             at_scan,
-            measured: missing_row_measured(ty, table),
+            measured: missing_row_measured(ty, item, table),
             removed: false,
         });
     }
