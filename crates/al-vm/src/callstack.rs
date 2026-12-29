@@ -125,7 +125,10 @@ impl Session {
     pub(crate) fn add_leaving_frame(&mut self, e: &mut AlError, object: usize, frame: CallFrame) {
         self.add_frame(e, object, frame);
         let routine = self.engine.program.objects[object].routines.get(frame.routine);
-        e.raised_by.handler |= routine.is_some_and(crate::ui::is_handler_routine);
+        if routine.is_some_and(crate::ui::is_handler_routine) {
+            e.raised_by.handler = true;
+            e.raised_by.message_or_confirm = false;
+        }
         self.bg_error_left_routine();
     }
 }

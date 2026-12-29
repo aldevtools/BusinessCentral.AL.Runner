@@ -144,6 +144,7 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         handler: _,
         // Not read: a dialog's error is not one the cells raise.
         query_message: _,
+        message_or_confirm: _,
     } = e.raised_by
     else {
         return false;

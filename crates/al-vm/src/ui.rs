@@ -14,7 +14,7 @@ use crate::Session;
 use crate::clientless::NoClientDialog;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::native::{AlError, Signal};
+use al_builtins::native::{AlError, RaisedBy, Signal};
 use al_builtins::value::{Instance, RtType, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -424,6 +424,7 @@ impl Session {
                 kind.label()
             )));
         }
+        let message_or_confirm = matches!(kind, UiKind::Message | UiKind::Confirm);
         let Some(h) = scope.handlers.iter_mut().find(|h| h.kind == kind) else {
             if let Some(finals) = self.dev_endpoint_answer(kind, shown, &args) {
                 return Ok((Value::Boolean(true), finals));
@@ -438,6 +439,10 @@ impl Session {
                 message,
                 code: "MissingUIHandler".into(),
                 call_stack: String::new(),
+                raised_by: RaisedBy {
+                    message_or_confirm,
+                    ..Default::default()
+                },
                 ..Default::default()
             })));
         };
@@ -467,11 +472,15 @@ impl Session {
                 }
                 if let Signal::Error(e) = &mut e {
                     e.raised_by.handler = true;
+                    e.raised_by.message_or_confirm = message_or_confirm;
                 }
                 return Err(e);
             }
         };
-        let result = self.call_as(crate::EffectRole::Handler, object, routine, instance, args);
+        let mut result = self.call_as(crate::EffectRole::Handler, object, routine, instance, args);
+        if let Err(Signal::Error(e)) = &mut result {
+            e.raised_by.message_or_confirm = message_or_confirm;
+        }
         if let Some(scope) = self.ui_state.scope.as_mut() {
             scope.in_handler = false;
         }

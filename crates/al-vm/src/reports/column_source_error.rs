@@ -98,6 +98,7 @@ fn column_error_wrapped(e: &AlError) -> bool {
         handler: false,
         // Not read: its code, MissingUIHandler, is not listed either.
         query_message: _,
+        message_or_confirm: _,
     } = e.raised_by
     else {
         return false;
