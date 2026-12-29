@@ -16,4 +16,10 @@ length	6	corpus-pr3028:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithThe
 length	14	corpus-pr3028:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithTheFewestPlaces
 length	20	corpus-pr3028:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithTheFewestPlaces
 BC series of AutoFormat fields	28 and later	corpus-pr3028:"LT Dec Field Fmt Strings"/AutoFormatTypeFields_FollowTheSameRule
-BC series of AutoFormat fields	27	NOT MEASURED AutoFormatTypeFields_FollowTheSameRule is guarded to 28 and later
+BC series of AutoFormat fields	27	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormat0_InAnySpelling_TakesTheFewestPlaces
+length	4	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormats_ALengthShorterThanTheTextCutsIt
+length	-20	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormat0_InAnySpelling_TakesTheFewestPlaces
+spelling	<standard format,0>	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormat0_InAnySpelling_TakesTheFewestPlaces
+spelling	<STANDARD FORMAT,9>	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormats1And9_InAnySpelling_TakeTheFewestPlaces
+spelling	<Standard format,1>	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormats1And9_InAnySpelling_TakeTheFewestPlaces
+source	FieldRef of an AutoFormat field	corpus-pr3028:"LT Dec Field Fmt Strings"/FieldRefOfAnAutoFormatField_IsNotRounded

@@ -2,5 +2,6 @@
 field places	rule
 field kind	rule
 source	rule
-length	rule	0|6|20
+length	rule	0|6|20|4|-20
+spelling	rule
 BC series of AutoFormat fields	cells	28 and later
