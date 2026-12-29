@@ -40,7 +40,7 @@ mod open_target;
 
 type Lib = Rc<RefCell<LibraryValue>>;
 /// Whether a field is an Enum (not an Option) and its members as (ordinal, name, caption).
-pub(crate) type FieldMembers =(bool, Vec<(i32, String, String)>);
+pub(crate) type FieldMembers = (bool, Vec<(i32, String, String)>);
 
 /// First number of the platform's system fields (`SystemId`, ...); they are
 /// not counted by `FieldCount` (docs/probes-needed.md).

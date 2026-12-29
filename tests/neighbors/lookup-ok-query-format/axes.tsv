@@ -1,0 +1,7 @@
+# gate: al-vm/src/pages/lookup_ok_assigned.rs, lookup_ok_after_open_assignment; al-sema/src/queries.rs, table_filtered_flow_shape; al-vm/src/recmeta.rs, format_record_fields
+lookup: page type	cells	Worksheet|Card|Document
+lookup: run route	cells	page variable|Page.RunModal(Id, Rec)
+query: DataItemTableFilter on the dataitem of the column	cells	yes
+query: SqlJoinType on the dataitem	cells	absent
+format: language	cells	1030|1033|1036
+format: table of	no-shape	the gate reads the field captions in force, not the app of the table

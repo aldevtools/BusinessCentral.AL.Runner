@@ -1,0 +1,16 @@
+# axis	value	cell
+lookup: page type	Worksheet	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_OpenTrue_Var_HasOk
+lookup: page type	Card	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Card_OpenTrue_Var_HasOk
+lookup: page type	Document	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Document_OpenTrue_Var_HasOk
+lookup: page type	List	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_List_OpenTrue_Var_NoOk
+lookup: run route	page variable	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_OpenTrue_Var_HasOk
+lookup: run route	Page.RunModal(Id, Rec)	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_OpenTrue_Static_HasOk
+query: DataItemTableFilter on the dataitem of the column	yes	corpus-pr3034:"QTF Table Filter Tests"/Query_Chain4_Default_TableFilter_Plain_NoFilter_Rows
+query: DataItemTableFilter on the dataitem of the column	no	corpus-pr3034:"QTF Table Filter Tests"/Query_Chain4_Default_NoTableFilter_Plain_NoFilter_Rows
+query: SqlJoinType on the dataitem	absent	corpus-pr3034:"QTF Table Filter Tests"/Query_Chain4_Default_TableFilter_Plain_NoFilter_Rows
+query: SqlJoinType on the dataitem	LeftOuterJoin	corpus-pr3034:"QTF Table Filter Tests"/Query_Chain4_LeftOuter_TableFilter_Count_NoFilter_Rows
+format: language	1030	corpus-pr3040:"LT OC Format Record"/FormatRecord_OwnTable_FirstMember_Danish
+format: language	1033	corpus-pr3040:"LT OC Format Record"/FormatRecord_OwnTable_FirstMember_English
+format: language	1036	corpus-pr3040:"LT OC Format Record"/FormatRecord_OwnTable_FirstMember_French
+format: table of	this app	corpus-pr3040:"LT OC Format Record"/FormatRecord_OwnTable_FirstMember_English
+format: table of	another app	corpus-pr3040:"LT OC Format Record"/FormatRecord_OtherAppTable_FirstMember_English

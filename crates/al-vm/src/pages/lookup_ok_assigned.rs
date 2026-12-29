@@ -9,11 +9,7 @@ impl Session {
     /// is `Page.Editable(..)` of the page variable, else what OnInit assigned, else true. OK is there unless that value or
     /// the last assignment of OnOpenPage is false. Measured on a page that is editable, allows an insert and has a plain
     /// repeater of its own.
-    pub(super) fn lookup_ok_after_open_assignment(
-        &mut self,
-        st: &St,
-        page_type: &str,
-    ) -> Result<Option<bool>, Signal> {
+    pub(super) fn lookup_ok_after_open_assignment(&mut self, st: &St, page_type: &str) -> Result<Option<bool>, Signal> {
         // Measured over a temporary table with a page variable only.
         let temporary = self.page_rec(st).borrow().temporary;
         let (object, init, open, preset) = {

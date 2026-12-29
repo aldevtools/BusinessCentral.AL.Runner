@@ -706,9 +706,10 @@ impl Builder<'_> {
             && c.method.is_none()
             && !c.filter_element
             && !c.reverse_sign
-            && self.columns.iter().all(|o| {
-                o.static_filter.is_none() && matches!(o.method, None | Some(ir::QueryMethod::Count))
-            })
+            && self
+                .columns
+                .iter()
+                .all(|o| o.static_filter.is_none() && matches!(o.method, None | Some(ir::QueryMethod::Count)))
     }
 
     /// Combinations whose result the corpus does not pin.

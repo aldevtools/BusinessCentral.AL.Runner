@@ -2020,10 +2020,7 @@ pub enum OpenEditable {
     /// One assignment, in OnOpenPage, of this value.
     InOpenPage(bool),
     /// At most one assignment in OnInit, then any number in OnOpenPage: the OnInit value and the last OnOpenPage one.
-    Assigned {
-        init: Option<bool>,
-        open: Option<bool>,
-    },
+    Assigned { init: Option<bool>, open: Option<bool> },
     /// More than one assignment in OnInit.
     Other,
 }

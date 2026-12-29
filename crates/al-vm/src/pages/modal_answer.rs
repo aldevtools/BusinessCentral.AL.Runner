@@ -202,7 +202,8 @@ impl Session {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
         let answer = measured.or(pinned);
-        let refusal = || format!("OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)");
+        let refusal =
+            || format!("OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)");
         if let Some(ok) = self.lookup_ok_after_open_assignment(st, page_type)?
             && answer != Some(ok)
         {
