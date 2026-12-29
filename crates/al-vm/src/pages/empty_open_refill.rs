@@ -304,8 +304,12 @@ impl Session {
     /// Refuses an action that left Rec with values its stored row does not have, on a refilled page: not measured. Asked before the
     /// client saves the row or settles on another. A temporary table keeps what it did before this rule: the runner answers it.
     pub(super) fn refuse_unsaved_row_of_refilled_page(&mut self, st: &St) -> Result<(), Signal> {
+        // Every action asks this: a page without a source table has no Rec to read, and is never filled.
+        if !st.borrow().client_arrival.filled {
+            return Ok(());
+        }
         let rec = self.page_rec(st);
-        if !st.borrow().client_arrival.filled || rec.borrow().temporary {
+        if rec.borrow().temporary {
             return Ok(());
         }
         let fields = rec.borrow().fields.to_vec();
