@@ -719,7 +719,7 @@ impl Session {
         let start = Some(begun);
         let outer = std::mem::replace(&mut st.borrow_mut().control_onvalidate, start);
         self.pages.onvalidate_pages.push(st.clone());
-        let result = self.control_routine(st, idx, r);
+        let result = self.noting_validation(st, |s| s.control_routine(st, idx, r));
         self.pages.onvalidate_pages.pop();
         let mut s = st.borrow_mut();
         let inner = std::mem::replace(&mut s.control_onvalidate, outer);
@@ -999,7 +999,7 @@ impl Session {
         // Update(true) after the save is measured on the page without triggers (ListNewLineExtraCode.al:476) and on the later
         // SetValue of the page-with-code shape (ListNewLineExtraCodeCodedSecondSetValue.al:804). On the page with triggers and a
         // FactBox it stays refused: BC's answer there is measured 3 of 3 on BC 29.1 only by the neighbor app's
-        // tests/neighbors/8734-new-line-extra-code-factbox/src/Neighbors.al:478, which no corpus cell pins; at the landing of
+        // crates/al-test-cli/tests/fixtures/8734-new-line-extra-code-factbox/Neighbors.al:478, which no corpus cell pins; at the landing of
         // the page with code no cell measures it.
         let typed_extra = st.borrow().coded_typed_extra();
         // The later SetValue's cells keep Rec as the save left it up to the Update (another table written, :746, or the row

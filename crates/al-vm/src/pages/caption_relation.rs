@@ -64,11 +64,12 @@ impl Session {
         let key = ops::convert(value.clone(), &related.fields[at].ty)?;
         let cx = self.cx_for(rec, &related)?;
         self.unseeded_read(&related, false, "the caption of a list")?;
+        self.group1_table_read(related.object)?;
         let found = if one_key {
             self.store.get(&cx, &related, std::slice::from_ref(&key))
         } else {
             let filters = [al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field: at,
                 expr: al_builtins::filter::FilterExpr::Eq(key.clone()),

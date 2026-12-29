@@ -38,7 +38,8 @@ pub(super) fn bookmark_text(rid: &crate::value::LibraryValue, ctx: &dyn FormatCt
         ));
     }
     let values: Vec<&crate::value::Value> = key.iter().collect();
-    let (size, data) = crate::bookmark::encode(*table_no, &shape, &values).map_err(FormatFail::Unsupported)?;
+    let (size, data) = crate::bookmark::encode(*table_no, &shape, &values, crate::bookmark::CodeChars::Ascii)
+        .map_err(FormatFail::Unsupported)?;
     Ok(format!("{size};{}", crate::platform_native::b64_encode(&data, false)))
 }
 

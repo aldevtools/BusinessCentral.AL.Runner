@@ -63,7 +63,7 @@ question, choose the better long-term solution over the quicker one.
    - The runtime PR may land before that probe is merged or pinned. Until it is pinned, the path runs
      only through an entry of the assumption registry (one registry in the runtime code, ids checked
      by the compiler) that cites the open probe PR. A test that passes through it is a flagged pass,
-     counted apart from clean passes. Add the `docs/probes-needed.md` row in the same PR.
+     counted apart from clean passes. The entry file is the row; do not regenerate `docs/probes-needed.md`, the merge train does it.
    - Evidence for an assumption: the probe's result on a local BC, a Microsoft test that passes on
      real BC, or an outside reporter's own repro (cite it; the probe is still written). Partner test
      suites never count.
@@ -109,7 +109,8 @@ question, choose the better long-term solution over the quicker one.
 Commands, flags and reasons: `docs/agents/workflow.md`. The quoted names below are its sections.
 
 - Build once: `cargo build --release`, then use `./target/release/al-test-cli --root .` ("Build and run").
-- Iterate on one codeunit, area or file. Before committing: `--baseline-diff` and `--prune-not-passing` on BC 27, 28, 29 ("Fast loop").
+- Iterate on one codeunit, area or file. Before the push: one `--baseline-diff` on BC 29 ("Fast loop"). CI runs BC 27, 28, 29; the orchestrator prunes them while building the train.
+- Never run locally what CI proves (owner, 2026-12-22): no second or third BC version, no full corpus app on a local BC ("PR CI is the gate"). Exceptions: a version-dependent change also runs the version it names (neighbor tables for the versions concerned), and a PR that adds work on purpose writes the work file with `--all-versions --update-work`.
 - PR CI is the gate. Locally run only `cargo test -p`, `cargo clippy -p ... -- -D warnings` and `cargo fmt --all` ("PR CI is the gate").
 - Pull requests are drafts, without auto-merge. Reviewed PRs land through a merge train ("Draft pull requests and merge trains").
 - Never run `pkill`, `git stash`, `git commit -a` / `git add -A`. Never start a workflow run ("Commands agents never run").

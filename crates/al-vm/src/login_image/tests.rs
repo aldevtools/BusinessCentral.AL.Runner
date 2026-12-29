@@ -2,12 +2,14 @@
 //! what the login replay check compares (`Session::state_lines`), plus direct asserts where the render cannot see.
 //!
 //! Conditions of the maintainer (al-runner issue 8211), kept in al-testrun `login_replay.rs`, not here: the key holds
-//! content or SHA-256, never a 64-bit digest; the test codeunit stays in the key. The image holds `Session::test_object`
-//! by value, so an image is only ever thawed into a session of the same test codeunit.
+//! content or SHA-256, never a 64-bit digest. The image does not hold `Session::test_object` (a target keeps its own);
+//! the start's key holds the codeunit only when the login read it (ADR-073 amendment 2026-12-19), so an image is thawed
+//! into a session of another test codeunit when the login never read it.
 
 use super::*;
 use crate::{Engine, Instance, Session};
 use al_builtins::library_kind::LibraryKind;
+use al_builtins::record_fields::ValueMark;
 use al_builtins::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -104,6 +106,7 @@ codeunit 50100 Keeper
     procedure MakeSequence() begin NumberSequence.Insert('S50', 5, 3); Commit(); end;
     procedure CommitAtSnapshot() begin CurrentTransactionType(TransactionType::Snapshot); Commit(); end;
     procedure Schedule() begin TaskScheduler.CreateTask(50101, 0, true); end;
+    procedure ShareJson() var O: JsonObject; T: JsonToken; begin O.Add('k', 1); T := O.AsToken(); J.Add('o', O); V1 := O; V2 := T; end;
     procedure FillXml() begin XmlDocument.ReadFrom('<a/>', X); end;
     procedure InsertBlobTemp() begin TB.Id := 1; TB.Insert(); end;
     procedure WriteBlobTemp(): Text
@@ -309,7 +312,7 @@ fn every_plain_field_the_login_may_change_comes_back() {
         .insert(("a".into(), "k".into()), ("v".into(), true, false));
     s.isolated_committed
         .insert(("a".into(), "k".into()), ("v".into(), true, false));
-    s.autoinc.insert(("t".into(), 3), 17);
+    s.autoinc.insert(("t".into(), 3), crate::autoinc::Counter::new(17, 0));
     s.next_guid = 5;
     s.commits += 7;
     s.application_areas = "#All".into();
@@ -447,6 +450,21 @@ fn a_temporary_table_keeps_its_rows_and_a_record_its_view() {
     assert_eq!(format!("{:?}", ours.position), format!("{:?}", theirs.position));
     assert_eq!(ours.key, theirs.key);
     assert_eq!(ours.ascending, theirs.ascending);
+}
+
+/// The SystemId of the row a buffer holds comes back with it, and the state lines tell two buffers apart that differ in it
+/// only: the next Modify or Rename reads it (`records/changed_system_id.rs`).
+#[test]
+fn a_record_keeps_the_system_id_of_the_row_it_holds() {
+    let mut f = fx();
+    f.run("FillTemps");
+    record_of(f.get("T1")).borrow_mut().row_id = None;
+    let none = f.session.state_lines();
+    record_of(f.get("T1")).borrow_mut().row_id = Some((3, [7; 16]));
+    assert_ne!(none, f.session.state_lines());
+    let mut twin = round_trip(&mut f.session);
+    let theirs = record_of(get(&mut twin, f.keeper, "T1"));
+    assert_eq!(theirs.borrow().row_id, Some((3, [7; 16])));
 }
 
 fn ref_array(v: Value) -> Rc<RefCell<Vec<Value>>> {
@@ -737,6 +755,30 @@ fn a_deferred_shape_refuses_with_its_own_reason() {
     }
 }
 
+/// Two Json variable objects on one node, one of them never used, and an object whose node sits in another variable's tree
+/// are imaged as they are: the twin's variables share what the original's shared.
+#[test]
+fn json_variables_on_one_node_are_imaged() {
+    let mut f = fx();
+    let empty = Value::Library(LibraryKind::JsonObject, Rc::new(RefCell::new(LibraryValue::Empty)));
+    f.set("V1", al_builtins::json::array_element_copy(&empty));
+    f.set("V2", empty);
+    round_trip(&mut f.session);
+    f.run("ShareJson");
+    let mut twin = round_trip(&mut f.session);
+    let node = |v: Value| match v {
+        Value::Library(_, cell) => al_builtins::json::node_handle(&cell),
+        other => panic!("{other:?}"),
+    };
+    let mut at = |g: &str| node(get(&mut twin, f.keeper, g));
+    assert!(Rc::ptr_eq(&at("V1"), &at("V2")));
+    let whole = at("J");
+    let whole = whole.borrow();
+    assert!(
+        matches!(&*whole, LibraryValue::Json(c) if matches!(&c.node, al_builtins::json::JsonNode::Object(k) if Rc::ptr_eq(&k[0].1, &at("V1"))))
+    );
+}
+
 #[test]
 fn a_handle_held_outside_the_globals_refuses() {
     let mut f = fx();
@@ -767,15 +809,12 @@ fn a_group_1_filter_the_login_set_comes_back() {
     assert_eq!(outcome(&mut twin, f.keeper, "CountGroup1"), ours);
 }
 
-// What the image does not take of the group 1 state refuses it (an install shape here), and a session with a group 1
+// What the image does not take of the group 1 state refuses it (a worker's session here), and a session with a group 1
 // entry is no thaw target: the thaw writes the entries only.
 #[test]
 fn group_1_state_beyond_plain_entries_refuses_the_image_and_the_target() {
     let mut f = fx();
-    f.session
-        .set_group1_install_shape(crate::group1_sessions::Group1InstallShape::InstallTrigger((
-            f.keeper, 0,
-        )));
+    let _parked = f.session.global_group1.enter_worker();
     assert_eq!(refused(&mut f), NotImaged::Field("global_group1"));
     let mut g = fx();
     g.run("SetGroup1");
@@ -830,6 +869,19 @@ fn the_render_takes_every_value_the_image_takes() {
         f.run("ReadCollections"),
         outcome(&mut twin, f.keeper, "ReadCollections")
     );
+}
+
+// The starts' caps ask every kept image for its bytes on each session (`login_start.rs` `State::bytes`), so the walk over
+// the nodes is made once: a node added after the first answer does not change it (an image is never changed after it is
+// made; the test plants the node to show the answer is kept).
+#[test]
+fn the_kept_bytes_are_measured_once() {
+    let mut f = fx();
+    f.run("FillTemps");
+    let mut image = image(&mut f.session);
+    let first = image.kept_bytes();
+    image.arena.nodes.push(arena::Node::Array(Vec::new()));
+    assert_eq!(image.kept_bytes(), first);
 }
 
 #[test]
@@ -1111,6 +1163,11 @@ fn thaw_target_why_names_what_keeps_a_session_from_a_start() {
     assert_eq!(f.session.thaw_target_why(), None, "a new session is a target");
     let mut s = new_session(&f.session);
     s.enable_coverage();
+    assert_eq!(s.thaw_target_why(), Some("coverage"));
+    // The impact trace (`--affected`): a held login is not thawed, so the login runs in the session and its trace
+    // lands in the record of the session's codeunit.
+    let mut s = new_session(&f.session);
+    s.enable_impact_trace();
     assert_eq!(s.thaw_target_why(), Some("coverage"));
     let mut s = new_session(&f.session);
     s.trace_faults(true);
@@ -1724,6 +1781,35 @@ fn a_json_link_to_a_cell_with_another_payload_refuses_the_thaw() {
     }
 }
 
+// The check's twin starts from the bytes of the session's data before its login (`LoginBase::portable`), which do not hold
+// the flag "the data is what a test codeunit left": the twin of such a session lacked it, and the check named
+// `field.codeunit_left` as a difference of the round trip and of the replay against the run (BC 29 testlibraries pass).
+#[test]
+fn the_twin_of_a_session_that_starts_from_what_a_codeunit_left_starts_from_it_too() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.codeunit_left = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(twin.starts_from_what_a_codeunit_left());
+}
+
+// The session's data before its login says "a codeunit left it" also while the session runs inside its test codeunit
+// (`Session::data_now`); the twin starts as the session did, with the session's own flag: a session that did not start
+// from what a codeunit left has a twin that did not either (every round trip of the BC 27, 28 and 29 main passes named
+// `field.codeunit_left`).
+#[test]
+fn the_twin_of_a_session_inside_its_test_codeunit_keeps_the_flag_the_session_had() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.in_test_codeunit = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(!twin.starts_from_what_a_codeunit_left());
+}
+
 // A login-created SingleInstance codeunit that holds a declared TestPage no call touched (corpus
 // FailedInsertDatabaseHookEffects.al:89, :98; corpus:"LGN RF Hub"/RF_Hub_Rows, LgnRunnerSessionsFill.al:392-393): the image
 // holds a closed page of the same object. A page a call opened, trapped, shared or changed stays refused.
@@ -1812,5 +1898,69 @@ fn a_test_page_a_call_touched_or_another_value_shares_is_refused_as_before() {
         s.commit_transaction();
         let why = s.login_image(&crate::LoginBase::before_everything()).map(|_| ());
         assert_eq!(why.map_err(|w| w.reason()), Err(reason.to_string()), "{routine}");
+    }
+}
+
+// A login-created SingleInstance codeunit whose query variable has a run-time filter (al-runner issue 11363): what a removal
+// and a getter rest on depends on the calls made before, so the image keeps them.
+const QUERY_SRC: &str = r#"
+table 50110 Row
+{
+    fields { field(1; Id; Integer) { } field(2; Contact; Code[10]) { } }
+    keys { key(PK; Id) { } }
+}
+query 50111 ConstQ
+{
+    elements { dataitem(R; Row) { column(Id; Id) { } column(Contact; Contact) { ColumnFilter = Contact = const('C1'); } } }
+}
+codeunit 50112 Holder
+{
+    SingleInstance = true;
+    var Q: Query ConstQ;
+    procedure Filter() begin Q.SetRange(Id, 1); Q.SetFilter(Contact, 'C1|C2'); end;
+    procedure FilterRange() begin Q.SetRange(Id, 1); Q.SetRange(Contact, 'C1', 'C2'); end;
+    procedure RemoveAndRead(): Text begin Q.SetRange(Contact); exit(Q.GetFilters()); end;
+}
+"#;
+
+#[test]
+fn a_query_filter_keeps_the_call_that_set_it() {
+    use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+    for (set_up, assumed) in [("Filter", false), ("FilterRange", true)] {
+        let l = al_testkit::compile(QUERY_SRC);
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let holder = engine
+            .program
+            .objects
+            .iter()
+            .position(|o| o.name == "Holder")
+            .expect("Holder");
+        let mut s = Session::new(engine);
+        answer(&mut s, holder, set_up);
+        let mut twin = round_trip(&mut s);
+        for (session, name) in [(&mut s, "login"), (&mut twin, "image")] {
+            clear_hits();
+            assert_eq!(
+                answer(session, holder, "RemoveAndRead"),
+                "Text(\"Id: 1\")",
+                "{set_up}, {name}"
+            );
+            let marked = take_hits().contains(&Assumption::QueryColumnFilterRemoval);
+            assert_eq!(marked, assumed, "{set_up}, {name}");
+        }
+    }
+}
+
+#[test]
+fn a_held_record_with_a_value_that_rests_on_an_assumption_refuses_the_image() {
+    let mut f = fx();
+    f.run("FillTemps");
+    record_of(f.get("T1")).borrow_mut().fields.set_value_mark(ValueMark::on(
+        [0],
+        al_builtins::assumptions::Assumption::CdsTableObjectSubtype,
+    ));
+    match refused(&mut f) {
+        NotImaged::Value { what, .. } => assert_eq!(what, "Record holding a value that rests on an assumption"),
+        other => panic!("{other:?}"),
     }
 }

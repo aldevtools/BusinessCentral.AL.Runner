@@ -1,1 +1,0 @@
-The test harness publish list of the runner binary only changes (which suite apps the main pass publishes); no AL code or runtime behavior changes.

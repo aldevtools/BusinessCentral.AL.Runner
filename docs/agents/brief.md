@@ -13,7 +13,7 @@ finding goes into `docs/agents/recurring-findings.md` (and its examples file), n
    In the worktree: `git submodule update --init`.
 2. Run nothing in the main checkout. Every build, test and script runs in your worktree.
    Logs and scratch files go to your session's scratch folder, never into the repository.
-3. Read `docs/codemap.md` (one line per module) for your crates and the ADR your task names. Before you change a file, read its `//!` header: it holds the detail the map leaves out. Do not read all docs.
+3. Read `docs/codemap.md` (one line per module; most crates are in `docs/codemap/<crate>.md`) for your crates and the ADR your task names. Before you change a file, read its `//!` header: it holds the detail the map leaves out. Do not read all docs.
    In a worktree, search with `grep -rn` on a real folder (`crates/`) and read with line ranges: the LSP tool's
    rust-analyzer indexes only the main checkout, so `findReferences` and call queries return nothing or wrong results
    in a worktree (measured 2026-11-11). Read-only work in the main checkout may use the LSP tool (`documentSymbol`,
@@ -23,6 +23,7 @@ finding goes into `docs/agents/recurring-findings.md` (and its examples file), n
    Microsoft's apps of the pinned builds (`~/.cache/al-runtime/artifacts`, shared by every worktree). Corpus runs and
    the Rust tests that read a Microsoft file take them only from there; a test never downloads and fails with this
    command when a file is missing. Run it again after `bc_build` in `oracle/oracle.toml` moves.
+   `--fetch-deps` downloads only and runs no test, so this fill may name `--all-versions`.
 
 ## Rules
 1. **Cite, assume, or refuse**: `CLAUDE.md` hard rules 3 and 4. List a refused path under "needs probe".
@@ -68,18 +69,18 @@ A refusal from free text: `unsupported(text)` or `Signal::unsupported(text)`.
 `Signal::Unsupported(format!(..))` does not compile. Do not add a private `fn unsupported`.
 A new refusal may take a key: one file in `src/refusals/` of the crate that refuses (owner decision: one list per
 crate; the file name is the key), then `unsupported(refuse!(keys::NAME, "text {name}", name = value))`, and
-`al-test-cli --root . --refusals-doc`. Only `al-builtins` has a list today: a crate that starts one copies the
+(the merge train regenerates the table of `docs/probes-needed.md`). Only `al-builtins` has a list today: a crate that starts one copies the
 `refusal_keys` part of `al-builtins/build.rs`, calls `al_builtins::refusal_keys!`, and adds its row to `LISTS` in
 `al-test-cli/src/refusal_keys.rs` (a test fails without it). A key that two crates use sits in the lowest crate both
 depend on.
 
 ## Before you hand back, in this order
 1. `git fetch && git merge origin/main`.
-2. `./target/release/al-test-cli --root . --baseline-diff --bc-version N` for N = 27, 28 and 29
-   (about 20 s each): 0 regressions, 0 cases without an outcome.
+2. `./target/release/al-test-cli --root . --baseline-diff --bc-version 29`, plus the version a version-dependent
+   change names: 0 regressions, 0 cases without an outcome. CI of the merge train runs BC 27, 28 and 29.
 3. No new failure: no case may fail on your branch that passed or was not run on `origin/main`
    (how to list them: `docs/agents/checks.md`).
-4. `--prune-not-passing` for every major. Commit the deleted lines.
+4. `--prune-not-passing --bc-version 29`. Commit the deleted lines. The orchestrator prunes the other majors while building the train.
 5. After a corpus bump: regenerate the goldens
    (`UPDATE_GOLDEN=1 cargo test --release -p al-test-cli --test corpus_resolve_deps -- --ignored`)
    and check the `cargo test -p al-version` gate evidence for new BC28PLUS guards.
@@ -104,7 +105,7 @@ the self-check and the gates above; when one changes, check that the list still 
 - The area table.
 - Red run and green run of the repro or the new tests.
 - The self-check artifacts (`.claude/agents/al-implementer.md`), the neighbor-diff tables among them.
-- The numbers of step 2 for 27, 28 and 29, and the lines you pruned.
+- The numbers of step 2, and the lines you pruned.
 - Needs probe. Needs CI observation.
 - Decisions you took without the owner.
 Under 200 words plus the table.

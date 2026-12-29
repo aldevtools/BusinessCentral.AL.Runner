@@ -1,11 +1,11 @@
 //! A record handed by value from a Card to a procedure of its ListPart or of the Card itself (al-runner issue 9839):
 //! the copy has the view of a fresh record in the shapes corpus PR 1780 (record/filters/ByValuePagePartProcedureView.al,
 //! open) measures, flagged by `by-value-page-procedure`. The shapes it does not measure keep main's refusal. The AL is the
-//! neighbor app's (tests/neighbors/9839-byvalue-page-procedure), one copy.
+//! neighbor app's (9839-byvalue-page-procedure of runner PR 9868), one copy.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
-const SRC: &str = include_str!("../../../../tests/neighbors/9839-byvalue-page-procedure/src/ByValuePageProcedure.al");
+const SRC: &str = include_str!("../fixtures/9839-byvalue-page-procedure/ByValuePageProcedure.al");
 
 #[test]
 fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_measured_shapes() {
@@ -201,6 +201,87 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
         ),
     ];
     let outcomes: Vec<_> = neighbors.iter().flat_map(|(codeunit, _)| run(SRC, codeunit)).collect();
-    let want: Vec<_> = neighbors.iter().map(|&(_, test)| (test, VIEW_REFUSED, false)).collect();
+    // XRecToOwnProc is also flagged: the card's OnOpenPage hands out Rec and xRec with one view (`xrec-rec-one-view`,
+    // corpus PR 2490), and the action writes xRec's view before it passes xRec. A refused test is no pass.
+    let want: Vec<_> = neighbors
+        .iter()
+        .map(|&(codeunit, test)| (test, VIEW_REFUSED, codeunit == "BVPP N XRec"))
+        .collect();
     check(&outcomes, &want);
+}
+
+/// The cells of `by-value-callee-view` hand a record of an application table only, so a virtual table (`Integer`) keeps
+/// main's refusal; the application table is the control of the same calls.
+const VIRTUAL: &str = r#"
+table 2000000026 "Integer"
+{
+    fields { field(1; Number; Integer) { } }
+}
+
+table 50190 "BVS Row"
+{
+    fields { field(1; Id; Integer) { } }
+}
+
+page 50190 "BVS Page"
+{
+    procedure Numbers(R: Record Integer): Integer
+    begin
+        exit(R.Count());
+    end;
+
+    procedure Rows(R: Record "BVS Row"): Integer
+    begin
+        exit(R.Count());
+    end;
+}
+
+codeunit 50190 "BVS Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure VirtualTableToPageProc()
+    begin
+        CallWithNumbers();
+    end;
+
+    [Test]
+    procedure ApplicationTableToPageProc()
+    begin
+        CallWithRows();
+    end;
+
+    local procedure CallWithNumbers()
+    var
+        R: Record Integer;
+        P: Page "BVS Page";
+    begin
+        R.SetRange(Number, 1, 3);
+        if P.Numbers(R) = 0 then
+            Error('no rows');
+    end;
+
+    local procedure CallWithRows()
+    var
+        R: Record "BVS Row";
+        P: Page "BVS Page";
+    begin
+        R.SetRange(Id, 1, 3);
+        if P.Rows(R) <> 0 then
+            Error('rows');
+    end;
+}
+"#;
+
+#[test]
+fn a_virtual_table_record_handed_to_a_page_procedure_keeps_the_refusal() {
+    let o = run(VIRTUAL, "BVS Test");
+    check(
+        &o,
+        &[
+            ("VirtualTableToPageProc", VIEW_REFUSED, false),
+            ("ApplicationTableToPageProc", PASS, true),
+        ],
+    );
 }

@@ -356,11 +356,15 @@ pub(crate) struct Lowerer<'a> {
     loops: Vec<bool>,
     /// `by_var` of the parameters of the routine being lowered.
     var_params: Vec<bool>,
+    /// Parallel to `var_params`: the parameter is a `MockGraphQuery` written by value (`is_mock_graph_query`).
+    mock_value_params: Vec<bool>,
     /// The slot of the named return value of the routine being lowered.
     named_ret: Option<usize>,
     /// The routine being lowered reads MaxStrLen of a `var` parameter, or hands one on to a `var` parameter
     /// (`ir::Routine::reads_var_max_len`).
     reads_var_max_len: bool,
+    /// The routine being lowered has a `with` (`ir::Routine::has_with`).
+    has_with: bool,
     /// The declared return type of the routine being lowered (an interface result converts in `exit`).
     ret_decl: Option<Ty>,
     /// The routine nodes of every object, numbered as `routine_at` numbers them.
@@ -594,7 +598,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
 /// XmlElement.Add, HttpClient.SetBaseAddress, HttpRequestMessage.SetRequestUri, RecordRef.CurrentKeyIndex and
 /// Dialog.HideSubsequentDialogs (tests Y29_TextBuilder_AssignForms, Y29_Collections_Text_Sleep_AssignForms,
 /// Y29_XmlNodes_AssignForms, Y29_HttpClient_AssignForms, Y29_HttpRequestMessage_AssignForms,
-/// Y29_RecordRef_FilterPage_Session_AssignForms). Other members stay refused ("is not assignable").
+/// Y29_RecordRef_FilterPage_Session_AssignForms). Other members are not added here: `check/assign_call.rs` decides them.
 pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
     matches!(
         (receiver, name),
@@ -637,6 +641,8 @@ fn is_compound_assign(n: &SyntaxNode) -> bool {
 }
 
 mod assemble;
+mod assign_call;
+mod bare_control_name;
 mod bare_report_name;
 mod blob_length_sign;
 mod call;
@@ -654,12 +660,14 @@ mod expr;
 mod ext_mirror;
 mod ext_order;
 mod ext_request_page;
-pub(crate) mod ext_request_triggers;
+mod ext_request_trace;
 mod extend;
 mod isolation_level;
+mod mixed_relation;
 mod moved_stub;
 mod multi_extends;
 mod option_field_variant;
+mod returned_element;
 mod setrange_written;
 
 #[cfg(test)]
@@ -669,6 +677,7 @@ mod localize;
 mod object_hash_tests;
 mod page_client_expr;
 mod pages;
+mod report_properties;
 mod request_procs;
 mod routine_lists;
 #[cfg(test)]

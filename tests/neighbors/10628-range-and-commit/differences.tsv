@@ -1,4 +1,0 @@
-# key	entry
-# Draws and Commit() statements under --isolation test (al-runner issue 10628). No row: main's result.
-# Main serves the rows of runner-function-range-commit and runner-function-codeunit-run itself; only what this pull request changes has a row.
-RC Failed Between C::C_Reads	REFUSED an earlier test of this codeunit changed number sequence 'failed between c', and then

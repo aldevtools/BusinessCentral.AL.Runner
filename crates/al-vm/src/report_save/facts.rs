@@ -96,6 +96,11 @@ pub(crate) enum DataItems {
     TwoTopLevel,
     /// Exactly three items, all top-level (the same file, report 75461).
     ThreeTopLevel,
+    /// One top-level item with two or more items below it, in any depth and branching (`fact_report::one_top_tree`; corpus pull
+    /// request 1952, reports/html-email-body/RxTreeFixtures.al, reports 80048-80057: fans of 2 and 7, a chain of 3, a middle
+    /// item with 2 and with 7 items below it) and the trees with item triggers, variable columns and other links of review
+    /// round 1 (corpus pull request 2328).
+    OneTopTree,
     Other,
 }
 
@@ -139,6 +144,8 @@ pub(crate) enum Selection {
     /// SelectReportLayoutCode named one user-defined Word layout of the report (ADR-040 amendment 2026-11-12, A7); BC then
     /// raises no SelectedBuiltinLayoutType, so no row of the company is read.
     TempWord,
+    /// The one row of the report selects a Word or RDLC layout, and the default layout is Excel (a Pdf or Word save).
+    RowOnExcel,
 }
 
 /// The stored Report Layout Selection row the probe measured (`fact_selection::stored`).
@@ -182,6 +189,8 @@ pub(crate) struct Facts {
     /// The report declares OnInitReport, or its request page declares a trigger, has a trigger a reportextension adds, or is
     /// extended (`fact_report`).
     pub init_triggers: bool,
+    /// `fact_report::stated_tree`. Read by the rows of `cells_rgba_trees::stated_rgba_rows` only.
+    pub stated_tree: bool,
     /// A layout of Type Custom renders (the dataset goes to the merger; `policy`).
     pub custom: bool,
     /// Microsoft's DemoTool builds the company (`policy`).
@@ -217,6 +226,7 @@ pub(crate) enum Fact {
     OwnLayout,
     SoleLayout,
     InitTriggers,
+    StatedTree,
     Custom,
     CompanyBuild,
     Listed,
@@ -228,7 +238,7 @@ pub(crate) enum Fact {
 }
 
 impl Fact {
-    pub(crate) const ALL: [Fact; 24] = [
+    pub(crate) const ALL: [Fact; 25] = [
         Fact::Format,
         Fact::Target,
         Fact::Call,
@@ -245,6 +255,7 @@ impl Fact {
         Fact::OwnLayout,
         Fact::SoleLayout,
         Fact::InitTriggers,
+        Fact::StatedTree,
         Fact::Custom,
         Fact::CompanyBuild,
         Fact::Listed,
@@ -280,6 +291,7 @@ impl Fact {
             Fact::OwnLayout => "a layout of its own",
             Fact::SoleLayout => "one layout only",
             Fact::InitTriggers => "OnInitReport, request page triggers or an extended request page",
+            Fact::StatedTree => "a tree that states measured properties only",
             Fact::Listed => "allow-listed",
             Fact::Selection => "layout selection",
             Fact::Stored => "stored selection row",
@@ -333,6 +345,7 @@ describe!(DataItems {
     DataItems::TreeTopsBreakAndView => "a tree whose top-level items are all empty, by a Break and by an empty view",
     DataItems::TwoTopLevel => "two top-level",
     DataItems::ThreeTopLevel => "three top-level",
+    DataItems::OneTopTree => "one top-level item with a tree below it",
     DataItems::Other => "another tree",
 });
 describe!(Extensions {
@@ -350,6 +363,7 @@ describe!(Selection {
     Selection::Unknown => "another Report Layout Selection or Tenant Report Layout Selection row",
     Selection::DesignTimeHeld => "a design-time selection",
     Selection::TempWord => "a temporary selection of a user-defined Word layout",
+    Selection::RowOnExcel => "a row of a Word or RDLC layout on a report whose default layout is Excel",
 });
 describe!(Stored {
     Stored::None => "none",
@@ -403,6 +417,7 @@ impl Facts {
             Fact::OwnLayout => self.own_layout.describe(),
             Fact::SoleLayout => self.sole_layout.describe(),
             Fact::InitTriggers => self.init_triggers.describe(),
+            Fact::StatedTree => self.stated_tree.describe(),
             Fact::Custom => self.custom.describe(),
             Fact::CompanyBuild => self.company_build.describe(),
             Fact::Listed => self.listed.describe(),

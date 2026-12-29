@@ -1300,6 +1300,128 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         CheckMarkerAfterRemoval(Host);
     end;
 
+    [Test]
+    procedure AssistEdit_MarkerThenFirstThenDeleteThenKey()
+    // CLAIM: After Marker then First and Delete, Key reinserts the row and shows DETAIL-A, 1 and LOCAL.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        RemovePositionedDetail(false, 2);
+        CheckKeyAfterRemoval(Host, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenGoToKeyThenDeleteThenKey()
+    // CLAIM: After Marker then GoToKey and Delete, Key reinserts the row and shows DETAIL-A, 1 and LOCAL.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        if not Host.Detail.GoToKey('DETAIL-A') then
+            Error('GoToKey did not find the linked detail.');
+        RemovePositionedDetail(false, 2);
+        CheckKeyAfterRemoval(Host, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenHostRoundTripThenDeleteThenKey()
+    // CLAIM: After Marker then HostRoundTrip and Delete, Key reinserts the row and shows DETAIL-A, 1 and LOCAL.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Header: Record "PAG ON Assist Header";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        Header.Id := 2;
+        Header."Detail Code" := 'DETAIL-B';
+        Header.Insert();
+        if not Host.GoToKey(2) then
+            Error('The second header was not found.');
+        Host."Detail Code".AssertEquals('DETAIL-B');
+        if not Host.GoToKey(1) then
+            Error('The first header was not found.');
+        Host."Detail Code".AssertEquals('DETAIL-A');
+        RemovePositionedDetail(false, 2);
+        CheckKeyAfterRemoval(Host, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostRoundTripThenDeleteThenKey()
+    // CLAIM: After HostRoundTrip and Delete, Key reinserts the row and shows DETAIL-A, 1 and LOCAL.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Header: Record "PAG ON Assist Header";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Header.Id := 2;
+        Header."Detail Code" := 'DETAIL-B';
+        Header.Insert();
+        if not Host.GoToKey(2) then
+            Error('The second header was not found.');
+        Host."Detail Code".AssertEquals('DETAIL-B');
+        if not Host.GoToKey(1) then
+            Error('The first header was not found.');
+        Host."Detail Code".AssertEquals('DETAIL-A');
+        RemovePositionedDetail(false, 1);
+        CheckKeyAfterRemoval(Host, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_DuplicateThenDeleteEmptyFirstThenKey()
+    // CLAIM: After Duplicate, Delete and an empty First, Key reinserts the row and leaves the controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDuplicateKey(Host);
+        RemovePositionedDetail(false, 1);
+        if Host.Detail.First() then
+            Error('First found a detail after deletion.');
+        CheckKeyAfterRemoval(Host, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_FirstThenDeleteEmptyFirstThenKey()
+    // CLAIM: After First, Delete and an empty First, Key reinserts the row and leaves the controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        RemovePositionedDetail(false, 1);
+        if Host.Detail.First() then
+            Error('First found a detail after deletion.');
+        CheckKeyAfterRemoval(Host, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_GoToKeyThenDeleteEmptyFirstThenKey()
+    // CLAIM: After GoToKey, Delete and an empty First, Key reinserts the row and leaves the controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.GoToKey('DETAIL-A') then
+            Error('GoToKey did not find the linked detail.');
+        RemovePositionedDetail(false, 1);
+        if Host.Detail.First() then
+            Error('First found a detail after deletion.');
+        CheckKeyAfterRemoval(Host, false);
+    end;
+
     local procedure RemovePositionedDetail(AllRows: Boolean; ExpectedMarker: Integer)
     var
         Detail: Record "PAG ON Assist Detail Row";

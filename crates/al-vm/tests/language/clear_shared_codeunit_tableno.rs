@@ -1,6 +1,6 @@
 //! `ClearAll()` of a store codeunit with a TableNo that another variable shares (`Session::clear_all_in_place`,
 //! `Store::TableNoKinds`, assumption clear-all-tableno-register, merged corpus PR 1596
-//! ClearSharedCodeunitTableNoRegister.al). The corpus cells themselves run in `tests/neighbors/fix-8964`; these tests hold
+//! ClearSharedCodeunitTableNoRegister.al). The corpus cells themselves run in `fix-8964` of runner PR 9141; these tests hold
 //! the cycle, which would reset forever without the once-per-instance walk, and the nesting, sharing and back-link
 //! edges that refuse.
 

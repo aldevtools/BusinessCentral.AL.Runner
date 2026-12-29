@@ -35,11 +35,13 @@ use crate::transactions::TxModel;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
+use al_builtins::filter::FieldFilter;
 use al_builtins::native::unsupported;
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, LibraryValue, RtType, Value};
 use al_builtins::xmlport::{Elem, Node, ReadFailure};
+use al_builtins::xport_view::{self, Restored, ViewStart, XportNote};
 use al_data::{Store, position};
 use al_ir as ir;
 use legacy_guid::Written;
@@ -49,15 +51,19 @@ use std::sync::Arc;
 
 mod after_assign;
 mod assigned;
+mod broken_document;
 mod builtin_calls;
 mod container_tree;
+mod early_end;
 mod einvoice_shapes;
 mod export_xml;
+mod group1_reads;
 mod import_encoding;
 mod import_record;
 mod import_view;
 mod import_xml;
 mod legacy_guid;
+mod linked_rows;
 mod linked_view;
 mod pass;
 mod plain_tree;
@@ -75,6 +81,7 @@ mod text;
 mod text_attr_export;
 mod text_columns;
 mod text_nested;
+mod text_out;
 mod value;
 mod value_forms;
 mod wraps;
@@ -385,6 +392,9 @@ impl Session {
         t.adhoc = v.adhoc.clone();
         t.ascending = v.ascending;
         t.field_descending = v.field_descending;
+        drop(t);
+        self.xp_last_starts
+            .retain(|(w, _)| !std::ptr::eq(w.as_ptr(), Rc::as_ptr(&target)));
         Ok(())
     }
 
@@ -418,7 +428,7 @@ impl Session {
             self.tx.tx_world -= 1;
             return r;
         }
-        self.xp_run_body(inst, dir, ret_used, static_form)
+        self.outside_request_handler(false, |s| s.xp_run_body(inst, dir, ret_used, static_form))
     }
 
     fn xp_run_body(&mut self, inst: &Inst, dir: Dir, ret_used: bool, static_form: bool) -> Result<Value, Signal> {
@@ -451,8 +461,9 @@ impl Session {
             return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
         }
         if dir == Dir::Export && !static_form {
-            root_lines::refuse_unmeasured_run_form(&schema, None)?;
+            root_lines::refuse_unmeasured_run_form(&schema, root_lines::RunForm::Instance)?;
         }
+        schema.engine.tables.mark(schema.object);
         for a in &schema.xp().assumes {
             al_builtins::assumptions::assume(*a);
         }
@@ -523,10 +534,7 @@ impl Session {
         {
             let bytes = self.xp_read_source_bytes(inst, schema.xp())?;
             if bytes.is_empty() {
-                return Err(xerr(
-                    "Cannot import the specified XML document because the file is empty.",
-                    "XmlPortData",
-                ));
+                return Err(import_xml::empty_source_error());
             }
             import_encoding::stash_raw(inst, &bytes)?;
         } else if dir == Dir::Import && schema.xp().format != ir::XmlFormat::Xml {
@@ -539,13 +547,12 @@ impl Session {
                 other => other?,
             };
             if text.is_empty() {
-                return Err(xerr(
-                    "Cannot import the specified XML document because the file is empty.",
-                    "XmlPortData",
-                ));
+                return Err(import_xml::empty_source_error());
             }
             inst.borrow_mut().xp_text.retain(|(k, _)| *k != 12);
             inst.borrow_mut().xp_text.push((12, text));
+        } else if dir == Dir::Import && !ret_used && self.xp_empty_source_first(inst, &schema) {
+            return Err(import_xml::empty_source_error());
         }
         let mark = |inst: &Inst| {
             inst.borrow_mut()
@@ -553,6 +560,11 @@ impl Session {
                 .push((13, if dir == Dir::Import { "1" } else { "0" }.to_string()));
         };
         let unmark = |inst: &Inst| inst.borrow_mut().xp_text.retain(|(k, _)| *k != 13);
+        // The view every pass of a linked nested table element starts from is the one before OnPreXmlPort (`xp_linked_views`).
+        let linked = match dir {
+            Dir::Export => self.xp_linked_views(inst, &schema)?,
+            Dir::Import => Vec::new(),
+        };
         if let Some(r) = pre {
             mark(inst);
             self.xp_run_pre_trigger(inst, &schema, r)?;
@@ -588,7 +600,7 @@ impl Session {
         }
         Self::xp_clear_flow(inst);
         let run = match dir {
-            Dir::Export => self.xp_export(inst, &schema, ret_used),
+            Dir::Export => self.xp_export(inst, &schema, ret_used, &linked),
             Dir::Import => self.xp_import(inst, &schema, ret_used, static_form),
         };
         inst.borrow_mut().xp_text.retain(|(k, _)| *k != XP_STOPPED);
@@ -686,6 +698,10 @@ fn doc_name(schema: &Schema, c: usize) -> String {
 /// The filter group of a table element's SourceTableView: its own, as a report's DataItemTableView has.
 const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;
 
+/// The filter group of the link of a nested table element (`pass::linked_below`): BC's Link group, apart from the view's group
+/// and the caller's.
+const XP_LINK_GROUP: i32 = al_builtins::xport_view::LINK_GROUP;
+
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;
 
@@ -694,6 +710,9 @@ const XP_IMPORTED: u8 = 15;
 
 /// The `Instance::xp_text` kind that says an Import of the instance ended in an error.
 const XP_IMPORT_FAILED: u8 = 16;
+
+/// The `Instance::xp_text` kind that says a trigger of the export ended in an error (`root_lines::xp_run_lines_trigger`).
+const XP_NODE_FAILED: u8 = 31;
 
 /// The `Instance::xp_text` kind that says an export ended in a Break of a leaf text element below the root: nothing else is passed.
 const XP_STOPPED: u8 = 30;

@@ -105,7 +105,7 @@ impl RootRun<'_> {
             self.notes.push(format!("{label} was not run: {why}"));
             self.stopped_roots.insert(k);
             self.stopped.push(StoppedRoot {
-                tables: crate::baseline::tables_written_or_loaded(self.lowered, oi, ri),
+                tables: crate::write_reach::tables_written_or_loaded(self.lowered, oi, ri),
                 kept: false,
                 cause: format!("{label} was not run: {why}"),
             });
@@ -115,11 +115,6 @@ impl RootRun<'_> {
             // Another app's install session begins: the group 1 filters of the one before are gone (al-vm
             // `group1_sessions.rs`). The dependency apps' per-company part runs in the session company.
             self.begin_install_session(session, app);
-            session.set_group1_install_shape(crate::install::group1_trigger_shape(
-                self.lowered,
-                !no_company,
-                (oi, ri),
-            ));
         } else {
             self.install_app = None;
         }
@@ -134,15 +129,16 @@ impl RootRun<'_> {
             session.capture_messages();
             session.set_company_build(true);
         }
-        let called = if crate::baseline::is_install(&objs[oi]) || keep_prefix {
-            let inst = session.instance(oi);
-            session.call(oi, ri, inst, Vec::new()).map(|_| ())
-        } else {
-            session.call_parameterless_subscriber(oi, ri)
-        };
+        let called = session.mark_tables_written_by(|session| {
+            if crate::baseline::is_install(&objs[oi]) || keep_prefix {
+                let inst = session.instance(oi);
+                session.call(oi, ri, inst, Vec::new()).map(|_| ())
+            } else {
+                session.call_parameterless_subscriber(oi, ri)
+            }
+        });
         session.set_no_client(false);
         session.set_install_without_client(false);
-        session.end_group1_install_routine(called.is_ok());
         if is_step {
             session.set_company_build(false);
             for m in session.stop_capturing_messages() {
@@ -158,7 +154,7 @@ impl RootRun<'_> {
                 let at = crate::explain::site_suffix(&self.lowered.program, session.fault_site());
                 Some((reason.clone(), format!("{reason}{at}")))
             }
-            Err(Signal::Error(e)) => {
+            Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                 let text = format!("failed with an error: {}", e.message);
                 Some((text.clone(), text))
             }
@@ -175,7 +171,7 @@ impl RootRun<'_> {
                 // The rows it wrote before the stop, through any path (a RecordRef too), are rolled back, and on BC it ran
                 // to its end and kept them (review of al-runner PR 8119, probe n19c; the same rule as `install.rs`
                 // `Stopped::roll_back`).
-                let mut tables = crate::baseline::tables_written_or_loaded(self.lowered, oi, ri);
+                let mut tables = crate::write_reach::tables_written_or_loaded(self.lowered, oi, ri);
                 if !keep_prefix {
                     tables.extend(session.store_mut().tables_rolled_back_since(mark));
                 }
@@ -220,32 +216,6 @@ impl RootRun<'_> {
             session.end_group1_install_session();
             self.install_app = Some(app);
         }
-    }
-
-    /// The Company Triggers of an app's install session in `company` (`session_company`: the session company), the way
-    /// `install::install_app_under_test` raises them: a session without a client (`Session::set_install_without_client`)
-    /// and the `Login` shape in the session company (al-vm `group1_sessions.rs`, G1sInstallSessionTests.al:99). The
-    /// caller began the app's install session ([`RootRun::begin_install_session`]).
-    fn open_company(
-        &mut self,
-        session: &mut Session,
-        skipped: &[al_vm::SkippedInstall],
-        session_company: bool,
-    ) -> Result<(), crate::install::Stopped> {
-        session.set_group1_install_shape(if session_company {
-            al_vm::group1_sessions::Group1InstallShape::Login(crate::login::after_login_subscribers(
-                self.lowered,
-                &session.engine.events,
-            ))
-        } else {
-            al_vm::group1_sessions::Group1InstallShape::Off
-        });
-        let open = in_install_session(session, |s| {
-            crate::install::company_open(self.lowered, s, skipped, true)
-        });
-        session.end_group1_install_routine(open.is_ok());
-        session.set_group1_install_shape(al_vm::group1_sessions::Group1InstallShape::Off);
-        open
     }
 
     /// The Company Triggers of a partner dependency app's install session stopped in the session company `company`, and
@@ -337,14 +307,9 @@ impl RootRun<'_> {
             }
             // What a partner app's stopped Company Triggers leave is set back to, without backup data.
             let before = (partner && !backup).then(|| BeforeOpen::take(session));
-            // Microsoft's, the toolkit's and the late apps' installs in backup companies keep main's call.
-            let open = if partner {
-                self.open_company(session, &skipped, company == self.company_name)
-            } else {
-                in_install_session(session, |s| {
-                    crate::install::company_open(self.lowered, s, &skipped, true)
-                })
-            };
+            let open = in_install_session(session, |s| {
+                crate::install::company_open(self.lowered, s, &skipped, true)
+            });
             match open {
                 Ok(()) => {
                     session.commit_transaction();
@@ -358,7 +323,7 @@ impl RootRun<'_> {
                     let mut why = stopped.why.clone();
                     let mut tables = BTreeSet::new();
                     for (oi, ri) in self.installed_company_open_subscribers(session) {
-                        tables.extend(crate::baseline::tables_written_or_loaded(self.lowered, oi, ri));
+                        tables.extend(crate::write_reach::tables_written_or_loaded(self.lowered, oi, ri));
                     }
                     let refused: Vec<_> = company_roots
                         .iter()
@@ -396,7 +361,7 @@ impl RootRun<'_> {
                     }
                     for &k in &company_roots {
                         let (oi, ri, keep_prefix, _) = self.roots[k];
-                        let root_tables = crate::baseline::tables_written_or_loaded(self.lowered, oi, ri);
+                        let root_tables = crate::write_reach::tables_written_or_loaded(self.lowered, oi, ri);
                         tables.extend(root_tables.iter().copied());
                         let label = format!(
                             "{}.{}",

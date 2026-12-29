@@ -268,20 +268,25 @@ impl Session {
 
     /// Whether part `st`, which found no row, lands inside a measured step of its host (`with_blank_landing`): it then runs
     /// OnAfterGetCurrRecord on the blank record (`card_part_blank_on_new_host`).
-    pub(super) fn factbox_blank_landing(&self, st: &St) -> bool {
+    pub(super) fn factbox_blank_landing(&mut self, st: &St) -> Result<bool, Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        host.is_some_and(|h| h.borrow().factbox_blank_landing)
+        Ok(host.is_some_and(|h| h.borrow().factbox_blank_landing) && self.sheet_reads_blank(st)?)
     }
 
     /// The parts of host `st` read as the host opens; on an empty view of the probe's pages the part runs OnAfterGetCurrRecord
     /// on the blank record (:162 `open=F.AGCR();`, `part=`).
     pub(super) fn sync_parts_at_list_open(&mut self, st: &St) -> Result<(), Signal> {
         self.refuse_code_inserted_parts_host(st)?;
+        // Which parts had an `Update(false)` asked before they read (`part_find_again_at_open.rs`).
+        self.note_host_row_read_before_parts(st);
         let empty =
             Self::on_untouched_line(st) && self.factbox_line_pages(st)?.is_some() && self.view_row_count(st)? == 0;
         if !empty {
             if self.coded_open_on_empty_view(st)? {
                 return Ok(());
+            }
+            if self.sheet_opens_without_row(st)? {
+                return self.sheet_blank_landing(st, |s| s.sync_parts_at_open(st));
             }
             return self.sync_parts_at_open(st);
         }
@@ -403,30 +408,12 @@ impl Session {
         }
     }
 
-    /// Whether `method` with `args` on a host or one of its controls only reads: a value (`Value()` without an argument, the
-    /// `As*` methods, `GetField`, `AssertEquals`) or a property (Caption, Editable, Enabled, Visible, HideValue, ShowMandatory,
-    /// the options of a control, the validation errors, IsExpanded). Such a call reads nothing of a part.
+    /// Whether `method` with `args` on a host or one of its controls only reads (`method_only_reads`; `Value()` without an
+    /// argument). Such a call reads nothing of a part.
     fn host_read_call(method: PageOp, args: &[Value]) -> bool {
         match method.method() {
             PageMethod::Value => args.is_empty(),
-            m => {
-                Self::field_read(m)
-                    || matches!(
-                        m,
-                        PageMethod::AssertEquals
-                            | PageMethod::Caption
-                            | PageMethod::Editable
-                            | PageMethod::Enabled
-                            | PageMethod::Visible
-                            | PageMethod::HideValue
-                            | PageMethod::ShowMandatory
-                            | PageMethod::OptionCount
-                            | PageMethod::GetOption
-                            | PageMethod::ValidationErrorCount
-                            | PageMethod::GetValidationError
-                            | PageMethod::IsExpanded
-                    )
-            }
+            m => Self::method_only_reads(m),
         }
     }
 
@@ -531,7 +518,7 @@ impl Session {
         };
         let on_first = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window_from_start && s.window.len() == 1
+            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window.from_start && s.window.len() == 1
         };
         if !(on_first
             && self.factbox_line_pages(st)?.is_some()
@@ -576,7 +563,7 @@ impl Session {
                 )
             });
         if !onto_line {
-            return self.sync_parts_after_move(st, name == PageMethod::Previous);
+            return self.sheet_step_read(st, name, |s| s.sync_parts_after_move(st, name == PageMethod::Previous));
         }
         st.borrow_mut().factbox_line = FactboxLine::Off;
         self.with_blank_landing(st, |s| s.sync_parts_after_move(st, false))

@@ -183,6 +183,26 @@ codeunit 69810 C
         exit(Format(R));
     end;
 
+    procedure ReporterOptionFieldRefStatement(): Text
+    var Row: Record "NB Option Row"; RecRef: RecordRef; FldRef: FieldRef;
+    begin
+        RecRef.GetTable(Row);
+        FldRef := RecRef.Field(4);
+        Evaluate(FldRef, '');
+        exit('no error');
+    end;
+
+    procedure ReporterOptionFieldRefNul(): Text
+    var Row: Record "NB Option Row"; RecRef: RecordRef; FldRef: FieldRef; R: Boolean; Nul: Text; Ch: Char;
+    begin
+        Ch := 0;
+        Nul += Ch;
+        RecRef.GetTable(Row);
+        FldRef := RecRef.Field(4);
+        R := Evaluate(FldRef, Nul);
+        exit(Format(R));
+    end;
+
     procedure ReporterOptionCaptionML(): Text
     var Row: Record "NB Option Row"; R: Boolean;
     begin
@@ -240,9 +260,8 @@ fn refused(routine: &str) -> String {
     }
 }
 
-// A first member named None with Caption `' '` or `''` reads the blank text, on the assumption
-// `enum-blank-text-named-blank-caption` (corpus PR 1306, format-evaluate/EvalNamedBlankCaption.al:208-211, :383-385, merged,
-// not yet pinned). The round trip of the `''` caption goes through the text Format gives for it, which is not blank.
+// A first member named None with Caption `' '` or `''` reads the blank text (corpus:"LT NB Evaluate"/NB_Space_ENU_1033,
+// corpus:"LT NB Evaluate"/NB_Empty_ENU_1033). The round trip of the `''` caption goes through the text Format gives for it, which is not blank.
 #[test]
 fn blank_text_into_a_first_member_with_a_blank_caption_names_it() {
     for r in [
@@ -265,15 +284,15 @@ fn the_pinned_blank_members_still_read_blank_text() {
 }
 
 // The first member with a name and a blank Caption, wherever it is (al-runner issue 8356, the reporter's repro, BC 28.4 and
-// 29.0: true and member 10; corpus PR 1577 OBC_Enum_Last, OBC_Enum_SpaceMid: a TAB, a middle member, `''` as a statement), on
-// the same assumption.
+// 29.0: true and member 10; corpus:"LT OBC Evaluate"/OBC_Enum_Last, corpus:"LT OBC Evaluate"/OBC_Enum_SpaceMid: a TAB, a
+// middle member, `''` as a statement).
 #[test]
 fn blank_text_into_the_first_named_member_with_a_blank_caption_names_it() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "LastFromEmpty")), "Yes|10");
     assert_eq!(text(al_testkit::run_in(SRC, "C", "LastFromTab")), "Yes|10");
     assert_eq!(text(al_testkit::run_in(SRC, "C", "MidFromEmpty")), "Yes|1");
     assert_eq!(text(al_testkit::run_in(SRC, "C", "EmptyStatement")), "0");
-    // An Enum field named directly (OBC_Enum_Field).
+    // An Enum field named directly (corpus:"LT OBC Evaluate"/OBC_Enum_Field).
     assert_eq!(text(al_testkit::run_in(SRC, "C", "LastField")), "Yes");
 }
 
@@ -286,8 +305,8 @@ fn blank_text_into_a_named_blank_caption_member_of_another_place_is_refused() {
     }
 }
 
-// A member with a name and the caption `' '` of an Option field is named by a blank text (corpus PR 1577
-// OBC_Option_NamedSpaceCapMid), on the assumption `option-blank-text-blank-captions`.
+// A member with a name and the caption `' '` of an Option field is named by a blank text
+// (corpus:"LT OBC Evaluate"/OBC_Option_NamedSpaceCapMid).
 #[test]
 fn blank_text_into_an_option_field_whose_named_member_has_a_space_caption_names_it() {
     for r in ["OptionFromEmpty", "OptionFromSpace"] {
@@ -295,9 +314,10 @@ fn blank_text_into_an_option_field_whose_named_member_has_a_space_caption_names_
     }
 }
 
-// Members named "" with caption `''` in the middle (al-runner issue 8354, the reporter's repro, BC 28.4 and 29.0; corpus PR
-// 1577 OBC_Option_Reporter): `''` and `' '` give false and keep the value, `''` as a statement raises the error of the field,
-// on the assumption `option-blank-text-blank-captions`. A FieldRef and OptionCaptionML are not measured: refused.
+// Members named "" with caption `''` in the middle (al-runner issue 8354, the reporter's repro, BC 28.4 and 29.0;
+// corpus:"LT OBC Evaluate"/OBC_Option_Reporter): `''` and `' '` give false and keep the value, `''` as a statement raises the error
+// of the field. A FieldRef (corpus:"LT OBC Evaluate More"/OBC_More_ReporterFieldRef) and OptionCaptionML
+// (corpus:"LT OBC Evaluate More"/OBC_More_ReporterCaptionML) give false too.
 #[test]
 fn blank_text_into_option_members_named_empty_with_empty_captions_is_rejected() {
     for t in ["", " "] {
@@ -320,9 +340,18 @@ fn blank_text_into_option_members_named_empty_with_empty_captions_is_rejected() 
         ),
         other => panic!("expected the error, got {other:?}"),
     }
-    assert!(refused("ReporterOptionFieldRef").contains("blank member names and captions"));
-    // OptionCaptionML is not measured either (main answered member 1): refused.
-    assert!(refused("ReporterOptionCaptionML").contains("blank member names and captions"));
+    assert_eq!(text(al_testkit::run_in(SRC, "C", "ReporterOptionFieldRef")), "No");
+    assert_eq!(text(al_testkit::run_in(SRC, "C", "ReporterOptionCaptionML")), "No");
+    // The statement form through a FieldRef runs on the assumption `option-blank-text-blank-captions`.
+    match al_testkit::run_in(SRC, "C", "ReporterOptionFieldRefStatement") {
+        Err(al_builtins::native::Signal::Error(e)) => assert_eq!(
+            e.message,
+            "'' is not an option. The existing options are: First one,Second one,Third one,,,Skip it"
+        ),
+        other => panic!("expected the Option error, got {other:?}"),
+    }
+    // The text NUL is not measured: refused.
+    assert!(refused("ReporterOptionFieldRefNul").contains("blank member names and captions"));
 }
 
 // A member name still reads (corpus:"Probe Type Forms" Enum_Evaluate_Forms; corpus:"LT P128 Eval Basic"

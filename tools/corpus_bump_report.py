@@ -12,7 +12,7 @@ JUnit files of the old pin (before/) and the new pin (after/).
 The body lists what is left for a person and decides none of it: a regression (ADR-065: a case not in the
 not-passing lists that does not pass), a case that fails on the
 new pin and did not on the old one, an assumption whose corpus pin landed, a corpus guard without a gate, a
-harness count, a stale golden file, a rename-map error (ADR-065 amendment 1). Each list is cut to stay under GitHub's limit of 65536 characters, with the full count.
+failing harness command, a stale golden file, a rename-map error (ADR-065 amendment 1). Each list is cut to stay under GitHub's limit of 65536 characters, with the full count.
 """
 import json
 import os
@@ -21,6 +21,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script's directory
+import measured_server_todo  # noqa: E402
 import pass_loss_gate  # noqa: E402
 import pending_removal  # noqa: E402
 
@@ -120,8 +121,8 @@ def main(d):
     body.append(f"Corpus bump to master `{sha[:12]}` from `{old[:12]}`, made by the corpus bump bot from corpus run "
                 f"[{run}](https://github.com/{repo}/actions/runs/{run}).")
     body.append("")
-    body.append("The bot does not merge. It changed only the corpus pin, `oracle/`, the harness counts in "
-                "`crates/al-test-cli/tests/corpus_harness.rs` and the not-passing lists `metrics/*/not-passing*.txt` "
+    body.append("The bot does not merge. It changed only the corpus pin, `oracle/` "
+                "and the not-passing lists `metrics/*/not-passing*.txt` "
                 "(ADR-065): lines for new oracle cases that do not pass, and the deletion of stale lines. It never "
                 "adds a line for a case the old oracle had. In `crates/` and `docs/` it changed only citations by "
                 "name, rewritten to the new pin (ADR-065 amendment 2).")
@@ -157,8 +158,8 @@ def main(d):
         left.append(("Version guards without a gate, or gate evidence without a guard "
                      "(`cargo test -p al-test-cli --test gate_completeness`)", [quote(read(d, "gates.txt"))]))
     if code(d, "harness") != 0:
-        left.append(("The corpus harness test fails: a count the bump script does not update "
-                     "(`cargo test --release -p al-test-cli --test corpus_harness`)", [quote(read(d, "harness.txt"))]))
+        left.append(("The corpus harness command failed (`cargo test --release -p al-test-cli --test corpus_harness`)",
+                     [quote(read(d, "harness.txt"))]))
     if code(d, "golden") != 0:
         left.append(("Golden files compiled into the runtime are stale (`crates/al-builtins/src/pinned_columns.rs`): "
                      "regenerate with `UPDATE_GOLDEN=1 cargo test --release -p al-test-cli --test corpus_resolve_deps "
@@ -178,6 +179,9 @@ def main(d):
     if warnings:
         left.append(("Warnings of the bump script", capped(warnings)))
 
+    measured = measured_server_todo.todo(REPO, sha)
+    if measured:
+        left.append(("A check of the CI job `test` that the bot does not run and cannot satisfy", [measured]))
     removal_counts, ask = pending_removal.summary(REPO)
     if ask:
         left.append((removal_counts[-1], []))

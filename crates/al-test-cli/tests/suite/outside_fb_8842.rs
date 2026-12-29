@@ -7,12 +7,11 @@ use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtr
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str =
-    include_str!("../../../../tests/neighbors/8842-coded-page-manual-subscriber/src/ProbePageSubscriber.al");
+const PROBE: &str = include_str!("../fixtures/8842-coded-page-manual-subscriber/ProbePageSubscriber.al");
 
 /// The neighbors just past the cells: two hold BC's answer (3 runs of 3 on BC 29.1), and four cover the review's refusal
 /// boundary.
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8842-coded-page-manual-subscriber/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8842-coded-page-manual-subscriber/Neighbors.al");
 
 /// A manual subscriber to the page that is not bound when the page opens runs nothing: the repro of 8842 and the one bound and
 /// unbound before the open pass, flagged. One bound for the open, and an automatic one, run at each modify of the page: they

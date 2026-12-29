@@ -90,7 +90,7 @@ Documents for contributors:
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to report a problem or contribute a change. Start here.
 - `CLAUDE.md`: the rules every contributor and agent follows.
 - `docs/architecture.md`: pipeline, crates, runtime model, budgets.
-- `docs/codemap.md`: which module owns what, and where the entry points are.
+- `docs/codemap.md` and `docs/codemap/`: which module owns what, and where the entry points are.
 - `docs/status.md`: current coverage, open work, known issues.
 - `docs/adr/`: architecture decisions. Seams change only through an ADR.
 - `docs/releasing.md`: how an edge build, a numbered alpha and a hotfix are released.

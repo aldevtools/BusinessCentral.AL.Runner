@@ -53,7 +53,11 @@ impl Session {
         pk: &[Value],
         before: u64,
         (run, changed): (bool, Vec<u32>),
+        failed_insert_source_version: Option<i64>,
     ) {
+        if rec.borrow().temporary {
+            return;
+        }
         self.note_write(
             rec,
             t,
@@ -62,6 +66,11 @@ impl Session {
             before,
             (Some(WriteBy::of(rec, run)), changed),
         );
+        if let Some(version) = failed_insert_source_version
+            && let Some(write) = self.tx.open.writes.last_mut()
+        {
+            write.failed_insert_source_version = Some(version);
+        }
     }
 
     /// The ids of the stored fields below the system range (2000000000) whose value differs between the stored row `old` and
@@ -72,9 +81,7 @@ impl Session {
         t.fields
             .iter()
             .zip(old.iter().zip(new))
-            .filter(|(f, (a, b))| {
-                f.stored && f.id < 2_000_000_000 && !al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq())
-            })
+            .filter(|(f, (a, b))| f.stored && f.id < 2_000_000_000 && !crate::hostvalues::same_value(a, b))
             .map(|(f, _)| f.id)
             .collect()
     }

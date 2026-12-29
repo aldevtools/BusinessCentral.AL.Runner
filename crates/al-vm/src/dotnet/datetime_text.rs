@@ -80,7 +80,7 @@ impl Session {
     /// session's.
     fn datetime_text_state_measured(&mut self) -> bool {
         self.report.report_preview_pinned.is_empty()
-            && !self.report.request_only_page
+            && !self.report.request_handler.is_some_and(|h| h.run_request_page)
             && self.language() == LCID_EN_US
             && self.region().is_none()
             && self.dotnet.session.as_mut().is_some_and(|s| s.formatting_at_start())

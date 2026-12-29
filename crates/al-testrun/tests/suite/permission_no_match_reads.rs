@@ -2,7 +2,7 @@
 //! Main answers the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, clean. A read one fact away from it, with the
 //! value a cell of corpus PR 2294 or 2329 (open) measures, answers as the cell, flagged; one test per fact value here. A
 //! read two facts away, or outside the cells' context, keeps main's refusal. Another company needs `--companies`, so its cell is
-//! in the neighbor app `7854-no-match-reads` only.
+//! in the neighbor app `7854-no-match-reads` of runner PR 10879 only.
 
 use super::permission_writes::{BASE, app, run_apps_on_target, run_main_on_target};
 use al_testrun::Outcome;
@@ -643,26 +643,10 @@ fn two_facts_away_or_outside_the_cells_keeps_mains_refusal() {
     let mut wrong = Vec::new();
     for test in [
         "RecordRefInTestMethod",
-        "GrantedThreeRows",
-        "GrantedLowerROnPinnedTarget",
-        "GrantedLowerRCount",
-        "GrantedReport",
-        "OneRow",
-        "FourRows",
-        "CodeKeyThreeRows",
-        "TwoBooleanFiltersPlainReader",
         "CodeKeyBooleanFiltersReadUncommittedThreeRows",
         "IntegerKeyOtherValueReadUncommitted",
         "RecordRefFindLast",
-        "SetGrantsInsert",
-        "InTestMethodInherentInsert",
-        "InTestMethodDependencyTable",
-        "InTestMethodSecurityFilteringIgnored",
         "FindSetWithArgument",
-        // Cell B's three rows and cell SA's two sets: no cell reads 1, 4 or 20 rows, or three sets and more, so the counts of the
-        // cells are not served as limits until corpus PR 2376 measures them (review of PR 10879, round 6, HIGH 1). Main's answer.
-        "ThreeRows",
-        "TwoSets",
         // ReadIsolation and the order in the arms other than the target (round 6, HIGH 2).
         "RecordRefUpdLock",
         "RecordRefDescending",
@@ -677,6 +661,30 @@ fn two_facts_away_or_outside_the_cells_keeps_mains_refusal() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    // BC 28.5 denies these (the fixture run as a standalone app); corpus PR 2487 measures the axes. Assumption
+    // inherent-permissions-lower-case-letters.
+    for test in [
+        "GrantedThreeRows",
+        "GrantedLowerROnPinnedTarget",
+        "GrantedLowerRCount",
+        "GrantedReport",
+        "OneRow",
+        "FourRows",
+        "CodeKeyThreeRows",
+        "TwoBooleanFiltersPlainReader",
+        "SetGrantsInsert",
+        "InTestMethodInherentInsert",
+        "InTestMethodDependencyTable",
+        "InTestMethodSecurityFilteringIgnored",
+        "ThreeRows",
+        "TwoSets",
+    ] {
+        let outcome = &result(test).outcome;
+        assert!(
+            matches!(outcome, Outcome::Fail(why) if why.starts_with("Sorry, ")),
+            "{test}: {outcome:?}"
+        );
+    }
 }
 
 /// Two apps under test: "app" holds a table, a set and a codeunit whose Permissions property grants rm on that table; "tests"
@@ -824,11 +832,14 @@ fn a_granted_codeunit_is_served_only_with_the_test_codeunit_and_the_table_of_its
         (&same.outcome, ids),
         (&Outcome::Pass, vec!["read-no-match-without-grant"])
     );
+    // BC 28.5 denies these (the fixture run as a standalone app); corpus PR 2487 measures the axes. Assumption
+    // inherent-permissions-lower-case-letters.
     for test in ["GrantedCodeunitOfAnotherApp", "GrantedCodeunitOfTestAppOnOtherAppTable"] {
-        match &result(test).outcome {
-            Outcome::NotRun(why) if why.contains(MAINS_REASON) => {}
-            other => panic!("{test}: {other:?}"),
-        }
+        let outcome = &result(test).outcome;
+        assert!(
+            matches!(outcome, Outcome::Fail(why) if why.starts_with("Sorry, ")),
+            "{test}: {outcome:?}"
+        );
     }
 }
 

@@ -951,6 +951,23 @@ impl<'a> Checker<'a> {
             }
             return;
         }
+        // The compile errors of a `for` statement (`for_loop.rs`); its loop variable and bounds are the first three
+        // expressions.
+        if node.kind() == SyntaxKind::ForStmt {
+            let mut head = Vec::new();
+            for child in node.children() {
+                if head.len() < 3 && is_expr(child.kind()) {
+                    let t = self.ty(sc, &child);
+                    head.push((child, t));
+                    if head.len() == 3 {
+                        self.al_for_loop(sc, node, &head);
+                    }
+                } else {
+                    self.walk(sc, &child);
+                }
+            }
+            return;
+        }
         // AL0122 (corpus must-not-compile 0274): `exit(value)` of the wrong type.
         if node.kind() == SyntaxKind::ExitStmt {
             for child in node.children() {

@@ -309,7 +309,8 @@ impl Session {
             // Corpus PR 2428: a missing row clears the stale buffer, even when
             // an empty First already moved the cursor off it. Only a key retry
             // after positioning or a duplicate displays the replacement.
-            let show_returned = repeat_key && st.borrow().cursor == Cursor::Row && !st.borrow().linked_marker_updated;
+            let show_returned =
+                repeat_key && st.borrow().cursor == Cursor::Row && !st.borrow().blank_on_assist_reinsert;
             let empty = self.initial_fields(self.table(&rec)?.object as usize);
             st.borrow_mut().cursor = Cursor::None;
             rec.borrow_mut().fields = empty.clone();
@@ -334,20 +335,20 @@ impl Session {
             } else {
                 self.finish_empty_card_part_assist_edit(st, Some(seed), true)?;
             }
-            st.borrow_mut().linked_marker_updated = false;
+            st.borrow_mut().blank_on_assist_reinsert = false;
             return result.map(|_| Value::Null);
         };
         rec.borrow_mut().fields = row.into();
         st.borrow_mut().cursor = Cursor::Row;
-        st.borrow_mut().linked_marker_updated = false;
+        st.borrow_mut().blank_on_assist_reinsert = false;
         if !repeat_key {
             self.owner_routine(st, owner, routine)?;
-            st.borrow_mut().linked_marker_updated = true;
+            st.borrow_mut().blank_on_assist_reinsert = true;
             return Ok(Value::Null);
         }
 
         // Only a key action on the stored row raises a duplicate inside the try call.
-        let previous = std::mem::replace(&mut self.tx.immediate_errors, true);
+        let previous = std::mem::replace(&mut self.tx.immediate_errors, crate::state::ImmediateErrors::All);
         let result = self.owner_routine(st, owner, routine);
         self.tx.immediate_errors = previous;
         result.map(|_| Value::Null)

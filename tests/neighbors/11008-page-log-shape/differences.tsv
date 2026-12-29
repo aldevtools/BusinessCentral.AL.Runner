@@ -1,3 +1,0 @@
-# key	entry
-PLS Tests::Log_Shared	ASSUMED open-new-temp-navigate-page-edits-inserted-row (same pages and asserts as corpus:"PGOR Db Source Test"/NavDbNumLogged_NoStoredRow; the log procedure of the corpus is the shared trace)
-PLS Tests Second::Log_SharedSecondCodeunit	ASSUMED open-new-temp-navigate-page-edits-inserted-row (as Log_Shared: the same page and asserts, run in a second test codeunit with no call of the trace before the open; corpus:"PGOR Db Source Test"/NavDbNumLogged_NoStoredRow)
