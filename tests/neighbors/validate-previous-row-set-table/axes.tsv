@@ -13,3 +13,4 @@ FilterGroup	cells	0
 FilterCount	cells	1
 ForwardRead	cells	FindFirst|FindSet
 NextCount	rule	-1|3|1000
+Chain	cells	FindFirstCountedTwice|FindFirstCountedThenPlain|FindSetCountedTwice|FindSetCountedThenPlain|ThreeMoves|RenameTwice|EqualThenRename|CountedThenRename|EqualThenTransfer|CountedThenTransfer|RenameThenTransfer|TransferThenTransfer|TransferTwiceThenRename

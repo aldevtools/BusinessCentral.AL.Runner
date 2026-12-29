@@ -23,7 +23,7 @@ fn found(r: &Result<Value, Signal>) -> bool {
 /// directions of `A_Validate_HopRead_*` ('+', '-', '>', '<') are [`RowSource::Measured`]; FindFirst and FindSet (no argument
 /// or the ForUpdate flag, `A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop` :2780) are [`RowSource::Forward`], the reads
 /// the cells move with Next (`_FindFirstThenNext`, the FindSet loops). A Next with no count keeps `Forward`. A counted
-/// Integer Next that moved after a forward read has evidence for the validation pair only (corpus PR 3027). After any other
+/// Integer Next that moved after a forward read has evidence for the validation pair only, also on later moves (corpus PRs 3027 and 3078). After any other
 /// read no cell has a Next that moves (a Get or Find('<') then Next), so it is `Unmeasured`.
 // Called for the seven reads of [`after_method`] only: GetBySystemId is the one read left for the last arm.
 #[allow(clippy::wildcard_enum_match_arm)]
@@ -35,9 +35,13 @@ fn found_read(method: RecordOp, args: &[Value], prev: RowSource) -> RowSource {
         RecordOp::FindSet if args.len() <= 1 => RowSource::Forward,
         RecordOp::Find if matches!(args, [Value::Text(w)] if w.as_str() == "=") => RowSource::ValidationPair,
         RecordOp::Find if direction => RowSource::Measured,
-        RecordOp::Next if prev == RowSource::Forward && matches!(args, [Value::Integer(_)]) => {
-            RowSource::ValidationPair
+        RecordOp::Next
+            if matches!(prev, RowSource::Forward | RowSource::ForwardValidationPair)
+                && matches!(args, [Value::Integer(_)]) =>
+        {
+            RowSource::ForwardValidationPair
         }
+        RecordOp::Next if prev == RowSource::ForwardValidationPair && args.is_empty() => prev,
         RecordOp::Next if args.is_empty() && prev == RowSource::Forward => RowSource::Forward,
         _ => RowSource::Unmeasured,
     }
@@ -46,7 +50,7 @@ fn found_read(method: RecordOp, args: &[Value], prev: RowSource) -> RowSource {
 /// What record method `method` called with `args` that returned `r` does to the source of the row `s` holds. A read that finds
 /// no row, and every method that leaves the row alone, leave the source alone. A `Clear` gives the variable a new one's.
 /// A successful Rename of a measured row or a same-table TransferFields from a measured permanent source gives
-/// [`RowSource::ValidationPair`]. A page's Rec is not such a source. Other unprobed writes leave [`RowSource::Unmeasured`].
+/// [`RowSource::ValidationPair`]. Neither page Rec nor page xRec qualifies. Other unprobed writes leave [`RowSource::Unmeasured`].
 /// The match names every method: one added later fails to compile until it is classified.
 pub(crate) fn after_method(
     session: &Session,
@@ -73,7 +77,7 @@ pub(crate) fn after_method(
         }
         // Corpus PR 3027, P92SetTable.al. These rows have evidence only for
         // the pair passed from OnValidate. They remain unmeasured for ordinary hand-ons.
-        RecordOp::Rename if prev.is_measured() && found(r) => RowSource::ValidationPair,
+        RecordOp::Rename if (prev.is_measured() || prev.is_validation_pair()) && found(r) => RowSource::ValidationPair,
         RecordOp::TransferFields if r.is_ok() && session.measured_transfer_source(s, args) => RowSource::ValidationPair,
         RecordOp::CalcSums
         | RecordOp::Delete
@@ -166,7 +170,10 @@ impl Session {
         let [Value::Record(src)] = args else { return false };
         // The destination is already borrowed, so a transfer from itself cannot qualify.
         let Ok(source) = src.try_borrow() else { return false };
-        source.table == dest.table && !source.temporary && self.row_source_carried(src).is_measured()
+        source.table == dest.table
+            && !source.temporary
+            && (source.row_source.is_measured() || source.row_source.is_validation_pair())
+            && self.every_page_holding_image(src, true, |_| false)
     }
 
     /// The source a copy of the record `src` (`:=`, `Record.Copy`, a record passed by value) holds: the source's, except for

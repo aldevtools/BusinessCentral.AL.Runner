@@ -658,8 +658,13 @@ impl Session {
         table: usize,
         event: &str,
         company: &Option<String>,
-        (row, xrow): (Vec<Value>, Vec<Value>),
+        (mut row, mut xrow): (Vec<Value>, Vec<Value>),
     ) -> Result<(), Signal> {
+        // Rec and xRec hold their Blobs as two records read from the database do, not yet loaded: `Length` is the stored
+        // size, a stream reads empty until `CalcFields`, and a write to one does not show in the other
+        // (corpus-pr2687:"WB7 Rename Cascade Tests" Blob_*).
+        self.database_row_blobs(child, &mut row);
+        self.database_row_blobs(child, &mut xrow);
         let Value::Record(blank) = self.default_value(&RtType::Record(table as u32, false)) else {
             unreachable!("a record type makes a record")
         };

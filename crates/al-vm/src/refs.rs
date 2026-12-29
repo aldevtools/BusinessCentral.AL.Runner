@@ -40,7 +40,7 @@ mod open_target;
 
 type Lib = Rc<RefCell<LibraryValue>>;
 /// Whether a field is an Enum (not an Option) and its members as (ordinal, name, caption).
-type FieldMembers = (bool, Vec<(i32, String, String)>);
+pub(crate) type FieldMembers = (bool, Vec<(i32, String, String)>);
 
 /// First number of the platform's system fields (`SystemId`, ...); they are
 /// not counted by `FieldCount` (docs/probes-needed.md).
@@ -1467,9 +1467,8 @@ impl Session {
                 // A RecordRef.Insert of AL code is queued as a Record's (`insert_buffer.rs`).
                 self.recordref_record_op(method, &rec, args)
             }
-            // As Record.Truncate: every row the filters select goes, with or without the argument
-            // (corpus:"LT P92 Counts"/Truncate_Unfiltered, corpus:"LT P92 Counts"/Truncate_WithFilter, corpus:"LT P92 Counts"/Truncate_WithoutTriggerArgument, Truncate_Unfiltered, Truncate_WithFilter,
-            // Truncate_WithoutTriggerArgument).
+            // The Record operation itself: the rows of the filters, of them only the marked ones with MarkedOnly on
+            // (corpus:"LT P92 Counts"/Truncate_WithFilter, corpus-pr3011:"LT Trunc Ref Cells"/RR_Some_Plain).
             "Truncate" => {
                 self.recordref_permission_call();
                 self.recordref_record_op(method, &rec, args)
@@ -1732,6 +1731,15 @@ impl Session {
             d.ascending = s.ascending;
             d.position = s.position.clone();
             d.take_buffer_marks(&s);
+            // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
+            // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
+            if d.marked_only != s.marked_only
+                || d.marks.len() != s.marks.len()
+                || !d.marks.iter().zip(&s.marks).all(|(a, b)| Self::same_values(a, b))
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesMarks);
+            }
+            d.take_mark_set(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;

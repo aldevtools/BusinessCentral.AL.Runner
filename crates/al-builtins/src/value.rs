@@ -840,12 +840,19 @@ pub enum RowSource {
     Forward,
     /// Only the paired Rec and xRec transfer in corpus PR 3027 measures this source.
     ValidationPair,
+    /// The validation pair after a counted move from a forward read. Further Next calls keep that origin.
+    ForwardValidationPair,
     /// None a cell measures (another Find, GetBySystemId, a Next after any other read, Delete). It
     /// stays until a measured read finds a row, or a Clear.
     Unmeasured,
 }
 
 impl RowSource {
+    /// The paired validation transfer may compose the reads measured in corpus PRs 3027 and 3078.
+    pub fn is_validation_pair(self) -> bool {
+        matches!(self, Self::ValidationPair | Self::ForwardValidationPair)
+    }
+
     /// Whether a cell measures the source.
     pub fn is_measured(self) -> bool {
         matches!(self, Self::Measured | Self::Forward)
@@ -1387,6 +1394,12 @@ impl RecordState {
     pub fn take_buffer(&mut self, src: &RecordState) {
         self.fields = src.fields.clone();
         self.take_buffer_marks(src);
+    }
+
+    /// `src`'s marked rows (`Mark`) and `MarkedOnly`, in place of the record's own.
+    pub fn take_mark_set(&mut self, src: &RecordState) {
+        self.marks = src.marks.clone();
+        self.marked_only = src.marked_only;
     }
 
     /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).

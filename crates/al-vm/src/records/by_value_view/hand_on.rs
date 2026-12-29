@@ -256,7 +256,7 @@ impl Session {
         }
         let measured = |row: &Rec| {
             let state = row.borrow();
-            state.row_source == al_builtins::value::RowSource::ValidationPair
+            state.row_source.is_validation_pair()
                 && !state.temporary
                 && !state.request_page_source
                 && !state.change_company_called

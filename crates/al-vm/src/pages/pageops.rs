@@ -642,7 +642,9 @@ impl Session {
                     && method.recv() == PageRecv::Page
                     && !matches!(name, PageMethod::Run | PageMethod::RunModal) =>
             {
-                if matches!(name, PageMethod::Update | PageMethod::SaveRecord) && self.closed_after_modal_ok(st) {
+                if matches!(name, PageMethod::Update | PageMethod::SaveRecord)
+                    && (self.closed_after_modal_ok(st) || Self::closed_after_store(st))
+                {
                     return Ok(Value::Null);
                 }
                 return unsupported(format!(
@@ -711,7 +713,7 @@ impl Session {
                         true
                     }
                     (PageMethod::First | PageMethod::Last, None) if before.is_some() => {
-                        self.sync_parts_after_move(st, name == PageMethod::First)?;
+                        self.sheet_step_read(st, name, |s| s.sync_parts_after_move(st, name == PageMethod::First))?;
                         true
                     }
                     (PageMethod::GoToKey, _) if self.quiet_parts(st, before.as_ref(), &waiting)? => false,
@@ -1090,6 +1092,7 @@ impl Session {
                         return unsupported("LookupMode set on a variable control's lookup page (not pinned)");
                     }
                     s.lookup_set_in_open |= s.opening;
+                    s.editable_left.lookup_set_in_init |= s.editable_left.in_oninit;
                     s.set_lookup_mode(on);
                     drop(s);
                     Ok(Value::Null)
@@ -1302,7 +1305,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
-                self.new_action(st)
+                self.filter_line_new(st)
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;
@@ -1375,7 +1378,7 @@ impl Session {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
                 if !save {
-                    self.validate_step_update_false(st);
+                    self.validate_step_update_false(st)?;
                     return Ok(Value::Null);
                 }
                 if self.marked_action_update_back_to_row(st, method)? {
@@ -1438,6 +1441,10 @@ impl Session {
 
     /// CurrPage.SaveRecord / Update(true): write the page's row now.
     fn save_record_now(&mut self, st: &St, method: PageOp) -> Result<(), Signal> {
+        if self.filter_line_store(st)? {
+            return Ok(());
+        }
+        self.filter_line_before_save(st)?;
         {
             // Page code changed Rec: SaveRecord writes it whether or not the client typed anything
             // (corpus:"Test Page Trigger Events", ModifyRecordEvent_PageDrivenSave_*).

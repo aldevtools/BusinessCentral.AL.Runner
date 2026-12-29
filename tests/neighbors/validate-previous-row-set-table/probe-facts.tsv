@@ -22,3 +22,16 @@ NextCount	2	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindSetNextTwo_Ke
 NextCount	3	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindFirstNextThree_KeepsBothRows
 NextCount	64	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindFirstNextLarge_KeepsBothRows
 NextCount	1000	corpus-pr3027:"LT P92 SetTable"/RecordRef_SetTable_FindFirstNextPastEnd_KeepsBothRows
+Chain	FindFirstCountedTwice	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_FindFirstCountedTwice_KeepsBothRows
+Chain	FindFirstCountedThenPlain	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_FindFirstCountedThenPlain_KeepsBothRows
+Chain	FindSetCountedTwice	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_FindSetCountedTwice_KeepsBothRows
+Chain	FindSetCountedThenPlain	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_FindSetCountedThenPlain_KeepsBothRows
+Chain	ThreeMoves	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_ThreeMoves_KeepsBothRows
+Chain	RenameTwice	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_RenameTwice_KeepsBothRows
+Chain	EqualThenRename	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_EqualThenRename_KeepsBothRows
+Chain	CountedThenRename	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_CountedThenRename_KeepsBothRows
+Chain	EqualThenTransfer	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_EqualThenTransfer_KeepsBothRows
+Chain	CountedThenTransfer	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_CountedThenTransfer_KeepsBothRows
+Chain	RenameThenTransfer	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_RenameThenTransfer_KeepsBothRows
+Chain	TransferThenTransfer	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_TransferThenTransfer_KeepsBothRows
+Chain	TransferTwiceThenRename	corpus-pr3078:"LT P92 SetTable"/RecordRef_SetTable_TransferTwiceThenRename_KeepsBothRows

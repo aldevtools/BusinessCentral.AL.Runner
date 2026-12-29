@@ -553,6 +553,7 @@ impl Session {
         // `unseeded_read` leaves out a temporary holder, whose FlowField reads the stored rows all the same.
         self.note_early_stored_access(src_t.object);
         self.unseeded_read(&src_t, rec.borrow().temporary, "a FlowField")?;
+        self.group1_table_read(src_t.object)?;
         // A CalcFields of the source table's own record raised a deferred Insert error before this (`record_op_inner`).
         self.refuse_read_while_deferred(calc.table, "a FlowField read")?;
         self.note_indirect_read_of_queue(calc.table, rec.borrow().company.as_deref(), true, "a FlowField read")?;
@@ -1128,6 +1129,12 @@ impl Session {
         // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
         let stored = self.assumed_value_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
+            // MarkedOnly narrows the sum as it narrows Count and FindSet
+            // (corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly).
+            if !Self::mark_passes(rec, &t, row)? {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyCalcSums);
+                return Ok(());
+            }
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
                 stored.read(&t, row, p);

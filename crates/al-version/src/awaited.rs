@@ -28,6 +28,13 @@ pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
 }
 
+/// Whether the row of an API page or API query with ObsoleteState = Pending in Api Web Service is measured (al-vm
+/// `platform/api_web_service.rs`, assumption `api-web-service-rows`, corpus PR 3006, open): on the 28 series alone, by a
+/// local run. Every other version, and no target, refuse it (owner decision for al-runner pull request 12288).
+pub fn api_obsolete_pending_measured(target: Option<&Target>) -> bool {
+    target.is_some_and(|t| t.bc.major == 28)
+}
+
 /// Whether a `Clear(xRec)` in a delete trigger of a row of a filtered `DeleteAll(true)` lets the statement go on to the rows
 /// after the filtered ones (al-vm `records/insert_delete_xrec.rs` `row_view_cleared`, assumption `xrec-insert-delete-call`,
 /// corpus PR 2478, open): it does on the 28 series, minor 5, and on the 29 series, minor 0. On the 27 series, minor 5, the
@@ -317,6 +324,19 @@ pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
         Some(m) => resolve(TABLE, Key::new(m, 0, 0)),
         None => resolve_for(TABLE, None, 0),
     }
+}
+
+/// Whether `Next` on a list with a header filter reads the row after the current one and stays when `CurrPage.SaveRecord`
+/// stored the line and a filter change then took that row, the last one the page holds, out of the view: `true` on 28, `false`
+/// on 27 and 29, where the page goes to the new line (corpus-pr2937:"NLA After Store Tests", b_SSetRank and b_NSSetRank).
+/// Another major inherits the nearest measured one ([`resolve_for`]); no target is the newest.
+pub fn list_new_line_next_stays_on_left_row(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// What open corpus PR 1706 (tests/al-language/pages/controls/ControlExpressionArithmetic.al, al-runner issues 9694 and 9695)

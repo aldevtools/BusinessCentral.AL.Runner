@@ -118,6 +118,7 @@ impl Session {
         ) {
             let temporary = rec.borrow().temporary;
             self.unseeded_read(t, temporary, method.name())?;
+            self.group1_record_reads(rec)?;
             self.coverage_read(t, temporary)?;
             // `Count` stays answered (it counts only the companies the runtime knows): refusing it loses the baseline case
             // corpus:"PA Misc Contracts"/Company_Names (69815, `Count() >= 1`). Kept, not pinned.
@@ -331,7 +332,9 @@ impl Session {
             // At a type that does not write (Snapshot, Browse, Report) the write raises.
             self.gate_read_only_type(method, &t, rec, args, &cx)?;
             self.gate_write(method)?;
-            if matches!(method, RecordOp::Insert | RecordOp::DeleteAll)
+            self.api_web_service_unmeasured_write(&cx, &t, rec, method, args)?;
+            // Modify and Delete ask further down, after they looked for the row.
+            if !matches!(method, RecordOp::Modify | RecordOp::Delete)
                 && let Some(e) = self.read_only_platform_table(&t, rec, method)
             {
                 return Err(Signal::Error(Box::new(e)));
@@ -2146,7 +2149,11 @@ impl Session {
                     }
                 }
             }
-            RecordOp::Truncate => self.truncate_all(&cx, &t, rec, arg_bool(args, 0)?, !args.is_empty()),
+            // No argument restarts the AutoIncrement counter as `true` does (corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Off).
+            RecordOp::Truncate => {
+                let reset = args.is_empty() || arg_bool(args, 0)?;
+                self.truncate_all(&cx, &t, rec, reset, !args.is_empty())
+            }
             // Only the AL call `Record.CalcFields` asks as `Asked::CalcFields` (permission_system_flowfield.rs).
             RecordOp::CalcFields | RecordOp::CalcSums | RecordOp::SetAutoCalcFields => self.flow_op(method, rec, args),
             RecordOp::LoadFields => self.load_fields_row(rec, &t, args),

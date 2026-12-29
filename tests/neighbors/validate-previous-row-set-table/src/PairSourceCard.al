@@ -8,4 +8,10 @@ page 69855 "Pair Source Card"
         Rec.Get(4, 'A', 'B', 3.5);
         Destination.TransferFields(Rec);
     end;
+
+    procedure TransferPreviousTo(var Destination: Record "REC SetTable Pair Row")
+    begin
+        xRec.Get(4, 'A', 'B', 3.5);
+        Destination.TransferFields(xRec);
+    end;
 }

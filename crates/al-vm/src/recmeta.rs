@@ -17,6 +17,7 @@ use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, enum_facts, removed_pair_measured};
+use crate::refs::FieldMembers;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -223,13 +224,32 @@ impl Session {
             let value = &fields[pos];
             match (&t.fields[pos].ty, value) {
                 (al_builtins::value::RtType::Option(_), Value::Option(o, _)) => {
-                    let Some((_, members)) = self.members_of_field(&t, pos)? else {
-                        return unsupported("Format of an Option field");
+                    let shown = |members: Option<FieldMembers>| {
+                        let Some((_, members)) = members else {
+                            return unsupported("Format of an Option field");
+                        };
+                        Ok(members
+                            .into_iter()
+                            .find(|(ord, _, _)| ord == o)
+                            .map_or_else(|| o.to_string(), |(_, _, caption)| caption))
                     };
-                    Ok(members
-                        .iter()
-                        .find(|(ord, _, _)| ord == o)
-                        .map_or_else(|| o.to_string(), |(_, _, caption)| caption.clone()))
+                    let older = self.members_of_field(&t, pos).and_then(shown);
+                    // The whole record shows the captions in force, as Format of the field does (corpus PR 3040): where
+                    // the older rule refuses, or a translation gives the field another list. A field with OptionCaptionML
+                    // keeps the older rule.
+                    let in_force = only.is_none()
+                        && self.field_property(&t, pos, "OptionCaptionML").is_none()
+                        && (matches!(older, Err(Signal::Unsupported(_)))
+                            || self.option_caption_unit(&t, pos).is_ok_and(|u| u.list.is_some()));
+                    if !in_force {
+                        return older;
+                    }
+                    let read = Some(CaptionRead::Member(*o));
+                    let caption = self.members_of_field_in(&t, pos, read).and_then(shown)?;
+                    if older.ok().as_ref() != Some(&caption) {
+                        assume(Assumption::FormatRecordTranslatedOption);
+                    }
+                    Ok(caption)
                 }
                 _ => al_builtins::format::try_format(value, 0, 0, self).map_err(Signal::unsupported),
             }
@@ -1072,6 +1092,9 @@ impl Session {
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
         d.take_buffer_marks(&s);
+        // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
+        // Mark_Separate_Variables_Do_Not_Share `copied`).
+        d.take_mark_set(&s);
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
@@ -1105,10 +1128,6 @@ impl Session {
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;
-        // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
-        // Mark_Separate_Variables_Do_Not_Share `copied`).
-        d.marks = s.marks;
-        d.marked_only = s.marked_only;
         // The SetAutoCalcFields set comes over (corpus:"LT RcB FlowFields"/SetAutoCalcFields_AfterInsertRead
         // `copy keeps autocalc`).
         d.auto_calc = s.auto_calc;
@@ -2299,6 +2318,9 @@ impl Session {
             }
             // The record of each row holds what it reads: a Time held past the day reads 00:00:00 (`sqltime::read_back`), which the
             // Modify below keeps as stored when the field is not the one set (`sqltime::keep_rolled`, ModifyAll's own read).
+            // Its Blobs are the record's own, so what a trigger writes into them stays out of the stored row. A bulk
+            // ModifyAll runs no AL code and copies too: its Modify still writes the buffers' marks.
+            crate::blob_copy::own_row_blobs(rec, &mut row);
             let rolled_read = row.iter().any(crate::sqltime::is_rolled).then(|| {
                 let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
                 (al_builtins::value::RolledReadBy::ModifyAll, t.primary_key(&row))
