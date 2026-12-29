@@ -94,20 +94,6 @@ codeunit 78751 "NPC End Tests"
             Error('row %1', Row.Id);
     end;
 
-    // Refused on a page with a repeater after a part's error.
-    [Test]
-    [HandlerFunctions('PickCatches')]
-    procedure GetRecord_AfterRaise()
-    var
-        List: Page "NPC End List";
-        Row: Record "NPC End Row";
-    begin
-        Arm('raise');
-        List.LookupMode(true);
-        List.RunModal();
-        List.GetRecord(Row);
-    end;
-
     [Test]
     procedure TestOk_Raise_NoHandler()
     var
@@ -184,6 +170,20 @@ codeunit 78751 "NPC End Tests"
         Card.Link.Lookup();
         if Card.Link.AsInteger() <> 0 then
             Error('link %1', Card.Link.Value());
+    end;
+
+    // Refused on a page with a repeater after a part's error. Last in the codeunit, as main and head do not run it.
+    [Test]
+    [HandlerFunctions('PickCatches')]
+    procedure GetRecord_AfterRaise()
+    var
+        List: Page "NPC End List";
+        Row: Record "NPC End Row";
+    begin
+        Arm('raise');
+        List.LookupMode(true);
+        List.RunModal();
+        List.GetRecord(Row);
     end;
 
     [ModalPageHandler]

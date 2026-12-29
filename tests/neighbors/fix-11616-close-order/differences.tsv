@@ -49,3 +49,4 @@ NPC End Tests::TestOk_Empty	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC End Tests::TestOk_Raise_Handler	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/TestOk_TS_MH
 NPC End Tests::TestOk_Raise_NoHandler	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/TestOk_TS
 NPC Refused Tests::CardPart_SubscriberRefuses_TestOpenedOk	ASSUMED part-close-order-last-first,ran-after-refused-step (corpus PR 2985): "LT MXS Close Matrix"/TestOk_V
+NPC End Tests::GetRecord_AfterRaise	Both do not run it: main refuses the part error at the close, head refuses GetRecord (BC gives another row, runner issue 12511)
