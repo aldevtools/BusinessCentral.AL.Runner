@@ -323,6 +323,50 @@ codeunit 50700 "Nb Mock Graph Sku"
         if Walk.MoveNext() then;
     end;
 
+    // ROUTES: other places a read SkuId can go.
+    [Test]
+    procedure Neighbor_SkuIdIntoShortText()
+    var
+        Sku: DotNet NbSkuInfo;
+        Short: Text[50];
+    begin
+        Sku := Sku.SkuInfo();
+        Short := Sku.SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Short);
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdIntoCode()
+    var
+        Sku: DotNet NbSkuInfo;
+        IdCode: Code[50];
+    begin
+        Sku := Sku.SkuInfo();
+        IdCode := Sku.SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', IdCode);
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdAsTextArgument()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        CheckText('{00000000-0000-0000-0000-000000000000}', Sku.SkuId);
+    end;
+
+    [Test]
+    procedure Neighbor_SameInstanceAgainAfterIdChange()
+    var
+        First: DotNet NbSkuInfo;
+    begin
+        NewMock();
+        First := First.SkuInfo();
+        Mock.AddDirectorySubscribedSku(First);
+        First.SkuId := CreateGuid();
+        Mock.AddDirectorySubscribedSku(First);
+    end;
+
     local procedure NewMock()
     begin
         Mock := Mock.MockGraphQuery();

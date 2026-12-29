@@ -1,0 +1,41 @@
+# axis	value	cell
+# Read off the tests of corpus PR 3041 (merged on corpus master); there was no separate probe writer hand-over.
+member	SkuId	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid
+member	SkuPartNumber	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_ScalarProperties_ReadBackLastAssignment
+member	CapabilityStatus	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_ScalarProperties_ReadBackLastAssignment
+member	ObjectId	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_ScalarProperties_ReadBackLastAssignment
+member	ConsumedUnits	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_ScalarProperties_ReadBackLastAssignment
+member	PrepaidUnits	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_PrepaidUnits_HoldsTheAssignedInstance
+member	Enabled	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_PrepaidUnits_HoldsTheAssignedInstance
+member	Suspended	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_PrepaidUnits_HoldsTheAssignedInstance
+member	Warning	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_PrepaidUnits_HoldsTheAssignedInstance
+assigned value kind	Guid	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid
+assigned value kind	Text	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_ScalarProperties_ReadBackLastAssignment
+assigned value kind	Integer	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_ScalarProperties_ReadBackLastAssignment
+assigned value kind	LicenseUnitsInfo	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_PrepaidUnits_HoldsTheAssignedInstance
+assigned through	direct	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid
+assigned through	Variant	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid
+slot of a read SkuId	Text	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid
+PrepaidUnits state	null	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits
+PrepaidUnits state	assigned	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_PrepaidUnits_HoldsTheAssignedInstance
+member on a null PrepaidUnits	Enabled	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits
+form of the null receiver	chain	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits
+walked collection	subscribed SKUs	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus_Enumerator_WalksInAddOrderAndResets
+walked collection	ServicePlans	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits
+walk source	GraphQuery	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus_Enumerator_WalksInAddOrderAndResets
+walk source	mock	corpus:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus
+subscribed SKU walk item count	0	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus_Enumerator_WalksInAddOrderAndResets
+subscribed SKU walk item count	2	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus_Enumerator_WalksInAddOrderAndResets
+subscribed SKU walk item count	3	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_AddDirectorySubscribedSku_SameSkuId_SecondAddRaises
+ServicePlans walk item count	0	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits
+ServicePlans walk item count	1	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus_Enumerator_WalksInAddOrderAndResets
+position at Current	on an item	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus_Enumerator_WalksInAddOrderAndResets
+source changed after GetEnumerator	no	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus_Enumerator_WalksInAddOrderAndResets
+held SKU count at an add	0	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_AddDirectorySubscribedSku_SameSkuId_SecondAddRaises
+held SKU count at an add	1	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_AddDirectorySubscribedSku_SameSkuId_SecondAddRaises
+held SKU count at an add	2	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_AddDirectorySubscribedSku_SameSkuId_SecondAddRaises
+SkuId of the added SKU	held, not empty	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_AddDirectorySubscribedSku_SameSkuId_SecondAddRaises
+SkuId of the added SKU	held, empty	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_AddDirectorySubscribedSku_SameSkuId_SecondAddRaises
+SkuId of the added SKU	not held	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_AddDirectorySubscribedSku_SameSkuId_SecondAddRaises
+SkuId of a held SKU changed after its add	no	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_AddDirectorySubscribedSku_SameSkuId_SecondAddRaises
+SkuId of a held SKU changed after its add	yes	NOT MEASURED keeps main's answer, the SKU is added
