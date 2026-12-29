@@ -59,7 +59,12 @@ fn a_file_is_measured_with_one_stream_or_the_newest_on_content() {
 fn a_blob_is_measured_until_an_older_stream_or_an_in_stream() {
     use StreamState::*;
     assert_eq!(state_of(&opened(&[true])), Only);
-    assert_eq!(state_of(&opened(&[true, true])), Unmeasured);
+    // Two streams made on the empty Blob, the older one never used: corpus PR 2976, codeunit 96755 "XWP Writers Behind Tests"
+    // ExportBehindUtf8Text_WritesNoByteOrderMark.
+    let unused = opened(&[true, true]);
+    assert_eq!(state_of(&unused), Newest);
+    use_stream(&unused, Some(1)).expect("served");
+    assert_eq!(state_of(&unused), Unmeasured);
     let b = opened(&[true, false]);
     assert_eq!(state_of(&b), Newest);
     use_stream(&b, Some(1)).expect("served");

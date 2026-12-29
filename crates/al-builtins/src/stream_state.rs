@@ -14,8 +14,9 @@ pub enum StreamState {
     /// One `OutStream`, made on an empty File or a Blob. The writer matrix measured every writer behind every other here.
     #[default]
     Only,
-    /// The newest `OutStream` stands on content an older one or an earlier `Open` left, and no older one was used since
-    /// (corpus PR 2976, codeunit 98606 `File_Old200_*` and the `Old200_*` cells of a Blob).
+    /// The newest of several `OutStream`s, on whatever content it finds, and no older one was used since (corpus PR 2976,
+    /// codeunit 98606 `File_Old200_*`, the `Old200_*` cells of a Blob, and `ExportBehindUtf8Text_WritesNoByteOrderMark` with
+    /// two streams made on the empty Blob).
     Newest,
     /// A document stands behind its declaration in a Blob: each `OutStream` writes at its own position (`TwoStreams_Before`,
     /// `TwoStreams_Late`, `SecondOutStreamOpenedBefore`, `SecondOutStreamOpenedAfter`).
@@ -35,7 +36,7 @@ pub fn state(buf: &BlobBuf) -> StreamState {
         StreamState::Only
     } else if crate::stream_copy_cut::has_own_positions(buf) {
         StreamState::Own
-    } else if opens.empty_opens <= 1 && !crate::stream_copy_cut::older_used(buf) {
+    } else if !crate::stream_copy_cut::older_used(buf) {
         StreamState::Newest
     } else {
         StreamState::Unmeasured
