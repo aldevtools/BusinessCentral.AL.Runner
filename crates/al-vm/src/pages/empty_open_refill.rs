@@ -336,8 +336,6 @@ impl Session {
     /// The page shows no row while its view has rows, or a header field refills the stored rows once more
     /// (`ClientArrival::stored_fill`) in a shape `reread_next_refill` does not build.
     pub(super) fn refuse_row_after_update<T>(&self) -> Result<T, Signal> {
-        unsupported(
-            "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)",
-        )
+        unsupported(super::filter_new_line::UPDATE_ON_NO_ROW)
     }
 }

@@ -645,7 +645,9 @@ impl Session {
                     && method.recv() == PageRecv::Page
                     && !matches!(name, PageMethod::Run | PageMethod::RunModal) =>
             {
-                if matches!(name, PageMethod::Update | PageMethod::SaveRecord) && self.closed_after_modal_ok(st) {
+                if matches!(name, PageMethod::Update | PageMethod::SaveRecord)
+                    && (self.closed_after_modal_ok(st) || Self::closed_after_store(st))
+                {
                     return Ok(Value::Null);
                 }
                 return unsupported(format!(
@@ -1305,7 +1307,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
-                self.new_action(st)
+                self.filter_line_new(st)
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;
@@ -1441,6 +1443,10 @@ impl Session {
 
     /// CurrPage.SaveRecord / Update(true): write the page's row now.
     fn save_record_now(&mut self, st: &St, method: PageOp) -> Result<(), Signal> {
+        if self.filter_line_store(st)? {
+            return Ok(());
+        }
+        self.filter_line_before_save(st)?;
         {
             // Page code changed Rec: SaveRecord writes it whether or not the client typed anything
             // (corpus:"Test Page Trigger Events", ModifyRecordEvent_PageDrivenSave_*).

@@ -228,6 +228,7 @@ impl Session {
         self.read_refilled_parts_on_close(st)?;
         self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
+        self.filter_line_row_read_at_test_close(st, test_close)?;
         self.read_client_row_of_refilled_page(st)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
