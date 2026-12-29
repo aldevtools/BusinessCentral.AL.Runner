@@ -117,13 +117,7 @@ pub(super) fn format(
     }
     let (thousands, region_point) = crate::format::region_separators(!whole_number_type, ctx);
     let named_point = match comma {
-        Some((c, true)) => {
-            let named = super::region::named_point(c, template, ctx);
-            if named.is_none() && region_point != c {
-                assume(Assumption::DecimalFieldFormatString);
-            }
-            named
-        }
+        Some((c, true)) => Some(c),
         _ => None,
     };
     // One writer of the number elements, given the separators that the string does not name.

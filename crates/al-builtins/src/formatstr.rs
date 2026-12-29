@@ -567,8 +567,7 @@ fn comma_template(
             // The strings that end in one `<Comma,x>` element: one owner, one scanner (`comma_point::pinned_end`).
             if let Some((plain, point)) = comma_point::pinned_end(template) {
                 let out = format_with_field_places(v, 0, &plain, places, &crate::format::WithoutRegion(ctx))?;
-                let point = region::named_point(point, template, ctx);
-                return Ok(crate::format::pad(write_point(out, point, v, ctx), length));
+                return Ok(crate::format::pad(write_point(out, Some(point), v, ctx), length));
             }
             let (plain, point) = match template {
                 "<Integer><Comma,.><Decimals>" => ("<Integer><Decimals>", '.'),
