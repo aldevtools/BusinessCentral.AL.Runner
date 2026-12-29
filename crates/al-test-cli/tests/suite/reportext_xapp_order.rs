@@ -624,7 +624,12 @@ reportextension {id} "XO Ext {tag}" extends "XO Report"
 fn assert_app_order(apps: &[(&str, &[usize], bool)], order: &[&str]) {
     let base = apps.len();
     let each = |phase: &str| order.iter().map(|t| format!("{t}:{phase};")).collect::<String>();
-    let expected = format!("{}base:predataitem;base:aftergetrecord;{}{}", each("pre"), each("row"), each("post"));
+    let expected = format!(
+        "{}base:predataitem;base:aftergetrecord;{}{}",
+        each("pre"),
+        each("row"),
+        each("post")
+    );
     let start = TEST.find("if Got <> '").unwrap() + "if Got <> '".len();
     let end = start + TEST[start..].find('\'').unwrap();
     let test = format!("{}{expected}{}", &TEST[..start], &TEST[end..]);
@@ -632,7 +637,11 @@ fn assert_app_order(apps: &[(&str, &[usize], bool)], order: &[&str]) {
         .iter()
         .enumerate()
         .map(|(i, &(tag, deps, extends))| {
-            let source = if extends { phased_ext(62910 + i as u32, tag) } else { String::new() };
+            let source = if extends {
+                phased_ext(62910 + i as u32, tag)
+            } else {
+                String::new()
+            };
             (source, deps.iter().copied().chain([base]).collect())
         })
         .collect();
@@ -642,7 +651,10 @@ fn assert_app_order(apps: &[(&str, &[usize], bool)], order: &[&str]) {
     let names: Vec<String> = (0..sources.len()).map(|i| format!("app{i}")).collect();
     let (o, hits) = run_marked(&sources, &names);
     assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)], "{order:?}");
-    assert_eq!(hits, vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]);
+    assert_eq!(
+        hits,
+        vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
+    );
 }
 
 /// Four and more extending apps, partly on paths: the extending apps and the apps they depend on are walked by app id,
