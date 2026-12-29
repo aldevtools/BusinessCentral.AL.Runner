@@ -4,6 +4,7 @@
 //! the row is asked of the table: the stored row before the trigger against the one after the action. Cell names (C01, S10,
 //! ...) are the tests of the corpus pull request the assumption `testpage-row-reread` cites.
 
+use super::state::RowGoneBy;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
@@ -136,7 +137,7 @@ impl Session {
             }
         }
         for p in tree {
-            if self.read_current_row_again(&p)? {
+            if self.read_current_row_again(&p, RowGoneBy::View)? {
                 p.borrow_mut().mode_actions.note_row_read();
             }
         }
@@ -148,10 +149,14 @@ impl Session {
     /// F07, F13 to F15, D05, D06).
     pub(super) fn action_beside_other_pages(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         self.save_typed_beside_action(st)?;
+        let left_without_row = self.read_left_row_before_action(st)?;
         self.pages.rows_beside_action.push(Vec::new());
         let r = self.action_invoke(st, idx);
         let rows = self.pages.rows_beside_action.pop().unwrap_or_default();
         let v = r?;
+        if left_without_row {
+            self.find_row_after_action(st)?;
+        }
         self.read_changed_rows(rows)?;
         Ok(v)
     }
@@ -185,22 +190,23 @@ impl Session {
         Ok(v)
     }
 
-    /// The pages the running test method opened, itself or through Trap(), and holds open in a variable beside the one `st`
-    /// belongs to; none when `st` belongs to no such page and to no modal page. A page an earlier test left open is not read.
+    /// The pages the running test method opened, itself or through Trap(), and holds open in a variable, and the pages of the
+    /// PageHandlers that run now (PageHandlerCard_WriterInside), beside the one `st` belongs to; none when `st` belongs to no
+    /// such page and to no modal page. A page an earlier test left open is not read, a modal page keeps the row it showed.
     fn other_test_pages(&self, st: &St) -> Vec<St> {
         let root = super::shown::shown_root(st);
         let this_method = self.pages.test_methods_started;
+        let in_handler = |p: &St| self.pages.pages_in_handler.iter().any(|h| h.as_ptr() == Rc::as_ptr(p));
         let test_opened = |p: &St| {
             let s = p.borrow();
             let by_test = (s.opened_by_test || s.caught_by_trap) && s.opened_in_test_method == this_method;
-            s.open && by_test && !s.modal && s.host.is_none() && s.running_action.is_none() && {
-                drop(s);
-                crate::page_held_bindings::page_outside_refs(p) > 1
-            }
+            let candidate = s.open && !s.modal && s.host.is_none() && s.running_action.is_none();
+            drop(s);
+            candidate && (in_handler(p) || by_test && crate::page_held_bindings::page_outside_refs(p) > 1)
         };
         let measured_root = {
             let r = root.borrow();
-            r.opened_by_test || r.modal || r.caught_by_trap
+            r.opened_by_test || r.modal || r.caught_by_trap || in_handler(&root)
         };
         if !measured_root {
             return Vec::new();
@@ -246,7 +252,13 @@ impl Session {
                 continue;
             }
             let rec = self.page_rec(&page);
-            if let Some(now) = self.stored_row(&rec)? {
+            let now = self.stored_row(&rec)?;
+            // The key of a deleted row, inserted again, is another row (Reinsert_SameKey); a list or part keeps what it showed.
+            let same_row = match &now {
+                Some(now) => self.same_system_id(&rec, &stored, now)?,
+                None => false,
+            };
+            if let (Some(now), true) = (now, same_row) {
                 if self.same_stored_fields(&rec, &stored, &now)? {
                     continue;
                 }
@@ -257,26 +269,39 @@ impl Session {
                         noted.stored = now.clone();
                     }
                 }
-                self.read_current_row_again(&page)?;
+                self.read_current_row_again(&page, RowGoneBy::OtherPage)?;
             } else if self.closes_without_row(&page) {
                 assume(Assumption::TestPageRowReread);
                 match self.renamed_row(&rec, &stored)? {
                     Some(row) => {
                         rec.borrow_mut().fields = row.into();
                         self.populate_current(&page)?;
-                        self.read_current_row_again(&page)?;
+                        self.read_current_row_again(&page, RowGoneBy::OtherPage)?;
                     }
-                    None => self.close_without_row(&page)?,
+                    None => self.close_without_row(&page, RowGoneBy::OtherPage)?,
                 }
             }
         }
         Ok(())
     }
 
+    /// Where the fields of the table of `rec` hold the SystemId.
+    fn system_id_field(&mut self, rec: &Rec) -> Result<Option<usize>, Signal> {
+        let table = self.table(rec)?;
+        Ok(table.fields.iter().position(|f| f.id == crate::hostvalues::SYSTEM_ID))
+    }
+
+    /// Whether the stored rows `a` and `b` of one key are one row: the same SystemId, or a table without one.
+    fn same_system_id(&mut self, rec: &Rec, a: &[Value], b: &[Value]) -> Result<bool, Signal> {
+        Ok(match self.system_id_field(rec)? {
+            Some(id) => Self::same_values(&a[id..=id], &b[id..=id]),
+            None => true,
+        })
+    }
+
     /// The row `stored` was, under the key it has now, found by its SystemId; `None` when it was deleted.
     fn renamed_row(&mut self, rec: &Rec, stored: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
-        let table = self.table(rec)?;
-        let Some(id) = table.fields.iter().position(|f| f.id == crate::hostvalues::SYSTEM_ID) else {
+        let Some(id) = self.system_id_field(rec)? else {
             return Ok(None);
         };
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -292,12 +317,6 @@ impl Session {
     /// another row instead (List_RowLeavesTestFilter), which is not served: it keeps the row it showed.
     fn closes_without_row(&self, st: &St) -> bool {
         st.borrow().host.is_none() && !self.is_list(st)
-    }
-
-    /// OnQueryClosePage and OnClosePage run, then the page is not open any more (RowLeavesTableView, View_RowLeftTableView).
-    fn close_without_row(&mut self, st: &St) -> Result<(), Signal> {
-        self.close_with(st, "Close", false, false)?;
-        Ok(())
     }
 
     /// Whether the row `st` stands on is stored and passes the filters of the page's view.
@@ -349,7 +368,7 @@ impl Session {
     /// row trigger, the same values) carries no assumption. The row is looked for in the page's view as a row just handed in,
     /// so one its own code moved out of a filter is not found. A Card whose row is not found closes, and one whose OnFindRecord
     /// answers another row reads that row and closes (OnFindRecordMoves, View_OnFindRecordMoves). `false`: no row was read.
-    fn read_current_row_again(&mut self, st: &St) -> Result<bool, Signal> {
+    fn read_current_row_again(&mut self, st: &St, by: RowGoneBy) -> Result<bool, Signal> {
         let readable = {
             let s = st.borrow();
             s.open && s.cursor == Cursor::Row && !s.draft && !s.dirty
@@ -370,6 +389,11 @@ impl Session {
         let key = self.row_key(&rec)?;
         let same_row = Self::same_key(&asked, &key);
         if !closes && !(found && same_row) {
+            if found && st.borrow().host.is_none() && self.is_list_page(st) {
+                assume(Assumption::TestPageRowReread);
+                self.move_list_to_found_row(st)?;
+                return Ok(true);
+            }
             rec.borrow_mut().fields = before.into();
             return Ok(false);
         }
@@ -379,7 +403,7 @@ impl Session {
         }
         let (true, true, Some(stored)) = (found, same_row, stored) else {
             assume(Assumption::TestPageRowReread);
-            self.close_without_row(st)?;
+            self.close_without_row(st, by)?;
             return Ok(false);
         };
         let shown = rec.borrow().fields.to_vec();
@@ -394,6 +418,24 @@ impl Session {
         }
         self.shown_refresh(st);
         Ok(true)
+    }
+
+    /// The OnFindRecord of the list `st` answered another row than the one it showed: the list moves there, reads it, and looks
+    /// for it and reads it once more (List_JumpOnEquals, List_JumpOnEquals_View).
+    fn move_list_to_found_row(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        self.populate_current(st)?;
+        self.current_record_trigger(st, None)?;
+        rec.borrow_mut().position = None;
+        if self.nav_find(st, "=")? {
+            self.populate_current(st)?;
+            self.current_record_trigger(st, None)?;
+        }
+        let key = self.row_key(&rec)?;
+        let first = self.stands_on_first_of_view(st, &rec, &key)?;
+        self.window_at_settled_row(st, &rec, first)?;
+        self.shown_refresh(st);
+        Ok(())
     }
 }
 

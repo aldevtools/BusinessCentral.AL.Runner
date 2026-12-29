@@ -78,9 +78,33 @@ struct FailedQuery {
     unhandled: Option<NonZeroU64>,
 }
 
+/// What made the platform find that the page's row is gone (`Session::close_without_row`): it decides what an error of the
+/// close triggers shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowGoneBy {
+    /// Code of another page: its action or its OnValidate.
+    OtherPage,
+    /// The page's own built-in View or Edit.
+    View,
+}
+
+/// The close of a page whose row is gone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum RowGone {
+    /// No such close, or the page read a row since.
+    #[default]
+    No,
+    /// It runs now.
+    Closing(RowGoneBy),
+    /// OnQueryClosePage refused it: the page is open without a row.
+    LeftOpen,
+}
+
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloseOutcome {
+    /// The platform's close of the page because its row is gone.
+    row_gone: RowGone,
     /// A request page's handler returned without closing it (`handler_left_it_open`).
     left_open: bool,
     /// The last close was refused because OnQueryClosePage raised an error (shown as a message).
@@ -124,6 +148,42 @@ impl CloseOutcome {
     /// Whether `handler_left_it_open` was called: the page is never opened again.
     pub fn left_open(&self) -> bool {
         self.left_open
+    }
+
+    /// The platform closes the page because its row is gone; what an earlier close left no longer counts.
+    pub fn row_gone(&mut self, by: RowGoneBy) {
+        self.failed_query = None;
+        self.row_gone = RowGone::Closing(by);
+    }
+
+    /// That close ended.
+    pub fn row_gone_close_ended(&mut self) {
+        self.row_gone = RowGone::No;
+    }
+
+    /// What started that close, while it runs.
+    pub fn row_gone_by(&self) -> Option<RowGoneBy> {
+        match self.row_gone {
+            RowGone::Closing(by) => Some(by),
+            RowGone::No | RowGone::LeftOpen => None,
+        }
+    }
+
+    /// That close was refused: the page stays open without a row, until it reads one (`row_read`).
+    pub fn left_open_without_row(&mut self) {
+        self.row_gone = RowGone::LeftOpen;
+    }
+
+    /// Whether the page is open without a row after that refused close.
+    pub fn is_left_open_without_row(&self) -> bool {
+        self.row_gone == RowGone::LeftOpen
+    }
+
+    /// The page reads a row.
+    pub fn row_read(&mut self) {
+        if self.is_left_open_without_row() {
+            self.row_gone = RowGone::No;
+        }
     }
 
     /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.

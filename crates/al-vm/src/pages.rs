@@ -297,6 +297,7 @@ pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
 mod close_save_failed;
+mod close_without_row;
 mod code_close_veto;
 mod code_inserted_coded;
 mod code_inserted_extra;

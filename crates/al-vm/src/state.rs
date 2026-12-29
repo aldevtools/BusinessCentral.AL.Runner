@@ -820,6 +820,8 @@ pub(crate) struct PageClients {
     /// The stored rows the other open pages showed when the running action's trigger started, innermost action last
     /// (`pages/read_page_again.rs`).
     pub(crate) rows_beside_action: Vec<Vec<crate::pages::ShownStoredRow>>,
+    /// The pages whose PageHandler or ModalPageHandler runs now, innermost last (`Session::answer_page`).
+    pub(crate) pages_in_handler: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// How many unhandled OnQueryClosePage messages got an id (`CloseOutcome::query_message_failed`): only compared.
     pub(crate) query_message_deliveries: u64,
 }
