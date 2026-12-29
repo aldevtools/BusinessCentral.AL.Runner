@@ -439,6 +439,29 @@ impl Session {
             .all(|p| p.and_then(|p| self.later_part(p, first)) == Some(LaterPart::List(Body::Plain)))
     }
 
+    /// Whether every path of OnFindRecord answers what `Find(Which)` on Rec answers and reads no field of Rec, calling no other
+    /// object (`first_find_body.rs`): what Rec held before the ask cannot be observed.
+    pub(in crate::pages) fn find_record_only_finds(&self, st: &St) -> bool {
+        use super::first_find_body::{Answer, Reads, first_find_outcomes};
+        let engine = self.engine();
+        let page = st.borrow().object as usize;
+        let routine = page_of(&engine, st)
+            .triggers
+            .iter()
+            .find(|(n, _)| n == "onfindrecord")
+            .map(|&(_, r)| r);
+        let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
+            return false;
+        };
+        first_find_outcomes(&engine.program, page, routine, rec_slot, "-").is_ok_and(|read| {
+            read.rec_fields.is_empty()
+                && read
+                    .outcomes
+                    .iter()
+                    .all(|o| (o.answer, o.reads) == (Answer::Found, Reads::WHICH))
+        })
+    }
+
     /// Whether every outcome OnFindRecord's code can reach, read before it runs (`first_find_body`), is one the cells measure
     /// with Rec's buffer `held`; `uses_other` when that takes more than the plain ones. Plain, measured by every cell of the
     /// first-row rule: a find with the Which, Rec on its row, or the constant true with no read over the stored row. Else,

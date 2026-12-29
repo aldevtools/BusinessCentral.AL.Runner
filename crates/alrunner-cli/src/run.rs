@@ -925,17 +925,13 @@ fn run_license(
 /// The emit version of the build the run uses (`al_testrun::emit_version`), read when the missing-object error first needs
 /// it; a server keeps it for its next request of that build. The build is the one the Microsoft apps came from; when
 /// every dependency was on disk (`--package-cache`, `--dep`, `.alpackages`) no artifact chose one, and it is the build
-/// `--bc-version` names exactly (al-runner issue 9714). No build: none.
+/// `--bc-version` names exactly (`run_build::named`, al-runner issue 9714). No build: none.
 fn run_emit_version(
     a: &TestArgs,
     warm: Option<&mut WarmCtx>,
     dependencies: &deps::Dependencies,
 ) -> al_vm::emit_version::EmitVersion {
-    let named = || {
-        a.bc_version
-            .as_deref()
-            .and_then(|v| al_deps::build::BuildId::parse(v).ok())
-    };
+    let named = || crate::run_build::named(a.bc_version.as_deref());
     let Some(run_build) = dependencies.build.as_ref().map(|u| u.build.clone()).or_else(named) else {
         return Default::default();
     };
@@ -1320,8 +1316,7 @@ fn test_inner(
     }
     let from_packages = choice.from_packages;
     let mut build_rule = choice.rule;
-    let preferred = choice.preferred;
-    let preferred_build = preferred.clone();
+    let preferred_build = choice.preferred.clone();
     // `--company-data demotool`: the DemoTool of the release is one more dependency app, and its codeunit builds the
     // company in the install baseline (`demotool.rs`).
     // Off by default (owner decision 2026-10-23): a company build needs `--experimental-company-builds`, also for a
@@ -1332,7 +1327,7 @@ fn test_inner(
     let provision = Provision {
         cache_dir: a.cache_dir.clone(),
         download: !a.no_download,
-        query: target::build_query(a.bc_version.as_deref(), &chosen, floor_versions).with_preferred(preferred),
+        query: target::build_query(a.bc_version.as_deref(), &chosen, floor_versions).with_preferred(choice.preferred),
         local_artifacts: al_deps::cache::bcartifacts_sandbox_from_env(),
         country: country.clone(),
     };
@@ -1593,12 +1588,10 @@ fn test_inner(
         .collect();
 
     laps.lap(Part::Prepare);
-    let (sidecar_cfg, renderer) = crate::service_tier::sidecar_and_renderer(
-        a,
-        dependencies.build.as_ref(),
-        u32::from(chosen.target.bc.major),
-        source_root(),
-    );
+    let major = u32::from(chosen.target.bc.major);
+    let run_build = crate::run_build::of_run(&dependencies, a.bc_version.as_deref(), major, &provision);
+    let (sidecar_cfg, renderer) =
+        crate::service_tier::sidecar_and_renderer(a, run_build.as_ref(), major, source_root());
     let host = Arc::new(SidecarHost::new(sidecar_cfg));
     if a.require_dotnet {
         if let Err(why) = host.availability() {
