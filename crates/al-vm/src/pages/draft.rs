@@ -1233,7 +1233,7 @@ impl Session {
             return Ok(());
         }
         if go == Some(false) {
-            if self.pages.ext_vetoed && self.pages.unmeasured_save {
+            if self.pages.ext_vetoed && (self.pages.unmeasured_save || self.pages.unmeasured_answers.no) {
                 return unsupported(
                     "a page extension's OnInsertRecord answered false on a page that is not a top-level list (not pinned)",
                 );

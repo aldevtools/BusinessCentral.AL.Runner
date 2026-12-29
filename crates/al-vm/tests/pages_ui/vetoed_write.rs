@@ -328,6 +328,37 @@ codeunit 75469 VW
         P.Next(); R := Rows();
     end;
 }
+page 75491 "VW Yes List"
+{
+    PageType = List; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin if false then exit(false); end;
+}
+codeunit 75492 "VW Answers"
+{
+    procedure WriteAfterRaise() R: Text
+    var P: TestPage "VW Card";
+    begin
+        P.OpenNew(); asserterror P.Id.SetValue('x');
+        P.Id.SetValue(5); P.Name.SetValue('b'); R := Rows();
+    end;
+    procedure StoredKeyOnOpenNewList() R: Text
+    var P: TestPage "VW Yes List";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(2);
+        P.Name.SetValue('b'); R := Rows();
+    end;
+    local procedure Seed()
+    var Row: Record "VW Row";
+    begin
+        Row.Id := 2; Row.Name := 'a'; Row.Insert();
+    end;
+    local procedure Rows() R: Text
+    var Row: Record "VW Row";
+    begin
+        if Row.FindSet() then repeat R += Format(Row.Id) + Row.Name + ','; until Row.Next() = 0;
+    end;
+}
 page 75490 "VW Act Card"
 {
     PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
@@ -336,6 +367,22 @@ page 75490 "VW Act Card"
     trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin Result := false; end;
 }
 "#;
+
+/// No cell has a named No at an insert after a call that raised, or a preset Yes on a stored key of a List.
+#[test]
+fn an_unmeasured_answer_of_a_measured_save_keeps_mains_refusal() {
+    for (proc, why) in [
+        ("WriteAfterRaise", "named return value set to false"),
+        ("StoredKeyOnOpenNewList", "without running its exit(value)"),
+    ] {
+        let r = run_in(SRC, "VW Answers", proc);
+        assert!(
+            matches!(&r, Err(Signal::Unsupported(w)) if w.contains(why)),
+            "{proc}: {r:?}"
+        );
+    }
+    take_hits();
+}
 
 /// Corpus PR 3020's cells measure no insert after an action of the page, and none that a move makes on a list: main's
 /// refusal of a named No stays.

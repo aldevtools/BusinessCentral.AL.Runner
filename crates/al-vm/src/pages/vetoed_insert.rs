@@ -233,7 +233,8 @@ impl Session {
     pub(super) fn hold_vetoed_insert(&mut self, st: &St, rec: &Rec) -> Result<Held, Signal> {
         let root = Self::tree_root(st).0;
         let hosted = !Rc::ptr_eq(&root, st);
-        let Some(column) = self.measured_column(st).filter(|_| !self.pages.unmeasured_save) else {
+        let unmeasured = self.pages.unmeasured_save || self.pages.unmeasured_answers.no;
+        let Some(column) = self.measured_column(st).filter(|_| !unmeasured) else {
             return Ok(Held::Unmeasured);
         };
         let Some(route) = Self::vetoed_insert_route(&root, column, rec.borrow().temporary) else {

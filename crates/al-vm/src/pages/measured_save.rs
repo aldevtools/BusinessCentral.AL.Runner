@@ -17,6 +17,7 @@
 use super::pinned_shape::{TestCall, TreeCall};
 use super::vetoed_insert::Column;
 use super::*;
+use crate::state::UnmeasuredAnswers;
 
 impl Session {
     /// The column of the cells the page of `st` belongs to; `None` for a page type or part nobody measured.
@@ -70,6 +71,44 @@ impl Session {
         }
         // A Card after OpenEdit and New is measured with a stored key only (the standalone `E W k1` cells).
         Ok(!by_test || self.gate_read(|s| s.stored_row(&rec))?.is_none())
+    }
+
+    /// What no cell measures of the save that is about to run the trigger `name`: the whole save, or else single answers.
+    pub(super) fn measure_save(&mut self, st: &St, name: &str) -> Result<(bool, UnmeasuredAnswers), Signal> {
+        let unmeasured = self.pages.stale_row || self.unmeasured_save(st, name)?;
+        let answers = match unmeasured {
+            true => Default::default(),
+            false => self.unmeasured_answers(st, name)?,
+        };
+        Ok((unmeasured, answers))
+    }
+
+    /// The answers of a measured save's trigger that no cell has: an insert after a call that raised, an insert on a
+    /// stored key (a ListPart under a host opened with OpenNew is measured), and a modify of a part's row that a call on
+    /// a control of the host page saves.
+    fn unmeasured_answers(&mut self, st: &St, name: &str) -> Result<UnmeasuredAnswers, Signal> {
+        let mut unmeasured = UnmeasuredAnswers::default();
+        let root = Self::tree_root(st).0;
+        let part = !Rc::ptr_eq(&root, st);
+        if name == "onmodifyrecord" {
+            let last = root.borrow().tree_calls.last().copied();
+            if let Some(c) = last.filter(|c| part && c.part.is_none() && c.control.is_some()) {
+                unmeasured.no = true;
+                unmeasured.yes = c.call == TestCall::Other(al_builtins::page_op::PageMethod::Invoke);
+            }
+            return Ok(unmeasured);
+        }
+        unmeasured.no = root.borrow().tree_calls.iter().any(|c| c.failed);
+        let rec = self.page_rec(st);
+        let temporary = rec.borrow().temporary;
+        if !temporary
+            && !(part && root.borrow().mode == PageMode::New)
+            && self.gate_read(|s| s.stored_row(&rec))?.is_some()
+        {
+            unmeasured.yes = true;
+            unmeasured.no |= !self.page_property_true(st, "DelayedInsert");
+        }
+        Ok(unmeasured)
     }
 
     /// Calls on the page before an insert that no cell has: an action of the page was invoked, or the insert is made by

@@ -1026,10 +1026,12 @@ impl Session {
         self.pages.own_exited = false;
         self.pages.ext_preset = false;
         self.pages.stale_row = name == "onmodifyrecord" && self.unmeasured_stale_row(st)?;
-        let unmeasured = self.pages.stale_row || self.unmeasured_save(st, name)?;
-        self.pages.unmeasured_save = unmeasured;
+        // Measured before the trigger, so that a row the trigger stores itself does not count.
+        let measure = self.measure_save(st, name)?;
+        (self.pages.unmeasured_save, self.pages.unmeasured_answers) = measure;
+        self.pages.preset_ran = false;
         let v = self.page_trigger(st, name, args)?;
-        self.pages.unmeasured_save = unmeasured; // The trigger's code can save another page.
+        (self.pages.unmeasured_save, self.pages.unmeasured_answers) = measure; // The trigger's code can save another page.
         let own = self.own_record_trigger_answer(st, name, routine, v)?;
         // OnInsertRecord and OnModifyRecord of the page extensions: all of them run, the page's first, whatever the others
         // answered, and one false answer of an extension vetoes the insert or the modify (testpage/

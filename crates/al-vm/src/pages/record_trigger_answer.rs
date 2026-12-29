@@ -92,7 +92,7 @@ impl Session {
             // corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord agrees: its `case` runs no exit and sets Rec to
             // row 2, and the save leaves both rows as they were (`row1` a, `row2` b).
             if !self.probe_cell(st, name, ProbeForm::Cond)? && !self.mod_mode_cell(st, name)? {
-                if self.pages.unmeasured_save {
+                if self.pages.unmeasured_save || self.pages.unmeasured_answers.yes {
                     return unsupported(format!(
                         "the page's {name} trigger ended without running its exit(value) (measured only for the probe's Card)"
                     ));
@@ -103,16 +103,22 @@ impl Session {
         }
         // A named return value answers with the value it ends with (al-sema lower/trigger_answer.rs marks a Yes that is the
         // preset). An unmeasured save starts it as No, where only a value some `:=` can give is read, as before.
-        if b || self.pages.unmeasured_save && !assigns(routine) {
+        let answers = self.pages.unmeasured_answers;
+        let unmeasured = match b {
+            true => self.pages.preset_ran && answers.yes,
+            false => answers.no,
+        };
+        if unmeasured && assigns(routine) {
+            return refuse_named_no(name);
+        }
+        if b || (self.pages.unmeasured_save || answers.no) && !assigns(routine) {
             return Ok(None);
         }
         // corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext,
         // corpus:"PG6 RT Trigger Return"/False_Modify_SetValueClose _Close: `Ok := false;` vetoes.
         if !self.probe_cell(st, name, ProbeForm::False)? {
             if self.pages.unmeasured_save {
-                return unsupported(format!(
-                    "the page's {name} trigger ended with its named return value set to false (measured only for the probe's Card)"
-                ));
+                return refuse_named_no(name);
             }
             assume(Assumption::PageTriggerAnswerStartsYes);
         }
@@ -128,7 +134,8 @@ impl Session {
         let states = super::has_value_exit(&routine.body);
         if matches!(name, "oninsertrecord" | "onmodifyrecord") {
             let preset = states && !self.exited_with_value && routine.ret_local.is_none();
-            if self.pages.unmeasured_save {
+            let answers = self.pages.unmeasured_answers;
+            if self.pages.unmeasured_save || preset && answers.yes || !b && answers.no {
                 // Main's answer: an exit that did not run is a veto, and a trigger without one is not read.
                 if states {
                     self.pages.ext_answers.push(b && !preset);
@@ -431,6 +438,13 @@ impl Session {
         };
         shape && self.is_card(st) && self.has_source(st) && !self.page_rec(st).borrow().temporary
     }
+}
+
+/// Main's refusal of a named return value that ends as No in a save no cell measures.
+fn refuse_named_no<T>(name: &str) -> Result<T, Signal> {
+    unsupported(format!(
+        "the page's {name} trigger ended with its named return value set to false (measured only for the probe's Card)"
+    ))
 }
 
 /// Whether `routine` has a `:=` to its named return value.
