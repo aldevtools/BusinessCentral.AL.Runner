@@ -544,6 +544,11 @@ impl Session {
         };
         let typed_over =
             (part.is_none() && plain_write).then(|| self.page_rec(&root).borrow().fields.clone().into_vec());
+        let empty_action = control.is_some_and(|i| self.action_does_nothing(st, i));
+        st.borrow_mut().validation_left.call_started(call, empty_action);
+        if part.is_some() {
+            root.borrow_mut().validation_left.looked_at();
+        }
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -619,6 +624,9 @@ impl Session {
         });
         let no = matches!(result, Ok(Value::Boolean(false)));
         let pending = root.borrow_mut().probe_call.take();
+        if let Some((_, call)) = pending {
+            st.borrow_mut().validation_left.call_ended(call, result.is_ok() && !no);
+        }
         if let Some((on_part, call)) = pending
             && let Some(insert) = root.borrow_mut().blank_insert.as_mut()
         {
