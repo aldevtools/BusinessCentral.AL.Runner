@@ -150,8 +150,7 @@ impl Session {
     /// table.
     fn cursor_reads(&mut self, cr: &CursorRun, mut row: Vec<Value>, load: &RowLoad) -> Result<(), Signal> {
         let cursor = &cr.cursor;
-        let t = self.table(cursor)?;
-        self.own_row_blobs(&t, cursor, &mut row);
+        crate::blob_copy::own_row_blobs(cursor, &mut row);
         match load {
             RowLoad::Callers => {}
             RowLoad::Under(_) => {
