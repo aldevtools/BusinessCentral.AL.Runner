@@ -123,9 +123,74 @@ impl Session {
             return Ok(false);
         }
         if st.borrow().mode != PageMode::New {
-            return unsupported("OnInsertRecord vetoed the insert of a SetValue on a page not opened with OpenNew (not pinned)");
+            return unsupported(
+                "OnInsertRecord vetoed the insert of a SetValue on a page not opened with OpenNew (not pinned)",
+            );
         }
         Ok(true)
+    }
+
+    /// A No that vetoed the insert at a call other than a write: BC and the runner agree at Close, at New and at a built-in
+    /// action as OK (corpus PR 3020). At an action of the page and at a move they end differently on some page types, so
+    /// a No the runner did not know before (all but the page's own `exit(value)`) is refused there.
+    pub(super) fn refuse_unmeasured_veto(&mut self, st: &St) -> Result<(), Signal> {
+        if self.pages.own_exited && !self.pages.ext_vetoed {
+            return Ok(());
+        }
+        let root = Self::root_page(st);
+        // BC inserts before an action runs, the runner after it: the answer comes too late.
+        let acted = root
+            .borrow()
+            .tree_calls
+            .iter()
+            .any(|c| c.call == TestCall::Other(PageMethod::Invoke) && c.control.is_some());
+        let served = !acted
+            && matches!(
+                root.borrow().tree_calls.last().map(|c| (c.call, c.control)),
+                Some(
+                    (TestCall::Page(PageMethod::Close | PageMethod::New), _)
+                        | (TestCall::Other(PageMethod::Invoke), None)
+                )
+            );
+        if served {
+            return Ok(());
+        }
+        unsupported(
+            "OnInsertRecord vetoed the insert at a call other than Close, New or a built-in action (not pinned)",
+        )
+    }
+
+    /// The version of the stored row that `rec` holds, when the page's own save at a TestPage.Close on a top-level Card opened
+    /// with OpenEdit is measured (corpus PR 3020); `None` keeps the save as it is.
+    pub(super) fn version_held_at_close(&mut self, st: &St, rec: &Rec) -> Result<Option<i64>, Signal> {
+        if !self.top_card_of_test(st) || st.borrow().mode != PageMode::Edit {
+            return Ok(None);
+        }
+        let closes = matches!(
+            st.borrow().tree_calls.last().map(|c| c.call),
+            Some(TestCall::Page(PageMethod::Close))
+        );
+        if !closes || rec.borrow().temporary {
+            return Ok(None);
+        }
+        let t = self.table(rec)?;
+        let held = crate::stale_rename::row_version(&t, &rec.borrow().fields);
+        let stored = self.stored_row(rec)?;
+        Ok(held.filter(|v| stored.and_then(|s| crate::stale_rename::row_version(&t, &s)) == Some(*v)))
+    }
+
+    /// Whether OnModifyRecord code wrote the row through another record variable: `rec` still holds version `held`, the
+    /// stored row has a newer one. BC runs the table's OnModify, then the write raises the stale-write error.
+    pub(super) fn written_by_trigger(&mut self, rec: &Rec, held: Option<i64>) -> Result<bool, Signal> {
+        let Some(held) = held else { return Ok(false) };
+        let t = self.table(rec)?;
+        if crate::stale_rename::row_version(&t, &rec.borrow().fields) != Some(held) {
+            return Ok(false);
+        }
+        let stored = self.stored_row(rec)?;
+        Ok(stored
+            .and_then(|s| crate::stale_rename::row_version(&t, &s))
+            .is_some_and(|v| v != held))
     }
 
     /// Whether the page, its code, its open and the test's calls are those of a cell of the probe:
@@ -396,19 +461,4 @@ fn exits_one_global(program: &ir::Program, callee: usize, routine: usize) -> boo
             .is_some_and(|r| !r.is_trigger && r.locals.is_empty())
         && matches!(code_stmts(program, callee, routine).as_slice(), [ir::Stmt::Exit(Some(e))]
             if matches!(e, ir::Expr::Load(ir::Place::Global(g)) if o.globals.get(*g).is_some()))
-}
-
-/// Whether a statement of `body`, at any depth, assigns local `local`.
-fn assigns(body: &[ir::Stmt], local: usize) -> bool {
-    use ir::Stmt;
-    body.iter().any(|s| match s {
-        Stmt::Assign(ir::Place::Local(l), _) => *l == local,
-        Stmt::If(_, a, b) => assigns(a, local) || assigns(b, local),
-        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => assigns(b, local),
-        Stmt::For { body, .. } | Stmt::Foreach { body, .. } => assigns(body, local),
-        Stmt::Case {
-            branches, otherwise, ..
-        } => branches.iter().any(|(_, b)| assigns(b, local)) || assigns(otherwise, local),
-        _ => false,
-    })
 }

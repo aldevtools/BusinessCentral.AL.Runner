@@ -869,6 +869,7 @@ impl Session {
             return Err(error_code("Page cannot be saved.", "SaveAbort"));
         }
         // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
+        let held = self.version_held_at_close(st, &rec)?;
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]))?;
         let answered_true = keep == Some(true);
         if keep == Some(false) {
@@ -900,7 +901,15 @@ impl Session {
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
         self.reset_table_globals(&rec)?;
         let changes_before = self.store.change_counter();
+        let stale = self.written_by_trigger(&rec, held)?;
         let modified = self.modify_saved_row(st, &rec);
+        if stale && modified.is_ok() {
+            // The table's OnModify ran; the error rolls its writes and the trigger's back (corpus PR 3020).
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageTriggerAnswerStartsYes);
+            st.borrow_mut().save_failure_depth = Some(self.frames.len());
+            let t = self.table(&rec)?;
+            return Err(self.record_changed(&t, &rec)?);
+        }
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {
@@ -1222,14 +1231,16 @@ impl Session {
             // What the page holds afterwards is not measured: every later call on it, Close too, is refused.
             {
                 let mut s = st.borrow_mut();
-                s.unpinned_state = Some(
-                    "a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)".into(),
-                );
+                s.unpinned_state =
+                    Some("a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)".into());
                 s.unpinned_close = true;
             }
             return Err(view_filtered_error());
         }
         if go == Some(false) {
+            if !by_write {
+                self.refuse_unmeasured_veto(st)?;
+            }
             // A trigger that inserted the row itself and answered false leaves the page on a stored row: its next edit is
             // a modify (as for a template step in `start_draft`). Pinned for a database table, in a card (OpenNew) and a list
             // (corpus:"LT OnInsertRecord False" Card_OpenNew_KeyThenField_OK, _Close, _KeyOnly_Close,

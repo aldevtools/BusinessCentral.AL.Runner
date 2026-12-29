@@ -110,6 +110,8 @@ const SOURCES: &[(&str, Source, &[Row])] = &[
     ("TestField", Source::TestField, &[Row::Changed, Row::New]),
     // GE_InsertDup_*_SecondClose; a changed row, corpus PR 2507 TC_List_N_C_EXISTS_NONE_E.
     ("DB:RecordExists", Source::Plain, &[Row::Changed, Row::New]),
+    // OnModifyRecord code wrote the row through another record variable (corpus PR 3020, draft.rs `written_by_trigger`).
+    ("DB:RecordChanged", Source::Plain, &[Row::Changed]),
 ];
 
 /// The kind of the failing save's error code, if it was measured on this row.
