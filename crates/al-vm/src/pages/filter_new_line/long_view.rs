@@ -9,10 +9,23 @@ use super::*;
 use crate::state::TxWriteKind;
 
 impl Session {
-    /// Whether the page stands on that row and nothing wrote to its table since the last call ended.
+    /// Whether the page stands on that row, has the row triggers of the cells, and nothing wrote to its table since the last
+    /// call ended.
     pub(super) fn on_long_view(&self, st: &St, line: &FilterLine) -> Result<bool, Signal> {
         let table = self.table(&self.page_rec(st))?.object;
-        Ok(line.long_view && line.on_row() && self.other_table_writes_since(line.writes, table).is_some())
+        Ok(line.long_view
+            && line.on_row()
+            && self.has_long_view_row_triggers(st)
+            && self.other_table_writes_since(line.writes, table).is_some())
+    }
+
+    /// The row triggers of the pages in the cells: the page itself declares OnNewRecord and OnAfterGetRecord, with or without
+    /// OnAfterGetCurrRecord, no page extension or subscriber adds one, and it has no OnFindRecord or OnNextRecord
+    /// (corpus-pr3052:"HLV Action Tests", pages "HLV RecNew" and "HLV Both"). Every other set keeps the refusal.
+    fn has_long_view_row_triggers(&self, st: &St) -> bool {
+        ["onnewrecord", "onaftergetrecord"].iter().all(|t| self.declares(st, t))
+            && !["onfindrecord", "onnextrecord"].iter().any(|t| self.declares_or_ext_declares(st, t))
+            && !self.others_run_row_triggers(st)
     }
 
     /// Whether an action there has a rule. The cells read a view in the ascending primary key, without marks, and their row
