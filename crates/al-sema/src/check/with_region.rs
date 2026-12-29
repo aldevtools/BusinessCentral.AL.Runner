@@ -250,10 +250,10 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `with X do S`: the subject's members come before every variable and procedure of the code around it (corpus:"LT
-    /// WithAmb": a field wins over a global, a local, a procedure of the codeunit and a builtin method of the same name;
-    /// corpus:"LT WithN": the inner statement's record first, then the outer's). The subject itself is read in the scope
-    /// outside this statement.
+    /// `with X do S`: the subject's members come before every variable and procedure of the code around it. A field wins
+    /// over a global, a local, a procedure of the codeunit and a builtin method of the same name
+    /// (corpus:"LT WithAmb"); the inner statement's record comes first, then the outer's (corpus:"LT WithN"). The
+    /// subject itself is read in the scope outside this statement.
     pub(crate) fn walk_with(&mut self, sc: &mut Scope, node: &SyntaxNode) {
         let mut kids = node.children();
         let subject = kids.next();
@@ -307,8 +307,8 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether BC was measured with a subject of type `t` written as `subject`: a variable of any measured type; a
-    /// function result or an array element for a codeunit, a record and an interface only (corpus-pr3073:"WOBFlow"/
-    /// F08_EvalCountCodeunitResult, F09_EvalCountRecordResult, F11_ArrayIndexFunctionOnce, F23_IfaceFunctionResult).
+    /// function result or an array element for a codeunit, a record and an interface only (cells F08, F09, F11 and F23:
+    /// corpus-pr3073:"WOBFlow").
     fn measured_subject_expression(&self, sc: &Scope, subject: &SyntaxNode, t: &Ty) -> bool {
         matches!(
             t,
