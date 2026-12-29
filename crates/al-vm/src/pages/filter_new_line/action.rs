@@ -46,8 +46,12 @@ impl Session {
 
     /// Before the trigger of an action on the line: a page that holds rows reads the blank Rec once (corpus pull request
     /// 2830, RecNew_Edit_FromNewLine_ThreeRows_Nothing `R:;A:;a:;...`). `false` for a page that holds none:
-    /// `empty_page_before_action` has that line.
+    /// `empty_page_before_action` has that line. On a row: `long_view_before_action`.
     pub(in crate::pages) fn filter_line_before_action(&mut self, st: &St) -> Result<bool, Signal> {
+        if Self::on_long_view_action(st) {
+            self.long_view_before_action(st)?;
+            return Ok(true);
+        }
         let held = !st.borrow().window.is_empty();
         if held {
             assume(Assumption::ListHeaderFilterNewLine);
@@ -81,6 +85,10 @@ impl Session {
         let Some(mut line) = st.borrow_mut().filter_line.take() else {
             return Ok(AfterFilterLine::OnLine);
         };
+        if line.on_row() {
+            self.long_view_after_action(st, line)?;
+            return Ok(AfterFilterLine::Served);
+        }
         let Some(start) = line.at_call.take() else {
             no_rule(&line)?;
             return Ok(AfterFilterLine::OnLine);

@@ -1535,7 +1535,7 @@ impl Session {
     /// new-row line, a list or a card opened for view that shows nothing (corpus:"LT PnG Show Row", corpus:"W1 Show Row Tests").
     /// A page with OnFindRecord or OnNextRecord, a part, a host of parts, and a page with an edit pending are not this shape.
     fn empty_page_shape(&mut self, st: &St) -> Result<Option<EmptyShape>, Signal> {
-        if self.on_filter_line(st) {
+        if self.on_filter_line(st) || Self::on_long_view_action(st) {
             return Ok(Some(EmptyShape::FilterLine));
         }
         let shape = {

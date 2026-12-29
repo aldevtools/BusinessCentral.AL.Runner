@@ -38,6 +38,7 @@ mod action;
 mod assigned;
 mod client_list;
 mod left_rows;
+mod long_view;
 mod moves;
 
 use client_list::ClientList;
@@ -60,6 +61,8 @@ pub struct FilterLine {
     load_above: bool,
     /// `CurrPage.SaveRecord` stored the line and the page has not read its list since: the list it moves in.
     list: Option<ClientList>,
+    /// The last refresh left the page on a row, and no move went since (`long_view.rs`).
+    long_view: bool,
     /// The page after the last action that stored the line (`left_rows.rs`).
     stored_at: Option<StoredAt>,
     /// Where the page stood before these rules.
@@ -234,7 +237,9 @@ impl Session {
     /// - on a row of such a page: Next, First and Previous (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four, and corpus pull
     ///   request 2914, the F, L, A, N, M and E cells);
     /// - Last, wherever `filter_line_move_rule` has one, Previous on the line where it has one, and `New()` on a line below
-    ///   rows, and on a row of a page of `FilterLine::main_refuses` (`filter_line_new`).
+    ///   rows, and on a row of a page of `FilterLine::main_refuses` (`filter_line_new`);
+    /// - on the row where a refresh left the page in a view of 40 rows or more, before any move: `Visible()`, `Enabled()`,
+    ///   `Editable()` and an action (`long_view.rs`).
     ///
     /// Every other call has no rule (`leave_filter_line`), a SetValue of a field's control among them: the value goes into the
     /// row the page stood on before these rules. So has a move or a Close after a write to the page's table on a page of
@@ -272,9 +277,13 @@ impl Session {
         let on_line = line.cursor.is_none();
         let types_field = matches!(call, TestCall::Write(i)
             if matches!(page_of(&self.engine(), st).controls[i].binding, ir::Binding::Field(_)));
-        let property_read = on_line
-            && matches!(call, TestCall::Other(Editable | Enabled | Visible))
-            && matches!(control, Some(ControlTarget::Control(_)));
+        let on_control = matches!(control, Some(ControlTarget::Control(_)));
+        let property_read = on_control && matches!(call, TestCall::Other(Editable | Enabled | Visible));
+        if property_read && self.on_long_view(st, &line)? {
+            assume(Assumption::ListFilterRefreshLongViewCalls);
+            return Ok(());
+        }
+        let property_read = property_read && on_line;
         if Self::call_reads_row(call) || property_read {
             // A line below rows: before these rules the page stood on a row there, or refused.
             if line.owes_id || (property_read && line.below_rows()) {
@@ -309,7 +318,8 @@ impl Session {
                     || ROW_TRIGGERS.map(|t| self.declares(st, t)) == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t))
             }
             TestCall::Write(_) if matches!(line.stood, Stood::Started(_)) => false,
-            _ => on_line && change && !types_field && !own_list && matches!(control, Some(ControlTarget::Control(_))),
+            TestCall::Other(Invoke) if !on_line => on_control && self.long_view_action_ruled(st, &line)?,
+            _ => on_line && change && !types_field && !own_list && on_control,
         };
         // The id New() owes: every step takes it, one that leaves the line as well, and a typed value where code can see it.
         let unseen_value = match call {
@@ -351,7 +361,11 @@ impl Session {
         if differs {
             assume(Assumption::ListHeaderFilterNewLine);
         }
+        if !on_line && change {
+            assume(Assumption::ListFilterRefreshLongViewCalls);
+        }
         if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.long_view &= change;
             line.running = change;
             line.at_call = matches!(call, TestCall::Write(_)).then(|| CallStart::of(&rec));
         }
@@ -371,7 +385,10 @@ impl Session {
         if running && !self.plain_set_value(st)? {
             return self.leave_filter_line(st);
         }
+        let line = st.borrow().filter_line.clone();
+        let long_view = line.map_or(Ok(false), |l| self.on_long_view(st, &l))?;
         if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.long_view = long_view;
             line.owes_id |= running && line.below_rows();
             line.running = false;
             line.at_call = None;
@@ -658,6 +675,7 @@ impl Session {
             bookmark: None,
             load_above: false,
             list: None,
+            long_view: false,
             stored_at: None,
             stood: Stood::Line,
             main_refuses: false,
@@ -1165,6 +1183,9 @@ impl Session {
         if !to_end {
             // Before these rules the page refused a view with this many rows after the row it stays on.
             line.main_refuses = true;
+            // A load above that is still to come has no cell with a call after it.
+            line.long_view = !line.load_above;
+            line.writes = self.tx.write_log_mark();
             st.borrow_mut().refresh.cancel();
             return Ok(true);
         }
