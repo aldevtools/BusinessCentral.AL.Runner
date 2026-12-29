@@ -68,3 +68,5 @@ text or code declared length	none	corpus:"ML T Hub Function"/T01_LoginAHolder
 text or code declared length	20	corpus:"ML T Hub Function"/T01_LoginAHolder
 text or code declared length	10	corpus:"ML T Hub Function"/T01_LoginAHolder
 array length	3	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
+setup ask subscriber is compiled	true	corpus-pr2996:"ML T Types Read"/T02_AskReadsTheSame
+setup ask subscriber is compiled	false	NOT MEASURED no compiled code writes a row, so the runner makes no ask

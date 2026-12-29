@@ -11,3 +11,4 @@ SH T2::T2_Self	ASSUMED partner-login-memo-kept (corpus PR 2996)
 SH T2::T3_Change	ASSUMED partner-login-memo-kept (corpus PR 2996)
 SH T3::T1_AfterChange	ASSUMED partner-login-memo-kept (corpus PR 2996)
 SH T4::T1_HeldTriggerFed	REFUSED a read of a global of SingleInstance codeunit SH Fed
+SH T4::T2_HolderOfTriggerFed	REFUSED a read of a global of SingleInstance codeunit SH Fed Holder

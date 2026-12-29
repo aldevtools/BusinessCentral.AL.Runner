@@ -13,3 +13,4 @@ row-write subscribers change a codeunit it holds	cells	false
 row-write subscribers only read the codeunit	rule
 text or code declared length	no-shape	the runner keeps the value as the login wrote it; the declared length is applied at the write, which is the login's own code
 array length	no-shape	the runner keeps every element of the array as the login wrote it; no element is copied or added
+setup ask subscriber is compiled	cells	true

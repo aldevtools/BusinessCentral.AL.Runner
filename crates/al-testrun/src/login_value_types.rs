@@ -6,10 +6,12 @@
 //! codeunit that the row-write trigger events change as well ([`trigger_fed`]) is filled in an order against the login's
 //! own reads that those cells do not have: it keeps [`measured_when_trigger_fed`].
 
+use crate::login_ask_cache::ASK;
 use crate::runtime::written::{ReachIndex, global_triggers_changes};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::{RtType, Value};
 use al_sema::lower::Lowered;
+use al_vm::events::Registry;
 use al_vm::{Engine, Session};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -41,13 +43,28 @@ struct TriggerFed(BTreeSet<usize>);
 ///
 /// BC asks for a table's trigger setup before the login subscribers run: a holder that such an ask fills when it is empty
 /// keeps the ask's values, one that the asks only read keeps the login's (standalone BC run, al-runner issue 10624,
-/// holders "SH Lazy" and "SH Holder" of tests/neighbors/login-single-read-by-trigger).
+/// holders "SH Lazy" of tests/neighbors/login-single-filled-by-trigger and "SH Holder" of login-single-read-by-trigger).
+/// Where the ask's subscriber was not compiled ([`setup_ask_unknown`]) every codeunit counts as changed.
 fn trigger_fed(lowered: &Lowered, engine: &Engine) -> Arc<TriggerFed> {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     engine.derived(|| {
+        if setup_ask_unknown(lowered, &engine.events) {
+            return TriggerFed((0..lowered.program.objects.len()).collect());
+        }
         let login = crate::login::after_login_subscribers(lowered, &engine.events);
         let changed = global_triggers_changes(&engine.events, lowered, &index, &login);
         TriggerFed(changed.into_iter().map(|(object, _)| object).collect())
+    })
+}
+
+/// Whether a subscriber of a setup ask of `Global Triggers` has no compiled body. That is so when no compiled code writes
+/// a row (ADR-013 decision 6): the runner then never makes the ask, BC makes it at company open, so what it changes is not
+/// known. A subscriber of the other events needs no such care: without a body, no compiled code makes its kind of write.
+fn setup_ask_unknown(lowered: &Lowered, events: &Registry) -> bool {
+    [ASK, "getglobaltabletriggermask"].iter().any(|ask| {
+        let subscribers = events.subscribers.get(&(events.global_key, ask.to_string()));
+        !events.missing_at(events.global_key, ask).is_empty()
+            || (subscribers.into_iter().flatten()).any(|s| !lowered.unsupported[s.object][s.routine].is_empty())
     })
 }
 

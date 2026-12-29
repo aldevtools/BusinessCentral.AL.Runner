@@ -292,10 +292,17 @@ codeunit 50208 "SH Fed Holder"
 
     var
         Held: Codeunit "SH Fed";
+        Filled: Integer;
 
     procedure Fill()
     begin
         Held.Fill();
+        Filled += 1;
+    end;
+
+    procedure GetFilled(): Integer
+    begin
+        exit(Filled);
     end;
 
     procedure Dump(): Text

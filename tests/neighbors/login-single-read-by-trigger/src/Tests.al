@@ -121,4 +121,13 @@ codeunit 50253 "SH T4"
     begin
         Error('OBS %1', FedHolder.Dump());
     end;
+
+    // Reads the holder's own global, not the held codeunit.
+    [Test]
+    procedure T2_HolderOfTriggerFed()
+    var
+        FedHolder: Codeunit "SH Fed Holder";
+    begin
+        Error('OBS %1', FedHolder.GetFilled());
+    end;
 }

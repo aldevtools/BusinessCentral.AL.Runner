@@ -1135,3 +1135,69 @@ fn a_user_name_fieldref_on_the_appended_buffer_runs_only_what_reads_no_field() {
     let (o, _) = run_appends(get);
     assert!(not_run_for(&o[0].1, "AutoIncrement key of a row appended"), "{o:?}");
 }
+
+// A holder of another codeunit is judged by what the row-write subscribers change in that codeunit (al-runner issue 10624,
+// entry partner-login-memo-kept): `Holds Fed` holds one whose OnDatabaseInsert subscriber writes it, `Holds Read` one that
+// no such subscriber writes. Both holders are changed by the login; only the first one's reads are refused. Where no
+// compiled code writes a row the subscriber is not compiled: no insert is raised then, but BC still makes the setup ask at
+// company open, so with a subscriber of the ask no holder is known to keep the login's value.
+#[test]
+fn a_holder_of_a_codeunit_that_row_write_subscribers_change_refuses_its_reads() {
+    const INSERT: &str = "'OnDatabaseInsert', '', false, false)] local procedure I(RecRef: RecordRef)";
+    const ASK: &str = "'GetDatabaseTableTriggerSetup', '', false, false)] local procedure I(TableId: Integer;
+        var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)";
+    const WRITES: &str = "[Test] procedure Writes() var R: Record Row; begin R.Insert(); end;";
+    held_reads(INSERT, WRITES, [false, true]);
+    held_reads(ASK, WRITES, [false, true]);
+    held_reads(INSERT, "", [true, true]);
+    held_reads(ASK, "", [false, false]);
+}
+
+/// Runs a read of `Holds Fed`, whose held codeunit has the `Global Triggers` subscriber `subscriber`, and one of `Holds
+/// Read`, then the test `more`; `kept` says of each read whether it passes flagged or is refused.
+fn held_reads(subscriber: &str, more: &str, kept: [bool; 2]) {
+    let dep = "table 60984 Row { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+        codeunit 60985 Fed { SingleInstance = true; var D: Decimal; procedure Put() begin D := 1.5; end;
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", <subscriber> begin D := 2; end; }
+        codeunit 60986 Unfed{ SingleInstance = true; var D: Decimal; procedure Put() begin D := 1.5; end; }
+        codeunit 60987 \"Holds Fed\" { SingleInstance = true; var Held: Codeunit Fed; N: Integer;
+            procedure Put() begin Held.Put(); N := 1; end; procedure Get(): Integer begin exit(N); end; }
+        codeunit 60988 \"Holds Read\" { SingleInstance = true; var Held: Codeunit Unfed; N: Integer;
+            procedure Put() begin Held.Put(); N := 1; end; procedure Get(): Integer begin exit(N); end; }
+        codeunit 60989 Login {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
+            local procedure L() var F: Codeunit \"Holds Fed\"; R: Codeunit \"Holds Read\"; begin F.Put(); R.Put(); end; }"
+        .replace("<subscriber>", subscriber);
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure ReadsFed() var C: Codeunit \"Holds Fed\"; begin if C.Get() <> 1 then Error('v'); end;
+            [Test] procedure ReadsRead() var C: Codeunit \"Holds Read\"; begin if C.Get() <> 1 then Error('v'); end;
+            <more> }"
+        .replace("<more>", more);
+    let (o, hits) = outcomes_and_hits_with(
+        &[
+            ("dep", &[], &sys(false)),
+            ("dep2", &["dep"], &dep),
+            ("main", &["dep2"], &tests),
+        ],
+        &[("dep", "Microsoft"), ("dep2", "Probe")],
+        "T",
+        TestIsolation::Codeunit,
+    );
+    for (i, test) in ["ReadsFed", "ReadsRead"].into_iter().enumerate() {
+        let case = format!("{subscriber} | {more} | {test}: {o:?}");
+        if kept[i] {
+            assert_eq!(o[i].1, Outcome::Pass, "{case}");
+            // A refused read before it adds "ran-after-refused-step".
+            assert!(
+                marks(&hits, test).contains(&"partner-login-memo-kept"),
+                "{case} {hits:?}"
+            );
+        } else {
+            assert!(
+                not_run_for(&o[i].1, "its global Held is of a type other than"),
+                "{case}"
+            );
+        }
+    }
+}
