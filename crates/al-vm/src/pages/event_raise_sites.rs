@@ -3,8 +3,10 @@
 //! (corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919 "XA HXS Tests", corpus PR 2923 "XA HXE Tests").
 //!
 //! The answer walks back from the raise over every caller in the program: calls, interface calls, and for an event subscriber the
-//! raises of the events it subscribes to. Each way has to end in a trigger of `Entries`; a routine without a known caller, or
-//! a subscriber to an event of the platform, answers no. Entry point: `events_outside_filters` (by `filter_eq_text.rs`).
+//! raises of the events it subscribes to. Each way has to end in a trigger of `Entries` or, for the events of the whole
+//! program, in a routine that only code outside the page calls (`called_from_outside`); any other routine without a known
+//! caller, and a subscriber to an event of the platform, answers no. Entry point: `events_outside_filters` (by
+//! `filter_eq_text.rs`).
 
 use super::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -108,6 +110,27 @@ struct Callers {
     by_routine: HashMap<RoutineAt, Vec<RoutineAt>>,
     /// Subscribers to an event that no routine of the program declares (`OnAfterGetRecordEvent`): the platform raises it.
     platform_raised: HashSet<RoutineAt>,
+    /// Routines without a caller where a way may end too (`called_from_outside`).
+    outer: HashSet<RoutineAt>,
+}
+
+/// Whether no filter of a page runs `at` when no code of the program calls it (corpus PR 3048 "XA WFC Tests"): a `[Test]`
+/// method (`*Test*`), the OnAction of an action of another page (`*Page*`), and a public procedure without attributes of a
+/// page or a page extension (`*None*`). A local or internal procedure, another trigger, a procedure of another object and a
+/// routine the compiler made of a property expression (`__source_..`, which the page runs itself) are not measured.
+fn called_from_outside(program: &ir::Program, (o, r): RoutineAt) -> bool {
+    let routine = &program.objects[o].routines[r];
+    if routine.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("test")) {
+        return true;
+    }
+    let kind = program.objects.heads()[o].kind;
+    if !matches!(kind, ir::ObjKind::Page | ir::ObjKind::PageExtension) {
+        return false;
+    }
+    if routine.is_trigger {
+        return routine.name.eq_ignore_ascii_case("onaction");
+    }
+    !routine.local && !routine.internal && routine.attributes.is_empty() && !routine.name.starts_with("__")
 }
 
 impl Callers {
@@ -157,17 +180,24 @@ impl Callers {
             }
             open = next;
         }
+        if within.is_none() {
+            let ends = found
+                .by_routine
+                .iter()
+                .filter(|(at, by)| by.is_empty() && called_from_outside(program, **at));
+            found.outer = ends.map(|(at, _)| *at).collect();
+        }
         found
     }
 
-    /// Whether every way to `routine` starts in one of the `entries`.
+    /// Whether every way to `routine` starts in one of the `entries` or in an `outer` routine.
     fn all_end_in(&self, entries: &HashSet<RoutineAt>, routine: RoutineAt) -> bool {
         let mut reached = vec![routine];
         let mut next = 0;
         while let Some(at) = reached.get(next) {
             next += 1;
             let callers = self.by_routine.get(at).map_or(&[][..], Vec::as_slice);
-            if callers.is_empty() || self.platform_raised.contains(at) {
+            if self.platform_raised.contains(at) || (callers.is_empty() && !self.outer.contains(at)) {
                 return false;
             }
             for caller in callers {
