@@ -19,6 +19,21 @@ pub struct FileStreams {
     pub read: bool,
     /// A `Seek` came after a read from an `InStream` on this file: every later read of a stream on it refuses.
     pub refuse_read: bool,
+    /// A second `File.CreateOutStream` was made on the file: BC gives each stream its own position (corpus PR 2976,
+    /// `File_SecondStream_*`), the runner keeps one. So no position is kept, measured or served from then on: main's result.
+    pub second: bool,
+}
+
+/// Notes a second `OutStream` on the file of `buf` ([`FileStreams::second`]).
+pub(crate) fn second_stream(buf: &mut BlobBuf) {
+    buf.file_streams.second = true;
+    buf.line_breaks.measured_place = None;
+}
+
+/// Whether the stream stands in front of content only because the runner kept it there
+/// (`stream_borrowed::keep_position`): on main it is behind the content, where main refuses a second `OutStream`.
+pub(crate) fn mains_place_is_behind(buf: &BlobBuf) -> bool {
+    buf.xml_position && !buf.bytes.is_empty() && buf.line_breaks.main_end.is_none_or(|(_, end)| end != 0)
 }
 
 /// Refuses an `OutStream` of an older generation writing after a newer stream was created after a seek on the same file.

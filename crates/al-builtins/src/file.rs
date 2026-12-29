@@ -469,6 +469,7 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
         }
         let stream_gen = {
             let mut buf = s.blob.borrow_mut();
+            let second = s.handle.out_streams > 0;
             let at = if s.seeked {
                 if s.file_pos != 0 {
                     return unsupported(
@@ -479,7 +480,7 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
             } else {
                 // Without a seek `main` refuses a stream once anything wrote at the shared position. Keep that guard: a
                 // second stream on a file a first stream wrote to is not measured.
-                if buf.write_pos != 0 {
+                if buf.write_pos != 0 || (second && crate::file_streams::mains_place_is_behind(&buf)) {
                     return unsupported(
                         "File.CreateOutStream after the file was written (where it writes is not pinned)",
                     );
@@ -496,6 +497,8 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
             // Without a Seek both streams write in turn, as on main; after a Seek an older stream's place is not measured.
             if s.seeked {
                 buf.file_streams.stream_gen = buf.file_streams.stream_gen.wrapping_add(1);
+            } else if second {
+                crate::file_streams::second_stream(&mut buf);
             }
             buf.file_streams.stream_gen
         };

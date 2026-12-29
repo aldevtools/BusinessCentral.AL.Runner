@@ -557,7 +557,7 @@ pub(super) fn write_ruled(
         // After a `WriteTo` that stopped, only the writes measured behind it are served (`write_at_position`,
         // `write_after_stop`); every other keeps main's answer.
         let stopped = buf.line_breaks.after_stop.is_some() || buf.line_breaks.xml_last.is_some_and(|l| l.stopped);
-        let elsewhere = shared || buf.dotnet_ahead || stopped;
+        let elsewhere = shared || buf.dotnet_ahead || stopped || buf.file_streams.second;
         (behind, buf.write_pos, elsewhere)
     };
     // Unindented, `text` ends the line twice after a read declaration with an encoding, BC once (`O0_oL_w1252`, `O0_pL_utf8`).

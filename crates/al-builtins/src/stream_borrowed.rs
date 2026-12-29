@@ -360,10 +360,17 @@ pub fn write_export(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Si
     } else {
         unmarked_behind_bytes(blob, bytes)
     };
+    // A mark that stays behind content is main's byte, not BC's: nothing behind it is measured.
+    let kept_mark = exports_only
+        && blob.borrow().write_pos != 0
+        && (bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
     write_placed(blob, written, route, written.len() == bytes.len())?;
     if exports_only {
         let mut buf = blob.borrow_mut();
         buf.line_breaks.exports_only = Some(buf.content_edits);
+        if kept_mark {
+            buf.line_breaks.measured_place = None;
+        }
     }
     Ok(())
 }
@@ -422,9 +429,9 @@ pub fn position_measured(buf: &BlobBuf) -> bool {
 }
 
 /// Asked before a measured writer: whether [`position_measured`] holds after it. A second OutStream has its own position in BC,
-/// which no cell measures.
+/// which the runner does not keep (a File's: [`crate::file_streams::FileStreams::second`]).
 pub(crate) fn measured_next(buf: &BlobBuf) -> bool {
-    buf.line_breaks.out_opens() <= 1 && (buf.bytes.is_empty() || position_measured(buf))
+    !buf.file_streams.second && buf.line_breaks.out_opens() <= 1 && (buf.bytes.is_empty() || position_measured(buf))
 }
 
 /// Records after a measured writer what [`measured_next`] answered before it.
@@ -437,6 +444,9 @@ pub(crate) fn note_measured(buf: &mut BlobBuf, before: bool) {
 /// The stream stands at `at` by the rule of assumption `xml-write-declared-encoding`; main's write gives the same bytes and leaves it
 /// at `main_end`, or gives others.
 pub(crate) fn keep_position(buf: &mut BlobBuf, at: usize, main_end: Option<usize>) {
+    if buf.file_streams.second {
+        return;
+    }
     buf.write_pos = at;
     buf.xml_position = true;
     let edits = buf.content_edits;
@@ -490,7 +500,8 @@ pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -
 /// `xml-write-declared-encoding`. A report as Xml keeps its mark at every position and goes through [`write_routed`].
 fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
     let buf = blob.borrow();
-    if buf.write_pos == 0 {
+    // Behind a second OutStream of a File main's answer stays, which leaves the mark out after a `CopyTo(OutStream)` alone.
+    if buf.write_pos == 0 || (buf.file_streams.second && !buf.dotnet_ahead) {
         return bytes;
     }
     let unmarked = bytes
