@@ -1,0 +1,225 @@
+codeunit 77270 "NB Tests"
+{
+    Subtype = Test;
+
+    local procedure Expect(Code: Text)
+    begin
+        if GetLastErrorCode() <> Code then
+            Error('last error [%1] [%2]', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure UsedBindStatic()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        ClearLastError();
+        if BindSubscription(Static) then
+            Error('true');
+        Expect('EventBinding');
+    end;
+
+    [Test]
+    procedure UsedUnbindStaticSingle()
+    var
+        Static: Codeunit "NB Static Single";
+        Ok: Boolean;
+    begin
+        ClearLastError();
+        Ok := UnbindSubscription(Static);
+        if Ok then
+            Error('true');
+        Expect('EventBinding');
+    end;
+
+    [Test]
+    procedure UsedAsArgument()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        ClearLastError();
+        Take(BindSubscription(Static));
+        Expect('EventBinding');
+    end;
+
+    local procedure Take(Ok: Boolean)
+    begin
+        if Ok then
+            Error('true');
+    end;
+
+    [Test]
+    procedure UsedBindNeverRead()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        if BindSubscription(Static) then
+            Error('true');
+        if UnbindSubscription(Static) then
+            Error('true');
+    end;
+
+    [Test]
+    procedure UsedSecondBindThroughVarParameter()
+    var
+        Manual: Codeunit "NB Manual";
+    begin
+        BindSubscription(Manual);
+        ClearLastError();
+        if Again(Manual) then
+            Error('true');
+        Expect('EventBinding');
+    end;
+
+    local procedure Again(var Manual: Codeunit "NB Manual"): Boolean
+    begin
+        exit(BindSubscription(Manual));
+    end;
+
+    [Test]
+    procedure UsedSecondBindSingleInstanceVariable()
+    var
+        First: Codeunit "NB Manual Single";
+        Second: Codeunit "NB Manual Single";
+    begin
+        BindSubscription(First);
+        ClearLastError();
+        if BindSubscription(Second) then
+            Error('true');
+        UnbindSubscription(First);
+        Expect('EventBinding');
+    end;
+
+    [Test]
+    procedure ManualUnbindNeverBoundKeeps()
+    var
+        Manual: Codeunit "NB Manual";
+    begin
+        ClearLastError();
+        UnbindSubscription(Manual);
+        if not UnbindSubscription(Manual) then
+            Error('false');
+        Expect('');
+    end;
+
+    [Test]
+    procedure SuccessKeepsEarlier()
+    var
+        Manual: Codeunit "NB Manual";
+    begin
+        asserterror Error('earlier');
+        BindSubscription(Manual);
+        UnbindSubscription(Manual);
+        Expect('Dialog');
+    end;
+
+    [Test]
+    procedure ClearAllThenBind()
+    var
+        Manual: Codeunit "NB Manual";
+    begin
+        BindSubscription(Manual);
+        ClearAll();
+        if not BindSubscription(Manual) then
+            Message(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure StatementBindStatic()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        asserterror BindSubscription(Static);
+        Expect('EventBinding');
+    end;
+
+    [Test]
+    procedure StatementUnbindStaticRaises()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        asserterror UnbindSubscription(Static);
+        Expect('EventBinding');
+    end;
+
+    [Test]
+    procedure StatementUnbindStaticUncaught()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        UnbindSubscription(Static);
+    end;
+
+    [Test]
+    procedure StatementUnbindInTryFunction()
+    begin
+        if TryUnbind() then
+            Error('try true');
+        Expect('EventBinding');
+    end;
+
+    [TryFunction]
+    local procedure TryUnbind()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        UnbindSubscription(Static);
+    end;
+
+    [Test]
+    procedure UsedFalseInTryFunction()
+    begin
+        ClearLastError();
+        if not TryBind() then
+            Error('try false');
+        Expect('EventBinding');
+    end;
+
+    [TryFunction]
+    local procedure TryBind()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        if BindSubscription(Static) then
+            Error('true');
+    end;
+
+    [Test]
+    procedure UsedFalseInCodeunitRunKeepsWrite()
+    var
+        Row: Record "NB Row";
+    begin
+        Commit();
+        ClearLastError();
+        if not Codeunit.Run(Codeunit::"NB Runner") then
+            Error('run false');
+        Expect('EventBinding');
+        asserterror Error('roll back');
+        if not Row.Get(1) then
+            Error('row gone');
+        Row.Delete();
+        Commit();
+    end;
+
+    [Test]
+    procedure UsedFalseInSubscriber()
+    var
+        Publisher: Codeunit "NB Publisher";
+    begin
+        ClearLastError();
+        Publisher.Raise();
+        Expect('EventBinding');
+    end;
+
+    [Test]
+    procedure UsedFalseCallStack()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        ClearLastError();
+        if BindSubscription(Static) then
+            Error('true');
+        if GetLastErrorCallStack() = '' then
+            Error('no call stack');
+    end;
+}

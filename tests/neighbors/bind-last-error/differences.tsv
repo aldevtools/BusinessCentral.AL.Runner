@@ -1,0 +1,13 @@
+# key	entry
+NB Tests::UsedBindStatic	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::UsedUnbindStaticSingle	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::UsedAsArgument	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::UsedSecondBindThroughVarParameter	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::UsedSecondBindSingleInstanceVariable	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::StatementUnbindStaticRaises	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::StatementUnbindStaticUncaught	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::StatementUnbindInTryFunction	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::UsedFalseInTryFunction	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::UsedFalseInCodeunitRunKeepsWrite	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::UsedFalseInSubscriber	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)
+NB Tests::UsedFalseCallStack	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062)

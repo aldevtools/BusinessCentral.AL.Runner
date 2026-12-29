@@ -1,0 +1,21 @@
+# axis	value	cell
+manual	false	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
+manual	true	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_AlreadyBound_SetsStatementFormError
+call	bind	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
+call	unbind	corpus-pr3061:"Test Event Manual Binding"/UnbindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
+instance bound	false	corpus-pr3062:"BLE Last Error Tests"/ManualCodeunitUnbindSucceedsBoundOrNot
+instance bound	true	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_AlreadyBound_SetsStatementFormError
+result used	true	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
+result used	false	corpus-pr3061:"Test Event Manual Binding"/UnbindSubscription_StatementForm_StaticSubscriber_Raises
+SingleInstance	false	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
+SingleInstance	true	corpus-pr3062:"BLE Last Error Tests"/ManualSingleInstanceCodeunitFailsOnlyASecondBind
+subscriber	none	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_NonManualNoSubscribers_SetsStatementFormError
+subscriber	integration event	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
+subscriber	table event	corpus-pr3062:"BLE Last Error Tests"/ManualTableEventCodeunitFailsOnlyASecondBind
+earlier last error	none	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
+earlier last error	set	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_Failure_ReplacesEarlierLastError
+enclosing	procedure	corpus-pr3061:"Test Event Manual Binding"/BindSubscription_ReturnForm_StaticSubscriber_SetsStatementFormError
+enclosing	TryFunction	corpus-pr3062:"BLE Last Error Tests"/FalseBindInsideATryFunctionAndCodeunitRun
+enclosing	Codeunit.Run	corpus-pr3062:"BLE Last Error Tests"/FalseBindInsideATryFunctionAndCodeunitRun
+page event subscriber	yes	NOT MEASURED no cell has a page event subscriber
+codeunit of another app	yes	NOT MEASURED no cell binds across apps
