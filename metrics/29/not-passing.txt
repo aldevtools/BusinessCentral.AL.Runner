@@ -2721,7 +2721,6 @@
 77522 AC_NavApp_ListAppsWithPublicResources
 77522 AC_NavApp_ListResources_AppId
 77593 AttributeNode_Then_Each_VS
-77593 AttributeNode_Then_Each_VV
 77593 Attribute_Then_Each_VS
 77593 Attribute_Then_Each_VV
 77593 CDataNode_Then_Each_VS
@@ -2729,17 +2728,14 @@
 77593 CData_Then_Each_VS
 77593 CData_Then_Each_VV
 77593 CommentNode_Then_Each_VS
-77593 CommentNode_Then_Each_VV
 77593 Comment_Then_Each_VS
 77593 Comment_Then_Each_VV
 77593 DocumentNode_Then_Each_VS
 77593 DocumentNode_Then_Each_VV
 77593 Document_Then_Each_VS
-77593 Document_Then_Each_VV
 77593 ElementNode_Then_Each_VS
 77593 ElementNode_Then_Each_VV
 77593 Element_Then_Each_VS
-77593 Element_Then_Each_VV
 77593 Latin1DocNode_Then_Each_VS
 77593 Latin1DocNode_Then_Each_VV
 77593 Latin1Doc_Then_Each_VS
@@ -2749,7 +2745,6 @@
 77593 PI_Then_Each_VS
 77593 PI_Then_Each_VV
 77593 PiFirstDocNode_Then_Each_VS
-77593 PiFirstDocNode_Then_Each_VV
 77593 PiFirstDoc_Then_Each_VS
 77593 PiFirstDoc_Then_Each_VV
 77593 TextNode_Then_Each_VS
@@ -2757,7 +2752,6 @@
 77593 Text_Then_Each_VS
 77593 Text_Then_Each_VV
 77593 Utf8DocNode_Then_Each_VS
-77593 Utf8DocNode_Then_Each_VV
 77593 Utf8Doc_Then_Each_VS
 77593 Utf8Doc_Then_Each_VV
 77595 E9_XR_Tails_A
