@@ -103,3 +103,4 @@ VBG Tests::T01_TernaryConstantArmNotTaken	ASSUMED variant-move-keeps-table (corp
 VBG Tests::T02_TernaryRecordArmNotTaken	ASSUMED variant-move-keeps-table (corpus PR 3030)
 VBG Tests::T03_TernaryRecordArmTaken	ASSUMED variant-move-keeps-table (corpus PR 3030)
 VBG Tests::T04_TernaryConstantArmFromAssigned	ASSUMED variant-move-keeps-table (corpus PR 3030)
+VBG Tests::T05_TernaryOfTwoRecords	PINNED corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable the same value as main, whose flag comes from the refused test before it
