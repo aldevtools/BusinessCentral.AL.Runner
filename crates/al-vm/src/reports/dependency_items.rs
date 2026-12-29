@@ -252,37 +252,32 @@ impl Session {
         inst
     }
 
-    /// The extensions, with their instances on `base`, that a save from the report's request page handler runs: those of
-    /// `extensions` whose instance the page holds (`on_page`), and those the page does not show in one of two shapes. A report
-    /// that takes layout properties of its extensions runs every extension. Else an extension that adds no data item and no
-    /// column runs too (issue 12412, two extensions of which one adds to the page); one that adds some stays left out, as
-    /// BC's answer for it is not measured.
+    /// The extensions, with their instances on `base`, that a save from the report's request page handler runs: every one of
+    /// `extensions`, also one that adds nothing to the page (`on_page`), with its columns, data items and triggers
+    /// (assumption `report-extension-layout-properties`, corpus pull request 3053, codeunit 98366). The id is set only for
+    /// an extension outside the page that changes the run.
     pub(crate) fn request_page_extensions(
         &mut self,
         base: &Inst,
         extensions: &[usize],
         on_page: &[usize],
-        layouts_taken: bool,
     ) -> Vec<(Inst, usize)> {
         use al_builtins::assumptions::{Assumption, assume};
-        let mut run = Vec::new();
-        for &e in extensions {
-            if !on_page.contains(&e) && !layouts_taken {
-                let Some(x) = self.engine.program.objects[e].report_ext.as_ref() else {
-                    continue;
-                };
-                if !x.added.is_empty() || !x.adds.is_empty() {
-                    continue;
-                }
-                let triggers =
-                    x.on_pre.is_some() || x.on_post.is_some() || x.on_pre_rendering.is_some() || !x.modifies.is_empty();
-                if triggers {
-                    assume(Assumption::ReportExtensionLayoutProperties);
-                }
-            }
-            run.push((self.report_extension_state(base, e), e));
+        let program = &self.engine.program;
+        let changes_the_run = |e: &usize| {
+            program.objects[*e].report_ext.as_ref().is_some_and(|x| {
+                x.on_pre.is_some()
+                    || x.on_post.is_some()
+                    || x.on_pre_rendering.is_some()
+                    || !(x.modifies.is_empty() && x.added.is_empty() && x.adds.is_empty())
+            })
+        };
+        if extensions.iter().any(|e| !on_page.contains(e) && changes_the_run(e)) {
+            assume(Assumption::ReportExtensionLayoutProperties);
         }
-        run
+        (extensions.iter())
+            .map(|&e| (self.report_extension_state(base, e), e))
+            .collect()
     }
 }
 

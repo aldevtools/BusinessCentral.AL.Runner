@@ -302,6 +302,44 @@ codeunit 50114 "RLN Page Tests"
         R.Same('Pre1,XPre8,YPre,Row,XRow,YRow5,Row,XRow,YRow5,Post,XPost,YPost', L.Take());
     end;
 
+    // Corpus pull request 3053, codeunit 98366: an extension without a layout property and outside the page runs.
+    [Test]
+    [HandlerFunctions('OffPageHandler')]
+    procedure OffPageExtension_Saves()
+    begin
+        Open(Report::"Nx0", 1, 'Pre1,XPre,Row,XRow0,XSub,Row,XRow0,XSub,Post,XPost');
+        Open(Report::"Nx0", 4, 'Pre4,XPre,Row,XRow0,XSub,Row,XRow0,XSub,Post,XPost');
+        Open(Report::"Nx0", 2, '');
+    end;
+
+    [Test]
+    [HandlerFunctions('OffPageHandler')]
+    procedure OffPageExtension_Variable()
+    var
+        Rep: Report "Nx0";
+    begin
+        Commit();
+        Mode := 1;
+        if L.Take() <> '' then;
+        Rep.Keep(5);
+        Rep.RunModal();
+        R.Same('Pre1,XPre,Row,XRow5,XSub,Row,XRow5,XSub,Post,XPost', L.Take());
+    end;
+
+    [RequestPageHandler]
+    procedure OffPageHandler(var P: TestRequestPage "Nx0")
+    begin
+        P.Opt.SetValue(Mode);
+        case Mode of
+            1:
+                P.SaveAsXml(TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-'), TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-'));
+            2:
+                P.Cancel().Invoke();
+            4:
+                P.SaveAsPdf(TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-'));
+        end;
+    end;
+
     [RequestPageHandler]
     procedure NoPropertyHandler(var P: TestRequestPage "Rx0,0")
     begin

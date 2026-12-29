@@ -197,6 +197,31 @@ report 50122 "NxqR Page"
 }
 reportextension 50122 "x NxqR Page" extends "NxqR Page" { RDLCLayout = './l/x122.rdlc'; }
 
+// One extension without a layout property and with nothing on the request page: it adds a column, a data item and triggers.
+report 50123 "Nx0"
+{
+    UsageCategory = None;
+    RDLCLayout = './l/rx00.rdlc';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = filter(1 .. 2)); column(Number; Number) { } trigger OnAfterGetRecord() begin L.Add('Row'); end; } }
+    requestpage { layout { area(Content) { field(Opt; Opt) { ApplicationArea = All; } } } }
+    trigger OnPreReport() begin L.Add('Pre' + Format(Opt, 0, 9)); end;
+    trigger OnPostReport() begin L.Add('Post'); end;
+    var L: Codeunit "RLN Log"; Opt: Integer;
+}
+reportextension 50123 "x Nx0" extends "Nx0"
+{
+    dataset
+    {
+        add(Row) { column(XCol; Row.Number * 10) { } }
+        modify(Row) { trigger OnAfterAfterGetRecord() begin M.Add('XRow' + Format(Kept, 0, 9)); end; }
+        addlast(Row) { dataitem(Sub; Integer) { DataItemTableView = where(Number = const(7)); column(SubNo; Number) { } trigger OnAfterGetRecord() begin M.Add('XSub'); end; } }
+    }
+    trigger OnPreReport() begin M.Add('XPre'); end;
+    trigger OnPostReport() begin M.Add('XPost'); end;
+    procedure Keep(Value: Integer) begin Kept := Value; end;
+    var M: Codeunit "RLN Log"; Kept: Integer;
+}
+
 // The extension of a report of another app.
 reportextension 50150 "x Other" extends "RLN Other App"
 {

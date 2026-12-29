@@ -718,12 +718,8 @@ impl Session {
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
         self.admit_start(object, crate::reports::dependency_items::Start::Other)?;
         // On the instance `report_prepare` made for each, also one that adds nothing to the request page.
-        let report = schema.report();
         let on_page: Vec<usize> = st.borrow().ext_instances.iter().map(|(e, _)| *e).collect();
-        let layouts_taken = report
-            .assumes
-            .contains(&al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties);
-        let ext = self.request_page_extensions(inst, &report.extensions, &on_page, layouts_taken);
+        let ext = self.request_page_extensions(inst, &schema.report().extensions, &on_page);
         let run = self.report_run_for(object, inst, ext, true);
         let layout = self.layout_evaluates_once(output, schema, xml)?;
         let evaluations = crate::reports::format_evaluations(true, xml, layout.once);
