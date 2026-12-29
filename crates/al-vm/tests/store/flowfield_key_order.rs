@@ -1088,3 +1088,75 @@ fn a_record_beside_an_open_page_is_served() {
     let src = WALK.replace("BODY", body).replace("PAGEVARS", vars) + &WALK_PAGE.replace("START", "");
     assert_eq!(text(al_testkit::run_in(&src, "WS Probe", "Run")), "1A20", "{body}");
 }
+
+/// Every `Find` form served under a Code lookup key is refused after each of `starts`, on the Record and through `Ref`
+/// (`GetTable`). Reports every start and call that runs, not only the first.
+#[track_caller]
+fn no_find_runs_after(starts: &[&str]) {
+    let mut ran = Vec::new();
+    for start in starts {
+        for form in ["", "'='", "'=>'", "'>'", "'<'"] {
+            for call in [
+                format!("if L.Find({form}) then;"),
+                format!("Ref.GetTable(L); if Ref.Find({form}) then;"),
+            ] {
+                let r = walk(&format!("{start} {call}"));
+                if !matches!(r, Err(al_builtins::native::Signal::Unsupported(_))) {
+                    ran.push(format!("{start} {call}: {r:?}"));
+                }
+            }
+        }
+    }
+    assert!(ran.is_empty(), "{}", ran.join("\n"));
+}
+
+/// No cell has a `Find` whose buffer was read under another key than the one it runs under.
+#[test]
+fn no_find_runs_after_a_read_under_another_key() {
+    no_find_runs_after(&[
+        "L.Get('B', 10); L.SetCurrentKey(ByFirst);",
+        "L.FindFirst(); L.SetCurrentKey(ByFirst); L.SetRange(Note, '');",
+        "L.SetCurrentKey(BySecond); L.Get('B', 10); L.SetCurrentKey(ByFirst);",
+        "L.SetCurrentKey(ByNumber); L.FindFirst(); L.SetCurrentKey(ByFirst);",
+    ]);
+}
+
+/// No cell assigns a primary key field, a stored field of the key or its lookup between the read and the `Find`.
+#[test]
+fn no_find_runs_after_a_field_of_the_key_was_assigned() {
+    no_find_runs_after(&[
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); L.Line := 20;",
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); L.Validate(Line, 20);",
+        "L.SetCurrentKey(ByFirst, Note); L.Get('B', 10); L.Note := 'X';",
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); L.ByFirst := 'P1';",
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('A', 20); L.TransferFields(Other, false);",
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('A', 20); L := Other;",
+        "L.SetCurrentKey(ByFirst); L.ByFirst := 'P2'; L.Doc := 'A'; L.Line := 20;",
+    ]);
+}
+
+/// The same through the fields of a RecordRef that read its row itself.
+#[test]
+fn no_find_of_a_recordref_runs_after_a_field_of_the_key_was_assigned() {
+    for assign in [
+        "Ref.Field(2).Value := 20;",
+        "Ref.Field(2).Validate(20);",
+        "Ref.Field(5).Value := 'P2';",
+    ] {
+        for form in ["", "'='", "'=>'", "'>'", "'<'"] {
+            walk_refuses(&format!(
+                "L.SetCurrentKey(ByFirst); Ref.GetTable(L); Ref.FindFirst(); {assign} if Ref.Find({form}) then;"
+            ));
+        }
+    }
+}
+
+/// Measured: `SetPosition` after a read, then `Find('=')` of the row with that looked up value
+/// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads).
+#[test]
+fn find_equal_after_set_position_reads_the_row_with_the_same_looked_up_value() {
+    walk_gives(
+        "MoveInFirst('P4', 'P3'); L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('B', 20); L.SetPosition(Other.GetPosition()); L.Find('='); Steps := 0;",
+        "0B20",
+    );
+}
