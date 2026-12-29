@@ -261,8 +261,8 @@ impl Session {
         let stands = |s: Option<&al_builtins::key_walk::Stamp>| {
             walk.stand.read == r.fields.read_id()
                 && s.is_some_and(|s| {
-                    let own_written = (s.writes.iter())
-                        .any(|&(o, n)| o == t.object && self.tx.write_counts.of_tables(&[o]) != n);
+                    let own_written =
+                        (s.writes.iter()).any(|&(o, n)| o == t.object && self.tx.write_counts.of_tables(&[o]) != n);
                     s.sorts_as(&r) && s.rollbacks == self.rollbacks && !(reads_itself && own_written)
                 })
                 && (deciding.iter()).all(|&p| walk.row.get(p).is_some_and(|v| v.identical(&r.fields[p])))
