@@ -396,6 +396,57 @@ impl<'a> Lowerer<'a> {
         self.convert_to(target, src, value)
     }
 
+    /// Where an assignment puts its value, for the measured destinations only: a table field checks the length, a local
+    /// variable and an element of a local array do not (`Session::dotnet_coerce`, which refuses any other destination).
+    /// A parameter assigned in the routine, a global and the rest are not measured.
+    pub(super) fn assigned_store(&self, place: &ir::Place) -> Option<ir::OperandUse> {
+        let params = self.var_params.len();
+        match place {
+            ir::Place::Field(..) => Some(ir::OperandUse::StoreChecked),
+            ir::Place::Local(i) if *i >= params => Some(ir::OperandUse::StoreUnchecked),
+            ir::Place::Index(base, _) if matches!(**base, ir::Place::Local(i) if i >= params) => {
+                Some(ir::OperandUse::StoreUnchecked)
+            }
+            _ => None,
+        }
+    }
+
+    /// Notes that a local variable or array takes `SkuInfo.SkuId` with no length check. BC then answers `MaxStrLen` 2048
+    /// for it, not its declared length (corpus PR 3056, codeunit "LT Y58 Sku Id Destinations"); a value does not carry
+    /// that, so that `MaxStrLen` is refused when it is reached. A routine that reads it ahead of the assignment in its
+    /// text is not run, as a loop would reach it again.
+    pub(super) fn note_sku_id_local(&mut self, place: &ir::Place, rhs: &SyntaxNode) -> L<()> {
+        let text = rhs.text().to_string();
+        let member = text.trim().trim_end_matches("()").rsplit('.').next().unwrap_or_default();
+        let base = match place {
+            ir::Place::Index(base, _) => base,
+            other => other,
+        };
+        if let (ir::Place::Local(i), true) = (base, member.eq_ignore_ascii_case("SkuId")) {
+            if self.max_len_locals.contains(i) {
+                return Err(MAX_LEN_OF_SKU_ID.into());
+            }
+            self.sku_id_locals.push(*i);
+        }
+        Ok(())
+    }
+
+    /// `MaxStrLen` of the variable or array element `arg`, which has the length `n`.
+    pub(super) fn max_len_of(&mut self, arg: &SyntaxNode, n: i32) -> ir::Expr {
+        let base = match arg.kind() {
+            SyntaxKind::IndexExpr => arg.children().next(),
+            SyntaxKind::NameRef => Some(arg.clone()),
+            _ => None,
+        };
+        if let Some(Ok(ir::Place::Local(i))) = base.map(|b| self.place(&b)) {
+            if self.sku_id_locals.contains(&i) {
+                return ir::Expr::Refused(MAX_LEN_OF_SKU_ID.into());
+            }
+            self.max_len_locals.push(i);
+        }
+        ir::Expr::Const(ir::Const::Integer(n))
+    }
+
     pub(crate) fn convert_to(&mut self, target: &Ty, src: &Ty, value: ir::Expr) -> L<ir::Expr> {
         // A Variant into an Integer anywhere (`:=`, a by-value argument, `exit`): a BigInteger beyond Integer raises
         // TypeConversion:Overflow (corpus:"LT Y31 Cv Variant"/Variant_To_Integer, a big value in all
@@ -1000,6 +1051,20 @@ fn is_identity_scalar(t: &RtType) -> bool {
             | RtType::Guid
     )
 }
+
+/// A `DotNet` result on its way into a slot with a length says where it goes (`ir::OperandUse::StoreChecked`, or
+/// `StoreUnchecked`); every other expression is left as it is.
+pub(super) fn into_store(value: ir::Expr, how: Option<ir::OperandUse>) -> ir::Expr {
+    match (value, how) {
+        (ir::Expr::DotNetCoerce(t @ (RtType::Text(Some(_)) | RtType::Code(Some(_))), x), Some(how)) => {
+            ir::Expr::DotNetCoerce(t, Box::new(ir::Expr::DotNetOperand(x, how)))
+        }
+        (value, _) => value,
+    }
+}
+
+const MAX_LEN_OF_SKU_ID: &str =
+    "MaxStrLen of a variable that takes SkuInfo.SkuId: BC answers 2048 there, not the declared length (not served)";
 
 /// Whether `e` is a call of the builtin `id`.
 pub(super) fn is_builtin(e: &ir::Expr, id: &str) -> bool {

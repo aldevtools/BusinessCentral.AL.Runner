@@ -363,6 +363,9 @@ pub(crate) struct Lowerer<'a> {
     /// The routine being lowered reads MaxStrLen of a `var` parameter, or hands one on to a `var` parameter
     /// (`ir::Routine::reads_var_max_len`).
     reads_var_max_len: bool,
+    /// Locals of the routine that take `SkuInfo.SkuId` with no length check, and locals whose `MaxStrLen` it read before.
+    sku_id_locals: Vec<usize>,
+    max_len_locals: Vec<usize>,
     /// The routine being lowered has a `with` (`ir::Routine::has_with`).
     has_with: bool,
     /// The declared return type of the routine being lowered (an interface result converts in `exit`).

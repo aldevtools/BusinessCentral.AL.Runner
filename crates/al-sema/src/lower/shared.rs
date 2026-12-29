@@ -253,6 +253,8 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         mock_value_params: Vec::new(),
         named_ret: None,
         reads_var_max_len: false,
+        sku_id_locals: Vec::new(),
+        max_len_locals: Vec::new(),
         has_with: false,
         ret_decl: None,
         routine_nodes: &tl.nodes,

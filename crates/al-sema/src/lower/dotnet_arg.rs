@@ -28,7 +28,10 @@ impl Lowerer<'_> {
             _ => p.ty.clone(),
         };
         let scalar = match pty.as_str() {
-            "Text" | "Code" => Some(RtType::Text(None)),
+            "Text" => Some(RtType::Text(None)),
+            // A `Code` element, key or value holds Code, whatever .NET string or `SkuId` it came from (corpus PR 3056,
+            // codeunit "LT Y58 Sku Id Destinations": 'abc' into a `List of [Code[50]]` reads back as the Code 'ABC').
+            "Code" => Some(RtType::Code(None)),
             "Integer" => Some(RtType::Integer),
             "BigInteger" => Some(RtType::BigInteger),
             "Decimal" => Some(RtType::Decimal),
