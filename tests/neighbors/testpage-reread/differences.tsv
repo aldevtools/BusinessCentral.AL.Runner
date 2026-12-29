@@ -59,3 +59,4 @@ RW Review Tests::TempList_ViewThenEdit	ASSUMED testpage-row-reread (corpus PR 30
 RW Review Tests::TypedValue_AllHooks_SavedBeforeAction	ASSUMED testpage-row-reread (corpus PR 3047)
 RW Review Tests::LookupList_EditChanged_NotMeasured	REFUSED TestAction.Invoke of the built-in Edit of a list without a card
 RW Review Tests::LookupList_EditDeleted_MovesToNext	REFUSED TestAction.Invoke of the built-in Edit of a list without a card
+RH Tests::H_OtherError_Card	REFUSED an error other than Error or TestField in the save of a typed value

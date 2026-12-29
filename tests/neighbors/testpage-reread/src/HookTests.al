@@ -136,6 +136,24 @@ codeunit 86667 "RH Tests"
         exit('e1=X log=[OnModifyRecord subBefore OnModify(st=a) ACTION(st=a) noerror st=a] st=a shown=X[p=typed errs=' + Errs + '] e2=X log2=[ACTION(st=a) noerror st=a p=typed] e3=X log3=[OnModifyRecord subBefore OnModify(st=a) extAfter(st=typed) closed st=typed]');
     end;
 
+    // Not measured: the head refuses, main runs the action and saves at close.
+    [Test]
+    procedure H_OtherError_Card()
+    var
+        Log: Codeunit "RH Log";
+        P: TestPage "RH Card";
+        W: TestPage "RH W";
+    begin
+        Init();
+        W.OpenEdit();
+        P.OpenEdit();
+        P.GoToKey(10000);
+        P.Description.SetValue('typed');
+        Log.Arm(9);
+        W.Ping.Invoke();
+        Check(Log.Take(), '[ACTION(st=a)]');
+    end;
+
     [Test]
     procedure H_TableModify_Card()
     begin
