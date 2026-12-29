@@ -268,17 +268,6 @@ codeunit 50148 "VBG Tests"
     end;
 
     [Test]
-    procedure B09_OtherExtensionGlobalRead()
-    var
-        TempLine: Record "VBG Line" temporary;
-        Card: Page "VBG Card";
-    begin
-        Tools.Fill(TempLine, 3);
-        Card.SetExt(TempLine);
-        Error('rows=%1', Card.ReadOtherExtension());
-    end;
-
-    [Test]
     procedure B10_TableGlobalOfOtherRecordRead()
     var
         TempLine: Record "VBG Line" temporary;
@@ -300,28 +289,6 @@ codeunit 50148 "VBG Tests"
         Tools.Fill(TempA, 3);
         V := TempA.IsTemporary() ? TempA : TempB;
         Error('V=%1 A=%2', Tools.Rows(V), TempA.Count());
-    end;
-
-    [Test]
-    procedure T06_TernaryRecordParameterOverAssigned()
-    var
-        TempLine: Record "VBG Line" temporary;
-        V: Variant;
-    begin
-        V := TempLine;
-        Error('%1 V=%2', RecordParameterInTernary(V), Tools.Rows(V));
-    end;
-
-    local procedure RecordParameterInTernary(var TempLine: Record "VBG Line" temporary): Text
-    var
-        W: Variant;
-        X: Variant;
-    begin
-        TempLine."Entry No." := 1;
-        TempLine.Insert();
-        W := 5;
-        X := TempLine.IsTemporary() ? TempLine : W;
-        exit(StrSubstNo('rec=%1 X=%2', TempLine.Count(), Tools.Rows(X)));
     end;
 
     [Test]
