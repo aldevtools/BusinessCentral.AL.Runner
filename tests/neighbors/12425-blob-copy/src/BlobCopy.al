@@ -72,6 +72,11 @@ codeunit 77240 "NBC Log"
         exit(Mode);
     end;
 
+    procedure Note(HasValue: Boolean; Length: Integer)
+    begin
+        Seen += StrSubstNo('%1/%2;', HasValue, Length);
+    end;
+
     procedure Seen_(var Row: Record "NBC Row")
     var
         Data: Codeunit "NBC Data";
@@ -217,6 +222,8 @@ codeunit 77242 "NBC Install"
         Data.AddFamily(2, 'C');
         Data.AddKeyFamily(1, 'E');
         Data.AddKeyFamily(2, 'G');
+        Data.AddFamily(3, 'I');
+        Data.AddKeyFamily(3, 'J');
     end;
 }
 
@@ -251,6 +258,12 @@ codeunit 77243 "NBC Subscribers"
                 Rec.Content.CreateOutStream(O);
             'xrec':
                 xRec.Content.CreateOutStream(O);
+            'read':
+                begin
+                    Log.Note(Rec.Content.HasValue(), Rec.Content.Length());
+                    Log.Note(xRec.Content.HasValue(), xRec.Content.Length());
+                    exit;
+                end;
             else
                 exit;
         end;
@@ -268,6 +281,12 @@ codeunit 77243 "NBC Subscribers"
                 Rec.Content.CreateOutStream(O);
             'xreckey':
                 xRec.Content.CreateOutStream(O);
+            'readkey':
+                begin
+                    Log.Note(Rec.Content.HasValue(), Rec.Content.Length());
+                    Log.Note(xRec.Content.HasValue(), xRec.Content.Length());
+                    exit;
+                end;
             else
                 exit;
         end;
@@ -631,6 +650,32 @@ codeunit 77258 "NBC Rename Key Writes Rec"
         Parent.Get('E');
         Parent.Rename('F');
         Error('stored %1', Data.StoredChildKey('F', 1));
+    end;
+
+    [Test]
+    procedure RenameSubscriberReads()
+    var
+        Parent: Record "NBC Parent";
+        Log: Codeunit "NBC Log";
+    begin
+        Log.Start('read');
+        Parent.ChangeCompany('NBC OTHER');
+        Parent.Get('I');
+        Parent.Rename('K');
+        Error('subscriber saw %1', Log.Get());
+    end;
+
+    [Test]
+    procedure KeyRenameSubscriberReads()
+    var
+        Parent: Record "NBC Parent";
+        Log: Codeunit "NBC Log";
+    begin
+        Log.Start('readkey');
+        Parent.ChangeCompany('NBC OTHER');
+        Parent.Get('J');
+        Parent.Rename('L');
+        Error('subscriber saw %1', Log.Get());
     end;
 }
 
