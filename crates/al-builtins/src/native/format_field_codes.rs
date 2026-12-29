@@ -55,16 +55,17 @@ pub(super) fn region_measured(template: &str, ctx: &dyn crate::format::FormatCtx
 /// The one table. `from28`: BC 28 and later. `measured`: [`region_measured`].
 /// - Where the region is not measured, a covered string (`covered_field_template`, every spelling of a lone 0, 1 or 9 among
 ///   them) keeps its former answer, and any other string is not served.
-/// - `<precision,..>` in another case than `<Precision,..>` is measured from BC 28.
-/// - A `<Sign>` before `<Standard Format,2>` makes BC write a control character: not served.
+/// - `<precision,..>` in another case than `<Precision,..>` formats the stored value, as a variable does (corpus PR 3028).
+/// - A `<Sign>` before a standard format gives no number in BC (`formatstr::sign_standard`, which the caller asks first for
+///   a DecimalPlaces field and a variable). Every other source keeps its former answer here.
 /// - A string with a `<Precision,..>` code formats the value by itself (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `P22S2` and `P2S2` of every field).
 /// - A lone `<Standard Format,0|1|9>`, in any spelling and with any Length, takes the places of every kind of field, also on the
 ///   27 series; there only the amount is the variable's text (corpus PR 3028).
 /// - `<Standard Format,2>` alone is format number 2 (`S2`: `1234.6` for the `<Precision,1:1>` field, `1234.57` for the amount
-///   from BC 28).
+///   from BC 28). The unit amount takes its places there, as with 3 and 4 (corpus PR 3028).
 /// - Any other lone standard format with a Length is not measured on a field.
-/// - On the 27 series the unit amount takes the field's places for the measured strings only ([`unit_amount_places_on_27`])
-///   and is the variable's text otherwise; the expression field takes the covered strings only.
+/// - The unit amount takes its places the same way in every series; on the 27 series the expression field takes the covered
+///   strings only.
 pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: bool, measured: bool) -> Route {
     let unit_amount = kind == FieldKind::UnitAmount;
     let unmeasured = if unit_amount { Route::Variable } else { Route::Refused };
@@ -72,27 +73,22 @@ pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: 
         return Route::Variable;
     }
     if has_precision(template) {
-        return if from28 && measured && !unit_amount {
+        return if measured && !unit_amount {
             Route::MarkedVariable
         } else {
             unmeasured
         };
     }
     let covered = covered_field_template(template);
-    if !measured {
+    if !measured || sign_and_standard(template) {
         return match (covered, unit_amount && !FIELD_FORMAT_STRINGS.contains(&template)) {
             (true, false) => Route::Field { unpadded: true },
             _ => unmeasured,
         };
     }
-    if sign_and_standard(template) && !covered {
-        return unmeasured;
-    }
     match lone_standard_format(template) {
         Some("0" | "1" | "9") => return Route::Field { unpadded: false },
-        Some(_) if template == "<Standard Format,2>" => {
-            return if unit_amount { Route::Variable } else { Route::Number2 };
-        }
+        Some(_) if template == "<Standard Format,2>" && !unit_amount => return Route::Number2,
         Some(_) if with_length => return unmeasured,
         _ => {}
     }
@@ -100,7 +96,6 @@ pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: 
         return unmeasured;
     }
     match kind {
-        FieldKind::UnitAmount if !from28 && !unit_amount_places_on_27(template) => Route::Variable,
         FieldKind::Expression if !from28 && !covered_field_template(template) => Route::Refused,
         // Measured with the field's places (corpus PR 3028); another standard format beside text keeps the former answer.
         FieldKind::Expression if !from28 => Route::Field {
@@ -111,10 +106,9 @@ pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: 
 }
 
 /// `Format(FieldRef, Length, template)` of a Decimal field formats the stored value as a variable does, for every kind of
-/// field. Not served: a string without any code, `<Sign>` with `<Standard Format,..>`, a `<Precision,..>` code before BC 28, and a
-/// region that is not measured.
-pub(super) fn fieldref_formats_stored_value(template: &str, from28: bool, measured: bool) -> bool {
-    template.contains('<') && measured && !sign_and_standard(template) && (from28 || !has_precision(template))
+/// field. Not served: a string without any code, `<Sign>` with `<Standard Format,..>`, and a region that is not measured.
+pub(super) fn fieldref_formats_stored_value(template: &str, measured: bool) -> bool {
+    template.contains('<') && measured && !sign_and_standard(template)
 }
 
 /// A `<Precision,..>` code in any case.
@@ -124,7 +118,7 @@ fn has_precision(template: &str) -> bool {
 
 fn sign_and_standard(template: &str) -> bool {
     let lower = template.to_ascii_lowercase();
-    lower.contains("<sign>") && lower.contains("<standard format,")
+    (lower.contains("<sign>") || lower.contains("<sign,")) && lower.contains("<standard format,")
 }
 
 /// A Decimal variable raises the invalid-format error for every unmeasured `<1000Character,x>` with `<Integer Thousand>`
@@ -140,23 +134,6 @@ pub(super) fn lone_standard_format(template: &str) -> Option<&str> {
     let name = template.get(..NAME.len())?;
     let number = template[NAME.len()..].strip_suffix('>')?;
     (name.eq_ignore_ascii_case(NAME) && number.parse::<i32>().is_ok()).then_some(number)
-}
-
-/// The strings for which the unit amount takes the field's places on the 27 series: [`FIELD_FORMAT_STRINGS`] and the other
-/// strings measured there (corpus PR 3028, al-runner issue 12400). The latter are not in that list, which also says that a
-/// corpus case pins the text without a mark.
-fn unit_amount_places_on_27(template: &str) -> bool {
-    FIELD_FORMAT_STRINGS.contains(&template)
-        || matches!(
-            template,
-            "<Integer><Comma,.><Decimals>"
-                | "<Sign><Integer Thousand><Decimals><Comma,!>"
-                | "<1000Character,.><Integer Thousand><Decimals>"
-                | "<1000Character, ><Integer Thousand><Decimals>"
-                | "<Standard Format,3> X"
-                | "A<Standard Format,4>"
-                | "<Standard Format,0> EUR"
-        )
 }
 
 /// The format strings measured on Decimal fields with places: DecimalPlaces 2:2, 0:0, 3:5, 0:5, and AutoFormatType 1 (2:2 from
@@ -240,7 +217,8 @@ mod tests {
             ("<STANDARD format,9>", true, [F, V, F, F], [F, F, F, F]),
             ("<Standard Format,2>", true, [N, V, V, N], [N, N, V, N]),
             ("<Standard Format,3>", true, [R, V, V, R], [R, R, V, R]),
-            ("<Standard Format,3>", false, [F, V, V, R], [F, F, F, F]),
+            ("<Standard Format,3>", false, [F, V, F, R], [F, F, F, F]),
+            ("<Standard Format,2>", false, [N, V, F, N], [N, N, F, N]),
             ("no code", false, [R, V, V, R], [R, R, V, R]),
             ("<Integer><Decimals>", true, [F, V, F, U], [F, F, F, F]),
             ("<Integer><Comma,.><Decimals>", false, [F, V, F, R], [F, F, F, F]),

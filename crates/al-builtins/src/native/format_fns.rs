@@ -4,6 +4,7 @@ use super::format_field_codes::{
 };
 use super::*;
 use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
+use crate::formatstr::sign_standard::sign_before_standard;
 
 /// `Format(V, Length, Number)` with `V` declared as a Variant: the standard format numbers 3 to 8 do not exist for a Variant
 /// (corpus:"LT ScT Fmt Decimal Nums" FormatNumbers_*), though a Decimal variable has 3 and 4.
@@ -89,12 +90,18 @@ pub(super) fn format_decimal_field(
     let from28 = ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
     let plain = |ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]| {
         if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
-            format_2(ctx, r, &mut args[..3])
+            format_by_string(ctx, &mut args[..3])
         } else {
             let n = args.len().min(3);
             format_1(ctx, r, &mut args[..n])
         }
     };
+    // Measured on a DecimalPlaces field only: an AutoFormat field keeps the route's answer.
+    if let (FieldKind::DecimalPlaces, Some(Value::Text(t) | Value::Code(t))) = (kind, args.get(2))
+        && let Some(out) = no_number_behind_sign(ctx, &args[0], len, t)
+    {
+        return out;
+    }
     let std = match args.get(2) {
         Some(Value::Text(t) | Value::Code(t)) => match (
             route(kind, t, len != 0, from28, region_measured(t, ctx)),
@@ -246,8 +253,9 @@ fn format_field_string(
     out
 }
 
-/// A unit amount field's lone `<Standard Format,2|3|4>` that runs as on a variable shows none of the field's places, where BC
-/// shows at least two: under a region that `formatstr::region` would answer, it keeps the variable's refusal (corpus PR 3028).
+/// A unit amount field's lone `<Standard Format,2|3|4>` that runs as on a variable (with a Length, not measured) shows none
+/// of the field's places, where BC shows at least two: under a region that `formatstr::region` would answer, it keeps the
+/// variable's refusal (corpus PR 3028).
 fn keep_unit_amount_refusal(ctx: &mut dyn Ctx, kind: FieldKind, template: &str, value: &Value) -> Result<(), Signal> {
     let std = match lone_standard_format(template) {
         Some("2") => 2,
@@ -576,8 +584,28 @@ pub(crate) fn format_fail(f: FormatFail) -> Signal {
     }
 }
 
-/// `Format(Value, Length, FormatString)`: see [`crate::formatstr`].
+/// `Format(Value, Length, FormatString)` of a value that is not a declared-places field: see [`crate::formatstr`].
 pub(super) fn format_2(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+    let len = int_arg(args, 1).unwrap_or(0) as i32;
+    let template = text_arg(args, 2)?;
+    match no_number_behind_sign(ctx, &args[0], len, &template) {
+        Some(out) => out,
+        None => format_by_string(ctx, args),
+    }
+}
+
+/// The `<Sign><Standard Format,M>` answer of [`sign_before_standard`], in English only: the error text in another language is
+/// not measured.
+fn no_number_behind_sign(ctx: &mut dyn Ctx, value: &Value, len: i32, template: &str) -> Option<Result<Value, Signal>> {
+    let language = ctx.language();
+    if language != 1033 {
+        return None;
+    }
+    sign_before_standard(value, len, template, ctx).map(|out| format_string_out(out, language))
+}
+
+/// The format string carried out as on a variable.
+fn format_by_string(ctx: &mut dyn Ctx, args: &mut [Value]) -> Result<Value, Signal> {
     let len = int_arg(args, 1).unwrap_or(0) as i32;
     let template = text_arg(args, 2)?;
     let language = ctx.language();
@@ -600,9 +628,8 @@ fn decimal_of_fieldref(ctx: &mut dyn Ctx, value: &Value, template: &str) -> Opti
     let Value::Library(_, l) = value else {
         return None;
     };
-    let from28 = ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
     if !matches!(&*l.borrow(), crate::value::LibraryValue::FieldRef(..))
-        || !fieldref_formats_stored_value(template, from28, region_measured(template, ctx))
+        || !fieldref_formats_stored_value(template, region_measured(template, ctx))
     {
         return None;
     }

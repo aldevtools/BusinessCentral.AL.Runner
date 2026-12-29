@@ -24,3 +24,9 @@ spelling	<STANDARD FORMAT,9>	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStanda
 spelling	<Standard format,1>	corpus-pr3028:"LT Dec Field Fmt Strings"/LoneStandardFormats1And9_InAnySpelling_TakeTheFewestPlaces
 source	FieldRef of an AutoFormat field	corpus-pr3028:"LT Dec Field Fmt Strings"/FieldRefOfAnAutoFormatField_IsNotRounded
 format region	none	corpus-pr3028:"LT Dec Field Fmt Strings"/ReporterString_FieldFormatsValueRoundedToMostPlaces
+format region	de-DE	corpus-pr3028:"LT Dec Field Fmt Codes Tests"/SignBeforeStandardFormat2_GivesControlCharacter2
+format region	en-US	corpus-pr3028:"LT Dec Field Fmt Codes Tests"/UnitAmountFieldWithFormat2AndText_KeepsItsPlacesInEveryRegion
+format region	fr-CH	corpus-pr3028:"LT Dec Field Fmt Codes Tests"/UnitAmountFieldWithFormat3AndText_KeepsItsPlacesInEveryRegion
+spelling	<precision,0:3>	corpus-pr3028:"LT Dec Field Fmt Codes Tests"/PrecisionCodeInAnySpelling_FormatsTheStoredValue
+spelling	<Sign,1><Standard Format,2>	corpus-pr3028:"LT Dec Field Fmt Codes Tests"/SignBeforeStandardFormat2_GivesControlCharacter2
+spelling	<Sign,3><Standard Format,0>	corpus-pr3028:"LT Dec Field Fmt Codes Tests"/SignBeforeStandardFormats0And3And4And9_RaisesIndexError

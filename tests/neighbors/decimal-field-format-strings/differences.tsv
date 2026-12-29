@@ -111,3 +111,6 @@ DFFS Region Tests::M9NoneNeg	ASSUMED decimal-field-format-string,format-length-n
 DFFS Region Tests::PrecisionInAnotherCaseIsServed	ASSUMED decimal-field-format-string (corpus PR 3028)
 DFFS Region Tests::UnitAmountSeparatorStringEqualToTheVariable	ASSUMED decimal-field-format-string (corpus PR 3028)
 DFFS Tests::FieldRefPrecisionString	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Sign Tests::SignFormat0OnAVariableRaises	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Sign Tests::SignFormat2OnAFieldIsTheControlCharacter	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Sign Tests::SignOnAUnitAmountFieldKeepsMain	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs	29

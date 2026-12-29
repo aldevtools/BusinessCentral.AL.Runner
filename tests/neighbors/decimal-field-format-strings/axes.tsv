@@ -5,4 +5,4 @@ source	rule
 length	rule	0|6|20|4|-20
 spelling	rule
 BC series of AutoFormat fields	cells	28 and later
-format region	cells	none
+format region	cells	none|de-DE|en-US|fr-CH

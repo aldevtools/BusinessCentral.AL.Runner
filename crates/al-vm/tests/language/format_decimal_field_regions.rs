@@ -238,7 +238,10 @@ fn sign_before_a_standard_format() {
         ("<Sign,3><Standard Format,2>", "", VARIABLE, "1234.5", "   \u{2}"),
     ] {
         let got = go(d, spec, region, source);
-        assert!(matches!(&got, Ok(t) if t == want), "{spec} {d}: want {want:?}, got {got:?}");
+        assert!(
+            matches!(&got, Ok(t) if t == want),
+            "{spec} {d}: want {want:?}, got {got:?}"
+        );
     }
     for n in ["0", "3", "4", "9"] {
         for (sign, source) in [("<Sign>", D22), ("<Sign,1>", VARIABLE), ("<sign,3>", D22)] {
@@ -265,7 +268,10 @@ fn unit_amount_standard_formats_in_both_series() {
             ("A <Standard Format,4>", "en-US", "A 12.00 "),
         ] {
             let got = go_on(version, "12", spec, region, AF2);
-            assert!(matches!(&got, Ok(t) if t == want), "{version} {spec} {region}: want {want:?}, got {got:?}");
+            assert!(
+                matches!(&got, Ok(t) if t == want),
+                "{version} {spec} {region}: want {want:?}, got {got:?}"
+            );
         }
     }
 }
@@ -275,7 +281,13 @@ fn unit_amount_standard_formats_in_both_series() {
 fn precision_in_any_case_in_both_series() {
     for version in ["27.0", "28.0"] {
         for source in [D22, FIELDREF] {
-            let got = go_on(version, "1234.5678912", "<PRECISION,0:3><Integer><Decimals>", "", source);
+            let got = go_on(
+                version,
+                "1234.5678912",
+                "<PRECISION,0:3><Integer><Decimals>",
+                "",
+                source,
+            );
             assert!(matches!(&got, Ok(t) if t == "1234.568"), "{version} {source}: {got:?}");
         }
     }
