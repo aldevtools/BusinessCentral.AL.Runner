@@ -26,8 +26,17 @@ pub struct KeyWalk {
     pub forward: Option<Vec<FieldFilter>>,
     /// The values of the buffer as that read left them: an assignment since shows as a difference. Empty when not known.
     pub row: Vec<Value>,
-    /// The stamp of that read, when `SetPosition` is the one call since; `row` is then the buffer after it.
-    pub positioned: Option<Box<Stamp>>,
+    /// The stamp of that read after a call that ended it for `Next`, when `Find` may still start from the buffer; `row` is
+    /// then the buffer after that call.
+    pub find_only: Option<(Box<Stamp>, FindOnly)>,
+}
+
+/// The one call since the read that left [`KeyWalk::find_only`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FindOnly {
+    SetPosition,
+    /// `Find('>')` or `Find('<')` that answered false: the buffer is as it was.
+    FoundNothing,
 }
 
 /// The part of a [`KeyWalk`] that a copy of the variable has too.
@@ -90,7 +99,7 @@ impl KeyWalk {
             stand: self.stand.clone(),
             forward: None,
             row: self.row.clone(),
-            positioned: None,
+            find_only: None,
         }
     }
 }

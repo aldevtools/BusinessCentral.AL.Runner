@@ -740,19 +740,18 @@ fn find_equal_on_an_assigned_key_with_an_unread_blank_lookup_refuses() {
 }
 
 #[test]
-fn find_equal_of_a_recordref_with_blank_lookups_refuses_only_a_found_row() {
-    for routine in ["RefFindEqualOnABlankRow", "RefFindOnABlankRow"] {
+fn find_equal_of_a_recordref_refuses_after_its_lookup_was_assigned() {
+    for routine in [
+        "RefFindEqualOnABlankRow",
+        "RefFindOnABlankRow",
+        "RefFindEqualOnAFilledRow",
+    ] {
         let r = numbered(routine);
         assert!(
             matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
             "{routine}: {r:?}"
         );
     }
-    let r = numbered("RefFindEqualOnAFilledRow");
-    assert!(
-        matches!(r, Ok(al_builtins::value::Value::Boolean(false))),
-        "a row with a looked up value does not stand at the blank position: {r:?}"
-    );
     assert_eq!(text(numbered("RefFindEqualAfterAWalk")), "X 1");
 }
 
@@ -1149,6 +1148,33 @@ fn no_find_of_a_recordref_runs_after_a_field_of_the_key_was_assigned() {
                 "L.SetCurrentKey(ByFirst); Ref.GetTable(L); Ref.FindFirst(); {assign} if Ref.Find({form}) then;"
             ));
         }
+    }
+}
+
+/// Measured: a `Find('>')` that finds nothing leaves the row for the next `Find`
+/// (corpus-pr3024:"REC KPK Tests"/Find_Compare_OneRow). Not for `Next`, and not after a write of the lookup source.
+#[test]
+fn a_find_that_finds_nothing_leaves_the_row_for_find_only() {
+    let start = "L.SetCurrentKey(ByFirst); L.FindLast(); if L.Find('>') then Error('found');";
+    walk_gives(&format!("{start} L.Find('<');"), "0B10");
+    walk_refuses(&format!("{start} Steps := L.Next(-1);"));
+    walk_refuses(&format!("{start} MoveInFirst('P1', 'P9'); if L.Find('=') then;"));
+}
+
+/// After a `SetPosition` only `Find('=')` that finds the row is measured.
+#[test]
+fn other_finds_after_set_position_refuse() {
+    let start = "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('B', 20); L.SetPosition(Other.GetPosition());";
+    for call in [
+        "if L.Find('=') then;", // The looked up values differ: BC's answer is not measured.
+        "if L.Find() then;",
+        "if L.Find('=>') then;",
+        "if L.Find('>') then;",
+        "if L.Find('<') then;",
+        "Steps := L.Next();",
+        "Ref.GetTable(L); if Ref.Find('=') then;",
+    ] {
+        walk_refuses(&format!("{start} {call}"));
     }
 }
 

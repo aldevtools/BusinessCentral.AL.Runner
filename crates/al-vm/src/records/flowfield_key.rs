@@ -19,6 +19,7 @@ use crate::flowfields::{Asked, CalcFrame};
 use crate::hostvalues::SYSTEM_ID;
 use crate::permissions::{Access, Verdict};
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::key_walk::FindOnly;
 use al_data::CodeStorage;
 
 /// The methods that run on a record marked with `why` ([`super::MEDIA_KEY`] or [`super::FLOWFIELD_KEY`]) besides the ones
@@ -262,8 +263,15 @@ impl Session {
             return Place::Read;
         }
         let blank = self.lookups_blank(rec, t);
-        if stands(walk.positioned.as_deref()) && !blank {
-            return Place::Positioned;
+        if let Some((stamp, since)) = &walk.find_only
+            && stands(Some(stamp))
+            && self.stamp_unwritten(rec, t, stamp)
+        {
+            match since {
+                FindOnly::FoundNothing => return Place::Read,
+                FindOnly::SetPosition if !blank => return Place::Positioned,
+                FindOnly::SetPosition => {}
+            }
         }
         // `position` alone does not say it: `SetRange` empties it. `row_id` stays until a `Clear`.
         let row_read = r.position.is_some() || r.row_origin.is_some() || r.row_id.is_some();
@@ -857,7 +865,8 @@ fn selects_by_order(e: &FilterExpr) -> bool {
 /// What `Find` starts from under a lookup key ([`Session::place_in_buffer`]).
 #[derive(PartialEq)]
 pub(super) enum Place {
-    /// The row of a measured read under this key, its key fields not assigned since.
+    /// The row of a measured read under this key, its key fields not assigned since. A Record's `Find('>')` or `Find('<')`
+    /// that finds nothing leaves it (corpus-pr3024:"REC KPK Tests"/Find_Compare_OneRow).
     Read,
     /// That row, then `SetPosition` as the last call: only `Find('=')` of a Record that finds the row is measured
     /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads).
