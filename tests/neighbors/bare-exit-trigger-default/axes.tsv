@@ -31,7 +31,7 @@ veto: scope end, page column	cells	Card|List
 veto: scope end, source table	cells	stored
 veto: handler after the error	cells	ends with the error
 previous: page kind	cells	List|ListPart
-previous: kind of No	cells	named Ok := false
+previous: kind of No	cells	named Ok := false|named exit(false)
 previous: exit statement in the trigger	cells	no
 stored key: page column	cells	Card|List|ListPart
 veto: temporary source, page column	cells	List|Card

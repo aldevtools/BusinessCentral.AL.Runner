@@ -80,7 +80,8 @@ previous: page kind	List	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedO
 previous: page kind	ListPart	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnListPart_PreviousShowsTheTypedRow
 previous: page kind	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnCard_PreviousShowsTheStoredRow
 previous: kind of No	named Ok := false	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
-previous: kind of No	own exit(false)	NOT MEASURED on a list
+previous: kind of No	named exit(false)	corpus-pr3020:"PTA V4 Tests"/MoveBack_ListNamedTrigger_More
+previous: kind of No	unnamed exit(false)	NOT MEASURED on a list
 previous: kind of No	extension No	NOT MEASURED on a list
 previous: exit statement in the trigger	no	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
 previous: exit statement in the trigger	yes	NOT MEASURED refused
