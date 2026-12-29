@@ -41,6 +41,7 @@ impl Session {
         ascending: bool,
         after: Option<Vec<Value>>,
     ) -> Result<Option<Vec<Value>>, Signal> {
+        self.group1_record_reads(rec)?;
         let row = self.scan_in_order(rec, t, ascending, after)?;
         // A scan that returns a row holding a Time the column holds past the day, in the order of a key that holds that field:
         // the record then holds 00:00:00, and the next read from it would start from the wrong place. BC orders the row after the

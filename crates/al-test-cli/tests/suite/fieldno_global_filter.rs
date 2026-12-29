@@ -379,23 +379,23 @@ codeunit 70986 S
 "#;
 
 #[test]
-fn the_other_group_1_setters_run_when_a_cell_measured_them_and_the_rest_refuse() {
+fn the_other_group_1_setters_run_when_a_cell_measured_them() {
     let o = al_testkit::outcomes_and_marks_in(OTHER_SETTERS, "S");
     assert_eq!(o.len(), 8, "{o:?}");
     for (name, outcome, marks) in &o {
         let (want_pass, want_marks) = match name.as_str() {
             "RecordRefSetView" => (true, vec![]),
-            "TemporaryRangeOfThree" | "TemporaryRecordRefSetRange" => (false, vec![]),
-            // Main's result, the FieldNo exception is not reached: no entry records this setter.
-            "TemporaryRecordRefSetView" => (true, vec![Assumption::RanAfterRefusedStep]),
-            "FieldRefSetRange" => (true, vec![Assumption::TableDefinitionIgnoresGlobalFilterGroupOne]),
-            _ => (
+            // A temporary Record and a RecordRef write the table's set (assumption `group-one-filter-forms-other-variable`).
+            "TemporaryRangeOfThree" | "TemporaryRecordRefSetRange" => (
                 true,
                 vec![
-                    Assumption::RanAfterRefusedStep,
+                    Assumption::GroupOneFilterFormsOtherVariable,
                     Assumption::TableDefinitionIgnoresGlobalFilterGroupOne,
                 ],
             ),
+            // Main's result, the FieldNo exception is not reached: no entry records this setter.
+            "TemporaryRecordRefSetView" => (true, vec![]),
+            _ => (true, vec![Assumption::TableDefinitionIgnoresGlobalFilterGroupOne]),
         };
         assert_eq!(*outcome == Outcome::Pass, want_pass, "{name}: {o:?}");
         assert_eq!(*marks, want_marks, "{name}: {o:?}");

@@ -498,6 +498,7 @@ impl Lowerer<'_> {
                 run_object,
                 action_ref,
                 prop_texts,
+                client_xor: client_xor_errors(raw, obj),
                 var_field,
                 var_slot,
                 array_element_field,
@@ -1017,6 +1018,27 @@ fn action_ref(sec: &ast::Section, layout: &crate::pages::Layout) -> Option<ir::A
     })
 }
 
+/// `Control::client_xor` of a control of the page `obj` itself: the properties no `modify` block sets.
+fn client_xor_errors(raw: &crate::pages::RawControl, obj: &ast::Object) -> Vec<(String, String)> {
+    let Some(id) = obj.id().filter(|_| raw.owner.is_none() && raw.modifies.is_empty()) else {
+        return Vec::new();
+    };
+    let expressions: Vec<(String, String)> = raw
+        .section
+        .properties()
+        .map(|p| (p.name().to_ascii_lowercase(), p.value_text()))
+        .filter(|(n, v)| ["visible", "enabled", "editable"].contains(&n.as_str()) && v.contains(" xor "))
+        .collect();
+    if expressions.is_empty() {
+        return Vec::new();
+    }
+    let globals: Vec<String> = obj.var_decls().flat_map(|v| v.names()).map(|n| n.to_string()).collect();
+    expressions
+        .into_iter()
+        .filter_map(|(n, v)| Some((n, crate::pages::xor_client_error(v.trim(), id, &globals)?)))
+        .collect()
+}
+
 fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
     ir::Control {
         name: name.to_string(),
@@ -1035,6 +1057,7 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
         run_object: None,
         action_ref: None,
         prop_texts: Vec::new(),
+        client_xor: Vec::new(),
         var_field: None,
         var_slot: None,
         array_element_field: None,
