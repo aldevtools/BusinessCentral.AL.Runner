@@ -1,6 +1,7 @@
 //! Page.GetRecord after a part's OnQueryClosePage refused or raised at the handler's OK (al-vm `pages/page_get_record.rs`,
-//! `row_after_part_ended_ok`): a page with a repeater hands back the first row of its filtered view, a page without one the
-//! row it is on, and so does every page whose row the handler changed.
+//! `hand_back_after_part_ended_ok`): a List or Worksheet with a repeater hands back the first row of its filtered view, a
+//! page without one the row it is on. Every shape no cell measured keeps the answer from before: the row the page is on
+//! after a false answer, a refusal after a part's error.
 
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
@@ -49,6 +50,40 @@ page 50105 "GR Doc"
     PageType = Document; SourceTable = "GR Row";
     layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "GR Part") { } } }
 }
+page 50106 "GR Open"
+{
+    PageType = List; SourceTable = "GR Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "GR Part") { } } }
+    trigger OnOpenPage() begin Rec.FindLast(); end;
+}
+page 50107 "GR Sub"
+{
+    PageType = List; SourceTable = "GR Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "GR Part") { } } }
+}
+codeunit 50103 "GR Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"GR Sub", 'OnOpenPageEvent', '', false, false)]
+    local procedure OnOpen(var Rec: Record "GR Row") begin Rec.FindLast(); end;
+}
+page 50108 "GR Temp"
+{
+    PageType = List; SourceTable = "GR Row"; SourceTableTemporary = true;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "GR Part") { } } }
+    procedure Put() var I: Integer; begin for I := 1 to 5 do begin Rec.Id := I; Rec.Insert(); end; end;
+}
+table 50101 "GR Pick" { LookupPageId = "GR Pick List"; fields { field(1; Id; Code[10]) { } } keys { key(PK; Id) { } } }
+page 50109 "GR Pick List"
+{
+    PageType = List; SourceTable = "GR Pick";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "GR Part") { } } }
+}
+page 50110 "GR Pick Host"
+{
+    PageType = Card;
+    layout { area(Content) { field(V; Picked) { TableRelation = "GR Pick"; } } }
+    var Picked: Code[10];
+}
 codeunit 50102 "GR Tests"
 {
     Subtype = Test;
@@ -89,8 +124,44 @@ codeunit 50102 "GR Tests"
     var P: Page "GR Card Rep"; R: Record "GR Row";
     begin
         Fill('4', 'refuse'); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
-        if R.Id <> 1 then Error('%1, expected 1', R.Id);
+        if R.Id <> 4 then Error('%1, expected 4', R.Id);
     end;
+    [Test] [HandlerFunctions('HList')] procedure List_Edit_Raise() begin List('edit', 'raise', '', 3, '3EDIT'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_GoToRec_Refuse() begin List('gorec', 'refuse', '', 0, '4N4'); end;
+    [Test] [HandlerFunctions('HList')] procedure List_Filter_Refuse() begin List('filter', 'refuse', '', 0, '4N4'); end;
+    [Test] [HandlerFunctions('HOpen')] procedure Open_Move_Refuse()
+    var P: Page "GR Open"; R: Record "GR Row";
+    begin
+        Fill('', 'refuse'); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
+        if R.Id <> 4 then Error('%1, expected 4', R.Id);
+    end;
+    [Test] [HandlerFunctions('HSub')] procedure Sub_Move_Refuse()
+    var P: Page "GR Sub"; R: Record "GR Row";
+    begin
+        Fill('', 'refuse'); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
+        if R.Id <> 4 then Error('%1, expected 4', R.Id);
+    end;
+    [Test] [HandlerFunctions('HTemp')] procedure Temp_Move_Refuse()
+    var P: Page "GR Temp"; R: Record "GR Row" temporary;
+    begin
+        Fill('', 'refuse'); P.Put(); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
+        if R.Id <> 4 then Error('%1, expected 4', R.Id);
+    end;
+    [Test] [HandlerFunctions('HPick')] procedure Variable_Lookup_Raise()
+    var H: TestPage "GR Pick Host"; K: Record "GR Pick";
+    begin
+        Fill('', 'raise'); K.Id := 'A'; K.Insert(); Commit();
+        H.OpenEdit(); H.V.Lookup();
+        if H.V.Value() <> '' then Error('written %1', H.V.Value());
+    end;
+    [ModalPageHandler] procedure HOpen(var P: TestPage "GR Open")
+    begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
+    [ModalPageHandler] procedure HSub(var P: TestPage "GR Sub")
+    begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
+    [ModalPageHandler] procedure HTemp(var P: TestPage "GR Temp")
+    begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
+    [ModalPageHandler] procedure HPick(var P: TestPage "GR Pick List")
+    begin asserterror begin P.OK().Invoke(); Error('returned'); end; end;
     [Test] [HandlerFunctions('HCard')] procedure Card_Move_Refuse()
     var P: Page "GR Card"; R: Record "GR Row";
     begin
@@ -122,8 +193,9 @@ codeunit 50102 "GR Tests"
     var P: Page "GR Card Rep"; R: Record "GR Row";
     begin
         Fill('last', 'refuse'); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
-        if R.Id <> 0 then Error('%1, expected 0', R.Id);
+        if R.Id <> 5 then Error('%1, expected 5', R.Id);
     end;
+    [Test] [HandlerFunctions('HWks')] procedure Wks_ReKey_Refuse() begin Wks('rekey', 'refuse', 5); end;
     [ModalPageHandler] procedure HWks(var P: TestPage "GR Wks")
     var C: Codeunit "GR Ctl";
     begin
@@ -131,6 +203,12 @@ codeunit 50102 "GR Tests"
             '4': P.GoToKey(4);
             '5': P.GoToKey(5);
             'last': P.Last();
+            'rekey':
+                begin
+                    P.Last();
+                    P.GoToKey(1);
+                    P.GoToKey(5);
+                end;
         end;
         asserterror begin P.OK().Invoke(); Error('returned'); end;
     end;
@@ -144,12 +222,22 @@ codeunit 50102 "GR Tests"
         asserterror begin P.OK().Invoke(); Error('returned'); end;
     end;
     [ModalPageHandler] procedure HList(var P: TestPage "GR List")
-    var C: Codeunit "GR Ctl";
+    var C: Codeunit "GR Ctl"; R: Record "GR Row";
     begin
         case C.GetMove() of
             '4': P.GoToKey(4);
             'last': P.Last();
             'edit': P.Nm.SetValue('EDIT');
+            'gorec':
+                begin
+                    R.Get(4);
+                    P.GoToRecord(R);
+                end;
+            'filter':
+                begin
+                    P.Filter.SetFilter(Id, '2..');
+                    P.GoToKey(4);
+                end;
         end;
         asserterror begin P.OK().Invoke(); Error('returned'); end;
     end;
@@ -168,11 +256,14 @@ codeunit 50102 "GR Tests"
 #[test]
 fn a_page_with_a_repeater_hands_back_the_first_row_of_its_view() {
     let outcomes = outcomes_and_marks_in(SRC, "GR Tests");
-    assert_eq!(outcomes.len(), 23);
+    assert_eq!(outcomes.len(), 31);
     let mut wrong = Vec::new();
     for (name, outcome, marks) in outcomes {
-        // A raise on a row or page BC was not asked: main refused the close, so GetRecord refuses.
-        if matches!(name.as_str(), "Wks_Key5_Raise" | "Doc_Last_Raise" | "Doc_Move_Raise") {
+        // A raise on a row, page or step BC was not asked, and on a variable control's lookup: main refused it.
+        if matches!(
+            name.as_str(),
+            "Wks_Key5_Raise" | "Doc_Last_Raise" | "Doc_Move_Raise" | "List_Edit_Raise" | "Variable_Lookup_Raise"
+        ) {
             if !matches!(outcome, Outcome::NotRun(_)) {
                 wrong.push(format!("{name}: {outcome:?}, expected a refusal"));
             }
@@ -190,6 +281,14 @@ fn a_page_with_a_repeater_hands_back_the_first_row_of_its_view() {
             "Wks_Key5_Refuse",
             "Doc_Last_Refuse",
             "Doc_Move_Refuse",
+            "CardRepeater_Move_Refuse",
+            "CardRepeater_Last_Refuse",
+            "Wks_ReKey_Refuse",
+            "List_GoToRec_Refuse",
+            "List_Filter_Refuse",
+            "Open_Move_Refuse",
+            "Sub_Move_Refuse",
+            "Temp_Move_Refuse",
         ];
         let served = served && !unchanged.contains(&name.as_str());
         if marks.contains(&Assumption::PartCloseOrderLastFirst) != served {

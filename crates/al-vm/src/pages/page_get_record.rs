@@ -8,10 +8,12 @@
 //! TV_GetRecord_AfterLookupCancel_FilteredToNoRow, a filter on Grp gives `grp=`). A Page-typed handler, which opens no page,
 //! hands back the blank record (corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupCancel_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_EditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_Card, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_RowsInView_NonEditableList).
 
-use super::state::PartEnd;
+use super::pinned_shape::TestCall;
+use super::state::{HandlerStep, PartEnd};
 use super::*;
 use crate::records::WholeWriter;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 /// The record GetRecord hands back after a part ended a close.
@@ -134,47 +136,71 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// A test's `call` on `st` or on a part of it, noted for the rule below. Reading a value and invoking OK move nothing.
+    pub(super) fn note_get_record_step(st: &St, call: TestCall, control: Option<&ControlTarget>) {
+        let (root, part) = Self::tree_root(st);
+        let step = match (call, control) {
+            (TestCall::Read, _) | (TestCall::Page(PageMethod::OK), None) => return,
+            (TestCall::Other(PageMethod::Invoke), Some(ControlTarget::BuiltIn(name))) if name.eq_ignore_ascii_case("ok") => {
+                return;
+            }
+            (TestCall::Page(PageMethod::Last), None) if part.is_none() => HandlerStep::ToLast,
+            (TestCall::Page(PageMethod::Next | PageMethod::GoToKey), None) if part.is_none() => HandlerStep::Move,
+            _ => HandlerStep::Unmeasured,
+        };
+        root.borrow_mut().close.handler_called(step);
+    }
+
     /// What GetRecord hands back after a part refused or raised at the ModalPageHandler's OK.
     ///
-    /// A page with a repeater hands back the first row of its filtered view; a Worksheet or a Card with a repeater whose
-    /// handler went to the last row with `Last()` hands back the blank record. Measured by the standalone app of runner issue
-    /// 11616 on a List, a Worksheet, a Card and a temporary List with a repeater, over rows moved to, SetRecord and
-    /// SetTableView; and by the lookup mode cells of corpus PR 2985 (`LookupMode(true)` with Last(), on a List and a
-    /// Worksheet). A page without a repeater, and one whose handler changed a value or started a row, hands back the row it
-    /// stands on.
+    /// A List or a Worksheet with a repeater hands back the first row of its filtered view; a Worksheet whose handler went to
+    /// the last row with `Last()` hands back the blank record (the lookup mode cells of corpus PR 2985, and the standalone app
+    /// of runner issue 11616 over rows moved to by GoToKey, Next and Last, SetRecord and SetTableView). A page without a
+    /// repeater hands back the row it stands on.
     ///
-    /// BC was not asked about the rest: another page type with a repeater, a temporary Worksheet or Card, the last row of a
-    /// Worksheet or Card reached without `Last()`, a view not in the ascending order of the primary key, and a page with code
-    /// that finds or reads its rows. There it is the row the page stands on where the part's own trigger answered false, and a
-    /// refusal where an error or a subscriber ended the close.
+    /// No cell has the rest: a handler that changed a value, started a row or made any other call, another page type with a
+    /// repeater, a temporary source, the last row of a Worksheet reached without `Last()`, a view not in the ascending order
+    /// of the primary key, and a page with OnOpenPage, row triggers or subscribers to their events. There it is the row the
+    /// page stands on where the part's own trigger answered false, and a refusal where an error or a subscriber ended the
+    /// close.
     fn hand_back_after_part_ended_ok(&mut self, st: &St, src: &Rec) -> Result<HandBack, Signal> {
-        let (end, changed, to_last) = {
+        let (end, unmeasured, to_last) = {
             let s = st.borrow();
             let changed = s.dirty || s.draft || s.set_value_changed_rec;
-            (s.close.ended_by_part_at_ok(), changed, s.close.moved_to_last())
+            let unmeasured = changed || s.close.unmeasured_step();
+            (s.close.ended_by_part_at_ok(), unmeasured, s.close.moved_to_last())
         };
         let Some(end) = end else {
             return Ok(HandBack::Current);
         };
-        if changed || !self.has_own_repeater(st) {
+        let repeater = self.has_own_repeater(st);
+        if !unmeasured && !repeater {
             return Ok(HandBack::Current);
         }
         let list = self.is_list_page(st);
         let object = st.borrow().object as usize;
-        let page_type = &self.engine.object_facts[object].page_type;
-        let worksheet_or_card = matches!(page_type, Some(al_ir::PageType::Worksheet | al_ir::PageType::Card));
-        let page_asked = list || worksheet_or_card && !src.borrow().temporary;
+        let worksheet = self.engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
+        let page_asked = repeater && (list || worksheet) && !src.borrow().temporary;
         let key_order = {
             let r = src.borrow();
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
         };
+        // OnOpenPage may move Rec: which one does is not read from its body.
         let row_code = [
+            "onopenpage",
             "onfindrecord",
             "onnextrecord",
             "onaftergetrecord",
             "onaftergetcurrrecord",
         ];
-        if page_asked && key_order && !row_code.iter().any(|name| self.declares_or_ext_declares(st, name)) {
+        let row_events = [
+            "onopenpageevent",
+            "onaftergetrecordevent",
+            "onaftergetcurrrecordevent",
+        ];
+        let moved_by_code = row_code.iter().any(|name| self.declares_or_ext_declares(st, name))
+            || row_events.iter().any(|name| self.engine.events.is_subscribed(object, name));
+        if !unmeasured && page_asked && key_order && !moved_by_code {
             let blanks = !list && self.on_last_row_of_view(src)?;
             if !blanks || to_last {
                 let first = Rc::new(RefCell::new(src.borrow().clone()));

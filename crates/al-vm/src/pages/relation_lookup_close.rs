@@ -323,10 +323,9 @@ impl Session {
     ///   `value=C2`; _HandlerReturns, _HandlerCancel, _HandlerClose `value=`).
     pub(super) fn relation_pick_written(&self, related: &St, outcome: &Value) -> Option<bool> {
         // A part's error at the OK reached the handler: the field stays (corpus PR 2985, "LT MXS Close Matrix" Field_TS, Field_SA,
-        // Field_SR, a table field). The lookup of a variable control has no such cell and keeps its answer.
-        if related.borrow().close.closed_by_part_raise()
-            && related.borrow().relation_origin != Some(RelationOrigin::Variable)
-        {
+        // Field_SR, a table field). A variable control's lookup never gets here: it takes no list with a part
+        // (`variable_lookup_list`).
+        if related.borrow().close.closed_by_part_raise() {
             return Some(false);
         }
         let origin = Self::pinned_origin(related)?;
