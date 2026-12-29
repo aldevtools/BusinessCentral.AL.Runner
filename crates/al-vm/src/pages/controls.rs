@@ -37,7 +37,7 @@ impl Session {
             page_of(&engine, st).controls[idx].binding,
             ir::Binding::Var(_) | ir::Binding::BaseVar(_)
         ) && page_of(&engine, st).controls[idx].trigger("onvalidate").is_some()
-            && self.temp_refill_shape_or_tree(st))
+            && (self.temp_refill_shape_or_tree(st) || self.temp_refill_shape_any_current(st)))
         .then(|| self.row_key(&self.page_rec(st)))
         .transpose()?;
         // The rows of a tree the client had expanded: putting the cut back after OnValidate may expand the parent of Rec's row.
@@ -49,7 +49,10 @@ impl Session {
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
         let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
+        self.read_held_row_before_header_set(st, idx)?;
         let writes_before = self.write_mark().0;
+        let saves_before = st.borrow().saves_asked;
+        st.borrow_mut().update_dropped = false;
         let no_row = self.get_record_only_no_row(st, idx)?;
         let r = match (
             self.control_set_value_now(st, idx, args),
@@ -63,11 +66,25 @@ impl Session {
             self.note_set_value(st, dirty_before, before);
         }
         if let (Ok(_), Some(held)) = (&r, refill_held) {
-            if !st.borrow().refresh.asked()
-                && self.temp_refill_shape_or_tree(st)
-                && self.held_rows_changed(st, writes_before)?
-            {
-                self.reread_after_refill_by_validate(st, &held, expanded)?;
+            if !st.borrow().refresh.asked() {
+                // With OnAfterGetCurrRecord and no `CurrPage.Update`, the reread below reads it already.
+                let dropped = std::mem::take(&mut st.borrow_mut().update_dropped);
+                let new_reads = dropped || !self.declares(st, "onaftergetcurrrecord");
+                let refill = match new_reads && st.borrow().saves_asked == saves_before {
+                    true => self.header_refill_of_held_rows(st, idx, &held, writes_before)?,
+                    false => None,
+                };
+                if let Some((rows, at)) = refill {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder,
+                    );
+                    match at {
+                        Some(at) => self.read_refilled_rows(st, &rows, at)?,
+                        None => self.read_part_rows_after_new_row(st, &rows, 0, "=>")?,
+                    }
+                } else if self.temp_refill_shape_or_tree(st) && self.held_rows_changed(st, writes_before)? {
+                    self.reread_after_refill_by_validate(st, &held, expanded)?;
+                }
             }
         }
         if r.is_ok() {
@@ -1088,6 +1105,7 @@ impl Session {
                 if self.has_source(st) {
                     let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
                     start.saves_asked = st.borrow().saves_asked;
+                    start.writes = self.write_mark().0;
                     st.borrow_mut().filters_before_validate = Some(start);
                 }
                 self.note_saved_scan_validating(st);

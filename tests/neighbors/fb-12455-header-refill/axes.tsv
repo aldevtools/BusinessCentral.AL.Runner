@@ -1,0 +1,8 @@
+# gate: al-vm/src/pages/refill.rs, header_refill_of_held_rows; al-vm/src/pages/client_row.rs, read_held_row_before_header_set
+row triggers	cells	AGR|BOTH
+CurrPage.Update	rule
+open mode	rule
+held row count	rule	1|2|20
+client row position	rule	1|2|3
+new row count	rule	1|2|20
+keys after the trigger	cells	all new|same

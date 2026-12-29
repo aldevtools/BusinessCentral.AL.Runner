@@ -14,6 +14,8 @@ pub enum Step {
     UnreadNext,
     /// One `SetValue` straight from the open.
     SetFromOpen,
+    /// One `SetValue` from `UnreadNext`.
+    SetFromUnreadNext,
     /// Anything else.
     Other,
 }

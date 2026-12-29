@@ -1,0 +1,19 @@
+# axis	value	cell
+row triggers	AGR	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All2_First_UpdF
+row triggers	BOTH	corpus-pr3044:"PGWR Gone BOTH Tests"/G_Fld_Edit_BOTH_H2_S2_All2_First_UpdF
+CurrPage.Update	NoUpd	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All2_First_NoUpd
+CurrPage.Update	UpdF	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All2_First_UpdF
+CurrPage.Update	UpdT	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All2_First_UpdT
+open mode	Edit	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All2_First_UpdF
+open mode	View	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_View_AGR_H2_S2_All2_First_UpdF_Shows101Of2Rows
+held row count	1	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H1_S1_All2_First_UpdF_Shows101Of2Rows
+held row count	2	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All2_First_UpdF
+held row count	20	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H20_S2_All3_First_UpdF_Shows101Of3Rows
+client row position	1	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S1_All2_First_UpdF
+client row position	2	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All2_First_UpdF
+client row position	3	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H3_S3_All2_First_UpdF_Shows101Of2Rows
+new row count	1	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All1_First_UpdF_Shows101Of1Rows
+new row count	2	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All2_First_UpdF
+new row count	20	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows
+keys after the trigger	all new	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_All2_First_UpdF
+keys after the trigger	same	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_Kept_First_UpdF_Shows20Of2Rows

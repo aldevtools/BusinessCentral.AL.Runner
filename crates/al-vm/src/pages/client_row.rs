@@ -27,10 +27,10 @@ impl Session {
             return;
         }
         let mut s = st.borrow_mut();
-        s.client_arrival.step = if method == PageMethod::SetValue && s.client_arrival.step == Step::None {
-            Step::SetFromOpen
-        } else {
-            Step::Other
+        s.client_arrival.step = match (method, s.client_arrival.step) {
+            (PageMethod::SetValue, Step::None) => Step::SetFromOpen,
+            (PageMethod::SetValue, Step::UnreadNext) => Step::SetFromUnreadNext,
+            _ => Step::Other,
         };
     }
 
@@ -86,7 +86,9 @@ impl Session {
             Step::First if plain && !by_test && held_first => RowRoute::Pinned,
             Step::None if sheet && by_test && several && held_first => RowRoute::Assumed,
             Step::UnreadNext if sheet && by_test && several && later_unread => RowRoute::Assumed,
-            Step::None | Step::First | Step::UnreadNext | Step::SetFromOpen | Step::Other => RowRoute::Unbuilt,
+            Step::None | Step::First | Step::UnreadNext | Step::SetFromOpen | Step::SetFromUnreadNext | Step::Other => {
+                RowRoute::Unbuilt
+            }
         };
         let read = reads_rows
             && route == RowRoute::Assumed
@@ -113,6 +115,35 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
         }
         Ok(read)
+    }
+
+    /// A header field's SetValue on the pages of `note_client_row_at_action`, the client on a later row reached by `Next`:
+    /// the server reads that row once more before the OnValidate, on a page with OnAfterGetRecord and no
+    /// OnAfterGetCurrRecord (al-runner issue 12455; corpus-pr3044:"PGWR Gone AGR Tests"
+    /// G_Fld_Edit_AGR_H2_S2_All2_First_UpdF, G_Fld_Edit_AGR_H3_S3_All2_First_UpdF_Shows101Of2Rows).
+    pub(super) fn read_held_row_before_header_set(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        if !matches!(ctl.binding, ir::Binding::Var(_) | ir::Binding::BaseVar(_)) || ctl.trigger("onvalidate").is_none()
+        {
+            return Ok(());
+        }
+        let shape = {
+            let s = st.borrow();
+            s.client_arrival.step == Step::SetFromUnreadNext && s.opened_by_test && s.window.len() >= 2
+        };
+        if !shape
+            || !self.declares(st, "onaftergetrecord")
+            || self.declares(st, "onaftergetcurrrecord")
+            || !self.temp_refill_source(st)
+            || !self.is_worksheet(st)
+            || !self.plain_refill_page(st)?
+            || self.stands_on_first_held_row(st)?
+        {
+            return Ok(());
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+        self.populate_current(st)
     }
 
     fn stands_on_first_held_row(&mut self, st: &St) -> Result<bool, Signal> {
