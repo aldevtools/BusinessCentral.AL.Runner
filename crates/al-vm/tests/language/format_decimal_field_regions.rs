@@ -112,7 +112,11 @@ const AF2: i32 = 6;
 
 /// `Format` of `d` from `source` in a report with the format region `region` (empty: none).
 fn go(d: &str, spec: &str, region: &str, source: i32) -> Result<String, Signal> {
-    let target = Target::for_bc(BcVersion::parse("28.0").unwrap());
+    go_on("28.0", d, spec, region, source)
+}
+
+fn go_on(version: &str, d: &str, spec: &str, region: &str, source: i32) -> Result<String, Signal> {
+    let target = Target::for_bc(BcVersion::parse(version).unwrap());
     let apps = vec![AppSource {
         id: "a".into(),
         name: "a".into(),
@@ -222,20 +226,75 @@ fn standard_formats_under_a_region() {
     ]);
 }
 
-/// Not served: a number behind `<Sign>` in standard format 2, which BC writes as a control character, and the new strings
-/// under a region that nobody measured.
+/// `<Sign>` before a standard format gives no number: format 2 is the character 2 behind the sign, padded to the Sign
+/// width, and formats 0, 3, 4 and 9 raise.
+#[test]
+fn sign_before_a_standard_format() {
+    for (spec, region, source, d, want) in [
+        ("<Sign><Standard Format,2>", "", D22, "1234.5", "\u{2}"),
+        ("<Sign,1><Standard Format,2>", "", D22, "-1234.5", "-\u{2}"),
+        ("<sign,1><standard format,2>", "de-DE", D22, "0", " \u{2}"),
+        ("<Sign,3><Standard Format,2>", "de-DE", VARIABLE, "-1234.5", "  -\u{2}"),
+        ("<Sign,3><Standard Format,2>", "", VARIABLE, "1234.5", "   \u{2}"),
+    ] {
+        let got = go(d, spec, region, source);
+        assert!(matches!(&got, Ok(t) if t == want), "{spec} {d}: want {want:?}, got {got:?}");
+    }
+    for n in ["0", "3", "4", "9"] {
+        for (sign, source) in [("<Sign>", D22), ("<Sign,1>", VARIABLE), ("<sign,3>", D22)] {
+            let spec = format!("{sign}<Standard Format,{n}>");
+            let got = go("0", &spec, "", source);
+            assert!(
+                matches!(&got, Err(Signal::Error(e)) if e.message == "Index was outside the bounds of the array."),
+                "{spec}: {got:?}"
+            );
+        }
+    }
+}
+
+/// A unit amount field takes its places beside `<Standard Format,2|3|4>`, with and without text, the same in every series.
+#[test]
+fn unit_amount_standard_formats_in_both_series() {
+    for version in ["27.0", "28.0"] {
+        for (spec, region, want) in [
+            ("<Standard Format,2>", "", "12.00"),
+            ("<Standard Format,2>", "de-DE", "12.00"),
+            ("<Standard Format,2>", "fr-CH", "12.00"),
+            ("<Standard Format,2> Y", "de-DE", "12.00 Y"),
+            ("<Standard Format,3> Y", "fr-CH", "12,00  Y"),
+            ("A <Standard Format,4>", "en-US", "A 12.00 "),
+        ] {
+            let got = go_on(version, "12", spec, region, AF2);
+            assert!(matches!(&got, Ok(t) if t == want), "{version} {spec} {region}: want {want:?}, got {got:?}");
+        }
+    }
+}
+
+/// `<precision,..>` in any spelling formats the stored value in every series.
+#[test]
+fn precision_in_any_case_in_both_series() {
+    for version in ["27.0", "28.0"] {
+        for source in [D22, FIELDREF] {
+            let got = go_on(version, "1234.5678912", "<PRECISION,0:3><Integer><Decimals>", "", source);
+            assert!(matches!(&got, Ok(t) if t == "1234.568"), "{version} {source}: {got:?}");
+        }
+    }
+}
+
+/// Not served: `<Sign>` before a standard format where nobody measured it, and the new strings under a region that nobody
+/// measured.
 #[test]
 fn strings_that_stay_refused() {
     for (spec, region, source) in [
-        ("<Sign><Standard Format,2>", "", D22),
         ("<Sign><Standard Format,2>", "", FIELDREF),
+        ("<Sign,1><Standard Format,1>", "", D22),
+        ("<Sign,2><Standard Format,2>", "", D22),
+        ("<Sign,1><Standard Format,2> x", "", D22),
+        ("<Sign,1><Standard Format,2>", "", AFX),
         ("<Integer><Comma,.><Decimals>", "sv-FI", D22),
         ("<Integer><Decimals>", "sv-FI", FIELDREF),
         ("<Integer><Comma,.><Decimals>", "da-DK", FIELDREF),
-        ("<Sign><Standard Format,2>", "de-DE", VARIABLE),
         ("<Sign><Standard Format,2>", "fr-CH", VARIABLE),
-        ("<Standard Format,2>", "de-DE", AF2),
-        ("<Standard Format,2>", "fr-CH", AF2),
     ] {
         let got = go("1234.5678912", spec, region, source);
         assert!(matches!(got, Err(Signal::Unsupported(_))), "{spec} {region}: {got:?}");
