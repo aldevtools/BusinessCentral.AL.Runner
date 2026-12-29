@@ -215,9 +215,10 @@ impl Session {
                 (_, TestCall::Other(m)) => Self::field_read(m),
                 _ => false,
             });
-        // A host page extension's triggers were not measured (`host_curr` reads the page's own).
+        // A host page extension's triggers and subscribers to the host were not measured (`host_curr` reads the page's own).
         card && stored
             && page_of(&engine, host).ext_triggers.is_empty()
+            && !engine.events.any_subscriber_of(object)
             && variable
             && h.host.is_none()
             && (h.test_open_edit() || h.trapped_static_run_with_record() || h.trapped_run_after_view_and_record())
@@ -229,7 +230,8 @@ impl Session {
 
     /// An open ListPart over a temporary table with OnAfterGetRecord and without OnFindRecord, OnNextRecord and
     /// OnAfterGetCurrRecord and no subscriber, holding no edit and no new line; its control has no Provider and no
-    /// SubPageView. Its page extensions add no code the read runs (`extensions_add_no_read_code`).
+    /// SubPageView, a `SubPageLink` with both `field()` and `const()` or none, and the properties of that bundle
+    /// (`part_properties_measured`). Its page extensions add no code the read runs (`extensions_add_no_read_code`).
     fn rebuild_part_measured(&self, host: &St, part_idx: usize, part: &St) -> bool {
         let engine = self.engine();
         let link_measured = page_of(&engine, host).controls[part_idx]
@@ -281,7 +283,6 @@ impl Session {
         const PLAIN: [&str; 2] = ["sourcetabletemporary", "extensible"];
         const BUNDLE: [&str; 3] = ["sourcetableview", "insertallowed", "deleteallowed"];
         let properties = &engine.program.objects[object].properties;
-        let has = |name: &str| properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
         let off = |name: &str| {
             properties
                 .iter()
@@ -289,10 +290,11 @@ impl Session {
         };
         if linked {
             let extra: Vec<&str> = PLAIN.iter().chain(&BUNDLE).copied().collect();
-            properties_within(engine, object, &extra)
-                && has("sourcetableview")
-                && off("insertallowed")
-                && off("deleteallowed")
+            // A view that only filters: a sorting or an order would change which row is first.
+            let filters_only = properties.iter().any(|(k, v)| {
+                k.eq_ignore_ascii_case("sourcetableview") && v.trim().to_ascii_lowercase().starts_with("where")
+            });
+            properties_within(engine, object, &extra) && filters_only && off("insertallowed") && off("deleteallowed")
         } else {
             properties_within(engine, object, &PLAIN)
         }
