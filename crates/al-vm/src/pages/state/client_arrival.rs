@@ -35,10 +35,8 @@ pub struct ClientArrival {
     pub step: Step,
     /// The open ended on no row because the view had none.
     pub opened_without_rows: bool,
-    /// How often a header field filled that page, over a stored table or as a tree (`pages/empty_open_refill.rs`).
-    pub fills: u8,
-    /// The write mark when the last action began.
-    pub action_writes: (i64, u64),
+    /// A header field filled that page, over a stored table or as a tree (`pages/empty_open_refill.rs`).
+    pub filled: bool,
     /// The running action's route to its row (`Session::note_client_row_at_action`).
     pub action_route: RowRoute,
     /// The running action read a later row once more before its trigger.

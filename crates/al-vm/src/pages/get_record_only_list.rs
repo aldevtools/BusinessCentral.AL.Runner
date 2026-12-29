@@ -232,6 +232,15 @@ impl Session {
     /// OnAfterGetRecord ran for another row (`holds_read_row`); `true` when it read. The one owner of that rule. Its callers say on which page and before which call: `validate_view_read_row` (ListValidateFilterRefresh.al:832, :1003, :1037, :1381, :1397, :1413) and
     /// `get_record_only_read_row`.
     pub(super) fn read_unread_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let unread = self.client_row_unread(st)?;
+        if unread {
+            self.populate_current(st)?;
+        }
+        Ok(unread)
+    }
+
+    /// The test of `read_unread_row`, without the read.
+    pub(super) fn client_row_unread(&mut self, st: &St) -> Result<bool, Signal> {
         let shape = {
             let s = st.borrow();
             !s.dirty && !s.draft && s.cursor == Cursor::Row && s.open
@@ -240,11 +249,7 @@ impl Session {
         if !shape || self.stored_row(&rec)?.is_none() {
             return Ok(false);
         }
-        if self.holds_read_row(st, &rec)? {
-            return Ok(false);
-        }
-        self.populate_current(st)?;
-        Ok(true)
+        Ok(!self.holds_read_row(st, &rec)?)
     }
 
     /// Whether the last OnAfterGetRecord of page `st` ran for the row `rec` stands on.
@@ -414,12 +419,16 @@ impl Session {
     /// Whether the read of the window ends with its rows, without the read of the first row again: on the page of
     /// `get_record_only_cell`, when a filter of the test page reads the view again from its first row (`opening` outside the
     /// open's own read; WrTests.al, variant W: WR_W_Lookup_FsItem `fsno:I3=ok:A3:A3 B3`, WR_W_Lookup_FsDocClear
-    /// `fsdoc:P2=ok:B1:B1 B2 B3 B4 B5`, against the open `O A1 .. B5 A1`).
+    /// `fsdoc:P2=ok:B1:B1 B2 B3 B4 B5`, against the open `O A1 .. B5 A1`), and on the page of `refilled_get_record_only`.
     pub(super) fn get_record_only_filter_refill(&mut self, st: &St, opening: bool) -> Result<bool, Signal> {
         let refill = {
             let s = st.borrow();
             opening && !s.open_read && s.open
         };
+        if refill && let Some(id) = self.refilled_get_record_only(st) {
+            assume(id);
+            return Ok(true);
+        }
         Ok(refill && self.get_record_only_rereads(st)?)
     }
 

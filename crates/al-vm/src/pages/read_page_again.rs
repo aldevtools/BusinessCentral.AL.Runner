@@ -19,9 +19,8 @@ impl Session {
             // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain `R:R1002;R:R1002;A:...`; corpus:"LT QG GoToKey Next Call").
             if read_after_goto {
                 self.read_after_goto_move(st, false)?;
-            }
-            // A later row the client reached by `Next` alone (`note_client_row_at_action`).
-            if read_unread_row {
+            } else if read_unread_row {
+                // A row the server did not read last (`note_client_row_at_action`).
                 self.populate_current(st)?;
             }
             self.sync_marked_row(st)?;

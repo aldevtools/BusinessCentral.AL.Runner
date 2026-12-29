@@ -17,9 +17,12 @@ impl Session {
     ///   "LT WR3 H2 Walk Tests": H2_45_last_ok `last=A20 A21..B22 ok=`, H2_40_last_ok `last=A20 B1..B20 ok=`);
     /// - Next, Previous and First inside the rows held: nothing (H2_45_next_44_first_next_44_ok `first=| ok=`).
     pub(super) fn get_record_only_move(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
-        if !st.borrow().window.holds_a_load() || !self.get_record_only_walks(st)? {
+        if !st.borrow().window.holds_a_load() {
             return Ok(None);
         }
+        let Some(id) = self.get_record_only_walks(st)? else {
+            return Ok(None);
+        };
         let key = self.row_key(&self.page_rec(st))?;
         let (at, rows, end_shown) = {
             let s = st.borrow();
@@ -49,7 +52,7 @@ impl Session {
             self.load_from_the_row_before_the_last(st)?;
         }
         self.read_client_row(st, target)?;
-        assume(Assumption::ListValidateFilterGetRecordOnly);
+        assume(id);
         Ok(Some(true))
     }
 
@@ -79,18 +82,19 @@ impl Session {
     /// H2_40_next_39_act_ok `B20 B20..B1 A20 ok=B20`, H2_40_next_39_val_ok). A later row that is not the last is not measured
     /// with more than a load above it: the caller asks only on the last row.
     pub(super) fn get_record_only_one_load_above(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.get_record_only_walks(st)? {
-            return Ok(false);
+        let id = self.get_record_only_walks(st)?;
+        if let Some(id) = id {
+            assume(id);
         }
-        assume(Assumption::ListValidateFilterGetRecordOnly);
-        Ok(true)
+        Ok(id.is_some())
     }
 
     /// Whether page `st` is the page of the H2 cells (corpus pull request 2703, "LT WR3 H2 Walk Tests" on a Worksheet, "LT WR3 H2
     /// List Tests" on a List): the page of `get_record_only_cell`, without the new line, on a stored row of the
     /// rows read from the start of the view, and no GoToKey, GoToRecord or Find...Field since the open. A page that offers the new
-    /// line and a list a GoToKey moved keep the answer of every other list.
-    fn get_record_only_walks(&mut self, st: &St) -> Result<bool, Signal> {
+    /// line and a list a GoToKey moved keep the answer of every other list. The page of `refilled_get_record_only` walks the same.
+    /// Returns the assumption the walk runs under.
+    fn get_record_only_walks(&mut self, st: &St) -> Result<Option<Assumption>, Signal> {
         let stands = {
             let s = st.borrow();
             s.cursor == Cursor::Row
@@ -112,6 +116,14 @@ impl Session {
                     )
                 })
         };
-        Ok(stands && self.get_record_only_cell(st)?)
+        if !stands {
+            return Ok(None);
+        }
+        if let Some(id) = self.refilled_get_record_only(st) {
+            return Ok(Some(id));
+        }
+        Ok(self
+            .get_record_only_cell(st)?
+            .then_some(Assumption::ListValidateFilterGetRecordOnly))
     }
 }

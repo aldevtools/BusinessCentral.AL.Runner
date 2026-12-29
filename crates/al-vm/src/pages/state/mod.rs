@@ -412,8 +412,6 @@ pub struct ValidateStart {
     pub filters: Vec<al_builtins::filter::FieldFilter>,
     /// The field values of the page's record when the OnValidate began (`refresh_new_line.rs` `get_record_free_cell`).
     pub fields: Vec<Value>,
-    /// The page's `saves_asked` when the OnValidate began.
-    pub saves_asked: u32,
     /// A save in the OnValidate moved a List from its new-row line onto the row page code found, in the cells of
     /// `refresh_new_line.rs` `found_row_cell`: the refresh reads the view as from that line (`validate_refresh_offers_line`).
     pub left_new_line: bool,
@@ -438,7 +436,6 @@ impl ValidateStart {
             key: r.key,
             expanded,
             writes: (0, 0),
-            saves_asked: 0,
             left_new_line: false,
             ran: None,
         }

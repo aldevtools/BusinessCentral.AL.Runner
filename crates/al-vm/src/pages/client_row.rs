@@ -58,7 +58,7 @@ impl Session {
         };
         let mut s = st.borrow_mut();
         s.client_arrival.opened_without_rows = none;
-        s.client_arrival.fills = 0;
+        s.client_arrival.filled = false;
         Ok(())
     }
 
@@ -87,7 +87,6 @@ impl Session {
     /// a refill (`RowRoute`). `reads_rows`: the action reads its row first. Returns whether to read it once more.
     pub(super) fn note_client_row_at_action(&mut self, st: &St, reads_rows: bool) -> Result<bool, Signal> {
         let step = st.borrow().client_arrival.step;
-        let action_writes = self.write_mark();
         let held_first = self.stands_on_first_held_row(st)?;
         let later_unread = !held_first && step == Step::UnreadNext;
         let plain = self.plain_refill_page(st)?;
@@ -122,12 +121,21 @@ impl Session {
                 action_route: route,
                 read_unread_row: read,
                 long_view,
-                action_writes,
                 ..s.client_arrival
             };
         }
         if read {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+        }
+        // `ClientArrival::read_unread_row` leaves this read out: the reads after the action are those of
+        // `reload_after_action_on_refilled_page`.
+        if reads_rows
+            && !read
+            && let Some(id) = self.refilled_get_record_only(st)
+            && self.client_row_unread(st)?
+        {
+            al_builtins::assumptions::assume(id);
+            return Ok(true);
         }
         Ok(read)
     }

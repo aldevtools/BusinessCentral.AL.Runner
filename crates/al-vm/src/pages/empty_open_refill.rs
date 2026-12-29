@@ -32,8 +32,14 @@ impl Session {
         start: &ValidateStart,
         by_update: bool,
     ) -> Result<bool, Signal> {
-        if st.borrow().client_arrival.fills == 0 {
-            return Ok(self.first_fill_is_built(st)? && self.load_from_rec_view(st, Load::First)?);
+        if !st.borrow().client_arrival.filled {
+            // A temporary table with MarkedOnly on or with `CurrPage.SaveRecord`: measured only with `CurrPage.Update`.
+            let unmeasured = !by_update && self.has_source(st) && {
+                let rec = self.page_rec(st);
+                let r = rec.borrow();
+                r.temporary && (r.marked_only || st.borrow().save_record_called)
+            };
+            return Ok(!unmeasured && self.first_fill_is_built(st)? && self.load_from_rec_view(st, Load::First)?);
         }
         if !self.refilled_rows_changed(st, start.writes)? {
             // An OnValidate that filled nothing: without `CurrPage.Update`, view and row as they were, the client keeps its rows.
@@ -86,33 +92,40 @@ impl Session {
                 && self.view_row_count(st)? < load_size() as i32)
     }
 
-    /// A second fill that kept the key. A third one is measured on a flat page with OnAfterGetRecord only and on a tree without row
-    /// triggers, not with `CurrPage.Update(true)` (`saved`).
-    fn later_fill_is_built(&mut self, st: &St, start: &ValidateStart, saved: bool) -> bool {
-        let rec = self.page_rec(st);
-        let third = !saved
-            && !self.declares(st, "onaftergetcurrrecord")
-            && self.declares(st, "onaftergetrecord") != self.has_tree_repeater(st);
-        let fills = st.borrow().client_arrival.fills;
-        st.borrow().cursor == Cursor::Row && rec.borrow().key == start.key && (fills == 1 || (fills == 2 && third))
+    /// A later fill that kept the key. With `CurrPage.Update(true)` (`saved`) and OnAfterGetRecord it is measured only on a page
+    /// without indentation.
+    fn later_fill_is_built(&self, st: &St, start: &ValidateStart, saved: bool) -> bool {
+        let kept_key = self.page_rec(st).borrow().key == start.key;
+        let indented = saved && self.declares(st, "onaftergetrecord") && {
+            let engine = self.engine();
+            page_of(&engine, st)
+                .controls
+                .iter()
+                .any(|c| c.kind == ir::ControlKind::Repeater && c.prop("indentationcolumn").is_some())
+        };
+        st.borrow().cursor == Cursor::Row && kept_key && !indented
     }
 
     /// Without `CurrPage.Update` the client saves its row before it loads the page: BC raises an error when the fill stored that
     /// row with other values, which is not built.
     fn client_row_cannot_be_saved(&mut self, st: &St, start: &ValidateStart) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
+        Ok(!rec.borrow().temporary && self.stored_with_other_values(&rec, &start.fields)?)
+    }
+
+    /// Whether the table of `rec` holds the row of `fields` with another value in a field of the table object.
+    fn stored_with_other_values(&mut self, rec: &crate::records::Rec, fields: &[Value]) -> Result<bool, Signal> {
+        let table = self.table(rec)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().fields = start.fields.clone().into();
+        probe.borrow_mut().fields = fields.to_vec().into();
         let Some(now) = self.stored_row(&probe)? else {
             return Ok(false);
         };
-        Ok(!rec.borrow().temporary
-            && table.fields.iter().enumerate().any(|(i, f)| {
-                f.stored
-                    && f.id < 2_000_000_000
-                    && !Self::same_values(std::slice::from_ref(&now[i]), std::slice::from_ref(&start.fields[i]))
-            }))
+        Ok(table.fields.iter().enumerate().any(|(i, f)| {
+            f.stored
+                && f.id < 2_000_000_000
+                && !Self::same_values(std::slice::from_ref(&now[i]), std::slice::from_ref(&fields[i]))
+        }))
     }
 
     /// Whether a row the client holds changed, or a row of the view was written, since the write mark `since`. The mark is
@@ -215,11 +228,7 @@ impl Session {
                 return Ok(false);
             }
         }
-        assume(if temporary {
-            Assumption::TempWorksheetRefillReadOrder
-        } else {
-            Assumption::StoredWorksheetHeaderFill
-        });
+        assume(Self::refill_assumption(temporary));
         if tree {
             rec.borrow_mut().filters = Self::full_view(&rec).borrow().filters.clone();
         }
@@ -242,7 +251,12 @@ impl Session {
         s.client_arrival.step = Step::Other;
         // A flat page over a temporary table goes on as any list.
         if !action && (tree || !temporary) {
-            s.client_arrival.fills += 1;
+            s.client_arrival.filled = true;
+        }
+        if action {
+            // The rows held are those of Rec's view, also when the action turned MarkedOnly on (`marked_only_action_ends`).
+            s.marked_action.refreshed = true;
+            s.marked_action.unbuilt = false;
         }
         Ok(true)
     }
@@ -257,39 +271,58 @@ impl Session {
     }
 
     /// Close and SetValue of a header field first read the client's row when OnAfterGetRecord ran for another row last
-    /// (`read_unread_row`), on a refilled page whose only row trigger is OnAfterGetRecord.
+    /// (`read_unread_row`).
     pub(in crate::pages) fn read_client_row_of_refilled_page(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().client_arrival.fills > 0
-            && self.declares(st, "onaftergetrecord")
-            && !self.declares(st, "onaftergetcurrrecord")
+        if let Some(id) = self.refilled_get_record_only(st)
             && self.read_unread_row(st)?
         {
-            assume(Assumption::StoredWorksheetHeaderFill);
+            assume(id);
         }
         Ok(())
     }
 
+    /// The refilled page whose only row trigger is OnAfterGetRecord: the client's late reads, moves and test filters go as on the
+    /// page of `get_record_only_cell`. Returns the assumption they run under; the caller sets it when it reads by the rule.
+    pub(super) fn refilled_get_record_only(&self, st: &St) -> Option<Assumption> {
+        let served = st.borrow().client_arrival.filled
+            && self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onaftergetcurrrecord");
+        served.then(|| Self::refill_assumption(self.page_rec(st).borrow().temporary))
+    }
+
+    fn refill_assumption(temporary: bool) -> Assumption {
+        if temporary {
+            Assumption::TempWorksheetRefillReadOrder
+        } else {
+            Assumption::StoredWorksheetHeaderFill
+        }
+    }
+
     /// An action ended on a refilled page: the client loads it from the view the action left, on Rec's row or the next one the view
-    /// holds (assumption `stored-worksheet-header-fill`: corpus-pr3060:"PGWF Act Tests"/F1_Read). An action that changed the rows,
-    /// saved or asked for `CurrPage.Update` is not measured. Returns whether it handled the refresh.
+    /// holds (assumption `stored-worksheet-header-fill`: corpus-pr3060:"PGWF Act Tests"/F1_Read), also when it wrote rows, turned
+    /// MarkedOnly on or ran `CurrPage.Update(false)`. Not measured: `CurrPage.Update(true)`, `CurrPage.SaveRecord`, and a change
+    /// of Rec that the action did not store (`client_saved`: the client stored it). Returns whether it handled the refresh.
     pub(super) fn reload_after_action_on_refilled_page(
         &mut self,
         st: &St,
         refresh_asked: bool,
+        client_saved: bool,
     ) -> Result<bool, Signal> {
-        let arrival = st.borrow().client_arrival;
-        if arrival.fills == 0 || !st.borrow().open {
+        if !st.borrow().client_arrival.filled || !st.borrow().open {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        if refresh_asked
+        let fields = rec.borrow().fields.to_vec();
+        if (refresh_asked && !st.borrow().refresh.update_false())
             || st.borrow().save_record_called
-            || self.refilled_rows_changed(st, arrival.action_writes)?
+            || client_saved
+            || self.stored_with_other_values(&rec, &fields)?
             || !self.settle_in_view(&rec)?
             || !self.load_from_rec_view(st, Load::Action)?
         {
             return self.refuse_row_after_update();
         }
+        st.borrow_mut().refresh.cancel_update();
         Ok(true)
     }
 
