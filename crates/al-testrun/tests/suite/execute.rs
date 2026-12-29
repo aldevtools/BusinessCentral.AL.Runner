@@ -70,6 +70,32 @@ fn an_error_in_on_run_is_a_failure_with_its_text() {
     assert_eq!(r[0].messages, vec!["before".to_string()]);
 }
 
+// A scratch run opens no company: a group 1 call of install code that only the assumption runs
+// (`group-one-filter-forms-other-variable`) ends with the install session, and the scratch code reads past its own set.
+#[test]
+fn a_group1_call_of_install_code_ends_before_the_scratch_code_runs() {
+    let rt = execute(vec![app(
+        "a",
+        &[(
+            "a.al",
+            "table 50101 Item { fields { field(1; No; Code[20]) { } field(2; Blocked; Boolean) { } } }
+            table 50102 Other { fields { field(1; No; Code[20]) { } field(2; Blocked; Boolean) { } } }
+            table 50103 Host { fields { field(1; K; Integer) { }
+                field(2; Cnt; Integer) { FieldClass = FlowField; CalcFormula = count(Other); } } }
+            codeunit 50104 Inst { Subtype = Install;
+                trigger OnInstallAppPerCompany() var Holder, Second: Record Item;
+                begin
+                    Holder.FilterGroup(1); Holder.SetRange(Blocked, false);
+                    Second.FilterGroup(1); Second.SetRange(Blocked, true);
+                end; }
+            codeunit 50100 Scratch { trigger OnRun() var G: Record Other; H: Record Host;
+                begin G.FilterGroup(1); G.SetRange(Blocked, true); G.FilterGroup(0); H.CalcFields(Cnt); end; }",
+        )],
+    )]);
+    let r = rt.results();
+    assert_eq!(r[0].outcome, Outcome::Pass, "{:?}", r[0].outcome);
+}
+
 #[test]
 fn the_codeunit_with_the_lowest_id_that_is_not_a_test_is_the_one_that_runs() {
     let rt = execute(vec![app(
