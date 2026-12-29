@@ -3,7 +3,7 @@
 # (ExpressionFieldCommaString on the 27 series, SeparatorOtherCombination on the others): a head row then names it too.
 # PINNED row: the head result is clean and differs from main only by main's id. ASSUMED row: the head runs through the entry
 # (a string outside the older corpus cases, a FieldRef, or a Length); the ids are the head result's.
-# Expected failures: the UnitAmount tests on the 27 series (AutoFormatType 2 keeps the variable's text there) and
+# Expected failures: AmountLoneStandard and the older UnitAmount tests on the 27 series (the variable's text there) and
 # AmountSignIntegerDecimals on the others (the test expects the 27 series answer).
 DFFS Tests::AmountSignIntegerDecimals	PINNED corpus:"LT R6901 Dec Field Format"	27
 DFFS Tests::AmountSignIntegerDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)	29
@@ -42,3 +42,12 @@ DFFS Tests::UnitAmountSignIntegerDecimals	PINNED corpus:"LT AT Precision Std For
 DFFS Tests::UnitAmountSignIntegerDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)	29
 DFFS Tests::ExpressionFieldCommaString	ASSUMED decimal-field-format-string (corpus PR 3028)	29
 DFFS Tests::ExpressionFieldString	PINNED corpus:"LT R6901 Dec Field Format"	29
+DFFS Lone Tests::AmountLoneStandard	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+DFFS Lone Tests::ExpressionFieldLoneStandardInALength	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Lone Tests::ExpressionFieldOtherSpelling	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+DFFS Lone Tests::FieldRefUnitAmountKeepsEveryDigit	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Lone Tests::UnitAmountDotAsSeparatorStaysRejected	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+DFFS Lone Tests::UnitAmountLoneStandardInALength	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Lone Tests::UnitAmountLoneStandardInAShortLength	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Lone Tests::UnitAmountOtherSpelling	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Lone Tests::UnitAmountOtherSpellingCutToTheVariablesText	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
