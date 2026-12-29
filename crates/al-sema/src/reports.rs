@@ -2004,6 +2004,9 @@ fn target_table(base_items: &[ir::ReportItem], item: ir::ItemAnchor) -> Option<u
     }
 }
 
+/// Why a target of `modify` or `add...` may be missing: an item of a same-app extension with a higher object id is not visible.
+const HIGHER_ID: &str = " (BC rejects the item of a same-app extension with a higher object id: AL0699)";
+
 /// The item of the report the DataItemLinkReference of `raw` names among the items `raw` stands in: the parent, or any item
 /// above it, at every place beside or in an item of the report, also through the extension's own items (assumption
 /// `report-dependency-sibling-items`). `parent`: the own item `raw` stands in.
@@ -2086,7 +2089,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
                 assumed |= is_foreign(item) && !(pinned_target(item) && measured_dependency_modify(sec));
                 modifies.push(modify_ir(cx, item, sec));
             }
-            None => reasons.push(format!("modify({name}): the report has no such data item")),
+            None => reasons.push(format!("modify({name}): the report has no such data item{HIGHER_ID}")),
         }
     }
     if modifies
@@ -2186,7 +2189,9 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
                     }
                 }
                 _ => {
-                    reasons.push(format!("add...({target}): the report has no such visible data item"));
+                    reasons.push(format!(
+                        "add...({target}): the report has no such visible data item{HIGHER_ID}"
+                    ));
                     None
                 }
             }

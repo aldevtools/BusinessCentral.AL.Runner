@@ -152,6 +152,49 @@ fn an_item_added_last_in_another_extensions_item_links_to_it() {
     );
 }
 
+/// The links to items above keep their rows in an extension that also places items by another extension's item (cell B2).
+#[test]
+fn a_consumer_of_another_extensions_item_links_above_its_parent() {
+    let source = format!(
+        r#"{} reportextension 62810 Owner extends "LS Report" {{ dataset {{ addlast(Par) {{ {} }} }} }}
+        reportextension 62811 Consumer extends "LS Report" {{ dataset {{ addafter(Itm) {{ {} }} addlast(Par) {{ {} }} }} }}"#,
+        base(),
+        item("Itm", "Par", ""),
+        item("Y", "Root", ""),
+        item("X", "Mid", "")
+    );
+    let test = link_test("anchor;Itm=1111;Y=11;X=111;");
+    passes_with(
+        &[(&source, &[]), (&test, &[0])],
+        &[Assumption::ReportDependencySiblingItems],
+        "B2",
+    );
+}
+
+/// An extension cannot name the item of a same-app extension with a higher object id: BC rejects it (AL0699).
+#[test]
+fn an_item_of_an_extension_with_a_higher_object_id_is_refused() {
+    for block in ["addafter(Itm)", "addlast(Itm)", "modify(Itm)"] {
+        let body = if block.starts_with("modify") {
+            "trigger OnAfterAfterGetRecord() begin end;".to_string()
+        } else {
+            item("Sub", "Itm", "")
+        };
+        let source = format!(
+            r#"{} reportextension 62811 Owner extends "LS Report" {{ dataset {{ addlast(Par) {{ {} }} }} }}
+            reportextension 62810 Consumer extends "LS Report" {{ dataset {{ {block} {{ {body} }} }} }}"#,
+            base(),
+            item("Itm", "Par", "")
+        );
+        let test = link_test("anchor;");
+        let (outcomes, _) = marked(&[(&source, &[]), (&test, &[0])]);
+        assert!(
+            matches!(&outcomes[..], [(_, Outcome::NotRun(why))] if why.contains("AL0699")),
+            "{block}: {outcomes:?}"
+        );
+    }
+}
+
 /// An extension of the report with a column, an item and a trigger, with a `requestpage` section or without one.
 fn saved(id: u32, tag: &str, page: bool) -> String {
     let section = if page {

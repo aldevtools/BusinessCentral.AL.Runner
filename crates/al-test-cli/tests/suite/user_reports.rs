@@ -4523,13 +4523,11 @@ fn dependency_report_extension_refuses_unmeasured_targets() {
     let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
     let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
     let test = include_str!("../fixtures/cross-app-report-items-tests.al");
-    for (from, to, refusal) in [
-        (
-            "DataItemLinkReference = AddedRow",
-            "DataItemLinkReference = BaseRow",
-            "DataItemLinkReference",
-        ),
-    ] {
+    for (from, to, refusal) in [(
+        "DataItemLinkReference = AddedRow",
+        "DataItemLinkReference = BaseRow",
+        "DataItemLinkReference",
+    )] {
         let changed = consumer.replace(from, to);
         let outcomes = dependency_report_outcomes(owner, &changed, test);
         assert!(
