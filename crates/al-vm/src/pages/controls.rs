@@ -1754,7 +1754,7 @@ impl Session {
             PageMethod::Enabled => self.test_control_enabled(st, idx),
             // A control of a part also answers what its part control says (see `part_visible_gate`).
             PageMethod::Visible => Ok(Value::Boolean(self.control_visible_in_part(st, idx)?)),
-            PageMethod::Invoke => self.action_invoke(st, idx),
+            PageMethod::Invoke => self.action_beside_other_pages(st, idx),
             PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup => self.navigate_settled(st, idx, m),
             // SetValue on a field of a cuegroup does nothing and raises nothing
             // (corpus:"Probe Cue Fixed Grid"/CueGroup_SetValue_IsSilentlyIgnored).

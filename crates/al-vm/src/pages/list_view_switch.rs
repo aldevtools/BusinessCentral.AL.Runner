@@ -96,7 +96,12 @@ impl Session {
                  1467)"
             ));
         }
-        if !read && !self.switch_read_unseen(st)? {
+        // Any other list reads the row it stands on too; only Edit after View or on a list opened for view stays refused there.
+        let seen = !read && !self.switch_read_unseen(st)?;
+        if seen && !edit && state == ListViewSwitch::None {
+            return self.switch_list_to_view_and_read(st);
+        }
+        if seen {
             return unsupported(format!(
                 "TestAction.Invoke of the built-in {name} of a list without a card where a page trigger, a page extension, a \
                  subscriber, a FlowField, an expression or part control or a changed row could see the row read again (BC \
@@ -128,6 +133,16 @@ impl Session {
             self.read_row_on_switch(st, stored)?;
         }
         Ok(switched)
+    }
+
+    /// View on a list opened for edit whose read of the row can be seen.
+    fn switch_list_to_view_and_read(&mut self, st: &St) -> Result<Value, Signal> {
+        {
+            let mut s = st.borrow_mut();
+            s.new_line = false;
+            s.list_view.switched_to_view();
+        }
+        self.switch_mode_and_read(st, PageMode::View)
     }
 
     /// Whether `st` is the list of corpus PR 1467 (merged; testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC

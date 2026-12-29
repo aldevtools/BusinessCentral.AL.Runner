@@ -105,6 +105,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         trap_adopted,
         test_methods_started,
         onvalidate_pages,
+        rows_beside_action,
         // An id count of TestPage.Close() calls, which install code never makes; only compared.
         query_message_deliveries: _,
     } = p;
@@ -158,6 +159,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && weaks.none(trap_adopted, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
+        && rows_beside_action.is_empty()
 }
 
 /// The first field (`events.<field>`) of the event subscriptions, what the Event Subscription table reports and the

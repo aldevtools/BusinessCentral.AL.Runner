@@ -817,6 +817,9 @@ pub(crate) struct PageClients {
     /// The pages whose control OnValidate runs now, innermost last (`Session::run_control_onvalidate`): page code's record calls
     /// on their Rec are recorded in that OnValidate (`Session::note_page_rec_call`).
     pub(crate) onvalidate_pages: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The stored rows the other open pages showed when the running action's trigger started, innermost action last
+    /// (`pages/read_page_again.rs`).
+    pub(crate) rows_beside_action: Vec<Vec<crate::pages::ShownStoredRow>>,
     /// How many unhandled OnQueryClosePage messages got an id (`CloseOutcome::query_message_failed`): only compared.
     pub(crate) query_message_deliveries: u64,
 }

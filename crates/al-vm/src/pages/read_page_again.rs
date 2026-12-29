@@ -1,4 +1,8 @@
-//! The reads of an action that did not call `CurrPage.Update` (`read_page_again`).
+//! When a page reads its row again: the reads of an action that did not call `CurrPage.Update` (`read_page_again`), a real
+//! View/Edit switch (`switch_mode_and_read`), and the row another page's action or OnValidate changed
+//! (`action_beside_other_pages`, `onvalidate_beside_other_pages`; al-runner issues 12427 and 12428). Whether that code changed
+//! the row is asked of the table: the stored row before the trigger against the one after the action. Cell names (C01, S10,
+//! ...) are the tests of the corpus pull request the assumption `testpage-row-reread` cites.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -109,4 +113,194 @@ impl Session {
         st.borrow_mut().window.from_start = true;
         Ok(())
     }
+
+    /// The built-in View or Edit that really changes the mode of `st`: a typed value is saved, then the page and its parts read
+    /// their current row again (`TestPageRowReread`: C01 to C03, U02, D01, D03, L01, L06). A typed value whose stored row
+    /// changed under the page is not saved and nothing is read (U03).
+    pub(super) fn switch_mode_and_read(&mut self, st: &St, mode: PageMode) -> Result<Value, Signal> {
+        let typed = st.borrow().dirty;
+        if typed && !self.typed_row_as_read(st)? {
+            return self.switch_mode(st, mode);
+        }
+        if typed {
+            assume(Assumption::TestPageRowReread);
+            self.save_row(st)?;
+        }
+        let v = self.switch_mode(st, mode)?;
+        for p in super::shown::shown_tree(st) {
+            if self.read_current_row_again(&p)? {
+                p.borrow_mut().mode_actions.note_row_read();
+            }
+        }
+        Ok(v)
+    }
+
+    /// Runs action `idx` of `st` as `action_invoke` does. The typed value of another page the test opened is saved first (U04,
+    /// U05, L10). After it, each other page whose current row the action's code changed reads that row again (S10 to S13, F03 to
+    /// F07, F13 to F15, D05, D06).
+    pub(super) fn action_beside_other_pages(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
+        self.save_typed_beside_action(st)?;
+        self.pages.rows_beside_action.push(Vec::new());
+        let r = self.action_invoke(st, idx);
+        let rows = self.pages.rows_beside_action.pop().unwrap_or_default();
+        let v = r?;
+        self.read_changed_rows(rows)?;
+        Ok(v)
+    }
+
+    /// The trigger of the running action of `st` starts, after the client's own save, which does not count (S08, S09, S16).
+    pub(super) fn note_rows_beside_action(&mut self, st: &St) -> Result<(), Signal> {
+        let rows = self.rows_of_other_pages(st)?;
+        if let Some(noted) = self.pages.rows_beside_action.last_mut() {
+            *noted = rows;
+        }
+        Ok(())
+    }
+
+    /// The trigger failed: what other pages show then is not measured.
+    pub(super) fn forget_rows_beside_action(&mut self) {
+        if let Some(noted) = self.pages.rows_beside_action.last_mut() {
+            noted.clear();
+        }
+    }
+
+    /// OnValidate (routine `r`) of control `idx` of `st`; other pages whose row it changed read it again (F11).
+    pub(super) fn onvalidate_beside_other_pages(&mut self, st: &St, idx: usize, r: usize) -> Result<Value, Signal> {
+        let rows = self.rows_of_other_pages(st)?;
+        let v = self.control_routine(st, idx, r)?;
+        self.read_changed_rows(rows)?;
+        Ok(v)
+    }
+
+    /// The pages the test itself opened and holds open beside the one `st` belongs to; none when the test did not open that one.
+    fn other_test_pages(&self, st: &St) -> Vec<St> {
+        let root = super::shown::shown_root(st);
+        let test_opened = |p: &St| {
+            let s = p.borrow();
+            s.open && s.opened_by_test && !s.modal && s.host.is_none() && s.running_action.is_none()
+        };
+        if !root.borrow().opened_by_test || root.borrow().modal {
+            return Vec::new();
+        }
+        let pages = self.events.pages_with_instance.iter().filter_map(std::rc::Weak::upgrade);
+        pages.filter(|p| !Rc::ptr_eq(p, &root) && test_opened(p)).collect()
+    }
+
+    /// Whether `st` stands on a row it can read again: not the new line, not a typed value, not a temporary source (T02).
+    fn shows_table_row(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.open && s.cursor == Cursor::Row && !s.draft && !s.dirty && self.has_source(st) && {
+            drop(s);
+            !self.page_rec(st).borrow().temporary
+        }
+    }
+
+    fn rows_of_other_pages(&mut self, st: &St) -> Result<Vec<ShownStoredRow>, Signal> {
+        let mut rows = Vec::new();
+        for root in self.other_test_pages(st) {
+            for page in super::shown::shown_tree(&root) {
+                if self.shows_table_row(&page)
+                    && let Some(stored) = self.stored_row(&self.page_rec(&page))?
+                {
+                    rows.push(ShownStoredRow { page, stored });
+                }
+            }
+        }
+        Ok(rows)
+    }
+
+    /// Each page of `rows` whose stored row is another one now reads it again. An unchanged row (F01, F02, F08, F09) and a
+    /// row that is gone (not measured) are left.
+    fn read_changed_rows(&mut self, rows: Vec<ShownStoredRow>) -> Result<(), Signal> {
+        for ShownStoredRow { page, stored } in rows {
+            if !self.shows_table_row(&page) {
+                continue;
+            }
+            let rec = self.page_rec(&page);
+            let Some(now) = self.stored_row(&rec)? else { continue };
+            if !self.same_stored_fields(&rec, &stored, &now)? {
+                assume(Assumption::TestPageRowReread);
+                self.read_current_row_again(&page)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the stored row of `st`, which holds a typed value, is still the one the page read.
+    fn typed_row_as_read(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.has_source(st) || st.borrow().cursor != Cursor::Row || st.borrow().draft {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let read = self.page_xrec_fields(st);
+        match self.stored_row(&rec)? {
+            Some(stored) => self.same_stored_fields(&rec, &read, &stored),
+            None => Ok(false),
+        }
+    }
+
+    /// Before an action of `st`: the typed value of another page is saved, and `st` reads its row again when that changed it.
+    /// A page or table with its own modify code is not measured.
+    fn save_typed_beside_action(&mut self, st: &St) -> Result<(), Signal> {
+        for page in self.other_test_pages(st) {
+            if !page.borrow().dirty || !self.has_source(&page) || self.page_rec(&page).borrow().temporary {
+                continue;
+            }
+            let object = page.borrow().object as usize;
+            let modify_code = self.declares(&page, "onmodifyrecord")
+                || self.declares_record_trigger(&page, &["onmodify"])
+                || self.engine().events.any_subscriber_of(object);
+            if modify_code || !self.typed_row_as_read(&page)? {
+                continue;
+            }
+            let own = if self.shows_table_row(st) { self.stored_row(&self.page_rec(st))? } else { None };
+            assume(Assumption::TestPageRowReread);
+            self.save_row(&page)?;
+            if let Some(stored) = own {
+                self.read_changed_rows(vec![ShownStoredRow { page: st.clone(), stored }])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The current row of `st`, read again: OnFindRecord(`=`), OnAfterGetRecord, OnAfterGetCurrRecord. A read nobody can see (no
+    /// row trigger, the same values) carries no assumption. `false`: no stored row to read.
+    fn read_current_row_again(&mut self, st: &St) -> Result<bool, Signal> {
+        let readable = {
+            let s = st.borrow();
+            s.open && s.cursor == Cursor::Row && !s.draft && !s.dirty
+        };
+        if !readable || !self.has_source(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let Some(stored) = self.stored_row(&rec)? else {
+            return Ok(false);
+        };
+        let before = rec.borrow().fields.to_vec();
+        if !self.nav_find(st, "=")? {
+            return Ok(false);
+        }
+        self.populate_current(st)?;
+        self.current_record_trigger(st, None)?;
+        let shown = rec.borrow().fields.to_vec();
+        let key = self.row_key(&rec)?;
+        let row_code = ["onfindrecord", "onaftergetrecord", "onaftergetcurrrecord"].iter().any(|t| self.declares(st, t))
+            || self.engine().events.any_subscriber_of(st.borrow().object as usize);
+        if row_code || !Self::same_values(&before, &shown) {
+            assume(Assumption::TestPageRowReread);
+        }
+        if let Some(w) = st.borrow_mut().window.iter_mut().find(|w| Self::same_key(&w.key, &key)) {
+            w.stored = stored;
+            w.shown = shown;
+        }
+        self.shown_refresh(st);
+        Ok(true)
+    }
+}
+
+/// A page and the stored row it stood on.
+pub(crate) struct ShownStoredRow {
+    page: St,
+    stored: Vec<Value>,
 }
