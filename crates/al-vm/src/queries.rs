@@ -717,6 +717,7 @@ impl Session {
             al_builtins::value::LibraryValue::OutStream(blob, ..) => blob.clone(),
             _ => return unsupported("Query.SaveAsCsv to something that is not an OutStream"),
         };
+        al_builtins::file_streams::write_mode_check(&blob)?;
         let cols: Vec<usize> = (0..def.columns.len())
             .filter(|&c| !def.columns[c].filter_element)
             .collect();

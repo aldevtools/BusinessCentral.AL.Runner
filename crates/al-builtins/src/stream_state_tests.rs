@@ -4,6 +4,10 @@
 use super::*;
 use crate::stream::{Encoding, new_blob};
 use crate::stream_borrowed::{Route, keep_position, measured_next, write_routed};
+use crate::value::{LibraryValue, Value};
+use crate::library_kind::LibraryKind;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 fn file(bytes: &[u8]) -> BlobRef {
     let b = new_blob();
@@ -138,17 +142,34 @@ fn an_assigned_stream_is_the_closed_one() {
     assert!(closed(&b));
 }
 
-/// With a second OutStream, before or after the save, no cell measures the error: main's answer.
 #[test]
-fn a_file_with_two_streams_stays_open() {
-    let after = saved_as_csv(b"");
-    file_out_opened(&mut after.borrow_mut(), true, true);
-    assert!(!closed(&after));
+fn a_second_stream_does_not_open_a_closed_file_again() {
     let before = file(b"");
     file_out_opened(&mut before.borrow_mut(), false, false);
     file_out_opened(&mut before.borrow_mut(), true, false);
     write_routed(&before, b"CSV", Route::SaveAsCsv).expect("served");
-    assert!(!closed(&before));
+    assert!(closed(&before));
+    let after = saved_as_csv(b"");
+    crate::file_streams::stream_created(&mut after.borrow_mut(), false);
+    assert!(closed(&after));
+    assert!(crate::file_streams::behind_check(&after.borrow(), "File.Len").is_err());
+}
+
+#[test]
+fn an_old_stream_writes_into_the_file_opened_again_after_close() {
+    let old = saved_as_csv(b"");
+    let reopened = file(b"");
+    crate::file_streams::al_file_reopened(&old, &reopened);
+    assert!(closed(&old), "without File.Close nothing changes");
+    crate::file_streams::al_file_closed(&mut old.borrow_mut());
+    assert!(!closed(&old), "behind Close a write gives main's answer");
+    crate::file_streams::al_file_reopened(&old, &reopened);
+    let stream = LibraryValue::OutStream(old, Encoding::default(), None, Some(0), Default::default());
+    let stream = Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(stream)));
+    crate::file_streams::write_text_check(Some(&stream)).expect("writes");
+    let Value::Library(_, h) = &stream else { unreachable!() };
+    let LibraryValue::OutStream(now, ..) = &*h.borrow() else { unreachable!() };
+    assert!(std::sync::Arc::ptr_eq(now, &reopened));
 }
 
 #[test]

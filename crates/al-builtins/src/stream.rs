@@ -2031,6 +2031,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             return unsupported("InStream.ReadText with a length that is not an Integer (not pinned)");
         }
     };
+    crate::file_streams::read_text_check(r.as_deref())?;
     if a.len() > 2 {
         return unsupported("InStream.ReadText with more arguments (not pinned)");
     }

@@ -189,8 +189,12 @@ fn create(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         ..FileHandle::default()
     };
     with_file(r, |s| {
+        let blob = file_blob();
+        if s.name == name {
+            crate::file_streams::al_file_reopened(&s.blob, &blob);
+        }
         s.name.clone_from(&name);
-        s.blob = file_blob();
+        s.blob = blob;
         s.enc = enc;
         s.open = true;
         s.writable = true;
@@ -236,6 +240,9 @@ fn open(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             blob.borrow_mut().written = false;
         } else if let Some(mark) = placeholder {
             blob.borrow_mut().put_mark(mark);
+        }
+        if s.name == name {
+            crate::file_streams::al_file_reopened(&s.blob, &blob);
         }
         s.name.clone_from(&name);
         s.blob = blob;
@@ -286,6 +293,9 @@ fn create_temp(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
 fn close(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let (closed, pending) = with_file(r, |s| {
         let was = std::mem::take(&mut s.open);
+        if was {
+            crate::file_streams::al_file_closed(&mut s.blob.borrow_mut());
+        }
         let closed = (was && !s.temp).then(|| {
             let handle = FileHandle {
                 write_mode: s.write_mode,
@@ -339,6 +349,7 @@ fn close(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
 fn write(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     with_file(r, |s| {
         open_file_needed(s, "File.Write")?;
+        crate::file_streams::behind_check(&s.blob.borrow(), "File.Write")?;
         s.blob.borrow().observe()?;
         if !s.writable {
             return unsupported("File.Write on a file opened without WriteMode (error text not pinned)");
@@ -386,6 +397,7 @@ fn write(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
 fn len(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     with_file(r, |s| {
         open_file_needed(s, "File.Len")?;
+        crate::file_streams::behind_check(&s.blob.borrow(), "File.Len")?;
         // The length of content carried unread (`stream::is_carried_mark`) is a look at it; a placeholder report output's is
         // known only to be greater than 0 (`placeholder_output::size`).
         let buf = s.blob.borrow();
@@ -433,6 +445,7 @@ fn seek(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
                 "the rest of the text of File.Seek's negative-position error (corpus:\"LT P110 File Read Seek\"/P110_Seek `seek_negative` pins it up to its first quote)",
             ))));
         }
+        crate::file_streams::behind_check(&s.blob.borrow(), "File.Seek")?;
         // An OutStream that already exists keeps writing at its own place; only a seek to the start of such a file is measured.
         if s.handle.out_streams > 0 && pos != 0 {
             return unsupported(
@@ -469,11 +482,15 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
         }
         let stream_gen = {
             let second = s.handle.out_streams > 0;
+            // While Query.SaveAsCsv holds the underlying stream closed BC still gives a stream, and a write into it raises.
+            let closed = crate::file_streams::is_closed(&s.blob.borrow());
             // On main the first stream stands behind what it wrote: the guard below asks about that place.
             let mains_place_is_unknown =
-                second && !s.seeked && crate::stream_borrowed::to_mains_place(&s.blob).is_err();
+                second && !s.seeked && !closed && crate::stream_borrowed::to_mains_place(&s.blob).is_err();
             let mut buf = s.blob.borrow_mut();
-            let at = if s.seeked {
+            let at = if closed && !s.seeked {
+                buf.write_pos
+            } else if s.seeked {
                 if s.file_pos != 0 {
                     return unsupported(
                         "File.CreateOutStream after the file was written (where it writes is not pinned)",
@@ -492,6 +509,7 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
             };
             buf.write_pos = at;
             crate::stream_state::file_out_opened(&mut buf, second, s.seeked);
+            crate::file_streams::stream_created(&mut buf, s.seeked);
             // Without a Seek both streams write in turn, as on main; after a Seek an older stream's place is not measured.
             if s.seeked {
                 // The Seek chose the position, not a writer (`stream_borrowed::position_measured`, `to_mains_place`).
