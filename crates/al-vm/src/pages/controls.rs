@@ -1053,7 +1053,7 @@ impl Session {
                 ir::Binding::Field(pos) => {
                     self.ret_used = false;
                     let rec = rec.clone().expect("rec-bound");
-                    self.validate_table_field(st, &rec, pos, parsed.clone())
+                    self.validate_beside_other_pages(st, |s| s.validate_table_field(st, &rec, pos, parsed.clone()))
                         .inspect_err(|_| from_validation.set(true))?;
                     let before = before.as_deref().expect("rec-bound");
                     self.validate_step_begin(st, pos, before, was_dirty, &ext_after)?;

@@ -719,7 +719,7 @@ impl Session {
         let start = Some(begun);
         let outer = std::mem::replace(&mut st.borrow_mut().control_onvalidate, start);
         self.pages.onvalidate_pages.push(st.clone());
-        let result = self.onvalidate_beside_other_pages(st, idx, r);
+        let result = self.validate_beside_other_pages(st, |s| s.control_routine(st, idx, r));
         self.pages.onvalidate_pages.pop();
         let mut s = st.borrow_mut();
         let inner = std::mem::replace(&mut s.control_onvalidate, outer);
