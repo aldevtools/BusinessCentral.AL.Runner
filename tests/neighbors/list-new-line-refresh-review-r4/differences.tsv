@@ -1,4 +1,0 @@
-# key	entry
-K Tests::Fld_LoadF	ASSUMED list-header-filter-new-line (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
-K Tests::OtherFld_Insert	ASSUMED failed-insert-after-table-write,list-header-filter-new-line (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
-K Tests::View_LoadF	ASSUMED list-header-filter-new-line (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
