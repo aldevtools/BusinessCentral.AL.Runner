@@ -192,8 +192,7 @@ fn a_failed_second_bind_replaces_the_earlier_error() {
 /// inner exception and the unredacted text, corpus PR 3062 "BLE Last Error Tests").
 #[test]
 fn the_exception_object_and_the_flagged_text_of_a_failure() {
-    let object =
-        "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException|Yes|Yes|Yes|Yes|Yes|Yes";
+    let object = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException|Yes|Yes|Yes|Yes|Yes|Yes";
     assert_eq!(run("ObjectAfterUsedBind"), object);
     assert_eq!(run("ObjectAfterStatementUnbind"), object);
     assert_eq!(
