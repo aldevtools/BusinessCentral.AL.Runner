@@ -68,31 +68,6 @@ codeunit 50121 "Repro Tests"
     end;
 
     [Test]
-    procedure A_ThirdFill()
-    var
-        ReproPage: TestPage "Repro A";
-    begin
-        OpenA(ReproPage);
-        ReproPage.Preset.SetValue('X');
-        ReproPage.Preset.SetValue('Y');
-        ReproPage.Preset.SetValue('Z');
-        BothLines(ReproPage);
-        ReproPage.Close();
-    end;
-
-    [Test]
-    procedure A_ActionAfterSavedFill()
-    var
-        ReproPage: TestPage "Repro A";
-    begin
-        OpenA(ReproPage);
-        ReproPage.SavedPreset.SetValue('X');
-        ReproPage.Idle.Invoke();
-        BothLines(ReproPage);
-        ReproPage.Close();
-    end;
-
-    [Test]
     procedure B_FilterAtOpen()
     var
         ReproPage: TestPage "Repro B";
@@ -179,6 +154,32 @@ codeunit 50121 "Repro Tests"
         ReproPage.Preset.SetValue('X');
         ReproPage.First();
         Same('1', ReproPage."Line No.".Value());
+        ReproPage.Close();
+    end;
+
+    // The refused steps come last: a test after a refused one is flagged for that alone.
+    [Test]
+    procedure Neighbor_ThirdFill()
+    var
+        ReproPage: TestPage "Repro A";
+    begin
+        OpenA(ReproPage);
+        ReproPage.Preset.SetValue('X');
+        ReproPage.Preset.SetValue('Y');
+        ReproPage.Preset.SetValue('Z');
+        BothLines(ReproPage);
+        ReproPage.Close();
+    end;
+
+    [Test]
+    procedure Neighbor_ActionAfterSavedFill()
+    var
+        ReproPage: TestPage "Repro A";
+    begin
+        OpenA(ReproPage);
+        ReproPage.SavedPreset.SetValue('X');
+        ReproPage.Idle.Invoke();
+        BothLines(ReproPage);
         ReproPage.Close();
     end;
 }

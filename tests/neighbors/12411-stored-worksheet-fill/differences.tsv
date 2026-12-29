@@ -6,5 +6,5 @@ Repro Tests::B_FilterAtOpen	ASSUMED stored-worksheet-header-fill (corpus PR 3060
 Repro Tests::C_SecondKey	ASSUMED stored-worksheet-header-fill (corpus PR 3060)
 Repro Tests::D_Tree	ASSUMED stored-worksheet-header-fill (corpus PR 3060)
 Repro Tests::E_FlowFilterAndTrigger	ASSUMED stored-worksheet-header-fill (corpus PR 3060)
-Repro Tests::A_ActionAfterSavedFill	REFUSED CurrPage.Update on a page that shows no row
-Repro Tests::A_ThirdFill	REFUSED CurrPage.Update on a page that shows no row
+Repro Tests::Neighbor_ActionAfterSavedFill	REFUSED CurrPage.Update on a page that shows no row
+Repro Tests::Neighbor_ThirdFill	REFUSED CurrPage.Update on a page that shows no row
