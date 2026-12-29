@@ -371,8 +371,6 @@
 57409 Gsf_FrTxt_Empty
 57409 Gsf_RecTxt_TwoValuesOr
 57409 Int0_Bool
-57412 FilterGroup1_FieldRef
-57412 FilterGroup1_Record
 57561 EvaluateBack
 57561 WithLength
 58735 NewLine_SortedLiteralRelationLaterValueControlOnMarkFieldWithRelatedRowInactive_ShowsAndSavesTheRow
@@ -3178,13 +3176,6 @@
 78000 Letters_July1_B
 78000 Letters_March18_B
 78000 Letters_Original_B
-78032 GetResourceAsJson_Values_InstallPerCompany
-78032 GetResourceAsText_Stream_InstallPerCompany
-78032 InstallPerCompany_SameAsTestSession
-78032 ListResources_All_InstallPerCompany
-78032 ListResources_GlobalFilters_InstallPerCompany
-78032 ListResources_Order_InstallPerCompany
-78032 ListResources_PathFilters_InstallPerCompany
 78043 Full_C1
 78043 Full_C2
 78043 Full_C3
@@ -3753,7 +3744,6 @@
 78662 Pick_Lookup_Ok
 78662 Pick_Lookup_Peekerr
 78662 Pick_Lookup_Peekok
-78728 ByValue_Group1Filter_OtherInstance
 78756 ReportPublisher_IncludeSender_Group0
 78756 ReportPublisher_IncludeSender_RichView
 78756 ReportPublisher_NoSender_Group0
@@ -6219,8 +6209,6 @@
 97925 GoToRecord_TheRowOpenViewShows
 97925 GoToRecord_TheSameRowTwice
 97926 FieldNo_KeyFieldSetViewInGroup1ByAnother_ReturnsFieldNumbers
-97926 FieldNo_PageRecSetRangeInOnOpenPageGroup1_ReturnsFieldNumbers
-97926 FieldNo_RecordRefFieldRefSetRangeInGroup1_ReturnsFieldNumbers
 97926 FieldNo_RecordRefSetViewInGroup1_ReturnsFieldNumbers
 97926 FieldNo_SetViewInGroup1ByAnother_ReturnsFieldNumbers
 97926 FieldNo_TemporaryRecordSetRangeInGroup1_ReturnsFieldNumbers
@@ -6281,12 +6269,6 @@
 97956 ArrayLen_Global5D_RuntimeDim
 97956 ArrayLen_Local4D_RuntimeDim
 97956 ArrayLen_Local5D_RuntimeDim
-98480 G1S_A_SameInstallSession
-98480 G1S_B_OtherAppInstallSession
-98480 G1S_LoginFilter_ClearedInInstallCode
-98480 G1S_Main_InstallSession
-98480 G1S_PerCompany_AllSessions
-98480 G1S_TestSession
 99520 CardNew_Close_PageInsertRecordError
 99520 Card_Close_AfterEdit_ClosePageConfirmUnhandled
 99520 Card_Close_NoEdit_ClosePageConfirmUnhandled
@@ -6415,7 +6397,6 @@
 99534 RecZ_FlowRange_Fails
 99534 RecZ_FlowRange_PlainCommit
 99534 RecZ_G1_Ends
-99534 RecZ_G1_Fails
 99534 RecZ_G1_PlainCommit
 99534 RecZ_G2FlowKey_Ends
 99534 RecZ_G2FlowKey_Fails
