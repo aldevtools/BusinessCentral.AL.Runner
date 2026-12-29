@@ -12,8 +12,10 @@ source expression	array element	corpus-pr3030:"LT VTM Move Tests"/SourceArrayEle
 source expression	ternary of Variants	corpus-pr3030:"LT VTM Move Tests"/SourceArrayElementAndTernary
 source expression	procedure result	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
 source expression	interface method result	corpus-pr3030:"LT VTM Move Tests"/SourceInterfaceAndNamedReturnValue
-source expression	ternary with an arm that is no Variant	NOT MEASURED no cell; main's plain store
-source expression	global of a base page read in its extension	NOT MEASURED no cell; main's plain store
+source expression	ternary with one Variant arm	corpus-pr3030:"LT VTM Base Tests"/TernaryWithOneVariantArm
+source expression	ternary of two records	corpus-pr3030:"LT VTM Base Tests"/TernaryOfAssignedVariantAndOfTwoRecords
+source expression	protected Variant of the base page or table	corpus-pr3030:"LT VTM Base Tests"/PageVariantReadInExtension
+source expression	protected Variant of another extension	corpus-pr3030:"LT VTM Base Tests"/ExtensionVariantReadInOtherExtension
 taker	assignment to a local	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
 taker	assignment to a global	corpus-pr3030:"LT VTM Move Tests"/TargetArrayElementAndGlobal
 taker	assignment to an array element	corpus-pr3030:"LT VTM Move Tests"/TargetArrayElementAndGlobal
