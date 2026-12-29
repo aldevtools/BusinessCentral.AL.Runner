@@ -129,13 +129,6 @@ codeunit 77330 "BERP Tests"
 
     [Test]
     [HandlerFunctions('Handler')]
-    procedure EmptyText()
-    begin
-        Run('empty');
-    end;
-
-    [Test]
-    [HandlerFunctions('Handler')]
     procedure SpaceInAVariant()
     begin
         Run('variant');
@@ -153,13 +146,6 @@ codeunit 77330 "BERP Tests"
     procedure TwoBlankCaptions()
     begin
         Run('two blanks');
-    end;
-
-    [Test]
-    [HandlerFunctions('Handler')]
-    procedure BlankNameWithoutCaption()
-    begin
-        Run('named');
     end;
 
     [Test]
@@ -209,8 +195,6 @@ codeunit 77330 "BERP Tests"
                 Page.Plain.SetValue(' ');
             'three':
                 Page.Plain.SetValue('   ');
-            'empty':
-                Page.Plain.SetValue('');
             'variant':
                 begin
                     Boxed := ' ';
@@ -220,8 +204,6 @@ codeunit 77330 "BERP Tests"
                 Page.Third.SetValue(' ');
             'two blanks':
                 Page.TwoBlanks.SetValue(' ');
-            'named':
-                Page.Named.SetValue(' ');
             'record':
                 Page.OfRecord.SetValue(' ');
             'element':
@@ -229,6 +211,40 @@ codeunit 77330 "BERP Tests"
             'extension':
                 Page.Extended.SetValue(' ');
         end;
+        Page.OK().Invoke();
+    end;
+}
+
+// In a codeunit of their own: both fail on main and on this head, and a refused test before them would change their message.
+codeunit 77331 "BERP Error Tests"
+{
+    Subtype = Test;
+
+    var
+        Named: Boolean;
+
+    [Test]
+    [HandlerFunctions('Handler')]
+    procedure EmptyText()
+    begin
+        Report.Run(Report::"BERP Report");
+    end;
+
+    [Test]
+    [HandlerFunctions('Handler')]
+    procedure BlankNameWithoutCaption()
+    begin
+        Named := true;
+        Report.Run(Report::"BERP Report");
+    end;
+
+    [RequestPageHandler]
+    procedure Handler(var Page: TestRequestPage "BERP Report")
+    begin
+        if Named then
+            Page.Named.SetValue(' ')
+        else
+            Page.Plain.SetValue('');
         Page.OK().Invoke();
     end;
 }

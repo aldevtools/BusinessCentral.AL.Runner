@@ -8,6 +8,6 @@ blank captions	cells	1
 in a Variant	cells	no
 modify of an extension	cells	no
 OnValidate	rule
-group depth	rule
+group depth	no-shape	the gate does not read the parent of the control; depth is never a shape (CLAUDE.md rule 3)
 opened by	rule
 processing only	rule
