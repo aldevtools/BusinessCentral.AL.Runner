@@ -70,7 +70,9 @@ fn a_named_build_is_the_service_tier_of_a_run_with_every_package_on_disk() {
     let root = tempfile::tempdir().unwrap();
     let out = run(root.path(), &["--bc-version", NAMED]);
     assert!(
-        out.contains(&format!("the .NET runtime of BC build {NAMED}'s service tier is not known")),
+        out.contains(&format!(
+            "the .NET runtime of BC build {NAMED}'s service tier is not known"
+        )),
         "{out}"
     );
 }
@@ -88,7 +90,9 @@ fn a_named_build_is_not_replaced_by_another_extracted_build() {
     );
     let out = run(root.path(), &["--bc-version", NAMED]);
     assert!(
-        out.contains(&format!("the .NET runtime of BC build {NAMED}'s service tier is not known")),
+        out.contains(&format!(
+            "the .NET runtime of BC build {NAMED}'s service tier is not known"
+        )),
         "{out}"
     );
 }

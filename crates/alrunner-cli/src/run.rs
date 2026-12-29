@@ -1322,8 +1322,7 @@ fn test_inner(
     }
     let from_packages = choice.from_packages;
     let mut build_rule = choice.rule;
-    let preferred = choice.preferred;
-    let preferred_build = preferred.clone();
+    let preferred_build = choice.preferred.clone();
     // `--company-data demotool`: the DemoTool of the release is one more dependency app, and its codeunit builds the
     // company in the install baseline (`demotool.rs`).
     // Off by default (owner decision 2026-10-23): a company build needs `--experimental-company-builds`, also for a
@@ -1334,7 +1333,7 @@ fn test_inner(
     let provision = Provision {
         cache_dir: a.cache_dir.clone(),
         download: !a.no_download,
-        query: target::build_query(a.bc_version.as_deref(), &chosen, floor_versions).with_preferred(preferred),
+        query: target::build_query(a.bc_version.as_deref(), &chosen, floor_versions).with_preferred(choice.preferred),
         local_artifacts: al_deps::cache::bcartifacts_sandbox_from_env(),
         country: country.clone(),
     };
@@ -1615,15 +1614,7 @@ fn test_inner(
         .collect();
 
     laps.lap(Part::Prepare);
-    let (run_build, build_note) = crate::run_build::of_run(
-        dependencies.build.as_ref(),
-        a.bc_version.as_deref(),
-        crate::run_build::system_version(&dependencies),
-        &provision,
-    );
-    if let Some(note) = build_note {
-        eprintln!("{note}");
-    }
+    let run_build = crate::run_build::of_run(&dependencies, a.bc_version.as_deref(), &provision);
     let (sidecar_cfg, renderer) = crate::service_tier::sidecar_and_renderer(
         a,
         run_build.as_ref(),

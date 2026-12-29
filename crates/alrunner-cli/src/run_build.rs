@@ -12,8 +12,18 @@ pub fn named(bc_version: Option<&str>) -> Option<BuildId> {
     bc_version.and_then(|v| BuildId::parse(v).ok())
 }
 
+/// The build of the run over its loaded `dependencies`, printing the line [`choose`] gives.
+pub fn of_run(dependencies: &Dependencies, bc_version: Option<&str>, provision: &Provision) -> Option<BuildId> {
+    let system = system_version(dependencies);
+    let (build, note) = choose(dependencies.build.as_ref(), bc_version, system, provision);
+    if let Some(note) = note {
+        eprintln!("{note}");
+    }
+    build
+}
+
 /// The version of the platform package `System.app` among the loaded dependencies.
-pub fn system_version(dependencies: &Dependencies) -> Option<&str> {
+fn system_version(dependencies: &Dependencies) -> Option<&str> {
     let id = al_deps::select::SYSTEM_APP_ID;
     let at = dependencies.apps.iter().position(|a| a.id.eq_ignore_ascii_case(id))?;
     dependencies.manifests.get(at).map(|m| m.version.as_str())
@@ -24,7 +34,7 @@ pub fn system_version(dependencies: &Dependencies) -> Option<&str> {
 ///
 /// The version of the local packages: the build of the tests or of the Microsoft packages (`Provision::query`'s
 /// preferred build), else the major and minor of `System.app`'s version `system`, which is no build number.
-pub fn of_run(
+fn choose(
     feed: Option<&ArtifactUse>,
     bc_version: Option<&str>,
     system: Option<&str>,
@@ -85,18 +95,12 @@ mod tests {
     fn build_of(bc_version: Option<&str>, system: Option<&str>, extracted: &[&str]) -> Option<String> {
         let t = tempfile::tempdir().unwrap();
         let p = provision(t.path(), bc_version, extracted);
-        of_run(None, bc_version, system, &p)
-            .0
-            .map(|b| b.to_string())
+        choose(None, bc_version, system, &p).0.map(|b| b.to_string())
     }
 
     #[test]
     fn a_four_part_bc_version_is_the_build_whether_or_not_it_is_extracted() {
-        let got = build_of(
-            Some("29.0.1.1"),
-            SYSTEM,
-            &["29.0.1.1", "29.1.2.2"],
-        );
+        let got = build_of(Some("29.0.1.1"), SYSTEM, &["29.0.1.1", "29.1.2.2"]);
         assert_eq!(got.as_deref(), Some("29.0.1.1"));
         let got = build_of(Some("29.0.1.1"), SYSTEM, &["29.1.2.2"]);
         assert_eq!(got.as_deref(), Some("29.0.1.1"));
@@ -125,7 +129,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let mut p = provision(t.path(), None, &["29.1.2.2"]);
         p.query = p.query.with_preferred(named(Some("29.0.7.7")));
-        let (build, note) = of_run(None, None, None, &p);
+        let (build, note) = choose(None, None, None, &p);
         assert_eq!(build.map(|b| b.to_string()).as_deref(), Some("29.1.2.2"));
         assert!(note.unwrap().contains("29.0.7.7"));
     }
