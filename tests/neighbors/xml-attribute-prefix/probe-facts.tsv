@@ -27,7 +27,7 @@ order with Add	set before Add	corpus-pr3069:"XAP Prefix Tests"/X06_SetBeforeAddS
 order with Add	set after Add	corpus-pr3069:"XAP Prefix Tests"/X07_SetAfterAddSameDefault
 write target	Text	corpus-pr3069:"XAP Prefix Tests"/X01_NsElementOtherNs
 write target	OutStream	corpus-pr3069:"XAP Prefix Tests"/X19_Streams
-write target	InnerXml	NOT MEASURED in corpus PR 3069
+write target	InnerXml	corpus-pr3069:"XAP Prefix Tests"/X26_InnerDefaultNsChild
 other change	set again	corpus-pr3069:"XAP Prefix Tests"/X18_Overwrite
 other change	Remove	corpus-pr3069:"XAP Prefix Tests"/X23_Remove
 other change	parent attribute	corpus-pr3069:"XAP Prefix Tests"/X24_ParentHasAttr
@@ -36,3 +36,14 @@ attribute namespace	XML namespace	NOT MEASURED in corpus PR 3069
 element name	xml prefix	NOT MEASURED in corpus PR 3069
 ancestor declaration	prefix rebound closer	NOT MEASURED in corpus PR 3069
 write target	XmlWriteOptions	NOT MEASURED in corpus PR 3069
+InnerXml element depth	1	corpus-pr3069:"XAP Prefix Tests"/X26_InnerDefaultNsChild
+InnerXml element depth	2	corpus-pr3069:"XAP Prefix Tests"/X28_InnerNested
+InnerXml element depth	3	corpus-pr3069:"XAP Prefix Tests"/X36_InnerDepthThree
+InnerXml made-up prefix count	1	corpus-pr3069:"XAP Prefix Tests"/X26_InnerDefaultNsChild
+InnerXml made-up prefix count	2	corpus-pr3069:"XAP Prefix Tests"/X32_InnerThreeNamespaces
+InnerXml made-up prefix count	3	corpus-pr3069:"XAP Prefix Tests"/X32_InnerThreeNamespaces
+InnerXml declaration above the element	none	corpus-pr3069:"XAP Prefix Tests"/X26_InnerDefaultNsChild
+InnerXml declaration above the element	on the receiver	corpus-pr3069:"XAP Prefix Tests"/X34_InnerReceiverDeclares
+InnerXml declaration above the element	above the receiver	corpus-pr3069:"XAP Prefix Tests"/X35_InnerDeclaredAboveReceiver
+InnerXml declaration above the element	two for one namespace	NOT MEASURED in corpus PR 3069
+write target	Format	NOT MEASURED in corpus PR 3069

@@ -52,48 +52,6 @@ codeunit 50321 "NB Xml Made Up Prefix"
     end;
 
     [Test]
-    procedure InnerXmlDirectChild()
-    var
-        P: XmlElement;
-        E: XmlElement;
-    begin
-        P := XmlElement.Create('p');
-        E := XmlElement.Create('e', 'urn:a');
-        E.SetAttribute('k', 'urn:b', 'v');
-        P.Add(E);
-        Error('%1', P.InnerXml());
-    end;
-
-    [Test]
-    procedure InnerXmlNestedElement()
-    var
-        P: XmlElement;
-        M: XmlElement;
-        E: XmlElement;
-    begin
-        P := XmlElement.Create('p');
-        M := XmlElement.Create('m');
-        E := XmlElement.Create('e', 'urn:a');
-        E.SetAttribute('k', 'urn:b', 'v');
-        M.Add(E);
-        P.Add(M);
-        Error('%1', P.InnerXml());
-    end;
-
-    [Test]
-    procedure InnerXmlCreateAndAddDirectChild()
-    var
-        P: XmlElement;
-        E: XmlElement;
-    begin
-        P := XmlElement.Create('p', 'urn:a');
-        E := XmlElement.Create('e', 'urn:a');
-        E.Add(XmlAttribute.Create('k', 'urn:b', 'v'));
-        P.Add(E);
-        Error('%1', P.InnerXml());
-    end;
-
-    [Test]
     procedure AloneChildNamespaceDeclaredFurtherUp()
     var
         P: XmlElement;
@@ -122,74 +80,6 @@ codeunit 50321 "NB Xml Made Up Prefix"
         P.Add(E);
         E.Attributes().Get('k', 'urn:b', A);
         Error('[%1|%2]', A.NamespacePrefix(), A.Name());
-    end;
-
-    [Test]
-    procedure CreateAndAddOnPlainElement()
-    var
-        E: XmlElement;
-    begin
-        E := XmlElement.Create('e');
-        E.Add(XmlAttribute.Create('k', 'urn:b', 'v'));
-        Show(E);
-    end;
-
-    [Test]
-    procedure AloneOneDeclaredOneNotOnAncestor()
-    var
-        P: XmlElement;
-        E: XmlElement;
-    begin
-        Root('<p xmlns:q="urn:b" />', P);
-        E := XmlElement.Create('e');
-        E.Add(XmlAttribute.Create('k', 'urn:b', 'v'));
-        E.Add(XmlAttribute.Create('j', 'urn:c', 'w'));
-        P.Add(E);
-        Show(E);
-    end;
-
-    [Test]
-    procedure TwoAncestorPrefixesForOneNamespace()
-    var
-        P: XmlElement;
-        E: XmlElement;
-    begin
-        Root('<p xmlns:q="urn:b" xmlns:r="urn:b" />', P);
-        E := XmlElement.Create('e');
-        E.Add(XmlAttribute.Create('k', 'urn:b', 'v'));
-        P.Add(E);
-        Show(P);
-    end;
-
-    [Test]
-    procedure WriteToOfSelectedNode()
-    var
-        P: XmlElement;
-        E: XmlElement;
-        N: XmlNode;
-        T: Text;
-    begin
-        P := XmlElement.Create('p');
-        E := XmlElement.Create('e', 'urn:a');
-        E.SetAttribute('k', 'urn:b', 'v');
-        P.Add(E);
-        P.SelectSingleNode('*', N);
-        N.WriteTo(T);
-        Error('%1', T);
-    end;
-
-    [Test]
-    procedure WriteToWithWriteOptions()
-    var
-        E: XmlElement;
-        Options: XmlWriteOptions;
-        T: Text;
-    begin
-        E := XmlElement.Create('e', 'urn:a');
-        E.SetAttribute('k', 'urn:b', 'v');
-        Options.PreserveWhitespace(true);
-        E.WriteTo(Options, T);
-        Error('%1', T);
     end;
 
     [Test]

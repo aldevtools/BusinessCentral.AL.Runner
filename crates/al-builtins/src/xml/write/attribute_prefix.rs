@@ -82,13 +82,7 @@ impl Writer {
     }
 
     /// The prefix of an attribute with the prefix `ap` in the namespace `uri` on the element named with `eff`.
-    pub(super) fn attribute_prefix(
-        &mut self,
-        tag: &mut Tag,
-        eff: &str,
-        ap: &str,
-        uri: &str,
-    ) -> Result<String, Signal> {
+    pub(super) fn attribute_prefix(&mut self, tag: &mut Tag, eff: &str, ap: &str, uri: &str) -> Result<String, Signal> {
         // The `xml` prefix is bound without a declaration and written as it is (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Whitespace_TextNode
         // `xmlspace`: `<a xml:space="preserve">` is written back unchanged).
         if ap == "xml" && uri == XML_URI {
@@ -143,18 +137,20 @@ impl Writer {
                 return unsupported("a made-up prefix that is already taken (not pinned)");
             }
         }
-        if !assumed {
-            tag.bound.push(made.clone());
-            self.scope.push((made.clone(), uri.to_string()));
-            tag.generated.push((made.clone(), uri.to_string()));
-            return Ok(made);
+        if assumed {
+            assume(Assumption::XmlMadeUpPrefix);
         }
-        Ok(self.bind(tag, made, uri))
+        Ok(self.declare(tag, made, uri))
     }
 
     /// Binds `prefix` to `uri` on `tag` and declares it, under the assumption.
     fn bind(&mut self, tag: &mut Tag, prefix: String, uri: &str) -> String {
         assume(Assumption::XmlMadeUpPrefix);
+        self.declare(tag, prefix, uri)
+    }
+
+    /// Binds `prefix` to `uri` on `tag` and declares it.
+    fn declare(&mut self, tag: &mut Tag, prefix: String, uri: &str) -> String {
         tag.bound.push(prefix.clone());
         self.scope.push((prefix.clone(), uri.to_string()));
         tag.generated.push((prefix.clone(), uri.to_string()));
