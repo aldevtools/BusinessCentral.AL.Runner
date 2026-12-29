@@ -858,9 +858,9 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
 /// measured by corpus PR 3025 (Moved_Lf, Moved_IntoNoDeclaration, Changed_Utf16, Changed_AddedEncoding, the AddedLf
 /// tests) and stay unflagged: they are what the runner wrote before. Every result that differs from "one line end
 /// there, in both forms, and none elsewhere" is assumed (`xml-declaration-line-break`, corpus PR 3025).
-/// A document with a disallowed character in any text ([`written_texts`]) keeps that older answer. Corpus PR 3025
-/// measured no document like it. A local BC of the 28 series raises on WriteTo for a document type's identifiers, and
-/// writes a declaration value as it is, with the line end: the runner does not serve the second yet.
+/// A document with a disallowed character keeps that older answer ([`holds_disallowed`]). Corpus PR 3025 measured
+/// none like it, and a local BC of the 28 series raises on WriteTo for a document type's identifiers. A declaration
+/// value does not count: it is written as it is and the rule above holds (corpus PR 3025, the DisallowedValue tests).
 fn end_declaration_line(w: &mut Writer, doc: &Handle, own_decl: Option<bool>, text: &str) {
     let older = own_decl == Some(false) && text == "\n";
     let differs = (w.indent && own_decl.is_some()) != older && !holds_disallowed(doc);
@@ -872,8 +872,9 @@ fn end_declaration_line(w: &mut Writer, doc: &Handle, own_decl: Option<bool>, te
     }
 }
 
-/// Every text the node `d` writes, names included. Each arm names every field, so a new field has to be looked at here.
-/// This is not [`checked_values`], the shorter list `WriteTo` raises on.
+/// The texts of the node `d` that count for [`holds_disallowed`]: all it writes, names included, but none of a
+/// declaration's. Each arm names every field, so a new field has to be looked at here. This is not [`checked_values`],
+/// the shorter list `WriteTo` raises on.
 fn written_texts(d: &XData) -> Vec<Txt> {
     match d {
         XData::Document { decl: _, children: _ } => Vec::new(),
@@ -902,27 +903,25 @@ fn written_texts(d: &XData) -> Vec<Txt> {
             args: _,
         } => vec![name.into(), public.into(), system.into(), subset.into()],
         XData::Declaration {
-            version,
-            encoding,
-            standalone,
+            version: _,
+            encoding: _,
+            standalone: _,
             explicit: _,
-        } => vec![version.into(), encoding.into(), standalone.into()],
+        } => Vec::new(),
     }
 }
 
 /// Whether a text of `h`, or of a node it holds, has a character XML 1.0 does not allow, or half of a surrogate pair.
 fn holds_disallowed(h: &Handle) -> bool {
     let bad = |value: &Txt| value.has_lone() || value.chars().any(parse::is_invalid_xml_char);
-    // What the node holds beside its children: an element's attributes, a document's declaration.
-    let (own, beside) = with(h, |d| {
-        let beside = match d {
+    let (own, attrs) = with(h, |d| {
+        let attrs = match d {
             XData::Element { attrs, .. } => attrs.clone(),
-            XData::Document { decl, .. } => decl.iter().cloned().collect(),
             _ => Vec::new(),
         };
-        (written_texts(d).iter().any(bad), beside)
+        (written_texts(d).iter().any(bad), attrs)
     });
-    own || beside.iter().chain(&children_of(h)).any(holds_disallowed)
+    own || attrs.iter().chain(&children_of(h)).any(holds_disallowed)
 }
 
 /// The content of `h` without indentation (`InnerXml`).
