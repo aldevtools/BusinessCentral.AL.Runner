@@ -1173,6 +1173,9 @@ impl Session {
         def: &ir::Query,
         runtime: &[(usize, ColumnFilterState)],
     ) -> Result<(Vec<QueryRow>, Stamps), Signal> {
+        if def.columns.iter().any(|c| c.flow_table_filtered) {
+            assume(Assumption::QueryFlowfieldOfTableFilteredItem);
+        }
         let stamps = self.query_stamps(def);
         for (table, _) in &stamps {
             self.note_table_read(*table);

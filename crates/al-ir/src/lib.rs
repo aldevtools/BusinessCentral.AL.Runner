@@ -1353,6 +1353,10 @@ pub struct QueryColumn {
     /// calculated per row.
     #[serde(default)]
     pub flow_below_join: bool,
+    /// A column over a FlowField of a dataitem its DataItemTableFilter makes an inner join, in the shape of the assumption
+    /// `query-flowfield-of-table-filtered-item`: reading the query assumes it.
+    #[serde(default)]
+    pub flow_table_filtered: bool,
     /// The names of the properties the element sets, lower case, as written.
     #[serde(default)]
     pub properties: Vec<String>,
