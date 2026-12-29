@@ -230,9 +230,9 @@ mod tests {
             ("<precision,2:2><Integer>", false, [R, R, V, R]),
         ];
         for (template, regional, want) in rows {
-            for mode in 0..4 {
-                let got = route(FieldKind::of_mode(mode as i64), template, false, true, regional);
-                assert_eq!(got, want[mode], "{mode} {template}");
+            for (mode, want) in (0..).zip(want) {
+                let got = route(FieldKind::of_mode(mode), template, false, true, regional);
+                assert_eq!(got, want, "{mode} {template}");
             }
         }
     }
