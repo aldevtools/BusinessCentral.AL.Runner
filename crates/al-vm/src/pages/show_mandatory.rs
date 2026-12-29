@@ -166,8 +166,9 @@ impl Session {
     /// Whether the controls of table field `pos`, one or more of them computed, stand as a cell has them: a Card that
     /// opens, each control directly in the content area, declared by the page and modified by no extension, with no `Visible` and no
     /// trigger; each ShowMandatory a Boolean page variable alone; and at most one control without the property, after every
-    /// computed one (corpus-pr2872:"PGC ShowMand Tests" `VarCtl`, `SibCtl`; corpus-pr2949 and corpus-pr3057:"PGC ShowMandSib Tests", one,
-    /// two and five computed, true, false and mixed). A literal ShowMandatory beside two computed ones is not measured.
+    /// computed one (corpus-pr2872:"PGC ShowMand Tests" `VarCtl`, `SibCtl`; corpus-pr2949:"PGC ShowMandSib Tests" and
+    /// corpus-pr3057:"PGC ShowMandSib Tests": one, two and five computed, true, false and mixed). A literal ShowMandatory
+    /// beside two computed ones is not measured.
     fn computed_siblings_measured(&self, st: &St, pos: usize) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
