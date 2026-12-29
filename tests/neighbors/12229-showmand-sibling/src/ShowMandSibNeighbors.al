@@ -462,6 +462,30 @@ pageextension 60253 "SN MovedPlain Ext" extends "SN MovedPlain"
     }
 }
 
+page 60260 "SN ServedNoPlain"
+{
+    PageType = Card;
+    SourceTable = "SN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(C1; Rec.A) { ApplicationArea = All; ShowMandatory = VarF; }
+            field(C2; Rec.A) { ApplicationArea = All; ShowMandatory = VarT; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarT := true;
+    end;
+
+    var
+        VarT: Boolean;
+        VarF: Boolean;
+}
+
 codeunit 60298 "SN Served Tests"
 {
     Subtype = Test;
@@ -538,6 +562,24 @@ codeunit 60298 "SN Served Tests"
             Format(P.C2.ShowMandatory(), 0, 2);
         P.Close();
         if Result <> '10' then
+            Error(Result);
+    end;
+
+    [Test]
+    procedure ServedNoPlain()
+    var
+        Row: Record "SN Row";
+        P: TestPage "SN ServedNoPlain";
+        Result: Text;
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Insert();
+        P.OpenEdit();
+        Result := Format(P.C1.ShowMandatory(), 0, 2) +
+            Format(P.C2.ShowMandatory(), 0, 2);
+        P.Close();
+        if Result <> '01' then
             Error(Result);
     end;
 }

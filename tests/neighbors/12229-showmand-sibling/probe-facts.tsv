@@ -18,3 +18,5 @@ page extension	on other controls	corpus-pr2872:"PGC ShowMand Tests"/ShowMandator
 control in a repeater	no	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
 controls without the property on the field	1	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
 controls moved by an extension	none	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+controls without the property on the field	0	corpus-pr3057:"PGC ShowMandSib Tests"/ShowMandState_Card_OpenEdit_Moves
+open mode	OpenNew	corpus-pr3057:"PGC ShowMandSib Tests"/ShowMandState_Card_OpenNew_Writes
