@@ -223,7 +223,20 @@ impl Session {
             let value = &fields[pos];
             match (&t.fields[pos].ty, value) {
                 (al_builtins::value::RtType::Option(_), Value::Option(o, _)) => {
-                    let Some((_, members)) = self.members_of_field(&t, pos)? else {
+                    // The whole record shows the captions in force, as Format of the field does (corpus PR 3040); a field
+                    // with OptionCaptionML keeps the older rule.
+                    let older = self.members_of_field(&t, pos);
+                    let members = match older {
+                        Err(Signal::Unsupported(_))
+                            if only.is_none() && self.field_property(&t, pos, "OptionCaptionML").is_none() =>
+                        {
+                            let members = self.members_of_field_in(&t, pos, Some(CaptionRead::Member(*o)))?;
+                            assume(Assumption::FormatRecordTranslatedOption);
+                            members
+                        }
+                        older => older?,
+                    };
+                    let Some((_, members)) = members else {
                         return unsupported("Format of an Option field");
                     };
                     Ok(members
