@@ -44,6 +44,7 @@ codeunit 69983 "IM Probe"
     procedure Run(): Text
     var
         L: Record "IM Line";
+        M: Record "IM Line";
         Ref: RecordRef;
         Result: Text;
     begin
@@ -171,6 +172,29 @@ fn no_find_runs_from_a_buffer_no_cell_measures() {
         "L.SetCurrentKey(N); L.Get('C'); L.Doc := 'A';",
         "L.SetCurrentKey(N); L.Get('C'); L.N := 5;",
         "L.SetCurrentKey(N); L.N := 5;",
+    ] {
+        no_find_runs_after(start);
+    }
+}
+
+/// No cell measures a buffer that another variable's fields went into, though its lookups are blank.
+#[test]
+fn no_find_runs_from_a_buffer_copied_from_another_variable() {
+    for start in [
+        "M.Doc := 'C'; L.SetCurrentKey(N); L := M;",
+        "M.Doc := 'C'; L.SetCurrentKey(N); L.TransferFields(M);",
+        "L.SetCurrentKey(N); L := M;",
+    ] {
+        no_find_runs_after(start);
+    }
+}
+
+/// A `Next` that reads no row and a `Modify` leave the buffer of the read: an assignment before them still shows.
+#[test]
+fn no_find_runs_after_an_assignment_that_no_read_followed() {
+    for start in [
+        "L.SetCurrentKey(N); L.FindLast(); L.N := 99; if L.Next() <> 0 then Error('moved');",
+        "L.SetCurrentKey(N); L.Get('C'); L.N := 5; L.Modify();",
     ] {
         no_find_runs_after(start);
     }

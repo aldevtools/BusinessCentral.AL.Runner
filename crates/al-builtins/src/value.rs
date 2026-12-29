@@ -1385,13 +1385,18 @@ impl DirtyBase {
 }
 
 impl RecordState {
-    /// `walk` is about the row the buffer holds now: both take the name of one read.
+    /// `walk` is about the row the buffer holds now: both take the name of one read. A walk without a [`KeyWalk::row`]
+    /// takes the buffer as that read left it; one that has it keeps it (no row was read).
+    ///
+    /// [`KeyWalk::row`]: crate::key_walk::KeyWalk::row
     pub fn settle_key_walk(&mut self, walk: crate::key_walk::KeyWalk) {
         let read = crate::key_walk::ReadId::fresh();
         self.fields.set_read_id(read);
         self.key_walk = walk;
         self.key_walk.stand.read = read;
-        self.key_walk.row = self.fields.to_vec();
+        if self.key_walk.row.is_empty() {
+            self.key_walk.row = self.fields.to_vec();
+        }
     }
 
     /// Ends the walk when the buffer is not the one it is about: a page or an assignment put another row into the variable.

@@ -160,7 +160,7 @@ impl Session {
         let calc = self.calc_of(t);
         let mut lookups = t.keys[r.key].iter().filter(|&&p| calc(p).is_some());
         let blank = lookups.all(|&p| crate::recmeta::is_blank(&r.fields[p]).unwrap_or(false));
-        match blank && r.position.is_none() && r.row_origin.is_none() {
+        match blank && r.position.is_none() && r.row_origin.is_none() && !r.fields_from_other {
             true => Place::NeverRead,
             false => Place::Unmeasured,
         }
@@ -883,8 +883,8 @@ fn selects_by_order(e: &FilterExpr) -> bool {
 enum Place {
     /// The row of a measured read under this key, its key fields not assigned since.
     Read,
-    /// No row was read into the variable and its lookups are blank; the primary key may be assigned
-    /// (corpus-pr3013:"RIF Matrix Tests").
+    /// No row was read into the variable, no other variable's fields went into it and its lookups are blank; the primary
+    /// key may be assigned (corpus-pr3013:"RIF Matrix Tests").
     NeverRead,
     /// Anything else: a find of one primary key, a read under another key, an assignment after the read, a rollback.
     Unmeasured,
