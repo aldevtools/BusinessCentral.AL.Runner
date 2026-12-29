@@ -23,10 +23,13 @@ use rust_decimal::Decimal;
 /// FormatLengthNumberRegion.al, not yet pinned); the named character groups the digits, as on `<Integer>`.
 const THOUSAND_AND_CHARACTER: &str = "<Integer Thousand><1000Character,,>";
 
-/// The one string measured with a `<1000Character>` before `<Integer Thousand>`: the character changes nothing, the comma stays
-/// (`1,234.5678`; assumption `decimal-field-format-string`, on a Decimal variable and on a field). Not measured under a report
-/// format region.
-const CHARACTER_BEFORE_THOUSAND: &str = "<1000Character,.><Integer Thousand><Decimals>";
+/// The strings measured with a `<1000Character>` before `<Integer Thousand>`: the character changes nothing, the groups keep the
+/// default separator (`1,234.5678`) or the region's (assumption `decimal-field-format-string`, on a Decimal variable, a field
+/// and a FieldRef; regions: `region::measured`).
+const CHARACTER_BEFORE_THOUSAND: [&str; 2] = [
+    "<1000Character,.><Integer Thousand><Decimals>",
+    "<1000Character, ><Integer Thousand><Decimals>",
+];
 
 /// One code of a template of this family.
 enum Code {
@@ -87,7 +90,7 @@ pub(super) fn format(
     if thousand.is_none() && comma.is_none() {
         return None;
     }
-    if template == CHARACTER_BEFORE_THOUSAND && !whole_number_type && crate::format::region_in_force(ctx).is_none() {
+    if CHARACTER_BEFORE_THOUSAND.contains(&template) && !whole_number_type && super::region::measured(ctx) {
         assume(Assumption::DecimalFieldFormatString);
         thousand = None;
     }
@@ -113,7 +116,13 @@ pub(super) fn format(
         assume(Assumption::FormatLengthNumberString);
     }
     let named_point = match comma {
-        Some((c, true)) => Some(c),
+        Some((c, true)) => {
+            let named = super::region::named_point(c, template, ctx);
+            if named.is_none() && crate::format::region_separators(ctx).1 != c {
+                assume(Assumption::DecimalFieldFormatString);
+            }
+            named
+        }
         _ => None,
     };
     // One writer of the number elements, given the separators that the string does not name.
@@ -152,7 +161,7 @@ pub(super) fn format(
     let (thousands, point) = crate::format::region_separators(ctx);
     let out = write(thousands, point);
     // A text the region changes is assumed.
-    super::assume_region_text(&out, &write(',', '.'));
+    super::assume_region_text(&out, &write(',', '.'), ctx);
     Some(Ok(out))
 }
 

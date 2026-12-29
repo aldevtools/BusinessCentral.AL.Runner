@@ -13,6 +13,7 @@
 
 mod comma_point;
 mod field_places;
+pub(crate) mod region;
 mod second_dec;
 mod separators;
 mod std_comma;
@@ -21,6 +22,7 @@ use crate::describe::Describe;
 use crate::format::{FormatCtx, civil_from_day, date_names, format_value};
 use crate::value::Value;
 use field_places::FieldPlaces;
+use region::assume_region_text;
 use rust_decimal::{Decimal, RoundingStrategy};
 
 /// Marks an error string of [`format_with_string`] as the platform's "invalid field or attribute" error (the caller
@@ -498,21 +500,18 @@ fn write_point(out: String, point: Option<char>, ctx: &dyn FormatCtx) -> String 
         None => out.clone(),
     };
     let text = crate::format::in_region_separators(&out, point, ctx);
-    assume_region_text(&text, &without);
-    text
-}
-
-/// A text the format region's separators changed runs under the assumption.
-fn assume_region_text(text: &str, without: &str) {
-    if text != without {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNumberString);
+    assume_region_text(&text, &without, ctx);
+    // `<Comma,.>` under a measured region (`region::named_point`).
+    if point.is_none() && text != crate::format::in_region_separators(&out, Some('.'), ctx) {
+        crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldFormatString);
     }
+    text
 }
 
 /// A number element's en-US text in the region's separators.
 fn element(plain: String, ctx: &dyn FormatCtx) -> String {
     let text = crate::format::in_region_separators(&plain, None, ctx);
-    assume_region_text(&text, &plain);
+    assume_region_text(&text, &plain, ctx);
     text
 }
 
@@ -568,7 +567,8 @@ fn comma_template(
             // The strings that end in one `<Comma,x>` element: one owner, one scanner (`comma_point::pinned_end`).
             if let Some((plain, point)) = comma_point::pinned_end(template) {
                 let out = format_with_field_places(v, 0, &plain, places, &crate::format::WithoutRegion(ctx))?;
-                return Ok(crate::format::pad(write_point(out, Some(point), ctx), length));
+                let point = region::named_point(point, template, ctx);
+                return Ok(crate::format::pad(write_point(out, point, ctx), length));
             }
             let (plain, point) = match template {
                 "<Integer><Comma,.><Decimals>" => ("<Integer><Decimals>", '.'),
@@ -598,7 +598,8 @@ fn comma_template(
                 }
             };
             let out = format_with_field_places(v, 0, plain, places, &crate::format::WithoutRegion(ctx))?;
-            Ok(crate::format::pad(write_point(out, Some(point), ctx), length))
+            let point = region::named_point(point, template, ctx);
+            Ok(crate::format::pad(write_point(out, point, ctx), length))
         }
         Value::Integer(_) if separators_template(v, template, places, ctx).is_some() => {
             separators_template(v, template, places, ctx).expect("checked")

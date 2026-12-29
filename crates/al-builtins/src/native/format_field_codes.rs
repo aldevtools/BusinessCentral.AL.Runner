@@ -34,6 +34,8 @@ impl FieldKind {
 pub(super) enum Route {
     /// As on a Decimal variable with the unrounded value.
     Variable,
+    /// The same, where the field had no answer before: runs under the assumption.
+    MarkedVariable,
     /// As format number 2 with the field's places.
     Number2,
     /// By the field's rule (`format_fns::format_field_string`). `unpadded`: `<Standard Format,N>` takes no field places.
@@ -42,10 +44,19 @@ pub(super) enum Route {
     Refused,
 }
 
-/// The one table. `from28`: BC 28 and later. `regional`: a report format region is in force or was not read.
-/// - Under a region no field places are measured in `<Standard Format,N>`: a covered string (`covered_field_template`, every
-///   spelling of a lone 0, 1 or 9 among them) keeps its former answer.
-/// - `<precision,..>` in another case than `<Precision,..>` is not measured on a field and keeps its former answer.
+/// Whether the string is measured under the report format region in force. A region changes the separators only
+/// (`formatstr::region`), never the places, so nothing else here asks for it.
+pub(super) fn region_measured(template: &str, ctx: &dyn crate::format::FormatCtx) -> bool {
+    use crate::formatstr::region;
+    region::measured(ctx)
+        && (crate::format::region_in_force(ctx).is_none() || !region::comma_with_standard_or_precision(template))
+}
+
+/// The one table. `from28`: BC 28 and later. `measured`: [`region_measured`].
+/// - Where the region is not measured, a covered string (`covered_field_template`, every spelling of a lone 0, 1 or 9 among
+///   them) keeps its former answer, and any other string is not served.
+/// - `<precision,..>` in another case than `<Precision,..>` is measured from BC 28.
+/// - A `<Sign>` before `<Standard Format,2>` makes BC write a control character: not served.
 /// - A string with a `<Precision,..>` code formats the value by itself (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `P22S2` and `P2S2` of every field).
 /// - A lone `<Standard Format,0|1|9>`, in any spelling and with any Length, takes the places of every kind of field, also on the
 ///   27 series; there only the amount is the variable's text (corpus PR 3028).
@@ -54,21 +65,28 @@ pub(super) enum Route {
 /// - Any other lone standard format with a Length is not measured on a field.
 /// - On the 27 series the other strings are not measured for the unit amount and the field with an expression: the unit
 ///   amount is the variable's text outside `FIELD_FORMAT_STRINGS`, the expression field takes the covered strings only.
-pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: bool, regional: bool) -> Route {
+pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: bool, measured: bool) -> Route {
     let unit_amount = kind == FieldKind::UnitAmount;
     let unmeasured = if unit_amount { Route::Variable } else { Route::Refused };
-    if has_precision(template) || (kind == FieldKind::Amount && !from28) {
+    if template.contains("<Precision,") || (kind == FieldKind::Amount && !from28) {
         return Route::Variable;
     }
-    if template.to_ascii_lowercase().contains("<precision,") {
-        return unmeasured;
-    }
-    if regional && covered_field_template(template) {
-        return if unit_amount && !FIELD_FORMAT_STRINGS.contains(&template) {
-            Route::Variable
+    if has_precision(template) {
+        return if from28 && measured && !unit_amount {
+            Route::MarkedVariable
         } else {
-            Route::Field { unpadded: true }
+            unmeasured
         };
+    }
+    let covered = covered_field_template(template);
+    if !measured {
+        return match (covered, unit_amount && !FIELD_FORMAT_STRINGS.contains(&template)) {
+            (true, false) => Route::Field { unpadded: true },
+            _ => unmeasured,
+        };
+    }
+    if sign_and_standard(template) && !covered {
+        return unmeasured;
     }
     match lone_standard_format(template) {
         Some("0" | "1" | "9") => return Route::Field { unpadded: false },
@@ -90,13 +108,26 @@ pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: 
 }
 
 /// `Format(FieldRef, Length, template)` of a Decimal field formats the stored value as a variable does, for every kind of
-/// field. A string with a `<Precision,..>` code or without any code is not measured on a FieldRef.
-pub(super) fn fieldref_formats_stored_value(template: &str) -> bool {
-    template.contains('<') && !has_precision(template)
+/// field. Not served: a string without any code, `<Sign>` with `<Standard Format,..>`, a `<Precision,..>` code before BC 28, and a
+/// region that is not measured.
+pub(super) fn fieldref_formats_stored_value(template: &str, from28: bool, measured: bool) -> bool {
+    template.contains('<') && measured && !sign_and_standard(template) && (from28 || !has_precision(template))
 }
 
+/// A `<Precision,..>` code in any case.
 fn has_precision(template: &str) -> bool {
-    template.contains("<Precision,")
+    template.to_ascii_lowercase().contains("<precision,")
+}
+
+fn sign_and_standard(template: &str) -> bool {
+    let lower = template.to_ascii_lowercase();
+    lower.contains("<sign>") && lower.contains("<standard format,")
+}
+
+/// A Decimal variable raises the invalid-format error for every unmeasured `<1000Character,x>` with `<Integer Thousand>`
+/// (`formatstr::separators`), also where BC takes the string. A field and a FieldRef do not repeat that error.
+pub(super) fn error_of_the_variable_only<T>(template: &str, out: &Result<T, crate::native::Signal>) -> bool {
+    template.contains("<1000Character,") && matches!(out, Err(crate::native::Signal::Error(_)))
 }
 
 /// The number of a template that is one `<Standard Format,N>` code. The name is read in any case, as BC does

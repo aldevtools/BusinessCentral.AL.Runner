@@ -517,8 +517,8 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
 pub(crate) fn region_separators(ctx: &dyn FormatCtx) -> (char, char) {
     region_in_force(ctx)
         .filter(|_| ctx.region_unpinned().is_none())
-        .and_then(|name| Region::parse_setter(&name))
-        .map_or((',', '.'), Region::separators)
+        .and_then(|name| Region::string_separators(&name))
+        .unwrap_or((',', '.'))
 }
 
 /// A number's text of a format string, given with en-US's `,` and `.`, with the format region's thousands separator and
