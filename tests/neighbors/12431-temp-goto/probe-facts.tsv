@@ -1,0 +1,19 @@
+# axis	value	cell
+page type	List	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+open mode	OpenView	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+source	temporary	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+OnFindRecord	only finds Rec	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+OnAfterGetRecord	declared	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+OnNextRecord	absent	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+OnAfterGetCurrRecord	absent	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+parts	none	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+page extensions	none	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+calls before SetFilter	none	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+Rec before SetFilter	last row of the filtered view	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+filtered rows	2	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+filtered rows	5	corpus-pr3038:"LT GF GoTo After Filter Tests"/LastFiveRows_SetFilterReadsThemAll_GoToRecordRunsNoLoggedTrigger
+filtered rows	5	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_MiddleFiveRows_SetFilterReadsThemAll_GoToRecordFindsThem
+GoToRecord order	first then second	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+GoToRecord order	second then first	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_GoToRecordSecondThenFirstFindsBoth
+filtered field	non-key	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+unfiltered rows	10	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore

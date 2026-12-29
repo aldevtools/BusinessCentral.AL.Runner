@@ -1,0 +1,16 @@
+# gate: al-vm/src/pages/filter.rs, find_temp_list_lands_at_start
+page type	cells	List
+open mode	cells	OpenView
+source	cells	temporary
+OnFindRecord	cells	only finds Rec
+OnAfterGetRecord	cells	declared
+OnNextRecord	cells	absent
+OnAfterGetCurrRecord	cells	absent
+parts	cells	none
+page extensions	cells	none
+calls before SetFilter	cells	none
+Rec before SetFilter	cells	last row of the filtered view
+filtered rows	cells	2|5
+GoToRecord order	rule
+filtered field	no-shape	the client chooses the Which of OnFindRecord before the filter reaches the trigger; the gate does not read the field
+unfiltered rows	no-shape	after SetFilter the client reads only the filtered view (the logs of the cells); the gate does not read the count
