@@ -417,6 +417,12 @@ codeunit 75494 "VW Edits"
         P.OpenNew(); P.Id.SetValue(5); asserterror P.Other.SetValue('bad'); P.Name.SetValue('b'); P.Err.Invoke();
         R := P.Id.Value() + P.Name.Value();
     end;
+    procedure EditAfterActionAndExtNo() R: Text
+    var P: TestPage "VW Bad Ext Mod List"; Row: Record "VW Bad";
+    begin
+        P.OpenNew(); P.Id.SetValue(5); asserterror P.Err.Invoke(); P.Name.SetValue('b'); P.Close();
+        R := Format(Row.Count());
+    end;
     local procedure SeedBad()
     var Row: Record "VW Bad";
     begin
@@ -466,6 +472,17 @@ page 75498 "VW Bad Ext List"
 pageextension 75499 "VW Bad Ext" extends "VW Bad Ext List"
 {
     trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin exit(false); end;
+}
+page 75500 "VW Bad Ext Mod List"
+{
+    PageType = List; SourceTable = "VW Bad"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } field(Other; Rec.Other) { } } } }
+    actions { area(Processing) { action(Err) { trigger OnAction() begin Error('act'); end; } } }
+}
+pageextension 75501 "VW Bad Ext Mod" extends "VW Bad Ext Mod List"
+{
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin exit(false); end;
+    trigger OnModifyRecord(): Boolean begin if false then exit(false); end;
 }
 page 75490 "VW Act Card"
 {
@@ -545,6 +562,14 @@ fn a_second_close_after_a_refused_entry_raises_not_open() {
 fn a_refused_value_at_an_extension_veto_on_a_list_keeps_mains_answer() {
     assert_eq!(text(run_in(SRC, "VW Edits", "ActionAfterVetoAndRaise")), "5b");
     take_hits();
+}
+
+/// An insert after an action keeps main's silent veto on a list, and so does the modify of that row, which is not stored.
+#[test]
+fn a_modify_of_a_row_an_extension_kept_out_keeps_mains_answer() {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "VW Edits", "EditAfterActionAndExtNo")), "0");
+    assert!(!take_hits().contains(&Assumption::PageTriggerAnswerStartsYes));
 }
 
 /// Corpus PR 3020's cells measure no insert after an action of the page, and none that a move makes on a list: main's

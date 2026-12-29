@@ -69,7 +69,10 @@ impl Session {
             r.opened_by_test && !r.modal && !r.lookup && !temporary
         };
         if name != "oninsertrecord" {
-            return Ok(!by_test);
+            // The row an extension's No kept out at an insert that went main's way is not stored: its modify goes the same way.
+            let kept_out = st.borrow().insert_vetoed_by_ext.clone();
+            let same = matches!(&kept_out, Some(k) if Self::same_key(k, &self.row_key(&rec)?));
+            return Ok(!by_test || same);
         }
         let table = self.table(&rec)?;
         if Self::key_is_blank(&rec, &table)? || Self::unmeasured_insert_history(&root, column) {

@@ -31,7 +31,7 @@ exit not run: body writes a record	another row	corpus-pr3020:"PTA Trigger Answer
 exit not run: stored row changed by test code	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
 exit not run: stored row changed by test code	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondStoredRowChangedEdit
 exit not run: earlier call raised	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
-exit not run: earlier call raised	yes	NOT MEASURED no corpus case: the runner raises on a value too long for the key field where BC does not, on main too
+exit not run: earlier call raised	yes	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardUnnamedTrigger
 exit not run: insert trigger stored the row	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
 exit not run: insert trigger stored the row	yes	corpus-pr3020:"PTA Trigger Answer Tests"/InsSelfCondNew
 value left in the named return value	var argument set false	corpus-pr3020:"PTA Trigger Rule Tests"/ModifyVarSetFalseOnPage
@@ -105,3 +105,21 @@ veto: key of the new row	blank	NOT MEASURED main
 unmeasured save: Card insert, open and key	OpenNew	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteCardClose
 unmeasured save: Card insert, open and key	OpenEdit then New, stored key	corpus-pr3020:"PTA Trigger Rule Tests"/YesInsertOnExistingKeyFailsOnPage
 unmeasured save: Card insert, open and key	OpenEdit then New, new key	NOT MEASURED in a corpus case; a standalone app on a local BC raises as after OpenNew, the gate keeps main there
+raise first: page column	Card	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardNamedTrigger
+raise first: page column	List	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_ListNamedTrigger
+raise first: who raised	an action	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardNamedTrigger
+raise first: who raised	OnValidate of the table field	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardNamedTrigger_More
+raise first: call right after a refused SetValue	action	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardNamedTrigger_More
+raise first: call right after a refused SetValue	Close, then a second Close	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_ListNamedTrigger_More
+stored key, No: open	OpenNew	corpus-pr3020:"PTA V4 Tests"/KeyTaken_CardNamedTrigger
+stored key, No: open	modal by variable	corpus-pr3020:"PTA V4 Tests"/KeyTaken_CardNamedTriggerDelayedInsert_RunModal
+stored key, No: open	Page.Run	corpus-pr3020:"PTA V4 Tests"/KeyTaken_CardNamedTrigger_PageRun
+move back: page column	Card	corpus-pr3020:"PTA V4 Tests"/MoveBack_CardNamedTrigger
+move back: page column	List	corpus-pr3020:"PTA V4 Tests"/MoveBack_ListNamedTrigger
+move back: test wrote the records in between	no	corpus-pr3020:"PTA V4 Tests"/MoveBack_ListNamedTrigger
+move back: test wrote the records in between	yes	corpus-pr3020:"PTA V4 Tests"/MoveBack_ListNamedTrigger_More
+vetoed modify: page column	Card	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_CardNamedTrigger
+vetoed modify: page column	List	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_ListNamedTrigger
+vetoed modify: page column	ListPart	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_ListPartNamedTrigger
+vetoed modify: call on	the page	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_ListPartNamedTrigger
+vetoed modify: call on	the host page	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_ListPartNamedTrigger_HostCalls

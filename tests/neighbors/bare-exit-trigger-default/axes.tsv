@@ -10,11 +10,15 @@ exit not run: save by	rule
 exit not run: GoToKey found no row	rule
 exit not run: body writes a record	rule
 exit not run: stored row changed by test code	cells	no|yes
-exit not run: earlier call raised	cells	no
+exit not run: earlier call raised	rule
 exit not run: insert trigger stored the row	cells	no
 value left in the named return value	rule
 before the answer	cells	own Rec.Modify|row changed by another variable|caught TryFunction error
 page and extension answers	rule
+vetoed modify: page column	rule
+vetoed modify: call on	cells	the page
+raise first: page column	rule
+raise first: who raised	rule
 # gate: al-vm/src/pages/vetoed_insert.rs, hold_vetoed_insert, vetoed_insert_scope_end, refused_key_measured; al-vm/src/pages/vetoed_edit.rs, note_vetoed_edit, show_vetoed_edit; al-vm/src/pages/insert_on_stored_key.rs, new_row_of_test_page
 veto: page column	cells	Card|List|ListPart
 veto: how the page was opened	cells	OpenNew|OpenEdit then New|modal by variable|lookup|Page.Run
@@ -34,5 +38,10 @@ veto: temporary source, page column	cells	List|Card
 veto: temporary Card, who says No	cells	page named return value
 veto: page type	cells	Card|List
 veto: key of the new row	cells	typed
-# gate: al-vm/src/pages/measured_save.rs, unmeasured_save
+move back: page column	rule
+# gate: al-vm/src/pages/dirty_step.rs, action_right_after_refused_entry
+raise first: call right after a refused SetValue	cells	action|Close, then a second Close
+# gate: al-vm/src/pages/measured_save.rs, unmeasured_save, unmeasured_answers, refuse_after_preset_save
+move back: test wrote the records in between	cells	no
+stored key, No: open	rule
 unmeasured save: Card insert, open and key	cells	OpenNew|OpenEdit then New, stored key

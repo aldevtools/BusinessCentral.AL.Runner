@@ -65,6 +65,12 @@ const CODE: PinnedCode = PinnedCode {
 };
 
 impl Session {
+    /// `Op::Assume`: the body ran the assumption `a`, and the running page trigger notes when that is its preset Yes.
+    pub(crate) fn assume_in_body(&mut self, a: Assumption) {
+        self.pages.preset_ran |= a == Assumption::PageTriggerAnswerStartsYes;
+        assume(a);
+    }
+
     /// The answer of the page's own trigger `name` (`routine`), which returned `v`; `None` lets the row be saved. The page's
     /// own call noted in `PageClients::own_exited` whether an `exit(value)` ran.
     pub(super) fn own_record_trigger_answer(
