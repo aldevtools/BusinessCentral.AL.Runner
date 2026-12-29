@@ -287,90 +287,96 @@ WDE Stream States::Blob_TextFirst_QuerySecond_TextFirst	ASSUMED ran-after-refuse
 WDE Stream States::Blob_Text_Late_QuerySecond_TextFirst	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::Blob_Text_Late_TextSecond_XmlPortFirst	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::ByValue_Query_Text	ASSUMED ran-after-refused-step main's answer
-WDE Stream States::Csv_First_DocumentSecond	ASSUMED ran-after-refused-step main's answer
-WDE Stream States::Csv_First_IntegerSecond	ASSUMED ran-after-refused-step main's answer
-WDE Stream States::Csv_First_TextSecond	ASSUMED ran-after-refused-step main's answer
-WDE Stream States::Csv_Second_DocumentFirst	ASSUMED ran-after-refused-step main's answer
-WDE Stream States::Csv_Second_IntegerFirst	ASSUMED ran-after-refused-step main's answer
-WDE Stream States::Csv_Second_TextFirst	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::Csv_Seek_TextSecond	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
 WDE Stream States::Document_InStream_Text	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::InStream_Query_Text	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::Query_Assigned_Text	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::Query_ByValue_Text	ASSUMED ran-after-refused-step main's answer
 WDE Stream States::Query_InStream_Text	ASSUMED ran-after-refused-step main's answer
-WDE Stream States::Seek_Empty_CsvSecond_MediaFirst	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
-WDE Stream States::Seek_Empty_CsvSecond_Text	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
 WDE Stream States::Seek_Empty_QuerySecond	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
 WDE Stream States::Seek_OverQuery_TextSecond	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
 WDE Stream States::Seek_OverText_QueryBoth	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
-# A File that Query.SaveAsCsv wrote into (codeunit 79616): with one OutStream head raises, with two it keeps main's answer.
-WDE Closed File::Empty_One_InAfter_Close	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Empty_One_InAfter_Csv	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
-WDE Closed File::Empty_One_InAfter_Document	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
-WDE Closed File::Empty_One_InAfter_Read	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_One_InAfter_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Empty_One_InAfter_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Empty_One_InBefore_Close	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Empty_One_InBefore_Csv	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
-WDE Closed File::Empty_One_InBefore_Document	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
-WDE Closed File::Empty_One_InBefore_Read	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_One_InBefore_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Empty_One_InBefore_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Empty_One_NoIn_Close	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Empty_One_NoIn_Csv	ASSUMED xml-write-declared-encoding main's answer
-WDE Closed File::Empty_One_NoIn_Document	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
-WDE Closed File::Empty_One_NoIn_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Empty_One_NoIn_Text	ASSUMED xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Empty_Two_InAfter_Close	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InAfter_Csv	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InAfter_Document	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InAfter_Read	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InAfter_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InAfter_Text	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InBefore_Close	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InBefore_Csv	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InBefore_Document	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InBefore_Read	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InBefore_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_InBefore_Text	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_NoIn_Close	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_NoIn_Csv	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_NoIn_Document	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_NoIn_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
-WDE Closed File::Empty_Two_NoIn_Text	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_One_InAfter_Close	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Filled_One_InAfter_Document	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
-WDE Closed File::Filled_One_InAfter_Read	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_One_InAfter_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Filled_One_InAfter_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Filled_One_InBefore_Close	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Filled_One_InBefore_Document	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
-WDE Closed File::Filled_One_InBefore_Read	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_One_InBefore_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Filled_One_InBefore_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Filled_One_NoIn_Close	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Filled_One_NoIn_Document	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
-WDE Closed File::Filled_One_NoIn_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Filled_One_NoIn_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Closed File::Filled_Two_InAfter_Close	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_InAfter_Document	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_InAfter_Read	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_InAfter_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_InAfter_Text	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_InBefore_Close	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_InBefore_Document	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_InBefore_Read	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_InBefore_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_InBefore_Text	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_NoIn_Close	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_NoIn_Document	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_NoIn_Seek	ASSUMED file-seek-write-lands,ran-after-refused-step main's answer
-WDE Closed File::Filled_Two_NoIn_Text	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Recreated_Text	ASSUMED ran-after-refused-step main's answer
-WDE Closed File::Reopened_Text	ASSUMED ran-after-refused-step main's answer
-WDE Stream States::Assigned_Csv_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Stream States::ByValue_Csv_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Stream States::Csv_Assigned_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Stream States::Csv_InStream_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
-WDE Stream States::InStream_Csv_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding SaveAsCsv closed the one OutStream of the File (corpus PR 3058)
+# A File that Query.SaveAsCsv wrote into (codeunit 79616): its stream is closed until File.Close and Create or Open.
+WDE Closed File::Empty_One_InAfter_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_One_InAfter_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_One_InAfter_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_One_InAfter_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Empty_One_InBefore_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_One_InBefore_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_One_InBefore_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_One_InBefore_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Empty_One_NoIn_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_One_NoIn_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_One_NoIn_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Empty_Two_InAfter_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Empty_Two_InAfter_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_Two_InAfter_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_Two_InAfter_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_Two_InAfter_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Empty_Two_InAfter_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Empty_Two_InBefore_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Empty_Two_InBefore_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_Two_InBefore_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_Two_InBefore_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_Two_InBefore_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Empty_Two_InBefore_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Empty_Two_NoIn_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Empty_Two_NoIn_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_Two_NoIn_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Empty_Two_NoIn_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Empty_Two_NoIn_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Filled_One_InAfter_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_One_InAfter_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_One_InAfter_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_One_InAfter_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_One_InAfter_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Filled_One_InBefore_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_One_InBefore_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_One_InBefore_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_One_InBefore_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_One_InBefore_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Filled_One_NoIn_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_One_NoIn_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_One_NoIn_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_One_NoIn_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Filled_Two_InAfter_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_Two_InAfter_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_Two_InAfter_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_Two_InAfter_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_Two_InAfter_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Filled_Two_InBefore_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_Two_InBefore_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_Two_InBefore_Read	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_Two_InBefore_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_Two_InBefore_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Filled_Two_NoIn_Close	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_Two_NoIn_Document	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_Two_NoIn_Seek	ASSUMED file-seek-write-lands a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Filled_Two_NoIn_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Recreated_Text	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Closed File::Reopened_Text	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Stream States::Assigned_Csv_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Stream States::ByValue_Csv_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Stream States::Csv_Assigned_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Stream States::Csv_InStream_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Stream States::InStream_Csv_Text	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Closed_NewStream_Len	REFUSED File.Len after File.CreateOutStream behind Query.SaveAsCsv
+WDE Closed File::Closed_NewStream_Text	ASSUMED xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Closed File::Filled_One_InAfter_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_One_InBefore_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_One_NoIn_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_Two_InAfter_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_Two_InBefore_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Filled_Two_NoIn_Csv	ASSUMED xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Closed File::Reopened_OldStream	ASSUMED xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Stream States::Csv_First_DocumentSecond	ASSUMED ran-after-refused-step,xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Stream States::Csv_First_IntegerSecond	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
+WDE Stream States::Csv_First_TextSecond	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Stream States::Csv_First_Windows1252Second	ASSUMED ran-after-refused-step,xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Stream States::Csv_Second_DocumentFirst	ASSUMED ran-after-refused-step,xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Stream States::Csv_Second_IntegerFirst	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
+WDE Stream States::Csv_Second_TextFirst	ASSUMED ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
+WDE Stream States::Csv_Second_Windows1252First	ASSUMED ran-after-refused-step,xml-write-declared-encoding the WriteMode error of a File's closed stream (corpus PR 3058)
+WDE Stream States::Csv_Seek_DocumentSecond	ASSUMED file-seek-write-lands,ran-after-refused-step,xml-write-declared-encoding a File that SaveAsCsv closed (corpus PR 3058), main's or BC's content
+WDE Stream States::Seek_Empty_CsvSecond_MediaFirst	REFUSED a write into the OutStream of a File after Query.SaveAsCsv closed it
+WDE Stream States::Seek_Empty_CsvSecond_Text	ASSUMED file-seek-write-lands,ran-after-refused-step,xml-write-declared-encoding a write while SaveAsCsv holds the File's stream closed raises (corpus PR 3058)
