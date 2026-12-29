@@ -53,7 +53,10 @@ impl Session {
             fields: self.page_xrec_fields(st),
             read_on_rec: own_page || self.linked_list_part(st),
         });
+        let sends = self.saves_before_action(st).then(|| Rc::as_ptr(rec) as usize);
+        let outer = std::mem::replace(&mut self.pages.save_sends_insert, sends);
         let modified = self.record_op(RecordOp::Modify, rec, &mut [Value::Boolean(true)]);
+        self.pages.save_sends_insert = outer;
         self.pages.page_xrec = None;
         modified
     }
