@@ -212,6 +212,8 @@ impl Session {
                 (None, TestCall::Write(_) | TestCall::Read) => true,
                 (Some(_), TestCall::Read | TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
                 (None, TestCall::Other(PageMethod::Invoke)) => true,
+                // An assertion on a value reads it (the issue's repro reads the part this way before the change).
+                (_, TestCall::Other(PageMethod::AssertEquals)) => true,
                 (_, TestCall::Other(m)) => Self::field_read(m),
                 _ => false,
             });
