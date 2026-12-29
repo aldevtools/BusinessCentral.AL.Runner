@@ -163,7 +163,7 @@ impl Session {
         }
         let measured = match reads {
             WorkerReads::None => false,
-            WorkerReads::Every { .. } if self.global_group1.filters.by_table.contains_key(&table) => true,
+            WorkerReads::Every { .. } if self.worker_holds_set(table) => true,
             _ => {
                 let r = rec.borrow();
                 let reader = VarKind::of(matches!(op, Group1Op::Record(_)), r.temporary);
@@ -174,6 +174,11 @@ impl Session {
             return Ok(());
         }
         self.group1_refusal(false, op)
+    }
+
+    /// The worker's session holds a group 1 filter on table `table`.
+    fn worker_holds_set(&self, table: u32) -> bool {
+        (self.global_group1.filters.by_table.get(&table)).is_some_and(|e| !e.filters.is_empty())
     }
 
     /// The worker's SetFilter or SetRange in filter group 1 on table `table`, where it runs without the test session's entry
@@ -207,7 +212,7 @@ impl Session {
             && shape
             && fresh
             && self.is_al_record_call(method, rec)
-            && !self.global_group1.filters.by_table.contains_key(&table);
+            && !self.worker_holds_set(table);
         if measured {
             return Ok(());
         }

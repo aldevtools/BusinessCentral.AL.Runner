@@ -1,0 +1,60 @@
+# key	entry
+NLF FlowField Tests::N_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_Nothing cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_Calc	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_Calc cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_CalcF	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_CalcF cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_AsgFlow	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_AsgFlow cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_AsgFilt	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_AsgFilt cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_CalcNote	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_CalcNote cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_NoteCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_NoteCalc cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_Same	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_Same cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_CalcUT	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_CalcUT cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_CalcUF	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_CalcUF cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_CalcSR	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_CalcSR cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_InsCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_InsCalc cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_NoteSRCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the N_NoteSRCalc cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_Calc_Next	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) the N_Calc_Next cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::N_Calc_Twice	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) the N_Calc_Twice cell; main refused CurrPage.Update on a page that shows no row
+NLF FlowField Tests::E_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2937) the E_Nothing cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::E_Calc	ASSUMED list-header-filter-new-line (corpus PR 2937) the E_Calc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::E_CalcF	ASSUMED list-header-filter-new-line (corpus PR 2937) the E_CalcF cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::E_AsgFlow	ASSUMED list-header-filter-new-line (corpus PR 2937) the E_AsgFlow cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::E_AsgFilt	ASSUMED list-header-filter-new-line (corpus PR 2937) the E_AsgFilt cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::E_CalcNote	ASSUMED list-header-filter-new-line (corpus PR 2937) the E_CalcNote cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_Nothing cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_Calc	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_Calc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_CalcF	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_CalcF cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_AsgFlow	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_AsgFlow cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_AsgFilt	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_AsgFilt cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_CalcNote	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_CalcNote cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_NoteCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_NoteCalc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_Same	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_Same cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_CalcUT	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_CalcUT cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_CalcUF	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_CalcUF cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_CalcSR	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_CalcSR cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_InsCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_InsCalc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_NoteSRCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_NoteSRCalc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_FindCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_FindCalc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_KeyCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_KeyCalc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_KeyCalcUT	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) the B_KeyCalcUT cell; main did not run it (a changed row no longer stored)
+NLF FlowField Tests::B_KeyCalcSR	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) the B_KeyCalcSR cell; main did not run it (a changed row no longer stored)
+NLF FlowField Tests::B_Calc_In	ASSUMED ran-after-refused-step (main's answer, a filter of more than one value has no rule; only the list of refused tests before it differs)
+NLF FlowField Tests::B_NoteCalc_In	ASSUMED ran-after-refused-step (main's answer, a filter of more than one value has no rule; only the list of refused tests before it differs)
+NLF FlowField Tests::B_Calc_Next	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_Calc_Next cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::B_Calc_Twice	ASSUMED list-header-filter-new-line (corpus PR 2937) the B_Calc_Twice cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_Nothing cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_Calc	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_Calc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_CalcF	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_CalcF cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_AsgFlow	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_AsgFlow cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_AsgFilt	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_AsgFilt cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_CalcNote	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_CalcNote cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_NoteCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_NoteCalc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_Same	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_Same cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_CalcUT	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_CalcUT cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_CalcUF	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_CalcUF cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_CalcSR	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_CalcSR cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_KeyCalc	ASSUMED list-header-filter-new-line (corpus PR 2937) the W_KeyCalc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::W_Calc_In	ASSUMED ran-after-refused-step (main's answer, a filter of more than one value has no rule; only the list of refused tests before it differs)
+NLF FlowField Tests::S_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2937) the S_Nothing cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::S_Calc	ASSUMED list-header-filter-new-line (corpus PR 2937) the S_Calc cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::S_AsgFlow	ASSUMED list-header-filter-new-line (corpus PR 2937) the S_AsgFlow cell; main stored or changed a row that BC leaves alone, or read other rows
+NLF FlowField Tests::S_CalcNote	ASSUMED list-header-filter-new-line (corpus PR 2937) the S_CalcNote cell; main stored or changed a row that BC leaves alone, or read other rows

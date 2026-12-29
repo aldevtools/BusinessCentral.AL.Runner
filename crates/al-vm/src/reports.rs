@@ -1170,8 +1170,7 @@ impl Session {
         }))
     }
 
-    /// `SetTableView` and the record parameter of the static `Run`: the filters of the given record
-    /// go to the one data item over its table
+    /// `SetTableView` and the static `Run`'s record: its filters go to the data item over its table
     /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
     fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
         // A RecordRef handed to `SaveAs` filters the data item over its table the way a view does
@@ -1849,8 +1848,8 @@ impl Session {
         // A `ClearAll` in `OnPreDataItem` gave the item a fresh record, with no filters; the rows are read into that one
         // (corpus:"LT P135 ClearAll Report Tests"/P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
         rec = self.report_item_record(run, r)?;
-        self.ret_used = true;
-        let mut more = !no_rows && matches!(self.record_op(RecordOp::FindSet, &rec, &mut [])?, Value::Boolean(true));
+        let base_item = matches!(r, ItemRef::Base(_));
+        let mut more = !no_rows && self.runtime_row_read(RecordOp::FindSet, &rec, base_item)?;
         // Where this item's rows start in the dataset, and whether it read any: a SaveAsXml data file writes a Result for an item
         // that ran and read no row (dataset.rs `finish_data_set`).
         let dataset_mark = match &self.report.dataset {
@@ -1917,13 +1916,11 @@ impl Session {
             if item.max_iteration.is_some_and(|m| iterations >= m) {
                 let table = rec.borrow().table as usize;
                 if self.engine.program.objects[table].id != Some(INTEGER_TABLE) {
-                    self.ret_used = true;
-                    self.record_op(RecordOp::Next, &rec, &mut [])?;
+                    self.runtime_row_read(RecordOp::Next, &rec, base_item)?;
                 }
                 break 'rows;
             }
-            self.ret_used = true;
-            more = !matches!(self.record_op(RecordOp::Next, &rec, &mut [])?, Value::Integer(0));
+            more = self.runtime_row_read(RecordOp::Next, &rec, base_item)?;
         }
         if let (Some((since, read_any)), Some(d)) = (dataset_mark, self.report.dataset.as_mut()) {
             d.item_done(since, read_any);

@@ -57,6 +57,7 @@ mod container_tree;
 mod early_end;
 mod einvoice_shapes;
 mod export_xml;
+mod group1_reads;
 mod import_encoding;
 mod import_record;
 mod import_view;

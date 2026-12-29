@@ -70,6 +70,9 @@ pub struct Baseline {
     /// Table object -> the marks of the assumed tables (`ir::Program::assumed_objects`) used by the code that wrote it
     /// (`crate::tables::RowMarks`): a test that touches the table carries them.
     marked_tables: crate::tables::RowMarks,
+    /// Code whose rows these are, or an earlier session they come from, read rows without the group 1 set of their table
+    /// (fact B of `group1_sessions/main_rows.rs`): a session that starts from the baseline takes the fact over.
+    group1_kept_rows: bool,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -106,10 +109,11 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 15: the marks of the assumed tables on the tables they wrote, at the end.
+/// Layout 16: whether rows were read without the group 1 set of their table (`Baseline::group1_kept_rows`), at the end.
+/// Layout 15: the marks of the assumed tables on the tables they wrote.
 /// Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0f";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x10";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -265,6 +269,7 @@ impl Baseline {
                 put_str(&mut out, a.info().id);
             }
         }
+        out.push(u8::from(self.group1_kept_rows));
         Some(out)
     }
 
@@ -396,6 +401,7 @@ impl Baseline {
             }
             marked_tables.insert(table, marks);
         }
+        let group1_kept_rows = r.u8()? == 1;
         if !r.is_empty() {
             return None;
         }
@@ -420,6 +426,7 @@ impl Baseline {
             restamped_rows,
             followed: followed.into(),
             marked_tables,
+            group1_kept_rows,
             install_rows: None,
             origin: new_origin(),
         })
@@ -549,6 +556,7 @@ impl Session {
             restamped_rows: self.restamped_rows.clone(),
             followed: self.tx.followed.for_baseline(),
             marked_tables: self.marked_tables_now(),
+            group1_kept_rows: self.global_group1.kept_rows(),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
@@ -626,7 +634,8 @@ impl Session {
     /// else): no table changed since that restore (the store is `start`'s), the counters, AutoIncrement values, isolated
     /// storage, number sequences, last stamp, unknown company tables, full copies and group 1 flagged tables are `start`'s, and `start` holds no
     /// built company (a capture does not keep that mark). The install rows a capture is given are those `start` gave
-    /// (`Session::install_rows`), and its workspace installs are the caller's to compare.
+    /// (`Session::install_rows`), and its workspace installs are the caller's to compare. `Baseline::group1_kept_rows` is
+    /// not asked: it says something of what the session stored, and here it stored nothing.
     pub fn holds_what_it_started_from(&self, start: &Baseline) -> bool {
         let unknown: std::collections::BTreeSet<(&str, u32, &str)> = self
             .company_unknown
@@ -843,6 +852,7 @@ impl Session {
         self.restamped_rows = b.restamped_rows.clone();
         self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
         self.store.mark_rows(b.marked_tables.clone());
+        self.global_group1.restored_rows(b.group1_kept_rows);
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -945,6 +955,7 @@ mod tests {
                 al_builtins::assumptions::HitBits::EMPTY
                     .with(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp),
             )]),
+            group1_kept_rows: true,
             install_rows: None,
             origin: new_origin(),
         }
@@ -954,7 +965,7 @@ mod tests {
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?} {}",
             b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
@@ -968,7 +979,8 @@ mod tests {
             b.full_copies,
             b.restamped_rows,
             b.followed,
-            b.marked_tables
+            b.marked_tables,
+            b.group1_kept_rows
         )
     }
 
@@ -979,6 +991,34 @@ mod tests {
         let back = Baseline::from_bytes(&bytes).expect("what to_bytes wrote reads back");
         assert_eq!(summary(&back), summary(&b));
         assert_eq!(back.to_bytes().as_deref(), Some(&bytes[..]), "the bytes are stable");
+    }
+
+    // Fact B of `group1_sessions/main_rows.rs` goes with the rows on every path from one session to the next: the capture, its
+    // bytes (the disk cache, a thread's own copy), the frozen baseline, other rows put in it, and the restore. A session that
+    // holds the fact keeps it over a restore from a baseline without it (`Session::undo_login_writes`).
+    #[test]
+    fn rows_read_without_the_group_1_set_are_known_in_every_session_that_gets_them() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        for kept in [true, false] {
+            let mut first = Session::new(engine.clone());
+            first.global_group1.restored_rows(kept);
+            let start = Session::new(engine.clone()).capture_baseline();
+            let b = first.capture_baseline();
+            let copies = [
+                b.clone(),
+                Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap(),
+                b.freeze().unwrap().thaw(None),
+                b.with_rows_of(&start),
+            ];
+            for copy in copies {
+                let mut next = Session::new(engine.clone());
+                next.restore_baseline(&copy);
+                assert_eq!(next.global_group1.kept_rows(), kept);
+                assert_eq!(next.thaw_target_why(), None, "the login may still be thawed over it");
+                next.restore_baseline(&start);
+                assert_eq!(next.capture_baseline().group1_kept_rows, kept);
+            }
+        }
     }
 
     // A company the DemoTool built stays known to the test sessions of other threads (their General Ledger Setup is BC's).
