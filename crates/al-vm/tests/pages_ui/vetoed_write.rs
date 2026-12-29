@@ -315,8 +315,42 @@ codeunit 75469 VW
         Seed(); P.OpenNew(); P.Id.SetValue(2);
         asserterror P.Name.SetValue('b'); R := Code() + Rows();
     end;
+    procedure WriteAfterAction() R: Text
+    var P: TestPage "VW Act Card";
+    begin
+        Seed(); P.OpenNew(); P.Act.Invoke(); P.Id.SetValue(5);
+        P.Name.SetValue('b'); R := Rows();
+    end;
+    procedure NextInsertsOnList() R: Text
+    var P: TestPage "VW List";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1);
+        P.Next(); R := Rows();
+    end;
+}
+page 75490 "VW Act Card"
+{
+    PageType = Card; SourceTable = "VW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } }
+    actions { area(Processing) { action(Act) { trigger OnAction() begin end; } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin Result := false; end;
 }
 "#;
+
+/// Corpus PR 3020's cells measure no insert after an action of the page, and none that a move makes on a list: main's
+/// refusal of a named No stays.
+#[test]
+fn an_insert_after_an_action_or_at_a_move_keeps_mains_refusal() {
+    take_hits();
+    for proc in ["WriteAfterAction", "NextInsertsOnList"] {
+        let r = run_in(SRC, "VW", proc);
+        assert!(
+            matches!(&r, Err(Signal::Unsupported(w)) if w.contains("named return value set to false")),
+            "{proc}: {r:?}"
+        );
+    }
+    assert_eq!(take_hits(), Vec::<Assumption>::new());
+}
 
 fn flagged(proc: &str, want: &str) {
     take_hits();

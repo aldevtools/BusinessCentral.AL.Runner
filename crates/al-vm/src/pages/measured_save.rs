@@ -8,12 +8,13 @@
 //! | source | a stored table; a temporary one only for the insert at a write on a List or a Card opened with OpenNew |
 //! | open | by the test, not modal, for a modify; for an insert the routes of `vetoed_insert.rs`, or a stored key |
 //! | key of a new row | typed, not blank |
+//! | before an insert | no action of the page invoked; on a List or a part, no move that makes the insert |
 //! | temporary Card | the page's own named return value, no extension trigger; the test typed the key, then writes outside it |
 //!
 //! Entry points: `unmeasured_save` (before the trigger runs), `measured_column` (the page alone),
 //! `temporary_card_write`.
 
-use super::pinned_shape::TestCall;
+use super::pinned_shape::{TestCall, TreeCall};
 use super::vetoed_insert::Column;
 use super::*;
 
@@ -61,7 +62,7 @@ impl Session {
             return Ok(!by_test);
         }
         let table = self.table(&rec)?;
-        if Self::key_is_blank(&rec, &table)? {
+        if Self::key_is_blank(&rec, &table)? || Self::unmeasured_insert_history(&root, column) {
             return Ok(true);
         }
         if Self::vetoed_insert_route(&root, column, temporary).is_some() || self.temporary_card_write(st) {
@@ -69,6 +70,16 @@ impl Session {
         }
         // A Card after OpenEdit and New is measured with a stored key only (the standalone `E W k1` cells).
         Ok(!by_test || self.gate_read(|s| s.stored_row(&rec))?.is_none())
+    }
+
+    /// Calls on the page before an insert that no cell has: an action of the page was invoked, or the insert is made by
+    /// a move on a list.
+    fn unmeasured_insert_history(root: &St, column: Column) -> bool {
+        use al_builtins::page_op::PageMethod::{First, Invoke, Last, Next, Previous};
+        let r = root.borrow();
+        let action = |c: &TreeCall| c.call == TestCall::Other(Invoke) && c.control.is_some();
+        let moving = matches!(r.tree_calls.last().map(|c| c.call), Some(TestCall::Page(First | Last | Next | Previous)));
+        r.tree_calls.iter().any(action) || column != Column::Card && moving
     }
 
     /// The one cell of a temporary Card: corpus PR 3020, Insert_VetoedOnTemporaryCard_SetValueRaises. No cell measures what
