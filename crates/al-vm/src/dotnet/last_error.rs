@@ -191,9 +191,7 @@ pub(crate) fn exception_text(session: &Session, this: &Rc<DotNetObject>) -> Resu
     if let Some(text) = super::exception_frames::pinned_trace(session, type_name, &msg, &frames) {
         return Ok(text);
     }
-    // A failed bind or unbind: corpus PR 3062 "LT Bind Error Object Tests" reads the first line and the `   at ` marker
-    // (GetLastErrorObjectEventBinding.al:80-86) and no frame, so none is written.
-    if type_name == NCL_EVENT_BINDING_EXCEPTION || frames.is_empty() || frames.contains(&UNTRACKED_CALL_STACK) {
+    if frames.is_empty() || frames.contains(&UNTRACKED_CALL_STACK) {
         out.push_str("\n   at ");
         out.push_str(UNTRACKED_CALL_STACK);
         return Ok(out);
@@ -206,7 +204,11 @@ pub(crate) fn exception_text(session: &Session, this: &Rc<DotNetObject>) -> Resu
     if type_name == AL_EXCEPTION {
         out.push_str(&format!("\n ---> {DIVIDE_BY_ZERO_EXCEPTION}: {msg}"));
     }
+    // A failed bind or unbind gets no asserterror frame: a Boolean result raises nothing, and no cell reads a frame of this
+    // exception. Corpus PR 3062 "LT Bind Error Object Tests" reads the first line, the `   at ` marker and that Format equals
+    // ToString (GetLastErrorObjectEventBinding.al:80-86).
     if let Some((id, name)) = frames.first().and_then(|f| codeunit_frame(f))
+        && type_name != NCL_EVENT_BINDING_EXCEPTION
         && name != "OnRun"
         && !is_try_function(session, id, name)
     {

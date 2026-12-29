@@ -322,6 +322,11 @@ codeunit 77270 "NB Tests"
         ExpectBindingTrace();
     end;
 
+    local procedure Same(Expected: Variant; Actual: Variant): Boolean
+    begin
+        exit(Format(Expected, 0, 2) = Format(Actual, 0, 2));
+    end;
+
     local procedure ExpectBindingTrace()
     var
         Exc: DotNet NbExc;
@@ -331,7 +336,7 @@ codeunit 77270 "NB Tests"
         Exc := GetLastErrorObject();
         Trace := Exc.ToString();
         LineFeed[1] := 10;
-        if Format(Exc) <> Trace then
+        if not Same(Exc.ToString(), Format(Exc)) then
             Error('Format differs');
         if CopyStr(Trace, 1, StrPos(Trace + LineFeed, LineFeed) - 1) <>
            'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException: ' + GetLastErrorText()

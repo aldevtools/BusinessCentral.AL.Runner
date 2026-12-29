@@ -143,13 +143,30 @@ codeunit 50702 C
         exit(Object());
     end;
 
+    local procedure Same(Expected: Variant; Actual: Variant): Boolean
+    begin
+        exit(Format(Expected, 0, 2) = Format(Actual, 0, 2));
+    end;
+
     local procedure Trace(): Text
     var
         Exc: DotNet BindExc;
+        Lines: Text;
+        LineFeed: Text[1];
     begin
         Exc := GetLastErrorObject();
-        if Format(Exc) <> Exc.ToString() then
+        // As Assert.AreEqual compares.
+        if not Same(Exc.ToString(), Format(Exc)) then
             exit('Format differs');
+        // The reads of the corpus test (GetLastErrorObjectEventBinding.al:80-86): each must give an answer.
+        LineFeed[1] := 10;
+        Lines := Exc.ToString() + LineFeed;
+        if CopyStr(Lines, 1, StrPos(Lines, LineFeed) - 1) <>
+           'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException: ' + GetLastErrorText()
+        then
+            exit('first line differs');
+        if StrPos(Lines, '   at ') = 0 then
+            exit('no frame marker');
         exit(Exc.ToString());
     end;
 
@@ -229,18 +246,21 @@ fn the_exception_object_and_the_flagged_text_of_a_failure() {
     );
 }
 
-/// `ToString` and `Format`: the first line and the `   at ` marker are what corpus PR 3062 "LT Bind Error Object Tests"
-/// reads. No cell reads a frame, so none is written (not the asserterror frame of another exception either).
+/// `ToString` and `Format`: corpus PR 3062 "LT Bind Error Object Tests" reads that the two are equal, the first line and the
+/// `   at ` marker. No cell reads a frame: the AL frames follow, without the asserterror frame of other exceptions.
 #[test]
-fn the_exception_text_names_no_frame() {
-    let text = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException: \
-        The binding of codeunit 50700 was unsuccessful. The codeunit does not use manual binding\n   at \u{FDD0}";
+fn the_exception_text_has_no_asserterror_frame() {
     for procedure in ["TraceAfterUsedBind", "TraceAfterStatementUnbind"] {
         al_builtins::assumptions::clear_hits();
+        let text = format!(
+            "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException: The binding of codeunit 50700 was \
+             unsuccessful. The codeunit does not use manual binding\n   at \
+             Microsoft.Dynamics.Nav.BusinessApplication.Codeunit50702.{procedure}()"
+        );
         assert_eq!(run(procedure), text, "{procedure}");
         let hits = al_builtins::assumptions::hit_bits();
         assert!(hits.has(Assumption::SubscriptionFailureLastError));
-        assert!(!hits.has(Assumption::ExceptionToStringStackFrames));
+        assert!(hits.has(Assumption::ExceptionToStringStackFrames));
     }
 }
 
