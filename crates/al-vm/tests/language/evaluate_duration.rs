@@ -52,7 +52,8 @@ fn the_unpinned_duration_texts_are_refused() {
         // `-1 day 2 hours` and `P1DT2H` read since corpus:"LT FM Eval Duration"/Evaluate_Duration_3, corpus:"LT FM Eval Duration"/Evaluate_Duration_4 pinned them.
         ("1 hour -1 minute", ""),
         ("P1W", ", 9"),
-        ("1 hour", ", 2"),
+        // `1 hour` with 2 is rejected, measured on BC (assumption `evaluate-format-one-two`).
+        ("1.5 days", ", 2"),
         ("1500", ", 4"),
     ] {
         let src = format!(

@@ -2286,8 +2286,7 @@ fn evaluate_with_max(
     let parsed = match &a[0] {
         Value::Date(..) | Value::DateTime(_)
             if place == Place::Variable
-                && matches!(a.get(2), None | Some(Value::Integer(0)))
-                && short_us_date::measured(c, matches!(a[0], Value::DateTime(_)), &text) =>
+                && short_us_date::takes(c, a.get(2), matches!(a[0], Value::DateTime(_)), &text) =>
         {
             short_us_date::read(c, matches!(a[0], Value::DateTime(_)), &text)?
         }

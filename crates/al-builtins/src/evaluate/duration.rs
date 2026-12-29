@@ -9,10 +9,16 @@ fn digits(t: &str) -> bool {
     !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Format number 2 under language 1033: a plain number (hours) and the empty text read as with 0, and so does the refusal
-/// of any text 0 refuses. The text `Format(Duration, 0, 2)` gives is read by `value_unit_pairs`; the word texts 0 reads and
-/// `1,5` are rejected.
+/// Texts the format numbers 0, 1 and 2 all reject under language 1033 (`evaluate-format-one-two`).
+const REJECTED_BY_ALL: [&str; 4] = ["Name", "1:30", "P1DT2H3M4.005S", "-P0DT0H1M1.0S"];
+
+/// Format number 2 under language 1033: a plain number (hours) and the empty text read as with 0. The text
+/// `Format(Duration, 0, 2)` gives is read by `value_unit_pairs`; `REJECTED_BY_ALL`, the word texts 0 reads and `1,5` are
+/// rejected. Another text is refused.
 fn number_two(text: &str, language: i32) -> Result<Parsed, Signal> {
+    if REJECTED_BY_ALL.contains(&text) {
+        return Ok(Parsed::Rejected);
+    }
     let unsigned = text.strip_prefix('-').unwrap_or(text);
     let decimal = text.split_once('.').is_some_and(|(w, f)| digits(w) && digits(f));
     if text.is_empty() || digits(unsigned) || decimal {
@@ -24,9 +30,7 @@ fn number_two(text: &str, language: i32) -> Result<Parsed, Signal> {
     match duration(text, 0, language)? {
         Parsed::Value(_) => Ok(Parsed::Rejected),
         Parsed::Rejected if text.contains(',') => Ok(Parsed::Rejected),
-        _ => unsupported(format!(
-            "Evaluate of `{text}` into Duration with format 2 (not pinned)"
-        )),
+        _ => unsupported(format!("Evaluate of `{text}` into Duration with format 2 (not pinned)")),
     }
 }
 
@@ -174,6 +178,11 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
         return Ok(Parsed::Value(Value::Duration(0)));
     }
     if matches!(text, "\0" | "?" | "1T" | "P1DT2H" | "PT1.5S") {
+        return Ok(Parsed::Rejected);
+    }
+    // Number 0 also rejects the text `Format(Duration, 0, 2)` gives (`evaluate-format-one-two`).
+    if language == 1033 && (REJECTED_BY_ALL.contains(&text) || matches!(text, "1 0 2 3 3 5 4 7 5 9" | "-1 4 1 6")) {
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
         return Ok(Parsed::Rejected);
     }
     if language == 1031 && text.bytes().any(|b| b.is_ascii_alphabetic()) {
