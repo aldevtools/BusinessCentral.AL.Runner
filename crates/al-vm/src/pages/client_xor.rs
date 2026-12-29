@@ -157,8 +157,7 @@ impl Session {
         let measured = (base || (editable && message.is_some() && opens && (area("all") || area("basic"))))
             && test_open
             && placed
-            // No cell has a field in area(FactBoxes), which has no parent either. It passes here all the same: it is
-            // answered so without this check too, and no cell says to answer it otherwise.
+            // No cell has a field in area(FactBoxes) (no parent either): main answers it as one in the content area; kept.
             // No cell has a temporary source table.
             && !(source && self.page_rec(st).borrow().temporary)
             && others_are_actions
