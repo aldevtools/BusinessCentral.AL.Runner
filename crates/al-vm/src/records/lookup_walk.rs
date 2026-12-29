@@ -113,6 +113,7 @@ impl Session {
                     field_descending: r.field_descending,
                     writes,
                     rollbacks: self.rollbacks,
+                    point: true,
                 })),
                 own_moved: false,
             },
@@ -207,6 +208,15 @@ impl Session {
         let before = equal.then(|| rec.borrow().key_walk.stand.clone());
         Self::method_on_walk(method, rec, args);
         if let Some(before) = before.filter(|b| b.stamp.is_some()) {
+            // After a set read BC compares the looked up values it kept, not those of now: after a write of a lookup source
+            // the answer and the next row are others.
+            let source_written = (before.stamp.as_deref()).is_some_and(|s| {
+                let mut sources = s.writes.iter().filter(|(o, _)| *o != t.object);
+                !s.point && sources.any(|&(o, n)| self.tx.write_counts.of_tables(&[o]) != n)
+            });
+            if source_written && self.measured_lookup_key(rec, t) && !self.key_ran_before_assumption(rec, t) {
+                return Err(self.refused_key_order(rec, t));
+            }
             return Ok(WalkFrom::FindFromStamp(before));
         }
         if !matches!(method, RecordOp::Next | RecordOp::Modify) || !self.measured_lookup_key(rec, t) {
@@ -242,11 +252,17 @@ impl Session {
                     walk.forward = None;
                 }
                 r.settle_key_walk(walk);
+                r.set_read_of_key_walk();
             }
             WalkFrom::Modify(from) => self.own_modify_in_walk(rec, t, from),
-            // The buffer is as the read before filled it, and its writes stay counted from that read.
+            // The buffer is as the read before filled it, and `Next` reads the rows of now from there, whatever another
+            // variable wrote in between (corpus-pr3024:"REC KLC Tests"/Equal_Rec). No cell has a rollback there.
             WalkFrom::FindFromStamp(before) if matches!(done, Ok(Value::Boolean(false))) => {
-                rec.borrow_mut().settle_key_walk(before.into());
+                let same = (before.stamp.as_deref()).is_some_and(|s| s.rollbacks == self.rollbacks);
+                if same && !before.own_moved {
+                    self.stamp_lookup_walk(rec, t, false);
+                    rec.borrow_mut().set_read_of_key_walk();
+                }
             }
             WalkFrom::Nothing | WalkFrom::FindFromStamp(_) => {
                 let finds = matches!(
@@ -256,6 +272,7 @@ impl Session {
                 let served = finds && self.lookup_served.take() == Some(Rc::as_ptr(rec));
                 if served && !matches!(done, Err(_) | Ok(Value::Boolean(false))) {
                     self.stamp_lookup_walk(rec, t, method == RecordOp::FindSet);
+                    rec.borrow_mut().set_read_of_key_walk();
                 }
             }
         }

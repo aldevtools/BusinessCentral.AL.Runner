@@ -871,9 +871,7 @@ fn a_method_outside_the_keep_list_drops_the_stamp() {
 
 /// `calls` on a RecordRef between a measured `FindFirst` and `Next`.
 fn through_a_ref(calls: &str) -> String {
-    format!(
-        "L.SetCurrentKey(ByFirst); Ref.GetTable(L); Ref.FindFirst(); {calls} Steps := Ref.Next(); Ref.SetTable(L);"
-    )
+    format!("L.SetCurrentKey(ByFirst); Ref.GetTable(L); Ref.FindFirst(); {calls} Steps := Ref.Next(); Ref.SetTable(L);")
 }
 
 #[test]
@@ -904,11 +902,26 @@ fn a_get_by_system_id_through_a_ref_that_finds_no_row_ends_the_stamp() {
 }
 
 #[test]
-fn a_find_equal_that_answers_false_does_not_forget_an_earlier_write() {
-    for step in ["1", "-1"] {
-        walk_refuses(&format!(
-            "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('B', 10); Other.Delete(); if L.Find('=') then; Steps := L.Next({step});"
-        ));
+fn after_a_find_equal_that_answers_false_next_reads_the_rows_of_now() {
+    for (step, want) in [("1", "1B20"), ("-1", "-1A20")] {
+        walk_gives(
+            &format!(
+                "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('B', 10); Other.Delete(); if L.Find('=') then; Steps := L.Next({step});"
+            ),
+            want,
+        );
+    }
+}
+
+#[test]
+fn a_find_equal_after_a_set_read_and_a_source_write_refuses() {
+    // BC compares the lookup value the set read kept: it answers true for a row whose source moved.
+    for read in ["L.FindSet();", "L.FindFirst();", "L.FindLast();"] {
+        for link in ["P1", "P2", "P4"] {
+            walk_refuses(&format!(
+                "L.SetCurrentKey(ByFirst); {read} MoveInFirst('{link}', 'P35'); if L.Find('=') then; Steps := 0;"
+            ));
+        }
     }
 }
 

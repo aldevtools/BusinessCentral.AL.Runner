@@ -46,6 +46,8 @@ pub struct Stamp {
     /// The table and the lookup sources that decide its rows, each with its writes so far.
     pub writes: Vec<(u32, u64)>,
     pub rollbacks: u64,
+    /// Read by `Get` or `GetBySystemId`, with no other read since. A set read keeps looked up values that `Find('=')` compares.
+    pub point: bool,
 }
 
 impl Stamp {
@@ -55,6 +57,15 @@ impl Stamp {
             && self.adhoc == r.adhoc
             && self.ascending == r.ascending
             && self.field_descending == r.field_descending
+    }
+}
+
+impl crate::value::RecordState {
+    /// The read the walk rests on was one of a set: a find or `Next`.
+    pub fn set_read_of_key_walk(&mut self) {
+        if let Some(s) = self.key_walk.stand.stamp.as_deref_mut() {
+            s.point = false;
+        }
     }
 }
 
