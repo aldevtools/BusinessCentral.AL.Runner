@@ -7,7 +7,7 @@
 
 ## Amendment, 2026-12-24 (accepted by the owner's supervisor)
 
-The entry points are the ones the corpus measures: static SaveAs to XML, SaveAs to XML on a report variable for added columns, RunModal of a report variable with its request page and request-page fields (corpus pull request 2717), and Run of a report variable with its request page (codeunit 67569 for Cancel and for an error in the handler; OK only with its own cell). Assumption entry until all of them are pinned. Every other entry point stays refused.
+The entry points are the ones the corpus measures: static SaveAs to XML, also with a RecordRef; SaveAs to XML on a report variable; Run and RunModal of a report variable and by id, without the request page or with it closed by OK or Cancel (also by an error of the handler), request-page fields included (corpus pull request 2717, codeunit 67569); Execute by id with empty parameters; and SaveAsXml in the handler of a RunModal. Assumption entry until all of them are pinned. Every other entry point stays refused.
 
 ## Context
 
