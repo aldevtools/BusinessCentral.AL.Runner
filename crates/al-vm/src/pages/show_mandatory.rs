@@ -165,13 +165,22 @@ impl Session {
 
     /// Whether the controls of table field `pos`, one or more of them computed, stand as a cell has them: a Card that
     /// opens, each control directly in the content area, declared by the page and modified by no extension, with no `Visible` and no
-    /// trigger; each ShowMandatory a Boolean page variable alone; and the controls without the property after every
+    /// trigger; each ShowMandatory a Boolean page variable alone; and at most one control without the property, after every
     /// computed one (corpus-pr2872:"PGC ShowMand Tests" `VarCtl`, `SibCtl`; corpus-pr2949:"PGC ShowMandSib Tests", one,
     /// two and five computed, true, false and mixed). A literal ShowMandatory beside two computed ones is not measured.
     fn computed_siblings_measured(&self, st: &St, pos: usize) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         if self.show_mandatory_kind(st, false) != Some(Kind::Card) || self.card_does_not_open(st) {
+            return false;
+        }
+        // An extension of another app: a move of its is not recorded.
+        let app = |o: usize| engine.program.objects[o].app;
+        if page
+            .extensions
+            .iter()
+            .any(|&e| app(e) != app(st.borrow().object as usize))
+        {
             return false;
         }
         let mut unmarked = false;
@@ -184,10 +193,14 @@ impl Session {
                 let placed = c.parent.is_none()
                     && c.owner.is_none()
                     && c.ext_modifies.is_empty()
+                    && !c.moved
                     && c.triggers.is_empty()
                     && c.prop("visible").is_none();
                 if c.prop("showmandatory").is_none() {
-                    unmarked = true;
+                    // A second control without the property is not measured.
+                    if std::mem::replace(&mut unmarked, true) {
+                        return false;
+                    }
                     return placed;
                 }
                 placed && !unmarked && self.show_mandatory_is_variable(st, i)

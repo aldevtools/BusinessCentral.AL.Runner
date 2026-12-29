@@ -16,3 +16,5 @@ trigger on a control of the field	none	corpus-pr2949:"PGC ShowMandSib Tests"/Sho
 page extension	none	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
 page extension	on other controls	corpus-pr2872:"PGC ShowMand Tests"/ShowMandatoryExpr_Card_OpenEdit_Rows_FollowsTheRowOnMoves
 control in a repeater	no	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+controls without the property on the field	1	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField
+controls moved by an extension	none	corpus-pr2949:"PGC ShowMandSib Tests"/ShowMandSib_Card_SeveralExpressionsOnOneField

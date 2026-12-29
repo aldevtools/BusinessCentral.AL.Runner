@@ -957,6 +957,7 @@ fn walk_control<V: RefVisitor>(
         action_ref: _,
         prop_texts: _,
         client_xor: _,
+        moved: _,
         var_field,
         var_slot: _,
         array_element_field,

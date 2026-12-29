@@ -60,7 +60,7 @@ page 60202 "SN ServedThree"
         VarF: Boolean;
 }
 
-page 60203 "SN ServedTwoPlains"
+page 60203 "SN TwoPlains"
 {
     PageType = Card;
     SourceTable = "SN Row";
@@ -436,6 +436,32 @@ page 60251 "SN TriggerSibling"
         VarT: Boolean;
 }
 
+page 60252 "SN MovedPlain"
+{
+    PageType = Card;
+    SourceTable = "SN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(C1; Rec.A) { ApplicationArea = All; }
+            field(C2; Rec.A) { ApplicationArea = All; ShowMandatory = VarT; }
+        }
+    }
+
+    var
+        VarT: Boolean;
+}
+
+pageextension 60253 "SN MovedPlain Ext" extends "SN MovedPlain"
+{
+    layout
+    {
+        movelast(Content; C1)
+    }
+}
+
 codeunit 60298 "SN Served Tests"
 {
     Subtype = Test;
@@ -476,26 +502,6 @@ codeunit 60298 "SN Served Tests"
             Format(P.C4.ShowMandatory(), 0, 2);
         P.Close();
         if Result <> '1010' then
-            Error(Result);
-    end;
-
-    [Test]
-    procedure ServedTwoPlains()
-    var
-        Row: Record "SN Row";
-        P: TestPage "SN ServedTwoPlains";
-        Result: Text;
-    begin
-        Row.DeleteAll();
-        Row."No." := 'A';
-        Row.Insert();
-        P.OpenEdit();
-        Result := Format(P.C1.ShowMandatory(), 0, 2) +
-            Format(P.C2.ShowMandatory(), 0, 2) +
-            Format(P.C3.ShowMandatory(), 0, 2) +
-            Format(P.C4.ShowMandatory(), 0, 2);
-        P.Close();
-        if Result <> '1100' then
             Error(Result);
     end;
 
@@ -749,6 +755,39 @@ codeunit 60299 "SN Tests"
         Row.Insert();
         P.OpenEdit();
         Result := P.C2.ShowMandatory();
+        P.Close();
+    end;
+    [Test]
+    procedure TwoPlains()
+    var
+        Row: Record "SN Row";
+        P: TestPage "SN TwoPlains";
+        Result: Text;
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Insert();
+        P.OpenEdit();
+        Result := Format(P.C1.ShowMandatory(), 0, 2) +
+            Format(P.C2.ShowMandatory(), 0, 2) +
+            Format(P.C3.ShowMandatory(), 0, 2) +
+            Format(P.C4.ShowMandatory(), 0, 2);
+        P.Close();
+    end;
+
+
+    [Test]
+    procedure MovedPlain()
+    var
+        Row: Record "SN Row";
+        P: TestPage "SN MovedPlain";
+        Result: Boolean;
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Insert();
+        P.OpenEdit();
+        Result := P.C1.ShowMandatory();
         P.Close();
     end;
 }
