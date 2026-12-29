@@ -265,7 +265,11 @@ mod tests {
         let line = note(&[], 8).unwrap();
         assert!(line.contains(NAMED) && line.contains(NEWER), "{line}");
         assert_eq!(note(&[], 10), None, "the helper does not probe another .NET major");
-        assert_eq!(note(&[other.clone()], 8), None, "the user's folder serves it");
+        assert_eq!(
+            note(std::slice::from_ref(&other), 8),
+            None,
+            "the user's folder serves it"
+        );
         std::fs::create_dir_all(&own).unwrap();
         std::fs::write(own.join("EditAnswer.dll"), "").unwrap();
         assert_eq!(note(&[], 8), None, "the run's build serves it");
