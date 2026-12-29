@@ -24,39 +24,39 @@ pub fn of_run(
     major: u32,
     provision: &Provision,
 ) -> Option<BuildId> {
-    let system = system_version(dependencies);
+    let platform_package = loads_platform_package(dependencies);
     let published = |query: &BuildQuery| {
         let feed = al_deps::artifact::newest_published(&HttpCdn::from_env(), query);
         feed.ok().map(|selection| selection.build)
     };
     let feed = dependencies.build.as_ref();
-    let (build, note) = choose(feed, bc_version, system, major, provision, &published);
+    let (build, note) = choose(feed, bc_version, platform_package, major, provision, &published);
     if let Some(note) = note {
         eprintln!("{note}");
     }
     build
 }
 
-/// The version of the platform package `System.app` among the loaded dependencies.
-fn system_version(dependencies: &Dependencies) -> Option<&str> {
+/// Whether the platform package `System.app` is among the loaded dependencies.
+fn loads_platform_package(dependencies: &Dependencies) -> bool {
     let id = al_deps::select::SYSTEM_APP_ID;
-    let at = dependencies.apps.iter().position(|a| a.id.eq_ignore_ascii_case(id))?;
-    dependencies.manifests.get(at).map(|m| m.version.as_str())
+    dependencies.apps.iter().any(|a| a.id.eq_ignore_ascii_case(id))
 }
 
 /// The build of the run of BC `major`, and a line to print when it is not of the version that was asked for. `None`:
 /// nothing names a version, or no build has a usable service tier and none is extracted.
 ///
-/// The version asked for without four numbers: the build of the tests or of the Microsoft packages (`Provision::query`'s
-/// preferred build), else `--bc-version`, else `major`, narrowed to the minor of `System.app`'s version `system` when
-/// that is of `major` (it is no build number). Only a build with a [`usable`](usable_tier) service tier is taken: the
-/// preferred one, else the one a feed run would choose, else the newest other one. Else the newest extracted build of
-/// `major`, the folder `al_testrun::dotnet::default_probe_dir` gives a run without a build. `published` is the newest
-/// build of the feed that a query admits.
+/// The version asked for without four numbers is `provision.query`'s: `--bc-version`, else `major` with the
+/// `application` floor of app.json. `System.app` (`platform_package`: it is loaded) names no version: its minor is 0 in
+/// every build of a major. Only a build with a [`usable`](usable_tier) service tier is taken: the build of the tests or
+/// of the Microsoft packages (the query's preferred build), else the newest of the one a feed run would choose, the
+/// cached and the extracted ones, else the newest published one. Else the newest extracted build of `major`, the folder
+/// `al_testrun::dotnet::default_probe_dir` gives a run without a build. `published` is the newest build of the feed that
+/// a query admits.
 fn choose(
     feed: Option<&ArtifactUse>,
     bc_version: Option<&str>,
-    system: Option<&str>,
+    platform_package: bool,
     major: u32,
     provision: &Provision,
     published: &dyn Fn(&BuildQuery) -> Option<BuildId>,
@@ -68,41 +68,26 @@ fn choose(
         return (Some(b), None);
     }
     let preferred = provision.query.preferred.clone();
-    if bc_version.is_none() && preferred.is_none() && system.is_none() {
+    if bc_version.is_none() && preferred.is_none() && !platform_package {
         return (None, None);
     }
-    let mut query: BuildQuery = provision.query.clone();
-    if let (None, None, Some(system)) = (bc_version, &preferred, system) {
-        let mut parts = system.split('.');
-        if let (Some(of), Some(minor)) = (parts.next(), parts.next())
-            && of == query.prefix
-        {
-            query.prefix = format!("{of}.{minor}");
-        }
-    }
+    let query = &provision.query;
     let sandbox = provision.local_artifacts.as_deref();
     let extracted = sandbox.and_then(|s| default_probe_dir(s, None, major));
     let usable = |b: &BuildId| usable_tier(b, provision, extracted.as_deref(), published);
-    let feed_run = Provision {
-        cache_dir: provision.cache_dir.clone(),
-        download: provision.download,
-        query: query.clone(),
-        local_artifacts: provision.local_artifacts.clone(),
-        country: provision.country.clone(),
-    }
-    .build_before_load();
     let store = Store::new(&al_deps::cache::cache_root_from_env(provision.cache_dir.as_deref()));
     let mut others = store.list_builds(&provision.country);
     others.extend(sandbox.map(al_deps::cache::local_builds).unwrap_or_default());
     others.retain(|b| query.pick(std::slice::from_ref(b)).is_some());
+    // A feed run takes a cached build first, however old: it must not beat a newer extracted one.
+    others.extend(provision.build_before_load());
     others.sort();
     let found = preferred
         .iter()
-        .chain(&feed_run)
         .chain(others.iter().rev())
         .find(|b| usable(b))
         .cloned()
-        .or_else(|| published(&query).filter(|_| provision.download).filter(|b| usable(b)));
+        .or_else(|| published(query).filter(|_| provision.download).filter(|b| usable(b)));
     if let Some(build) = found {
         let note = preferred.filter(|wanted| *wanted != build).map(|wanted| {
             format!(
@@ -194,10 +179,11 @@ mod tests {
         }
     }
 
-    const SYSTEM: Option<&str> = Some("29.0.55782.0");
+    /// `System.app` is loaded.
+    const SYSTEM: bool = true;
 
     /// The build and the line of a run without a feed build; the feed holds `published`.
-    fn chosen(p: &Provision, system: Option<&str>, published: &[&str]) -> (Option<String>, Option<String>) {
+    fn chosen(p: &Provision, system: bool, published: &[&str]) -> (Option<String>, Option<String>) {
         let bc_version = p.query.explicit.then_some(p.query.prefix.as_str());
         let major: u32 = p.query.prefix.split('.').next().unwrap().parse().unwrap();
         let feed = |q: &BuildQuery| {
@@ -210,7 +196,7 @@ mod tests {
         (build.map(|b| b.to_string()), note)
     }
 
-    fn build_of(bc_version: Option<&str>, system: Option<&str>, extracted: &[&str]) -> Option<String> {
+    fn build_of(bc_version: Option<&str>, system: bool, extracted: &[&str]) -> Option<String> {
         let t = tempfile::tempdir().unwrap();
         for b in extracted {
             extract(t.path(), b, 8);
@@ -251,7 +237,7 @@ mod tests {
         extract(t.path(), "29.1.2.2", 8);
         let mut p = provision(t.path(), None, 29);
         p.query = p.query.with_preferred(named(Some("29.0.7.7")));
-        let (build, note) = chosen(&p, None, &[]);
+        let (build, note) = chosen(&p, false, &[]);
         assert_eq!(build.as_deref(), Some("29.1.2.2"));
         let note = note.unwrap();
         assert!(note.contains("29.0.7.7") && note.contains("29.1.2.2"), "{note}");
@@ -299,22 +285,69 @@ mod tests {
 
     #[test]
     fn a_short_version_without_a_build_takes_the_newest_extracted_build_and_says_so() {
-        for (bc_version, wanted) in [(None, "BC 29.0"), (Some("29.5"), "BC 29.5")] {
+        for (bc_version, floor, wanted) in [(None, Some((29, 5)), "BC 29"), (Some("29.5"), None, "BC 29.5")] {
             let t = tempfile::tempdir().unwrap();
             extract(t.path(), "29.1.2.2", 8);
-            let (build, note) = chosen(&provision(t.path(), bc_version, 29), SYSTEM, &[]);
+            let mut p = provision(t.path(), bc_version, 29);
+            p.query.floor = floor;
+            let (build, note) = chosen(&p, SYSTEM, &[]);
             assert_eq!(build.as_deref(), Some("29.1.2.2"));
             let note = note.unwrap();
             assert!(note.contains(wanted) && note.contains("29.1.2.2"), "{note}");
         }
     }
 
+    /// `System.app`'s minor is 0 in every build of a major, so it names no minor.
     #[test]
-    fn without_bc_version_the_platform_package_names_the_minor() {
+    fn without_bc_version_the_platform_package_takes_the_newest_build_of_the_major() {
         let extracted = ["29.0.1.1", "29.1.2.2"];
         let got = build_of(None, SYSTEM, &extracted);
-        assert_eq!(got.as_deref(), Some("29.0.1.1"));
-        assert_eq!(build_of(None, None, &extracted), None, "no Microsoft package: no build");
+        assert_eq!(got.as_deref(), Some("29.1.2.2"));
+        assert_eq!(
+            build_of(None, false, &extracted),
+            None,
+            "no Microsoft package: no build"
+        );
+        let t = tempfile::tempdir().unwrap();
+        extract(t.path(), "29.1.2.2", 8);
+        let got = chosen(&provision(t.path(), None, 29), SYSTEM, &[]);
+        assert_eq!(got, (Some("29.1.2.2".into()), None));
+    }
+
+    #[test]
+    fn the_app_floor_of_a_minor_is_met_beside_a_platform_package_of_minor_zero() {
+        let t = tempfile::tempdir().unwrap();
+        extract(t.path(), "29.1.2.2", 8);
+        let mut p = provision(t.path(), None, 29);
+        p.query.floor = Some((29, 1));
+        assert_eq!(chosen(&p, SYSTEM, &[]), (Some("29.1.2.2".into()), None));
+    }
+
+    #[test]
+    fn downloading_takes_the_newest_build_of_the_major_as_a_feed_run_does() {
+        let t = tempfile::tempdir().unwrap();
+        cache_apps(t.path(), "29.0.1.1");
+        cache_apps(t.path(), "29.1.2.2");
+        let mut p = provision(t.path(), None, 29);
+        p.download = true;
+        let got = chosen(&p, SYSTEM, &["29.0.1.1", "29.1.2.2"]).0;
+        assert_eq!(got, p.build_before_load().map(|b| b.to_string()));
+        assert_eq!(got.as_deref(), Some("29.1.2.2"));
+    }
+
+    #[test]
+    fn an_older_cached_build_does_not_replace_a_newer_extracted_build() {
+        for download in [false, true] {
+            let t = tempfile::tempdir().unwrap();
+            cache_apps(t.path(), "29.0.1.1");
+            let tier = al_deps::service_tier::service_dir(&t.path().join("cache"), &id("29.0.1.1"));
+            write_config(&tier, 8);
+            extract(t.path(), "29.1.2.2", 8);
+            let mut p = provision(t.path(), Some("29"), 29);
+            p.download = download;
+            let got = chosen(&p, SYSTEM, &["29.0.1.1"]).0;
+            assert_eq!(got.as_deref(), Some("29.1.2.2"), "download {download}");
+        }
     }
 
     #[test]
@@ -323,7 +356,7 @@ mod tests {
         extract(t.path(), "29.1.2.2", 8);
         let mut p = provision(t.path(), None, 29);
         p.query = p.query.with_preferred(named(Some("29.0.7.7")));
-        let (build, note) = chosen(&p, None, &[]);
+        let (build, note) = chosen(&p, false, &[]);
         assert_eq!(build.as_deref(), Some("29.1.2.2"));
         assert!(note.unwrap().contains("29.0.7.7"));
     }

@@ -133,9 +133,10 @@ The build of the run is, in this order:
    AL Runner fetches what it needs, and with `--no-download` it says what is missing.
 3. With a shorter `--bc-version` (`29`, `29.1`), or with Microsoft packages on disk, a build
    of that version whose service tier can serve the run. Without `--bc-version` the version is
-   the build of the Microsoft apps you carry, else the major and minor of `System.app`, when its
-   major is the run's, else the run's major. AL Runner takes the build of your Microsoft apps,
-   else the build a feed run would choose (a cached one first), else the newest other one.
+   the run's major, not below the `application` version of `app.json`. `System.app` names no
+   version: its minor is 0 in every build of a major. AL Runner takes the build of the
+   Microsoft apps you carry. Else it takes the newest of the cached builds, the extracted
+   builds and the one a feed run would choose.
 4. When no such build exists, the newest extracted build of the major, and a warning says so.
 
 A service tier can serve the run when the build is extracted, when its runtime configuration
