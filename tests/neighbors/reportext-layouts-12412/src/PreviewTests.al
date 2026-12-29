@@ -66,7 +66,7 @@ codeunit 50115 "RLN Preview Tests"
     begin
         Commit();
         Report.RunModal(Report::"Pv Own Rdlc");
-        R.Same('not measured', Seen);
+        R.Same('Yes', Seen);
     end;
 
     [Test]

@@ -11,13 +11,14 @@ save: variable stored before RunModal	rule
 save: number of extensions	no-shape	the save runs each extension of the list in turn and does not read the count
 app of the report	no-shape	the gates do not read the app of the report
 # gate: al-ir/src/report_layouts.rs, preview_visible ("preview"); al-vm/src/report_placeholder/run.rs, run_without_output ("excel")
-preview: default layout	cells	none|own RDLC property|own Word property|own RDLC rendering default|own Excel rendering default|extension RDLC|extension Word|extension Excel rendering
+preview: default layout	cells	none|own RDLC property|own Word property|own RDLC rendering default|own Excel rendering default|extension RDLC|extension Word|extension Excel rendering|extension Word rendering without a property|extension RDLC rendering without a property|own RDLC + extension Word rendering|own RDLC + extension Excel rendering|own Word + extension RDLC rendering|own Word + extension Word rendering|own rendering Word + extension Word rendering|own Excel + extension Excel rendering|own Excel rendering + extension Excel rendering
 preview: extension trigger	rule
 preview: extension content without a layout	cells	trigger only
 preview: number of extensions	cells	1|2
-preview: opened by	cells	Report.Run
+preview: opened by	cells	Report.Run|Report.RunModal|variable Run|variable RunModal|RunRequestPage
+preview: variable run shape	cells	no extension rendering layout without a property|extension Excel rendering on a report without a layout
 excel: default declaration	cells	rendering default Excel
 excel: extensions	cells	none|RDLC and a trigger split over two|RDLC and a trigger in one|trigger only
 excel: OnInitReport	rule
-excel: request page	rule
-excel: route	cells	Run|variable Run|Execute|RunModal
+excel: request page	cells	none|OK|Cancel|Preview|Print|return
+excel: route	cells	Run|variable Run|Execute|RunModal|variable RunModal
