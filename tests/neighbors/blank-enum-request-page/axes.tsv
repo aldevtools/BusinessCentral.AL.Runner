@@ -1,0 +1,22 @@
+# gate: al-vm/src/pages/choice_entry.rs, request_variable_takes_spaces
+page	cells	request page
+bound to	cells	variable of the report
+declared by	cells	the report
+blank captions	cells	1
+in a Variant	cells	no
+modify of an extension	cells	no
+OnValidate	rule
+group depth	no-shape	the gate does not read the parent of the control; depth is never a shape (CLAUDE.md rule 3)
+opened by	rule
+processing only	rule
+blank caption	cells	one space
+source record	cells	none
+control properties	cells	ApplicationArea|Caption|ToolTip
+control triggers	cells	none|OnValidate
+number of spaces	rule	1|2|10
+text	cells	spaces
+blank member ordinal	rule	0|2|1000
+blank member name	rule
+blank member declared	rule
+enum	rule
+member declared by	rule
