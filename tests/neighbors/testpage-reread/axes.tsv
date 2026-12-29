@@ -18,3 +18,6 @@ typed value save: modify code	cells	none|table OnModify|OnBeforeModifyEvent subs
 mode switch: row in memory only	cells	OnFindRecord true
 mode switch: page type	cells	Card
 mode switch: part without rows	cells	ListPart, trigger on the page|ListPart, trigger on an extension|ListPart, both
+# gate: al-vm/src/pages/read_page_again.rs, save_beside_action
+save error before the action	cells	Error text in table OnModify|Error text in page OnModifyRecord|failed Validate in table OnModify|failed Validate in page OnModifyRecord|Error text in a table subscriber|Error text in a table extension|TestField error|Error('')
+save error before the action: page	cells	Card|List
