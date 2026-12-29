@@ -16,13 +16,22 @@ pub struct VetoedEdit {
     typed: Vec<Value>,
     /// Previous landed on the row: the page shows `typed`.
     shown: bool,
+    /// The trigger has an `exit` statement, so its No is not the measured one: coming back onto the row stays refused.
+    has_exit: bool,
 }
 
 impl Session {
     /// A No just vetoed the modify of `rec`, the edited row of `st`: kept when the test's Next leaves the row of a list and
     /// the No is the page's own named return value, the measured one. After an `exit(false)` or an extension's No the page
-    /// shows the stored row, as before (not measured).
+    /// shows the stored row, as before (not measured). The measured trigger assigns the name and runs to its end; main
+    /// refused every other named No, a bare `exit;` included, so Previous back onto such a row keeps that refusal.
     pub(super) fn note_vetoed_edit(&mut self, st: &St, rec: &Rec) {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let has_exit = page_of(&engine, st)
+            .triggers
+            .iter()
+            .any(|(n, r)| n == "onmodifyrecord" && super::has_exit(&engine.program.objects[object].routines[*r].body));
         let next = Self::root_page(st).borrow().tree_calls.last().map(|c| c.call);
         let measured = matches!(next, Some(pinned_shape::TestCall::Page(PageMethod::Next)))
             && self.is_list(st)
@@ -32,6 +41,7 @@ impl Session {
         st.borrow_mut().vetoed_edit = measured.then(|| VetoedEdit {
             typed: rec.borrow().fields.to_vec(),
             shown: false,
+            has_exit,
         });
     }
 
@@ -56,6 +66,11 @@ impl Session {
         ]
         .iter()
         .any(|t| self.declares_or_ext_declares(st, t));
+        if edit.has_exit {
+            return unsupported(format!(
+                "{how}() back onto a list row whose edit an OnModifyRecord with an exit statement vetoed (not pinned)"
+            ));
+        }
         if row_code || how != PageMethod::Previous {
             return unsupported(format!(
                 "{how}() back onto a list row whose edit OnModifyRecord vetoed (only Previous on a list without row triggers is pinned)"
