@@ -57,9 +57,9 @@ held codeunit is SingleInstance	false	corpus-pr2996:"ML T Types Read"/T01_Values
 variant or interface inside a held codeunit	no	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
 variant or interface inside a held codeunit	yes	NOT MEASURED no probe holds one
 # Who reads: a holder that no ask writes keeps the login's values; one an ask fills keeps the ask's (standalone BC run, al-runner
-# issue 10624; its corpus cases go to corpus PR 2996).
+# issue 10624; corpus PR 2996, "ML T Fill Read").
 row-write subscribers change the codeunit	false	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
-row-write subscribers change the codeunit	true	NOT MEASURED in the corpus; an ask that fills an empty holder keeps its own values, not served
+row-write subscribers change the codeunit	true	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
 row-write subscribers change a codeunit it holds	false	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
 row-write subscribers change a codeunit it holds	true	NOT MEASURED no probe holds one
 row-write subscribers only read the codeunit	true	corpus-pr2996:"ML T Types Read"/T02_AskReadsTheSame

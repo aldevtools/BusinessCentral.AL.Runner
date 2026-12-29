@@ -70,7 +70,8 @@ fn setup_ask_unknown(lowered: &Lowered, events: &Registry) -> bool {
 
 /// The types of a trigger-fed codeunit: Boolean, Integer, Text and List of [Text], the globals of the memos of
 /// corpus PR 1490's P2XaLoginMemos.al. Its other shapes have entries of their own (`login_ask_cache.rs`,
-/// `login_wrapper_cache.rs`).
+/// `login_wrapper_cache.rs`). Where a setup ask fills such a holder, BC keeps the ask's value and the runner still
+/// gives the login's, as before the value types were added (corpus PR 2996, "ML T Fill Read"; not fixed here).
 fn measured_when_trigger_fed(ty: &RtType) -> bool {
     match ty {
         RtType::Boolean | RtType::Integer | RtType::Text(None) => true,

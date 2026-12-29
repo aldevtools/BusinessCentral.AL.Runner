@@ -1,0 +1,12 @@
+# axis	value	cell
+# No probe-writer hand-over file exists: transcribed from the corpus tests of open corpus PR 2996 (LoginFillByAsk.al).
+value type	Boolean	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+value type	Dictionary	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+value type	Record	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+value type	Interface	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+row-write subscribers change the codeunit	false	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+row-write subscribers change the codeunit	true	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
+row-write subscribers change a codeunit it holds	false	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+row-write subscribers change a codeunit it holds	true	NOT MEASURED no probe holds one
+row-write subscribers only read the codeunit	true	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+row-write subscribers only read the codeunit	false	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin

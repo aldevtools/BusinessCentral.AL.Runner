@@ -546,13 +546,10 @@ pub(crate) fn global_triggers_changes(
     if walk.out.unknown.is_some() {
         for (o, head) in lowered.program.objects.heads().iter().enumerate() {
             let runs = match head.kind {
-                ObjKind::Codeunit => {
-                    let mut subtype = head
-                        .properties
-                        .iter()
-                        .filter(|(k, _)| k.eq_ignore_ascii_case("Subtype"));
-                    !subtype.any(|(_, v)| v.trim().eq_ignore_ascii_case("Test"))
-                }
+                ObjKind::Codeunit => !head
+                    .properties
+                    .iter()
+                    .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test")),
                 ObjKind::Page | ObjKind::Report | ObjKind::XmlPort => true,
                 _ => false,
             };
