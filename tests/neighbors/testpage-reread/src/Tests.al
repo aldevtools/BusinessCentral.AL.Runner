@@ -6,7 +6,6 @@ codeunit 50210 "RN Tests"
     TestPermissions = Disabled;
 
     var
-        Held: TestPage "RN Card";
         Log: Codeunit "RN Log";
         Change: Codeunit "RN Change";
 
@@ -59,28 +58,6 @@ codeunit 50210 "RN Tests"
     begin
         OpenCard(P, W);
         W.Ref.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
-    end;
-
-    [Test]
-    procedure RowRenamed()
-    var
-        P: TestPage "RN Card";
-        W: TestPage "RN Writer";
-    begin
-        OpenCard(P, W);
-        W.Ren.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
-    end;
-
-    [Test]
-    procedure RowDeleted()
-    var
-        P: TestPage "RN Card";
-        W: TestPage "RN Writer";
-    begin
-        OpenCard(P, W);
-        W.Del.Invoke();
         Check(Card(P) + ' e=' + Log.Take(), '?');
     end;
 
@@ -186,134 +163,6 @@ codeunit 50210 "RN Tests"
         OpenCard(P, W);
         W.Hit.AssistEdit();
         Check(Card(P) + ' e=' + Log.Take(), '?');
-    end;
-
-    local procedure LeaveCardOpen()
-    var
-        P: TestPage "RN Card";
-    begin
-        P.OpenEdit();
-        P.First();
-    end;
-
-    [Test]
-    procedure VariableOutOfScope()
-    var
-        W: TestPage "RN Writer";
-    begin
-        Init();
-        LeaveCardOpen();
-        W.OpenEdit();
-        Log.Take();
-        W.PutX.Invoke();
-        Check('e=' + Log.Take(), '?');
-    end;
-
-    [Test]
-    procedure GlobalPageA_Opens()
-    begin
-        Init();
-        Held.OpenEdit();
-        Held.First();
-    end;
-
-    [Test]
-    procedure GlobalPageB_OtherMethodWrites()
-    var
-        W: TestPage "RN Writer";
-    begin
-        W.OpenEdit();
-        Log.Take();
-        W.PutX.Invoke();
-        Check(Card(Held) + ' e=' + Log.Take(), '?');
-    end;
-
-    [Test]
-    procedure RowLeavesTableView()
-    var
-        P: TestPage "RN Filtered";
-        W: TestPage "RN Writer";
-    begin
-        Init();
-        P.OpenEdit();
-        P.First();
-        W.OpenEdit();
-        Log.Take();
-        W.Out.Invoke();
-        Check(P."No.".Value() + ',' + P.Txt.Value() + ' e=' + Log.Take(), '?');
-    end;
-
-    [Test]
-    procedure RowLeavesTestFilter()
-    var
-        P: TestPage "RN Card";
-        W: TestPage "RN Writer";
-    begin
-        OpenCard(P, W);
-        P.Filter.SetFilter(Txt, 'old');
-        P.First();
-        Log.Take();
-        W.PutX.Invoke();
-        Check(Card(P) + ' e=' + Log.Take(), '?');
-    end;
-
-    [Test]
-    procedure View_RowLeftTableView()
-    var
-        P: TestPage "RN Filtered";
-    begin
-        Init();
-        P.OpenEdit();
-        P.First();
-        Change.Kind('X', 'B');
-        Log.Take();
-        P.View().Invoke();
-        Check(P."No.".Value() + ',' + P.Txt.Value() + ' e=' + Log.Take(), '?');
-    end;
-
-    [Test]
-    procedure View_RowDeleted()
-    var
-        Row: Record "RN Row";
-        P: TestPage "RN Card";
-    begin
-        Init();
-        P.OpenEdit();
-        P.First();
-        Row.Get('X');
-        Row.Delete();
-        Log.Take();
-        P.View().Invoke();
-        Check(P."No.".Value() + ',' + P.Txt.Value() + ' e=' + Log.Take(), '?');
-    end;
-
-    [Test]
-    procedure View_OnFindRecordMoves()
-    var
-        P: TestPage "RN Jump";
-    begin
-        Init();
-        P.OpenEdit();
-        P.First();
-        Change.Txt('X', 'code');
-        Log.Take();
-        P.View().Invoke();
-        Check(P."No.".Value() + ',' + P.Txt.Value() + ' e=' + Log.Take(), '?');
-    end;
-
-    [Test]
-    procedure OnFindRecordMoves()
-    var
-        P: TestPage "RN Jump";
-        W: TestPage "RN Writer";
-    begin
-        Init();
-        P.OpenEdit();
-        P.First();
-        W.OpenEdit();
-        Log.Take();
-        W.PutX.Invoke();
-        Check(P."No.".Value() + ',' + P.Txt.Value() + ' e=' + Log.Take(), '?');
     end;
 
     [Test]

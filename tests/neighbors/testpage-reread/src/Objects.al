@@ -153,6 +153,17 @@ page 50201 "RN Filtered"
     begin
         Log.Add('C' + Rec."No.");
     end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Log.Add('Q');
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('Z');
+    end;
 }
 
 page 50202 "RN Jump"
@@ -484,6 +495,17 @@ page 50210 "RN Writer"
                 begin
                     Row.Get('X');
                     Row.Delete();
+                end;
+            }
+            action(DelLine)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Line: Record "RN Line";
+                begin
+                    Line.Get('X', 1);
+                    Line.Delete();
                 end;
             }
             action(Ins)
