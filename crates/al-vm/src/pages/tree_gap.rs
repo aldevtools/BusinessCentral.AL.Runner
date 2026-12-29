@@ -30,6 +30,13 @@ pub struct CallEnd {
     unmeasured: u64,
 }
 
+/// The one write of a gap (`Session::one_write_since`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum OneWrite {
+    Insert,
+    Modify,
+}
+
 /// The writes the test made between the calls of a page tree (`PageState::tree_gap`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum TreeGap {
@@ -38,6 +45,9 @@ pub enum TreeGap {
     None,
     /// One gap, after the `after`-th call, and it was one single-row Insert of a Record.
     OneInsert { after: usize },
+    /// One gap, after the `after`-th call, and it was one `Modify(false)` of a row of the page's table (corpus PR 3020,
+    /// `CondStoredRowChangedEdit`; read by `record_trigger_answer.rs`).
+    OneModify { after: usize },
     /// One or more gaps, each a DeleteAll of a Record of another table than the page's (`Session::deletes_other_table_since`):
     /// the log clearing between the calls of the pinned cells of `validate_left_row.rs`; no, one and two of them give the same
     /// result (corpus pull request 2568, SqoTests.al:544 "LT SQO Order Tests": SQ_A_GX_*, SQ_A_XGX_*, SQ_A_XGWX_*).
@@ -47,11 +57,12 @@ pub enum TreeGap {
 }
 
 impl TreeGap {
-    /// A gap after `calls` calls, of `inserts_only` (one Insert) writes, joins the gaps so far.
-    pub(super) fn then(self, calls: usize, inserts_only: bool, deleted_other_table: bool) -> TreeGap {
-        match (self, inserts_only, deleted_other_table) {
-            (TreeGap::None, true, _) => TreeGap::OneInsert { after: calls },
-            (TreeGap::None | TreeGap::DeletedOtherTable, false, true) => TreeGap::DeletedOtherTable,
+    /// A gap after `calls` calls, of the one measured write `one` or of a DeleteAll, joins the gaps so far.
+    pub(super) fn then(self, calls: usize, one: Option<OneWrite>, deleted_other_table: bool) -> TreeGap {
+        match (self, one, deleted_other_table) {
+            (TreeGap::None, Some(OneWrite::Insert), _) => TreeGap::OneInsert { after: calls },
+            (TreeGap::None, Some(OneWrite::Modify), _) => TreeGap::OneModify { after: calls },
+            (TreeGap::None | TreeGap::DeletedOtherTable, None, true) => TreeGap::DeletedOtherTable,
             _ => TreeGap::Other,
         }
     }
@@ -69,7 +80,7 @@ impl Session {
         }
     }
 
-    /// The source table and the Rec filters of the open page `root`, for [`Session::inserts_only_since`].
+    /// The source table and the Rec filters of the open page `root`, for [`Session::one_write_since`].
     pub(super) fn gap_page_view(&self, root: &St) -> Option<PageView> {
         let r = root.borrow();
         let slot = self.engine.program.objects.get(r.object as usize)?.rec_slot?;
@@ -83,26 +94,35 @@ impl Session {
         }
     }
 
-    /// Whether the store took exactly one write since `end`: a single-row Insert of a Record, noted in the write log, in one
-    /// unbroken run of the store's change counter, no write that is not a Record write, and the row one of the cells
-    /// writes ([`Session::gap_row_measured`]).
-    pub(super) fn inserts_only_since(&self, end: CallEnd, page: Option<&PageView>) -> bool {
-        let Some(writes) = self.tx.writes_since(end.log) else {
-            return false;
-        };
+    /// The one measured write the store took since `end`: a single-row Insert or Modify of a Record, noted in the write
+    /// log, in one unbroken run of the store's change counter, no write that is not a Record write. An Insert writes a row
+    /// of the cells ([`Session::gap_row_measured`]); a Modify is `Modify(false)` of the page's table.
+    pub(super) fn one_write_since(&self, end: CallEnd, page: Option<&PageView>) -> Option<OneWrite> {
+        let writes = self.tx.writes_since(end.log)?;
         let counts = &self.tx.write_counts;
-        let mut at = end.counter;
-        let chained = writes.iter().all(|w| {
-            let ok = w.kind == TxWriteKind::Insert && !w.through_recordref && w.bulk.is_none() && w.before == at;
-            at = w.after;
-            ok
-        });
-        writes.len() == 1
-            && chained
-            && page.is_some_and(|page| self.gap_row_measured(&writes[0], page))
-            && at == self.store.change_counter()
-            && counts.all - end.noted == writes.len() as u64
-            && counts.unmeasured == end.unmeasured
+        let page = page?;
+        let w = writes.first()?;
+        let alone = writes.len() == 1
+            && !w.through_recordref
+            && w.bulk.is_none()
+            && w.before == end.counter
+            && w.after == self.store.change_counter()
+            && counts.all - end.noted == 1
+            && counts.unmeasured == end.unmeasured;
+        match w.kind {
+            TxWriteKind::Insert if alone && self.gap_row_measured(w, page) => Some(OneWrite::Insert),
+            TxWriteKind::Modify if alone && self.plain_gap_write(w) && w.table as usize == page.0 => {
+                Some(OneWrite::Modify)
+            }
+            _ => None,
+        }
+    }
+
+    /// RunTrigger false, the session's company, no subscriber to an event of the written table.
+    fn plain_gap_write(&self, w: &TxWrite) -> bool {
+        matches!(w.by, Some(WriteBy { run_trigger: false, .. }))
+            && w.company.is_none()
+            && !self.engine.events.any_subscriber_of(w.table as usize)
     }
 
     /// Whether the store took, since `end`, only the Record writes of one DeleteAll of a table other than the page's, in the
@@ -144,10 +164,7 @@ impl Session {
     /// Normal field).
     fn gap_row_measured(&self, w: &TxWrite, (page_table, filters): &PageView) -> bool {
         let table = w.table as usize;
-        let plain = matches!(w.by, Some(WriteBy { run_trigger: false, .. }))
-            && w.company.is_none()
-            && !self.engine.events.any_subscriber_of(table);
-        plain && (table != *page_table || self.row_outside(table, &w.pk, filters))
+        self.plain_gap_write(w) && (table != *page_table || self.row_outside(table, &w.pk, filters))
     }
 
     /// Whether the stored row of `table` with primary key `pk` fails `filters`, each a filter on a Normal field whose

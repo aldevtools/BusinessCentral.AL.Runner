@@ -148,10 +148,7 @@ impl Lowerer<'_> {
             _ => assigned,
         };
         // Every run that reaches an end gave the value: a `:=` of the body itself with no exit before it.
-        let first = body
-            .iter()
-            .position(|s| matches!(s, ir::Stmt::Assign(p, _) if *p == marks.ret));
-        let end = end && first.is_none_or(|i| ir::walk::any_exit(&body[..i], false));
+        let end = end && !ir::walk::assigned_on_every_run(&body, &marks.ret);
         if !sees && !end {
             return body;
         }

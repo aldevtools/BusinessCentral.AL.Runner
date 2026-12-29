@@ -549,13 +549,11 @@ impl Session {
         r.tree_call_set.started(part, call, control.is_some(), written);
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.calls_after_open.mark_unmeasured();
-            let inserts_only = r
-                .tree_call_end
-                .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
+            let one = r.tree_call_end.and_then(|end| self.one_write_since(end, page.as_ref()));
             let deleted_other_table = r
                 .tree_call_end
                 .is_some_and(|end| self.deletes_other_table_since(end, page.as_ref()));
-            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only, deleted_other_table);
+            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), one, deleted_other_table);
             r.tree_calls_unknown = true;
         }
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {

@@ -24,6 +24,7 @@
 //! (`named_false_insert`).
 
 use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, text_log_routine, without_pos};
+use super::tree_gap::TreeGap;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -77,13 +78,23 @@ impl Session {
             // corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord agrees: its `case` runs no exit and sets Rec to
             // row 2, and the save leaves both rows as they were (`row1` a, `row2` b).
             if !self.probe_cell(st, name, ProbeForm::Cond)? && !self.mod_mode_cell(st, name)? {
+                if self.pages.stale_row {
+                    return unsupported(format!(
+                        "the page's {name} trigger ended without running its exit(value) (measured only for the probe's Card)"
+                    ));
+                }
                 assume(Assumption::PageTriggerAnswerStartsYes);
             }
             return Ok(None);
         }
         // A named return value answers with the value it ends with (al-sema lower/trigger_answer.rs marks a Yes that is the
-        // preset).
+        // preset). Where a `:=` may not have run and the row is stale, main's refusal stays.
         if b {
+            if self.pages.stale_row && may_keep_preset(routine) {
+                return unsupported(format!(
+                    "the page's {name} trigger ended with its named return value set to false (measured only for the probe's Card)"
+                ));
+            }
             return Ok(None);
         }
         // corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext,
@@ -103,6 +114,11 @@ impl Session {
         let states = super::has_value_exit(&routine.body);
         if matches!(name, "oninsertrecord" | "onmodifyrecord") {
             let preset = states && !self.exited_with_value && routine.ret_local.is_none();
+            if preset && self.pages.stale_row {
+                // Main's veto, for a row that changed before the save and that nobody measured.
+                self.pages.ext_answers.push(false);
+                return;
+            }
             self.pages.ext_preset |= preset;
             if preset || (!states && !b) {
                 assume(Assumption::PageTriggerAnswerStartsYes);
@@ -181,8 +197,71 @@ impl Session {
         }
         let t = self.table(rec)?;
         let held = crate::stale_rename::row_version(&t, &rec.borrow().fields);
-        let stored = self.stored_row(rec)?;
-        Ok(held.filter(|v| stored.and_then(|s| crate::stale_rename::row_version(&t, &s)) == Some(*v)))
+        if !self.row_is_stale(rec)? || self.test_changed_row_cell(st)? {
+            return Ok(held);
+        }
+        Ok(None)
+    }
+
+    /// Whether `rec` has a stored row with another version than the one it holds.
+    fn row_is_stale(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        if rec.borrow().temporary {
+            return Ok(false);
+        }
+        let t = self.table(rec)?;
+        let held = crate::stale_rename::row_version(&t, &rec.borrow().fields);
+        let stored = self
+            .stored_row(rec)?
+            .and_then(|s| crate::stale_rename::row_version(&t, &s));
+        Ok(matches!((held, stored), (Some(held), Some(stored)) if held != stored))
+    }
+
+    /// Whether the row went stale before the page's own OnModifyRecord in a way nobody measured: the answers that rest on
+    /// the preset Yes then end as on main (a refusal, or the extension's veto).
+    pub(super) fn unmeasured_stale_row(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.has_source(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        Ok(self.row_is_stale(&rec)? && !self.test_changed_row_cell(st)?)
+    }
+
+    /// corpus PR 3020 `CondStoredRowChangedEdit`: the Cond card opened with OpenEdit, after `GoToKey`, one `Modify(false)`
+    /// of a row of its table by test code, `SetValue` of a field outside the key and `Close`.
+    fn test_changed_row_cell(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.top_card_of_test(st) || st.borrow().mode != PageMode::Edit || !self.page_code_is(st, &CODE)? {
+            return Ok(false);
+        }
+        if !self.probe_bodies(st, ProbeForm::Cond) {
+            return Ok(false);
+        }
+        let s = st.borrow();
+        let [goto, write, close] = s.tree_calls.as_slice() else {
+            return Ok(false);
+        };
+        let ended = |c: &crate::pages::pinned_shape::TreeCall| !c.no && !c.failed;
+        Ok(s.tree_gap == (TreeGap::OneModify { after: 1 })
+            && goto.call == TestCall::Page(PageMethod::GoToKey)
+            && matches!(write.call, TestCall::Write(i) if self.control_outside_key(st, i))
+            && close.call == TestCall::Page(PageMethod::Close)
+            && ended(goto)
+            && ended(write))
+    }
+
+    /// The page has no routine beside its three record triggers, and each one has the body `form`.
+    fn probe_bodies(&self, st: &St, form: ProbeForm) -> bool {
+        let engine = self.engine();
+        let program = &engine.program;
+        let object = st.borrow().object as usize;
+        let triggers = &page_of(&engine, st).triggers;
+        let object_code = &program.objects[object];
+        object_code.written_routines().count() == triggers.len()
+            && object_code
+                .written_routines()
+                .all(|r| r.is_trigger && r.field.is_none())
+            && triggers
+                .iter()
+                .all(|(_, r)| probe_form(program, object, *r) == Some(form))
     }
 
     /// Whether OnModifyRecord code wrote the row through another record variable: `rec` still holds version `held`, the
@@ -220,21 +299,7 @@ impl Session {
         if !self.page_code_is(st, &CODE)? {
             return Ok(false);
         }
-        let bodies = {
-            let engine = self.engine();
-            let program = &engine.program;
-            let object = st.borrow().object as usize;
-            let triggers = &page_of(&engine, st).triggers;
-            let object_code = &program.objects[object];
-            object_code.written_routines().count() == triggers.len()
-                && object_code
-                    .written_routines()
-                    .all(|r| r.is_trigger && r.field.is_none())
-                && triggers
-                    .iter()
-                    .all(|(_, r)| probe_form(program, object, *r) == Some(form))
-        };
-        if !bodies {
+        if !self.probe_bodies(st, form) {
             return Ok(false);
         }
         let Some(calls) = Self::test_calls_all_succeeded(st) else {
@@ -335,6 +400,15 @@ impl Session {
         };
         shape && self.is_card(st) && self.has_source(st) && !self.page_rec(st).borrow().temporary
     }
+}
+
+/// Whether a run of `routine` can end with its named return value still the preset: it has a `:=` that some run skips.
+fn may_keep_preset(routine: &ir::Routine) -> bool {
+    let Some(local) = routine.ret_local else { return false };
+    let place = ir::Place::Local(local);
+    let mut assigns = false;
+    al_ir::types::stmt_assigns(&routine.body, &mut |p, _| assigns |= *p == place);
+    assigns && !ir::walk::assigned_on_every_run(&routine.body, &place)
 }
 
 /// The body forms of the probe's record triggers.

@@ -67,6 +67,13 @@ pub fn any_exit(body: &[Stmt], with_value: bool) -> bool {
     })
 }
 
+/// Whether a `:=` of `body` itself writes `place` with no `exit` before it: every run that reaches an end gave the value.
+pub fn assigned_on_every_run(body: &[Stmt], place: &Place) -> bool {
+    body.iter()
+        .position(|s| matches!(s, Stmt::Assign(p, _) if p == place))
+        .is_some_and(|i| !any_exit(&body[..i], false))
+}
+
 /// The routines an `Expr::InterfaceCall` with these targets can run, as (object, routine): the
 /// `DEFAULT_BODY` entries stand for the interface's default body, which is listed once.
 pub fn interface_routines(targets: &[(usize, usize)]) -> impl Iterator<Item = (usize, usize)> + '_ {

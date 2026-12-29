@@ -749,6 +749,8 @@ pub(crate) struct PageClients {
     pub(crate) own_exited: bool,
     /// A page extension's trigger of the running page trigger answered with its preset Yes beside an `exit(value)`.
     pub(crate) ext_preset: bool,
+    /// The row went stale before the running page trigger in a way nobody measured (`Session::unmeasured_stale_row`).
+    pub(crate) stale_row: bool,
     /// The insert `insert_draft` runs next is the one a write outside the key makes; taken by `insert_draft`.
     pub(crate) insert_by_write: bool,
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes

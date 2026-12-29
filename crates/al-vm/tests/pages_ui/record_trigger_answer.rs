@@ -59,6 +59,15 @@ page 75352 "RT False Card"
         Ok := false;
     end;
 }
+page 75387 "RT Veto Delayed Card"
+{
+    PageType = Card; SourceTable = "RT Row"; DelayedInsert = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(General) { field("Code"; Rec."Code") { } field(Name; Rec.Name) { } } } }
+    trigger OnInsertRecord(BelowxRec: Boolean) Ok: Boolean
+    begin
+        Ok := false;
+    end;
+}
 page 75353 "RT True Card"
 {
     PageType = Card; SourceTable = "RT Row"; ApplicationArea = All; UsageCategory = None;
@@ -645,6 +654,12 @@ codeunit 75355 T
     begin
         Setup(); P.OpenNew(); P."Code".SetValue('N1'); P.Close(); exit(Done());
     end;
+    procedure DelayedVetoNext(): Text
+    var P: TestPage "RT Veto Delayed Card";
+    begin
+        Setup(); P.OpenNew(); P."Code".SetValue('N1'); P.Name.SetValue('new');
+        P.Next(); exit(Done());
+    end;
     procedure FalseInsertThenAgain(): Text
     var P: TestPage "RT False Card";
     begin
@@ -859,6 +874,13 @@ codeunit 75355 T
         Setup(); P.OpenEdit(); P.GoToKey('R1');
         Row.Get('R1'); Row.Name := 'other'; Row.Modify(false);
         P.Name.SetValue('edited'); P.Close(); exit(Done());
+    end;
+    procedure CondStoredRowChangedAfterValue(): Text
+    var P: TestPage "RT Cond Card"; Row: Record "RT Row";
+    begin
+        Setup(); P.OpenEdit(); P.GoToKey('R1'); P.Name.SetValue('edited');
+        Row.Get('R1'); Row.Name := 'other'; Row.Modify(false);
+        P.Close(); exit(Done());
     end;
     procedure MMFixGoToKeyMiss(): Text
     var P: TestPage "RT MM Fix"; Mode: Codeunit "RT Mode";
@@ -1207,4 +1229,41 @@ fn an_assigned_named_yes_is_served_in_the_same_shapes() {
         "{r:?}"
     );
     clean("NamedSetRaisedEdit", "T-mod R1 edited; | R1=edited R2=second (2 rows)");
+}
+
+/// Test code wrote the row after GoToKey, then the page saves with the preset Yes: BC raises the stale-write error
+/// (corpus PR 3020, `CondStoredRowChangedEdit`).
+#[test]
+fn a_row_test_code_changed_raises_not_up_to_date() {
+    take_hits();
+    let r = run_in(SRC, "T", "CondStoredRowChangedEdit");
+    assert!(
+        matches!(&r, Err(Signal::Error(e)) if e.message.contains("information on the page is not up-to-date")),
+        "{r:?}"
+    );
+    assert_eq!(
+        take_hits(),
+        vec![
+            Assumption::CloseSaveErrorPageTypes,
+            Assumption::PageTriggerAnswerStartsYes
+        ]
+    );
+}
+
+/// Another test-changed row is not measured: it keeps main's answer (a refusal, or the extension's veto).
+#[test]
+fn another_row_test_code_changed_keeps_mains_answer() {
+    refused("CondStoredRowChangedAfterValue", "without running its exit(value)");
+    refused("NamedUnsetStoredChangedEdit", "named return value set to false");
+    let r = text(run_in(SRC, "T", "ExtStoredRowChangedEdit"));
+    assert!(r.ends_with("| R1=other R2=second (2 rows)"), "{r}");
+}
+
+/// A No that main did not know, at a move: the page types end differently in BC, so the call is refused.
+#[test]
+fn a_veto_at_a_move_is_refused() {
+    refused(
+        "DelayedVetoNext",
+        "at a call other than Close, New or a built-in action",
+    );
 }

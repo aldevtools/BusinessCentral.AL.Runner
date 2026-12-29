@@ -78,6 +78,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         ext_vetoed,
         own_exited,
         ext_preset,
+        stale_row,
         insert_by_write,
         insert_keeps_parts,
         parts_read_past_insert,
@@ -135,6 +136,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !ext_vetoed
         && !own_exited
         && !ext_preset
+        && !stale_row
         && !insert_by_write
         && !insert_keeps_parts
         && parts_read_past_insert.is_none()
