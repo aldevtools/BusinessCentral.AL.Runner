@@ -10,7 +10,8 @@ use crate::package::{
     InternalsGrant, Manifest, PackageError, Sources, Vars, manifest_of_source_zip, read_info_with, read_package_with,
 };
 use crate::select::{
-    APPLICATION_APP_ID, Candidate, DepDecl, MissingPolicy, Options, Project, SYSTEM_APP_ID, SelectError, resolve,
+    APPLICATION_APP_ID, Candidate, DepDecl, MissingPolicy, Options, Outside, Project, SYSTEM_APP_ID, SelectError,
+    resolve,
 };
 use crate::version::Version;
 use al_sema::workspace::AppSource;
@@ -386,9 +387,39 @@ pub struct Loaded {
     /// The ids the chosen `Application` aggregate depends on (it is in `apps` with no files); empty
     /// when none was chosen.
     pub application_aggregate: Vec<String>,
+    /// The apps of `apps` outside the closure of the project (ADR-076 section 2a), in load order.
+    pub outside: Vec<OutsideApp>,
+    /// How many entries of `skipped` belong to the closure. The entries after them are what installed apps miss.
+    pub closure_skipped: usize,
+}
+
+/// An app that only an installed app brought into the run: the installed app itself or one it depends on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutsideApp {
+    pub id: String,
+    pub name: String,
+    pub publisher: String,
+    pub version: Version,
+    pub path: PathBuf,
+    /// The installed app that depends on it; `None` for an installed app itself.
+    pub pulled_in_by: Option<String>,
+    /// The package is one of the artifact of the run's build, not of a search folder.
+    pub from_artifact: bool,
+    /// For an installed app whose name both the build and a search folder have: every place. Otherwise empty.
+    pub also_at: Vec<String>,
 }
 
 impl Loaded {
+    /// Stops the run when an installed app, or an app it depends on, was not found: the user named it, so a run without
+    /// it is not the server the user described (ADR-076 section 7). `describe` words each miss.
+    pub fn require_installed(&self, describe: impl Fn(&SelectError) -> String) -> Result<(), String> {
+        let missing: Vec<String> = self.skipped.iter().skip(self.closure_skipped).map(describe).collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        Err(crate::installed::not_loaded(&missing))
+    }
+
     /// The dependencies an app with a `platform` and/or an `application` floor has without
     /// declaring them: `System`, `Application` and what `Application` propagates.
     pub fn implied_dependencies(&self, platform: bool, application: bool) -> Vec<String> {
@@ -421,8 +452,12 @@ impl Loaded {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Request<'a> {
     pub project: &'a AppJson,
+    /// Apps installed on the modeled server although nothing depends on them (`select::Project::installed`). One that is
+    /// not found stops the run whatever `missing` says.
+    pub installed: &'a [DepDecl],
     /// Apps the caller loads from source itself, e.g. the internals fixture.
     pub workspace_apps: &'a [WorkspaceApp],
     /// `<project>/.alpackages` first, then any `--deps` directories.
@@ -474,7 +509,9 @@ pub fn microsoft_packages_build(search: &[PathBuf], hint: Option<&str>) -> Optio
 
 /// Chooses the packages that satisfy the project's dependencies and reads their source.
 pub fn load_dependencies(req: &Request<'_>) -> Result<Loaded, String> {
-    read_planned(plan_dependencies(req, &mut ScanCache::new())?, req)
+    let loaded = read_planned(plan_dependencies(req, &mut ScanCache::new())?, req)?;
+    loaded.require_installed(SelectError::to_string)?;
+    Ok(loaded)
 }
 
 /// The packages chosen for the dependencies of a project, not read yet.
@@ -488,6 +525,8 @@ pub struct Planned {
     /// Optional dependencies no package satisfied (see `select::Plan::optional_missing`).
     pub optional_missing: Vec<DepDecl>,
     application_aggregate: Vec<String>,
+    outside: Vec<Outside>,
+    closure_skipped: usize,
 }
 
 /// What `scan_path` found, by search entry: a search that goes round again with one more
@@ -554,6 +593,7 @@ pub fn plan_dependencies_labeled(
         deps: req.project.dependencies.clone(),
         platform: req.project.platform,
         application: req.project.application,
+        installed: req.installed.to_vec(),
     };
     let opts = Options {
         missing: req.missing,
@@ -575,6 +615,8 @@ pub fn plan_dependencies_labeled(
         skipped: plan.skipped,
         optional_missing: plan.optional_missing,
         application_aggregate,
+        outside: plan.outside,
+        closure_skipped: plan.closure_skipped,
     })
 }
 
@@ -859,6 +901,8 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         skipped,
         optional_missing: _,
         application_aggregate,
+        outside,
+        closure_skipped,
     } = planned;
     let unsourced = unsourced_objects(&pool, &paths, &skipped, &order, req.source_build, &mut notes)?;
     // The chosen `Application` aggregate is a listed app with no files whatever its package holds: a compiled package
@@ -895,6 +939,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         .collect();
     let mut loaded = Loaded {
         application_aggregate,
+        closure_skipped,
         ..Default::default()
     };
     for i in order {
@@ -926,6 +971,19 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         if req.application_implies_dependencies {
             let (platform, application) = (manifest.platform.is_some(), manifest.application.is_some());
             loaded.add_implied_dependencies(&manifest.id, &mut dependencies, platform, application);
+        }
+        if let Some(o) = outside.iter().find(|o| o.app == i) {
+            let root = &req.installed[o.installed];
+            loaded.outside.push(OutsideApp {
+                id: manifest.id.clone(),
+                name: manifest.name.clone(),
+                publisher: manifest.publisher.clone(),
+                version: manifest.version,
+                path: path.clone(),
+                pulled_in_by: (!root.names_app(&manifest.id, &manifest.name)).then(|| root.name.clone()),
+                from_artifact: false,
+                also_at: Vec::new(),
+            });
         }
         loaded.apps.push(DependencyApp {
             app: AppSource {
@@ -1191,6 +1249,7 @@ mod tests {
         let loaded = load_dependencies(&Request {
             project: &project(&[("top", "Top", "2.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Error,
             source_build: None,
@@ -1224,6 +1283,7 @@ mod tests {
         let loaded = load_dependencies(&Request {
             project: &project(&[(SYSTEM_APP_ID, "System", "1.0.0.0"), ("other", "Other", "1.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Error,
             source_build: None,
@@ -1279,6 +1339,7 @@ mod tests {
         let loaded = load_dependencies(&Request {
             project: &project(&[("fix", "Proj", "1.0.0.0")]),
             workspace_apps: &[fixture],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Error,
             source_build: None,
@@ -1305,6 +1366,7 @@ mod tests {
         let req = Request {
             project: &project(&[("base", "Base", "1.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Skip,
             source_build: None,
@@ -1339,6 +1401,7 @@ mod tests {
         let err = load_dependencies(&Request {
             project: &project(&[("zzz", "Zed", "1.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Error,
             source_build: None,
@@ -1367,6 +1430,7 @@ mod tests {
         let loaded = load_dependencies(&Request {
             project: &project(&[("zzz", "Zed", "1.0.0.0"), ("base", "Base", "1.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Skip,
             source_build: None,
@@ -1394,6 +1458,7 @@ mod tests {
         let loaded = load_dependencies(&Request {
             project: &project(&[("base", "Base", "1.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Error,
             source_build: None,
@@ -1418,6 +1483,7 @@ mod tests {
         let req = |missing| Request {
             project: &proj,
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &searched,
             missing,
             source_build: None,
@@ -1474,6 +1540,7 @@ mod tests {
             let loaded = load_dependencies(&Request {
                 project: &proj,
                 workspace_apps: &[],
+                installed: &[],
                 search_dirs: &searched,
                 missing: MissingPolicy::Skip,
                 source_build: None,
@@ -1527,6 +1594,7 @@ mod tests {
             let loaded = load_dependencies(&Request {
                 project: &project(&[("mfg", "Placeholder", "28.0.0.0"), ("oth", "Other", "28.0.0.0")]),
                 workspace_apps: &[],
+                installed: &[],
                 search_dirs: &[dir.path().to_path_buf()],
                 missing: MissingPolicy::Skip,
                 source_build: None,
@@ -1569,6 +1637,7 @@ mod tests {
             load_dependencies(&Request {
                 project: &project(&[("mfg", "Placeholder", min)]),
                 workspace_apps: &[],
+                installed: &[],
                 search_dirs: &[dir.path().to_path_buf()],
                 missing: MissingPolicy::Skip,
                 source_build: None,
@@ -1602,6 +1671,7 @@ mod tests {
         let loaded = load_dependencies(&Request {
             project: &project(&[("sym", "Sym", "1.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[alpackages.path().to_path_buf(), elsewhere.path().to_path_buf()],
             missing: MissingPolicy::Skip,
             source_build: None,
@@ -1634,6 +1704,7 @@ mod tests {
         let loaded = load_dependencies(&Request {
             project: &project(&[("sym", "Sym", "1.0.0.0"), ("sym", "Sym", "2.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[near.path().to_path_buf(), far.path().to_path_buf()],
             missing: MissingPolicy::Skip,
             source_build: None,
@@ -1676,6 +1747,7 @@ mod tests {
                 ("gone", "gone", "1.0.0.0"),
             ]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Skip,
             source_build: None,
@@ -1767,6 +1839,7 @@ mod tests {
         let loaded = load_dependencies(&Request {
             project: &project(&[("zz", "Zed", "2.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Error,
             source_build: None,
@@ -2002,6 +2075,7 @@ mod tests {
             load_dependencies(&Request {
                 project: &project(&[("top", "Top", "1.0.0.0")]),
                 workspace_apps: &[],
+                installed: &[],
                 search_dirs: &[dir.path().to_path_buf()],
                 missing: MissingPolicy::Skip,
                 source_build: None,
@@ -2060,6 +2134,7 @@ mod tests {
             let l = load_dependencies(&Request {
                 project: &project,
                 workspace_apps: &[],
+                installed: &[],
                 search_dirs: &[dir.path().to_path_buf()],
                 missing: MissingPolicy::Skip,
                 source_build: None,
@@ -2093,6 +2168,7 @@ mod tests {
         let l = load_dependencies(&Request {
             project: &project(&[("zz", "Zed", "1.0.0.0")]),
             workspace_apps: &[],
+            installed: &[],
             search_dirs: &[dir.path().to_path_buf()],
             missing: MissingPolicy::Skip,
             source_build: None,

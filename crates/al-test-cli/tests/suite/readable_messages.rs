@@ -171,7 +171,7 @@ const KEPT: &[(&str, &str, &str)] = &[
     ),
     (
         "alrunner-cli/src/run.rs",
-        r#""{project:?} {workspace:?} {search:?} {:?} {} {:?} {:?} {:?} {:?} {lazy_sources}","#,
+        r#""{project:?} {installed:?} {workspace:?} {search:?} {:?} {} {:?} {:?} {:?} {:?} {lazy_sources}","#,
         "the key of the dependencies kept between serve requests, compared for equality, never shown",
     ),
     (

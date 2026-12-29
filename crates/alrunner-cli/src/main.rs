@@ -16,6 +16,7 @@ mod demotool;
 mod dev_endpoint_ui;
 mod impact;
 mod impact_index;
+mod installed_apps;
 mod kept_apps;
 mod matrix;
 mod memory_budget;

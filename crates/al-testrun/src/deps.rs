@@ -43,6 +43,8 @@ pub struct Dependencies {
     pub skipped_details: Vec<SkippedDependency>,
     /// The objects of the packages without AL source (ADR-013); [`Dependencies::extend_run`] gives them to a run's apps.
     pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
+    /// The apps of `apps` that only an installed app brought (ADR-076 section 2a), in dependency order.
+    pub outside: Vec<al_deps::load::OutsideApp>,
 }
 
 /// The part of a cache key that the packages without AL source are: their lowering bakes the ids in. `None` when the
@@ -402,8 +404,8 @@ pub fn load_with(
 ///
 /// The environment also has `extra` installed, given as (id, name): apps the corpus CI installs for a test app although
 /// no app declares them (oracle.toml `extra_apps`, corpus `.github/workflows/ci.yml` job test-testlibraries). They are
-/// looked up by id like declared dependencies of the app in `app_dir`, with their own dependencies; one that is not
-/// found is skipped and reported like a missing dependency. As for the Test Runner app (`with_test_environment`),
+/// installed apps outside the closure (ADR-076 section 2a), looked up by id with their own dependencies; one that is not
+/// found stops the run. As for the Test Runner app (`with_test_environment`),
 /// loading them does not make them visible to an app that does not declare them.
 pub fn load_corpus(
     app_dir: &Path,
@@ -438,17 +440,7 @@ fn load_app_dir(
             .dependencies
             .push(system_dependency(project.platform.unwrap_or_default()));
     }
-    for (id, name) in extra {
-        if !project.dependencies.iter().any(|d| d.id.eq_ignore_ascii_case(id)) {
-            project.dependencies.push(al_deps::select::DepDecl {
-                id: id.clone(),
-                name: name.clone(),
-                publisher: "Microsoft".into(),
-                min: Default::default(),
-                optional: false,
-            });
-        }
-    }
+    let installed: Vec<_> = extra.iter().map(|(id, name)| microsoft_app(id, name)).collect();
     let mut workspace_apps = Vec::new();
     for d in source_dirs {
         workspace_apps.push(WorkspaceApp {
@@ -460,7 +452,31 @@ fn load_app_dir(
     // alc compiles it (`a_dependency_package_with_an_application_floor_sees_the_application`: Tests-TestLibraries
     // names Base Application's `Notification Context` without declaring Base Application). The corpus apps declare
     // their own dependencies; the flag changes only what the packages see.
-    load_project(&project, &workspace_apps, search, provision, None, true)
+    let req = Request {
+        installed: &installed,
+        application_implies_dependencies: true,
+        ..project_request(&project, &workspace_apps, search)
+    };
+    load_project_with(&req, provision)
+}
+
+/// A request for the dependencies of `project` with nothing special about it: no installed apps, no build for Microsoft's
+/// build variables, no implied dependencies, every source read.
+pub fn project_request<'a>(
+    project: &'a AppJson,
+    workspace_apps: &'a [WorkspaceApp],
+    search_dirs: &'a [PathBuf],
+) -> Request<'a> {
+    Request {
+        project,
+        installed: &[],
+        workspace_apps,
+        search_dirs,
+        missing: MissingPolicy::Skip,
+        source_build: None,
+        application_implies_dependencies: false,
+        lazy_sources: false,
+    }
 }
 
 /// `project` with the apps BC's test environment has installed although no test app declares them: Microsoft's Test
@@ -479,14 +495,22 @@ fn with_test_environment(project: &AppJson, workspace_apps: &[WorkspaceApp]) -> 
         || workspace_apps.iter().any(|w| known(&w.json.id));
     if !declared {
         project.dependencies.push(al_deps::select::DepDecl {
-            id: TEST_RUNNER_APP_ID.into(),
-            name: "Test Runner".into(),
-            publisher: "Microsoft".into(),
-            min: Default::default(),
             optional: true,
+            ..microsoft_app(TEST_RUNNER_APP_ID, "Test Runner")
         });
     }
     project
+}
+
+/// A required app of Microsoft's at any version. An empty `id` is an app named only (`al_deps::installed`).
+pub fn microsoft_app(id: &str, name: &str) -> al_deps::select::DepDecl {
+    al_deps::select::DepDecl {
+        id: id.into(),
+        name: name.into(),
+        publisher: "Microsoft".into(),
+        min: Default::default(),
+        optional: false,
+    }
 }
 
 /// Resolves and reads the dependencies of `project`. `workspace_apps` are built from source by the
@@ -503,34 +527,27 @@ pub fn load_project(
     source_build: Option<&str>,
     implied: bool,
 ) -> Result<Dependencies, String> {
-    load_project_with(project, workspace_apps, search, provision, source_build, implied, false)
+    let req = Request {
+        source_build,
+        application_implies_dependencies: implied,
+        ..project_request(project, workspace_apps, search)
+    };
+    load_project_with(&req, provision)
 }
 
-/// [`load_project`] where, with `lazy_sources`, the text of a package's files is left unread
-/// (`Dependencies::lazy`). The caller must read it (`LazySource::fill`) or hand the apps to a run that
-/// knows (`RunOptions::lazy`); a file of such an app holds an empty text until then.
-pub fn load_project_with(
-    project: &AppJson,
-    workspace_apps: &[WorkspaceApp],
-    search: &[PathBuf],
-    provision: Option<&Provision>,
-    source_build: Option<&str>,
-    implied: bool,
-    lazy_sources: bool,
-) -> Result<Dependencies, String> {
-    let project = &with_test_environment(project, workspace_apps);
-    read_dependencies(
-        &Request {
-            project,
-            workspace_apps,
-            search_dirs: search,
-            missing: MissingPolicy::Skip,
-            source_build,
-            application_implies_dependencies: implied,
-            lazy_sources,
-        },
-        provision,
-    )
+/// [`load_project`] for a whole request. The project gets the apps of BC's test environment (`with_test_environment`),
+/// and a dependency that is not found is skipped and reported (`Dependencies::skipped`), whatever `req.missing` says; an
+/// app of `req.installed` that is not found stops the run (ADR-076 section 7). With `lazy_sources`, the text of a
+/// package's files is left unread (`Dependencies::lazy`). The caller must read it (`LazySource::fill`) or hand the apps
+/// to a run that knows (`RunOptions::lazy`); a file of such an app holds an empty text until then.
+pub fn load_project_with(req: &Request<'_>, provision: Option<&Provision>) -> Result<Dependencies, String> {
+    let project = &with_test_environment(req.project, req.workspace_apps);
+    let req = Request {
+        project,
+        missing: MissingPolicy::Skip,
+        ..*req
+    };
+    read_dependencies(&req, provision)
 }
 
 /// The platform layer alone (ADR-084 decision 2): Microsoft's `System.app`, which declares the system tables, platform
@@ -549,18 +566,7 @@ pub fn load_platform(provision: Option<&Provision>) -> Result<Dependencies, Stri
         application: None,
         dependencies: vec![system_dependency(Default::default())],
     };
-    read_dependencies(
-        &Request {
-            project: &project,
-            workspace_apps: &[],
-            search_dirs: &[],
-            missing: MissingPolicy::Skip,
-            source_build: None,
-            application_implies_dependencies: false,
-            lazy_sources: false,
-        },
-        provision,
-    )
+    read_dependencies(&project_request(&project, &[], &[]), provision)
 }
 
 /// A required dependency on Microsoft's `System` app of version `min` or later (ADR-084 decision 2: a required root of
@@ -709,6 +715,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
         skipped,
         skipped_details,
         unsourced: std::sync::Arc::new(loaded.unsourced),
+        outside: loaded.outside,
     })
 }
 
@@ -876,6 +883,32 @@ mod tests {
         .unwrap();
         let deps = load_project(&project, &[], &[runner], None, None, false).unwrap();
         assert_eq!(deps.summary, ["Test Runner 27.5.1.2"], "{:?}", deps.log);
+    }
+
+    /// ADR-076 sections 2a and 7: the Test Runner app is a closure member, an extra app of the corpus environment is
+    /// outside the closure, and one that is not found stops the run.
+    #[test]
+    fn an_extra_app_of_the_corpus_environment_is_outside_the_closure_and_required() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = |folder: &str, id: &str, name: &str| {
+            let app =
+                format!(r#"{{"id":"{id}","name":"{name}","publisher":"Test","version":"1.0.0.0","dependencies":[]}}"#);
+            app_folder(tmp.path(), folder, &app, &[("L.al", "codeunit 130301 \"L\" { }")])
+        };
+        let search = [
+            lib("Env", "env", "Env Lib"),
+            lib("Runner", TEST_RUNNER_APP_ID, "Test Runner"),
+        ];
+        let project = tmp.path().join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("app.json"), json("p", &[])).unwrap();
+        let load = |id: &str| load_corpus(&project, &[], &search, None, &[(id.into(), "Env Lib".into())]);
+        let deps = load("env").unwrap();
+        assert_eq!(deps.apps.len(), 2, "{:?}", deps.summary);
+        let outside: Vec<&str> = deps.outside.iter().map(|o| o.id.as_str()).collect();
+        assert_eq!(outside, ["env"]);
+        let e = load("gone").err().expect("the app is required");
+        assert!(e.contains("installed app") && e.contains("`Env Lib`"), "{e}");
     }
 
     /// A Microsoft dependency package with an `application` floor and no declared Base Application sees the

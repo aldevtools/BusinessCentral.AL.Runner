@@ -12,6 +12,7 @@ pub mod cache;
 pub mod demo;
 pub mod emit_version;
 pub mod empty;
+mod installed;
 pub mod lazy;
 pub mod license;
 pub mod load;

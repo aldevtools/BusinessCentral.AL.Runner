@@ -31,6 +31,7 @@ or an `.app` that carries its source.
 | `--bc-version V` | A Business Central major, major.minor, or an exact build (four numbers). An exact build also fills Microsoft's `$(app_...)` variables in source archives outside a folder named for their build. |
 | `--no-download` | Never fetch from the artifact feed (apps, `System.app`, demo data, and the service tier's `Microsoft.Dynamics.Nav.Server.runtimeconfig.json` a DotNet call needs: without it in the cache, the run says so at its start, naming the build and the file, and DotNet calls are refused until a run without `--no-download` has cached it; such a run fetches it at its first DotNet call). A dependency app that is then not found (not in `--dep`, `.alpackages` or the cache) stops the run with exit 2; the message names its id, name and declared version. |
 | `--allow-missing-dependencies` | With `--no-download`: skip a dependency that cannot be found with a warning on stderr, as before. The run may then differ from one that has the app. `--output-json` and the `serve` summary list it in `skippedDependencies`. |
+| `--installed-app NAME` | One of Microsoft's apps that is installed on the server although no app of the run depends on it, for example `Tests-TestLibraries`. Repeatable; `NAME` is the app's name, not an id or a path. The app, and what it depends on, is read from the artifact of the run's BC build. The run stops (exit 2) when the app is not found, is of another major or minor version, or its name is also in `--dep`, `--package-cache` or an `.alpackages` folder (packages without source do not count). The start of the run names each such app, and `--output-json` lists them in `installedApps`. `al-runner test` only; `serve` refuses it. |
 | `--cache-dir DIR` | Where downloads and the compile cache live. Else `$ALRUNNER_CACHE`, else `$XDG_CACHE_HOME/al-runtime`, else `~/.cache/al-runtime` (on Windows `%USERPROFILE%\.cache\al-runtime`). |
 | `--country CODE` | The Business Central country version (`us`, `gb`, `de`, ...). Default `w1`. See [Test data](test-data.md). |
 | `--define SYMBOL` | A preprocessor symbol for `#if SYMBOL`. Repeatable. `--preprocessor-symbols A,B` names several. Like the AL compiler, AL Runner predefines no symbol (no `CLEANSCHEMA<n>`, no `BC<n>PLUS`). |
@@ -40,6 +41,31 @@ feed. A build named exactly (four numbers) that is in `~/.bcartifacts.cache/sand
 (on Windows, when that folder does not exist, `C:\bcartifacts.cache\sandbox`)
 is read from there without the feed, and any matching build there is the fallback
 when the feed has none or is offline.
+
+### An installed app (`--installed-app`)
+
+Your tests can use an app that none of your apps depends on, because it is installed on
+your server. A common case is a test that runs a test library codeunit by its number.
+Name the app:
+
+```
+al-runner test ./app ./test --installed-app Tests-TestLibraries
+```
+
+A call by number then finds the app's objects. Your code still cannot name them, because
+your app has no dependency on it.
+
+The run takes the app from the Business Central build it uses. It does not choose between
+that app and another package of the same name. So it stops with exit code 2 when a package
+of that name with AL source is in `--dep`, `--package-cache` or an `.alpackages` folder.
+An example is a `Tests-TestLibraries` package that was downloaded into `.alpackages`.
+The message names both places.
+
+To run, remove the package from the folder that the message names. The next run then uses
+the app of the build. A package without AL source (symbols only) does not stop the run.
+
+The run also stops when it would take an app that the named app depends on from one of
+those folders. Remove that package from its folder in the same way.
 
 ## The compile cache
 

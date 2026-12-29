@@ -39,6 +39,18 @@ pub struct DepDecl {
     pub optional: bool,
 }
 
+impl DepDecl {
+    /// Whether an installed app declared this way is the app `id`, `name`: the id decides when there is one, else the
+    /// name without case (ADR-076 section 4).
+    pub fn names_app(&self, id: &str, name: &str) -> bool {
+        if self.id.is_empty() {
+            same(name, &self.name)
+        } else {
+            same(id, &self.id)
+        }
+    }
+}
+
 /// An app package that could satisfy a dependency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
@@ -71,6 +83,19 @@ pub struct Project {
     pub deps: Vec<DepDecl>,
     pub platform: Option<Version>,
     pub application: Option<Version>,
+    /// Apps installed on the modeled server although no app under test depends on them (ADR-076 section 1): by id, or
+    /// by name with an empty id. They are resolved after the closure, so they never change what the closure chose.
+    pub installed: Vec<DepDecl>,
+}
+
+/// An app of [`Plan::order`] outside the closure of the project (ADR-076 section 2a): an installed app, or an app that
+/// only an installed app depends on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Outside {
+    /// Index into the candidate pool.
+    pub app: usize,
+    /// The installed app that brought it (index into [`Project::installed`]).
+    pub installed: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +137,10 @@ pub enum SelectError {
     Cycle(Vec<String>),
     /// Two dependents need versions no single package satisfies.
     Conflict(Box<Conflict>),
+    /// An installed app is named and apps with different ids have the name. `found` lists "id from origin".
+    TwoIds { name: String, found: Vec<String> },
+    /// An app that only an installed app brings depends on an app under test.
+    NeedsProject { app: String, needs: String },
 }
 
 /// Two dependents need versions of one app that no single package satisfies.
@@ -167,6 +196,13 @@ impl fmt::Display for SelectError {
                 found.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", ")
             ),
             SelectError::Cycle(path) => write!(f, "dependency cycle: {}", path.join(" -> ")),
+            SelectError::TwoIds { name, found } => {
+                write!(f, "more than one app is named `{name}`: {}", found.join(", "))
+            }
+            SelectError::NeedsProject { app, needs } => write!(
+                f,
+                "installed app `{app}` depends on `{needs}`, an app under test; pass `{app}` as an app under test instead"
+            ),
             SelectError::Conflict(c) => {
                 let Conflict {
                     dep,
@@ -214,6 +250,10 @@ pub struct Plan {
     /// optional roots). They are not an error, but a run that can get them from Microsoft's build should: the platform
     /// tables (`Integer`, `Company`, `AllObj`, ...) are `System`'s.
     pub optional_missing: Vec<DepDecl>,
+    /// The apps of `order` that are outside the closure.
+    pub outside: Vec<Outside>,
+    /// How many entries of `skipped` belong to the closure. The entries after them are what the installed apps miss.
+    pub closure_skipped: usize,
 }
 
 /// Chooses a package for every dependency of `project`, transitively, and
@@ -225,9 +265,14 @@ pub fn resolve(project: &Project, pool: &[Candidate], opts: &Options) -> Result<
         chosen: HashMap::new(),
         state: vec![State::Unvisited; pool.len()],
         stack: Vec::new(),
+        under_test: vec![None; pool.len()],
         plan: Plan::default(),
     };
     r.visit_deps(&project.deps, project.platform, project.application)?;
+    r.plan.closure_skipped = r.plan.skipped.len();
+    for (n, dep) in project.installed.iter().enumerate() {
+        r.install(dep, n)?;
+    }
     Ok(r.plan)
 }
 
@@ -246,6 +291,8 @@ struct Resolver<'a> {
     state: Vec<State>,
     /// The packages being resolved (pool indices), for the cycle path and the dependent of a conflict.
     stack: Vec<usize>,
+    /// Per pool index: the app under test it depends on, directly or through other apps.
+    under_test: Vec<Option<usize>>,
     plan: Plan,
 }
 
@@ -301,29 +348,16 @@ impl Resolver<'_> {
         } else {
             by_id
         };
-        // A package that cannot serve the source is not found (owner decision 2026-10-15); the
-        // search goes on. The `Application` aggregate holds no objects by design and counts.
-        let serves = |i: usize| {
-            let c = &self.pool[i];
-            c.has_source || same(&c.id, APPLICATION_APP_ID)
-        };
-        let matching: Vec<usize> = found.iter().copied().filter(|&i| serves(i)).collect();
+        let matching: Vec<usize> = found.iter().copied().filter(|&i| self.serves(i)).collect();
         if matching.is_empty() {
-            return self.unsatisfied(
-                dep,
-                SelectError::Missing {
-                    dep: dep.clone(),
-                    searched: self.opts.searched.clone().into_boxed_slice(),
-                    symbol_only: Box::new(found.iter().map(|&i| self.pool[i].origin.clone()).collect()),
-                },
-            );
+            return self.missing(dep, &found);
         }
         // An app already chosen for another dependent is reused if it satisfies this one too.
         let app_id = self.pool[matching[0]].id.to_ascii_lowercase();
         if let Some(&c) = self.chosen.get(&app_id) {
             if self.pool[c].version >= dep.min || self.microsoft_platform_app(c) {
                 // Done: nothing to do. Still being resolved: a cycle.
-                return self.visit(c);
+                return self.visit_dependency(c);
             }
             let (needed_by, needed_by_origin) = match self.stack.last() {
                 Some(&p) => (self.pool[p].name.clone(), self.pool[p].origin.clone()),
@@ -388,7 +422,88 @@ impl Resolver<'_> {
             ));
         }
         self.chosen.insert(app_id, best);
-        self.visit(best)
+        self.visit_dependency(best)
+    }
+
+    /// [`Self::visit`] of an app the one on top of the stack depends on.
+    fn visit_dependency(&mut self, i: usize) -> Result<(), SelectError> {
+        self.visit(i)?;
+        let under_test = if self.pool[i].from_workspace {
+            Some(i)
+        } else {
+            self.under_test[i]
+        };
+        if let (Some(&dependent), Some(w)) = (self.stack.last(), under_test) {
+            self.under_test[dependent] = Some(w);
+        }
+        Ok(())
+    }
+
+    /// A package that cannot serve the source is not found (owner decision 2026-10-15); the
+    /// search goes on. The `Application` aggregate holds no objects by design and counts.
+    fn serves(&self, i: usize) -> bool {
+        let c = &self.pool[i];
+        c.has_source || same(&c.id, APPLICATION_APP_ID)
+    }
+
+    /// `dep` has no package that serves it; `found` are the packages of the app without source.
+    fn missing(&mut self, dep: &DepDecl, found: &[usize]) -> Result<(), SelectError> {
+        let err = SelectError::Missing {
+            dep: dep.clone(),
+            searched: self.opts.searched.clone().into_boxed_slice(),
+            symbol_only: Box::new(found.iter().map(|&i| self.pool[i].origin.clone()).collect()),
+        };
+        self.unsatisfied(dep, err)
+    }
+
+    /// Resolves installed app `n` of the project after the closure (ADR-076 sections 2a and 4): by id when it has
+    /// one, else by name without case from any publisher. What it adds to the plan is outside the closure.
+    fn install(&mut self, dep: &DepDecl, n: usize) -> Result<(), SelectError> {
+        let found: Vec<usize> = (0..self.pool.len())
+            .filter(|&i| dep.names_app(&self.pool[i].id, &self.pool[i].name))
+            .collect();
+        let mut apps: Vec<usize> = Vec::new();
+        for &i in &found {
+            if self.serves(i) && !apps.iter().any(|&a| same(&self.pool[a].id, &self.pool[i].id)) {
+                apps.push(i);
+            }
+        }
+        let before = self.plan.order.len();
+        match apps[..] {
+            // Not `satisfy`: without a match by id it takes an app of the same name.
+            [] => return self.missing(dep, &found),
+            [app] => self.satisfy(&DepDecl {
+                id: self.pool[app].id.clone(),
+                publisher: self.pool[app].publisher.clone(),
+                ..dep.clone()
+            })?,
+            _ => {
+                return Err(SelectError::TwoIds {
+                    name: dep.name.clone(),
+                    found: apps
+                        .iter()
+                        .map(|&i| format!("{} from {}", self.pool[i].id, self.pool[i].origin))
+                        .collect(),
+                });
+            }
+        }
+        for &app in &self.plan.order[before..] {
+            let c = &self.pool[app];
+            if c.from_workspace {
+                continue;
+            }
+            if let Some(w) = self.under_test[app] {
+                return Err(SelectError::NeedsProject {
+                    app: c.name.clone(),
+                    needs: self.pool[w].name.clone(),
+                });
+            }
+            // The platform layer is a closure member whoever needed it first (ADR-076 section 2a).
+            if !same(&c.id, SYSTEM_APP_ID) {
+                self.plan.outside.push(Outside { app, installed: n });
+            }
+        }
+        Ok(())
     }
 
     fn microsoft_platform_app(&self, i: usize) -> bool {
@@ -763,6 +878,141 @@ mod tests {
         let plan = resolve(&p, &[], &Options::default()).unwrap();
         assert!(plan.order.is_empty());
         assert!(!plan.notes.is_empty());
+    }
+
+    /// An installed app the user names (ADR-076): no id.
+    fn by_name(name: &str) -> DepDecl {
+        DepDecl {
+            name: name.into(),
+            publisher: "Microsoft".into(),
+            ..dep("", "0.0")
+        }
+    }
+
+    fn installing(deps: Vec<DepDecl>, installed: Vec<DepDecl>) -> Project {
+        Project {
+            deps,
+            installed,
+            ..Default::default()
+        }
+    }
+
+    fn skipping() -> Options {
+        Options {
+            missing: MissingPolicy::Skip,
+            ..Default::default()
+        }
+    }
+
+    // ADR-076 section 2a: only what the installed app brings is outside the closure.
+    #[test]
+    fn an_installed_app_and_what_only_it_needs_are_outside_the_closure() {
+        let pool = [
+            cand("tool", "1.0", vec![dep("shared", "1.0"), dep("mock", "1.0")]),
+            cand("shared", "1.0", vec![]),
+            cand("mock", "1.0", vec![]),
+        ];
+        let p = installing(vec![dep("shared", "1.0")], vec![by_name("app TOOL")]);
+        let plan = resolve(&p, &pool, &Options::default()).unwrap();
+        assert_eq!(names(&plan, &pool), ["shared_1.0.app", "mock_1.0.app", "tool_1.0.app"]);
+        let outside: Vec<_> = plan.outside.iter().map(|o| (o.app, o.installed)).collect();
+        assert_eq!(outside, [(2, 0), (0, 0)]);
+    }
+
+    // ADR-076 section 7, "No-ops".
+    #[test]
+    fn an_installed_app_already_in_the_run_adds_nothing() {
+        let mut own = cand("own", "1.0", vec![]);
+        own.from_workspace = true;
+        let pool = [own, cand("lib", "1.0", vec![]), cand("tool", "1.0", vec![])];
+        let p = installing(
+            vec![dep("lib", "1.0")],
+            vec![
+                by_name("App own"),
+                by_name("App lib"),
+                by_name("App tool"),
+                by_name("App tool"),
+            ],
+        );
+        let plan = resolve(&p, &pool, &Options::default()).unwrap();
+        assert_eq!(plan.outside, [Outside { app: 2, installed: 2 }]);
+    }
+
+    // ADR-076 section 2a: the platform layer is a closure member even when only an installed app has a platform floor.
+    #[test]
+    fn the_platform_app_is_never_outside_the_closure() {
+        let mut tool = cand("tool", "1.0", vec![]);
+        tool.platform = Some(v("1.0"));
+        let pool = [tool, cand(SYSTEM_APP_ID, "1.0", vec![])];
+        let plan = resolve(
+            &installing(vec![], vec![by_name("App tool")]),
+            &pool,
+            &Options::default(),
+        )
+        .unwrap();
+        assert_eq!(plan.order, [1, 0]);
+        assert_eq!(plan.outside, [Outside { app: 0, installed: 0 }]);
+    }
+
+    // ADR-076 section 4: a name with two ids stops the run. A package without source is not a match.
+    #[test]
+    fn a_name_that_two_apps_have_stops_the_run_and_lists_them() {
+        let mut other = cand("tool2", "1.0", vec![]);
+        other.name = "App tool".into();
+        let mut symbols = cand("tool3", "1.0", vec![]);
+        symbols.name = "App tool".into();
+        symbols.has_source = false;
+        let pool = [cand("tool", "1.0", vec![]), other, symbols];
+        let e = resolve(&installing(vec![], vec![by_name("App tool")]), &pool, &skipping()).unwrap_err();
+        let t = e.to_string();
+        assert!(t.contains("tool_1.0.app") && t.contains("tool2_1.0.app"), "{t}");
+        assert!(!t.contains("tool3"), "{t}");
+    }
+
+    // ADR-076 section 5: an id given with a name must be the id of the app found; the name alone does not stand in.
+    #[test]
+    fn an_installed_app_with_an_id_is_never_replaced_by_one_of_the_same_name() {
+        let mut other = cand("other", "1.0", vec![]);
+        other.name = "App tool".into();
+        let p = installing(vec![dep("gone", "1.0")], vec![dep("tool", "0.0")]);
+        let plan = resolve(&p, &[other], &skipping()).unwrap();
+        assert!(plan.order.is_empty() && plan.outside.is_empty());
+        assert_eq!((plan.skipped.len(), plan.closure_skipped), (2, 1));
+    }
+
+    #[test]
+    fn a_dependency_an_installed_app_misses_is_not_counted_for_the_closure() {
+        let pool = [cand("tool", "1.0", vec![dep("gone", "1.0")])];
+        let plan = resolve(&installing(vec![], vec![by_name("App tool")]), &pool, &skipping()).unwrap();
+        assert_eq!((plan.skipped.len(), plan.closure_skipped), (1, 0));
+    }
+
+    // ADR-076 section 7: the closure's version stays, and the conflict names the installed app.
+    #[test]
+    fn an_installed_app_that_needs_a_newer_version_than_the_closure_chose_conflicts() {
+        let mut newer = cand("lib", "2.0", vec![]);
+        newer.tier = 1;
+        let pool = [
+            cand("lib", "1.0", vec![]),
+            newer,
+            cand("tool", "1.0", vec![dep("lib", "2.0")]),
+        ];
+        let p = installing(vec![dep("lib", "1.0")], vec![by_name("App tool")]);
+        match resolve(&p, &pool, &skipping()).unwrap_err() {
+            SelectError::Conflict(c) => assert_eq!((c.chosen, c.needed_by.as_str()), (v("1.0"), "App tool")),
+            e => panic!("{e}"),
+        }
+    }
+
+    // ADR-076 section 7: such an app would have to be compiled after the apps under test.
+    #[test]
+    fn an_installed_app_that_depends_on_an_app_under_test_stops_the_run() {
+        let mut own = cand("own", "1.0", vec![]);
+        own.from_workspace = true;
+        let pool = [own, cand("tool", "1.0", vec![dep("own", "1.0")])];
+        let e = resolve(&installing(vec![], vec![by_name("App tool")]), &pool, &skipping()).unwrap_err();
+        let t = e.to_string();
+        assert!(t.contains("`App tool`") && t.contains("`App own`"), "{t}");
     }
 
     #[test]

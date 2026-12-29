@@ -32,4 +32,5 @@ Line format and rules: the head of `docs/codemap.md`.
 - `run.rs`: `al-runner test`: load APPs, select test codeunits. Entry: `open_backup`.
 - `request_timings.rs`: Where a server request spent its time, by phase. Entry: `RequestTimings::of`.
 - `setup_timings.rs`: Parts of a run's setup before the compile: `Part`. Entry: `Laps::start`.
+- `installed_apps.rs`: `--installed-app NAME` (ADR-076). Entry: `name_of`, `declarations`.
 - `kept_apps.rs`: What a warm server keeps. Entry: `load`.

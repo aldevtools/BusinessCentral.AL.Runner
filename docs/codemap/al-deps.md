@@ -9,6 +9,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `demo.rs`: Demo database backup of a build. Entry: `ensure_demo_backup`.
 - `cache.rs`: Artifact cache (ADR-013 decision 3). Entry: `cache_root`.
 - `lib.rs`: Dependency apps for the runtime (ADR-013).
+- `installed.rs`: Name rule of installed apps (ADR-076 section 4). Entry: `BuildPackages::identify`.
 - `license.rs`: Artifact license. Entry: `artifact_license`.
 - `service_tier.rs`: BC service-tier assemblies a DotNet type needs. Entry: `ServiceTier::ensure`.
 - `service_runtime.rs`: `Microsoft.NETCore.App` major a build's service… Entry: `netcore_major`.

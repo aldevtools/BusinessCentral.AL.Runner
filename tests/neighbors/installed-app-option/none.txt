@@ -1,0 +1,1 @@
+The option --installed-app needs a made-up BC artifact, so its rows are Rust tests (al-deps artifact/tests/installed.rs, alrunner-cli tests/cli/installed_apps.rs); without the option no AL behavior changes.

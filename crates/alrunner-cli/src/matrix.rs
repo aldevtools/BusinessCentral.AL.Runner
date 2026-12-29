@@ -1118,7 +1118,7 @@ mod tests {
 
     #[test]
     fn a_cell_command_line_has_its_own_build_country_and_files() {
-        let args: Vec<String> = "test App --bc-version 27.5,28.5 --country w1,us --junit r.xml --output-json o.json --matrix-parallel 2 --dep D --affected --affected-store S"
+        let args: Vec<String> = "test App --bc-version 27.5,28.5 --country w1,us --junit r.xml --output-json o.json --matrix-parallel 2 --dep D --installed-app X --affected --affected-store S"
             .split(' ')
             .map(String::from)
             .collect();
@@ -1132,7 +1132,7 @@ mod tests {
         );
         assert_eq!(
             got.join(" "),
-            "test App --dep D --affected --affected-store S.27.5-us --bc-version 27.5.1.2 --country us --junit r.27.5-us.xml --matrix-cell /w/cell.json"
+            "test App --dep D --installed-app X --affected --affected-store S.27.5-us --bc-version 27.5.1.2 --country us --junit r.27.5-us.xml --matrix-cell /w/cell.json"
         );
         assert_eq!(
             cell_file(Path::new("out/results.xml"), "27.5-w1"),
@@ -1140,7 +1140,7 @@ mod tests {
         );
         assert_eq!(
             command_line(&got),
-            "al-runner test App --dep D --affected --affected-store S.27.5-us --bc-version 27.5.1.2 --country us --junit r.27.5-us.xml"
+            "al-runner test App --dep D --installed-app X --affected --affected-store S.27.5-us --bc-version 27.5.1.2 --country us --junit r.27.5-us.xml"
         );
     }
 

@@ -107,6 +107,7 @@ impl RunInputs {
             apps: _,
             deps: _,
             package_caches: _,
+            installed_apps,
             // Whether a dependency may be fetched or be missing: the apps that are found count by content.
             no_download: _,
             allow_missing_dependencies: _,
@@ -250,6 +251,8 @@ impl RunInputs {
         // ---- outcome ----
         r.outcome.push(("country", a.country().to_string()));
         r.outcome.push(("bc_version", text(bc_version)));
+        // Which apps are installed outside the closure (ADR-076 section 6, key 6).
+        r.outcome.push(("installed_apps", text(installed_apps)));
         r.outcome.push(("isolation", text(isolation)));
         r.outcome.push(("required_isolation", text(required_isolation)));
         // The runner the tests run through (ADR-066).
@@ -447,9 +450,10 @@ mod tests {
     type Change = fn(&mut TestArgs, &Path);
 
     /// One change per outcome input, by the name `RunInputs::of` gives it. The path is a file that exists.
-    const CHANGES: [(&str, Change); 44] = [
+    const CHANGES: [(&str, Change); 45] = [
         ("country", |a, _| a.country = Some("de".into())),
         ("bc_version", |a, _| a.bc_version = Some("27.5".into())),
+        ("installed_apps", |a, _| a.installed_apps = vec!["Any".into()]),
         ("isolation", |a, _| {
             a.isolation = Some(al_testrun::isolation::TestIsolation::Disabled)
         }),

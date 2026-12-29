@@ -77,6 +77,9 @@ pub struct TestArgs {
     pub deps: Vec<PathBuf>,
     /// `--package-cache DIR`: a folder of `.app` files.
     pub package_caches: Vec<PathBuf>,
+    /// `--installed-app NAME`: Microsoft's apps installed on the modeled server although no app depends on them
+    /// (ADR-076), by name. `installed_apps.rs` owns the option.
+    pub installed_apps: Vec<String>,
     pub bc_version: Option<String>,
     /// `--country CODE` (lower case): the BC country version whose Microsoft apps and demo data the run uses
     /// (ADR-020 amendment, owner 2026-10-17). `None`: `w1`. Never read from app.json or AL-Go settings.
@@ -622,6 +625,12 @@ DEPENDENCIES
     --allow-missing-dependencies
                          With --no-download: skip a missing dependency with a warning instead of
                          stopping. --output-json and serve list it as `skippedDependencies`.
+    --installed-app NAME One of Microsoft's apps that is installed on your server although none of your
+                         apps depends on it, for example Tests-TestLibraries. Your code still cannot
+                         name its objects; a call by id finds them. Repeatable. The app comes from the
+                         artifact of the run's build; one that is not there stops the run (exit 2).
+                         So does a package of that name with AL source in --dep, --package-cache
+                         or an .alpackages folder: remove it from that folder to run.
     Microsoft's apps, and the platform's System.app, come from the artifact feed. Without
     --bc-version they come from the build of the tests when the tests are Microsoft's (a
     Tests-*.Source.zip or .app in a folder named for its build, or with the build as its
@@ -1510,6 +1519,7 @@ fn parse_serve(args: Vec<String>) -> Result<Command, String> {
         || t.dependencies_published_global
         || t.permissions_off
         || t.affected_store.is_some()
+        || !t.installed_apps.is_empty()
     {
         return Err("al-runner serve takes only the options that do not depend on a request: --package-cache, --dep, --define, --preprocessor-symbols, --test-timeout, --bc-version, --cache-dir, --no-download, --test-data and the like; the rest comes in each `runTests` request".into());
     }
@@ -1669,6 +1679,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
         match flag.as_str() {
             "--dep" => a.deps.push(text()?.into()),
             "--package-cache" => a.package_caches.push(text()?.into()),
+            "--installed-app" => a.installed_apps.push(crate::installed_apps::name_of(&text()?)?),
             "--bc-version" => a.bc_version = Some(text()?),
             "--matrix" => matrix_spec = Some(text()?),
             "--matrix-parallel" => {
@@ -1731,13 +1742,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
             "--exclude-test" => a.excludes.push(text()?),
             "--exclude-test-exact" => a.excludes_exact.push(text()?),
             "--define" => a.defines.push(text()?),
-            "--preprocessor-symbols" => a.defines.extend(
-                text()?
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(String::from),
-            ),
+            "--preprocessor-symbols" => a.defines.extend(symbols(&text()?)),
             "--auto-provision" => {}
             "--isolation" | "--test-isolation" => parse_isolation(&mut a, &flag, &text()?)?,
             "--test-runner" => a.test_runner = Some(parse_test_runner(&text()?)?),
@@ -2392,6 +2397,11 @@ fn parse_company_data(a: &mut TestArgs, v: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The symbols of `--preprocessor-symbols A,B`.
+fn symbols(v: &str) -> impl Iterator<Item = String> {
+    v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from)
 }
 
 /// `--isolation MODE` into `a`.
