@@ -1,6 +1,6 @@
 //! What a TestPage SetValue makes of the entry on an Enum or Option control, before the generic conversion: a Text handed in a
 //! Variant, and the entries a request page control bound to an Option or Enum field of a global record takes (moved out of
-//! controls.rs; al-runner issue 7376).
+//! controls.rs; al-runner issue 7376), and a text of spaces on a request page's Enum variable (al-runner issue 12433).
 
 use super::*;
 
@@ -36,9 +36,10 @@ pub(super) fn record_choice_field(program: &ir::Program, report: usize, ctl: &ir
 
 impl Session {
     /// Whether `text` selects the blank member `member` on this control: one or two spaces on the report's own request page
-    /// control over an Enum variable, where `member` is the only one with an explicit caption of spaces and has ordinal 0 or 1
-    /// (al-runner issue 12433; corpus probe EnumBlankRequestPage.al, corpus pull request 3039). The empty text, a Text in a
-    /// Variant and a control of an extension or over a record field keep the caller's refusal.
+    /// control over an Enum variable, where `member` has ordinal 0 or 1, has the caption `' '` and is the only member that
+    /// shows blank (al-runner issue 12433; corpus probe EnumBlankRequestPage.al, corpus pull request 3039). The control has no
+    /// property but ApplicationArea, Caption and ToolTip and no trigger of an extension, and the report has no source record.
+    /// The empty text, a Text in a Variant and every other control keep the caller's refusal.
     pub(super) fn request_variable_takes_spaces(
         &self,
         st: &St,
@@ -52,15 +53,23 @@ impl Session {
         }
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
-        let blank_members = engine.program.objects[id as usize]
-            .enum_captions
-            .iter()
-            .filter(|(_, c)| !c.is_empty() && c.chars().all(|c| c == ' '))
-            .count();
+        let object = &engine.program.objects[id as usize];
+        let blank = |text: &str| !text.is_empty() && text.chars().all(|c| c == ' ');
+        // What a member shows: its caption, else its name.
+        let shows = |v: i32, name: &str| match object.enum_captions.iter().find(|(w, _)| *w == v) {
+            Some((_, caption)) => blank(caption),
+            None => blank(name),
+        };
         let serves = matches!(ctl.binding, ir::Binding::Var(_))
             && ctl.owner.is_none()
             && ctl.ext_triggers.is_empty()
-            && blank_members == 1;
+            && ctl
+                .props
+                .iter()
+                .all(|(n, _)| matches!(n.as_str(), "applicationarea" | "caption" | "tooltip"))
+            && !self.has_source(st)
+            && object.enum_captions.iter().any(|(v, c)| *v == member && c == " ")
+            && object.enum_values.iter().filter(|(v, n)| shows(*v, n)).count() == 1;
         if serves {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RequestPageVariableEnumSpaces);
         }

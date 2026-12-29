@@ -32,6 +32,22 @@ enum 77333 "BERP Named Blank"
     value(1; First) { Caption = 'First'; }
 }
 
+enum 77334 "BERP Long Caption"
+{
+    Extensible = false;
+
+    value(0; " ") { Caption = '  '; }
+    value(1; First) { Caption = 'First'; }
+}
+
+enum 77335 "BERP Blank Sibling"
+{
+    Extensible = false;
+
+    value(0; " ") { }
+    value(1; Other) { Caption = ' '; }
+}
+
 table 77330 "BERP Setup"
 {
     fields
@@ -62,6 +78,13 @@ report 77330 "BERP Report"
                 field(Named; NamedVar) { ApplicationArea = All; }
                 field(OfRecord; Setup.Choice) { ApplicationArea = All; }
                 field(OfElement; Elements[1]) { ApplicationArea = All; }
+                field(LongCaption; LongVar) { ApplicationArea = All; }
+                field(Sibling; SiblingVar) { ApplicationArea = All; }
+                field(NotBlankControl; NotBlankVar)
+                {
+                    ApplicationArea = All;
+                    NotBlank = true;
+                }
             }
         }
     }
@@ -73,6 +96,9 @@ report 77330 "BERP Report"
         ThirdVar: Enum "BERP Third Blank";
         TwoVar: Enum "BERP Two Blanks";
         NamedVar: Enum "BERP Named Blank";
+        LongVar: Enum "BERP Long Caption";
+        SiblingVar: Enum "BERP Blank Sibling";
+        NotBlankVar: Enum "BERP Choice";
 }
 
 reportextension 77330 "BERP Extension" extends "BERP Report"
@@ -90,6 +116,27 @@ reportextension 77330 "BERP Extension" extends "BERP Report"
 
     var
         ExtendedVar: Enum "BERP Choice";
+}
+
+report 77331 "BERP Source Report"
+{
+    ProcessingOnly = true;
+
+    requestpage
+    {
+        SourceTable = "BERP Setup";
+
+        layout
+        {
+            area(Content)
+            {
+                field(Plain; PlainVar) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        PlainVar: Enum "BERP Choice";
 }
 
 page 77330 "BERP No Source"
@@ -170,6 +217,34 @@ codeunit 77330 "BERP Tests"
     end;
 
     [Test]
+    [HandlerFunctions('Handler')]
+    procedure LongerCaption()
+    begin
+        Run('long');
+    end;
+
+    [Test]
+    [HandlerFunctions('Handler')]
+    procedure UncaptionedBlankSibling()
+    begin
+        Run('sibling');
+    end;
+
+    [Test]
+    [HandlerFunctions('Handler')]
+    procedure ControlWithNotBlank()
+    begin
+        Run('notblank');
+    end;
+
+    [Test]
+    [HandlerFunctions('SourceHandler')]
+    procedure RequestPageWithASourceTable()
+    begin
+        Report.Run(Report::"BERP Source Report");
+    end;
+
+    [Test]
     procedure PageWithoutASourceTable()
     var
         NoSource: TestPage "BERP No Source";
@@ -177,6 +252,13 @@ codeunit 77330 "BERP Tests"
         NoSource.OpenEdit();
         NoSource.Plain.SetValue(' ');
         NoSource.Close();
+    end;
+
+    [RequestPageHandler]
+    procedure SourceHandler(var Page: TestRequestPage "BERP Source Report")
+    begin
+        Page.Plain.SetValue(' ');
+        Page.OK().Invoke();
     end;
 
     local procedure Run(NewMode: Text)
@@ -210,6 +292,12 @@ codeunit 77330 "BERP Tests"
                 Page.OfElement.SetValue(' ');
             'extension':
                 Page.Extended.SetValue(' ');
+            'long':
+                Page.LongCaption.SetValue(' ');
+            'sibling':
+                Page.Sibling.SetValue(' ');
+            'notblank':
+                Page.NotBlankControl.SetValue(' ');
         end;
         Page.OK().Invoke();
     end;

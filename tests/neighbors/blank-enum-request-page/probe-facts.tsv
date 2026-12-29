@@ -18,3 +18,13 @@ opened by	RunModal	corpus-pr3039:"LT RqBlank Tests"/SpaceSelectsTheBlankMemberUn
 opened by	RunRequestPage	corpus-pr3039:"LT RqBlank Tests"/RunRequestPageReturnsTheBlankMember
 processing only	yes	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
 processing only	no	corpus-pr3039:"LT RqBlank Tests"/SpaceSelectsTheBlankMemberOnADatasetReport
+in a Variant	yes	NOT MEASURED the BC versions differ and it is not asserted
+input	empty text	NOT MEASURED BC raises; not asserted
+bound to	variable of the requestpage section	NOT MEASURED not asserted
+bound to	record field or array element	NOT MEASURED not measured
+declared by	a report extension	NOT MEASURED not measured
+blank caption	one space	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+source record	none	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+control properties	ApplicationArea	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+control properties	Caption	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+control properties	ToolTip	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
