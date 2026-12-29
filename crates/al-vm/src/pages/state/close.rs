@@ -119,9 +119,20 @@ pub struct CloseOutcome {
     /// A part's error was shown as a message at a modal close: with `measured_ok`, the platform's close that follows is
     /// measured as after a false answer.
     part_raise_shown: bool,
+    /// A part's error reached the ModalPageHandler at its OK and closed the page: a lookup takes no row.
+    part_raise_closed: bool,
 }
 
 impl CloseOutcome {
+    pub fn part_raise_closed(&mut self) {
+        self.part_raise_closed = true;
+    }
+
+    /// Whether `part_raise_closed` was called since the page went to its handler.
+    pub fn closed_by_part_raise(&self) -> bool {
+        self.part_raise_closed
+    }
+
     pub fn part_raise_shown(&mut self) {
         self.part_raise_shown = true;
     }
@@ -292,6 +303,7 @@ impl CloseOutcome {
         self.test_vetoed_in_handler = false;
         self.test_closed_in_handler = false;
         self.measured_ok = false;
+        self.part_raise_closed = false;
     }
 
     /// Whether a `TestPage.Close()` in the handler was vetoed; reading it clears it.

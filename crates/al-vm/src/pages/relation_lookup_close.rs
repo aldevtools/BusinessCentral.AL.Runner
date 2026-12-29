@@ -322,6 +322,13 @@ impl Session {
     /// - From a ListPart field only OK writes (ListPartField_Lookup_HandlerOkFirstRow_NoError `value=C1`, _HandlerPicksC2Ok
     ///   `value=C2`; _HandlerReturns, _HandlerCancel, _HandlerClose `value=`).
     pub(super) fn relation_pick_written(&self, related: &St, outcome: &Value) -> Option<bool> {
+        // A part's error at the OK reached the handler: the field stays (corpus PR 2985, "LT MXS More Cells" F_TS, F_SA,
+        // F_SR, a table field). The lookup of a variable control has no such cell and keeps its answer.
+        if related.borrow().close.closed_by_part_raise()
+            && related.borrow().relation_origin != Some(RelationOrigin::Variable)
+        {
+            return Some(false);
+        }
         let origin = Self::pinned_origin(related)?;
         let s = related.borrow();
         let closed = matches!(outcome, Value::Option(..)) && !s.open;
