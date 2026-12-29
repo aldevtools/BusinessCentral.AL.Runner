@@ -321,6 +321,7 @@ mod xml_attribute_collection_get_missing;
 mod xml_attribute_collection_set;
 mod xml_clear_ref;
 mod xml_create_names;
+mod xml_declaration_line_break;
 mod xml_doctype;
 mod xml_get_document_dropped;
 mod xml_is_empty_open;
