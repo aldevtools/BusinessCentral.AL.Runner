@@ -47,6 +47,10 @@ pub struct Stand {
     pub stamp: Option<Box<Stamp>>,
     /// The variable's own `Modify` moved its row since the last read.
     pub own_moved: bool,
+    /// A lookup source was written since the read, and a `Find()` or `=` that answered false made a new stamp after it.
+    pub source_written: bool,
+    /// The same for the record's own table. The variable's own `Modify` that moves no row does not count.
+    pub table_written: bool,
 }
 
 /// The read that put the variable on its row: its key and direction, and the writes counted at that moment.

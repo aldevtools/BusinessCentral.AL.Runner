@@ -104,6 +104,23 @@ fn read_isolation_and_lock_table_change_no_row_on_each_lookup_key() {
     }
 }
 
+/// No cell has `>` or `<` after another variable wrote the table: the refusal of the key stays, as under Code lookups.
+/// The `=` forms still run.
+#[test]
+fn find_greater_or_less_after_another_variable_wrote_the_table_refuses() {
+    for (key, [_, mid, _]) in KEYS {
+        let start = format!("L.SetCurrentKey({key}); L.Get('{mid}'); M.Doc := 'Z'; M.Insert();");
+        for form in ["'>'", "'<'"] {
+            let r = run(&format!("{start} if L.Find({form}) then;"));
+            assert!(
+                matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+                "{key} {form}: {r:?}"
+            );
+        }
+        gives(&format!("{start} L.Find('=>'); Result := L.Doc;"), mid);
+    }
+}
+
 /// BC finds nothing here (a Boolean lookup, the primary key assigned, the lookups not read), though the row's looked up
 /// value is blank too.
 #[test]

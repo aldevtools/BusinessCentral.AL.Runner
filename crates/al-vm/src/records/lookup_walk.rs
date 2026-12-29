@@ -119,6 +119,8 @@ impl Session {
                     point: true,
                 })),
                 own_moved: false,
+                source_written: false,
+                table_written: false,
             },
             ..Default::default()
         };
@@ -137,6 +139,22 @@ impl Session {
                 .walk_formula_tables(rec, t)
                 .iter()
                 .all(|o| stamp.writes.iter().any(|(s, _)| s == o))
+    }
+
+    /// Whether a lookup source in another table than the record's was written since the read that `stand` is about. BC keeps
+    /// looked up values from a read, and only some calls after such a write are measured.
+    pub(super) fn source_written_since_read(&self, t: &TableDef, stand: &Stand) -> bool {
+        stand.source_written || (stand.stamp.as_deref()).is_some_and(|s| self.written_after(s, |o| o != t.object))
+    }
+
+    /// The same for the record's own table.
+    pub(super) fn table_written_since_read(&self, t: &TableDef, stand: &Stand) -> bool {
+        stand.table_written || (stand.stamp.as_deref()).is_some_and(|s| self.written_after(s, |o| o == t.object))
+    }
+
+    /// Whether a table of `s` that `which` picks was written after `s` was made.
+    pub(super) fn written_after(&self, s: &Stamp, which: impl Fn(u32) -> bool) -> bool {
+        (s.writes.iter()).any(|&(o, n)| which(o) && self.tx.write_counts.of_tables(&[o]) != n)
     }
 
     /// Whether `Next` of `rec` runs under its measured lookup key (module header). A key that ran before the assumption
@@ -169,7 +187,7 @@ impl Session {
             _ => return None,
         };
         let by_record = empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::Record;
-        if !by_record || self.place_in_buffer(rec, t) != Place::Read {
+        if !by_record || !matches!(self.place_in_buffer(rec, t), Place::Read | Place::ReadThenChanged) {
             return None;
         }
         let walk = &rec.borrow().key_walk;
@@ -253,11 +271,8 @@ impl Session {
             // After a set read BC compares the looked up values it kept, not those of now: after a write of a lookup source
             // every one of these forms stays on the row, and the answer and the next row are others (assumption
             // `flowfield-lookup-key-order`, measured on a local BC for corpus PR 3024).
-            let source_written = (before.stand.stamp.as_deref()).is_some_and(|s| {
-                let mut sources = s.writes.iter().filter(|(o, _)| *o != t.object);
-                !s.point && sources.any(|&(o, n)| self.tx.write_counts.of_tables(&[o]) != n)
-            });
-            if source_written && self.measured_lookup_key(rec, t) {
+            let set_read = (before.stand.stamp.as_deref()).is_some_and(|s| !s.point);
+            if set_read && self.source_written_since_read(t, &before.stand) && self.measured_lookup_key(rec, t) {
                 return Err(self.refused_key_order(rec, t));
             }
             return Ok(WalkFrom::FindFromStamp(before));
@@ -310,8 +325,12 @@ impl Session {
             WalkFrom::FindFromStamp(before) if matches!(done, Ok(Value::Boolean(false))) => {
                 let same = (before.stand.stamp.as_deref()).is_some_and(|s| s.rollbacks == self.rollbacks);
                 if same && !before.stand.own_moved {
+                    let source_written = self.source_written_since_read(t, &before.stand);
+                    let table_written = self.table_written_since_read(t, &before.stand);
                     self.stamp_lookup_walk(rec, t, false);
                     let mut r = rec.borrow_mut();
+                    r.key_walk.stand.source_written = source_written;
+                    r.key_walk.stand.table_written = table_written;
                     r.key_walk.row = before.row;
                     r.set_read_of_key_walk();
                 }

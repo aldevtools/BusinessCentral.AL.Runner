@@ -17,3 +17,13 @@ looked up value after SetPosition	the same	corpus-pr2988:"REC CKF Tests"/SetCurr
 looked up value after SetPosition	another	NOT MEASURED no cell found
 form after SetPosition	=	corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads
 form after SetPosition	another form	NOT MEASURED no cell found
+lookup source written since the read, form Find() = =>	nothing	corpus-pr3024:"REC KLC Tests"/Equal_Rec
+lookup source written since the read, form Find() = =>	another table, after a Get	corpus-pr3024:"REC KPK Find Tests"/FindsAfterGetSearchFromTheRowAsRead
+lookup source written since the read, form > <	nothing	corpus-pr3024:"REC KPK Tests"/Find_Compare
+lookup source written since the read, form > <	another table	NOT MEASURED no open probe
+own table written by another variable since the read, form > <	nothing	corpus-pr3024:"REC KPK Tests"/Find_Compare
+own table written by another variable since the read, form > <	insert, delete or modify	NOT MEASURED no open probe
+form after an own Modify of a link field	()	corpus-pr3024:"REC KLC Tests"/Equal_Rec_AfterModify
+form after an own Modify of a link field	=	corpus-pr3024:"REC KLC Tests"/Equal_Rec_AfterModify
+form after an own Modify of a link field	=>	corpus-pr3024:"REC KLC Tests"/Equal_Rec_AfterModify
+form after an own Modify of a link field	> <	NOT MEASURED no open probe

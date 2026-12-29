@@ -4,3 +4,7 @@ assigned since the read	cells	nothing|a link field, then Modify
 lookup source	cells	another table
 looked up value after SetPosition	cells	the same
 form after SetPosition	cells	=
+lookup source written since the read, form Find() = =>	cells	nothing|another table, after a Get
+lookup source written since the read, form > <	cells	nothing
+own table written by another variable since the read, form > <	cells	nothing
+form after an own Modify of a link field	cells	()|=|=>

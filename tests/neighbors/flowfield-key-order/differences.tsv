@@ -260,5 +260,12 @@ FFP Tests::FindEqual_SetPositionToAnotherValue_NotRun	REFUSED Record.Find(): aft
 FFP Tests::FindEqual_SetPositionToTheSameRowAfterSourceWrite_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 FFP Tests::FindWithoutArgument_AfterSetPosition_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 FFP Tests::FindEqual_CopyAfterSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
+FFP Tests::FindGreater_AfterAnotherVariableDeleted_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindGreater_AfterAnotherVariableInserted_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindGreater_AfterOwnModifyOfTheLink_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindGreater_SourceWrittenAfterAGet_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindLess_AfterAnotherVariableModified_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindLess_AfterOwnModifyOfTheLink_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FFP Tests::FindLess_SourceWrittenAfterAFindSet_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 FFS Tests::FindEqual_ParentRowChanged_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
 FFS Tests::FindGreater_ParentRowChanged_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
