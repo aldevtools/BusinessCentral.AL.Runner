@@ -1,0 +1,39 @@
+# axis	value	cell
+instance source	static Run	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+instance source	Page variable	corpus-pr3012:"PTH Held Binding Tests"/VarBoundBeforeTrappedRun_CloseEndsBinding
+record handed to Run	without	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+record handed to Run	with	corpus-pr3012:"PTH Held Binding Tests"/RunWithRecordTrapped_PartBinding_CloseEndsBinding
+binder	page OnOpenPage	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+binder	part OnOpenPage	corpus-pr3012:"PTH Held Binding Tests"/RunWithRecordTrapped_PartBinding_CloseEndsBinding
+binder	page procedure before Run	corpus-pr3012:"PTH Held Binding Tests"/VarBoundBeforeTrappedRun_CloseEndsBinding
+close	allowed	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+close	refused	corpus-pr2655:"PVK P7"/TP_C_trapstatic_r
+binder	action after the Run	corpus-pr3012:"PTH Held Binding Tests"/CardActionBinds_RunWithRecordTrapped_CloseEndsBinding
+page type	Card	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+page type	List	corpus-pr3017:"PVK P8"/List_Record_Trap_Closed
+page type	NavigatePage	corpus-pr3012:"PTH Held Binding Tests"/WizardVarBoundBeforeTrappedRun_CloseEndsBinding
+holder before the trapped Run	Page	corpus-pr3012:"PTH Held Binding Tests"/VarRunModalHandledBeforeTrappedRun_CloseEndsBinding
+holder before the trapped Run	unknown	corpus-pr3012:"PTH Held Binding Tests"/VarRunHandlerErrorBeforeTrappedRun_BindingEndedByTheRun
+page type	Document	corpus-pr3012:"PTX Held Binding Type Tests"/Document_RunWithRecordTrapped_CloseEndsBinding
+page type	ListPlus	corpus-pr3012:"PTX Held Binding Type Tests"/ListPlus_RunWithRecordTrapped_CloseEndsBinding
+page type	Worksheet	corpus-pr3012:"PTX Held Binding Type Tests"/Worksheet_RunWithRecordTrapped_CloseEndsBinding
+page type	StandardDialog	corpus-pr3012:"PTX Held Binding Type Tests"/StandardDialog_RunWithRecordTrapped_CloseEndsBinding
+page type	ConfirmationDialog	corpus-pr3012:"PTX Held Binding Type Tests"/ConfirmationDialog_RunWithRecordTrapped_CloseEndsBinding
+binder	page extension OnOpenPage	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtOnOpen_RunWithRecordTrapped_CloseEndsBinding
+binder	page extension action	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtAction_RunWithRecordTrapped_CloseEndsBinding
+binder	page extension procedure before Run	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtProcedure_VarBoundBeforeTrappedRun_CloseEndsBinding
+holder of the bound instance	page global	corpus-pr3012:"PTH Held Binding Tests"/VarBoundBeforeTrappedRun_CloseEndsBinding
+holder of the bound instance	page extension global	corpus-pr3012:"PTX Held Binding Type Tests"/CardExtOnOpen_RunWithRecordTrapped_CloseEndsBinding
+end of the trapped page	TestPage.Close	corpus-pr2655:"PVK P7"/TP_C_trapstatic_a
+end of the trapped page	page left open, variables gone	corpus-pr3012:"PTX Held Binding Type Tests"/Document_HelperReturnsWithTrappedPageOpen_EndsBinding
+end of the trapped page	the test method ends with the page open	corpus-pr3012:"PTX Held Binding Type Tests"/Document_TestEndsWithTrappedPageOpen_B_NextTestHasNoBinding
+holder of the bound instance	page extension global on the other page types	corpus-pr3012:"PTX Held Binding Type Tests"/Document_ExtProcedure_VarBoundBeforeTrappedRun_CloseEndsBinding
+holder of the bound instance	part global and part page extension global, every host page type	corpus-pr3012:"PTX Held Part Binding Tests"/Card_PartBinding_CloseAndHelperReturnEndIt
+holder of the bound instance	CardPart global	corpus-pr3012:"PTX Held Part Binding Tests"/CardPart_PartBinding_CloseAndHelperReturnEndIt
+part page type	ListPart	corpus-pr3012:"PTX Held Part Binding Tests"/Card_PartBinding_CloseAndHelperReturnEndIt
+part page type	CardPart	corpus-pr3012:"PTZ Held CardPart Tests"/List_CardPartBinding_CloseAndHelperReturnEndIt
+part area	content area	corpus-pr3012:"PTX Held Part Binding Tests"/CardPart_PartBinding_CloseAndHelperReturnEndIt
+part area	FactBoxes area	corpus-pr3012:"PTZ Held CardPart Tests"/Card_CardPartBinding_CloseAndHelperReturnEndIt
+part page type	List	corpus-pr3012:"PTL Held List Part Tests"/ConfirmationDialog_ListAsPart_CloseAndHelperReturnEndIt
+part area	List as part in the content and FactBoxes area	corpus-pr3012:"PTL Held List Part Tests"/NavigatePage_ListAsPart_CloseAndHelperReturnEndIt
+part area	ListPart in the FactBoxes area	corpus-pr3012:"PTZ Held CardPart Tests"/FactBoxListPart_CloseAndHelperReturnEndIt
