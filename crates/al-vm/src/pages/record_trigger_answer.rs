@@ -48,7 +48,7 @@ impl Session {
     /// error: a row changed by code since the page read it, an earlier call that raised on the page (a SetValue BC
     /// accepts), and an OnInsertRecord that stored the row itself (BC raises its duplicate as a TestValidation error). The
     /// last one holds for that row's later modify too, where BC never arrives.
-    /// corpus PR 3020, measured on a 28 series container.
+    /// corpus PR 3020, measured on a 28 series container; the SetValue case by a standalone probe only.
     fn saves_unlike_bc(&mut self, st: &St, name: &str) -> Result<bool, Signal> {
         let earlier_raised = st
             .borrow()

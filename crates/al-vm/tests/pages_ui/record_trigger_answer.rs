@@ -1077,7 +1077,8 @@ fn unmeasured_neighbors_are_refused() {
         // corpus PR 3020: the trigger stores the row itself and answers Yes, BC raises the duplicate as a TestValidation error
         ("InsSelfCondNew", exit),
         ("ArgCallCondNew", exit),
-        // corpus PR 3020: BC takes the too-long key SetValue that raises here
+        // BC takes the too-long key SetValue that raises here (standalone probe on a 28 series container; no corpus case,
+        // the SetValue itself differs from BC)
         ("CondKeyFailedNew", exit),
         // corpus PR 3020: test code changed the stored row, BC raises "not up-to-date"
         ("CondStoredRowChangedEdit", exit),
