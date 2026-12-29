@@ -12,7 +12,9 @@
 //!
 //! The dependency apps (al-runner issues 5856, 10572): [`dependencies`] keeps those of the last request and reads them
 //! again when the request chooses others, or when anything it chose them from or read them from changed: the entries of
-//! each search folder, and everything under each app read. Their digest is of their content and is made once per read
+//! each search folder and the record beside it, everything under each app read, and each file read by a name an app
+//! folder's `app.json` declares, such as a logo outside it. The download cache and local artifact folders the feed
+//! chooses from are not watched: the chosen packages are, a newly arrived one is not looked for. Their digest is of their content and is made once per read
 //! (`dependency_digest`), so a request that reads nothing again hashes nothing of them.
 //!
 //! What a warm server keeps between requests while the files it came from are unchanged, and the one
@@ -30,6 +32,7 @@
 
 use crate::apps::{self, AppInput};
 use al_testrun::deps::Dependencies;
+use rayon::prelude::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -103,7 +106,8 @@ pub struct LoadedDependencies {
 pub struct KeptDependencies {
     /// The request's apps and options that chose them.
     key: String,
-    /// The files they were chosen from and read from, as they were before they were read ([`dependency_stamps`]).
+    /// The files they were chosen from and read from ([`dependency_stamps`]), stamped after the read at the moment
+    /// before it: a file that changed during the read has a racy stamp.
     stamps: Stamps,
     loaded: LoadedDependencies,
 }
@@ -117,6 +121,18 @@ pub fn dependencies(
     search: &[PathBuf],
     load: impl FnOnce() -> Result<Dependencies, String>,
 ) -> Result<LoadedDependencies, String> {
+    // The moment before the read: a file that changes while it is read has a racy stamp and is read again.
+    dependencies_at(kept, key, search, load, SystemTime::now())
+}
+
+/// [`dependencies`] stamping at the moment `now`.
+fn dependencies_at(
+    kept: Option<&mut Option<KeptDependencies>>,
+    key: impl FnOnce() -> String,
+    search: &[PathBuf],
+    load: impl FnOnce() -> Result<Dependencies, String>,
+    now: SystemTime,
+) -> Result<LoadedDependencies, String> {
     let Some(kept) = kept else {
         return Ok(LoadedDependencies {
             deps: Arc::new(load()?),
@@ -124,11 +140,9 @@ pub fn dependencies(
         });
     };
     let key = key();
-    // The moment before the read: a file that changes while it is read has a racy stamp and is read again.
-    let now = SystemTime::now();
     if let Some(k) = kept
         .as_ref()
-        .filter(|k| k.key == key && k.stamps == dependency_stamps(search, &k.loaded.deps.paths, now))
+        .filter(|k| k.key == key && k.stamps == dependency_stamps(search, &k.loaded.deps, now))
     {
         return Ok(k.loaded.clone());
     }
@@ -139,20 +153,31 @@ pub fn dependencies(
     };
     *kept = Some(KeptDependencies {
         key,
-        stamps: dependency_stamps(search, &loaded.deps.paths, now),
+        stamps: dependency_stamps(search, &loaded.deps, now),
         loaded: loaded.clone(),
     });
     Ok(loaded)
 }
 
-/// Each folder of `search` and its entries (another package there may be chosen), and everything under each app of
-/// `read` ([`app_stamps`]).
-fn dependency_stamps(search: &[PathBuf], read: &[PathBuf], now: SystemTime) -> Stamps {
-    let mut out = stamps_at(search, &[], now);
-    for p in read {
+/// Each folder of `search`, its entries (another package there may be chosen) and the record beside it, everything
+/// under each app read ([`app_stamps`]) and each file read by a declared name (`Dependencies::named_reads`).
+fn dependency_stamps(search: &[PathBuf], deps: &Dependencies, now: SystemTime) -> Stamps {
+    let records: Vec<PathBuf> = search.iter().map(|p| record_beside(p)).collect();
+    let mut out = stamps_at(search, &records, now);
+    for p in &deps.paths {
         out.extend(app_stamps(p, &[], now));
     }
+    for p in &deps.named_reads {
+        out.extend(tree_at(p, now));
+    }
     out
+}
+
+/// The record beside a package or app folder, `<path>.json`: it can name the build of its variables (`al_deps::load`).
+fn record_beside(path: &Path) -> PathBuf {
+    let mut record = path.as_os_str().to_owned();
+    record.push(".json");
+    record.into()
 }
 
 /// What the dependency apps give the compile, by content: each app's dependencies, manifest and source. The source of a
@@ -208,7 +233,7 @@ fn stamps_at(search: &[PathBuf], read: &[PathBuf], now: SystemTime) -> Stamps {
 /// changed, added or removed changes them. A linked folder is followed, as the loaders read through it, once: a link back
 /// to a folder already walked is stamped and not entered again.
 fn tree_at(root: &Path, now: SystemTime) -> Stamps {
-    let mut out: Stamps = vec![(root.to_path_buf(), stamp(root, now))];
+    let mut paths = vec![root.to_path_buf()];
     let mut walked: BTreeSet<PathBuf> = BTreeSet::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -216,14 +241,27 @@ fn tree_at(root: &Path, now: SystemTime) -> Stamps {
             continue;
         }
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
-        for p in rd.filter_map(|e| e.ok().map(|e| e.path())) {
-            if p.is_dir() {
+        for e in rd.filter_map(Result::ok) {
+            let p = e.path();
+            // The entry's own type saves a `stat`; only a link (or an unknown type) is followed to see what it is.
+            let dir = match e.file_type() {
+                Ok(t) if !t.is_symlink() => t.is_dir(),
+                _ => p.is_dir(),
+            };
+            if dir {
                 stack.push(p.clone());
             }
-            let s = stamp(&p, now);
-            out.push((p, s));
+            paths.push(p);
         }
     }
+    // One `stat` per path is most of the cost of an unchanged large folder, so they run side by side.
+    let mut out: Stamps = paths
+        .into_par_iter()
+        .map(|p| {
+            let s = stamp(&p, now);
+            (p, s)
+        })
+        .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
@@ -231,10 +269,8 @@ fn tree_at(root: &Path, now: SystemTime) -> Stamps {
 /// The files an app's load read: its folder (or package file) as a [`tree_at`], the record next to it (`<path>.json`, the
 /// build of its variables, `al_deps::load`), and the files and folders outside it that the load read.
 fn app_stamps(path: &Path, outside: &[PathBuf], now: SystemTime) -> Stamps {
-    let mut record = path.as_os_str().to_owned();
-    record.push(".json");
     let mut out = tree_at(path, now);
-    out.extend(stamps_at(&[], &[PathBuf::from(record)], now));
+    out.extend(stamps_at(&[], &[record_beside(path)], now));
     for p in outside {
         out.extend(tree_at(p, now));
     }
@@ -480,6 +516,48 @@ mod tests {
         write(&d.path().join("app.json"), r#"{"build":"28.5.54151.58194"}"#);
         assert_eq!(once(&mut k, &app), fresh(&app));
         assert_eq!(k.reads, 4, "the record next to the folder");
+    }
+
+    #[test]
+    fn a_changed_file_outside_a_dependency_folder_that_the_load_read_is_read_again() {
+        let d = tempfile::tempdir().unwrap();
+        let (dep, elsewhere) = (d.path().join("dep"), d.path().join("elsewhere/logo.png"));
+        let project = al_deps::load::parse_app_json(
+            r#"{"id":"82050000-0000-0000-0000-000000000003","name":"App","publisher":"P","version":"1.0.0.0","dependencies":[{"id":"82050000-0000-0000-0000-000000000004","name":"Dep","publisher":"P","version":"1.0.0.0"}]}"#,
+        )
+        .unwrap();
+        let search = vec![dep.clone()];
+        let absolute = elsewhere.to_string_lossy().replace('\\', "/");
+        for (declared, file) in [("../logo.png", d.path().join("logo.png")), (&absolute, elsewhere)] {
+            write(
+                &dep.join("app.json"),
+                &format!(
+                    r#"{{"id":"82050000-0000-0000-0000-000000000004","name":"Dep","publisher":"P","version":"1.0.0.0","logo":"{declared}"}}"#
+                ),
+            );
+            write(&file, "one");
+            let (mut kept, loads) = (None, std::cell::Cell::new(0));
+            let mut once = || {
+                let load = || {
+                    loads.set(loads.get() + 1);
+                    al_testrun::deps::load_project_with(&project, &[], &search, None, None, true, false)
+                };
+                let loaded = dependencies_at(Some(&mut kept), || "k".to_string(), &search, load, later()).unwrap();
+                match &loaded.deps.manifests[0].logo {
+                    Some(al_ir::AppLogo::File(bytes)) => String::from_utf8_lossy(bytes).into_owned(),
+                    other => panic!("{declared}: {other:?}"),
+                }
+            };
+            assert_eq!(once(), "one");
+            assert_eq!(once(), "one");
+            assert_eq!(loads.get(), 1, "{declared}: unchanged");
+            write(&file, "three");
+            assert_eq!(once(), "three", "{declared}");
+            write(&d.path().join("dep.json"), r#"{"build":"28.5.54151.58194"}"#);
+            once();
+            assert_eq!(loads.get(), 3, "{declared}: the record beside the folder");
+            std::fs::remove_file(d.path().join("dep.json")).unwrap();
+        }
     }
 
     #[test]

@@ -397,7 +397,7 @@ pub fn roots_text(r: &al_sema::check::Roots) -> String {
 /// texts of their files, over the digest `dependencies` the caller made of the dependency apps in place of the layer below, without the roots and
 /// the path (the kept compile is made without a selection). One owner of the field list for both keys. Each app comes
 /// with the [`manifest_digest`] of its manifest. The runs, which the layer key keeps in `path`, are not in this key:
-/// `Warm::run_with_resources` compares them with the runs of the kept compile (al-runner issue 10210).
+/// `Warm::compile_with_resources` compares them with the runs of the kept compile (al-runner issue 10210).
 pub fn warm_key(
     apps: &[(&AppSource, [u8; 32], &str)],
     dependencies: [u8; 32],
