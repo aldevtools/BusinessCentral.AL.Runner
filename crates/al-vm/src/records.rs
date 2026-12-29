@@ -2427,11 +2427,15 @@ impl Session {
         if !runs {
             return unsupported(format!("Record.{}(): {why}", method.name()));
         }
+        let unread_blank = self.equal_on_unread_blank(method, rec, args)?;
         let flag = rec.borrow_mut().unpinned_buffer.take();
         let r = self.record_op_inner(method, rec, args);
         // SetCurrentKey sets the mark again itself when the new key is on Media fields too.
         if !(rekeys && r.is_ok()) {
             rec.borrow_mut().unpinned_buffer = flag;
+        }
+        if unread_blank && matches!(r, Ok(Value::Boolean(true))) {
+            return unsupported(format!("Record.{}(): {why}", method.name()));
         }
         self.read_lookup_key_values(method, rec, &r)?;
         r

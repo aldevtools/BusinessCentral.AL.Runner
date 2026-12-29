@@ -645,6 +645,46 @@ codeunit 69965 "NK Probe"
         exit(Format(Ref.Field(8).Value()) + ' ' + Format(Ref.Find('='), 0, 2));
     end;
 
+    // The primary key assigned in code, so no read filled the blank lookups of the buffer.
+    local procedure Assigned(No: Code[20]; var R: Record "NK Line")
+    var S: Record "NK Setup"; L: Record "NK Line";
+    begin
+        S."Code" := 'X'; S.Insert();
+        L."No." := '1'; L.Insert();
+        L."No." := '2'; L."Setup Code" := 'X'; L.Insert();
+        R.SetCurrentKey(Known);
+        R."No." := No;
+    end;
+
+    procedure FindEqualOnAnAssignedBlankRow(): Boolean
+    var R: Record "NK Line";
+    begin
+        Assigned('1', R);
+        exit(R.Find('='));
+    end;
+
+    procedure FindOnAnAssignedBlankRow(): Boolean
+    var R: Record "NK Line";
+    begin
+        Assigned('1', R);
+        exit(R.Find());
+    end;
+
+    procedure FindEqualOnAnAssignedFilledRow(): Boolean
+    var R: Record "NK Line";
+    begin
+        Assigned('2', R);
+        exit(R.Find('='));
+    end;
+
+    procedure FindEqualOnABlankRowAfterARead(): Boolean
+    var R: Record "NK Line";
+    begin
+        Assigned('2', R);
+        R.FindFirst();
+        exit(R.Find('='));
+    end;
+
 }
 "#;
 
@@ -680,6 +720,23 @@ fn set_table_carries_the_lookup_key_mark() {
     assert_eq!(text(numbered("WalkAfterSetTable")), "9 10 ");
     let r = numbered("DeleteAfterSetTable");
     assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}
+
+/// BC 28.5 finds nothing from a primary key assigned in code under a Code lookup key when the row's looked up value is
+/// blank: nothing read the buffer's lookups. The runner refuses the row it would find.
+#[test]
+fn find_equal_on_an_assigned_key_with_an_unread_blank_lookup_refuses() {
+    for routine in ["FindEqualOnAnAssignedBlankRow", "FindOnAnAssignedBlankRow"] {
+        let r = numbered(routine);
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{routine}: {r:?}"
+        );
+    }
+    let r = numbered("FindEqualOnAnAssignedFilledRow");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(false))), "{r:?}");
+    let r = numbered("FindEqualOnABlankRowAfterARead");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
 }
 
 #[test]
