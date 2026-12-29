@@ -58,3 +58,12 @@ RLN Preview Tests::Preview_ExtExcelRendering	ASSUMED report-extension-layout-pro
 RLN Preview Tests::Preview_ExtRdlcAndTrigger	ASSUMED report-extension-layout-properties
 RLN Preview Tests::Preview_ExtWord	ASSUMED report-extension-layout-properties
 RLN Preview Tests::Preview_OwnRdlc	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::ExcelDefault_RunModalPrint	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::ExcelDefault_VariableRunModalPreview	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::ExcelExcel_RunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::ExtExcelOnly_VariableRunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::RdlcWord_RunModal	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::RendRdlc_Run	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::RunRequestPage_Preview	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::WordRdlc_Run	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Tests::Preview_RunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
