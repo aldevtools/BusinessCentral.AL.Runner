@@ -6,7 +6,7 @@
 use super::registry::MemberKind;
 use super::system_environment;
 use crate::{Frame, Session};
-use al_builtins::dotnet_sigs::USER_INFO;
+use al_builtins::dotnet_sigs::{LICENSE_UNITS_INFO, USER_INFO};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
@@ -79,6 +79,11 @@ impl Session {
                 if no_args && let Some((_, called)) = USER_INFO_MEMBERS.iter().find(|m| is(m.0)) =>
             {
                 called
+            }
+            // `Sku.PrepaidUnits().Enabled()` while PrepaidUnits is null (assumption mock-graph-query-sku-members: corpus
+            // PR 3041, MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits). The caller passes this type for the chain only.
+            (MemberKind::Call, LICENSE_UNITS_INFO) if is("Enabled") && no_args => {
+                "Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo.Enabled"
             }
             _ => return None,
         };

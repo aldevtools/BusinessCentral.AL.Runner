@@ -200,6 +200,14 @@ static CLASSES: [Class; 6] = [
     },
 ];
 
+/// The two SkuInfo reads whose next step needs to know where the value came from: a Guid stored into a Text, and a
+/// member call on a null `PrepaidUnits` (`Session::dotnet_coerce`, `not_created`).
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum SkuRead {
+    Id,
+    NullUnits,
+}
+
 /// Whether member `i` of class `c` is one corpus PR 3041 measures (assumed, not in the pin). `i` is the slot.
 fn assumed(c: usize, i: usize) -> bool {
     c == UNITS || (c == SKU && i != S_PLANS)
@@ -464,7 +472,7 @@ fn unset(class: &Class, prop: &Prop) -> Result<Value, Signal> {
 }
 
 fn prop_get<const C: usize, const I: usize>(
-    _: &mut Session,
+    session: &mut Session,
     this: Option<&Rc<DotNetObject>>,
     args: Args,
 ) -> Result<Value, Signal> {
@@ -475,8 +483,14 @@ fn prop_get<const C: usize, const I: usize>(
         mark();
     }
     let v = state(this, class.clr).borrow()[I].clone();
+    if C == SKU && I == S_ID {
+        session.dotnet.sku_read = Some(SkuRead::Id);
+    }
     match v {
-        Value::Null if matches!(prop.kind, Kind::Units) => Ok(Value::Null),
+        Value::Null if matches!(prop.kind, Kind::Units) => {
+            session.dotnet.sku_read = Some(SkuRead::NullUnits);
+            Ok(Value::Null)
+        }
         Value::Null => unset(class, prop),
         list if matches!(prop.kind, Kind::List(_)) => {
             if int_of(&list, L_FLAGS) & UNSET != 0 {
@@ -913,7 +927,11 @@ fn add_sku(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Resu
     let id = sku_id(sku);
     let (skus, ids) = (slot(mock, M_SKUS), slot(mock, M_SKU_IDS));
     // A held SKU whose SkuId changed after the add is not measured: it does not count.
-    let held = items(&skus).iter().zip(items(&ids)).any(|(s, added)| added == id && sku_id(s) == id);
+    let same_id = |v: Value| matches!((v, &id), (Value::Guid(a), Value::Guid(b)) if a == *b);
+    let held = items(&skus)
+        .iter()
+        .zip(items(&ids))
+        .any(|(s, added)| same_id(added) && same_id(sku_id(s)));
     if held {
         mark();
         return raise(

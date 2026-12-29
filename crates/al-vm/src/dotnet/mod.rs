@@ -218,6 +218,9 @@ pub struct DotNetState {
     /// cleared at the start of every `DotNet` member, so a settle step that runs right after
     /// the member reads the declared type of the null it got.
     null_string: bool,
+    /// What the last `DotNet` member read of the in-memory Graph's SkuInfo, for the step right after it
+    /// (`graph_mock::SkuRead`); cleared at the start of every `DotNet` member, as `null_string` is.
+    pub(crate) sku_read: Option<graph_mock::SkuRead>,
     /// The generator behind `PasswordGenerator.GeneratePassword` (`server_helpers`), with the clock key of the test method
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
     pub(crate) password_rng: Option<(u64, al_host::random::NetRandom)>,
@@ -260,6 +263,8 @@ impl DotNetState {
             mocks_made: _,
             shared_in_event: _,
             null_string,
+            // Read only right after the `DotNet` member that set it, which clears it first.
+            sku_read: _,
             password_rng,
             host_calls,
         } = self;
@@ -312,6 +317,7 @@ impl DotNetState {
             mocks_made: _,
             shared_in_event: _,
             null_string: _,
+            sku_read: _,
             password_rng,
             host_calls,
         } = self;
@@ -574,7 +580,8 @@ impl Session {
         }
         self.note_dotnet();
         self.dotnet.null_string = false;
-        let declared = |i: usize| {
+        let null_units = self.dotnet.sku_read.take() == Some(graph_mock::SkuRead::NullUnits);
+        let declared =|i: usize| {
             let d = &self.engine.program.dotnet_types[i];
             DotNetType {
                 assembly: d.assembly.clone(),
@@ -612,8 +619,14 @@ impl Session {
                 "DotNet {member}: the object was cleared through another variable; whether that Clear disposed it is not pinned"
             ));
         }
-        if let (Value::Null, Some(d)) = (&recv, &decl)
-            && let Some(r) = self.not_created(kind, &member, values.is_empty(), &d.name, f)
+        // A null LicenseUnitsInfo is pinned only as the chain `Sku.PrepaidUnits().Enabled()`, which has no declared
+        // receiver type; a variable that holds the null stays refused.
+        let null_ty = match &decl {
+            Some(d) => Some(d.name.as_str()).filter(|n| *n != al_builtins::dotnet_sigs::LICENSE_UNITS_INFO),
+            None => null_units.then_some(al_builtins::dotnet_sigs::LICENSE_UNITS_INFO),
+        };
+        if let (Value::Null, Some(ty)) = (&recv, null_ty)
+            && let Some(r) = self.not_created(kind, &member, values.is_empty(), ty, f)
         {
             return r;
         }
@@ -1885,6 +1898,13 @@ impl Session {
 
     /// `Expr::DotNetCoerce`: a .NET result stored into a slot of type `t`.
     pub(crate) fn dotnet_coerce(&mut self, v: Value, t: &RtType) -> Result<Value, Signal> {
+        // `Text := Sku.SkuId` is the braced, upper-case Guid (assumption mock-graph-query-sku-members: corpus PR 3041,
+        // MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid). Another Guid result into a Text is not measured.
+        if let (Value::Guid(g), RtType::Text(None)) = (&v, t)
+            && self.dotnet.sku_read == Some(graph_mock::SkuRead::Id)
+        {
+            return Ok(Value::Text(al_builtins::format::format_guid(g).into()));
+        }
         // A null `string` assigned to a Text reads as the empty text, to a Variant as the empty
         // Variant (corpus:"Test DotNet Value Kinds", codeunit
         // 61400, `NullStringResult_IsEmptyInExpressions`: `Text := <null string>` has length 0 and
