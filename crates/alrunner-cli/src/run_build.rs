@@ -1,21 +1,36 @@
-//! The one decision of which BC build a run is (al-runner issue 10235), for what it takes of a build besides Microsoft's
-//! apps: the service-tier assemblies and their .NET runtime (`service_tier`), the report renderer and the emit version.
-//! In this order: the build Microsoft's apps came from (the cache or the feed), the build `--bc-version` names with four
-//! numbers, else, with a shorter `--bc-version` or Microsoft packages on disk, the build a feed run would choose
-//! (`al_testrun::deps::Provision::build_before_load`). Entry points: `named`, `of_run`.
-use al_deps::artifact::ArtifactUse;
+//! The one decision of which BC build a run is (al-runner issue 10235), for the service-tier assemblies and their .NET
+//! runtime (`service_tier`) and the report renderer. In this order: the build Microsoft's apps came from (the cache or
+//! the feed), the build `--bc-version` names with four numbers, else, with a shorter `--bc-version` or Microsoft
+//! packages on disk, a build of that version whose service tier can serve the run, else the newest extracted build of
+//! the major. The emit version (`run::run_emit_version`) takes only the first two steps. Entry points: `named`, `of_run`.
+use al_deps::artifact::{ArtifactUse, HttpCdn};
 use al_deps::build::{BuildId, BuildQuery};
+use al_deps::cache::Store;
+use al_deps::service_runtime::major_in_dir;
+use al_deps::service_tier::service_dir;
 use al_testrun::deps::{Dependencies, Provision};
+use al_testrun::dotnet::{default_probe_dir, own_build_probe_dir};
+use std::path::Path;
 
 /// The build `--bc-version` names by itself. A shorter version (`29`, `29.1`) names no build.
 pub fn named(bc_version: Option<&str>) -> Option<BuildId> {
     bc_version.and_then(|v| BuildId::parse(v).ok())
 }
 
-/// The build of the run over its loaded `dependencies`, printing the line [`choose`] gives.
-pub fn of_run(dependencies: &Dependencies, bc_version: Option<&str>, provision: &Provision) -> Option<BuildId> {
+/// The build of the run of BC `major` over its loaded `dependencies`, printing the line [`choose`] gives.
+pub fn of_run(
+    dependencies: &Dependencies,
+    bc_version: Option<&str>,
+    major: u32,
+    provision: &Provision,
+) -> Option<BuildId> {
     let system = system_version(dependencies);
-    let (build, note) = choose(dependencies.build.as_ref(), bc_version, system, provision);
+    let published = |query: &BuildQuery| {
+        let feed = al_deps::artifact::newest_published(&HttpCdn::from_env(), query);
+        feed.ok().map(|selection| selection.build)
+    };
+    let feed = dependencies.build.as_ref();
+    let (build, note) = choose(feed, bc_version, system, major, provision, &published);
     if let Some(note) = note {
         eprintln!("{note}");
     }
@@ -29,16 +44,22 @@ fn system_version(dependencies: &Dependencies) -> Option<&str> {
     dependencies.manifests.get(at).map(|m| m.version.as_str())
 }
 
-/// The build of the run, and a line to print when it is not the one the local packages are of. `None`: nothing names a
-/// version, or no build stands for a shorter one (offline, none cached or extracted).
+/// The build of the run of BC `major`, and a line to print when it is not of the version that was asked for. `None`:
+/// nothing names a version, or no build has a usable service tier and none is extracted.
 ///
-/// The version of the local packages: the build of the tests or of the Microsoft packages (`Provision::query`'s
-/// preferred build), else the major and minor of `System.app`'s version `system`, which is no build number.
+/// The version asked for without four numbers: the build of the tests or of the Microsoft packages (`Provision::query`'s
+/// preferred build), else `--bc-version`, else `major`, narrowed to the minor of `System.app`'s version `system` when
+/// that is of `major` (it is no build number). Only a build with a [`usable`](usable_tier) service tier is taken: the
+/// preferred one, else the one a feed run would choose, else the newest other one. Else the newest extracted build of
+/// `major`, the folder `al_testrun::dotnet::default_probe_dir` gives a run without a build. `published` is the newest
+/// build of the feed that a query admits.
 fn choose(
     feed: Option<&ArtifactUse>,
     bc_version: Option<&str>,
     system: Option<&str>,
+    major: u32,
     provision: &Provision,
+    published: &dyn Fn(&BuildQuery) -> Option<BuildId>,
 ) -> (Option<BuildId>, Option<String>) {
     if let Some(u) = feed {
         return (Some(u.build.clone()), None);
@@ -52,50 +73,149 @@ fn choose(
     }
     let mut query: BuildQuery = provision.query.clone();
     if let (None, None, Some(system)) = (bc_version, &preferred, system) {
-        query.prefix = system.split('.').take(2).collect::<Vec<_>>().join(".");
+        let mut parts = system.split('.');
+        if let (Some(of), Some(minor)) = (parts.next(), parts.next())
+            && of == query.prefix
+        {
+            query.prefix = format!("{of}.{minor}");
+        }
     }
-    let build = Provision {
+    let sandbox = provision.local_artifacts.as_deref();
+    let extracted = sandbox.and_then(|s| default_probe_dir(s, None, major));
+    let usable = |b: &BuildId| usable_tier(b, provision, extracted.as_deref(), published);
+    let feed_run = Provision {
         cache_dir: provision.cache_dir.clone(),
         download: provision.download,
-        query,
+        query: query.clone(),
         local_artifacts: provision.local_artifacts.clone(),
         country: provision.country.clone(),
     }
     .build_before_load();
-    let note = preferred.zip(build.as_ref()).and_then(|(wanted, build)| {
-        (wanted != *build).then(|| {
-            format!("note: BC build {wanted} of the local packages is not available; the run's BC build is {build}")
-        })
-    });
-    (build, note)
+    let store = Store::new(&al_deps::cache::cache_root_from_env(provision.cache_dir.as_deref()));
+    let mut others = store.list_builds(&provision.country);
+    others.extend(sandbox.map(al_deps::cache::local_builds).unwrap_or_default());
+    others.retain(|b| query.pick(std::slice::from_ref(b)).is_some());
+    others.sort();
+    let found = preferred
+        .iter()
+        .chain(&feed_run)
+        .chain(others.iter().rev())
+        .find(|b| usable(b))
+        .cloned()
+        .or_else(|| published(&query).filter(|_| provision.download).filter(|b| usable(b)));
+    if let Some(build) = found {
+        let note = preferred.filter(|wanted| *wanted != build).map(|wanted| {
+            format!(
+                "note: BC build {wanted} of the local packages has no usable DotNet service tier here; the run's BC \
+                 build is {build}"
+            )
+        });
+        return (Some(build), note);
+    }
+    let Some(name) = sandbox
+        .zip(extracted.as_deref())
+        .and_then(|(s, dir)| dir.strip_prefix(s).ok()?.iter().next()?.to_str())
+    else {
+        return (None, None);
+    };
+    let wanted = preferred.map_or_else(|| format!("BC {}", query.prefix), |b| format!("BC build {b}"));
+    let note = format!(
+        "warning: {wanted} has no usable DotNet service tier here; DotNet service-tier assemblies and the .NET version \
+         come from the extracted build {name}"
+    );
+    (BuildId::parse(name).ok(), Some(note))
+}
+
+/// Whether the service tier of build `b` can serve this run. An extracted build does when its folder names a .NET
+/// version (that folder is then the run's, fetched or not). Another one does when the feed still has it and downloading
+/// is on, or when its runtime configuration is cached. A cached tier may miss assemblies, which the `extracted` folder
+/// fills only on the same .NET version (`al_testrun::dotnet_runtime::probe_folders`), so it needs that one.
+fn usable_tier(
+    b: &BuildId,
+    provision: &Provision,
+    extracted: Option<&Path>,
+    published: &dyn Fn(&BuildQuery) -> Option<BuildId>,
+) -> bool {
+    let dotnet = |dir: &Path| major_in_dir(dir).and_then(Result::ok);
+    let sandbox = provision.local_artifacts.as_deref();
+    if let Some(own) = sandbox.and_then(|s| own_build_probe_dir(s, b.as_str())) {
+        return dotnet(&own).is_some();
+    }
+    let cache_root = al_deps::cache::cache_root_from_env(provision.cache_dir.as_deref());
+    let cached = dotnet(&service_dir(&cache_root, b));
+    let filled = |cached| extracted.and_then(dotnet).is_none_or(|other| other == cached);
+    let exact = || BuildQuery::new(Some(b.as_str()), b.major() as u16, None);
+    cached.is_some_and(filled) || (provision.download && published(&exact()).is_some())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use al_deps::cache::Store;
+    use al_deps::service_runtime::SERVER_RUNTIME_CONFIG;
     use std::path::Path;
 
-    /// Offline, over the extracted builds `extracted` of a BcContainerHelper cache at `root`.
-    fn provision(root: &Path, bc_version: Option<&str>, extracted: &[&str]) -> Provision {
-        let sandbox = root.join("sandbox");
-        for b in extracted {
-            std::fs::create_dir_all(sandbox.join(b).join("platform/Applications")).unwrap();
-        }
+    fn id(build: &str) -> BuildId {
+        BuildId::parse(build).unwrap()
+    }
+
+    fn write_config(dir: &Path, dotnet: u32) {
+        std::fs::create_dir_all(dir).unwrap();
+        let config = format!(
+            r#"{{"runtimeOptions":{{"frameworks":[{{"name":"Microsoft.NETCore.App","version":"{dotnet}.0.0"}}]}}}}"#
+        );
+        std::fs::write(dir.join(SERVER_RUNTIME_CONFIG), config).unwrap();
+    }
+
+    /// An extracted build of the BcContainerHelper cache at `root`, its service tier on .NET `dotnet`.
+    fn extract(root: &Path, build: &str, dotnet: u32) {
+        let platform = root.join("sandbox").join(build).join("platform");
+        std::fs::create_dir_all(platform.join("Applications")).unwrap();
+        write_config(
+            &platform.join("ServiceTier/PFiles64/Microsoft Dynamics NAV/290/Service"),
+            dotnet,
+        );
+    }
+
+    /// A build whose apps al-runner's own cache holds, with no file of its service tier.
+    fn cache_apps(root: &Path, build: &str) {
+        let dir = Store::new(&root.join("cache")).build(&id(build));
+        dir.save_tail("u", 1, b"x").unwrap();
+        dir.put_entry("Applications/X.app", "u", b"x").unwrap();
+    }
+
+    fn provision(root: &Path, bc_version: Option<&str>, major: u16) -> Provision {
         Provision {
             cache_dir: Some(root.join("cache")),
             download: false,
-            query: BuildQuery::new(bc_version, 29, None),
-            local_artifacts: Some(sandbox),
+            query: BuildQuery::new(bc_version, major, None),
+            local_artifacts: Some(root.join("sandbox")),
             country: "w1".to_string(),
         }
     }
 
     const SYSTEM: Option<&str> = Some("29.0.55782.0");
 
+    /// The build and the line of a run without a feed build; the feed holds `published`.
+    fn chosen(p: &Provision, system: Option<&str>, published: &[&str]) -> (Option<String>, Option<String>) {
+        let bc_version = p.query.explicit.then_some(p.query.prefix.as_str());
+        let major: u32 = p.query.prefix.split('.').next().unwrap().parse().unwrap();
+        let feed = |q: &BuildQuery| {
+            published
+                .iter()
+                .map(|b| id(b))
+                .find(|b| q.pick(std::slice::from_ref(b)).is_some())
+        };
+        let (build, note) = choose(None, bc_version, system, major, p, &feed);
+        (build.map(|b| b.to_string()), note)
+    }
+
     fn build_of(bc_version: Option<&str>, system: Option<&str>, extracted: &[&str]) -> Option<String> {
         let t = tempfile::tempdir().unwrap();
-        let p = provision(t.path(), bc_version, extracted);
-        choose(None, bc_version, system, &p).0.map(|b| b.to_string())
+        for b in extracted {
+            extract(t.path(), b, 8);
+        }
+        chosen(&provision(t.path(), bc_version, 29), system, &[]).0
     }
 
     #[test]
@@ -113,7 +233,80 @@ mod tests {
         assert_eq!(got.as_deref(), Some("29.1.3.3"));
         let got = build_of(Some("29"), SYSTEM, &extracted);
         assert_eq!(got.as_deref(), Some("29.2.4.4"));
-        assert_eq!(build_of(Some("29.5"), SYSTEM, &extracted), None);
+    }
+
+    #[test]
+    fn a_cached_build_without_a_service_tier_does_not_replace_an_extracted_build_offline() {
+        let t = tempfile::tempdir().unwrap();
+        cache_apps(t.path(), "29.0.1.1");
+        extract(t.path(), "29.0.0.9", 8);
+        let got = chosen(&provision(t.path(), None, 29), SYSTEM, &[]);
+        assert_eq!(got, (Some("29.0.0.9".into()), None));
+    }
+
+    #[test]
+    fn a_cached_build_does_not_stand_in_for_the_packages_build_over_an_extracted_one() {
+        let t = tempfile::tempdir().unwrap();
+        cache_apps(t.path(), "29.0.8.8");
+        extract(t.path(), "29.1.2.2", 8);
+        let mut p = provision(t.path(), None, 29);
+        p.query = p.query.with_preferred(named(Some("29.0.7.7")));
+        let (build, note) = chosen(&p, None, &[]);
+        assert_eq!(build.as_deref(), Some("29.1.2.2"));
+        let note = note.unwrap();
+        assert!(note.contains("29.0.7.7") && note.contains("29.1.2.2"), "{note}");
+    }
+
+    #[test]
+    fn a_cached_build_gone_from_the_feed_does_not_replace_an_extracted_build() {
+        let t = tempfile::tempdir().unwrap();
+        cache_apps(t.path(), "29.0.1.1");
+        extract(t.path(), "29.0.0.9", 8);
+        let mut p = provision(t.path(), None, 29);
+        p.download = true;
+        assert_eq!(chosen(&p, SYSTEM, &[]).0.as_deref(), Some("29.0.0.9"));
+        assert_eq!(chosen(&p, SYSTEM, &["29.0.1.1"]).0.as_deref(), Some("29.0.1.1"));
+    }
+
+    #[test]
+    fn a_cached_runtime_configuration_offline_needs_the_dotnet_version_of_the_extracted_build() {
+        for (cached, want) in [(8, "29.0.1.1"), (10, "29.0.0.9")] {
+            let t = tempfile::tempdir().unwrap();
+            cache_apps(t.path(), "29.0.1.1");
+            let tier = al_deps::service_tier::service_dir(&t.path().join("cache"), &id("29.0.1.1"));
+            write_config(&tier, cached);
+            extract(t.path(), "29.0.0.9", 8);
+            let got = chosen(&provision(t.path(), None, 29), SYSTEM, &[]).0;
+            assert_eq!(got.as_deref(), Some(want), "cached tier on .NET {cached}");
+        }
+    }
+
+    #[test]
+    fn a_cached_build_is_no_build_of_the_run_offline_without_a_service_tier() {
+        let t = tempfile::tempdir().unwrap();
+        cache_apps(t.path(), "29.0.1.1");
+        assert_eq!(chosen(&provision(t.path(), None, 29), SYSTEM, &[]), (None, None));
+    }
+
+    #[test]
+    fn a_platform_package_of_another_major_does_not_change_the_major() {
+        let t = tempfile::tempdir().unwrap();
+        extract(t.path(), "27.5.1.1", 8);
+        extract(t.path(), "29.0.1.1", 8);
+        let got = chosen(&provision(t.path(), None, 27), SYSTEM, &[]);
+        assert_eq!(got, (Some("27.5.1.1".into()), None));
+    }
+
+    #[test]
+    fn a_short_version_without_a_build_takes_the_newest_extracted_build_and_says_so() {
+        for (bc_version, wanted) in [(None, "BC 29.0"), (Some("29.5"), "BC 29.5")] {
+            let t = tempfile::tempdir().unwrap();
+            extract(t.path(), "29.1.2.2", 8);
+            let (build, note) = chosen(&provision(t.path(), bc_version, 29), SYSTEM, &[]);
+            assert_eq!(build.as_deref(), Some("29.1.2.2"));
+            let note = note.unwrap();
+            assert!(note.contains(wanted) && note.contains("29.1.2.2"), "{note}");
+        }
     }
 
     #[test]
@@ -127,10 +320,11 @@ mod tests {
     #[test]
     fn another_build_than_the_one_of_the_local_packages_is_said() {
         let t = tempfile::tempdir().unwrap();
-        let mut p = provision(t.path(), None, &["29.1.2.2"]);
+        extract(t.path(), "29.1.2.2", 8);
+        let mut p = provision(t.path(), None, 29);
         p.query = p.query.with_preferred(named(Some("29.0.7.7")));
-        let (build, note) = choose(None, None, None, &p);
-        assert_eq!(build.map(|b| b.to_string()).as_deref(), Some("29.1.2.2"));
+        let (build, note) = chosen(&p, None, &[]);
+        assert_eq!(build.as_deref(), Some("29.1.2.2"));
         assert!(note.unwrap().contains("29.0.7.7"));
     }
 }

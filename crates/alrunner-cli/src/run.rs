@@ -1614,13 +1614,10 @@ fn test_inner(
         .collect();
 
     laps.lap(Part::Prepare);
-    let run_build = crate::run_build::of_run(&dependencies, a.bc_version.as_deref(), &provision);
-    let (sidecar_cfg, renderer) = crate::service_tier::sidecar_and_renderer(
-        a,
-        run_build.as_ref(),
-        u32::from(chosen.target.bc.major),
-        source_root(),
-    );
+    let major = u32::from(chosen.target.bc.major);
+    let run_build = crate::run_build::of_run(&dependencies, a.bc_version.as_deref(), major, &provision);
+    let (sidecar_cfg, renderer) =
+        crate::service_tier::sidecar_and_renderer(a, run_build.as_ref(), major, source_root());
     let host = Arc::new(SidecarHost::new(sidecar_cfg));
     if a.require_dotnet {
         if let Err(why) = host.availability() {

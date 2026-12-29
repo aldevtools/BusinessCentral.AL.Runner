@@ -112,14 +112,6 @@ fn dotnet_dirs_in(a: &TestArgs, build: Option<&BuildId>, major: u32, sandbox: Op
         major,
         fetched.as_deref(),
     );
-    // Issue 10235: a shorter --bc-version with no build to stand for it takes the newest extracted build, and says so.
-    if let (None, Some(version), Some(dir)) = (build, &a.bc_version, &extracted) {
-        eprintln!(
-            "warning: no BC build of --bc-version {version} is cached or extracted; DotNet service-tier assemblies come \
-             from {}",
-            dir.display()
-        );
-    }
     let user = a.dotnet_assembly_dirs.clone();
     let other = other_build_dir.clone();
     let said = Arc::new(Once::new());

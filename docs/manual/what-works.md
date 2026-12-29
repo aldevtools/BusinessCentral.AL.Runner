@@ -131,15 +131,21 @@ The build of the run is, in this order:
 1. The build Microsoft's apps came from, when the run took them from its cache or the feed.
 2. The build `--bc-version` names with four numbers. It need not be extracted or cached:
    AL Runner fetches what it needs, and with `--no-download` it says what is missing.
-3. With a shorter `--bc-version` (`29`, `29.1`), or with Microsoft packages on disk, the
-   build a feed run would choose. Without `--bc-version` that is the build of the Microsoft
-   apps you carry, or the newest build of `System.app`'s major and minor.
+3. With a shorter `--bc-version` (`29`, `29.1`), or with Microsoft packages on disk, a build
+   of that version whose service tier can serve the run. Without `--bc-version` the version is
+   the build of the Microsoft apps you carry, else the major and minor of `System.app`, when its
+   major is the run's, else the run's major. AL Runner takes the build of your Microsoft apps,
+   else the build a feed run would choose (a cached one first), else the newest other one.
+4. When no such build exists, the newest extracted build of the major, and a warning says so.
+
+A service tier can serve the run when the build is extracted, when its runtime configuration
+is cached, or when downloading is allowed and Microsoft still publishes the build. A cached
+one that is neither extracted nor published must name the same .NET version as the newest
+extracted build, if there is one.
 
 The .NET version the helper runs on follows that build's service tier. When that build is
 not extracted and cannot serve a DLL, another extracted build of the same major on the same
 .NET version still serves it, and AL Runner prints a warning that names the folder.
-When a shorter version has no build at all (offline, nothing cached or extracted), the newest
-extracted build of the major is used, and a warning says so.
 
 When neither of the first two has the DLL, AL Runner downloads it into its cache the
 first time a test uses the type. It takes only that DLL and the service-tier DLLs it
