@@ -5,3 +5,6 @@ parts	cells	none|shown|hidden by expression|Visible false
 query answer	cells	true|false|error|error without text|error taken by MessageHandler
 close code	cells	ok|error
 close answered by	cells	extension|subscriber
+# gate: al-vm/src/pages/list_view_switch.rs, switch_list_without_card (the View of a List opened for edit that reads its row)
+list view: what sees the read	cells	trigger|extension trigger|subscriber|expression control|FlowField|platform FlowField|filtered view|changed row
+list view: row	cells	in view

@@ -20,3 +20,13 @@ close code	ok	corpus-pr3047:"RC Close Tests"/Del_Yes
 close code	error	corpus-pr3047:"RC Close Tests"/Del_CloseErr
 close answered by	extension	corpus-pr3047:"RC Close Tests"/Ext_No
 close answered by	subscriber	corpus-pr3047:"RC Close Tests"/Sub_No
+list view: what sees the read	trigger	corpus-pr3047:"RV List View Tests"/Agr_View
+list view: what sees the read	extension trigger	corpus-pr3047:"RV List View Tests"/Ext_View
+list view: what sees the read	subscriber	corpus-pr3047:"RV List View Tests"/Sub_View
+list view: what sees the read	expression control	corpus-pr3047:"RV List View Tests"/Expr_View
+list view: what sees the read	FlowField	corpus-pr3047:"RV List View Tests"/ProbeFlow_Write_View
+list view: what sees the read	platform FlowField	corpus-pr3047:"RV List View Tests"/User_View
+list view: what sees the read	filtered view	corpus-pr3047:"RV List View Tests"/FilterNo_View
+list view: what sees the read	changed row	corpus-pr3047:"RV List View Tests"/Plain_Write_View
+list view: row	in view	corpus-pr3047:"RV List View Tests"/Agr_View
+list view: row	left the view	corpus-pr3047:"RV List View Tests"/FilterDesc_Leave_View
