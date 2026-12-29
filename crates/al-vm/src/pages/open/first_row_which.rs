@@ -455,7 +455,10 @@ impl Session {
         };
         first_find_outcomes(&engine.program, page, routine, rec_slot, "-").is_ok_and(|read| {
             read.rec_fields.is_empty()
-                && read.outcomes.iter().all(|o| (o.answer, o.reads) == (Answer::Found, Reads::WHICH))
+                && read
+                    .outcomes
+                    .iter()
+                    .all(|o| (o.answer, o.reads) == (Answer::Found, Reads::WHICH))
         })
     }
 
