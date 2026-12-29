@@ -101,7 +101,7 @@ impl Session {
         // Tests": triggers, extension, subscriber, expression, FlowField, filter, changed row). Refused there: Edit after View or
         // on a list opened for view, a row that left the view, and a Worksheet (BC raises a NullReferenceException, Worksheet_View).
         let seen = !read && !self.switch_read_unseen(st)?;
-        if seen && !edit && state == ListViewSwitch::None && self.is_list_page(st) && self.row_in_view(st)? {
+        if seen && !edit && state == ListViewSwitch::None && self.is_list_page(st) && self.page_row_in_view(st)? {
             return self.switch_list_to_view_and_read(st);
         }
         if seen {

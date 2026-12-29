@@ -322,12 +322,10 @@ impl Session {
     }
 
     /// Whether the row `st` stands on is stored and passes the filters of the page's view.
-    pub(super) fn row_in_view(&mut self, st: &St) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
-        probe.borrow_mut().position = None;
-        self.ret_used = true;
-        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?;
-        Ok(matches!(found, Value::Boolean(true)))
+    pub(super) fn page_row_in_view(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        Ok(self.row_in_view(&rec, &key)?.is_some())
     }
 
     /// Whether the stored row of `st`, which holds a typed value, is still the one the page read.
@@ -388,7 +386,7 @@ impl Session {
         let rec = self.page_rec(st);
         let closes = self.closes_without_row(st);
         let stored = self.stored_row(&rec)?;
-        if !closes && (stored.is_none() || !self.row_in_view(st)?) {
+        if !closes && (stored.is_none() || !self.page_row_in_view(st)?) {
             return Ok(false);
         }
         let before = rec.borrow().fields.to_vec();
