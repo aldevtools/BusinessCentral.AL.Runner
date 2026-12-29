@@ -34,3 +34,5 @@ part page type	ListPart	corpus-pr3012:"PTX Held Part Binding Tests"/Card_PartBin
 part page type	CardPart	corpus-pr3012:"PTZ Held CardPart Tests"/List_CardPartBinding_CloseAndHelperReturnEndIt
 part area	content area	corpus-pr3012:"PTX Held Part Binding Tests"/CardPart_PartBinding_CloseAndHelperReturnEndIt
 part area	FactBoxes area	corpus-pr3012:"PTZ Held CardPart Tests"/Card_CardPartBinding_CloseAndHelperReturnEndIt
+part page type	List	corpus-pr3012:"PTZ Held CardPart Tests"/ListUsedAsPart_CloseAndHelperReturnEndIt
+part area	ListPart in the FactBoxes area	corpus-pr3012:"PTZ Held CardPart Tests"/FactBoxListPart_CloseAndHelperReturnEndIt
