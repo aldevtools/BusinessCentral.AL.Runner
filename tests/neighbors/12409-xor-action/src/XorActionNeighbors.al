@@ -643,6 +643,45 @@ page 60450 "XA FactBoxField"
         VarText: Text[30];
 }
 
+page 60451 "XA FactBoxProperty"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(FactBoxes)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; Editable = VarA xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarText: Text[30];
+}
+
 codeunit 60498 "XA Served Tests"
 {
     Subtype = Test;
@@ -794,6 +833,15 @@ codeunit 60499 "XA Tests"
     procedure FactBoxField()
     var
         P: TestPage "XA FactBoxField";
+    begin
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure FactBoxProperty()
+    var
+        P: TestPage "XA FactBoxProperty";
     begin
         P.OpenEdit();
         P.Close();
