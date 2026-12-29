@@ -5,12 +5,15 @@
 //! | fact | measured |
 //! |---|---|
 //! | page | a Card or a List without parts, or a ListPart directly on a Card; no AutoSplitKey |
-//! | source | a stored table; a temporary one only for the insert on a List opened with OpenNew |
+//! | source | a stored table; a temporary one only for the insert at a write on a List or a Card opened with OpenNew |
 //! | open | by the test, not modal; else only the insert on the routes of `vetoed_insert.rs` |
 //! | key of a new row | typed, not blank |
+//! | temporary Card | the page's own named return value, no extension trigger; the test typed the key, then writes outside it |
 //!
-//! Entry points: `unmeasured_save` (before the trigger runs), `measured_column` (the page alone).
+//! Entry points: `unmeasured_save` (before the trigger runs), `measured_column` (the page alone),
+//! `temporary_card_write`.
 
+use super::pinned_shape::TestCall;
 use super::vetoed_insert::Column;
 use super::*;
 
@@ -59,6 +62,33 @@ impl Session {
         }
         let table = self.table(&rec)?;
         Ok(Self::key_is_blank(&rec, &table)?
-            || !by_test && Self::vetoed_insert_route(&root, column, temporary).is_none())
+            || !by_test && Self::vetoed_insert_route(&root, column, temporary).is_none() && !self.temporary_card_write(st))
+    }
+
+    /// The one cell of a temporary Card: corpus PR 3020, Insert_VetoedOnTemporaryCard_SetValueRaises. No cell measures what
+    /// the page holds after it, an insert that another call makes, or another form of the trigger.
+    pub(super) fn temporary_card_write(&self, st: &St) -> bool {
+        let opened = {
+            let s = st.borrow();
+            s.opened_by_test && !s.modal && !s.lookup && s.mode == PageMode::New
+        };
+        if !opened || self.measured_column(st) != Some(Column::Card) || !self.page_rec(st).borrow().temporary {
+            return false;
+        }
+        let engine = self.engine.clone();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let named = page.triggers.iter().any(|(n, r)| {
+            let routine = &engine.program.objects[object].routines[*r];
+            n == "oninsertrecord"
+                && !super::has_exit(&routine.body)
+                && routine
+                    .ret_local
+                    .is_some_and(|l| ir::walk::assigned_on_every_run(&routine.body, &ir::Place::Local(l)))
+        });
+        named
+            && !page.ext_triggers.iter().any(|(n, ..)| n == "oninsertrecord")
+            && matches!(Self::test_calls_all_succeeded(st).as_deref(), Some([TestCall::Write(k), TestCall::Write(f)])
+                if !self.control_outside_key(st, *k) && self.control_outside_key(st, *f))
     }
 }

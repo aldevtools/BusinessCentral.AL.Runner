@@ -86,8 +86,32 @@ page 75473 "VW Exit No Insert List"
     layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } } }
     trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin exit(false); end;
 }
+page 75474 "VW Temp Card"
+{
+    PageType = Card; SourceTable = "VW Row"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } } }
+    trigger OnOpenPage() begin Rec.Id := 2; Rec.Name := 'a'; Rec.Insert(); end;
+    trigger OnInsertRecord(BelowxRec: Boolean) Result: Boolean begin Result := false; end;
+}
 codeunit 75469 VW
 {
+    procedure TempCardWrite() R: Text
+    var P: TestPage "VW Temp Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b'); R := Code() + Rows();
+    end;
+    procedure TempCardThenClose()
+    var P: TestPage "VW Temp Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1);
+        asserterror P.Name.SetValue('b'); P.Close();
+    end;
+    procedure TempCardCloseAfterKey()
+    var P: TestPage "VW Temp Card";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(1); P.Close();
+    end;
     procedure WorksheetWrite(): Text
     var P: TestPage "VW Worksheet";
     begin
@@ -260,6 +284,22 @@ fn the_end_of_the_scope_closes_a_vetoed_insert() {
         matches!(&r, Err(Signal::Unsupported(w)) if w.contains("goes out of scope")),
         "{r:?}"
     );
+}
+
+#[test]
+fn the_named_no_of_a_temporary_card_raises_at_the_write_only() {
+    flagged("TempCardWrite", "TestValidation 2a,3c,");
+    // No cell measures what the page holds afterwards, nor the insert another call makes (main's refusal).
+    for (proc, why) in [
+        ("TempCardThenClose", "after its OnInsertRecord vetoed"),
+        ("TempCardCloseAfterKey", "named return value set to false"),
+    ] {
+        let r = run_in(SRC, "VW", proc);
+        assert!(
+            matches!(&r, Err(Signal::Unsupported(w)) if w.contains(why)),
+            "{proc}: {r:?}"
+        );
+    }
 }
 
 #[test]

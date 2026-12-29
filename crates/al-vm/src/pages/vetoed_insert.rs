@@ -237,7 +237,15 @@ impl Session {
             return Ok(Held::Unmeasured);
         };
         let Some(route) = Self::vetoed_insert_route(&root, column, rec.borrow().temporary) else {
-            return Ok(Held::Unmeasured);
+            if !self.temporary_card_write(st) || self.stored_row(rec)?.is_some() {
+                return Ok(Held::Unmeasured);
+            }
+            // The write raises. What the page holds afterwards is not measured: every later call on it, Close too, is refused.
+            let mut s = st.borrow_mut();
+            s.unpinned_state =
+                Some("a page after its OnInsertRecord vetoed the insert of a SetValue (not pinned)".into());
+            s.unpinned_close = true;
+            return Ok(Held::Raises);
         };
         if self.stored_row(rec)?.is_some() {
             return Ok(Held::Unmeasured);
