@@ -326,8 +326,7 @@ impl Session {
     /// The extended Worksheet of `eq_text_extended_page`, not on a new row of the test, after the calls of
     /// `eq_text_extended_calls`: served, as an assumption, with `EXTENDED_WORKSHEET_END`.
     fn eq_text_extended_cell(&self, st: &St, rec: &Rec) -> bool {
-        let fits =
-            !new_row_of_the_test(st) && self.eq_text_extended_calls(st) && self.eq_text_extended_page(st, rec);
+        let fits = !new_row_of_the_test(st) && self.eq_text_extended_calls(st) && self.eq_text_extended_page(st, rec);
         if fits {
             al_builtins::assumptions::assume(Assumption::TestfilterEqTextExtendedWorksheet);
             st.borrow_mut().pinned_end = Some(EXTENDED_WORKSHEET_END);
