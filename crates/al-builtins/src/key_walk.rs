@@ -2,6 +2,7 @@
 //! `records/lookup_walk.rs` sets it and reads it.
 
 use crate::filter::FieldFilter;
+use crate::value::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Names one read of a row: the buffer it filled carries it, and so does a copy of that buffer. The default names no read.
@@ -23,6 +24,8 @@ pub struct KeyWalk {
     pub stand: Stand,
     /// `FindSet` under these filters, then only `Next` that answered 1.
     pub forward: Option<Vec<FieldFilter>>,
+    /// The values of the buffer as that read left them: an assignment since shows as a difference. Empty when not known.
+    pub row: Vec<Value>,
 }
 
 /// The part of a [`KeyWalk`] that a copy of the variable has too.
@@ -71,14 +74,21 @@ impl crate::value::RecordState {
 
 impl From<Stand> for KeyWalk {
     fn from(stand: Stand) -> KeyWalk {
-        KeyWalk { stand, forward: None }
+        KeyWalk {
+            stand,
+            ..Default::default()
+        }
     }
 }
 
 impl KeyWalk {
     /// The same read, no longer a loop that only goes forward.
     pub fn turned(&self) -> KeyWalk {
-        self.stand.clone().into()
+        KeyWalk {
+            stand: self.stand.clone(),
+            forward: None,
+            row: self.row.clone(),
+        }
     }
 }
 

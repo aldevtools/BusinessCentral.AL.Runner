@@ -1391,6 +1391,7 @@ impl RecordState {
         self.fields.set_read_id(read);
         self.key_walk = walk;
         self.key_walk.stand.read = read;
+        self.key_walk.row = self.fields.to_vec();
     }
 
     /// Ends the walk when the buffer is not the one it is about: a page or an assignment put another row into the variable.

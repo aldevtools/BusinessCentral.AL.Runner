@@ -7,7 +7,7 @@ use al_testkit::text;
 const SRC: &str = r#"
 table 69980 "IM Head"
 {
-    fields { field(1; "Code"; Code[10]) { } field(2; OnDate; Date) { } field(3; AtTime; DateTime) { } field(4; Rank; Code[10]) { } field(5; Flag; Boolean) { } }
+    fields { field(1; "Code"; Code[10]) { } field(2; OnDate; Date) { } field(3; AtTime; DateTime) { } field(4; Rank; Code[10]) { } field(5; Flag; Boolean) { } field(6; No; Integer) { } }
     keys { key(PK; "Code") { } }
 }
 table 69981 "IM Line"
@@ -18,6 +18,7 @@ table 69981 "IM Line"
         field(2; D; Date) { FieldClass = FlowField; CalcFormula = lookup("IM Head".OnDate where("Code" = field(Doc))); }
         field(3; T; DateTime) { FieldClass = FlowField; CalcFormula = lookup("IM Head".AtTime where("Code" = field(Doc))); }
         field(4; C; Code[10]) { FieldClass = FlowField; CalcFormula = lookup("IM Head".Rank where("Code" = field(Doc))); }
+        field(6; N; Integer) { FieldClass = FlowField; CalcFormula = lookup("IM Head".No where("Code" = field(Doc))); }
         field(5; B; Boolean) { FieldClass = FlowField; CalcFormula = lookup("IM Head".Flag where("Code" = field(Doc))); }
     }
     keys { key(PK; Doc) { } }
@@ -31,7 +32,7 @@ codeunit 69983 "IM Probe"
     local procedure Add(No: Code[10]; OnDate: Date; Rank: Code[10]; Flag: Boolean)
     var H: Record "IM Head"; L: Record "IM Line";
     begin
-        H."Code" := No; H.OnDate := OnDate; H.AtTime := CreateDateTime(OnDate, 120000T); H.Rank := Rank; H.Flag := Flag; H.Insert();
+        H."Code" := No; H.OnDate := OnDate; H.AtTime := CreateDateTime(OnDate, 120000T); H.Rank := Rank; H.Flag := Flag; H.No := Date2DMY(OnDate, 1); H.Insert();
         L.Doc := No; L.Insert();
     end;
 
@@ -122,5 +123,68 @@ fn a_recordref_find_equal_runs_on_a_blank_row_that_a_read_filled() {
     gives(
         "L.SetCurrentKey(B); L.FindFirst(); Ref.GetTable(L); Result := Format(Ref.Find('='), 0, 9) + L.Doc;",
         "trueB",
+    );
+}
+
+/// `L` after a find of the one row C under the Integer lookup, the filter taken off again.
+const AFTER_ONE_KEY: &str = "L.SetCurrentKey(N); L.SetRange(Doc, 'C'); L.FindFirst(); L.SetRange(Doc);";
+
+/// Every `Find` form that starts from the buffer, on the Record and through `Ref`, is refused after `start`.
+#[track_caller]
+fn no_find_runs_after(start: &str) {
+    for form in ["", "'='", "'=>'", "'=<'", "'>'", "'<'"] {
+        for call in [
+            format!("if L.Find({form}) then;"),
+            format!("Ref.GetTable(L); if Ref.Find({form}) then;"),
+        ] {
+            let r = run(&format!("{start} {call}"));
+            assert!(
+                matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+                "{start} {call}: {r:?}"
+            );
+        }
+    }
+}
+
+/// BC leaves the lookups blank after a find of one primary key and starts there; the runner's buffer holds the value.
+#[test]
+fn no_find_runs_after_a_find_of_one_primary_key() {
+    no_find_runs_after(AFTER_ONE_KEY);
+    for form in ["'=>'", "'=<'"] {
+        let r = run(&format!(
+            "Ref.Open(Database::\"IM Line\"); Ref.SetView('SORTING(N)'); Ref.Field(1).SetRange('C'); Ref.FindFirst(); \
+             Ref.Field(1).SetRange(); if Ref.Find({form}) then;"
+        ));
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{form}: {r:?}"
+        );
+    }
+}
+
+/// No cell measures these buffers: a read under another key, a key field or the lookup assigned after the read.
+#[test]
+fn no_find_runs_from_a_buffer_no_cell_measures() {
+    for start in [
+        "L.Get('C'); L.SetCurrentKey(N);",
+        "L.SetCurrentKey(D); L.Get('C'); L.SetCurrentKey(N);",
+        "L.SetCurrentKey(N); L.Get('C'); L.Doc := 'A';",
+        "L.SetCurrentKey(N); L.Get('C'); L.N := 5;",
+        "L.SetCurrentKey(N); L.N := 5;",
+    ] {
+        no_find_runs_after(start);
+    }
+}
+
+/// Measured: `Next` past the end keeps the row, and a filter set and taken off after the read moves nothing.
+#[test]
+fn a_find_runs_after_next_past_the_end_and_after_a_filter() {
+    gives(
+        "L.SetCurrentKey(N); L.FindLast(); L.Next(); L.Find('=>'); Result := L.Doc;",
+        "A",
+    );
+    gives(
+        "L.SetCurrentKey(N); L.Get('C'); L.SetRange(Doc, 'C'); L.SetRange(Doc); L.Find('=>'); Result := L.Doc;",
+        "C",
     );
 }

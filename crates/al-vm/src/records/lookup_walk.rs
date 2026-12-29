@@ -117,6 +117,7 @@ impl Session {
                 })),
                 own_moved: false,
             },
+            row: Vec::new(),
         };
         r.settle_key_walk(walk);
     }

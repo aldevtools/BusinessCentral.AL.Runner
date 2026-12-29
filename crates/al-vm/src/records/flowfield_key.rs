@@ -138,7 +138,31 @@ impl Session {
         } else if self.code_lookup_key(rec, t) && !(method == RecordOp::Find && up_to) {
             Some(Assumption::FlowfieldLookupKeyOrder)
         } else {
-            (self.pages.bg_worker.is_none()).then_some(Assumption::FlowfieldLookupKeyIsolation)
+            let place_known = method == RecordOp::Get || self.place_in_buffer(rec, t) != Place::Unmeasured;
+            (place_known && self.pages.bg_worker.is_none()).then_some(Assumption::FlowfieldLookupKeyIsolation)
+        }
+    }
+
+    /// Where the values of the lookup key in the buffer of `rec`, which `Find` starts from, came from: the one place that
+    /// says which states are measured. After a find of one primary key BC leaves the lookups blank
+    /// (corpus-pr3024:"REC KLC Tests"/Find_Ref_No_EqualGreater), the runner does not, so that buffer is no place to start from.
+    fn place_in_buffer(&self, rec: &Rec, t: &TableDef) -> Place {
+        let r = rec.borrow();
+        let walk = &r.key_walk;
+        let read = walk.stand.read == r.fields.read_id()
+            && (walk.stand.stamp.as_deref()).is_some_and(|s| s.sorts_as(&r) && s.rollbacks == self.rollbacks);
+        if read {
+            let as_read = Session::position_fields(t, r.key)
+                .iter()
+                .all(|&p| walk.row.get(p).is_some_and(|v| v.identical(&r.fields[p])));
+            return if as_read { Place::Read } else { Place::Unmeasured };
+        }
+        let calc = self.calc_of(t);
+        let mut lookups = t.keys[r.key].iter().filter(|&&p| calc(p).is_some());
+        let blank = lookups.all(|&p| crate::recmeta::is_blank(&r.fields[p]).unwrap_or(false));
+        match blank && r.position.is_none() && r.row_origin.is_none() {
+            true => Place::NeverRead,
+            false => Place::Unmeasured,
         }
     }
 
@@ -852,6 +876,18 @@ fn selects_by_order(e: &FilterExpr) -> bool {
         FilterExpr::UnpinnedText(inner) | FilterExpr::UnpinnedMatch(inner, _) => selects_by_order(inner),
         _ => false,
     }
+}
+
+/// What `Find` starts from under a lookup key ([`Session::place_in_buffer`]).
+#[derive(PartialEq)]
+enum Place {
+    /// The row of a measured read under this key, its key fields not assigned since.
+    Read,
+    /// No row was read into the variable and its lookups are blank; the primary key may be assigned
+    /// (corpus-pr3013:"RIF Matrix Tests").
+    NeverRead,
+    /// Anything else: a find of one primary key, a read under another key, an assignment after the read, a rollback.
+    Unmeasured,
 }
 
 /// What the filters of a record leave of its primary keys ([`Session::one_primary_key`]).
