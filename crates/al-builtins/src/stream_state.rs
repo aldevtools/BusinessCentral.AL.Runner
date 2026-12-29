@@ -26,8 +26,8 @@ pub enum StreamState {
 }
 
 /// The state of the `OutStream`s of `buf`. A File keeps its own ([`file_out_opened`], [`file_in_opened`], [`file_used`]). An
-/// `InStream` of a Blob, opened only, read partly or to the end, does not change where or what the next write writes (codeunit
-/// 67430 "WBI Write Behind InStream"; read to the end also corpus:"LT P104 Element"/P104_WriteTo_AllOverloads).
+/// `InStream` of a Blob, opened only, read partly or to the end, does not change where or what the next write writes (corpus PR
+/// 3058, codeunit 67438 "WBI Write Behind InStream"; read to the end also corpus:"LT P104 Element"/P104_WriteTo_AllOverloads).
 pub fn state(buf: &BlobBuf) -> StreamState {
     if buf.file {
         buf.file_streams.state
@@ -91,7 +91,7 @@ pub(crate) fn file_out_opened(buf: &mut BlobBuf, second: bool, seeked: bool) {
     };
 }
 
-/// `File.CreateInStream` on `buf`: no cell writes into a File that has an `InStream`.
+/// `File.CreateInStream` on `buf`: writing into a File that has an `InStream` is not served, main's answer stays.
 pub(crate) fn file_in_opened(buf: &mut BlobBuf) {
     buf.file_streams.state = StreamState::Unmeasured;
 }

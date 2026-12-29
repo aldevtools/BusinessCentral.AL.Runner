@@ -73,7 +73,7 @@ fn a_blob_is_measured_until_an_older_stream_is_used() {
     assert_eq!(state_of(&b), Own);
 }
 
-/// An InStream of a Blob, read or not, changes nothing about the next write (codeunit 67430 "WBI Write Behind InStream").
+/// An InStream of a Blob, read or not, changes nothing about the next write (codeunit 67438 "WBI Write Behind InStream").
 #[test]
 fn an_in_stream_of_a_blob_keeps_the_state() {
     for opens in [&[true][..], &[true, false], &[true, true]] {
