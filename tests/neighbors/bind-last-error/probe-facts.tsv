@@ -22,3 +22,10 @@ reader	flagged text	corpus-pr3062:"BLE Last Error Tests"/FailureTextIsNotRedacte
 reader	object	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
 page event subscriber	yes	NOT MEASURED no cell has a page event subscriber
 codeunit of another app	yes	NOT MEASURED no cell binds across apps
+object member	Message	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
+object member	InnerException	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
+object member	GetType	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
+object member	GetBaseException	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
+object member	Equals	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
+object member	ToString and Format	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
+exception frame lines	read	NOT MEASURED the cells read the first line and the at marker, no frame

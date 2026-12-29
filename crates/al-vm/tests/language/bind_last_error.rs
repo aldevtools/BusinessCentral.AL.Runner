@@ -143,6 +143,34 @@ codeunit 50702 C
         exit(Object());
     end;
 
+    local procedure Trace(): Text
+    var
+        Exc: DotNet BindExc;
+    begin
+        Exc := GetLastErrorObject();
+        if Format(Exc) <> Exc.ToString() then
+            exit('Format differs');
+        exit(Exc.ToString());
+    end;
+
+    procedure TraceAfterUsedBind(): Text
+    var
+        S: Codeunit Static;
+    begin
+        ClearLastError();
+        if BindSubscription(S) then
+            exit('true');
+        exit(Trace());
+    end;
+
+    procedure TraceAfterStatementUnbind(): Text
+    var
+        S: Codeunit Static;
+    begin
+        asserterror UnbindSubscription(S);
+        exit(Trace());
+    end;
+
     [TryFunction]
     local procedure TryBind()
     var
@@ -199,6 +227,21 @@ fn the_exception_object_and_the_flagged_text_of_a_failure() {
         run("FlagTextAfterSecondBind"),
         "The binding of codeunit 50701 was unsuccessful. The codeunit has already been bound."
     );
+}
+
+/// `ToString` and `Format`: the first line and the `   at ` marker are what corpus PR 3062 "LT Bind Error Object Tests"
+/// reads. No cell reads a frame, so none is written (not the asserterror frame of another exception either).
+#[test]
+fn the_exception_text_names_no_frame() {
+    let text = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException: \
+        The binding of codeunit 50700 was unsuccessful. The codeunit does not use manual binding\n   at \u{FDD0}";
+    for procedure in ["TraceAfterUsedBind", "TraceAfterStatementUnbind"] {
+        al_builtins::assumptions::clear_hits();
+        assert_eq!(run(procedure), text, "{procedure}");
+        let hits = al_builtins::assumptions::hit_bits();
+        assert!(hits.has(Assumption::SubscriptionFailureLastError));
+        assert!(!hits.has(Assumption::ExceptionToStringStackFrames));
+    }
 }
 
 #[test]

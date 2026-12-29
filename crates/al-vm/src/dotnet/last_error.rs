@@ -191,7 +191,9 @@ pub(crate) fn exception_text(session: &Session, this: &Rc<DotNetObject>) -> Resu
     if let Some(text) = super::exception_frames::pinned_trace(session, type_name, &msg, &frames) {
         return Ok(text);
     }
-    if frames.is_empty() || frames.contains(&UNTRACKED_CALL_STACK) {
+    // A failed bind or unbind: corpus PR 3062 "LT Bind Error Object Tests" reads the first line and the `   at ` marker
+    // (GetLastErrorObjectEventBinding.al:80-86) and no frame, so none is written.
+    if type_name == NCL_EVENT_BINDING_EXCEPTION || frames.is_empty() || frames.contains(&UNTRACKED_CALL_STACK) {
         out.push_str("\n   at ");
         out.push_str(UNTRACKED_CALL_STACK);
         return Ok(out);

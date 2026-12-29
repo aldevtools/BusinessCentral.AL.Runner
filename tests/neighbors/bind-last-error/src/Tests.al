@@ -301,6 +301,48 @@ codeunit 77270 "NB Tests"
         ExpectBindingObject();
     end;
 
+    [Test]
+    procedure UsedFalseObjectText()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        ClearLastError();
+        if BindSubscription(Static) then
+            Error('true');
+        ExpectBindingTrace();
+    end;
+
+    [Test]
+    procedure StatementUnbindObjectText()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        ClearLastError();
+        asserterror UnbindSubscription(Static);
+        ExpectBindingTrace();
+    end;
+
+    local procedure ExpectBindingTrace()
+    var
+        Exc: DotNet NbExc;
+        Trace: Text;
+        LineFeed: Text[1];
+    begin
+        Exc := GetLastErrorObject();
+        Trace := Exc.ToString();
+        LineFeed[1] := 10;
+        if Format(Exc) <> Trace then
+            Error('Format differs');
+        if CopyStr(Trace, 1, StrPos(Trace + LineFeed, LineFeed) - 1) <>
+           'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException: ' + GetLastErrorText()
+        then
+            Error('first line [%1]', Trace);
+        if StrPos(Trace, '   at ') = 0 then
+            Error('no frame marker');
+        if StrPos(Trace, 'AssertErrorAsync') <> 0 then
+            Error('asserterror frame');
+    end;
+
     local procedure ExpectSameText()
     begin
         if GetLastErrorText(true) <> GetLastErrorText() then
