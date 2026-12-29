@@ -377,6 +377,19 @@ codeunit 76010 "RIN Tests"
         Line.Next();
     end;
 
+    [Test]
+    procedure DateKey_RecordRef_FindFirst_ReadIsolation_Next()
+    var
+        Line: Record "RIN Line";
+        Ref: RecordRef;
+    begin
+        SeedDate(Line);
+        Ref.GetTable(Line);
+        Ref.FindFirst();
+        Ref.ReadIsolation(IsolationLevel::UpdLock);
+        Ref.Next();
+    end;
+
     // `=<` after another variable deleted the row: no cell, not run.
     [Test]
     procedure CodeKey_FindAtOrBeforeAfterDelete()

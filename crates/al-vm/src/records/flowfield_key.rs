@@ -104,7 +104,8 @@ impl Session {
     /// `ReadIsolation`, read or set, and `LockTable()` change no row, order or value read on a record sorted by a
     /// [`Session::measured_lookup_key`]; only what `ReadIsolation` reads back changes (assumption
     /// `flowfield-lookup-key-isolation`, corpus-pr3013:"RIF Call Order Tests"; each type in
-    /// corpus-pr3013:"RIF Read Tests"). Not measured in a page background task.
+    /// corpus-pr3013:"RIF Read Tests"). Not measured in a page background task; after a read see
+    /// [`Session::lock_call_measured`].
     fn isolation_on_lookup_key(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<bool, Signal> {
         let measured_form = match method {
             RecordOp::ReadIsolation => true,
@@ -115,7 +116,9 @@ impl Session {
             return Ok(false);
         }
         let t = self.table(rec)?;
-        let measured = self.pages.bg_worker.is_none() && self.measured_lookup_key(rec, &t);
+        let measured = self.pages.bg_worker.is_none()
+            && self.measured_lookup_key(rec, &t)
+            && self.lock_call_measured(method, rec, &t, args);
         if measured {
             assume(Assumption::FlowfieldLookupKeyIsolation);
         }
@@ -446,7 +449,7 @@ impl Session {
             r.fields[p] = row[p].clone();
         }
         drop(r);
-        self.stamp_lookup_walk(rec, &t, false);
+        self.stamp_row_read(method, rec, &t);
         Ok(())
     }
 

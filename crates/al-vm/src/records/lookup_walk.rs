@@ -255,7 +255,10 @@ impl Session {
         if let Some(op) = RecordOp::from_name(method) {
             // No cell has `ReadIsolation` or `LockTable` on a RecordRef after a read.
             Self::set_lock_kept(rec, false);
-            Self::method_on_walk(op, rec, args);
+            // A set of the level meets [`Session::lock_call_measured`], which needs the stamp to refuse it.
+            if !(op == RecordOp::ReadIsolation && !args.is_empty()) {
+                Self::method_on_walk(op, rec, args);
+            }
         }
     }
 
@@ -386,15 +389,38 @@ impl Session {
                 }
             }
         }
-        // The reads with a cell for a `ReadIsolation` or `LockTable()` after them, none in a page background task
-        // (corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_DateKey). `Get` stamps in its own fill.
-        let read = matches!(
-            method,
-            RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast | RecordOp::Get
-        );
-        if read && self.pages.bg_worker.is_none() && !matches!(done, Err(_) | Ok(Value::Boolean(false))) {
+        // `Get` has no answer to look at here: it stamps in its own fill ([`Session::stamp_row_read`]).
+        let read = matches!(method, RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast);
+        if read && !matches!(done, Err(_) | Ok(Value::Boolean(false))) {
+            self.lock_kept_after_read(rec);
+        }
+    }
+
+    /// The stamp of a row that `method` filled into `rec`, with no walk set up.
+    pub(super) fn stamp_row_read(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) {
+        self.stamp_lookup_walk(rec, t, false);
+        if method == RecordOp::Get {
+            self.lock_kept_after_read(rec);
+        }
+    }
+
+    /// After `FindFirst`, `FindSet`, `FindLast` or `Get`, the reads with a cell for a `ReadIsolation` or `LockTable()`
+    /// after them, none in a page background task (corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_DateKey).
+    fn lock_kept_after_read(&self, rec: &Rec) {
+        if self.pages.bg_worker.is_none() {
             Self::set_lock_kept(rec, true);
         }
+    }
+
+    /// Whether `ReadIsolation` or `LockTable()` may run on what `rec` holds. A read of the level changes nothing. A set or a
+    /// lock on the state of a served read runs only where [`stands`] keeps the walk and nothing was written since
+    /// (corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey). No cell has another one, so it keeps its refusal.
+    pub(super) fn lock_call_measured(&self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
+        if method == RecordOp::ReadIsolation && args.is_empty() {
+            return true;
+        }
+        (rec.borrow().key_walk.stand.stamp.as_deref())
+            .is_none_or(|s| self.stamp_unwritten(rec, t, s) && stands(method, args, s.lock_kept) == Stands::Kept)
     }
 
     /// [`Stamp::lock_kept`] of the stamp of `rec`, when it has one.
