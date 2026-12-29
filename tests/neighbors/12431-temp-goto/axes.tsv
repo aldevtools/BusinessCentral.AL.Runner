@@ -8,17 +8,17 @@ OnNextRecord	cells	absent
 OnAfterGetCurrRecord	cells	absent
 parts	cells	none
 page extensions	cells	none
-calls before SetFilter	cells	none
-Rec before SetFilter	cells	last row of the filtered view
-filtered rows	cells	2
 GoToRecord order	rule
 Editable	cells	false
 SourceTableView	cells	absent
 filter value	cells	one plain value
 filter field	cells	Code, outside the primary key
 view before SetFilter	cells	primary key order, no other filter or mark
-unfiltered rows	cells	more than the filtered rows
 tree repeater	cells	absent
 event subscribers	cells	none
 OnAfterGetRecord body	cells	sets no Rec or header value
 filter field class	cells	stored
+calls before SetFilter	cells	none|SetFilter|GoToRecord
+Rec before SetFilter	cells	any row
+filtered rows	cells	any
+unfiltered rows	cells	any

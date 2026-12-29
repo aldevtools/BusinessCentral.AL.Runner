@@ -4,6 +4,7 @@
 
 use super::filter_enum_text::EnumText;
 use super::part_filter_find::FindPartAt;
+use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
@@ -326,11 +327,11 @@ impl Session {
     }
 
     /// Whether the test's `Filter.SetFilter` makes the client ask OnFindRecord `-` on this List over a temporary table (al-runner
-    /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`). Only the measured shape: a page with Editable = false
-    /// and no SourceTableView, tree repeater, part, page extension or event subscriber, opened with OpenView, with OnFindRecord that only finds Rec and with
-    /// OnAfterGetRecord but neither OnNextRecord nor OnAfterGetCurrRecord; the first call of the test but reads; one plain value
-    /// on a Code field outside the primary key that leaves 2 of more rows, in primary key order. Of the positions of Rec only
-    /// the last row of that view is served: there `=><` stays and cannot step back.
+    /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`), for any number of matching rows and from any row.
+    /// Only the measured page shape: Editable = false, no SourceTableView, tree repeater, part, page extension or event
+    /// subscriber, opened with OpenView, with OnFindRecord that only finds Rec and with OnAfterGetRecord that sets no shown
+    /// value of Rec or header, but neither OnNextRecord nor OnAfterGetCurrRecord; only SetFilter and GoToRecord called before
+    /// but reads; one plain value on a stored Code field outside the primary key, in primary key order.
     fn find_temp_list_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
         let page = {
@@ -342,7 +343,15 @@ impl Session {
                 .properties
                 .iter()
                 .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
-            && matches!(Self::calls_before(st, PageMethod::SetFilter).as_deref(), Some([]))
+            && Self::calls_before(st, PageMethod::SetFilter).is_some_and(|calls| {
+                calls.iter().all(|c| {
+                    matches!(
+                        c,
+                        TestCall::Page(PageMethod::SetFilter | PageMethod::GoToRecord)
+                            | TestCall::Other(PageMethod::SetFilter | PageMethod::GoToRecord)
+                    )
+                })
+            })
             && self.unextended_unsubscribed(st)
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onnextrecord")
@@ -372,21 +381,7 @@ impl Session {
             return Ok(false);
         };
         let table = self.table(&rec)?;
-        if table.keys[0].contains(&field)
-            || !Self::group_0_on_stored_fields(&table, &rec.borrow().filters)
-            || !self.on_last_row_of_view(&rec)?
-            || self.view_row_count(st)? != 2
-        {
-            return Ok(false);
-        }
-        let mut unfiltered = rec.borrow().clone();
-        unfiltered.filters = Default::default();
-        let rows = self.record_op(
-            al_builtins::record_op::RecordOp::Count,
-            &Rc::new(RefCell::new(unfiltered)),
-            &mut [],
-        )?;
-        Ok(matches!(rows, Value::Integer(n) if n > 2))
+        Ok(!table.keys[0].contains(&field) && Self::group_0_on_stored_fields(&table, &rec.borrow().filters))
     }
 
     /// The page reads its rows again after the filter or the key changed, and stands on the first

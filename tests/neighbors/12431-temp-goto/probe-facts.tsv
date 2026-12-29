@@ -8,9 +8,6 @@ OnNextRecord	absent	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_Last
 OnAfterGetCurrRecord	absent	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 parts	none	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 page extensions	none	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
-calls before SetFilter	none	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
-Rec before SetFilter	last row of the filtered view	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
-filtered rows	2	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 GoToRecord order	first then second	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 GoToRecord order	second then first	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_GoToRecordSecondThenFirstFindsBoth
 Editable	false	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
@@ -18,8 +15,15 @@ SourceTableView	absent	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_L
 filter value	one plain value	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 filter field	Code, outside the primary key	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 view before SetFilter	primary key order, no other filter or mark	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
-unfiltered rows	more than the filtered rows	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 tree repeater	absent	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 event subscribers	none	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 OnAfterGetRecord body	sets no Rec or header value	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 filter field class	stored	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+calls before SetFilter	none	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+calls before SetFilter	SetFilter	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_SecondSetFilter_ReadsTheNewView
+calls before SetFilter	GoToRecord	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_GoToRecordBeforeTheFilter
+Rec before SetFilter	any row	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_RecOnFirstRowOfAll_LastTwoRows
+Rec before SetFilter	any row	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_RecInsideView_LastThreeRows
+filtered rows	any	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_NoRow_SetFilterShowsNoRow
+filtered rows	any	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_SixtyRows_SetFilterReadsTwenty
+unfiltered rows	any	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_TwoOfTwoRows_SetFilterThenGoToRecord
