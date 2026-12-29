@@ -1,6 +1,7 @@
 //! The prefix an attribute in a namespace is written with. It is decided while the element is written, never when the
-//! attribute is set: a declared one, else one the writer makes up, `p` and the number of namespace entries of the written
-//! tree so far (assumed `xml-made-up-prefix`, corpus PR 3069). Entry: `Writer::attribute_prefix`.
+//! attribute is set: a declared one, else one the writer makes up. `WriteTo` makes `p` and the number of namespace entries
+//! of the written tree so far, `InnerXml` `d{depth}p{count}` (assumed `xml-made-up-prefix`, corpus PR 3069). Entry:
+//! `Writer::attribute_prefix`.
 
 use super::*;
 use crate::assumptions::{Assumption, assume};
@@ -10,7 +11,7 @@ use crate::assumptions::{Assumption, assume};
 pub(super) struct Path {
     /// The text of a node as `WriteTo` gives it, not `InnerXml`.
     pub(super) whole: bool,
-    /// The element written on its own, when an element holds it.
+    /// The element written on its own, when an element holds it; in `InnerXml` the element whose content is written.
     pub(super) root: Option<Handle>,
     /// The entries of the elements around the current one: each element's own name and every other prefix it declares (X06,
     /// X08, X14, X16, X24, X25).
@@ -29,6 +30,8 @@ pub(super) struct Tag {
     pub(super) generated: Vec<(String, String)>,
     /// The prefixes ancestors outside the written tree declare for this element's attributes: (namespace, prefix).
     ancestors: Vec<(String, String)>,
+    /// The prefixes made up on this element, which `InnerXml` numbers by.
+    made_up: usize,
 }
 
 impl Writer {
@@ -39,12 +42,15 @@ impl Writer {
             bound: vec![eff.to_string()],
             generated: Vec::new(),
             ancestors: Vec::new(),
+            made_up: 0,
         };
-        let Some(root) = self.path.root.as_ref().filter(|_| self.level == 0) else {
+        let inner = !self.path.whole;
+        let Some(root) = self.path.root.as_ref().filter(|_| inner || self.level == 0) else {
             return tag;
         };
-        // An element written on its own still uses the prefix an ancestor declares, and declares it again (X10, X13). All
-        // or nothing: with an attribute that no ancestor names, what the two add to the number is not measured.
+        // An element written without its ancestors still uses the prefix an ancestor declares, and declares it again (X10,
+        // X13; `InnerXml` at every level, X33, X34). In a `WriteTo` it is all or nothing: with an attribute that no
+        // ancestor names, what the two add to the number is not measured.
         for (ap, uri) in attributes {
             let looked_up = !uri.is_empty()
                 && uri != XMLNS_URI
@@ -58,6 +64,7 @@ impl Writer {
                 Declared::One(q) if mapped(&self.scope, &q).is_none() && (ap.is_empty() || ap == q) => {
                     tag.ancestors.push((uri.to_string(), q));
                 }
+                Declared::No if inner => {}
                 _ => {
                     tag.ancestors.clear();
                     break;
@@ -100,11 +107,7 @@ impl Writer {
         }
         if let Some((_, q)) = tag.ancestors.iter().find(|(u, _)| u == uri) {
             let q = q.clone();
-            assume(Assumption::XmlMadeUpPrefix);
-            tag.bound.push(q.clone());
-            self.scope.push((q.clone(), uri.to_string()));
-            tag.generated.push((q.clone(), uri.to_string()));
-            return Ok(q);
+            return Ok(self.bind(tag, q, uri));
         }
         // The outermost element without a prefix is pinned (corpus:"LT XmT Attributes"/Collection_Set
         // `<e a="2" p1:a="3" xmlns:p1="urn:x" />`; corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering).
@@ -113,7 +116,20 @@ impl Writer {
             let root = self.path.root.as_ref();
             root.is_some_and(|r| !matches!(declared_for_attribute(r, uri), Declared::No))
         };
-        if !ap.is_empty() || !pinned && (!self.path.whole || self.path.implied || ancestor_names_it()) {
+        if !self.path.whole {
+            // `InnerXml` numbers by itself: `d`, the depth of the element in the text, `p`, the prefixes made up on that
+            // element (assumed `xml-made-up-prefix`, corpus PR 3069, X26-X36).
+            if !ap.is_empty() || ancestor_names_it() {
+                return unsupported("serialising a namespaced attribute without a declared prefix");
+            }
+            let made = format!("d{}p{}", self.level + 1, tag.made_up + 1);
+            if mapped(&self.scope, &made).is_some() {
+                return unsupported("a made-up prefix that is already taken (not pinned)");
+            }
+            tag.made_up += 1;
+            return Ok(self.bind(tag, made, uri));
+        }
+        if !ap.is_empty() || !pinned && (self.path.implied || ancestor_names_it()) {
             return unsupported("serialising a namespaced attribute without a declared prefix");
         }
         let mut made = format!("p{}", self.path.entries + tag.bound.len());
@@ -123,17 +139,26 @@ impl Writer {
             let own = self.scope[tag.mark..].iter().any(|(p, _)| *p == made);
             made.push('0');
             assumed = true;
-            if own || !self.path.whole || mapped(&self.scope, &made).is_some() {
+            if own || mapped(&self.scope, &made).is_some() {
                 return unsupported("a made-up prefix that is already taken (not pinned)");
             }
         }
-        if assumed {
-            assume(Assumption::XmlMadeUpPrefix);
+        if !assumed {
+            tag.bound.push(made.clone());
+            self.scope.push((made.clone(), uri.to_string()));
+            tag.generated.push((made.clone(), uri.to_string()));
+            return Ok(made);
         }
-        tag.bound.push(made.clone());
-        self.scope.push((made.clone(), uri.to_string()));
-        tag.generated.push((made.clone(), uri.to_string()));
-        Ok(made)
+        Ok(self.bind(tag, made, uri))
+    }
+
+    /// Binds `prefix` to `uri` on `tag` and declares it, under the assumption.
+    fn bind(&mut self, tag: &mut Tag, prefix: String, uri: &str) -> String {
+        assume(Assumption::XmlMadeUpPrefix);
+        tag.bound.push(prefix.clone());
+        self.scope.push((prefix.clone(), uri.to_string()));
+        tag.generated.push((prefix.clone(), uri.to_string()));
+        prefix
     }
 
     /// Adds what `tag` bound to the entries for the children, and returns the path to restore after them.

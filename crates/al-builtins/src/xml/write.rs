@@ -917,6 +917,7 @@ pub(super) fn serialize_inner(h: &Handle) -> Result<String, Signal> {
     // InnerXml keeps the line ends the content has (corpus:"PA Xml Contracts": WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
     w.crlf = false;
     w.char_refs = CharRefs::of_inner(h);
+    w.path.root = Some(h.clone());
     for c in children_of(h) {
         w.node(&c)?;
     }
