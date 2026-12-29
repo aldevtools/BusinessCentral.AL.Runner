@@ -35,9 +35,9 @@ codeunit 86656 "RW Review Tests"
         Same('', Log.Take());
     end;
 
-    // B5_Both_Rows, B6_Both_Empty_Write.
+    // A_Modal_Kept, A_Open_LineChanged: the parts in the content area read after the list.
     [Test]
-    procedure ListWithParts_View_ReadsListOnly()
+    procedure ListWithParts_View_ReadsContentParts()
     var
         P: TestPage "RW List With Parts";
     begin
@@ -47,7 +47,7 @@ codeunit 86656 "RW Review Tests"
         P.First();
         Log.Take();
         P.View().Invoke();
-        Same('GA CA', Log.Take());
+        Same('GA CA lines', Log.Take());
     end;
 
     // B7_TempList.

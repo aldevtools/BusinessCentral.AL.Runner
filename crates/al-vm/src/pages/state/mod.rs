@@ -479,6 +479,9 @@ pub struct PageState {
     /// A TestField error or Error('') ended the save before an action on another page: the edit waits for the close
     /// (`read_page_again.rs` `save_beside_action`), until a SetValue.
     pub save_failed_beside_action: bool,
+    /// An OnModifyRecordEvent subscriber raised in that save: the next action does not save the edit, the close does, as a
+    /// save not tried before (`read_page_again.rs` `modify_record_event`), until a SetValue.
+    pub page_subscriber_failed_save: bool,
     /// A TestField error ended the save before an action of this page: its later actions do not run (`dirty_step.rs`
     /// `hold_save_error`), until a SetValue.
     pub test_field_holds_actions: bool,

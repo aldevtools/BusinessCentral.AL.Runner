@@ -436,6 +436,7 @@ impl Session {
             if !page.borrow().dirty
                 || page.borrow().save_failed
                 || page.borrow().save_failed_beside_action
+                || page.borrow().page_subscriber_failed_save
                 || !self.has_source(&page)
                 || self.page_rec(&page).borrow().temporary
             {
@@ -461,6 +462,15 @@ impl Session {
         Ok(())
     }
 
+    /// OnModifyRecordEvent of a page's save. One that raises in the save before an action is marked (`save_beside_action`).
+    pub(super) fn modify_record_event(&mut self, st: &St) -> Result<bool, Signal> {
+        let answer = self.page_event(st, "onmodifyrecordevent", Some(true), None);
+        if answer.is_err() && self.saves_before_action(st) {
+            st.borrow_mut().page_subscriber_failed_save = true;
+        }
+        answer
+    }
+
     /// The save of `save_typed_beside_action` (assumption `testpage-row-reread`). An AL error of the modify code raises
     /// nothing: the action runs and the typed value stays shown (cells H_TableModify_Card to H_ExtAfter_List). With an Error text, the page counts one validation error
     /// and the edit is not saved again. A TestField error (one validation error) and Error('') (none) leave the edit for the
@@ -474,6 +484,13 @@ impl Session {
             Err(Signal::Error(e)) if !self.stopped_before_any_write(&e.code) => e,
             other => return other,
         };
+        // No cell raises in the page's own modify subscriber: the error is dropped and the edit waits for the close, which
+        // raises it as a save without this one would.
+        if page.borrow().page_subscriber_failed_save {
+            page.borrow_mut().dirty = true;
+            self.clear_trigger_origin();
+            return Ok(());
+        }
         let silent = e.message.is_empty();
         let left_for_close = silent || e.code == "TestField";
         {

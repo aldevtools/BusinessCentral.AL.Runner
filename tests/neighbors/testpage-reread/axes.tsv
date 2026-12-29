@@ -21,3 +21,12 @@ mode switch: part without rows	cells	ListPart, trigger on the page|ListPart, tri
 # gate: al-vm/src/pages/read_page_again.rs, save_beside_action
 save error before the action	cells	Error text in table OnModify|Error text in page OnModifyRecord|failed Validate in table OnModify|failed Validate in page OnModifyRecord|Error text in a table subscriber|Error text in a table extension|TestField error|Error('')
 save error before the action: page	cells	Card|List
+# gate: al-vm/src/pages/list_view_switch.rs, list_switch_row (a row that is gone)
+gone list row: how the list was opened	cells	OpenEdit|modal|modal in LookupMode|OpenView
+gone list row: content parts	cells	none|one
+gone list row: place of the row	cells	middle|first
+# gate: al-vm/src/pages/read_page_again.rs, read_current_row_again (a row without a stored copy)
+deleted row under View: OnFindRecord	cells	answers true|none
+# gate: al-vm/src/pages/read_page_again.rs, save_beside_action (dialogs and the page subscriber)
+save before the action: UI handler	cells	StrMenu without handler|StrMenu handler raises|RunModal without handler|request page without handler
+save before the action: page subscriber	cells	passes

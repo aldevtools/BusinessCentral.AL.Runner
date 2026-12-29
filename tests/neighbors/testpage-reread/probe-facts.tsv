@@ -68,3 +68,19 @@ save error before the action	TestField error	corpus-pr3047:"RVQ Hook Tests"/H_Te
 save error before the action	Error('')	corpus-pr3047:"RVQ Hook Tests"/H_EmptyError_Card
 save error before the action: page	Card	corpus-pr3047:"RVQ Hook Tests"/H_TableModify_Card
 save error before the action: page	List	corpus-pr3047:"RVQ Hook Tests"/H_TableModify_List
+gone list row: how the list was opened	OpenEdit	corpus-pr3074:"RVQ Row Tests"/A_Open_Deleted
+gone list row: how the list was opened	modal	corpus-pr3074:"RVQ Row Tests"/A_Modal_Deleted
+gone list row: how the list was opened	modal in LookupMode	corpus-pr3074:"RVQ Row Tests"/A_Lookup_Deleted
+gone list row: how the list was opened	OpenView	corpus-pr3074:"RVQ Row Tests"/A_Plain_Deleted
+gone list row: content parts	none	corpus-pr3047:"RVQ Modal Tests"/C_List_View_Deleted
+gone list row: content parts	one	corpus-pr3074:"RVQ Row Tests"/A_Modal_Deleted
+gone list row: place of the row	middle	corpus-pr3074:"RVQ Row Tests"/A_Middle_Deleted
+gone list row: place of the row	first	corpus-pr3074:"RVQ Row Tests"/A_Modal_Deleted
+deleted row under View: OnFindRecord	answers true	corpus-pr3074:"RVQ Row Tests"/B_Fill_View
+deleted row under View: OnFindRecord	none	corpus-pr3074:"RVQ Row Tests"/B_None_View
+save before the action: UI handler	StrMenu without handler	corpus-pr3047:"RD Dialog Save Tests"/StrMenuNoHandlerOnModifyOtherPage
+save before the action: UI handler	StrMenu handler raises	corpus-pr3047:"RD Dialog Save Tests"/StrMenuHandlerRaisesOnModifyOtherPage
+save before the action: UI handler	RunModal without handler	corpus-pr3047:"RD Dialog Save Tests"/RunModalNoHandlerOnModifyOtherPage
+save before the action: UI handler	request page without handler	corpus-pr3047:"RD Dialog Save Tests"/RunRequestPageNoHandlerOnModifyOtherPage
+save before the action: page subscriber	passes	corpus-pr3074:"RVQ Row Tests"/D_Card_Subscriber
+save before the action: page subscriber	raises	NOT MEASURED main's answer, neighbor test PageSubscriber_Raises
