@@ -1,0 +1,13 @@
+# key	entry
+R6 Tests::AssignThenClose	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) an assignment between the store and Close; the b_oSAC cell
+R6 Tests::PreviousOntoALeftRow	REFUSED CurrPage.Update on a page that shows no row
+R6 Tests::StoreEmptiesTheView	REFUSED CurrPage.Update on a page that shows no row
+R6 Tests::Store_Close_OnClosePage	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) Close after the store on a page with OnClosePage; the b_KoSC cell
+R6 Tests::Store_Close_OnQueryClosePage	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) Close after the store on a page with OnQueryClosePage; the b_QoSC cell
+R6 Tests::SetValue_New_Close	ASSUMED list-header-filter-new-line (corpus PR 2937) New() on the line starts from another row than on main, and the trigger code saw it
+R6 Tests::SetValue_New_OK	ASSUMED list-header-filter-new-line (corpus PR 2937) New() on the line starts from another row than on main, and the trigger code saw it
+R6 Tests::SetValue_New_New_Close	ASSUMED list-header-filter-new-line (corpus PR 2937) New() on the line starts from another row than on main, and the trigger code saw it
+R6 Tests::SetValue_New_HeaderValue_Close	ASSUMED list-header-filter-new-line (corpus PR 2937) New() on the line starts from another row than on main, and the trigger code saw it
+R6 Tests::XRecRead_FirstFilter_OneRow	ASSUMED list-header-filter-new-line (corpus PR 2937) a row trigger reads xRec, and no pin shows that value
+R6 Tests::XRecRead_FirstFilter_FourRows	ASSUMED list-header-filter-new-line (corpus PR 2937) a row trigger reads xRec, and no pin shows that value
+R6 Tests::Store_Close	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) Close right after the store; the b_SClose cell

@@ -377,15 +377,13 @@ pub(crate) fn run_page_link_fields_read(why: &str) -> bool {
 
 /// Whether two filter lists are the same filters, in any order.
 pub(crate) fn same_filters(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
-    a.len() == b.len()
-        && a.iter().all(|f| {
-            b.iter()
-                .any(|g| f.group == g.group && f.field == g.field && same_expr(&f.expr, &g.expr))
-        })
-        && b.iter().all(|g| {
-            a.iter()
-                .any(|f| f.group == g.group && f.field == g.field && same_expr(&f.expr, &g.expr))
-        })
+    a.len() == b.len() && a.iter().all(|f| has_filter(b, f)) && b.iter().all(|g| has_filter(a, g))
+}
+
+/// Whether `list` holds the filter `f`: the same field and group with the same expression.
+pub(crate) fn has_filter(list: &[FieldFilter], f: &FieldFilter) -> bool {
+    list.iter()
+        .any(|g| f.group == g.group && f.field == g.field && same_expr(&f.expr, &g.expr))
 }
 
 /// Whether two filter expressions are the same filter.
@@ -2427,14 +2425,20 @@ impl Session {
         if !runs {
             return unsupported(format!("Record.{}(): {why}", method.name()));
         }
-        let unread_blank = self.equal_on_unread_blank(method, rec, args)?;
+        let unmeasured = self.unmeasured_equal_answer(method, rec, args)?;
         let flag = rec.borrow_mut().unpinned_buffer.take();
         let r = self.record_op_inner(method, rec, args);
         // SetCurrentKey sets the mark again itself when the new key is on Media fields too.
         if !(rekeys && r.is_ok()) {
             rec.borrow_mut().unpinned_buffer = flag;
         }
-        if unread_blank && matches!(r, Ok(Value::Boolean(true))) {
+        // A `Find` that answers false raises when its result is not used.
+        let answer = match &r {
+            Ok(Value::Boolean(found)) => Some(*found),
+            Err(Signal::Error(_)) => Some(false),
+            _ => None,
+        };
+        if unmeasured.is_some() && unmeasured == answer {
             return unsupported(format!("Record.{}(): {why}", method.name()));
         }
         self.read_lookup_key_values(method, rec, args, &r)?;

@@ -10,8 +10,9 @@
 //!
 //! Entry points: `lookup_walk_before`, `lookup_walk_after`, `stamp_lookup_walk`.
 
+use super::flowfield_key::Place;
 use super::*;
-use al_builtins::key_walk::{KeyWalk, Stamp, Stand};
+use al_builtins::key_walk::{FindOnly, KeyWalk, Stamp, Stand};
 
 /// What the call under way starts from, for [`Session::lookup_walk_after`].
 pub(super) enum WalkFrom {
@@ -21,6 +22,8 @@ pub(super) enum WalkFrom {
     /// `Next`: the walk of the variable, which the row it reads would end.
     Next(KeyWalk),
     Modify(ModifyFrom),
+    /// A call on the row of a measured read after which only `Find` may go on: what is left of that walk.
+    FindOnly(KeyWalk),
 }
 
 /// What a `Modify` starts from: the writes counted before it, whether the stamp was valid, and the values of the stored
@@ -117,14 +120,14 @@ impl Session {
                 })),
                 own_moved: false,
             },
-            row: Vec::new(),
+            ..Default::default()
         };
         r.settle_key_walk(walk);
     }
 
     /// Whether nothing that can move a row of `rec` was written since the stamp. A table that decides the rows now and is
     /// not in the stamp was not counted: no.
-    fn stamp_unwritten(&self, rec: &Rec, t: &TableDef, stamp: &Stamp) -> bool {
+    pub(super) fn stamp_unwritten(&self, rec: &Rec, t: &TableDef, stamp: &Stamp) -> bool {
         stamp.rollbacks == self.rollbacks
             && stamp
                 .writes
@@ -151,9 +154,33 @@ impl Session {
                     .is_some_and(|s| s.sorts_as(&r) && self.stamp_unwritten(rec, t, s))
     }
 
+    /// What `method` on a Record that stands on the row of a measured read leaves for `Find` ([`Place`] has the cells): its
+    /// stamp, which [`stands`] ends for `Next`.
+    fn find_only_after(
+        &self,
+        method: RecordOp,
+        rec: &Rec,
+        t: &TableDef,
+        args: &[Value],
+    ) -> Option<(Box<Stamp>, FindOnly)> {
+        let since = match (method, args) {
+            (RecordOp::SetPosition, _) => FindOnly::SetPosition,
+            (RecordOp::Find, [Value::Text(w)]) if matches!(w.as_str(), ">" | "<") => FindOnly::FoundNothing,
+            _ => return None,
+        };
+        let by_record = empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::Record;
+        if !by_record || self.place_in_buffer(rec, t) != Place::Read {
+            return None;
+        }
+        let walk = &rec.borrow().key_walk;
+        let stamp = (walk.stand.stamp.clone()).or_else(|| walk.find_only.as_ref().map(|(s, _)| s.clone()));
+        Some((stamp?, since))
+    }
+
     /// What a call of `method` leaves of the stamp ([`stands`]). Under a key of the table no stamp stands.
     fn method_on_walk(method: RecordOp, rec: &Rec, args: &[Value]) {
         let mut r = rec.borrow_mut();
+        r.key_walk.find_only = None;
         if r.adhoc.is_none() {
             r.key_walk.forward = None;
             r.key_walk.stand.stamp = None;
@@ -214,7 +241,14 @@ impl Session {
                 _ => false,
             };
         let before = equal.then(|| rec.borrow().key_walk.turned());
+        let find_only = self.find_only_after(method, rec, t, args);
         Self::method_on_walk(method, rec, args);
+        if find_only.is_some() {
+            return Ok(WalkFrom::FindOnly(KeyWalk {
+                find_only,
+                ..rec.borrow().key_walk.stand.clone().into()
+            }));
+        }
         if let Some(before) = before.filter(|b| b.stand.stamp.is_some()) {
             // After a set read BC compares the looked up values it kept, not those of now: after a write of a lookup source
             // every one of these forms stays on the row, and the answer and the next row are others (assumption
@@ -268,6 +302,9 @@ impl Session {
                 r.set_read_of_key_walk();
             }
             WalkFrom::Modify(from) => self.own_modify_in_walk(rec, t, from),
+            WalkFrom::FindOnly(walk) if matches!(done, Ok(Value::Null | Value::Boolean(false))) => {
+                rec.borrow_mut().settle_key_walk(walk)
+            }
             // The buffer is as the read before filled it, and `Next` reads the rows of now from there, whatever another
             // variable wrote in between (corpus-pr3024:"REC KLC Tests"/Equal_Rec). No cell has a rollback there.
             WalkFrom::FindFromStamp(before) if matches!(done, Ok(Value::Boolean(false))) => {
@@ -279,7 +316,7 @@ impl Session {
                     r.set_read_of_key_walk();
                 }
             }
-            WalkFrom::Nothing | WalkFrom::FindFromStamp(_) => {
+            WalkFrom::Nothing | WalkFrom::FindFromStamp(_) | WalkFrom::FindOnly(_) => {
                 let finds = matches!(
                     method,
                     RecordOp::FindSet | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::Find
@@ -314,8 +351,16 @@ impl Session {
                 self.stored_place(rec, t)
                     .is_some_and(|after| before.iter().zip(&after).all(|(x, y)| x.identical(y)))
             });
+        // Its one write stored a link field assigned since the read (corpus PR 3024, "REC KLC Tests"/Equal_Rec_AfterModify).
+        let mut links = self.walk_condition_fields(rec, t);
+        links.retain(|p| by_itself && !Session::position_fields(t, rec.borrow().key).contains(p));
         let mut r = rec.borrow_mut();
         let mut walk = std::mem::take(&mut r.key_walk);
+        for p in links {
+            if let Some(v) = walk.row.get_mut(p) {
+                *v = r.fields[p].clone();
+            }
+        }
         if !kept {
             walk.stand.own_moved = true;
         } else if let Some(s) = walk.stand.stamp.as_deref_mut().filter(|_| from.valid) {

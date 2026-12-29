@@ -109,7 +109,7 @@ impl Session {
     }
 
     /// The last row of the view as the table holds it now; no trigger runs and Rec is left as it was.
-    fn last_row_of_view(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+    pub(in crate::pages) fn last_row_of_view(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         let rec = self.page_rec(st);
         let held = rec.borrow().fields.clone();
         let found = self.nav_find(st, "+");

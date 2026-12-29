@@ -671,6 +671,46 @@ codeunit 69965 "NK Probe"
         exit(Format(Ref.Field(8).Value()) + ' ' + Format(Ref.Find('='), 0, 2));
     end;
 
+    // The primary key assigned in code, so no read filled the blank lookups of the buffer.
+    local procedure Assigned(No: Code[20]; var R: Record "NK Line")
+    var S: Record "NK Setup"; L: Record "NK Line";
+    begin
+        S."Code" := 'X'; S.Insert();
+        L."No." := '1'; L.Insert();
+        L."No." := '2'; L."Setup Code" := 'X'; L.Insert();
+        R.SetCurrentKey(Known);
+        R."No." := No;
+    end;
+
+    procedure FindEqualOnAnAssignedBlankRow(): Boolean
+    var R: Record "NK Line";
+    begin
+        Assigned('1', R);
+        exit(R.Find('='));
+    end;
+
+    procedure FindOnAnAssignedBlankRow(): Boolean
+    var R: Record "NK Line";
+    begin
+        Assigned('1', R);
+        exit(R.Find());
+    end;
+
+    procedure FindEqualOnAnAssignedFilledRow(): Boolean
+    var R: Record "NK Line";
+    begin
+        Assigned('2', R);
+        exit(R.Find('='));
+    end;
+
+    procedure FindEqualOnABlankRowAfterARead(): Boolean
+    var R: Record "NK Line";
+    begin
+        Assigned('2', R);
+        R.FindFirst();
+        exit(R.Find('='));
+    end;
+
 }
 "#;
 
@@ -708,28 +748,45 @@ fn set_table_carries_the_lookup_key_mark() {
     assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
 }
 
+/// BC 28.5 finds nothing from a primary key assigned in code under a Code lookup key when the row's looked up value is
+/// blank: nothing read the buffer's lookups. The runner refuses the row it would find.
 #[test]
-fn find_equal_of_a_recordref_with_blank_lookups_refuses_only_a_found_row() {
-    // After a measured read BC finds the blank row (corpus PR 3013 "RIM Matrix Tests").
-    for routine in ["RefFindEqualOnABlankRow", "RefFindOnABlankRow"] {
-        assert!(
-            matches!(numbered(routine), Ok(al_builtins::value::Value::Boolean(true))),
-            "{routine}"
-        );
-    }
-    // corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank: BC finds nothing after a find of one primary key.
-    for routine in ["RefFindEqualAfterAOneKeyFind", "RefFindAfterAOneKeyFind"] {
+fn find_equal_on_an_assigned_key_with_an_unread_blank_lookup_refuses() {
+    for routine in ["FindEqualOnAnAssignedBlankRow", "FindOnAnAssignedBlankRow"] {
         let r = numbered(routine);
         assert!(
             matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
             "{routine}: {r:?}"
         );
     }
-    let r = numbered("RefFindEqualOnAFilledRow");
-    assert!(
-        matches!(r, Ok(al_builtins::value::Value::Boolean(false))),
-        "a row with a looked up value does not stand at the blank position: {r:?}"
-    );
+    let r = numbered("FindEqualOnAnAssignedFilledRow");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(false))), "{r:?}");
+    let r = numbered("FindEqualOnABlankRowAfterARead");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
+}
+
+#[test]
+fn find_equal_of_a_recordref_with_blank_lookups_refuses_only_a_found_row() {
+    // After a measured read BC finds the blank row (corpus PR 3013 "RIF Matrix Tests").
+    for routine in ["RefFindEqualOnABlankRow", "RefFindOnABlankRow"] {
+        assert!(
+            matches!(numbered(routine), Ok(al_builtins::value::Value::Boolean(true))),
+            "{routine}"
+        );
+    }
+    // corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank: BC finds nothing after a find of one primary key. The
+    // last routine assigns the lookup of a filled row after the read, which no cell measures.
+    for routine in [
+        "RefFindEqualAfterAOneKeyFind",
+        "RefFindAfterAOneKeyFind",
+        "RefFindEqualOnAFilledRow",
+    ] {
+        let r = numbered(routine);
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{routine}: {r:?}"
+        );
+    }
     assert_eq!(text(numbered("RefFindEqualAfterAWalk")), "X 1");
 }
 
@@ -1064,4 +1121,105 @@ fn a_record_beside_an_open_page_is_served() {
     let vars = r#"Lines: TestPage "WS Lines"; StepResult: Codeunit "WS Step";"#;
     let src = WALK.replace("BODY", body).replace("PAGEVARS", vars) + &WALK_PAGE.replace("START", "");
     assert_eq!(text(al_testkit::run_in(&src, "WS Probe", "Run")), "1A20", "{body}");
+}
+
+/// Every `Find` form served under a Code lookup key is refused after each of `starts`, on the Record and through `Ref`
+/// (`GetTable`). Reports every start and call that runs, not only the first.
+#[track_caller]
+fn no_find_runs_after(starts: &[&str]) {
+    let mut ran = Vec::new();
+    for start in starts {
+        for form in ["", "'='", "'=>'", "'>'", "'<'"] {
+            for call in [
+                format!("if L.Find({form}) then;"),
+                format!("Ref.GetTable(L); if Ref.Find({form}) then;"),
+            ] {
+                let r = walk(&format!("{start} {call}"));
+                if !matches!(r, Err(al_builtins::native::Signal::Unsupported(_))) {
+                    ran.push(format!("{start} {call}: {r:?}"));
+                }
+            }
+        }
+    }
+    assert!(ran.is_empty(), "{}", ran.join("\n"));
+}
+
+/// No cell has a `Find` whose buffer was read under another key than the one it runs under.
+#[test]
+fn no_find_runs_after_a_read_under_another_key() {
+    no_find_runs_after(&[
+        "L.Get('B', 10); L.SetCurrentKey(ByFirst);",
+        "L.FindFirst(); L.SetCurrentKey(ByFirst); L.SetRange(Note, '');",
+        "Commit(); L.GetBySystemId(IdOf('B', 10)); L.SetCurrentKey(ByFirst); L.SetRange(Note, '');",
+        "L.SetCurrentKey(BySecond); L.Get('B', 10); L.SetCurrentKey(ByFirst);",
+        "L.SetCurrentKey(ByNumber); L.FindFirst(); L.SetCurrentKey(ByFirst);",
+    ]);
+}
+
+/// No cell assigns a primary key field, a stored field of the key or its lookup between the read and the `Find`.
+#[test]
+fn no_find_runs_after_a_field_of_the_key_was_assigned() {
+    no_find_runs_after(&[
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); L.Line := 20;",
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); L.Validate(Line, 20);",
+        "L.SetCurrentKey(ByFirst, Note); L.Get('B', 10); L.Note := 'X';",
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); L.ByFirst := 'P1';",
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('A', 20); L.TransferFields(Other, false);",
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('A', 20); L := Other;",
+        "L.SetCurrentKey(ByFirst); L.ByFirst := 'P2'; L.Doc := 'A'; L.Line := 20;",
+    ]);
+}
+
+/// The same through the fields of a RecordRef that read its row itself.
+#[test]
+fn no_find_of_a_recordref_runs_after_a_field_of_the_key_was_assigned() {
+    for assign in [
+        "Ref.Field(2).Value := 20;",
+        "Ref.Field(2).Validate(20);",
+        "Ref.Field(5).Value := 'P2';",
+    ] {
+        for form in ["", "'='", "'=>'", "'>'", "'<'"] {
+            walk_refuses(&format!(
+                "L.SetCurrentKey(ByFirst); Ref.GetTable(L); Ref.FindFirst(); {assign} if Ref.Find({form}) then;"
+            ));
+        }
+    }
+}
+
+/// Measured: a `Find('>')` that finds nothing leaves the row for the next `Find`
+/// (corpus-pr3024:"REC KPK Tests"/Find_Compare_OneRow). Not for `Next`, and not after a write of the lookup source.
+#[test]
+fn a_find_that_finds_nothing_leaves_the_row_for_find_only() {
+    let start = "L.SetCurrentKey(ByFirst); L.FindLast(); if L.Find('>') then Error('found');";
+    walk_gives(&format!("{start} L.Find('<');"), "0B10");
+    walk_refuses(&format!("{start} Steps := L.Next(-1);"));
+    walk_refuses(&format!("{start} MoveInFirst('P1', 'P9'); if L.Find('=') then;"));
+}
+
+/// After a `SetPosition` only `Find('=')` that finds the row is measured.
+#[test]
+fn other_finds_after_set_position_refuse() {
+    let start = "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('B', 20); L.SetPosition(Other.GetPosition());";
+    for call in [
+        "if L.Find('=') then;", // The looked up values differ: BC's answer is not measured.
+        "L.Find('=');",         // Nor the error of the statement form.
+        "if L.Find() then;",
+        "if L.Find('=>') then;",
+        "if L.Find('>') then;",
+        "if L.Find('<') then;",
+        "Steps := L.Next();",
+        "Ref.GetTable(L); if Ref.Find('=') then;",
+    ] {
+        walk_refuses(&format!("{start} {call}"));
+    }
+}
+
+/// Measured: `SetPosition` after a read, then `Find('=')` of the row with that looked up value
+/// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads).
+#[test]
+fn find_equal_after_set_position_reads_the_row_with_the_same_looked_up_value() {
+    walk_gives(
+        "MoveInFirst('P4', 'P3'); L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('B', 20); L.SetPosition(Other.GetPosition()); L.Find('='); Steps := 0;",
+        "0B20",
+    );
 }
