@@ -327,7 +327,7 @@ impl Session {
 
     /// Whether the test's `Filter.SetFilter` makes the client ask OnFindRecord `-` on this List over a temporary table (al-runner
     /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`). Only the measured shape: a page with Editable = false
-    /// and no SourceTableView, part or page extension, opened with OpenView, with OnFindRecord that only finds Rec and with
+    /// and no SourceTableView, tree repeater, part or page extension, opened with OpenView, with OnFindRecord that only finds Rec and with
     /// OnAfterGetRecord but neither OnNextRecord nor OnAfterGetCurrRecord; the first call of the test but reads; one plain value
     /// on a Code field outside the primary key that leaves 2 of more rows, in primary key order. Of the positions of Rec only
     /// the last row of that view is served: there `=><` stays and cannot step back.
@@ -347,7 +347,8 @@ impl Session {
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onnextrecord")
             && !self.declares(st, "onaftergetcurrrecord")
-            && self.find_record_only_finds(st);
+            && self.find_record_only_finds(st)
+            && !self.has_tree_repeater(st);
         if !page {
             return Ok(false);
         }

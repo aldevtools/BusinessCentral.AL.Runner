@@ -19,3 +19,4 @@ filter value	one plain value	corpus-pr3038:"LT GF GoTo After Filter Tests"/Plain
 filter field	Code, outside the primary key	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 view before SetFilter	primary key order, no other filter or mark	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
 unfiltered rows	more than the filtered rows	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore
+tree repeater	absent	corpus-pr3038:"LT GF GoTo After Filter Tests"/PlainFind_LastTwoRows_SetFilterReadsBoth_GoToRecordReadsNothingMore

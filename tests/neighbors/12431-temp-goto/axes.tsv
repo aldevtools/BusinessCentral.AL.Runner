@@ -18,3 +18,4 @@ filter value	cells	one plain value
 filter field	cells	Code, outside the primary key
 view before SetFilter	cells	primary key order, no other filter or mark
 unfiltered rows	cells	more than the filtered rows
+tree repeater	cells	absent
