@@ -1,6 +1,7 @@
-// Links under a missing row: the type default below the first dataitem, nothing from the missing first one, the ancestor's
-// value when the link skips the missing parent (corpus PR 3045, "LT OL Link Tests"). A DateTime link is not measured: main's
-// answer, or a refusal where main refuses the joins. Each test reports its rows as its error text.
+// Links under a missing row. One rule for every measured type: a part that reads a row compares its value, a part that reads
+// a missing dataitem below the first compares the type default, and nothing matches the missing first one (corpus PR 3045,
+// "LT OL Link Tests", "LT SK Tests"). Not measured, so main's answer, or a refusal where main refuses the joins: parts of two
+// types, two skipped missing dataitems, a DateTime under a right outer join. Each test reports its rows as its error text.
 
 table 52230 "NL Parent"
 {
@@ -10,6 +11,7 @@ table 52230 "NL Parent"
         field(2; KI; Integer) { }
         field(3; KC; Code[10]) { }
         field(4; KD; DateTime) { }
+        field(5; TX; Text[10]) { }
     }
     keys { key(PK; No) { Clustered = true; } }
 }
@@ -38,6 +40,7 @@ table 52232 "NL Third"
         field(4; T; Text[10]) { }
         field(5; BI; Integer) { }
         field(6; D; DateTime) { }
+        field(7; KC2; Code[10]) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -85,7 +88,7 @@ query 52236 "NL Skip Integer"
             column(Tid; Id) { } } } } }
 }
 
-query 52237 "NL Skip Two Part Code"
+query 52237 "NL Skip Two Types"
 {
     OrderBy = ascending(P), ascending(Cid), ascending(Tid);
     elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
@@ -133,31 +136,98 @@ query 52241 "NL Full Then DateTime"
             column(Tid; Id) { } } } } }
 }
 
+query 52243 "NL Filtered Full DateTime"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid), ascending(Uid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = LeftOuterJoin;
+        filter(Fx; F) { ColumnFilter = Fx = const(''); } column(Cid; Id) { }
+        dataitem(Third; "NL Third") {
+            DataItemLink = D = Child.D; SqlJoinType = FullOuterJoin;
+            column(Tid; Id) { } dataitem(Fourth; "NL Third") {
+                DataItemLink = Id = Third.Id; SqlJoinType = LeftOuterJoin;
+                column(Uid; Id) { } } } } } }
+}
+
+query 52244 "NL Skip Text"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = LeftOuterJoin;
+        column(Cid; Id) { } dataitem(Third; "NL Third") {
+            DataItemLink = T = Parent.TX; SqlJoinType = LeftOuterJoin;
+            column(Tid; Id) { } } } } }
+}
+
+query 52245 "NL Skip Two Part Code"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = LeftOuterJoin;
+        column(Cid; Id) { } dataitem(Third; "NL Third") {
+            DataItemLink = KC = Parent.KC, KC2 = Child.K; SqlJoinType = InnerJoin;
+            column(Tid; Id) { } } } } }
+}
+
+query 52246 "NL Skip Two Levels"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid), ascending(Uid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = LeftOuterJoin;
+        column(Cid; Id) { } dataitem(Third; "NL Third") {
+            DataItemLink = Id = Child.Id; SqlJoinType = LeftOuterJoin;
+            column(Tid; Id) { } dataitem(Fourth; "NL Third") {
+                DataItemLink = KI = Parent.KI; SqlJoinType = LeftOuterJoin;
+                column(Uid; Id) { } } } } } }
+}
+
+query 52247 "NL Right DateTime"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = LeftOuterJoin;
+        column(Cid; Id) { } dataitem(Third; "NL Third") {
+            DataItemLink = D = Child.D; SqlJoinType = RightOuterJoin;
+            column(Tid; Id) { } } } } }
+}
+
+query 52248 "NL Full Then Two Types"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = FullOuterJoin;
+        column(Cid; Id) { } dataitem(Third; "NL Third") {
+            DataItemLink = KC = Child.K, BI = Child.Id; SqlJoinType = LeftOuterJoin;
+            column(Tid; Id) { } } } } }
+}
+
 codeunit 52242 "NL Link Tests"
 {
     Subtype = Test;
 
     // Parent A has no child; B has a child that passes the blank filter; D has one that does not; one child is an orphan.
-    // Third row 10 holds the type defaults, row 11 the values of parent A.
+    // Third row 10 holds the type defaults, row 11 the values of parent A, row 12 its Text in another case.
     local procedure Seed()
     begin
-        AddParent('A', 1, 'K');
-        AddParent('B', 2, 'L');
-        AddParent('D', 3, 'M');
+        AddParent('A', 1, 'K', 'a');
+        AddParent('B', 2, 'L', 'b');
+        AddParent('D', 3, 'M', 'm');
         AddChild(1, 'B', '', 'a');
         AddChild(2, 'D', 'X', 'b');
         AddChild(3, 'GONE', 'X', 'c');
         AddThird(10, 0, '', '', 0);
         AddThird(11, 1, 'K', 'a ', 0);
+        AddThird(12, 0, '', 'A', 0);
     end;
 
-    local procedure AddParent(No: Code[20]; KI: Integer; KC: Code[10])
+    local procedure AddParent(No: Code[20]; KI: Integer; KC: Code[10]; TX: Text[10])
     var
         Parent: Record "NL Parent";
     begin
         Parent.No := No;
         Parent.KI := KI;
         Parent.KC := KC;
+        Parent.TX := TX;
         Parent.Insert();
     end;
 
@@ -212,7 +282,7 @@ codeunit 52242 "NL Link Tests"
     end;
 
     [Test]
-    procedure FilteredParent_DateTimeLink_StaysInner()
+    procedure FilteredParent_DateTimeLink()
     var
         Q: Query "NL Filtered Then DateTime";
         R: Text;
@@ -238,6 +308,19 @@ codeunit 52242 "NL Link Tests"
     end;
 
     [Test]
+    procedure SkippedParent_TextLink_BlankAndCase()
+    var
+        Q: Query "NL Skip Text";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += StrSubstNo('%1:%2:%3 ', Q.P, Q.Cid, Q.Tid);
+        Error(R);
+    end;
+
+    [Test]
     procedure SkippedParent_TwoPartCodeLink()
     var
         Q: Query "NL Skip Two Part Code";
@@ -251,9 +334,48 @@ codeunit 52242 "NL Link Tests"
     end;
 
     [Test]
-    procedure SkippedParent_DateTimeLink_MainAnswer()
+    procedure SkippedParent_DateTimeLink()
     var
         Q: Query "NL Skip DateTime";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += StrSubstNo('%1:%2:%3 ', Q.P, Q.Cid, Q.Tid);
+        Error(R);
+    end;
+
+    [Test]
+    procedure TwoTypes_MainAnswer()
+    var
+        Q: Query "NL Skip Two Types";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += StrSubstNo('%1:%2:%3 ', Q.P, Q.Cid, Q.Tid);
+        Error(R);
+    end;
+
+    [Test]
+    procedure TwoSkippedLevels_MainAnswer()
+    var
+        Q: Query "NL Skip Two Levels";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += StrSubstNo('%1:%2:%3:%4 ', Q.P, Q.Cid, Q.Tid, Q.Uid);
+        Error(R);
+    end;
+
+    [Test]
+    procedure RightJoin_DateTimeLink_MainAnswer()
+    var
+        Q: Query "NL Right DateTime";
         R: Text;
     begin
         Seed();
@@ -289,11 +411,24 @@ codeunit 52242 "NL Link Tests"
         Error(R);
     end;
 
-    // Last: the refusal of the head marks the tests after it.
+    // Last: main refuses the joins of the next two, which marks the tests after them.
+    [Test]
+    procedure FilteredParent_DateTimeFullJoin_FourthItem()
+    var
+        Q: Query "NL Filtered Full DateTime";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += StrSubstNo('%1:%2:%3:%4 ', Q.P, Q.Cid, Q.Tid, Q.Uid);
+        Error(R);
+    end;
+
     [Test]
     procedure UnmeasuredLink_DefaultRow_WiderJoin()
     var
-        Q: Query "NL Full Then DateTime";
+        Q: Query "NL Full Then Two Types";
         R: Text;
     begin
         Seed();

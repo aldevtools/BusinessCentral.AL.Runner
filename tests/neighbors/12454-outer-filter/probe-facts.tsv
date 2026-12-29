@@ -33,9 +33,38 @@ link from a dataitem without a row	Date	corpus-pr3045:"LT OL Link Tests"/Missing
 link from a dataitem without a row	Decimal	corpus-pr3045:"LT OL Link Tests"/MissingLink_Decimal_ComparesDefault
 link from a dataitem without a row	Guid	corpus-pr3045:"LT OL Link Tests"/MissingLink_Guid_ComparesDefault
 link from a dataitem without a row	BigInteger	corpus-pr3045:"LT OL Link Tests"/MissingLink_BigInteger_ComparesDefault
-link from a dataitem without a row	other types	NOT MEASURED DateTime, Time and other link types were not probed
+link from a dataitem without a row	DateTime	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_DateTime
+link from a dataitem without a row	Time	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_Time
+link from a dataitem without a row	Duration	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_Duration
+link from a dataitem without a row	RecordId	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_RecordId
+link from a dataitem without a row	other types	NOT MEASURED DateFormula and other link types were not probed
 filter over a FlowField	no	corpus-pr3045:"LT OF Left Tests"/F_Code_ConstBlank
 filter over a FlowField	yes	NOT MEASURED hand-off, filter over a FlowField
 missing dataitem the link reads	first	corpus-pr3045:"LT OL Link Tests"/MissingFirstItem_IntegerLink_MatchesNothing
 missing dataitem the link reads	below the first	corpus-pr3045:"LT OL Link Tests"/TwoPartLink_Code_MissingPartIsDefault
 missing dataitem the link reads	none, a skipped parent	corpus-pr3045:"LT OL Link Tests"/SkippedParent_CodeLink_JoinsByFirstItem
+link past a missing child	Integer	corpus-pr3045:"LT SK Tests"/SkipLink_Integer
+link past a missing child	Code	corpus-pr3045:"LT SK Tests"/SkipLink_Code
+link past a missing child	Text	corpus-pr3045:"LT SK Tests"/SkipLink_Text_TrailingBlankAndCase
+link past a missing child	Boolean	corpus-pr3045:"LT SK Tests"/SkipLink_Boolean
+link past a missing child	Option	corpus-pr3045:"LT SK Tests"/SkipLink_Option
+link past a missing child	Enum	corpus-pr3045:"LT SK Tests"/SkipLink_Enum
+link past a missing child	Date	corpus-pr3045:"LT SK Tests"/SkipLink_Date
+link past a missing child	DateTime	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_DateTime
+link past a missing child	Time	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_Time
+link past a missing child	Duration	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_Duration
+link past a missing child	Decimal	corpus-pr3045:"LT SK Tests"/SkipLink_Decimal
+link past a missing child	Guid	corpus-pr3045:"LT SK Tests"/SkipLink_Guid
+link past a missing child	BigInteger	corpus-pr3045:"LT SK Tests"/SkipLink_BigInteger
+link past a missing child	RecordId	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_RecordId
+full outer join below a missing child	DateTime	corpus-pr3045:"LT SK Tests"/FullJoinBelowMissingChild_DateTime
+full outer join below a missing child	Code	corpus-pr3045:"LT SK Tests"/FullJoinBelowMissingChild_Code
+read route under the rule	SaveAsCsv	corpus-pr3045:"LT SK Tests"/SaveAsCsv_FullJoin_DateTime
+read route under the rule	Read	corpus-pr3045:"LT SK Tests"/SkipLink_Integer
+parts of a link	one type	corpus-pr3045:"LT SK Tests"/SaveAsCsv_MixedLink_Text
+parts of a link	two types	NOT MEASURED two link parts of different types
+missing dataitems a link skips	one	corpus-pr3045:"LT SK Tests"/SkipLink_Integer
+missing dataitems a link skips	two	NOT MEASURED more than one skipped level
+missing dataitems a link skips	the first	NOT MEASURED the skipped item is the first dataitem
+session type link under a right outer join	no	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_DateTime
+session type link under a right outer join	yes	NOT MEASURED DateTime, Time, Duration or RecordId below a right outer join
