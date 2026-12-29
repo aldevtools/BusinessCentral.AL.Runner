@@ -688,6 +688,9 @@ impl al_builtins::native::Ctx for Session {
         }
         ModuleLookup::NotInstalled
     }
+    fn is_codeunit_instance(&self, object: u32) -> bool {
+        self.engine.program.objects[object as usize].kind == al_ir::ObjKind::Codeunit
+    }
     fn codeunit_shape(&self, id: u32) -> al_builtins::native::CodeunitShape {
         use al_builtins::native::CodeunitShape;
         let Some(any) = self.engine.codeunit_object(Some(id)) else {
