@@ -131,6 +131,21 @@ codeunit 50121 "Repro Tests"
         ReproPage.Close();
     end;
 
+    // A second fill with CurrPage.Update(true) on a flat page with OnAfterGetRecord.
+    [Test]
+    procedure Neighbor_SavedSecondFill()
+    var
+        ReproPage: TestPage "Repro Flat Saved";
+    begin
+        RemoveLines();
+        ReproPage.OpenEdit();
+        ReproPage.Preset.SetValue('X');
+        ReproPage.Next();
+        ReproPage.Preset.SetValue('Y');
+        Same('2', ReproPage."Line No.".Value());
+        ReproPage.Close();
+    end;
+
     [Test]
     procedure Neighbor_CurrRecordOnly()
     var
@@ -154,21 +169,6 @@ codeunit 50121 "Repro Tests"
         ReproPage.Preset.SetValue('X');
         ReproPage.First();
         Same('1', ReproPage."Line No.".Value());
-        ReproPage.Close();
-    end;
-
-    // A second fill with CurrPage.Update(true) on a flat page with OnAfterGetRecord.
-    [Test]
-    procedure Neighbor_SavedSecondFill()
-    var
-        ReproPage: TestPage "Repro Flat Saved";
-    begin
-        RemoveLines();
-        ReproPage.OpenEdit();
-        ReproPage.Preset.SetValue('X');
-        ReproPage.Next();
-        ReproPage.Preset.SetValue('Y');
-        Same('2', ReproPage."Line No.".Value());
         ReproPage.Close();
     end;
 
