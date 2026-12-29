@@ -255,10 +255,7 @@ impl Session {
         if let Some(op) = RecordOp::from_name(method) {
             // No cell has `ReadIsolation` or `LockTable` on a RecordRef after a read.
             Self::set_lock_kept(rec, false);
-            // A set of the level meets [`Session::lock_call_measured`], which needs the stamp to refuse it.
-            if !(op == RecordOp::ReadIsolation && !args.is_empty()) {
-                Self::method_on_walk(op, rec, args);
-            }
+            Self::method_on_walk(op, rec, args);
         }
     }
 

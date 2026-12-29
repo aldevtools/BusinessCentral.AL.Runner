@@ -17,5 +17,9 @@ lookup fields in the key	cells	one|two
 lookup in a table extension	cells	no|yes
 write through RecordRef	no-shape	the gate does not read it and does not change how a write runs
 buffer Find starts from	cells	never read|measured read
-own table written after the read, before Find('>') or Find('<')	cells	no
-lookup type, lock after a read	cells	Date
+own table written after the read, before Find('>'), Find('<') or Find('=<')	cells	no
+lock after a read: key type	cells	Code|Integer|Text|Decimal|Boolean|DateTime|Date|stored-then-Date
+lock after a read: call	cells	LockTable()|UpdLock|ReadCommitted|ReadUncommitted|read
+lock after a read: read before	cells	FindFirst|FindSet|FindLast|Get
+lock after a read: variable	cells	Record
+lock after a read: write or Next before the call	cells	none
