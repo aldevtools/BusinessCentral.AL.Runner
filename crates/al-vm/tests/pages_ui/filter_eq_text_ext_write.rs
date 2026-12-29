@@ -48,6 +48,8 @@ page 51561 "XW Host"
                     CurrPage.Update(false);
                 end;
             }
+            action(Nop) { trigger OnAction() begin end; }
+            action(Stamp) { trigger OnAction() begin Rec.IsHist := true; Rec.Modify(); end; }
         }
     }
 }
@@ -102,7 +104,13 @@ codeunit 51564 C
     procedure MovesAfterValidate(): Text
     var P: TestPage "XW Host";
     begin
-        P.OpenEdit(); P.PickCtl.SetValue('B'); P.Fill.Invoke();
+        P.OpenEdit(); P.PickCtl.SetValue('B'); P.Nop.Invoke();
+        exit(Filtered(P));
+    end;
+    procedure MovesThenStamps(): Text
+    var P: TestPage "XW Host";
+    begin
+        P.OpenEdit(); P.PickCtl.SetValue('B'); P.Stamp.Invoke();
         exit(Filtered(P));
     end;
     procedure MovesEnum(): Text
@@ -176,6 +184,12 @@ fn an_enum_text_after_a_write_that_moved_rec_is_served() {
 #[test]
 fn an_extension_after_validate_that_moved_rec_is_served_after_an_action() {
     assert_eq!(shows("MovesAfterValidate"), "1");
+}
+
+// Cells P_NoneM_Show and P_NoneM_Modify of "XA HXR P Tests": Business Central runs the action on the row the test page shows.
+#[test]
+fn a_non_empty_action_after_a_write_that_moved_rec_is_not_served() {
+    not_served("MovesThenStamps");
 }
 
 // BC reads row 3 there and Rec stands on row 6 (cell E_FindLast_Stay).

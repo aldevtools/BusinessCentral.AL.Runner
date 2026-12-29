@@ -538,7 +538,8 @@ impl Session {
         };
         let typed_over =
             (part.is_none() && plain_write).then(|| self.page_rec(&root).borrow().fields.clone().into_vec());
-        st.borrow_mut().validation_left.call_started(call);
+        let empty_action = control.is_some_and(|i| self.action_does_nothing(st, i));
+        st.borrow_mut().validation_left.call_started(call, empty_action);
         if part.is_some() {
             root.borrow_mut().validation_left.looked_at();
         }

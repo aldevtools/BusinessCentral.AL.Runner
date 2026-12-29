@@ -441,6 +441,20 @@ impl Session {
             && !engine.events.any_subscriber_of(table)
     }
 
+    /// Whether a '=' filter on page `st` can ask what its validations left (`validation_left.rs`): both askers,
+    /// `extended_reads_measured` and `eq_text_extended_calls`, want InsertAllowed = false and a subscriber to the page or a
+    /// write of `writes_extension_variable`.
+    pub(super) fn validation_state_read(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        insert_denied(&engine, object)
+            && (engine.events.any_subscriber_of(object)
+                || page_of(&engine, st)
+                    .controls
+                    .iter()
+                    .any(|c| measured_extension_variable(&engine.program, c)))
+    }
+
     /// Whether the reads of page `st` after a dropped text are those of a measured page:
     /// - an extension of the page declares no trigger but OnOpenPage (corpus PR 2822 `CtlExt_*`; `TrigExt_*` also has
     ///   OnAfterGetRecord and OnAfterGetCurrRecord, whose number of runs after a filter is wrong here: al-runner issue 8230);

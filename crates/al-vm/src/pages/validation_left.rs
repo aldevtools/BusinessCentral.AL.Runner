@@ -22,14 +22,16 @@ pub enum ValidationLeft {
 }
 
 impl ValidationLeft {
-    /// The test starts `call` on the page. On `OtherRow` only an action's Invoke, a landing and the filter are measured.
-    pub fn call_started(&mut self, call: TestCall) {
+    /// The test starts `call` on the page; `empty_action`: it invokes an action whose OnAction has no statement. On
+    /// `OtherRow` only that Invoke, a landing and the filter are served: Business Central runs an action on the row the test
+    /// page shows, the runner on Rec's (corpus PR 2923 "XA HXR P Tests" `P_NoneM_Show`, `P_NoneM_Modify`).
+    pub fn call_started(&mut self, call: TestCall, empty_action: bool) {
         let measured = matches!(
             call,
             TestCall::Page(PageMethod::First | PageMethod::GoToKey | PageMethod::Filter)
-                | TestCall::Other(PageMethod::Invoke | PageMethod::GetFilter | PageMethod::SetFilter)
+                | TestCall::Other(PageMethod::GetFilter | PageMethod::SetFilter)
         );
-        if !measured {
+        if !measured && !(empty_action && call == TestCall::Other(PageMethod::Invoke)) {
             self.looked_at();
         }
     }
@@ -55,10 +57,10 @@ impl ValidationLeft {
 
 impl Session {
     /// Runs `code`, a trigger of the validation of a control of `st` (its own OnValidate, or an OnBeforeValidate or
-    /// OnAfterValidate that an extension adds), and notes in `PageState::validation_left` what it left. Only for a temporary Rec:
-    /// `filter_eq_text.rs` serves no other page after a validation.
+    /// OnAfterValidate that an extension adds), and notes in `PageState::validation_left` what it left. Only on a page whose
+    /// '=' filter reads it (`validation_state_read`), over a temporary Rec: the note reads every row of that table.
     pub(super) fn noting_validation<T>(&mut self, st: &St, code: impl FnOnce(&mut Self) -> T) -> T {
-        if !self.has_source(st) || !self.page_rec(st).borrow().temporary {
+        if !self.has_source(st) || !self.page_rec(st).borrow().temporary || !self.validation_state_read(st) {
             return code(self);
         }
         let before = self.page_rec(st).borrow().clone();
@@ -113,6 +115,21 @@ impl Session {
             }
             _ => ValidationLeft::Unserved,
         })
+    }
+
+    /// Whether action `idx` of page `st` is one of the page whose OnAction has no statement (action `Nop` of "XA HXR Host").
+    pub(super) fn action_does_nothing(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let Some(c) = page_of(&engine, st).controls.get(idx) else {
+            return false;
+        };
+        let routines = &engine.program.objects[st.borrow().object as usize].routines;
+        c.owner.is_none()
+            && c.ext_triggers.is_empty()
+            && c.run_object.is_none()
+            && c.trigger("onaction")
+                .and_then(|r| routines.get(r))
+                .is_some_and(|r| r.body.stmts().iter().all(|s| matches!(s, ir::Stmt::Pos(_))))
     }
 
     /// The primary keys of the rows the temporary table of the page's Rec holds, in key order, read as no store access.
