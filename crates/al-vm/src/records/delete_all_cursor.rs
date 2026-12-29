@@ -148,8 +148,9 @@ impl Session {
     /// of main's snapshot does (`delete_all.rs` `row_record`, a copy of the statement's record): a whole write an
     /// earlier row's code made into the cursor (`Rec := Other`) stays with that row, since the next row is read from the
     /// table.
-    fn cursor_reads(&mut self, cr: &CursorRun, row: Vec<Value>, load: &RowLoad) -> Result<(), Signal> {
+    fn cursor_reads(&mut self, cr: &CursorRun, mut row: Vec<Value>, load: &RowLoad) -> Result<(), Signal> {
         let cursor = &cr.cursor;
+        crate::blob_copy::own_row_blobs(cursor, &mut row);
         match load {
             RowLoad::Callers => {}
             RowLoad::Under(_) => {
