@@ -5,6 +5,64 @@ use crate::native::Signal;
 use crate::value::Value;
 use rust_decimal::Decimal;
 
+fn digits(t: &str) -> bool {
+    !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Format number 2 under language 1033: a plain number (hours) and the empty text read as with 0, and so does the refusal
+/// of any text 0 refuses. The text `Format(Duration, 0, 2)` gives is read by `value_unit_pairs`; the word texts 0 reads and
+/// `1,5` are rejected.
+fn number_two(text: &str, language: i32) -> Result<Parsed, Signal> {
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let decimal = text.split_once('.').is_some_and(|(w, f)| digits(w) && digits(f));
+    if text.is_empty() || digits(unsigned) || decimal {
+        return duration(text, 0, language);
+    }
+    if let Some(ms) = value_unit_pairs(text) {
+        return Ok(Parsed::Value(Value::Duration(ms)));
+    }
+    match duration(text, 0, language)? {
+        Parsed::Value(_) => Ok(Parsed::Rejected),
+        Parsed::Rejected if text.contains(',') => Ok(Parsed::Rejected),
+        _ => unsupported(format!(
+            "Evaluate of `{text}` into Duration with format 2 (not pinned)"
+        )),
+    }
+}
+
+/// `1 0 2 3`: pairs of a value and a unit code, the larger unit first, `-` before the first value only. A code is twice the
+/// unit's rank (day, hour, minute, second, millisecond), plus one for a value that is not 1. A value that reaches the next
+/// larger unit is not read.
+fn value_unit_pairs(text: &str) -> Option<i64> {
+    const MILLISECONDS: [i64; 5] = [86_400_000, 3_600_000, 60_000, 1000, 1];
+    let (negative, body) = match text.strip_prefix('-') {
+        Some(body) => (true, body),
+        None => (false, text),
+    };
+    let mut words = body.split(' ');
+    let mut total = 0i64;
+    let mut last = None;
+    while let Some(value) = words.next() {
+        let code = words.next()?;
+        if !digits(value) || value.starts_with('0') || code.len() != 1 || !digits(code) {
+            return None;
+        }
+        let value: i64 = value.parse().ok()?;
+        let code: usize = code.parse().ok()?;
+        let rank = code / 2;
+        if (code % 2 == 0) != (value == 1) || last.is_some_and(|l| rank <= l) {
+            return None;
+        }
+        let ms = value.checked_mul(MILLISECONDS[rank])?;
+        if rank > 0 && ms >= MILLISECONDS[rank - 1] {
+            return None;
+        }
+        total = total.checked_add(ms)?;
+        last = Some(rank);
+    }
+    Some(if negative { -total } else { total })
+}
+
 /// A Duration as `Evaluate` reads it (corpus:"LT DtT Evaluate"/Duration_Evaluate Duration_Evaluate, corpus:"LT DtT Evaluate"/BT_Duration_UnitAbbreviations BT_Duration_UnitAbbreviations,
 /// corpus:"LT DtT Evaluate"/FormatDurationErr, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan BT_Duration_BeyondTimeSpan; corpus:"LT P85 Duration Arith"/Duration_Evaluate). Only the pinned forms are
 /// read; every other text is refused.
@@ -16,7 +74,8 @@ use rust_decimal::Decimal;
 ///   number may have blanks around it (`  7 `). Rejected: the same unit word twice (`1 hour 1 hour`), the words `mins`, `ms`, `week`
 ///   and `abc` (`12abc`), a fraction of milliseconds, a text of lower-case letters only (`abc`), a plus sign (`+5`), a comma or an
 ///   exponent in a number (`1,5`, `1e3`) (corpus:"LT P131 Eval Dur"/P131_EvaluateDuration_PlainNumbers, corpus:"LT P131 Eval Dur"/P131_EvaluateDuration_FormatRoundTrip).
-/// - Formats 1 to 3: a plain unsigned whole number, read as with format 0.
+/// - Formats 1 to 3: a plain unsigned whole number, read as with format 0. Under language 1033 format 1 reads every text as
+///   format 0 does, and format 2 reads `number_two` (the assumption `evaluate-format-one-two`).
 /// - Format 9: the form Format 9 gives (`P0DT1H30M0.0S`), unsigned. Rejected: the empty text, a text that starts with a digit or
 ///   with `-` and a digit, and a text of lower-case letters only.
 ///
@@ -37,7 +96,6 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
         }
         i64::try_from(d.mantissa() / 10i128.pow(d.scale())).ok()
     };
-    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
     let lower_letters = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_lowercase());
     let hours = |t: &str| -> Result<Parsed, Signal> {
         match t
@@ -98,8 +156,19 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
         return if rejected { Ok(Parsed::Rejected) } else { refuse() };
     }
     if number != 0 {
-        // Formats 1 to 3: `1500` only (corpus:"LT DtT Evaluate"/Duration_Evaluate).
-        return if digits(text) { hours(text) } else { refuse() };
+        // Formats 1 to 3: `1500` (corpus:"LT DtT Evaluate"/Duration_Evaluate).
+        if digits(text) {
+            return hours(text);
+        }
+        if !(matches!(number, 1 | 2) && language == 1033) {
+            return refuse();
+        }
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
+        return if number == 1 {
+            duration(text, 0, language)
+        } else {
+            number_two(text, language)
+        };
     }
     if text.is_empty() {
         return Ok(Parsed::Value(Value::Duration(0)));

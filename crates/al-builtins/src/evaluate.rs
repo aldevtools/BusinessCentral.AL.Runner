@@ -9,6 +9,7 @@ mod datetime_forms;
 mod duration;
 mod enum_text;
 mod filter_text;
+mod format_number;
 mod guid_hex_groups;
 use duration::duration;
 mod option_blank;
@@ -2211,32 +2212,6 @@ pub fn evaluate_key_part(c: &mut dyn Ctx, ty: &crate::value::RtType, text: &str,
     }
 }
 
-/// The format number `Evaluate` reads `target` with, for the number given, or `None` where that number is not pinned for it.
-fn pinned_number(number: i64, target: &Value, variable_option: bool) -> Option<i64> {
-    let pinned = number == 0
-        || number == 9
-        // Number 2 is read for a DateFormula only, as number 0 (docs/probes-needed.md).
-        || (number == 2 && matches!(target, Value::DateFormula(_)))
-        || (matches!(number, 1 | 2) && matches!(target, Value::Text(_) | Value::Code(_)))
-        || (matches!(number, 1..=3) && matches!(target, Value::Duration(_)))
-        || matches!(target, Value::Date(..))
-        // An Option variable reads number 2 as 0 (corpus:"LT Option Evaluate Captions"/FormatNumber
-        // `var 2 lower`).
-        || (number == 2 && variable_option && matches!(target, Value::Option(..)))
-        // An Enum reads number 2 as 0 (corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat#'evf2_empty' `evf2_empty`, corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat).
-        || (number == 2 && matches!(target, Value::Enum(..)))
-        // So do the platform's option types (corpus:"LT SO Eval ObjectType"/Format9 `f2 1`).
-        || (number == 2 && matches!(target, Value::Option(_, m) if crate::system_option_eval::reads(m)))
-        // Number 10 is the bookmark of a RecordId (`into_record_id`).
-        || (number == 10 && matches!(target, Value::Library(crate::library_kind::LibraryKind::RecordId, _)));
-    // A Text, an Integer and a Guid read number 10 as the default (corpus:"LT Y49 RecordId Format10"/Evaluate10_OtherTargets, corpus:"LT Y49 RecordId Format10"/ObsStmtRecId
-    // `text` `Yes [x]`, `integer` `Yes 12`, `guid`, also as a statement).
-    if number == 10 && matches!(target, Value::Text(_) | Value::Integer(_) | Value::Guid(_)) {
-        return Some(0);
-    }
-    pinned.then_some(number)
-}
-
 /// `false` from an `Evaluate` with a used result that leaves a last error of `code` whose text is not measured.
 fn false_with_unpinned_text(c: &mut dyn Ctx, code: &'static str) -> Result<Value, Signal> {
     c.set_last_error(crate::native::unpinned_text_error(
@@ -2280,11 +2255,7 @@ fn evaluate_with_max(
         a[0] = Value::Guid(g);
         return Ok(Value::Boolean(true));
     }
-    let Some(number) = pinned_number(number, &a[0], variable_option) else {
-        return unsupported(format!(
-            "Evaluate with format number {number} (not pinned by the corpus)"
-        ));
-    };
+    let number = format_number::reading_number(number, &a[0], variable_option, c.language())?;
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::FieldRef, _)) {
         return into_field_ref(c, a, number, place);
     }
