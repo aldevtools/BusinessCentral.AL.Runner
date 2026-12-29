@@ -17,6 +17,7 @@ use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, enum_facts, removed_pair_measured};
+use crate::refs::FieldMembers;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -223,13 +224,32 @@ impl Session {
             let value = &fields[pos];
             match (&t.fields[pos].ty, value) {
                 (al_builtins::value::RtType::Option(_), Value::Option(o, _)) => {
-                    let Some((_, members)) = self.members_of_field(&t, pos)? else {
-                        return unsupported("Format of an Option field");
+                    let shown = |members: Option<FieldMembers>| {
+                        let Some((_, members)) = members else {
+                            return unsupported("Format of an Option field");
+                        };
+                        Ok(members
+                            .into_iter()
+                            .find(|(ord, _, _)| ord == o)
+                            .map_or_else(|| o.to_string(), |(_, _, caption)| caption))
                     };
-                    Ok(members
-                        .iter()
-                        .find(|(ord, _, _)| ord == o)
-                        .map_or_else(|| o.to_string(), |(_, _, caption)| caption.clone()))
+                    let older = self.members_of_field(&t, pos).and_then(shown);
+                    // The whole record shows the captions in force, as Format of the field does (corpus PR 3040): where
+                    // the older rule refuses, or a translation gives the field another list. A field with OptionCaptionML
+                    // keeps the older rule.
+                    let in_force = only.is_none()
+                        && self.field_property(&t, pos, "OptionCaptionML").is_none()
+                        && (matches!(older, Err(Signal::Unsupported(_)))
+                            || self.option_caption_unit(&t, pos).is_ok_and(|u| u.list.is_some()));
+                    if !in_force {
+                        return older;
+                    }
+                    let read = Some(CaptionRead::Member(*o));
+                    let caption = self.members_of_field_in(&t, pos, read).and_then(shown)?;
+                    if older.ok().as_ref() != Some(&caption) {
+                        assume(Assumption::FormatRecordTranslatedOption);
+                    }
+                    Ok(caption)
                 }
                 _ => al_builtins::format::try_format(value, 0, 0, self).map_err(Signal::unsupported),
             }
