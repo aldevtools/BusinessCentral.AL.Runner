@@ -601,6 +601,10 @@ pub trait Ctx: FormatCtx {
     fn module_by_id(&self, _id: &[u8; 16]) -> ModuleLookup {
         ModuleLookup::NotInstalled
     }
+    /// Whether program object `object` (an `Instance`'s index) is a codeunit, not a report or XmlPort.
+    fn is_codeunit_instance(&self, _object: u32) -> bool {
+        false
+    }
     /// What codeunit `id` (greater than 0) names in the program.
     fn codeunit_shape(&self, _id: u32) -> CodeunitShape {
         CodeunitShape::UNKNOWN

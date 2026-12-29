@@ -108,7 +108,7 @@ pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_reads;
 mod lone_range_filter;
-pub(crate) use locking_reads::{LockingReadNote, StaleWrite};
+pub(crate) use locking_reads::{ForUpdateRead, LockingReadNote, StaleWrite};
 mod blob_in_hand;
 use blob_in_hand::InHand;
 mod read_only_writes;
