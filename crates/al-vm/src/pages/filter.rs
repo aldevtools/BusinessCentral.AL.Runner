@@ -326,6 +326,30 @@ impl Session {
             && self.declares(st, "onnextrecord")
     }
 
+    /// Whether the test's `Filter.SetFilter` makes the client ask OnFindRecord `-` on this List over a temporary table (al-runner
+    /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`): no host, part or page extension, no OnNextRecord and
+    /// no OnAfterGetCurrRecord, opened with OpenView, the filtered view holding rows and fewer than a window.
+    fn find_temp_list_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
+        let object = st.borrow().object as usize;
+        let shape = {
+            let s = st.borrow();
+            s.test_open_view() && s.host.is_none() && s.parts.is_empty() && s.hidden_parts.is_empty()
+        } && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && page_of(&self.engine(), st).extensions.is_empty()
+            && self.page_rec(st).borrow().temporary
+            && self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onnextrecord")
+            && !self.declares(st, "onaftergetcurrrecord")
+            && self.find_record_only_finds(st);
+        if !shape {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        self.ret_used = true;
+        let rows = self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?;
+        Ok(matches!(rows, Value::Integer(n) if n > 0 && !crate::pages::state::row_block::fills_a_load(n as usize)))
+    }
+
     /// The page reads its rows again after the filter or the key changed, and stands on the first
     /// match (corpus testpage/TestPageFilterPosition_Tests.al:SetFilter_ExcludingTheCurrentRow_*,
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
@@ -362,9 +386,14 @@ impl Session {
         if find_worksheet {
             assume(Assumption::TestfilterFindWorksheetLandsAtStart);
         }
+        let find_temp_list = set_filter && self.find_temp_list_lands_at_start(st)?;
+        if find_temp_list {
+            assume(Assumption::TestfilterFindTempListLandsAtStart);
+        }
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
         } else if find_worksheet
+            || find_temp_list
             || (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
             || self.unlinked_part_view_lands_at_start(st)?
         {
