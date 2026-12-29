@@ -24,7 +24,9 @@ impl Session {
     /// (corpus-pr3052:"HLV Action Tests", pages "HLV RecNew" and "HLV Both"). Every other set keeps the refusal.
     fn has_long_view_row_triggers(&self, st: &St) -> bool {
         ["onnewrecord", "onaftergetrecord"].iter().all(|t| self.declares(st, t))
-            && !["onfindrecord", "onnextrecord"].iter().any(|t| self.declares_or_ext_declares(st, t))
+            && !["onfindrecord", "onnextrecord"]
+                .iter()
+                .any(|t| self.declares_or_ext_declares(st, t))
             && !self.others_run_row_triggers(st)
     }
 

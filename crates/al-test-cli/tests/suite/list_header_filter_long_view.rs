@@ -71,7 +71,10 @@ const GET: &str = "trigger OnAfterGetRecord() begin end;";
 const CURR: &str = "trigger OnAfterGetCurrRecord() begin end;";
 
 fn source(triggers: &str) -> String {
-    let page = PAGE.replace("<ID>", "50110").replace("<NAME>", "LV Rows").replace("<TRIGGERS>", triggers);
+    let page = PAGE
+        .replace("<ID>", "50110")
+        .replace("<NAME>", "LV Rows")
+        .replace("<TRIGGERS>", triggers);
     format!(
         r#"{TABLE}{page}
 codeunit 50110 "LV Tests"
