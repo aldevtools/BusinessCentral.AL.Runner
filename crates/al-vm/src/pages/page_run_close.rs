@@ -154,6 +154,19 @@ impl PageRun {
     }
 }
 
+impl PageState {
+    /// The page is one AL code ran as `Run()` of a Page variable with no built-in call before it and the test trapped, in Edit
+    /// mode at the top level. Calls of the page's own procedures are not counted ([`PageRunCall::VariableRunOnly`]).
+    pub(crate) fn trapped_variable_run_edit(&self) -> bool {
+        !self.opened_by_test
+            && self.caught_by_trap
+            && self.trapped_run == Some(PageRunCall::VariableRunOnly)
+            && self.mode == PageMode::Edit
+            && !self.modal
+            && self.host.is_none()
+    }
+}
+
 /// More calls than this are not kept in `PageState::code_calls`: a longer list is no pinned run.
 pub(super) const KEPT_CODE_CALLS: usize = 3;
 

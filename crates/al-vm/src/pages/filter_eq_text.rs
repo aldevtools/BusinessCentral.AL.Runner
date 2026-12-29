@@ -98,6 +98,10 @@ const LIST_BOOLEAN_WORDS: [&str; 6] = ["1", "0", "Yes", "No", "true", "false"];
 /// The Boolean words corpus:"WEQ Tests" measured on the temporary Worksheet (corpus:"WEQ Tests"/TempWorksheet_BooleanWithoutControl_Texts).
 const TEMP_WORKSHEET_BOOLEAN_WORDS: [&str; 2] = ["1", "0"];
 
+fn is_temporary_worksheet_word(kind: EqText) -> bool {
+    matches!(kind, EqText::Boolean(w) if TEMP_WORKSHEET_BOOLEAN_WORDS.contains(&w))
+}
+
 /// The Boolean word corpus:"WEQ Tests" measured on the database Worksheet (corpus:"WEQ Tests"/PhysWorksheet_Texts).
 const DATABASE_WORKSHEET_BOOLEAN_WORDS: [&str; 1] = ["1"];
 
@@ -227,18 +231,23 @@ impl Session {
             let s = st.borrow();
             (s.test_open_view(), s.test_open_edit())
         };
+        let kind = self.eq_text_kind(table, pos, rest);
+        let temporary = rec.borrow().temporary;
+        let unfiltered = rec.borrow().filters.iter().all(|f| !(f.field == pos && f.group == 0));
         if !open_view && !open_edit {
+            let word = kind.is_some_and(is_temporary_worksheet_word);
+            if !list && temporary && unfiltered && word && self.eq_text_trapped_run_cell(st, rec) {
+                return EqCell::Pinned;
+            }
             return EqCell::Unmeasured(
                 "that the test did not open with its own OpenView or OpenEdit (only those are measured)",
             );
         }
-        let Some(kind) = self.eq_text_kind(table, pos, rest) else {
+        let Some(kind) = kind else {
             return EqCell::Unmeasured(
                 "whose text after the '=' is not a measured Boolean word, member name or ordinal",
             );
         };
-        let temporary = rec.borrow().temporary;
-        let unfiltered = rec.borrow().filters.iter().all(|f| !(f.field == pos && f.group == 0));
         if open_edit {
             return self.eq_text_open_edit_cell(st, rec, list, temporary, unfiltered, kind);
         }
@@ -277,8 +286,7 @@ impl Session {
         unfiltered: bool,
         kind: EqText,
     ) -> EqCell {
-        let word = matches!(kind, EqText::Boolean(w) if TEMP_WORKSHEET_BOOLEAN_WORDS.contains(&w));
-        if list || !temporary || !unfiltered || !word {
+        if list || !temporary || !unfiltered || !is_temporary_worksheet_word(kind) {
             return EqCell::Unmeasured(
                 "that the test opened with OpenEdit (only the Boolean words 0 and 1 on a temporary Worksheet, with no earlier \
                  filter on the field, are measured there)",
@@ -300,9 +308,7 @@ impl Session {
             st.borrow_mut().pinned_end = Some(OPEN_EDIT_HIST_END);
             return EqCell::Pinned;
         }
-        if !new_row && self.eq_text_extended_calls(st) && self.eq_text_extended_page(st, rec) {
-            al_builtins::assumptions::assume(Assumption::TestfilterEqTextExtendedWorksheet);
-            st.borrow_mut().pinned_end = Some(EXTENDED_WORKSHEET_END);
+        if self.eq_text_extended_cell(st, rec) {
             return EqCell::Pinned;
         }
         EqCell::Unmeasured(match page {
@@ -315,6 +321,28 @@ impl Session {
                  before the filter (only none, or one action Invoke)"
             }
         })
+    }
+
+    /// The extended Worksheet of `eq_text_extended_page`, not on a new row of the test, after the calls of
+    /// `eq_text_extended_calls`: served, as an assumption, with `EXTENDED_WORKSHEET_END`.
+    fn eq_text_extended_cell(&self, st: &St, rec: &Rec) -> bool {
+        let fits =
+            !new_row_of_the_test(st) && self.eq_text_extended_calls(st) && self.eq_text_extended_page(st, rec);
+        if fits {
+            al_builtins::assumptions::assume(Assumption::TestfilterEqTextExtendedWorksheet);
+            st.borrow_mut().pinned_end = Some(EXTENDED_WORKSHEET_END);
+        }
+        fits
+    }
+
+    /// The extended Worksheet that code opened and the test trapped (`trapped_variable_run_edit`), with a subscriber to an
+    /// event of the page: the eight `*Called*` cells of corpus PR 3048, "XA WFC Tests". A trapped page without such a
+    /// subscriber has no cell.
+    fn eq_text_trapped_run_cell(&self, st: &St, rec: &Rec) -> bool {
+        let object = st.borrow().object as usize;
+        st.borrow().trapped_variable_run_edit()
+            && self.engine().events.any_subscriber_of(object)
+            && self.eq_text_extended_cell(st, rec)
     }
 
     /// The next `SetFilter` of a `Hist*` walk is one of the measured ones (`enum_text_after_hist`;
