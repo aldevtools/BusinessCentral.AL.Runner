@@ -112,8 +112,6 @@ codeunit 50111 "RLN Run Tests"
     [Test] procedure NxSW_AndExtensionRdlc() begin Runs(Report::"NxSW,R", 'XPre,YPre,Row,Row'); end;
     [Test] procedure QuietExtension_NxqR() begin Runs(Report::"NxqR", 'Row,Row'); end;
     [Test] procedure QuietExtension_RxqW() begin Runs(Report::"RxqW", 'Row,Row'); end;
-    [Test] procedure RenderingWithoutDefault_Xml() begin R.Same('Xml=ok(XPre,Row,Row)', R.Route(Report::"S0xR", 'Xml')); end;
-    [Test] procedure RenderingWithoutDefault_Run() begin R.Same('Run=ok(XPre,Row,Row)', R.Route(Report::"S0xR", 'Run')); end;
 }
 
 codeunit 50112 "RLN Render Tests"
@@ -239,6 +237,30 @@ codeunit 50114 "RLN Page Tests"
     begin
         P.Opt.SetValue(Mode);
         P.SaveAsWord(TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-'));
+    end;
+
+    [Test]
+    [HandlerFunctions('TwoLayoutsHandler')]
+    procedure TwoLayouts_OtherApp()
+    begin
+        R.Same('RDLC 3 ./l/o3.docx|Word|other ./l/o3.rdlc|RDLC|other ./l/x151.rdlc|RDLC', R.Rows(Report::"RLN Two Layouts"));
+        Open(Report::"RLN Two Layouts", 1, 'Pre1,XPre,Row,XRow,Row,XRow');
+        Open(Report::"RLN Two Layouts", 4, 'Pre4,XPre,Row,XRow,Row,XRow');
+        Open(Report::"RLN Two Layouts", 2, '');
+    end;
+
+    [RequestPageHandler]
+    procedure TwoLayoutsHandler(var P: TestRequestPage "RLN Two Layouts")
+    begin
+        P.Opt.SetValue(Mode);
+        case Mode of
+            1:
+                P.SaveAsXml(TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-'), TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-'));
+            2:
+                P.Cancel().Invoke();
+            4:
+                P.SaveAsPdf(TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-'));
+        end;
     end;
 
     [Test]

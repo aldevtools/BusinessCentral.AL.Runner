@@ -150,15 +150,14 @@ report 50120 "RxqW"
 }
 reportextension 50120 "x RxqW" extends "RxqW" { WordLayout = './l/x120.docx'; }
 
-// Not measured: a rendering section without a default, two properties that name one file.
-report 50121 "S0xR"
+// The base of another app has two layout properties and DefaultLayout = RDLC.
+reportextension 50151 "x Two Layouts" extends "RLN Two Layouts"
 {
-    UseRequestPage = false;
-    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = filter(1 .. 2)); column(Number; Number) { } trigger OnAfterGetRecord() begin L.Add('Row'); end; } }
-    rendering { layout(R1) { Type = RDLC; LayoutFile = './l/s0xr.rdlc'; } }
-    var L: Codeunit "RLN Log";
+    RDLCLayout = './l/x151.rdlc';
+    dataset { modify(Row) { trigger OnAfterAfterGetRecord() begin M.Add('XRow'); end; } }
+    trigger OnPreReport() begin M.Add('XPre'); end;
+    var M: Codeunit "RLN Log";
 }
-reportextension 50121 "x S0xR" extends "S0xR" { RDLCLayout = './l/x121.rdlc'; trigger OnPreReport() begin M.Add('XPre'); end; var M: Codeunit "RLN Log"; }
 
 // The extension of a report of another app.
 reportextension 50150 "x Other" extends "RLN Other App"

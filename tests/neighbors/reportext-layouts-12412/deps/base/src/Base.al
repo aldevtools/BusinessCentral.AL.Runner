@@ -22,6 +22,46 @@ codeunit 50400 "RLN Log"
     end;
 }
 
+report 50401 "RLN Two Layouts"
+{
+    DefaultLayout = RDLC;
+    RDLCLayout = './l/o3.rdlc';
+    WordLayout = './l/o3.docx';
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = filter(1 .. 2));
+            column(Number; Number) { }
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add('Row');
+            end;
+        }
+    }
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                field(Opt; Opt) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        Log.Add('Pre' + Format(Opt, 0, 9));
+    end;
+
+    var
+        Log: Codeunit "RLN Log";
+        Opt: Integer;
+}
+
 // The base report of another app, as the document reports of the Base Application: a request page with SaveValues, a rendering
 // section with several layouts, a Word default.
 report 50400 "RLN Other App"
