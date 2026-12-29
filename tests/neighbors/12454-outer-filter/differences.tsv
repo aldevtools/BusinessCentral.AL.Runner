@@ -52,3 +52,5 @@ NL Link Tests::FilteredParent_DateTimeFullJoin_FourthItem	ASSUMED query-outer-jo
 NL Link Tests::FilteredParent_DateTimeLink	ASSUMED query-outer-join-column-filter (corpus PR 3045)
 NL Link Tests::SkippedParent_DateTimeLink	ASSUMED query-outer-join-column-filter (corpus PR 3045)
 NL Link Tests::SkippedParent_TextLink_BlankAndCase	ASSUMED query-outer-join-column-filter (corpus PR 3045)
+NL Link Tests::SkipPastPresentChild	ASSUMED query-outer-join-column-filter (corpus PR 3045)
+NL Link Tests::SkipPastPresentChild_ChildLinksToFiltered	ASSUMED query-outer-join-column-filter (corpus PR 3045)

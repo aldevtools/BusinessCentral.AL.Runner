@@ -201,6 +201,59 @@ query 52248 "NL Full Then Two Types"
             column(Tid; Id) { } } } } }
 }
 
+// A link past the missing child and past a child with or without a row. Parent A has no child.
+query 52249 "NL Past Present"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid), ascending(Uid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = LeftOuterJoin;
+        filter(Fx; F) { ColumnFilter = Fx = const(''); } column(Cid; Id) { }
+        dataitem(Third; "NL Third") {
+            DataItemLink = KC = Parent.KC; SqlJoinType = LeftOuterJoin;
+            column(Tid; Id) { } dataitem(Fourth; "NL Third") {
+                DataItemLink = KI = Parent.KI; SqlJoinType = LeftOuterJoin;
+                column(Uid; Id) { } } } } } }
+}
+
+query 52250 "NL Past Missing"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid), ascending(Uid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = LeftOuterJoin;
+        filter(Fx; F) { ColumnFilter = Fx = const(''); } column(Cid; Id) { }
+        dataitem(Third; "NL Third") {
+            DataItemLink = BI = Parent.KI; SqlJoinType = LeftOuterJoin;
+            column(Tid; Id) { } dataitem(Fourth; "NL Third") {
+                DataItemLink = KI = Parent.KI; SqlJoinType = LeftOuterJoin;
+                column(Uid; Id) { } } } } } }
+}
+
+query 52251 "NL Past Present Via Child"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid), ascending(Uid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = LeftOuterJoin;
+        filter(Fx; F) { ColumnFilter = Fx = const(''); } column(Cid; Id) { }
+        dataitem(Third; "NL Third") {
+            DataItemLink = KC = Child.K; SqlJoinType = LeftOuterJoin;
+            column(Tid; Id) { } dataitem(Fourth; "NL Third") {
+                DataItemLink = KI = Parent.KI; SqlJoinType = LeftOuterJoin;
+                column(Uid; Id) { } } } } } }
+}
+
+query 52252 "NL Past Missing Via Child"
+{
+    OrderBy = ascending(P), ascending(Cid), ascending(Tid), ascending(Uid);
+    elements { dataitem(Parent; "NL Parent") { column(P; No) { } dataitem(Child; "NL Child") {
+        DataItemLink = ParentNo = Parent.No; SqlJoinType = LeftOuterJoin;
+        filter(Fx; F) { ColumnFilter = Fx = const(''); } column(Cid; Id) { }
+        dataitem(Third; "NL Third") {
+            DataItemLink = KC = Child.K, KC2 = Parent.KC; SqlJoinType = LeftOuterJoin;
+            column(Tid; Id) { } dataitem(Fourth; "NL Third") {
+                DataItemLink = KI = Parent.KI; SqlJoinType = LeftOuterJoin;
+                column(Uid; Id) { } } } } } }
+}
+
 codeunit 52242 "NL Link Tests"
 {
     Subtype = Test;
@@ -382,6 +435,58 @@ codeunit 52242 "NL Link Tests"
         Q.Open();
         while Q.Read() do
             R += StrSubstNo('%1:%2:%3 ', Q.P, Q.Cid, Q.Tid);
+        Error(R);
+    end;
+
+    [Test]
+    procedure SkipPastPresentChild()
+    var
+        Q: Query "NL Past Present";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += StrSubstNo('%1:%2:%3:%4 ', Q.P, Q.Cid, Q.Tid, Q.Uid);
+        Error(R);
+    end;
+
+    [Test]
+    procedure SkipPastMissingChild_MainAnswer()
+    var
+        Q: Query "NL Past Missing";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += StrSubstNo('%1:%2:%3:%4 ', Q.P, Q.Cid, Q.Tid, Q.Uid);
+        Error(R);
+    end;
+
+    [Test]
+    procedure SkipPastPresentChild_ChildLinksToFiltered()
+    var
+        Q: Query "NL Past Present Via Child";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += StrSubstNo('%1:%2:%3:%4 ', Q.P, Q.Cid, Q.Tid, Q.Uid);
+        Error(R);
+    end;
+
+    [Test]
+    procedure SkipPastMissingChild_ChildLinksToFiltered_MainAnswer()
+    var
+        Q: Query "NL Past Missing Via Child";
+        R: Text;
+    begin
+        Seed();
+        Q.Open();
+        while Q.Read() do
+            R += StrSubstNo('%1:%2:%3:%4 ', Q.P, Q.Cid, Q.Tid, Q.Uid);
         Error(R);
     end;
 
