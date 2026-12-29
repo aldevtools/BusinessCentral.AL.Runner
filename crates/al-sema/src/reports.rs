@@ -2005,7 +2005,7 @@ fn target_table(base_items: &[ir::ReportItem], item: ir::ItemAnchor) -> Option<u
 }
 
 /// Why a target of `modify` or `add...` may be missing: an item of a same-app extension with a higher object id is not visible.
-const HIGHER_ID: &str = " (BC rejects the item of a same-app extension with a higher object id: AL0699)";
+const HIGHER_ID: &str = " (note: if a same-app extension with a higher object id adds it, BC rejects that too: AL0699)";
 
 /// The item of the report the DataItemLinkReference of `raw` names among the items `raw` stands in: the parent, or any item
 /// above it, at every place beside or in an item of the report, also through the extension's own items (assumption

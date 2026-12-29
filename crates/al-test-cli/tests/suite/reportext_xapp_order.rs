@@ -599,3 +599,77 @@ fn labels_follow_the_order_of_the_extensions_for_any_number_of_apps_on_a_path() 
     let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&c, &[0, 1])], &names);
     assert_eq!((o, hits), (pass, marked));
 }
+
+/// An extension of "XO Report" with a trigger in each of the three phases.
+fn phased_ext(id: u32, tag: &str) -> String {
+    format!(
+        r#"
+reportextension {id} "XO Ext {tag}" extends "XO Report"
+{{
+    dataset
+    {{
+        modify(Row)
+        {{
+            trigger OnAfterAfterGetRecord() var Log: Codeunit "XO Log"; begin Log.Add('{tag}:row'); end;
+        }}
+    }}
+    trigger OnPreReport() var Log: Codeunit "XO Log"; begin Log.Add('{tag}:pre'); end;
+    trigger OnPostReport() var Log: Codeunit "XO Log"; begin Log.Add('{tag}:post'); end;
+}}"#
+    )
+}
+
+/// Runs "XO Report" with one app per entry of `apps` (its tag, the indexes of the apps it depends on besides the base app, and
+/// whether it extends the report), the apps in app id order, and asserts that each trigger phase runs in `order`.
+fn assert_app_order(apps: &[(&str, &[usize], bool)], order: &[&str]) {
+    let base = apps.len();
+    let each = |phase: &str| order.iter().map(|t| format!("{t}:{phase};")).collect::<String>();
+    let expected = format!("{}base:predataitem;base:aftergetrecord;{}{}", each("pre"), each("row"), each("post"));
+    let start = TEST.find("if Got <> '").unwrap() + "if Got <> '".len();
+    let end = start + TEST[start..].find('\'').unwrap();
+    let test = format!("{}{expected}{}", &TEST[..start], &TEST[end..]);
+    let mut sources: Vec<(String, Vec<usize>)> = apps
+        .iter()
+        .enumerate()
+        .map(|(i, &(tag, deps, extends))| {
+            let source = if extends { phased_ext(62910 + i as u32, tag) } else { String::new() };
+            (source, deps.iter().copied().chain([base]).collect())
+        })
+        .collect();
+    sources.push((BASE.to_string(), Vec::new()));
+    sources.push((test, (0..=base).collect()));
+    let sources: Vec<(&str, &[usize])> = sources.iter().map(|(s, d)| (s.as_str(), &d[..])).collect();
+    let names: Vec<String> = (0..sources.len()).map(|i| format!("app{i}")).collect();
+    let (o, hits) = run_marked(&sources, &names);
+    assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)], "{order:?}");
+    assert_eq!(hits, vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]);
+}
+
+/// Four and more extending apps, partly on paths: the extending apps and the apps they depend on are walked by app id,
+/// dependencies first, each once (corpus pull request 3054, BC cells measured locally on the 28 series, minor 5). In the
+/// chain k1 > k2 > k3 > k4, k3 extends nothing and reaches k4 before the unrelated u40. The second shape: the fourth
+/// extending app d4 depends on c, which extends too, and on a and b through apps that do not.
+#[test]
+fn the_order_of_any_number_of_extending_apps_walks_the_apps_they_depend_on() {
+    assert_app_order(
+        &[
+            ("k3", &[3], false),
+            ("u40", &[], true),
+            ("k2", &[0], true),
+            ("k4", &[], true),
+            ("k1", &[2], true),
+        ],
+        &["k4", "u40", "k2", "k1"],
+    );
+    assert_app_order(
+        &[
+            ("xx", &[4], false),
+            ("c", &[], true),
+            ("yy", &[3], false),
+            ("b", &[], true),
+            ("a", &[], true),
+            ("d4", &[2, 1, 0], true),
+        ],
+        &["a", "c", "b", "d4"],
+    );
+}

@@ -341,20 +341,21 @@ fn an_app_between_a_dependent_and_its_dependencies_decides_their_order() {
         &[Assumption::ReportExtIndependentAppOrder],
         "X first",
     );
-    // A fourth extending app: how it merges with the two is not measured.
+    // A fourth extending app without a path, after D by app id (corpus pull request 3054, BC cell K02).
     let c = pre(62833, "c");
-    let (outcomes, _) = marked(&[
-        (&base, &[]),
-        (&x, &[3]),
-        (&b, &[0]),
-        (&a, &[0]),
-        (&y, &[2]),
-        (&d, &[0, 1, 4]),
-        (&c, &[0]),
-        (&a_first, &[0, 1, 2, 3, 4, 5, 6]),
-    ]);
-    assert!(
-        matches!(&outcomes[..], [(_, Outcome::NotRun(why))] if why.contains("their order across apps is not pinned")),
-        "{outcomes:?}"
+    let c_last = link_test("a;b;d;c;anchor;");
+    passes_with(
+        &[
+            (&base, &[]),
+            (&x, &[3]),
+            (&b, &[0]),
+            (&a, &[0]),
+            (&y, &[2]),
+            (&d, &[0, 1, 4]),
+            (&c, &[0]),
+            (&c_last, &[0, 1, 2, 3, 4, 5, 6]),
+        ],
+        &[Assumption::ReportExtIndependentAppOrder],
+        "a fourth extending app",
     );
 }
