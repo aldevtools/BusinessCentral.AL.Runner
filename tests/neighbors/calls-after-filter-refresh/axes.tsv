@@ -1,0 +1,13 @@
+# gate: al-vm/src/pages/filter_new_line/long_view.rs, on_long_view and long_view_after_action
+page type	cells	List
+DelayedInsert	cells	true
+open mode	cells	edit
+rows in the view	rule	39|40|55
+row triggers	cells	OnNewRecord+OnAfterGetRecord|OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord
+row trigger declared by	cells	the page
+row trigger reads xRec	cells	no
+view order	cells	ascending primary key
+call	cells	property read|action
+CurrPage call of the action	cells	none|Update(false)
+write of the action	cells	none|Insert of a record variable
+rows the action inserts	no-shape	the gate reads the kind of each write, not how many; 0 and 1 are measured, no cap (decision recorded in the entry)

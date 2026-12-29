@@ -1,0 +1,14 @@
+# key	entry
+CFR Tests::Visible_40	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
+CFR Tests::Action_40	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
+CFR Tests::ActionUpdate_40	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
+CFR Tests::ActionAddsOne	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
+CFR Tests::ActionAddsTwo	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
+CFR Tests::SecondAction	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
+CFR Tests::CurrentRecordTrigger	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
+CFR Tests::ActionModifies	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::ActionDeletes	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::ActionRenames	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::ActionMovesRec	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::ActionSavesRecord	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::ActionUpdatesSaving	REFUSED CurrPage.Update on a page that shows no row

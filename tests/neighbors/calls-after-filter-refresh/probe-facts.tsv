@@ -1,0 +1,21 @@
+# axis	value	cell
+page type	List	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+DelayedInsert	true	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+open mode	edit	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+rows in the view	39	corpus-pr3052:"HLV Action Tests"/RecNew_39_ReadRec_OnNewLine
+rows in the view	40	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+rows in the view	41	corpus-pr3052:"HLV Action Tests"/RecNew_41_ReadRec_OnFirstRow
+rows in the view	55	corpus-pr3052:"HLV Action Tests"/RecNew_55_ReadRec_OnFirstRow
+row triggers	OnNewRecord+OnAfterGetRecord	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+row triggers	OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord	corpus-pr3052:"HLV Action Tests"/Both_40_ReadRec_OnFirstRow
+row trigger declared by	the page	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+row trigger reads xRec	no	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+view order	ascending primary key	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+call	property read	corpus-pr3052:"HLV Property Tests"/RecNew_40_ActionVisible_TrueFirstRow
+call	action	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+CurrPage call of the action	none	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+CurrPage call of the action	Update(false)	corpus-pr3052:"HLV Action Tests"/RecNew_40_UpdateOnly_OnFirstRow
+write of the action	none	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+write of the action	Insert of a record variable	corpus-pr3052:"HLV Action Tests"/RecNew_40_AddFirst_OnFirstRow
+rows the action inserts	0	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+rows the action inserts	1	corpus-pr3052:"HLV Action Tests"/RecNew_40_AddFirst_OnFirstRow
