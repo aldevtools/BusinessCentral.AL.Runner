@@ -759,7 +759,7 @@ impl Session {
 
     /// Puts Rec on the row the refresh starts from: the row it stands on when the view holds it, else the next row of the view,
     /// else its last row (`Cell_h3_LoopUpdT_s5` `act:7/1 agr6`). False when the view holds no row.
-    fn settle_in_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+    pub(super) fn settle_in_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
         match self.settled_row(rec)? {
             SettledRow::InView => {}
             SettledRow::NoRow => return Ok(false),

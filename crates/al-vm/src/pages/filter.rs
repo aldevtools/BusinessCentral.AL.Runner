@@ -8,7 +8,7 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
-use al_builtins::page_op::{PageMethod, PageRecv};
+use al_builtins::page_op::PageMethod;
 use al_data::TableDef;
 
 impl Session {
@@ -331,7 +331,6 @@ impl Session {
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
-        self.refuse_unbuilt_call_on_refilled_page(st, PageRecv::TestPage, PageMethod::SetFilter)?;
         self.client_view_follows_test(st, set_filter);
         let quiet_from = match set_filter {
             true => self.host_row_before_filter(st)?,

@@ -1027,7 +1027,6 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
-        self.refuse_action_on_refilled_page(st)?;
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
@@ -1380,6 +1379,8 @@ impl Session {
                 let r = self.run_refresh(st);
                 st.borrow_mut().refresh.pinned_run_done();
                 r?;
+            } else if self.reload_after_action_on_refilled_page(st, refresh_asked)? {
+                // The client loaded the page again (`empty_open_refill.rs`).
             } else if !self.close_error_queued(st) && self.refresh_marked_only_action(st)? {
                 // The refresh read the rows itself, with CurrPage.Update or without (`marked_only_action.rs`).
             } else if !find_page && !self.close_error_queued(st) {
@@ -1456,7 +1457,6 @@ impl Session {
 
     /// The refresh of any page after an action: the reads the page does when it opens, then the refresh's own.
     fn ask_refresh_after_action(&mut self, st: &St, refresh_asked: bool, reads_rows: bool) -> Result<(), Signal> {
-        self.refuse_action_that_changed_refill(st, refresh_asked)?;
         // `refresh_marked_only_action` read the row and left the rest to this refresh.
         let read = std::mem::take(&mut st.borrow_mut().marked_action.end_read_done);
         if !read {
@@ -2459,16 +2459,9 @@ impl Session {
         else {
             // A field's OnValidate that ran no CurrPage.Update fills a page empty at the open the same way (al-runner issue
             // 12355; corpus-pr2947:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N2_First_NoUpd reads as _UpdF does; 3 to 20 rows:
-            // corpus-pr3015:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N20_Get102_NoUpd_Shows102Of20Rows). A trigger that turned
-            // MarkedOnly on or ran CurrPage.SaveRecord is not measured.
-            let saved = filters_before
-                .as_ref()
-                .is_none_or(|f| f.saves_asked != st.borrow().saves_asked);
-            let later = st.borrow().client_arrival.stored_fill != Default::default();
-            if later && let Some(start) = &filters_before {
-                self.reread_later_fill_without_update(st, start)?;
-            } else if !saved && !(self.has_source(st) && self.page_rec(st).borrow().marked_only) {
-                self.reread_refill_of_page_empty_at_open(st, false)?;
+            // corpus-pr3015:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N20_Get102_NoUpd_Shows102Of20Rows).
+            if let Some(start) = &filters_before {
+                self.reload_after_header_fill(st, start, false)?;
             }
             return Ok(());
         };
@@ -2477,10 +2470,10 @@ impl Session {
         }
         let validate_start = filters_before.clone();
         if by_update
-            && st.borrow().client_arrival.stored_fill != Default::default()
+            && st.borrow().client_arrival.fills > 0
             && let Some(start) = &validate_start
         {
-            return self.reread_next_refill(st, start, by_update);
+            return self.reload_after_header_fill(st, start, true).map(drop);
         }
         if by_update && self.refresh_after_validate_filter(st, filters_before, without_curr, without_parts)? {
             return Ok(());
@@ -2499,7 +2492,9 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && self.view_row_count(st)? > 0
         {
-            if validate_start.is_some() && self.reread_refill_of_page_empty_at_open(st, true)? {
+            if let Some(start) = &validate_start
+                && self.reload_after_header_fill(st, start, true)?
+            {
                 return Ok(());
             }
             return self.refuse_row_after_update();

@@ -58,8 +58,7 @@ impl Session {
         };
         let mut s = st.borrow_mut();
         s.client_arrival.opened_without_rows = none;
-        s.client_arrival.stored_fill = Default::default();
-        s.client_arrival.action_writes = None;
+        s.client_arrival.fills = 0;
         Ok(())
     }
 
@@ -88,6 +87,7 @@ impl Session {
     /// a refill (`RowRoute`). `reads_rows`: the action reads its row first. Returns whether to read it once more.
     pub(super) fn note_client_row_at_action(&mut self, st: &St, reads_rows: bool) -> Result<bool, Signal> {
         let step = st.borrow().client_arrival.step;
+        let action_writes = self.write_mark();
         let held_first = self.stands_on_first_held_row(st)?;
         let later_unread = !held_first && step == Step::UnreadNext;
         let plain = self.plain_refill_page(st)?;
@@ -122,6 +122,7 @@ impl Session {
                 action_route: route,
                 read_unread_row: read,
                 long_view,
+                action_writes,
                 ..s.client_arrival
             };
         }

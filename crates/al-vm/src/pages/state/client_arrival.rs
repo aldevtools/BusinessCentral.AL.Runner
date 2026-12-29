@@ -30,31 +30,15 @@ pub enum RowRoute {
     Assumed,
 }
 
-/// How often a header field filled the stored rows of a page that was empty at the open. `saved`: by `CurrPage.Update(true)`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum StoredFill {
-    /// No fill.
-    #[default]
-    None,
-    /// The first fill, without `CurrPage.Update`: actions and later fills without it run the general list code.
-    FirstWithoutUpdate,
-    First {
-        saved: bool,
-    },
-    Later {
-        saved: bool,
-    },
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ClientArrival {
     pub step: Step,
     /// The open ended on no row because the view had none.
     pub opened_without_rows: bool,
-    /// A header field filled the stored table of that page and the client read its rows (`pages/empty_open_refill.rs`).
-    pub stored_fill: StoredFill,
-    /// The write mark when an action began on a page `stored_fill` marks: the action must leave the rows alone.
-    pub action_writes: Option<(i64, u64)>,
+    /// How often a header field filled that page, over a stored table or as a tree (`pages/empty_open_refill.rs`).
+    pub fills: u8,
+    /// The write mark when the last action began.
+    pub action_writes: (i64, u64),
     /// The running action's route to its row (`Session::note_client_row_at_action`).
     pub action_route: RowRoute,
     /// The running action read a later row once more before its trigger.
