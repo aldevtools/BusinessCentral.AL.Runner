@@ -64,8 +64,8 @@ enum ListSwitchRow {
     Current,
     /// None: View of a list in LookupMode.
     Unread,
-    /// That row is gone: this one, the next in the view.
-    Next(Vec<Value>),
+    /// That row is gone: this one beside it (`row_beside_gone_row`).
+    Beside(Vec<Value>),
 }
 
 impl Session {
@@ -153,7 +153,7 @@ impl Session {
 
     /// What View on the list `st` opened for edit, or Edit after that View, reads when the read can be seen. `None`: not
     /// measured, the switch is refused. Edit after View is measured on a list with parts (B1_ListPart_Rows to
-    /// B6_Both_Empty_Write), on a temporary source (B7_TempList) and on a modal list, a row that is gone on a modal list only.
+    /// B6_Both_Empty_Write), on a temporary source (B7_TempList) and on a modal list, a row that is gone on a modal list and one the test opened for edit.
     fn list_switch_row(&mut self, st: &St, edit: bool, state: ListViewSwitch) -> Result<Option<ListSwitchRow>, Signal> {
         let to_view = !edit && state == ListViewSwitch::None;
         let back_to_edit = edit && state == ListViewSwitch::InView;
@@ -174,19 +174,21 @@ impl Session {
         if back_to_edit && !modal && !temporary && !with_parts {
             return Ok(None);
         }
-        let in_view = self.page_row_in_view(st)?;
-        // C_ListLookup_Edit_Same and _Deleted show the page editable after Edit; the runner's lookup lock stays, so it refuses.
-        if lookup {
+        // A content part without rows is measured on a Card only (C_List, C_ListPart).
+        let content = self.content_parts(st);
+        if content.iter().any(|p| p.borrow().cursor != Cursor::Row) {
             return Ok(None);
         }
-        if in_view {
+        if self.page_row_in_view(st)? {
             return Ok(Some(ListSwitchRow::Current));
         }
-        // C_List_View_Deleted, _OutOfView, C_List_Edit_Deleted, _OutOfView. A list whose last row is gone is not measured.
-        if !modal || temporary || self.declares(st, "onfindrecord") {
+        // C_List_View_Deleted, _OutOfView, C_List_Edit_Deleted, _OutOfView; with parts A_Modal_Deleted, A_Lookup_Deleted,
+        // A_Open_Deleted. Not measured: a list whose last row is gone, the order in which several content parts follow.
+        let measured_open = modal || st.borrow().opened_by_test;
+        if !measured_open || temporary || content.len() > 1 || self.declares(st, "onfindrecord") {
             return Ok(None);
         }
-        Ok(self.next_row_in_view(st)?.map(ListSwitchRow::Next))
+        Ok(self.row_beside_gone_row(st)?.map(ListSwitchRow::Beside))
     }
 
     /// The View or Edit of a list whose read of the row can be seen.
@@ -207,9 +209,9 @@ impl Session {
                 assume(Assumption::TestPageRowReread);
                 self.switch_mode(st, mode)
             }
-            ListSwitchRow::Next(row) => {
+            ListSwitchRow::Beside(row) => {
                 let v = self.switch_mode(st, mode)?;
-                self.move_list_to_next_row(st, row)?;
+                self.move_list_from_gone_row(st, row)?;
                 Ok(v)
             }
         }
