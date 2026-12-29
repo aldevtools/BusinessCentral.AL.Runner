@@ -412,6 +412,8 @@ pub struct ValidateStart {
     pub filters: Vec<al_builtins::filter::FieldFilter>,
     /// The field values of the page's record when the OnValidate began (`refresh_new_line.rs` `get_record_free_cell`).
     pub fields: Vec<Value>,
+    /// The page's `saves_asked` when the OnValidate began.
+    pub saves_asked: u32,
     /// A save in the OnValidate moved a List from its new-row line onto the row page code found, in the cells of
     /// `refresh_new_line.rs` `found_row_cell`: the refresh reads the view as from that line (`validate_refresh_offers_line`).
     pub left_new_line: bool,
@@ -427,6 +429,7 @@ impl ValidateStart {
         Self {
             filters: r.filters.to_vec(),
             fields: r.fields.to_vec(),
+            saves_asked: 0,
             left_new_line: false,
             ran: None,
         }
@@ -966,6 +969,9 @@ pub struct PageState {
     /// The action that set `empty_list_row_behind` did what the one-row pin's action did (`empty_list_one_row.rs`,
     /// `Session::one_row_action_pinned`); set and taken with that flag.
     pub empty_list_action_pinned: bool,
+    /// The new-row line a header control's filter left the page on (`filter_new_line.rs`); every landing on a new-row line
+    /// clears it (`land_on_new_line_staged`).
+    pub filter_line: Option<crate::pages::filter_new_line::FilterLine>,
     /// An action put a list that showed stored rows on a row the client did not hold before it (an insert through Rec): what a
     /// move reads next is not pinned (corpus:"LT PnG Show Row"/NonEmptyListInsertViaRec `first-after` reads
     /// nothing, the Next after it reads the row it lands on twice); a move is refused.
