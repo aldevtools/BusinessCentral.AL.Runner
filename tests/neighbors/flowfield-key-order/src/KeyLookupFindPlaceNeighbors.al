@@ -266,6 +266,44 @@ codeunit 69613 "FFP Tests"
     end;
 
     [Test]
+    procedure FindGreater_AfterAnotherVariableDeleted_NotRun()
+    var
+        L: Record "FUB Line";
+        Other: Record "FUB Line";
+    begin
+        ReadE(L);
+        Other.Get('F');
+        Other.Delete();
+        L.Find('>');
+    end;
+
+    [Test]
+    procedure FindLess_AfterAnotherVariableModified_NotRun()
+    var
+        L: Record "FUB Line";
+        Other: Record "FUB Line";
+    begin
+        ReadE(L);
+        Other.Get('F');
+        Other.Link := 'Y';
+        Other.Modify();
+        L.Find('<');
+    end;
+
+    [Test]
+    procedure FindGreater_AfterAnotherVariableInserted_NotRun()
+    var
+        L: Record "FUB Line";
+        Other: Record "FUB Line";
+    begin
+        ReadE(L);
+        Other.No := 'G';
+        Other.Link := 'Y';
+        Other.Insert();
+        L.Find('>');
+    end;
+
+    [Test]
     procedure FindGreater_AfterOwnModifyOfTheLink_NotRun()
     var
         L: Record "FUB Line";
