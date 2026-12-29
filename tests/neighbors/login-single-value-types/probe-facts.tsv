@@ -56,8 +56,14 @@ held codeunit is SingleInstance	true	corpus-pr2996:"ML T Types Read"/T01_ValuesA
 held codeunit is SingleInstance	false	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
 variant or interface inside a held codeunit	no	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
 variant or interface inside a held codeunit	yes	NOT MEASURED no probe holds one
-codeunit subscribes to a row-write trigger event	false	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
-codeunit subscribes to a row-write trigger event	true	NOT MEASURED for these types; the trigger-fed caches of corpus PR 1571 hold Booleans and temporary records and have their own entry
+# Who reads: a holder that no ask writes keeps the login's values; one an ask fills keeps the ask's (standalone BC run, al-runner
+# issue 10624; its corpus cases go to corpus PR 2996).
+row-write subscribers change the codeunit	false	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
+row-write subscribers change the codeunit	true	NOT MEASURED in the corpus; an ask that fills an empty holder keeps its own values, not served
+row-write subscribers change a codeunit it holds	false	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
+row-write subscribers change a codeunit it holds	true	NOT MEASURED no probe holds one
+row-write subscribers only read the codeunit	true	corpus-pr2996:"ML T Types Read"/T02_AskReadsTheSame
+row-write subscribers only read the codeunit	false	corpus-pr2996:"ML T Types Read"/T01_ValuesAfterLogin
 text or code declared length	none	corpus:"ML T Hub Function"/T01_LoginAHolder
 text or code declared length	20	corpus:"ML T Hub Function"/T01_LoginAHolder
 text or code declared length	10	corpus:"ML T Hub Function"/T01_LoginAHolder
