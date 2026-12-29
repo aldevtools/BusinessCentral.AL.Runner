@@ -14,6 +14,21 @@ page 78746 "NPC List Part D"
     }
 }
 
+page 78749 "NPC Worksheet Raise"
+{
+    PageType = Worksheet;
+    SourceTable = "NPC Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+            part(A; "NPC Part A") { ApplicationArea = All; }
+            part(D; "NPC Part D") { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 78747 "NPC Subscriber Empty"
 {
     [EventSubscriber(ObjectType::Page, Page::"NPC Part D", 'OnQueryClosePageEvent', '', false, false)]
@@ -31,6 +46,7 @@ codeunit 78748 "NPC Raise Tests"
     Subtype = Test;
 
     var
+        Log: Codeunit "NPC Log";
         Mode: Codeunit "NPC Mode";
         Next: Text;
 
@@ -72,7 +88,7 @@ codeunit 78748 "NPC Raise Tests"
         CheckLast('the handler''s own');
     end;
 
-    // A non-empty error after an allowing trigger on a modal List is not served: main's answer.
+    // List_S_AN_return: a List closes as a Card does.
     [Test]
     [HandlerFunctions('ListCatches')]
     procedure List_Raise_HandlerCatches_Returns()
@@ -128,6 +144,38 @@ codeunit 78748 "NPC Raise Tests"
         CheckCode('Dialog');
     end;
 
+    // Cell Om_9SA: a Worksheet asks the part that raises first, twice, and the page is not asked.
+    [Test]
+    [HandlerFunctions('WorksheetOk,Shown')]
+    procedure Worksheet_Raise_ModalOk()
+    var
+        Host: Page "NPC Worksheet Raise";
+        CloseAction: Action;
+    begin
+        Arm('error', '');
+        Log.Start('');
+        CloseAction := Host.RunModal();
+        if CloseAction <> Action::None then
+            Error('CloseAction %1', CloseAction);
+        Log.Check('D.q|from the subscriber|D.q|from the subscriber');
+        CheckLast('from the subscriber');
+    end;
+
+    // Cell Vm_9SA: TestPage.Close() of a page opened with OpenView returns, the error stays the last one.
+    [Test]
+    [HandlerFunctions('Shown')]
+    procedure Worksheet_Raise_ViewClose()
+    var
+        Host: TestPage "NPC Worksheet Raise";
+    begin
+        Arm('error', '');
+        Host.OpenView();
+        Log.Start('');
+        Host.Close();
+        Log.Check('D.q|from the subscriber');
+        CheckLast('from the subscriber');
+    end;
+
     // The OK of a test-opened page is not served: main's answer.
     [Test]
     procedure Card_Empty_TestOk()
@@ -136,14 +184,25 @@ codeunit 78748 "NPC Raise Tests"
     begin
         Arm('empty', '');
         Host.OpenEdit();
-        Host.OK().Invoke();
+        asserterror Host.OK().Invoke();
+        CheckCode('Dialog');
     end;
 
     local procedure Arm(NewMode: Text; NewNext: Text)
     begin
         Mode.SetMode(NewMode);
+        Mode.SetAllows();
         Next := NewNext;
         ClearLastError();
+    end;
+
+    // The part's error is shown as a message that no handler takes. An error that comes out as it is has another text.
+    local procedure CheckShownAsMessage()
+    begin
+        if (GetLastErrorCode() <> 'TestWrapped:MissingUIHandler') or
+           (StrPos(GetLastErrorText(), 'Unhandled UI: Message') <> 1)
+        then
+            Error('last error %1 code %2', GetLastErrorText(), GetLastErrorCode());
     end;
 
     local procedure CheckLast(Expected: Text)
@@ -162,6 +221,7 @@ codeunit 78748 "NPC Raise Tests"
     procedure CardCatches(var Host: TestPage "NPC Card Part D")
     begin
         asserterror Host.OK().Invoke();
+        CheckShownAsMessage();
         case Next of
             'cancel':
                 Host.Cancel().Invoke();
@@ -174,6 +234,19 @@ codeunit 78748 "NPC Raise Tests"
     procedure ListCatches(var Host: TestPage "NPC List Part D")
     begin
         asserterror Host.OK().Invoke();
+        CheckShownAsMessage();
+    end;
+
+    [ModalPageHandler]
+    procedure WorksheetOk(var Host: TestPage "NPC Worksheet Raise")
+    begin
+        Host.OK().Invoke();
+    end;
+
+    [MessageHandler]
+    procedure Shown(Message: Text[1024])
+    begin
+        Log.Note(Message);
     end;
 
     [ModalPageHandler]

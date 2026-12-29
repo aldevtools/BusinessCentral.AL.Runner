@@ -5,9 +5,13 @@ test open mode	cells	OpenEdit|OpenView|OpenNew
 host source table	cells	yes|no
 modal run form	cells	Page variable RunModal|Page variable lookup mode|static RunModal(Id)|static RunModal(Id, Rec)|TestField.Lookup
 part page type	cells	ListPart|CardPart
-refusing part kind	cells	ListPart in content|ListPart in FactBoxes|CardPart in content
-raising part kind	cells	ListPart in content
-raising host	cells	Card run modally|Card opened with OpenEdit
+refusing part kind	cells	ListPart in content|ListPart in FactBoxes|CardPart in content|CardPart in FactBoxes
+raising part kind	cells	ListPart in content|CardPart in content|ListPart in FactBoxes|CardPart in FactBoxes
+raising host, modal OK	cells	Card|List|Document|ListPlus|Worksheet
+raising host, TestPage.Close	cells	Card|List|Document|ListPlus|Worksheet
+open mode of a raise at TestPage.Close	cells	OpenEdit|OpenView|OpenNew|left open at test end
+answer of the trigger before a subscriber raises	cells	true|false
+plain modal OK of the host	cells	Document|ListPlus|Worksheet
 raise source	rule
 close code of two instances of one part page	no-shape	a runner proof, not a BC fact: two instances need no flag only when their close code cannot tell them apart
 part count	rule	0|1|3
@@ -20,7 +24,7 @@ part kind raising after a refusal	cells	ListPart in content|ListPart in FactBoxe
 error text of a part subscriber	cells	non-empty|empty
 close call with an empty error	cells	handler OK|TestPage.Close
 modal handler after a part's error reached it	cells	returns|raises its own error|invokes Cancel|invokes OK|calls Close()
-modal host of an error with a text after an allowing trigger	cells	Card
+modal host of an error with a text after an allowing trigger	cells	Card|List
 part with parts of its own	cells	no
 hidden part	cells	no
 host is itself a part or a request page	cells	no

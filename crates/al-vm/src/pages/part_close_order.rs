@@ -12,7 +12,7 @@
 
 mod order_unseen;
 
-use super::modal_close_outside_lookup::{is_empty_error, run_form_measured};
+use super::modal_close_outside_lookup::{PAGE_TYPES, is_empty_error, run_form_measured};
 use super::page_run_close::{PageRunClose, PageRunPhase};
 use super::platform_close::action_value;
 use super::state::{ModalRun, PageMode, veto_error};
@@ -54,8 +54,10 @@ impl CloseAsked<'_> {
 enum Route {
     /// A page run modally that its ModalPageHandler answers with OK.
     ModalOk,
-    /// A page the test opened itself: `Close()` or `OK().Invoke()`.
-    TestOpened,
+    /// `Close()` of a page the test opened itself, or that page left open at the test's end.
+    TestClose,
+    /// `OK().Invoke()` of a page the test opened itself.
+    TestOk,
     /// A Page.Run page with a PageHandler: it invokes OK, calls Close(), or returns.
     PageRun,
 }
@@ -86,11 +88,9 @@ impl Session {
             // `TestField.Lookup()` over a TableRelation (corpus-pr2401:"LT MX Close Events B"/LH2_Field_Ok_RPage).
             let field_lookup =
                 (host.modal_run, host.lookup, host.lookup_kind) == (ModalRun::Other, true, LookupKind::Relation);
-            let run_measured = match (page_type(st), has_source) {
-                ("card", _) => run_form_measured(&host),
-                ("list", true) => run_form_measured(&host) || field_lookup,
-                _ => false,
-            };
+            let host_measured = page_type(st) == "card" || (has_source && PAGE_TYPES.contains(&page_type(st)));
+            let run_measured =
+                host_measured && (run_form_measured(&host) || (has_source && page_type(st) == "list" && field_lookup));
             let by_ok = asked.by_ok() || asked.by_platform_after_refused_ok();
             return (by_ok && run_measured).then_some(Route::ModalOk);
         }
@@ -104,28 +104,54 @@ impl Session {
             let returned = run.phase == PageRunPhase::Returned && !asked.via_action && !asked.test_close;
             return (matches!(page_type(st), "card" | "list") && (by_handler || returned)).then_some(Route::PageRun);
         }
-        // corpus PR 2985: <Type>_OpenEdit_Close, _OpenView_Close, _OpenNew_Close and <Type>_Open{Edit,View}_Ok.
-        let close = asked.by_test_close()
-            && matches!(
-                (page_type(st), host.mode),
-                ("card", PageMode::Edit | PageMode::View | PageMode::New)
-                    | ("list", PageMode::Edit | PageMode::View)
-                    | ("document" | "listplus" | "worksheet", PageMode::Edit)
-            );
+        if !host.opened_by_test {
+            return None;
+        }
+        // corpus PR 2985: <Type>_OpenEdit_Close, _OpenView_Close, _OpenNew_Close and <Type>_Open{Edit,View}_Ok. BC does not
+        // open a Worksheet with OpenNew, so that close keeps the earlier order.
+        let close = match host.mode {
+            PageMode::Edit | PageMode::View => PAGE_TYPES.contains(&page_type(st)),
+            PageMode::New => matches!(page_type(st), "card" | "list" | "document" | "listplus"),
+        };
+        if asked.by_test_close() {
+            return close.then_some(Route::TestClose);
+        }
         let ok =
             test_ok && matches!(page_type(st), "card" | "list") && matches!(host.mode, PageMode::Edit | PageMode::View);
-        (host.opened_by_test && (close || ok)).then_some(Route::TestOpened)
+        ok.then_some(Route::TestOk)
     }
 
-    /// Whether an error a part raises on `route` is measured and served: a Card host, which the test opened with OpenEdit or
-    /// ran modally (corpus PR 2985: SubscriberRaises_*, TriggerRaises_*). A Page.Run page keeps the earlier answer.
-    fn part_raise_measured(&self, st: &St, route: Route) -> bool {
-        self.declared_page_type(st) == "card"
-            && match route {
-                Route::ModalOk => true,
-                Route::TestOpened => st.borrow().mode == PageMode::Edit,
-                Route::PageRun => false,
+    /// Whether a refusal of `part` on `route` ends the close as measured, by its trigger (`by_trigger`) or a subscriber.
+    /// `ModalOk` and `TestClose`: always, no page type, part kind or area changes it (corpus PR 2985: Refuse*, Veto*). At the
+    /// test's own OK a CardPart or FactBox part whose subscriber refuses has no cell, and neither has a refusing CardPart of
+    /// the FactBoxes area.
+    fn part_refusal_measured(&self, st: &St, part: &St, route: Option<Route>, by_trigger: bool) -> bool {
+        let list_part = self.declared_page_type(part) == "listpart";
+        let in_factboxes = self.part_in_factboxes(st, part);
+        match route {
+            Some(Route::ModalOk | Route::TestClose) => true,
+            Some(Route::TestOk) if by_trigger => list_part || !in_factboxes,
+            Some(Route::TestOk) => list_part && !in_factboxes,
+            Some(Route::PageRun) | None => false,
+        }
+    }
+
+    /// Whether the error `e` of `part` on `route` ends the close as measured. `ModalOk` and `TestClose`: always, whether the
+    /// trigger or a subscriber raised it and whatever the trigger answered (corpus PR 2985: SubscriberRaises_*,
+    /// TriggerRaises_*, RaiseAfterRefusal_*). At the test's own OK an error with a text, on a page opened for editing: any
+    /// raise after a refusal, else one of a ListPart in the content area of a Card.
+    fn part_raise_measured(&self, st: &St, part: &St, route: Option<Route>, refused: bool, e: &AlError) -> bool {
+        match route {
+            Some(Route::ModalOk | Route::TestClose) => true,
+            Some(Route::TestOk) => {
+                let content_list_part =
+                    self.declared_page_type(part) == "listpart" && !self.part_in_factboxes(st, part);
+                !is_empty_error(e)
+                    && st.borrow().mode == PageMode::Edit
+                    && (refused || (self.declared_page_type(st) == "card" && content_list_part))
             }
+            Some(Route::PageRun) | None => false,
+        }
     }
 
     /// Puts the open `parts` of `st` into the order the close asks and closes them, and asks each one with the action None.
@@ -153,21 +179,13 @@ impl Session {
         } else {
             self.no_source_host_part_close_order(st, parts)?;
         }
-        let host_raise_measured = route.is_some_and(|route| self.part_raise_measured(st, route));
         let modal = st.borrow().modal;
         for part in parts.iter() {
             if !part.borrow().parts.is_empty() {
                 return unsupported("closing a host whose part page has parts of its own (close order not pinned)");
             }
-            // The part kinds with a cell: a raise and a refusal from a ListPart in the content area (corpus PR 2985:
-            // SubscriberRaises_MessageHandler, VetoSubscriber1_Close), a refusal also from a ListPart in the FactBoxes area
-            // (Box_Veto_Close) and from a CardPart in the content area (CardPart_Veto_Close).
-            let list_part = self.declared_page_type(part) == "listpart";
-            let in_factboxes = self.part_in_factboxes(st, part);
-            let raise_measured = host_raise_measured && list_part && !in_factboxes;
-            let modal_list_part = route == Some(Route::ModalOk) && list_part && !in_factboxes;
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
-                Err(Signal::Error(e)) if raise_measured && !is_empty_error(&e) => {
+                Err(Signal::Error(e)) if self.part_raise_measured(st, part, route, false, &e) => {
                     return self.part_close_raised(st, e, asked, false);
                 }
                 Err(Signal::Error(_)) => {
@@ -175,42 +193,18 @@ impl Session {
                 }
                 other => other? == Some(false),
             };
-            // The measured rule applies to this part. A CardPart or a FactBox part whose subscriber refuses the test's own OK
-            // of a test-opened or Page.Run page has no cell, and neither has a refusing CardPart in the FactBoxes area.
-            let mut serves = matches!(route, Some(Route::ModalOk | Route::TestOpened))
-                && (list_part || !in_factboxes)
-                && (refused || route == Some(Route::ModalOk) || !asked.by_ok() || (list_part && !in_factboxes));
+            let mut serves = self.part_refusal_measured(st, part, route, refused);
             // A part is asked as the page is: the subscribers run after a trigger that refused, too.
             let after_refusal = refused && serves && self.query_close_subscribed(part);
             if after_refusal {
                 assume(Assumption::PartCloseOrderLastFirst);
             }
-            // A raise after the trigger refused is measured on every served host and part kind, not only where a raise
-            // after an allowing trigger is (corpus PR 2985, "LT MXR Close Routes", the RaiseAfterRefusal tests);
-            // at the test's OK only on a page opened for editing.
-            let raises_after_refusal = after_refusal && (modal || !asked.by_ok() || st.borrow().mode == PageMode::Edit);
             let mut vetoed = false;
             if !refused || after_refusal {
                 match self.page_event(part, "onqueryclosepageevent", Some(true), None) {
                     Ok(allowed) => vetoed = !allowed,
-                    Err(Signal::Error(e)) if (raise_measured || raises_after_refusal) && !is_empty_error(&e) => {
+                    Err(Signal::Error(e)) if self.part_raise_measured(st, part, route, refused, &e) => {
                         return self.part_close_raised(st, e, asked, refused);
-                    }
-                    // Error('') is shown to nobody and stays the last error: a modal Card and List and TestPage.Close
-                    // (corpus PR 2985, "LT MXE Caught Raise": Card_RN_No, List_AN_No, CardClose_RN_No). The OK of a
-                    // test-opened page asks once more (CardOk_RN_No), which this close cannot do.
-                    Err(Signal::Error(e))
-                        if is_empty_error(&e)
-                            && (modal || !asked.by_ok())
-                            && (raise_measured || raises_after_refusal || modal_list_part) =>
-                    {
-                        assume(Assumption::PartCloseOrderLastFirst);
-                        st.borrow_mut().close.refused_by_error(&e.code);
-                        self.hold_error(*e)?;
-                        if modal {
-                            st.borrow_mut().close.part_raise_shown();
-                        }
-                        return Ok(false);
                     }
                     // An unmeasured error after the refusal: the close answers as it does without the subscribers.
                     Err(Signal::Error(_)) if refused => serves = false,
@@ -254,8 +248,19 @@ impl Session {
     ) -> Result<bool, Signal> {
         assume(Assumption::PartCloseOrderLastFirst);
         let test_ok = asked.by_ok();
-        let unshown = e.clone();
         let modal = st.borrow().modal;
+        // Error('') is shown to nobody and stays the last error (corpus PR 2985, "LT MXE Caught Raise": Card_RN_No,
+        // List_AN_No, CardClose_RN_No). The OK of a test-opened page asks once more (CardOk_RN_No), which this close cannot
+        // do (`part_raise_measured`).
+        if is_empty_error(&e) {
+            st.borrow_mut().close.refused_by_error(&e.code);
+            self.hold_error(*e)?;
+            if modal {
+                st.borrow_mut().close.part_raise_shown();
+            }
+            return Ok(false);
+        }
+        let unshown = e.clone();
         let raised = if self.unhandled_ui_is(&e, UiKind::Confirm) || self.unhandled_ui_is(&e, UiKind::Message) {
             st.borrow_mut().close.refused_by_error(&e.code);
             e.code = "TestWrapped".into();

@@ -443,7 +443,7 @@ codeunit 78733 "NPC Route Tests"
         Log.Check('D.q');
     end;
 
-    // No cell for a raise on a View page: main's answer, the subscriber's error as it is.
+    // Standalone cell V_1SR: a View page shows the error as an OpenEdit page does, and no handler takes it.
     [Test]
     procedure PartSubscriberRaises_ViewPage_Close()
     var
@@ -452,7 +452,7 @@ codeunit 78733 "NPC Route Tests"
         OpenRunPartD('error');
         P.OpenView();
         asserterror P.Close();
-        CheckError('from the subscriber');
+        CheckError('Unhandled UI: Message from the subscriber');
         Mode.SetMode('');
     end;
 

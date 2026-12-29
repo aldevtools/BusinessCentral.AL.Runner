@@ -1,5 +1,5 @@
 # key	entry
-NPC Kind Tests::CardPartInFactBoxes_SubscriberRefuses_Close	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
+NPC Kind Tests::CardPartInFactBoxes_SubscriberRefuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell C_12_V
 NPC Refused Tests::CardPart_SubscriberRefuses_Ok	ASSUMED part-close-order-last-first,ran-after-refused-step (corpus PR 2985): cell VetoCardPart_ModalOk
 NPC Refused Tests::FactBoxLast_FactBoxRefuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefuseFactBox_Close
 NPC Refused Tests::PageRun_PartRefuses_Ok	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
@@ -18,9 +18,9 @@ NPC Route Tests::PartSubscriberRaises_Close	ASSUMED part-close-order-last-first 
 NPC Route Tests::PartSubscriberRaises_Close_NoMessageHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_Close_NoHandler
 NPC Route Tests::PartSubscriberRaises_Ok_NoMessageHandler	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_Ok_NoHandler
 NPC Route Tests::PartSubscriberRaises_Ok_PageStaysOpen	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberRaises_MessageHandler
-NPC Route Tests::PartSubscriberRaises_ViewPage_Close	ASSUMED part-close-order-last-first (corpus PR 2985): a View page has no raise cell and keeps main's answer; flagged for the subscribers after the refusing trigger
+NPC Route Tests::PartSubscriberRaises_ViewPage_Close	ASSUMED part-close-order-last-first (corpus PR 2985): cell RaiseAfterRefusal_OpenView_Close
 NPC Route Tests::SubscriberAfterRefusal_Confirm	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberConfirm_AfterRefusingTrigger
-NPC Route Tests::SubscriberAfterRefusal_Error	ASSUMED part-close-order-last-first (corpus PR 2985): the subscribers run after the refusing trigger and their error ends the close (cell SubscriberRaises_MessageHandler); the two steps are not in one cell
+NPC Route Tests::SubscriberAfterRefusal_Error	ASSUMED part-close-order-last-first (corpus PR 2985): the subscribers run after the refusing trigger and their error ends the close, cell RaiseAfterRefusal_Close
 NPC Route Tests::SubscriberAfterRefusal_Message	ASSUMED part-close-order-last-first (corpus PR 2985): cell SubscriberConfirm_AfterRefusingTrigger, a Message statement reaches its handler the same way
 NPC Route Tests::SubscriberPart_Refuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Tests::CardWithSource_Ok	ASSUMED part-close-order-last-first (corpus PR 2985)
@@ -34,8 +34,11 @@ NPC Unseen Tests::TwoInstances_CloseCodeReadsRec	ASSUMED part-close-order-last-f
 NPC Raise Tests::Card_Empty_ModalOk	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_AN_No
 NPC Raise Tests::List_Empty_ModalOk	ASSUMED part-close-order-last-first (corpus PR 2985): cell List_AN_No
 NPC Raise Tests::Card_Empty_TestClose	ASSUMED part-close-order-last-first (corpus PR 2985): cell CardClose_AN_No
-NPC Raise Tests::Card_Empty_TestOk	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
 NPC Raise Tests::Card_Raise_HandlerCatches_Returns	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_S_AN_return
 NPC Raise Tests::Card_Raise_HandlerCatches_Cancels	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_S_AN_cancel
 NPC Raise Tests::Card_Raise_HandlerCatches_RaisesOwn	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_S_AN_own
-NPC Raise Tests::List_Raise_HandlerCatches_Returns	ASSUMED part-close-order-last-first (corpus PR 2985): cell List_S_AN_return is not served: the walk has the measured order and RunModal gives OK, but the caught error comes out as it is, where BC shows it as a message
+NPC Raise Tests::List_Raise_HandlerCatches_Returns	ASSUMED part-close-order-last-first (corpus PR 2985): cell List_S_AN_return
+NPC Raise Tests::Worksheet_Raise_ModalOk	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell Om_9SA
+NPC Raise Tests::Worksheet_Raise_ViewClose	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell Vm_9SA
+NPC Tests::Worksheet_Ok	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell O_9_P
+NPC Kind Tests::CardPartSubscriberRaises_Close	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell E_2SA

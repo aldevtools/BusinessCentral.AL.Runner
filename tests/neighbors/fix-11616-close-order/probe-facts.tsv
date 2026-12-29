@@ -26,12 +26,30 @@ part page type	CardPart	corpus-pr2401:"LT MX Close Events A"/HTNN_KTNN_Ok_VarAct
 refusing part kind	ListPart in content	corpus-pr2985:"LT MXR Close Routes"/VetoSubscriber1_Close
 refusing part kind	ListPart in FactBoxes	corpus-pr2985:"LT MXR Close Routes"/RefuseFactBox_Close
 refusing part kind	CardPart in content	corpus-pr2985:"LT MXR Close Routes"/VetoCardPart_Close
-refusing part kind	CardPart in FactBoxes	NOT MEASURED no probe cell
+refusing part kind	CardPart in FactBoxes	standalone app of round 4 (corpus PR 2985 case to add): O_12_R, C_12_R, C_12_V
 raising part kind	ListPart in content	corpus-pr2985:"LT MXR Close Routes"/SubscriberRaises_Close_NoHandler
-raising part kind	CardPart in content	NOT MEASURED no probe cell
-raising part kind	ListPart in FactBoxes	NOT MEASURED no probe cell
-raising host	Card run modally	corpus-pr2985:"LT MXR Close Routes"/SubscriberConfirm_Modal_NoHandler
-raising host	Card opened with OpenEdit	corpus-pr2985:"LT MXR Close Routes"/SubscriberRaises_MessageHandler
+raising part kind	CardPart in content	standalone app of round 4 (corpus PR 2985 case to add): O_2SA, E_2SA, O_2_TS
+raising part kind	ListPart in FactBoxes	standalone app of round 4 (corpus PR 2985 case to add): O_11_SA, C_11_SA
+raising part kind	CardPart in FactBoxes	standalone app of round 4 (corpus PR 2985 case to add): O_12_SA, C_12_SA
+raising host, modal OK	Card	standalone app of round 4 (corpus PR 2985 case to add): O_1SA, O_1SR, O_1EA, O_1ER
+raising host, modal OK	List	standalone app of round 4 (corpus PR 2985 case to add): O_3SA, O_3SR, O_3EA, O_3ER
+raising host, modal OK	Document	standalone app of round 4 (corpus PR 2985 case to add): O_5SA, O_5SR, O_5EA, O_5ER
+raising host, modal OK	ListPlus	standalone app of round 4 (corpus PR 2985 case to add): O_7SA, O_7SR, O_7EA, O_7ER
+raising host, modal OK	Worksheet	standalone app of round 4 (corpus PR 2985 case to add): O_9SA, O_9SR, O_9EA, O_9ER
+raising host, TestPage.Close	Card	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_Close
+raising host, TestPage.Close	List	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_List_Close
+raising host, TestPage.Close	Document	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_Document_Close
+raising host, TestPage.Close	ListPlus	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_ListPlus_Close
+raising host, TestPage.Close	Worksheet	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_Worksheet_Close
+open mode of a raise at TestPage.Close	OpenEdit	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_Close
+open mode of a raise at TestPage.Close	OpenView	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_OpenView_Close
+open mode of a raise at TestPage.Close	OpenNew	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_OpenNew_Close
+open mode of a raise at TestPage.Close	left open at test end	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusalLeft_2_Read
+answer of the trigger before a subscriber raises	false	corpus-pr2985:"LT MXR Close Routes"/RaiseAfterRefusal_Close
+answer of the trigger before a subscriber raises	true	corpus-pr2985:"LT MXR Close Routes"/SubscriberRaises_MessageHandler
+plain modal OK of the host	Document	standalone app of round 4 (corpus PR 2985 case to add): O_5_P, F_5_L_P, F_5_S_P, F_5_T_P
+plain modal OK of the host	ListPlus	standalone app of round 4 (corpus PR 2985 case to add): O_7_P, F_7_L_P, F_7_S_P, F_7_T_P
+plain modal OK of the host	Worksheet	standalone app of round 4 (corpus PR 2985 case to add): O_9_P, F_9_L_P, F_9_S_P, F_9_T_P
 raise source	part trigger	corpus-pr2985:"LT MXR Close Routes"/TriggerRaises_Close_NoHandler
 raise source	part subscriber	corpus-pr2985:"LT MXR Close Routes"/SubscriberRaises_Close_NoHandler
 part count	0	corpus-pr2401:"LT MX Close Events B"/LH0_Var_Ok

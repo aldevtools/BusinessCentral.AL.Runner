@@ -49,7 +49,7 @@ codeunit 78745 "NPC Kind Tests"
     begin
         P.OpenEdit();
         asserterror P.Close();
-        if GetLastErrorText() <> 'from the card part' then
+        if GetLastErrorText() <> 'Unhandled UI: Message from the card part' then
             Error('got <%1>', GetLastErrorText());
     end;
 
