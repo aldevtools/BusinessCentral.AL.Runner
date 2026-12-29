@@ -930,17 +930,13 @@ fn run_license(
 /// The emit version of the build the run uses (`al_testrun::emit_version`), read when the missing-object error first needs
 /// it; a server keeps it for its next request of that build. The build is the one the Microsoft apps came from; when
 /// every dependency was on disk (`--package-cache`, `--dep`, `.alpackages`) no artifact chose one, and it is the build
-/// `--bc-version` names exactly (al-runner issue 9714). No build: none.
+/// `--bc-version` names exactly (`run_build::named`, al-runner issue 9714). No build: none.
 fn run_emit_version(
     a: &TestArgs,
     warm: Option<&mut WarmCtx>,
     dependencies: &deps::Dependencies,
 ) -> al_vm::emit_version::EmitVersion {
-    let named = || {
-        a.bc_version
-            .as_deref()
-            .and_then(|v| al_deps::build::BuildId::parse(v).ok())
-    };
+    let named = || crate::run_build::named(a.bc_version.as_deref());
     let Some(run_build) = dependencies.build.as_ref().map(|u| u.build.clone()).or_else(named) else {
         return Default::default();
     };
@@ -1619,9 +1615,18 @@ fn test_inner(
         .collect();
 
     laps.lap(Part::Prepare);
+    let (run_build, build_note) = crate::run_build::of_run(
+        dependencies.build.as_ref(),
+        a.bc_version.as_deref(),
+        crate::run_build::system_version(&dependencies),
+        &provision,
+    );
+    if let Some(note) = build_note {
+        eprintln!("{note}");
+    }
     let (sidecar_cfg, renderer) = crate::service_tier::sidecar_and_renderer(
         a,
-        dependencies.build.as_ref(),
+        run_build.as_ref(),
         u32::from(chosen.target.bc.major),
         source_root(),
     );
