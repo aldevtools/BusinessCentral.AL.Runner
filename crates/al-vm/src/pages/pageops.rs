@@ -440,9 +440,7 @@ impl Session {
         if let Some(v) = self.answer_after_swallowed_part_save(st, name, None, args)? {
             return Ok(v);
         }
-        if method.recv() != PageRecv::Page {
-            self.refuse_unbuilt_call_on_refilled_page(st, name)?;
-        }
+        self.refuse_unbuilt_call_on_refilled_page(st, method.recv(), name)?;
         // The page's own calls (`CurrPage.Update`) come through here too and are not the client's.
         if method.recv() != PageRecv::Page && !matches!(name, PageMethod::First | PageMethod::Next) {
             st.borrow_mut().client_arrival.step = super::state::client_arrival::Step::Other;

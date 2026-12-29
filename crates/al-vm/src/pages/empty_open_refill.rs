@@ -6,7 +6,7 @@ use super::state::ValidateStart;
 use super::state::client_arrival::{Step, StoredFill};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::page_op::PageMethod;
+use al_builtins::page_op::{PageMethod, PageRecv};
 
 impl Session {
     /// The client reads from Rec's row to the end of the window, that row again when it moved, the rows before it, then the row
@@ -311,22 +311,29 @@ impl Session {
 
     /// A call of the test on a page `refilled_get_record_only` accepts. Measured: the moves, `GoToKey`, `Expand`, `IsExpanded`,
     /// `Close` and `OK`; a filter ends BC's reads on the last row and not on the client's, which is not built.
-    pub(super) fn refuse_unbuilt_call_on_refilled_page(&self, st: &St, call: PageMethod) -> Result<(), Signal> {
-        let built = matches!(
-            call,
-            PageMethod::First
-                | PageMethod::Next
-                | PageMethod::Previous
-                | PageMethod::Last
-                | PageMethod::GoToKey
-                | PageMethod::Expand
-                | PageMethod::IsExpanded
-                | PageMethod::Close
-                | PageMethod::OK
-                | PageMethod::Filter
-                | PageMethod::Caption
-                | PageMethod::Editable
-        );
+    pub(super) fn refuse_unbuilt_call_on_refilled_page(
+        &self,
+        st: &St,
+        recv: PageRecv,
+        call: PageMethod,
+    ) -> Result<(), Signal> {
+        // The page's own calls (`CurrPage.Update`) are not the test's.
+        let built = recv == PageRecv::Page
+            || matches!(
+                call,
+                PageMethod::First
+                    | PageMethod::Next
+                    | PageMethod::Previous
+                    | PageMethod::Last
+                    | PageMethod::GoToKey
+                    | PageMethod::Expand
+                    | PageMethod::IsExpanded
+                    | PageMethod::Close
+                    | PageMethod::OK
+                    | PageMethod::Filter
+                    | PageMethod::Caption
+                    | PageMethod::Editable
+            );
         if !built && self.refilled_get_record_only(st) {
             return self.refuse_row_after_update();
         }
