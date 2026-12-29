@@ -52,14 +52,6 @@ codeunit 50250 "SH T1"
     end;
 
     [Test]
-    procedure T5_HeldTriggerFed()
-    var
-        FedHolder: Codeunit "SH Fed Holder";
-    begin
-        Error('OBS %1', FedHolder.Dump());
-    end;
-
-    [Test]
     procedure T6_AskInTest()
     var
         Fresh: Record "SH Test Fresh";
@@ -113,5 +105,20 @@ codeunit 50252 "SH T3"
         Hold: Codeunit "SH Holder";
     begin
         Error('OBS %1', Hold.Dump());
+    end;
+}
+
+// Last, so that its refusal marks no other test in this one session.
+codeunit 50253 "SH T4"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure T1_HeldTriggerFed()
+    var
+        FedHolder: Codeunit "SH Fed Holder";
+    begin
+        Error('OBS %1', FedHolder.Dump());
     end;
 }

@@ -619,8 +619,8 @@ codeunit 50127 "TY Other FaceUnassigned"
     end;
 }
 
-// A listed type (Decimal) in a codeunit the setup ask reaches too: its fill order against the login's reads is not
-// measured, so it keeps main's answer.
+// A listed type (Decimal) in a codeunit that a setup-ask subscriber writes too: its fill order against the login's
+// reads is not measured, so it keeps main's answer.
 codeunit 50128 "TY Other AskFed"
 {
     SingleInstance = true;
@@ -643,6 +643,8 @@ codeunit 50128 "TY Other AskFed"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure OnAsk(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
     begin
+        if TableId = 0 then
+            D := 2.5;
     end;
 }
 

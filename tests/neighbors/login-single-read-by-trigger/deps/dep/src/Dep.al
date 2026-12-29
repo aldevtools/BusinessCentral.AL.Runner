@@ -165,6 +165,25 @@ codeunit 50203 "SH Asked"
     end;
 }
 
+// The repro's own implementation: its touch count must not add to the other holders'.
+codeunit 50211 "SH Repro Impl" implements "SH Cache"
+{
+    SingleInstance = true;
+
+    var
+        Touches: Integer;
+
+    procedure Touch()
+    begin
+        Touches += 1;
+    end;
+
+    procedure Count(): Integer
+    begin
+        exit(Touches);
+    end;
+}
+
 codeunit 50204 "SH Cache Holder"
 {
     SingleInstance = true;
@@ -175,7 +194,7 @@ codeunit 50204 "SH Cache Holder"
 
     procedure Get(): Interface "SH Cache"
     var
-        Impl: Codeunit "SH Cache Impl";
+        Impl: Codeunit "SH Repro Impl";
     begin
         if not IsSet then begin
             ActiveCache := Impl;
