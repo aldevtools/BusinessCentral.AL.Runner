@@ -699,7 +699,7 @@ mod tests {
     }
 
     /// Issue 8389: a Decimal field with places, in a standard format or a lone `<Standard Format,N>` string, takes no length:
-    /// no case measures one. The Length cells of corpus:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithTheFewestPlaces
+    /// no case measures one. The Length cells of corpus-pr3028:"LT Dec Field Fmt Strings"/Length_AppliesToTheTextWithTheFewestPlaces
     /// are all other strings.
     #[test]
     fn a_decimal_field_with_places_and_a_length_refuses() {
