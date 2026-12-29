@@ -924,6 +924,53 @@ fn a_record_parameter_over_an_assigned_variant_shares_its_table() {
     assert_eq!(last(&["AssignAfterInsert", "RecordParameterAsResult"]).0, "1");
 }
 
+/// `src/BaseGlobals.al` of the neighbor app: each of its tests ends in `Error` with the rows it saw.
+const BASE_GLOBALS: &str =
+    include_str!("../../../../tests/neighbors/variant-temp-record-moves/src/BaseGlobals.al");
+
+/// The text test `routine` of the neighbor app ends with, and whether it marked an assumption.
+fn base_globals(routine: &str) -> (String, bool) {
+    al_builtins::assumptions::clear_hits();
+    match al_testkit::run_in(BASE_GLOBALS, "VBG Tests", routine) {
+        Err(al_builtins::native::Signal::Error(e)) => (e.message, marked()),
+        other => panic!("{routine}: {other:?}"),
+    }
+}
+
+/// A protected Variant variable of a base page or table that an extension reads or sets is a global as any other: a move out
+/// of it or into it keeps the table, and an "assigned" one gives an empty table.
+#[test]
+fn a_protected_variant_of_the_base_object_moves_as_a_global() {
+    for (routine, rows) in [
+        ("B01_PageGlobalReadInExtension", "rows=3"),
+        ("B02_PageElementReadInExtension", "rows=3"),
+        ("B03_PageGlobalReadThenInsert", "V=4 base=4 tmp=4"),
+        ("B04_PageGlobalSetInExtension", "rows=3"),
+        ("B05_PageGlobalResultOfExtension", "rows=3"),
+        ("B06_PageGlobalByValueInExtension", "rows=3"),
+        ("B07_AssignedPageGlobalReadInExtension", "V=0 base=0"),
+        ("B08_TableGlobalReadInExtension", "rows=3"),
+        ("B10_TableGlobalOfOtherRecordRead", "rows=3"),
+    ] {
+        assert_eq!(base_globals(routine), (rows.into(), true), "{routine}");
+    }
+}
+
+/// A ternary with one Variant arm is a Variant, whichever arm is taken: its content moves on, and a record variable of the
+/// other arm gives its own table. A ternary of two records is a record: `V := c ? A : B` is a by-value copy, and no move.
+#[test]
+fn a_ternary_with_one_variant_arm_moves_as_a_variant() {
+    for (routine, rows, flagged) in [
+        ("T01_TernaryConstantArmNotTaken", "V=4 P=4", true),
+        ("T02_TernaryRecordArmNotTaken", "V=4 P=4 own=1", true),
+        ("T03_TernaryRecordArmTaken", "V=2 P=3 own=2", true),
+        ("T04_TernaryConstantArmFromAssigned", "W=0 V=0", true),
+        ("T05_TernaryOfTwoRecords", "V=0 A=3", false),
+    ] {
+        assert_eq!(base_globals(routine), (rows.into(), flagged), "{routine}");
+    }
+}
+
 /// The move alone notes nothing: a read of the moved record's field values (the source's current row) stays clean, also after
 /// the Enqueue and Dequeue moves of a library that keeps Variants in an array.
 #[test]

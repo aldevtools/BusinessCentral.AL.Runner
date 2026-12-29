@@ -53,10 +53,12 @@ pub(crate) enum VariantSource {
         routine: usize,
         on_variable: bool,
     },
-    /// A global or an array element: a Variant source when its declared type is Variant.
+    /// A global (also a protected one of the base object in an extension, cells B01-B08 and B10 of the neighbor app) or an
+    /// array element: a Variant source when its declared type is Variant. The lowering refuses a Variant of another extension.
     Place(ir::Place),
-    /// `c ? a : b` with both arms of these forms: a Variant source when both are.
-    Ternary(Box<[VariantSource; 2]>),
+    /// `c ? a : b` with an arm of these forms (`None`: the arm has another form): a Variant source when one arm is, whichever
+    /// arm is taken. A record variable of the other arm gives its own table (cells T01-T04 of the neighbor app).
+    Ternary(Box<[Option<VariantSource>; 2]>),
     /// A call through an interface (its targets): a Variant source when the method returns a Variant.
     Interface(Vec<(usize, usize)>),
 }
@@ -86,7 +88,12 @@ pub(crate) fn source_of(inner: &ir::Expr, locals: &[RtType], params: usize, by_v
                 VariantSource::Local(*j)
             })
         }
-        ir::Expr::Load(p @ (ir::Place::Global(_) | ir::Place::Index(..))) => Some(VariantSource::Place(p.clone())),
+        ir::Expr::Load(
+            p @ (ir::Place::Global(_)
+            | ir::Place::BaseGlobal(_)
+            | ir::Place::RecGlobal(..)
+            | ir::Place::Index(..)),
+        ) => Some(VariantSource::Place(p.clone())),
         ir::Expr::Call {
             object,
             routine,
@@ -98,10 +105,15 @@ pub(crate) fn source_of(inner: &ir::Expr, locals: &[RtType], params: usize, by_v
             routine: *routine,
             on_variable: matches!(instance.as_deref(), Some(ir::Expr::Load(ir::Place::Global(_)))),
         }),
-        ir::Expr::Ternary(_, a, b) => Some(VariantSource::Ternary(Box::new([
-            source_of(a, locals, params, by_var)?,
-            source_of(b, locals, params, by_var)?,
-        ]))),
+        ir::Expr::Ternary(_, a, b) => {
+            // An arm that is no Variant is converted into the ternary's type.
+            let arm = |e: &ir::Expr| match e {
+                ir::Expr::Convert(RtType::Variant, x) => source_of(x, locals, params, by_var),
+                x => source_of(x, locals, params, by_var),
+            };
+            let arms = [arm(a), arm(b)];
+            (arms.iter().any(Option::is_some)).then(|| VariantSource::Ternary(Box::new(arms)))
+        }
         ir::Expr::InterfaceCall { targets, .. } => Some(VariantSource::Interface(targets.clone())),
         _ => None,
     }
@@ -232,7 +244,7 @@ impl Session {
             VariantSource::ByValueParam | VariantSource::VarParam | VariantSource::Local(_) => true,
             VariantSource::Call { object, routine, .. } => returns_variant((*object, *routine)),
             VariantSource::Place(p) => matches!(self.place_type(p, f), RtType::Variant),
-            VariantSource::Ternary(arms) => arms.iter().all(|a| self.is_variant_source(a, f)),
+            VariantSource::Ternary(arms) => arms.iter().flatten().any(|a| self.is_variant_source(a, f)),
             // Every target has the interface's signature; a default-body entry names no routine of its codeunit.
             VariantSource::Interface(targets) => targets
                 .iter()
