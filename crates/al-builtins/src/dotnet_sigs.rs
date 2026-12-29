@@ -56,8 +56,10 @@ pub const GROUP_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.Grou
 pub const ROLE_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.RoleInfo";
 pub const SERVICE_PLAN_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.ServicePlanInfo";
 pub const SKU_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.SkuInfo";
+/// The type of `SkuInfo.PrepaidUnits`.
+pub const LICENSE_UNITS_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo";
 pub const GRAPH_LIST: &str = "<collection of the in-memory Graph>";
-/// The walk of a `foreach` over a [`GRAPH_LIST`].
+/// The walk of a `foreach` or `GetEnumerator` over a [`GRAPH_LIST`].
 pub const GRAPH_LIST_ENUMERATOR: &str = "<walk over a collection of the in-memory Graph>";
 pub const USER_ACCOUNT_HELPER: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper";
 /// The array `NavUserAccountHelper.GetPermissionSetRelations` answers and one of its items (System Application
@@ -252,6 +254,20 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (SERVICE_PLAN_INFO, "CapabilityStatus", Ret::Text),
     (SKU_INFO, "SkuInfo", Ret::Object),
     (SKU_INFO, "ServicePlans", Ret::Object),
+    (SKU_INFO, "SkuId", Ret::Object),
+    (SKU_INFO, "SkuPartNumber", Ret::Text),
+    (SKU_INFO, "CapabilityStatus", Ret::Text),
+    (SKU_INFO, "ObjectId", Ret::Text),
+    (SKU_INFO, "ConsumedUnits", Ret::Integer),
+    (SKU_INFO, "PrepaidUnits", Ret::Object),
+    (LICENSE_UNITS_INFO, "LicenseUnitsInfo", Ret::Object),
+    (LICENSE_UNITS_INFO, "Enabled", Ret::Integer),
+    (LICENSE_UNITS_INFO, "Suspended", Ret::Integer),
+    (LICENSE_UNITS_INFO, "Warning", Ret::Integer),
+    (GRAPH_LIST, "GetEnumerator", Ret::Object),
+    (GRAPH_LIST_ENUMERATOR, "MoveNext", Ret::Boolean),
+    (GRAPH_LIST_ENUMERATOR, "Current", Ret::Object),
+    (GRAPH_LIST_ENUMERATOR, "Reset", Ret::Void),
     (TENANT_INFO, "InitialDomain", Ret::Text),
     (TENANT_INFO, "CountryLetterCode", Ret::Text),
     (TENANT_INFO, "PreferredLanguage", Ret::Text),
