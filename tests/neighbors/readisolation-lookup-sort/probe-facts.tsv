@@ -54,3 +54,5 @@ buffer Find starts from	find of one primary key	corpus-pr3024:"REC KLC Tests"/Fi
 buffer Find starts from	fields of another variable	NOT MEASURED no cell copies a buffer
 buffer Find starts from	assigned after a read	NOT MEASURED not in this probe
 buffer Find starts from	read under another key	NOT MEASURED not in this probe
+own table written after the read, before Find('>') or Find('<')	yes	NOT MEASURED not in this probe
+own table written after the read, before Find('>') or Find('<')	no	corpus-pr3013:"RIF Matrix Tests"/AfterGet_FindAfter

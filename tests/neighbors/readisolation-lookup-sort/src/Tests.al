@@ -219,6 +219,23 @@ codeunit 76010 "RIN Tests"
         Check(Line, 'B');
     end;
 
+    // No cell has `>` after another variable wrote the table: not run, as on main.
+    [Test]
+    procedure DateTimeLookup_FindGreaterAfterAnotherVariableWrote()
+    var
+        Line: Record "RIN Line";
+        Other: Record "RIN Line";
+    begin
+        Seed();
+        Line.SetCurrentKey("Changed At", "Document No.", "Line No.");
+        Line.Get('B', 10000);
+        Other."Document No." := 'Z';
+        Other."Line No." := 10000;
+        Other.Insert();
+        Line.Find('>');
+        Check(Line, 'C');
+    end;
+
     // Get, Next and each Find form from the middle row of the key.
     local procedure GetAndFinds(var Line: Record "RIN Line"; First: Code[20]; Middle: Code[20]; Last: Code[20])
     var
