@@ -237,3 +237,8 @@ FAW Tests::FindWithoutArgument_AfterSetReadAndSourceWrite_NotRun	REFUSED the ord
 FAW Tests::FindEqual_AfterSetReadAndSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
 FAW Tests::FindEqualGreater_AfterSetReadAndSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
 FAW Tests::FindEqualThatAnswersFalse_ThenNext_ReadsTheRowsOfNow	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after a Find that answers false, BC 28.5
+FUB Tests::FindEqual_AssignedKeyOnAFilledRow_AnswersFalse	ASSUMED flowfield-lookup-key-order corpus PR 3013 (open): Find from an assigned key, BC 28.5
+FUB Tests::FindEqualGreater_AssignedKeyOnABlankRow_FindsIt	ASSUMED flowfield-lookup-key-order corpus PR 3013 (open): Find from an assigned key, BC 28.5
+FUB Tests::FindEqual_BlankRowAfterARead_FindsIt	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): Find after a read under a Code lookup key
+FUB Tests::FindEqual_AssignedKeyOnABlankRow_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+FUB Tests::FindWithoutArgument_AssignedKeyOnABlankRow_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField

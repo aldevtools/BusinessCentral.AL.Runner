@@ -212,9 +212,9 @@ impl Session {
     /// Whether `method` is `Find()` or `Find('=')` from a buffer whose lookups of the key are all blank and were not
     /// filled by a measured read under that key. A row it would find is refused: BC finds nothing there, after a find of
     /// one primary key through a RecordRef (corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank) and from a Record or a
-    /// RecordRef whose primary key was assigned in code, though the row's looked up value is blank too (BC 28 series,
-    /// Code, Integer, Text and Boolean lookups; assumption `flowfield-lookup-key-order`). Through a RecordRef an earlier
-    /// read does not count: not measured here.
+    /// RecordRef whose primary key was assigned in code, though the row's looked up value is blank too
+    /// (corpus-pr3013:"RIF Matrix Tests"/Blank_CodeKey and its Integer, Text and Boolean siblings; assumption
+    /// `flowfield-lookup-key-order`). Through a RecordRef an earlier read does not count: not measured here.
     pub(super) fn equal_on_unread_blank(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<bool, Signal> {
         let equal = matches!(args, []) || matches!(args, [Value::Text(w)] if w.as_str() == "=");
         if method != RecordOp::Find || !equal {
