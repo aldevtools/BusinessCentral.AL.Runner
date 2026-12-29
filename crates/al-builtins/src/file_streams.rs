@@ -4,6 +4,7 @@
 
 use crate::native::{Signal, unsupported};
 use crate::stream::{BlobBuf, BlobRef};
+use crate::stream_state::{StreamState, state};
 use crate::value::{LibraryValue, Value};
 
 /// The `File` stream state of a buffer ([`BlobBuf::file_streams`]).
@@ -19,21 +20,8 @@ pub struct FileStreams {
     pub read: bool,
     /// A `Seek` came after a read from an `InStream` on this file: every later read of a stream on it refuses.
     pub refuse_read: bool,
-    /// A second `File.CreateOutStream` was made on the file: BC gives each stream its own position (corpus PR 2976,
-    /// `File_SecondStream_*`), the runner keeps one. So no position is kept, measured or served from then on: main's result.
-    pub second: bool,
-}
-
-/// Notes a second `OutStream` on the file of `buf` ([`FileStreams::second`]).
-pub(crate) fn second_stream(buf: &mut BlobBuf) {
-    buf.file_streams.second = true;
-    buf.line_breaks.measured_place = None;
-}
-
-/// Whether the stream stands in front of content only because the runner kept it there
-/// (`stream_borrowed::keep_position`): on main it is behind the content, where main refuses a second `OutStream`.
-pub(crate) fn mains_place_is_behind(buf: &BlobBuf) -> bool {
-    buf.xml_position && !buf.bytes.is_empty() && buf.line_breaks.main_end.is_none_or(|(_, end)| end != 0)
+    /// Which `OutStream`s the file has (`stream_state::state` answers it).
+    pub(crate) state: StreamState,
 }
 
 /// Refuses an `OutStream` of an older generation writing after a newer stream was created after a seek on the same file.
@@ -47,10 +35,15 @@ pub fn out_write_check(b: &BlobRef, stream_gen: Option<u32>) -> Result<(), Signa
     }
 }
 
+/// Whether `Query.SaveAsCsv` closed the one `OutStream` of the file. With another stream on it no cell measures the error.
+fn is_closed(buf: &BlobBuf) -> bool {
+    buf.file_streams.closed && state(buf) == StreamState::Only
+}
+
 /// Refuses a write into the `OutStream` of a file that `Query.SaveAsCsv` closed. BC raises an error for each writer; its text and
 /// code are measured for `WriteText` alone ([`write_text_check`]). Main writes on, which passes a test that fails in BC.
 pub fn closed_check(buf: &BlobBuf) -> Result<(), Signal> {
-    if buf.file_streams.closed {
+    if is_closed(buf) {
         return unsupported(
             "a write into the OutStream of a File after Query.SaveAsCsv closed it (the error is measured for WriteText only)",
         );
@@ -63,9 +56,14 @@ pub fn write_text_check(stream: Option<&Value>) -> Result<(), Signal> {
     let Some(Value::Library(_, h)) = stream else {
         return Ok(());
     };
-    let closed = matches!(&*h.borrow(), LibraryValue::OutStream(b, ..) if b.borrow().file_streams.closed);
-    if !closed {
-        return Ok(());
+    match &*h.borrow() {
+        LibraryValue::OutStream(b, _, _, stamp, view) if b.borrow().file_streams.closed => {
+            crate::stream_copy_cut::used(b, crate::stream_copy_cut::stamp_here(*stamp, view));
+            if !is_closed(&b.borrow()) {
+                return Ok(());
+            }
+        }
+        _ => return Ok(()),
     }
     crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteDeclaredEncoding);
     Err(Signal::Error(Box::new(crate::native::AlError {

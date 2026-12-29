@@ -29,6 +29,7 @@
 use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, Signal, unsupported};
 use crate::stream::{BlobBuf, BlobCell, BlobRef, InState, out_buf, render_pending_error, with_in, write_bytes_at_pos};
+use crate::stream_state::{StreamState, state};
 use crate::value::{LibraryValue, Value};
 use std::sync::{Arc, Weak};
 
@@ -400,14 +401,15 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
             buf.write_pos = buf.bytes.len();
             buf.dotnet_ahead = false;
         }
-        (Route::SaveAsCsv, false) if buf.file => buf.file_streams.closed = true,
+        (Route::SaveAsCsv, false) if buf.file => buf.file_streams.closed = state(&buf) == StreamState::Only,
         (Route::Stays | Route::SaveAsCsv, false) => {
             let end = buf.write_pos;
             keep_position(&mut buf, at, (mains && !kept).then_some(end));
         }
         // A second OutStream on old content is not measured: it stays behind its own bytes, as main's.
         (Route::ToTheEnd | Route::TextPort, false)
-            if buf.write_pos < buf.bytes.len() && (kept || buf.line_breaks.out_opens() == 1) =>
+            if buf.write_pos < buf.bytes.len()
+                && (kept || (state(&buf), buf.line_breaks.out_opens()) == (StreamState::Only, 1)) =>
         {
             assume(Assumption::XmlWriteDeclaredEncoding);
             buf.write_pos = buf.bytes.len();
@@ -425,13 +427,12 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
 /// Whether writers of the writer matrix (corpus PR 2976) alone set the stream's position
 /// ([`crate::stream_line_breaks::LineBreakHistory::measured_place`]).
 pub fn position_measured(buf: &BlobBuf) -> bool {
-    buf.line_breaks.measured_place == Some(buf.content_edits)
+    state(buf) == StreamState::Only && buf.line_breaks.measured_place == Some(buf.content_edits)
 }
 
-/// Asked before a measured writer: whether [`position_measured`] holds after it. A second OutStream has its own position in BC,
-/// which the runner does not keep (a File's: [`crate::file_streams::FileStreams::second`]).
+/// Asked before a measured writer: whether [`position_measured`] holds after it.
 pub(crate) fn measured_next(buf: &BlobBuf) -> bool {
-    !buf.file_streams.second && buf.line_breaks.out_opens() <= 1 && (buf.bytes.is_empty() || position_measured(buf))
+    (state(buf) == StreamState::Only && buf.bytes.is_empty()) || position_measured(buf)
 }
 
 /// Records after a measured writer what [`measured_next`] answered before it.
@@ -442,9 +443,9 @@ pub(crate) fn note_measured(buf: &mut BlobBuf, before: bool) {
 }
 
 /// The stream stands at `at` by the rule of assumption `xml-write-declared-encoding`; main's write gives the same bytes and leaves it
-/// at `main_end`, or gives others.
+/// at `main_end`, or gives others. An unmeasured state keeps main's place.
 pub(crate) fn keep_position(buf: &mut BlobBuf, at: usize, main_end: Option<usize>) {
-    if buf.file_streams.second {
+    if !crate::stream_state::measured(buf) {
         return;
     }
     buf.write_pos = at;
@@ -500,8 +501,8 @@ pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -
 /// `xml-write-declared-encoding`. A report as Xml keeps its mark at every position and goes through [`write_routed`].
 fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
     let buf = blob.borrow();
-    // Behind a second OutStream of a File main's answer stays, which leaves the mark out after a `CopyTo(OutStream)` alone.
-    if buf.write_pos == 0 || (buf.file_streams.second && !buf.dotnet_ahead) {
+    // In an unmeasured state main's answer stays, which leaves the mark out after a `CopyTo(OutStream)` alone.
+    if buf.write_pos == 0 || !(buf.dotnet_ahead || crate::stream_state::measured(&buf)) {
         return bytes;
     }
     let unmarked = bytes

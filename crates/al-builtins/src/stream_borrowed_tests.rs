@@ -293,7 +293,9 @@ fn save_as_csv_closes_the_stream_of_a_file_only() {
         let refused = write_routed(&b, b"Q", route);
         assert!(matches!(refused, Err(Signal::Unsupported(_))), "{refused:?}");
     }
-    let raised = crate::file_streams::write_text_check(Some(&out_on(&b)));
+    let stream = LibraryValue::OutStream(b.clone(), Encoding::default(), None, Some(0), Default::default());
+    let stream = Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(stream)));
+    let raised = crate::file_streams::write_text_check(Some(&stream));
     assert!(matches!(raised, Err(Signal::Error(_))), "{raised:?}");
     assert_eq!(&b.borrow().bytes[..], b"CSV");
     clear_hits();

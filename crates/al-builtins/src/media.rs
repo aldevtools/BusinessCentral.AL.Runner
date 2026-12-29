@@ -615,7 +615,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     // holds is refused (`media_word_package`).
     let docx_mark = obj.pending.as_deref() == Some(crate::stream::MEDIA_DOCX_REZIPPED);
     if let Some(Value::Library(_, h)) = a.first() {
-        crate::stream_copy_cut::used_by_platform(&h.borrow());
+        crate::stream_copy_cut::used_by_platform(&h.borrow())?;
     }
     // A placeholder report output exports byte for byte with its mark (`placeholder_output`).
     if let Some(mark) = obj

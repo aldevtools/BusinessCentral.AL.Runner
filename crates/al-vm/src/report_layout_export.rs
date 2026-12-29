@@ -118,7 +118,7 @@ impl Session {
         match args.first() {
             Some(Value::Library(_, h)) => match &*h.borrow() {
                 al_builtins::value::LibraryValue::OutStream(blob, ..) => {
-                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
                     write_routed(blob, bytes, Route::Unmeasured)?
                 }
                 _ => {

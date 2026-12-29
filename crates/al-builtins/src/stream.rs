@@ -2430,18 +2430,21 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
 /// Whether the three steps [`out_buf`] takes before a use of an OutStream change nothing for this one. It asks them all
 /// under one lock: most writes go through a stream on a Blob that nothing else touched.
 fn out_stays(buf: &BlobBuf, stamp: Option<u32>, view: &crate::stream_live_view::View) -> bool {
-    !buf.file && view.rests_on(buf) && crate::stream_copy_cut::use_is_known(buf, stamp)
+    !buf.file
+        && view.rests_on(buf)
+        && crate::stream_copy_cut::use_is_known(buf, stamp)
+        && !crate::stream_state::left_the_rules(buf)
 }
 
 pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Signal> {
     match r {
         Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
-                crate::file_streams::closed_check(&b.borrow())?;
                 if !out_stays(&b.borrow(), *stream_gen, view) {
                     crate::stream_live_view::follow_out(b, view)?;
                     crate::file_streams::out_write_check(b, *stream_gen)?;
-                    crate::stream_copy_cut::used(b, crate::stream_copy_cut::stamp_here(*stream_gen, view));
+                    crate::stream_state::use_stream(b, crate::stream_copy_cut::stamp_here(*stream_gen, view))?;
+                    crate::file_streams::closed_check(&b.borrow())?;
                 }
                 Ok((b.clone(), *e))
             }

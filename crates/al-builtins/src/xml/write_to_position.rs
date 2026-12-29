@@ -551,13 +551,10 @@ pub(super) fn write_ruled(
     let (behind, start, elsewhere) = {
         let buf = b.borrow();
         let behind = behind_a_declaration(&buf);
-        // Of two OutStreams opened on the empty Blob the runner does not know whose position this is until a document was
-        // written; BC gives each its own (`OpenBefore_P_w1252`), so main's answer stays.
-        let shared = !behind && buf.write_pos != 0 && buf.line_breaks.empty_opens > 1;
         // After a `WriteTo` that stopped, only the writes measured behind it are served (`write_at_position`,
         // `write_after_stop`); every other keeps main's answer.
         let stopped = buf.line_breaks.after_stop.is_some() || buf.line_breaks.xml_last.is_some_and(|l| l.stopped);
-        let elsewhere = shared || buf.dotnet_ahead || stopped || buf.file_streams.second;
+        let elsewhere = !crate::stream_state::documents(&buf) || buf.dotnet_ahead || stopped;
         (behind, buf.write_pos, elsewhere)
     };
     // Unindented, `text` ends the line twice after a read declaration with an encoding, BC once (`O0_oL_w1252`, `O0_pL_utf8`).
@@ -609,10 +606,10 @@ pub(super) fn write_ruled(
     let mut buf = b.borrow_mut();
     // Main's write goes behind its bytes; a document without a declaration of its own that resets the shared position too.
     let main_end = as_main.then_some(buf.write_pos);
+    crate::stream_copy_cut::own_positions(&mut buf);
     crate::stream_borrowed::keep_position(&mut buf, after, main_end);
     crate::stream_borrowed::note_measured(&mut buf, measured);
     buf.line_breaks.xml_differs_from_main = false;
-    crate::stream_copy_cut::own_positions(&mut buf);
     Ok(true)
 }
 

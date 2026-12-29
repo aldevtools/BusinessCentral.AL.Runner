@@ -104,7 +104,7 @@ impl Session {
         let blob = match inst.borrow().globals[schema.xp().destination_slot].clone() {
             Value::Library(_, h) => match &*h.borrow() {
                 LibraryValue::OutStream(blob, ..) => {
-                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
                     blob.clone()
                 }
                 // An OutStream variable that no stream was set into.
@@ -136,7 +136,7 @@ impl Session {
         let blob = match inst.borrow().globals[xp.destination_slot].clone() {
             Value::Library(_, h) => match &*h.borrow() {
                 LibraryValue::OutStream(blob, ..) => {
-                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
                     blob.clone()
                 }
                 // An OutStream variable that no stream was set into.

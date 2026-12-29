@@ -1,0 +1,89 @@
+//! One test per state of `stream_state`, and what an unmeasured one gives. The bytes per writer are the neighbor rows of
+//! codeunit 79615.
+
+use super::*;
+use crate::stream::{Encoding, new_blob};
+use crate::stream_borrowed::{Route, keep_position, measured_next, write_routed};
+
+fn file(bytes: &[u8]) -> BlobRef {
+    let b = new_blob();
+    b.borrow_mut().file = true;
+    b.borrow_mut().bytes.extend_from_slice(bytes);
+    b
+}
+
+/// A Blob with an OutStream opened as `opens` says: whether the Blob was empty then.
+fn opened(opens: &[bool]) -> BlobRef {
+    let b = new_blob();
+    for &empty in opens {
+        let mut buf = b.borrow_mut();
+        buf.content_edits += 1;
+        buf.line_breaks.note_out_open(Encoding::default(), empty);
+        crate::stream_copy_cut::opened(&mut buf);
+    }
+    b
+}
+
+fn state_of(b: &BlobRef) -> StreamState {
+    state(&b.borrow())
+}
+
+#[test]
+fn a_file_is_measured_with_one_stream_or_the_newest_on_content() {
+    use StreamState::*;
+    for (content, second, seeked, expected) in [
+        (&b""[..], false, false, Only),
+        (b"OLD", false, false, Newest),
+        (b"OLD", false, true, Newest),
+        (b"OLD", true, true, Newest),
+        (b"", true, true, Unmeasured),
+        (b"", true, false, Unmeasured),
+        (b"OLD", true, false, Unmeasured),
+    ] {
+        let b = file(content);
+        file_out_opened(&mut b.borrow_mut(), second, seeked);
+        assert_eq!(state_of(&b), expected, "{content:?} {second} {seeked}");
+        // Another stream than the last one ends it, and no later one brings it back.
+        use_stream(&b, Some(0)).expect("served");
+        assert_eq!(state_of(&b), expected);
+        use_stream(&b, None).expect("served");
+        file_out_opened(&mut b.borrow_mut(), true, true);
+        assert_eq!(state_of(&b), Unmeasured);
+    }
+    let b = file(b"");
+    file_in_opened(&mut b.borrow_mut());
+    assert_eq!(state_of(&b), Unmeasured);
+}
+
+#[test]
+fn a_blob_is_measured_until_an_older_stream_or_an_in_stream() {
+    use StreamState::*;
+    assert_eq!(state_of(&opened(&[true])), Only);
+    assert_eq!(state_of(&opened(&[true, true])), Unmeasured);
+    let b = opened(&[true, false]);
+    assert_eq!(state_of(&b), Newest);
+    use_stream(&b, Some(1)).expect("served");
+    assert_eq!(state_of(&b), Unmeasured);
+    crate::stream_copy_cut::own_positions(&mut b.borrow_mut());
+    assert_eq!(state_of(&b), Own);
+    b.borrow_mut().line_breaks.in_creates = 1;
+    assert_eq!(state_of(&b), Unmeasured);
+}
+
+#[test]
+fn a_stream_that_leaves_the_measured_states_goes_to_mains_place_or_refuses() {
+    crate::assumptions::clear_hits();
+    let b = file(b"");
+    write_routed(&b, b"QUERY", Route::Stays).expect("served");
+    assert_eq!(b.borrow().write_pos, 0);
+    use_stream(&b, None).expect("main's bytes");
+    assert_eq!((b.borrow().write_pos, b.borrow().xml_position), (5, false));
+    // From here on no rule applies.
+    write_routed(&b, b"Q", Route::Stays).expect("served");
+    assert_eq!(b.borrow().write_pos, 6);
+    assert!(!measured_next(&b.borrow()));
+    let b = file(b"DOC");
+    keep_position(&mut b.borrow_mut(), 1, None);
+    assert!(matches!(use_stream(&b, None), Err(Signal::Unsupported(_))));
+    crate::assumptions::clear_hits();
+}

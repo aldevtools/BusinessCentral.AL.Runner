@@ -468,8 +468,11 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
             return unsupported("File.CreateOutStream on a file opened without WriteMode (error text not pinned)");
         }
         let stream_gen = {
-            let mut buf = s.blob.borrow_mut();
             let second = s.handle.out_streams > 0;
+            // On main the first stream stands behind what it wrote: the guard below asks about that place.
+            let mains_place_is_unknown =
+                second && !s.seeked && crate::stream_borrowed::to_mains_place(&s.blob).is_err();
+            let mut buf = s.blob.borrow_mut();
             let at = if s.seeked {
                 if s.file_pos != 0 {
                     return unsupported(
@@ -480,7 +483,7 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
             } else {
                 // Without a seek `main` refuses a stream once anything wrote at the shared position. Keep that guard: a
                 // second stream on a file a first stream wrote to is not measured.
-                if buf.write_pos != 0 || (second && crate::file_streams::mains_place_is_behind(&buf)) {
+                if buf.write_pos != 0 || mains_place_is_unknown {
                     return unsupported(
                         "File.CreateOutStream after the file was written (where it writes is not pinned)",
                     );
@@ -488,17 +491,16 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
                 0
             };
             buf.write_pos = at;
-            // A Seek chose the position, not a writer (`stream_borrowed::position_measured`).
-            if s.seeked {
-                buf.line_breaks.measured_place = None;
-            }
+            crate::stream_state::file_out_opened(&mut buf, second, s.seeked);
             // A new OutStream after `Query.SaveAsCsv` closed the last one is not measured: main's answer.
             buf.file_streams.closed = false;
             // Without a Seek both streams write in turn, as on main; after a Seek an older stream's place is not measured.
             if s.seeked {
+                // The Seek chose the position, not a writer (`stream_borrowed::position_measured`, `to_mains_place`).
+                buf.xml_position = false;
+                buf.line_breaks.measured_place = None;
+                buf.line_breaks.main_end = None;
                 buf.file_streams.stream_gen = buf.file_streams.stream_gen.wrapping_add(1);
-            } else if second {
-                crate::file_streams::second_stream(&mut buf);
             }
             buf.file_streams.stream_gen
         };
@@ -524,6 +526,7 @@ fn create_in_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> 
             crate::assumptions::assume(crate::assumptions::Assumption::FileSeekWriteLands);
         }
         s.handle.in_streams += 1;
+        crate::stream_state::file_in_opened(&mut s.blob.borrow_mut());
         Ok((s.blob.clone(), s.enc))
     })?;
     match &a[0] {

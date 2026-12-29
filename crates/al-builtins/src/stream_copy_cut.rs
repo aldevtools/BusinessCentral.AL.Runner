@@ -64,11 +64,11 @@ pub(crate) fn moved_in(new: &mut BlobBuf, old: &BlobBuf) {
 /// position is not known keeps the one the Blob has.
 fn turn_to(buf: &mut BlobBuf, stamp: Option<u32>) {
     park(buf);
-    let outs = &mut buf.live_view.outs;
-    outs.current = stamp;
-    if !outs.own {
+    buf.live_view.outs.current = stamp;
+    if crate::stream_state::state(buf) != crate::stream_state::StreamState::Own {
         return;
     }
+    let outs = &mut buf.live_view.outs;
     if let Some(at) = outs.parked.remove(&stamp).filter(|at| *at != buf.write_pos) {
         buf.write_pos = at;
         buf.xml_position = true;
@@ -88,7 +88,10 @@ pub fn used(b: &BlobRef, stamp: Option<u32>) {
     if older {
         b.borrow_mut().live_view.outs.older_used = true;
     }
-    if other {
+    if b.borrow().file {
+        // A File's streams carry the generation of the File, not a stamp of `Outs`.
+        crate::stream_state::file_used(&mut b.borrow_mut(), stamp);
+    } else if other {
         turn_to(&mut b.borrow_mut(), stamp);
     }
 }
@@ -104,11 +107,18 @@ pub(crate) fn use_is_known(buf: &BlobBuf, stamp: Option<u32>) -> bool {
     changed_by_use(buf, stamp) == (false, false)
 }
 
-/// [`used`] for a writer that takes the Blob out of the stream itself (reports, queries, XMLports, media, .NET).
-pub fn used_by_platform(stream: &LibraryValue) {
-    if let LibraryValue::OutStream(b, _, _, stamp, view) = stream {
-        used(b, stamp_here(*stamp, view));
+/// [`crate::stream_state::use_stream`] for a writer that takes the Blob out of the stream itself (reports, queries, XMLports, media,
+/// .NET).
+pub fn used_by_platform(stream: &LibraryValue) -> Result<(), crate::native::Signal> {
+    match stream {
+        LibraryValue::OutStream(b, _, _, stamp, view) => crate::stream_state::use_stream(b, stamp_here(*stamp, view)),
+        _ => Ok(()),
     }
+}
+
+/// Whether each OutStream writes at its own position ([`own_positions`]).
+pub(crate) fn has_own_positions(buf: &BlobBuf) -> bool {
+    buf.live_view.outs.own
 }
 
 /// The stamp of a stream on the buffer it was opened on, `None` once it moved to another.
