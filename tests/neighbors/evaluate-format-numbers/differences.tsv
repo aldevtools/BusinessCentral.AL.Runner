@@ -1,13 +1,13 @@
 # key	entry
 EFN Cells::ArrayElementFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
-EFN Cells::DateShortWithTimeFormat1	ASSUMED evaluate-format-one-two, ran-after-refused-step (corpus PR 3064)
-EFN Cells::DurationNameFormat0	ASSUMED evaluate-format-one-two, ran-after-refused-step (corpus PR 3064)
-EFN Cells::DurationNameFormat2	ASSUMED evaluate-format-one-two, ran-after-refused-step (corpus PR 3064)
-EFN Cells::DurationPairsFormat2	ASSUMED evaluate-format-one-two, ran-after-refused-step (corpus PR 3064)
+EFN Cells::DateShortWithTimeFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationNameFormat0	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationNameFormat2	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationPairsFormat2	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
 EFN Cells::FieldFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
 EFN Cells::GlobalFormat2	ASSUMED evaluate-format-one-two (corpus PR 3064)
 EFN Cells::LocalFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
-EFN Cells::PlatformOptionFormat1	ASSUMED evaluate-format-one-two, ran-after-refused-step (corpus PR 3064)
+EFN Cells::PlatformOptionFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
 EFN Cells::StatementFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
 EFN Cells::VarParameterFormat2	ASSUMED evaluate-format-one-two (corpus PR 3064)
-EFN Cells::DurationUnmeasuredTextFormat2	REFUSED a text with format 2 that nobody measured
+EFN Cells::DurationUnmeasuredTextFormat2	REFUSED Evaluate of `1.5 days` into Duration with format 0
