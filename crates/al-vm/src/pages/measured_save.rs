@@ -15,9 +15,19 @@
 //! `temporary_card_write`.
 
 use super::pinned_shape::{TestCall, TreeCall};
+use super::tree_gap::TreeGap;
 use super::vetoed_insert::Column;
 use super::*;
 use crate::state::UnmeasuredAnswers;
+use al_builtins::page_op::PageMethod;
+
+/// The save of the page's row whose trigger answer ran the assumption (`PageState::preset_save`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PresetSave {
+    InsertYes,
+    InsertNo,
+    Modify,
+}
 
 impl Session {
     /// The column of the cells the page of `st` belongs to; `None` for a page type or part nobody measured.
@@ -94,7 +104,7 @@ impl Session {
             let last = root.borrow().tree_calls.last().copied();
             if let Some(c) = last.filter(|c| part && c.part.is_none() && c.control.is_some()) {
                 unmeasured.no = true;
-                unmeasured.yes = c.call == TestCall::Other(al_builtins::page_op::PageMethod::Invoke);
+                unmeasured.yes = c.call == TestCall::Other(PageMethod::Invoke);
             }
             return Ok(unmeasured);
         }
@@ -114,11 +124,53 @@ impl Session {
     /// Calls on the page before an insert that no cell has: an action of the page was invoked, or the insert is made by
     /// a move on a list.
     fn unmeasured_insert_history(root: &St, column: Column) -> bool {
-        use al_builtins::page_op::PageMethod::{First, Invoke, Last, Next, Previous};
+        use PageMethod::{First, Invoke, Last, Next, Previous};
         let r = root.borrow();
         let action = |c: &TreeCall| c.call == TestCall::Other(Invoke) && c.control.is_some();
         let moving = matches!(r.tree_calls.last().map(|c| c.call), Some(TestCall::Page(First | Last | Next | Previous)));
         r.tree_calls.iter().any(action) || column != Column::Card && moving
+    }
+
+    /// Marks `st` when the answer of its save ran the assumption.
+    pub(super) fn mark_preset_save(&mut self, st: &St, name: &str, answer: Option<bool>) {
+        let mark = match name {
+            "oninsertrecord" if answer == Some(false) => PresetSave::InsertNo,
+            "oninsertrecord" => PresetSave::InsertYes,
+            "onmodifyrecord" => PresetSave::Modify,
+            _ => return,
+        };
+        if self.pages.preset_ran {
+            st.borrow_mut().preset_save = Some(mark);
+        }
+    }
+
+    /// The calls after such a save that BC answers in a way the runner does not have: a Next off a row the preset Yes
+    /// inserted on a list (BC goes to a blank new row), a second Close after a SetValue raised (BC raises that the page is
+    /// not open), and a move back on a list after the test wrote records itself (BC shows the row as it was read before).
+    pub(super) fn refuse_after_preset_save(&mut self, st: &St, m: PageMethod) -> Result<(), Signal> {
+        use PageMethod::{Close, First, Last, Next, Previous};
+        let Some(mark) = st.borrow().preset_save else {
+            return Ok(());
+        };
+        let root = Self::tree_root(st).0;
+        let insert = mark != PresetSave::Modify;
+        let what = match m {
+            Close if insert && !st.borrow().open && Self::a_write_failed(&root) => "a second Close",
+            Next if mark == PresetSave::InsertYes && self.is_list(st) => "Next() off the new row of a list",
+            First | Last | Next | Previous if !insert && self.is_list(st) && Self::test_wrote_between_calls(&root) => {
+                "a move on a list after the test wrote records"
+            }
+            _ => return Ok(()),
+        };
+        unsupported(format!("{what} after a page trigger that answered the save of this row (not pinned)"))
+    }
+
+    fn a_write_failed(root: &St) -> bool {
+        root.borrow().tree_calls.iter().any(|c| c.failed && matches!(c.call, TestCall::Write(_)))
+    }
+
+    fn test_wrote_between_calls(root: &St) -> bool {
+        !matches!(root.borrow().tree_gap, TreeGap::None | TreeGap::DeletedOtherTable)
     }
 
     /// The one cell of a temporary Card: corpus PR 3020, Insert_VetoedOnTemporaryCard_SetValueRaises. No cell measures what

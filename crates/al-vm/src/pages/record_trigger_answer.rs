@@ -97,6 +97,7 @@ impl Session {
                         "the page's {name} trigger ended without running its exit(value) (measured only for the probe's Card)"
                     ));
                 }
+                self.pages.preset_ran = true;
                 assume(Assumption::PageTriggerAnswerStartsYes);
             }
             return Ok(None);
@@ -120,6 +121,7 @@ impl Session {
             if self.pages.unmeasured_save {
                 return refuse_named_no(name);
             }
+            self.pages.preset_ran = true;
             assume(Assumption::PageTriggerAnswerStartsYes);
         }
         Ok(Some(false))
@@ -144,6 +146,7 @@ impl Session {
             }
             self.pages.ext_preset |= preset;
             if preset || (!states && !b) {
+                self.pages.preset_ran = true;
                 assume(Assumption::PageTriggerAnswerStartsYes);
             } else if !states {
                 return;

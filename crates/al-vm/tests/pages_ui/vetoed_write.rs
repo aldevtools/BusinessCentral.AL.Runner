@@ -379,6 +379,23 @@ codeunit 75494 "VW Edits"
         Seed(); P.OpenEdit(); P.First(); P.Name.SetValue('b'); P.Next(); P.Name.SetValue('d'); P.Previous();
         R := P.Name.Value(); P.Next(); R += P.Name.Value(); P.First(); R += P.Name.Value();
     end;
+    procedure NextOffPresetYes() R: Text
+    var P: TestPage "VW Yes List";
+    begin
+        Seed(); P.OpenNew(); P.Id.SetValue(5); P.Name.SetValue('b'); P.Next(); R := P.Name.Value();
+    end;
+    procedure SecondCloseAfterRaise() R: Text
+    var P: TestPage "VW List";
+    begin
+        P.OpenNew(); P.Id.SetValue(5); asserterror P.Name.SetValue('b');
+        asserterror P.Close(); P.Close(); R := 'closed';
+    end;
+    procedure MoveBackAfterTestWrite() R: Text
+    var P: TestPage "VW Named No List"; Row: Record "VW Row";
+    begin
+        Seed(); P.OpenEdit(); P.First(); P.Name.SetValue('b'); P.Next();
+        Row.Get(2); Row.Name := 'z'; Row.Modify(); P.Previous(); R := P.Name.Value();
+    end;
     local procedure Seed()
     var Row: Record "VW Row";
     begin
@@ -418,6 +435,22 @@ fn every_row_with_a_vetoed_edit_shows_its_typed_values() {
     assert_eq!(text(run_in(SRC, "VW Edits", "NamedExitPrevious")), "b");
     assert_eq!(text(run_in(SRC, "VW Edits", "TwoRowsBack")), "bdb");
     assert!(!take_hits().is_empty());
+}
+
+/// BC answers these calls otherwise than the runner can, so they stop.
+#[test]
+fn a_call_after_a_preset_save_that_bc_answers_otherwise_is_refused() {
+    for (proc, why) in [
+        ("NextOffPresetYes", "off the new row of a list"),
+        ("MoveBackAfterTestWrite", "after the test wrote records"),
+    ] {
+        let r = run_in(SRC, "VW Edits", proc);
+        assert!(
+            matches!(&r, Err(Signal::Unsupported(w)) if w.contains(why)),
+            "{proc}: {r:?}"
+        );
+    }
+    take_hits();
 }
 
 /// Corpus PR 3020's cells measure no insert after an action of the page, and none that a move makes on a list: main's

@@ -1037,19 +1037,21 @@ impl Session {
         // answered, and one false answer of an extension vetoes the insert or the modify (testpage/
         // corpus:"LT UE Trigger Tests" NewRow_FirstExtensionAnswersFalse, ModifyRow_SecondExtensionAnswersFalse; awaiting the corpus pin).
         let exts = std::mem::take(&mut self.pages.ext_answers);
-        if exts.is_empty() {
-            return Ok(own);
-        }
         // Pinned by corpus:"LT UE Trigger Tests" (was assumption `pageext-record-trigger-answers`).
-        if exts.contains(&false) {
-            self.pages.ext_vetoed = true;
-            return Ok(Some(false));
-        }
-        // The page's own false with every extension answering true is not pinned with extensions present.
-        if own == Some(false) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageExtRecordTriggerPageFalse);
-        }
-        Ok(Some(own.unwrap_or(true)))
+        self.pages.ext_vetoed = exts.contains(&false);
+        let answer = match exts.is_empty() {
+            true => own,
+            false if self.pages.ext_vetoed => Some(false),
+            false => {
+                // The page's own false with every extension answering true is not pinned with extensions present.
+                if own == Some(false) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageExtRecordTriggerPageFalse);
+                }
+                Some(own.unwrap_or(true))
+            }
+        };
+        self.mark_preset_save(st, name, answer);
+        Ok(answer)
     }
 
     /// `OnQueryClosePage` of a page and of the extensions that declare it: all of them run, the page's first
