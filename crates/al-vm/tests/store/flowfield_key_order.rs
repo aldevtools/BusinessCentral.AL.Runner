@@ -711,6 +711,27 @@ codeunit 69965 "NK Probe"
         exit(R.Find('='));
     end;
 
+    procedure FindEqualGreaterAfterTransferFields(): Boolean
+    var R: Record "NK Line"; X: Record "NK Line";
+    begin
+        Assigned('2', R);
+        R.FindFirst();
+        X := R;
+        R.TransferFields(X, false);
+        exit(R.Find('=>'));
+    end;
+
+    procedure FindEqualAfterAFindThatAnswersFalse(): Boolean
+    var R: Record "NK Line";
+    begin
+        Assigned('2', R);
+        R.FindFirst();
+        R.SetFilter("No.", '<%1', '1');
+        if R.Find('=') then;
+        R.SetRange("No.");
+        exit(R.Find('='));
+    end;
+
 }
 "#;
 
@@ -762,6 +783,15 @@ fn find_equal_on_an_assigned_key_with_an_unread_blank_lookup_refuses() {
     let r = numbered("FindEqualOnAnAssignedFilledRow");
     assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(false))), "{r:?}");
     let r = numbered("FindEqualOnABlankRowAfterARead");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
+}
+
+#[test]
+fn find_after_transfer_fields_refuses_and_a_false_find_equal_keeps_the_read_row() {
+    // `TransferFields` with the values as read ends the measured read, which no cell covers.
+    let r = numbered("FindEqualGreaterAfterTransferFields");
+    assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+    let r = numbered("FindEqualAfterAFindThatAnswersFalse");
     assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
 }
 

@@ -124,7 +124,8 @@ impl Session {
 
     /// The assumption under which `Get`, and `Find` without an argument or with `=`, `=>`, `=<`, `>` or `<`, run on a
     /// [`Session::measured_lookup_key`]: the looked up values decide the place of a row and nothing else does, neither
-    /// their type nor their number (corpus-pr3013:"RIF Read Tests"/NoIsolation_NextFromRow). Under Code lookups all but
+    /// their type nor their number (corpus-pr3013:"RIF Read Tests"/NoIsolation_NextFromRow), and `Find` starts at the
+    /// values in the buffer (corpus-pr3013:"RIF Matrix Tests"). Under Code lookups all but
     /// `=<` are measured by corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads, in a page
     /// background task too. `None` for any other method, form or key.
     fn row_read_on_lookup_key(&self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Option<Assumption> {
