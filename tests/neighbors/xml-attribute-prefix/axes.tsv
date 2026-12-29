@@ -5,10 +5,11 @@ ancestor declaration	cells	none|prefix for the namespace|prefix for another name
 declaration on element	cells	none|takes the number|of the namespace
 namespaced attribute count	rule	1|2|5
 element depth	rule	1|2|3
-write target	cells	Text|OutStream|InnerXml
+write target	cells	Text|OutStream|InnerXml|XmlWriteOptions
 InnerXml element depth	rule	1|2|3
 InnerXml made-up prefix count	rule	1|2|3
-InnerXml declaration above the element	cells	none|on the receiver|above the receiver
+InnerXml declaration above the element	cells	none|on the receiver|above the receiver|two for one namespace|rebound
+InnerXml made-up name	cells	not declared|declared
 # gate: al-builtins/src/xml/attrs.rs, add_namespaced_attribute
 set route	cells	SetAttribute|Create and Add|ReadFrom of the written text
 order with Add	cells	set before Add|set after Add
