@@ -18,5 +18,5 @@ NB Tests::UsedFalseFlaggedTextReplacesEarlier	ASSUMED subscription-failure-last-
 NB Tests::UsedFalseObject	ASSUMED subscription-failure-last-error (corpus PR 3062): main answered null
 NB Tests::UsedFalseObjectReplacesEarlier	ASSUMED subscription-failure-last-error (corpus PR 3062): main answered the earlier error's object
 NB Tests::ClearAllThenBind	ASSUMED subscription-failure-last-error (corpus PR 3061, corpus PR 3062): the message reads the last error of the false second bind
-NB Tests::UsedFalseObjectText	ASSUMED subscription-failure-last-error (corpus PR 3062): main answered null
-NB Tests::StatementUnbindObjectText	ASSUMED subscription-failure-last-error (corpus PR 3062): main raised nothing for this unbind
+NB Tests::UsedFalseObjectText	ASSUMED exception-tostring-stack-frames,subscription-failure-last-error (corpus PR 3062): main answered null
+NB Tests::StatementUnbindObjectText	ASSUMED exception-tostring-stack-frames,subscription-failure-last-error (corpus PR 3062): main raised nothing for this unbind
