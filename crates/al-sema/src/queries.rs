@@ -776,8 +776,10 @@ impl Builder<'_> {
         for ci in below_join {
             self.columns[ci].flow_below_join = true;
         }
-        // A static filter or table filter on the optional side of an outer join acts after the join: a parent row
-        // whose joined row is missing or fails the filter is gone, so the join is an inner join in effect
+        // A table filter on the optional side of an outer join acts after the join: a parent row
+        // whose joined row is missing or fails the filter is gone, so the join is an inner join. A static ColumnFilter is
+        // lowered the same way and flagged `inner_by_column_filter`: the VM reopens the outer join where that is measured
+        // (`Session::measured_join`); elsewhere the join stays inner
         // (corpus:"LT P71 Join Static": Join_Left_StaticActive gives 2 of 3 items,
         // Join_Left_StaticZoneBlank gives none; corpus:"LT P71 Filter Combined" for a run time filter on top).
         // A ColumnFilter on a Count column is a filter on the groups (HAVING), not on the joined rows: the join
@@ -1030,7 +1032,7 @@ table 50001 "U" { fields { field(1; "No."; Code[20]) { } field(2; Amount; Decima
         assert!(l.query.items[1].left_outer);
     }
 
-    /// A static filter on the optional side of an outer join acts after the join, so the join is an inner join in effect
+    /// A table filter on the optional side of an outer join acts after the join, so the join is an inner join
     /// (corpus:"LT P71 Join Static").
     #[test]
     fn a_static_filter_on_the_optional_side_makes_the_join_inner() {

@@ -10,6 +10,8 @@
 //! Query objects: Open, Read, column values, SaveAs. Entry points: `query_op`, `query_column`. An `Open` on a query that is
 //! open: `query_reopen`.
 
+use std::borrow::Cow;
+
 use crate::Session;
 use crate::query_getter_pins;
 use crate::query_group_key::{ScanKeys, group_columns};
@@ -188,6 +190,26 @@ struct Plan {
     group_values: GroupValueFilters,
     /// The whole group keys `group_values.scan` lets through, where one dataitem holds the key.
     keys: Option<ScanKeys>,
+    measured: MeasuredJoin,
+}
+
+/// The two rules of assumption `query-outer-join-column-filter` that a run of a query applies (`Session::measured_join`).
+#[derive(Default)]
+struct MeasuredJoin {
+    /// The dataitems whose left outer join stays outer under a filter on them: a row without a match meets the filter with
+    /// the type's default.
+    kept_outer: Vec<usize>,
+    /// A filter on the parent of a right or full outer join: a row without a parent never passes.
+    orphans_never_pass: bool,
+}
+
+/// The column types whose default value assumption `query-outer-join-column-filter` measures against a filter. A Date is left
+/// out (BC refuses a Date literal in a ColumnFilter at run time), as is every other type.
+fn join_filter_type_measured(ty: &RtType) -> bool {
+    matches!(
+        ty,
+        RtType::Code(_) | RtType::Text(_) | RtType::Integer | RtType::Boolean | RtType::Option(_) | RtType::Enum(_)
+    )
 }
 
 /// The filters of `filters_group_value`, each checked the way a row filter at its place is: as a store's scan reads a
@@ -1193,9 +1215,15 @@ impl Session {
         if self.filters_assumed(def, runtime) {
             assume_column_filter_removal();
         }
+        let measured = self.measured_join(def, runtime);
         let outer = self.outer_join_restored(def, runtime);
-        let def = outer.as_ref().unwrap_or(def);
+        let mut def = Cow::Borrowed(outer.as_ref().unwrap_or(def));
+        for &i in &measured.kept_outer {
+            def.to_mut().items[i].left_outer = true;
+        }
+        let def = def.as_ref();
         let mut plan = self.query_plan(def, runtime)?;
+        plan.measured = measured;
         self.admit_passing_values(def, &mut plan)?;
         let mut joined = self.joined_rows(def, &plan)?;
         if !plan.group_values.sources.is_empty() {
@@ -1248,6 +1276,7 @@ impl Session {
             outer: Vec::new(),
             group_values: GroupValueFilters::default(),
             keys: None,
+            measured: MeasuredJoin::default(),
         };
         for (i, item) in def.items.iter().enumerate() {
             let fields = &engine.program.objects[item.table].table.as_ref().expect("table").fields;
@@ -1410,6 +1439,50 @@ impl Session {
         filters.iter().any(|(_, s)| unpinned(s))
             || (removals > 0 && removals < declared)
             || self.outer_join_restored(def, filters).is_some()
+    }
+
+    /// Which outer join rules this run applies. Every other dataitem keeps what `ir::QueryItem` says: inner where a static
+    /// ColumnFilter is on it (`inner_by_column_filter`, unless `outer_join_restored` reopens it), and a right join's rows
+    /// without a parent judged with the defaults. A query with a right or full outer join below the first level keeps both.
+    fn measured_join(&self, def: &ir::Query, runtime: &[(usize, ColumnFilterState)]) -> MeasuredJoin {
+        if def.items.iter().skip(2).any(|i| i.right_outer) {
+            return MeasuredJoin::default();
+        }
+        let measured = |c: &ir::QueryColumn| {
+            join_filter_type_measured(&c.ty) && self.query_source_field(def, c).is_some_and(|f| f.stored)
+        };
+        // Every filter on a column of the dataitem that is in force: each must be measured, and none removed.
+        let stays_outer = |i: usize| {
+            def.items[i].inner_by_column_filter
+                && def.columns.iter().enumerate().all(|(ci, c)| {
+                    let state = column_state(runtime, ci);
+                    let filtered = c.static_filter.is_some() || state.is_some();
+                    c.item != i
+                        || c.method.is_some()
+                        || !filtered
+                        || (measured(c) && !matches!(state, Some(ColumnFilterState::Removed { .. })))
+                })
+        };
+        let kept_outer = (0..def.items.len()).filter(|&i| stays_outer(i)).collect();
+        // Measured on a Code field of the parent, for a DataItemTableFilter and for a ColumnFilter that no run-time call
+        // replaced.
+        let code = |ty: &RtType| matches!(ty, RtType::Code(_));
+        let orphans_never_pass = matches!(def.items.as_slice(), [parent, child] if child.right_outer
+            && (parent.table_filter.iter().any(|f| {
+                let table = self.engine.program.objects[parent.table].table.as_ref();
+                table.and_then(|t| t.fields.get(f.field)).is_some_and(|field| code(&field.ty))
+            }) || def.columns.iter().enumerate().any(|(ci, c)| {
+                c.item == 0
+                    && c.method.is_none()
+                    && c.static_filter.is_some()
+                    && column_state(runtime, ci).is_none()
+                    && code(&c.ty)
+                    && measured(c)
+            })));
+        MeasuredJoin {
+            kept_outer,
+            orphans_never_pass,
+        }
     }
 
     /// `def` with the left outer joins that a static ColumnFilter on their optional side made inner joins
@@ -1962,7 +2035,8 @@ impl Session {
         let mut joined: Vec<JoinedRow> = Vec::new();
         self.expand(def, plan, 0, &mut Vec::new(), &mut joined)?;
         self.expand_unlinked(def, plan, &mut joined)?;
-        if !plan.outer.is_empty() {
+        let measured = &plan.measured;
+        if !plan.outer.is_empty() || !measured.kept_outer.is_empty() || measured.orphans_never_pass {
             let mut kept = Vec::new();
             for j in joined {
                 let mut ok = true;
@@ -1973,13 +2047,31 @@ impl Session {
                     }
                     ok &= expr.matches(&row[*field])?;
                 }
-                if ok {
+                if ok && self.measured_row(def, plan, &j)? {
                     kept.push(j);
                 }
             }
             joined = kept;
         }
         Ok(joined)
+    }
+
+    /// Whether the joined row `j`, which passed the filters after the join, stays in the result (`MeasuredJoin`). Marks the
+    /// assumption only where the answer differs from the one without it: a row without a match that is kept, or a row without
+    /// a parent that is dropped.
+    fn measured_row(&mut self, def: &ir::Query, plan: &Plan, j: &[Vec<Value>]) -> Result<bool, Signal> {
+        let orphan = plan.measured.orphans_never_pass && j[0].is_empty();
+        if !orphan && !plan.measured.kept_outer.iter().any(|&i| j[i].is_empty()) {
+            return Ok(true);
+        }
+        // A row a filter on the groups drops is not in the result either way.
+        let values: Vec<Value> = (plan.group_values.sources.iter())
+            .map(|&(_, item, field)| self.filled(def.items[item].table, &j[item])[field].clone())
+            .collect();
+        if values.is_empty() || plan.group_values.pass(&values)? {
+            assume(Assumption::QueryOuterJoinColumnFilter);
+        }
+        Ok(!orphan)
     }
 
     /// Turns the group filters of a dataitem's scan (`GroupValueFilters::scan`) into scan conditions. A first read, with
