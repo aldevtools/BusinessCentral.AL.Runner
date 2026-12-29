@@ -331,6 +331,7 @@ impl Session {
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
+        self.refuse_unbuilt_call_on_refilled_page(st, PageMethod::SetFilter)?;
         self.client_view_follows_test(st, set_filter);
         let quiet_from = match set_filter {
             true => self.host_row_before_filter(st)?,

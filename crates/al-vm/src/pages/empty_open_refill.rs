@@ -6,6 +6,7 @@ use super::state::ValidateStart;
 use super::state::client_arrival::Step;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The client reads from Rec's row to the end of the window, that row again when it moved, the rows before it, then the row
@@ -196,10 +197,35 @@ impl Session {
         self.read_held_row(st, at)
     }
 
-    /// An action on a page `refilled_get_record_only` accepts: BC reads the client's row twice before the trigger and the view
-    /// again after it, which is not built.
+    /// An action on a page whose stored rows a header field filled. With OnAfterGetRecord BC reads the client's row twice before
+    /// the trigger and the view again after it; on a tree the rows after an action that fills it again differ. Neither is built.
     pub(super) fn refuse_action_on_refilled_page(&self, st: &St) -> Result<(), Signal> {
-        if self.refilled_get_record_only(st) {
+        let tree = st.borrow().client_arrival.refilled_stored && self.has_tree_repeater(st);
+        if tree || self.refilled_get_record_only(st) {
+            return self.refuse_row_after_update();
+        }
+        Ok(())
+    }
+
+    /// A call of the test on a page `refilled_get_record_only` accepts. Measured: the moves, `GoToKey`, `Expand`, `IsExpanded`,
+    /// `Close` and `OK`; a filter ends BC's reads on the last row and not on the client's, which is not built.
+    pub(super) fn refuse_unbuilt_call_on_refilled_page(&self, st: &St, call: PageMethod) -> Result<(), Signal> {
+        let built = matches!(
+            call,
+            PageMethod::First
+                | PageMethod::Next
+                | PageMethod::Previous
+                | PageMethod::Last
+                | PageMethod::GoToKey
+                | PageMethod::Expand
+                | PageMethod::IsExpanded
+                | PageMethod::Close
+                | PageMethod::OK
+                | PageMethod::Filter
+                | PageMethod::Caption
+                | PageMethod::Editable
+        );
+        if !built && self.refilled_get_record_only(st) {
             return self.refuse_row_after_update();
         }
         Ok(())
