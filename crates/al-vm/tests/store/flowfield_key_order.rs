@@ -885,7 +885,9 @@ fn a_find_equal_that_answers_false_keeps_the_place_of_the_point_read() {
     walk_gives(&format!("{start} if L.Find('=') then; {next}"), "1B20");
     // No cell has another `Which` that answers false, or a `Find` without a read before it.
     walk_refuses(&format!("{start} L.SetRange(Doc, 'Z'); if L.Find('-') then; {next}"));
-    walk_refuses(&format!("L.SetCurrentKey(ByFirst); L.SetRange(Doc, 'Z'); if L.Find('=') then; {next}"));
+    walk_refuses(&format!(
+        "L.SetCurrentKey(ByFirst); L.SetRange(Doc, 'Z'); if L.Find('=') then; {next}"
+    ));
 }
 
 #[test]

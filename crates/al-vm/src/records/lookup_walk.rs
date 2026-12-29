@@ -162,9 +162,8 @@ impl Session {
             return Ok(WalkFrom::Nothing);
         }
         rec.borrow_mut().end_key_walk_of_other_buffer();
-        let found_from_stamp = method == RecordOp::Find
-            && matches!(args, [Value::Text(which)] if which.as_str() == "=")
-            && {
+        let found_from_stamp =
+            method == RecordOp::Find && matches!(args, [Value::Text(which)] if which.as_str() == "=") && {
                 let r = rec.borrow();
                 !r.key_walk.stand.own_moved
                     && (r.key_walk.stand.stamp.as_deref())
