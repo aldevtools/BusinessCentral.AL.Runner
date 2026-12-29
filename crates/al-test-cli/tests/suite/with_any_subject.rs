@@ -116,6 +116,53 @@ fn a_with_over_any_measured_subject_gives_bc_s_result() {
     }
 }
 
+/// The runner's Test ID and Method ID are its own numbers, so a local that keeps one may only be used in the measured
+/// ways (`al-sema` lower/coverage_ids.rs). The uses after the `with` statement count as much as those in it.
+#[test]
+fn a_coverage_id_kept_in_a_with_is_refused_for_its_use_after_the_statement() {
+    // The ids and field numbers of the platform's tables; the suite runs without the System app.
+    let src = "
+    table 2000000288 \"Code Coverage Test Lookup\" { fields { field(1; \"Test ID\"; Integer) { } field(3; \"Method ID\"; Integer) { } } }
+    table 2000000289 \"Code Coverage Tests Run\" { fields { field(1; \"Test ID\"; Integer) { } field(3; \"Method ID\"; Integer) { } } }
+    codeunit 63152 \"H Sub\" { procedure OnlySub() begin end; }
+    codeunit 63153 H { Subtype = Test;
+        [Test] procedure MethodIdShown() var C: Codeunit \"H Sub\"; R: Record \"Code Coverage Test Lookup\"; X: Integer; begin
+            with C do X := R.\"Method ID\";
+            if Format(X) = '' then;
+        end;
+        [Test] procedure MethodIdShownBefore() var C: Codeunit \"H Sub\"; R: Record \"Code Coverage Test Lookup\"; X: Integer; begin
+            if Format(X) = '' then;
+            with C do begin OnlySub(); X := R.\"Method ID\"; end;
+        end;
+        [Test] procedure TestIdShown() var C: Codeunit \"H Sub\"; R: Record \"Code Coverage Tests Run\"; X: Integer; begin
+            with C do X := R.\"Test ID\";
+            if Format(X) = '' then;
+        end;
+        [Test] procedure MethodIdCompared() var C: Codeunit \"H Sub\"; R: Record \"Code Coverage Test Lookup\"; X: Integer; begin
+            with C do begin X := R.\"Method ID\"; end;
+            if X = 7 then;
+        end;
+        [Test] procedure TestIdCompared() var C: Codeunit \"H Sub\"; R: Record \"Code Coverage Tests Run\"; X: Integer; begin
+            with C do begin X := R.\"Test ID\"; end;
+            if X = 1 then;
+        end;
+    }";
+    for (name, outcome, _) in al_testkit::outcomes_and_marks_alone_in(src, "H") {
+        let want = match &*name {
+            "MethodIdShown" | "MethodIdShownBefore" => Some("the value of the Code Coverage Method ID is not pinned"),
+            "TestIdShown" => Some("keeps the Test ID in a variable that is used in another way"),
+            _ => None,
+        };
+        match want {
+            Some(why) => assert!(
+                matches!(&outcome, Outcome::NotRun(w) if w.contains(why)),
+                "{name}: {outcome:?}"
+            ),
+            None => assert_eq!(outcome, Outcome::Pass, "{name}"),
+        }
+    }
+}
+
 /// The same code twice, line by line: once with `with C do`, once with `C.` before each name.
 fn boom(written: (&str, &str, &str)) -> String {
     let (open, q, close) = written;

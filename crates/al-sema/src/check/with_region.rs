@@ -21,6 +21,11 @@ pub struct WithRegion {
     path: Vec<usize>,
     /// The length of the file.
     base: usize,
+    /// The statement, in the file.
+    written: std::ops::Range<usize>,
+    /// The body, in the region's tree. What lies around it there is a copy of the file, which has no `types` and
+    /// `resolutions` of its own.
+    span: std::ops::Range<usize>,
     /// For each token of the body, its offset and the offset in the file of the code it stands for, in order.
     origins: Vec<(usize, usize)>,
     pub(crate) types: PosMap<Ty>,
@@ -63,10 +68,29 @@ impl WithRegion {
         if at < self.base {
             return at;
         }
+        if !self.span.contains(&at) {
+            return self.around(at);
+        }
         match self.origins.partition_point(|&(start, _)| start <= at) {
-            0 => at - self.base,
+            0 => self.written.start,
             i => self.origins[i - 1].1,
         }
+    }
+
+    /// The offset in the file of offset `at` of the copy of the file around the body.
+    fn around(&self, at: usize) -> usize {
+        if at < self.span.end {
+            at - self.base
+        } else {
+            at - self.span.end + self.written.end
+        }
+    }
+
+    /// Where in the file the region's node from `start` to `end` stands; `None` for a node of the body, whose `types` and
+    /// `resolutions` are the region's.
+    pub(crate) fn file_range(&self, start: usize, end: usize) -> Option<(usize, usize)> {
+        let in_body = self.span.start <= start && end <= self.span.end;
+        (!in_body).then(|| (self.around(start), self.around(end)))
     }
 }
 
@@ -194,7 +218,9 @@ fn write_out(with: &SyntaxNode, draft: &WithDraft) -> Option<WithRegion> {
         at: base + usize::from(with.text_range().start()),
         origins: Vec::new(),
     };
+    let start = writer.at;
     let mut green = writer.node(with, None);
+    let span = start..writer.at;
     let mut path = Vec::new();
     for n in with.ancestors() {
         let Some(parent) = n.parent() else { break };
@@ -209,6 +235,8 @@ fn write_out(with: &SyntaxNode, draft: &WithDraft) -> Option<WithRegion> {
         root: GreenNode::new(file.kind().into(), both),
         path,
         base,
+        written: with.text_range().start().into()..with.text_range().end().into(),
+        span,
         origins: writer.origins,
         types: PosMap::default(),
         resolutions: PosMap::default(),

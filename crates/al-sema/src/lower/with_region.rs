@@ -69,15 +69,31 @@ impl<'a> Lowerer<'a> {
     /// What the checker recorded for the name `n`.
     pub(super) fn raw_res(&self, n: &SyntaxNode) -> Option<&'a Res> {
         let checked: &'a CheckResult = self.checked;
-        let of = self.region_of(n).map_or(&checked.resolutions, |r| &r.resolutions);
-        of.get(&key(self.file, n))
+        self.recorded(n, &checked.resolutions, |r| &r.resolutions)
+    }
+
+    /// What is recorded for `n`: in the map of the region for the code the checker wrote out, else in the map of the file.
+    /// The region's tree holds a copy of the file around that code, so a walk from it to its routine meets both.
+    fn recorded<T>(
+        &self,
+        n: &SyntaxNode,
+        file: &'a crate::check::posmap::PosMap<T>,
+        region: impl Fn(&'a WithRegion) -> &'a crate::check::posmap::PosMap<T>,
+    ) -> Option<&'a T> {
+        let (f, start, end) = key(self.file, n);
+        let Some(r) = self.region_of(n) else {
+            return file.get(&(f, start, end));
+        };
+        match r.file_range(start, end) {
+            Some((start, end)) => file.get(&(f, start, end)),
+            None => region(r).get(&(f, start, end)),
+        }
     }
 
     /// The type the checker recorded for the expression `n`.
     pub(super) fn raw_ty(&self, n: &SyntaxNode) -> Option<&'a Ty> {
         let checked: &'a CheckResult = self.checked;
-        let of = self.region_of(n).map_or(&checked.types, |r| &r.types);
-        of.get(&key(self.file, n))
+        self.recorded(n, &checked.types, |r| &r.types)
     }
 
     /// Where the code of `n` starts in the file.
