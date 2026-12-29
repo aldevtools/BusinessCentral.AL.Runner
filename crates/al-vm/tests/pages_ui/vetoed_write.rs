@@ -384,11 +384,45 @@ codeunit 75494 "VW Edits"
     begin
         Seed(); P.OpenNew(); P.Id.SetValue(5); P.Name.SetValue('b'); P.Next(); R := P.Name.Value();
     end;
-    procedure SecondCloseAfterRaise() R: Text
-    var P: TestPage "VW List";
+    procedure NextOffPresetYesAfterAction() R: Text
+    var P: TestPage "VW Bad List";
     begin
-        P.OpenNew(); P.Id.SetValue(5); asserterror P.Name.SetValue('b');
-        asserterror P.Close(); P.Close(); R := 'closed';
+        SeedBad(); P.OpenNew(); P.Id.SetValue(5); P.Name.SetValue('b'); Commit(); asserterror P.Err.Invoke();
+        P.Next(); R := P.Name.Value();
+    end;
+    procedure SecondCloseAfterRaise() R: Text
+    var P: TestPage "VW Bad List";
+    begin
+        SeedBad(); P.OpenEdit(); P.Name.SetValue('b'); asserterror P.Other.SetValue('bad');
+        P.Close(); asserterror P.Close(); R := GetLastErrorText();
+    end;
+    procedure ActionAfterRaiseList() R: Text
+    var P: TestPage "VW Bad List";
+    begin
+        SeedBad(); P.OpenEdit(); asserterror P.Other.SetValue('bad'); R := P.Name.Value(); P.Err.Invoke(); R += ' silent';
+    end;
+    procedure ActionAfterRaiseCard() R: Text
+    var P: TestPage "VW Bad Card";
+    begin
+        SeedBad(); P.OpenEdit(); asserterror P.Other.SetValue('bad'); P.Err.Invoke(); R := 'silent';
+    end;
+    procedure ActionAfterRaiseAndMove() R: Text
+    var P: TestPage "VW Bad List";
+    begin
+        SeedBad(); P.OpenEdit(); asserterror P.Other.SetValue('bad'); P.Next(); asserterror P.Err.Invoke(); R := GetLastErrorText();
+    end;
+    procedure ActionAfterVetoAndRaise() R: Text
+    var P: TestPage "VW Bad Ext List";
+    begin
+        P.OpenNew(); P.Id.SetValue(5); asserterror P.Other.SetValue('bad'); P.Name.SetValue('b'); P.Err.Invoke();
+        R := P.Id.Value() + P.Name.Value();
+    end;
+    local procedure SeedBad()
+    var Row: Record "VW Bad";
+    begin
+        Row.Id := 2; Row.Name := 'a'; Row.Insert();
+        Row.Id := 3; Row.Name := 'c'; Row.Insert();
+        Commit();
     end;
     procedure MoveBackAfterTestWrite() R: Text
     var P: TestPage "VW Named No List"; Row: Record "VW Row";
@@ -402,6 +436,36 @@ codeunit 75494 "VW Edits"
         Row.Id := 2; Row.Name := 'a'; Row.Insert();
         Row.Id := 3; Row.Name := 'c'; Row.Insert();
     end;
+}
+table 75495 "VW Bad"
+{
+    fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { }
+        field(3; Other; Text[30]) { trigger OnValidate() begin if Other = 'bad' then Error('boom'); end; } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+page 75496 "VW Bad List"
+{
+    PageType = List; SourceTable = "VW Bad"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } field(Other; Rec.Other) { } } } }
+    actions { area(Processing) { action(Err) { trigger OnAction() begin Error('act'); end; } } }
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin if false then exit(false); end;
+    trigger OnModifyRecord(): Boolean begin if false then exit(false); end;
+}
+page 75497 "VW Bad Card"
+{
+    PageType = Card; SourceTable = "VW Bad"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } field(Other; Rec.Other) { } } }
+    actions { area(Processing) { action(Err) { trigger OnAction() begin Error('act'); end; } } }
+}
+page 75498 "VW Bad Ext List"
+{
+    PageType = List; SourceTable = "VW Bad"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } field(Other; Rec.Other) { } } } }
+    actions { area(Processing) { action(Err) { trigger OnAction() begin Error('act'); end; } } }
+}
+pageextension 75499 "VW Bad Ext" extends "VW Bad Ext List"
+{
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin exit(false); end;
 }
 page 75490 "VW Act Card"
 {
@@ -442,6 +506,7 @@ fn every_row_with_a_vetoed_edit_shows_its_typed_values() {
 fn a_call_after_a_preset_save_that_bc_answers_otherwise_is_refused() {
     for (proc, why) in [
         ("NextOffPresetYes", "off the new row of a list"),
+        ("NextOffPresetYesAfterAction", "off the new row of a list"),
         ("MoveBackAfterTestWrite", "after the test wrote records"),
     ] {
         let r = run_in(SRC, "VW Edits", proc);
@@ -450,6 +515,35 @@ fn a_call_after_a_preset_save_that_bc_answers_otherwise_is_refused() {
             "{proc}: {r:?}"
         );
     }
+    take_hits();
+}
+
+/// Right after a SetValue whose OnValidate raised, a page runs no action, also when it holds no other edit. The assumption
+/// covers it; after a move main's answer stays.
+#[test]
+fn no_action_runs_right_after_a_refused_entry() {
+    for (proc, want) in [("ActionAfterRaiseList", "a silent"), ("ActionAfterRaiseCard", "silent")] {
+        take_hits();
+        assert_eq!(text(run_in(SRC, "VW Edits", proc)), want, "{proc}");
+        assert!(!take_hits().is_empty(), "{proc}: clean");
+    }
+    assert_eq!(text(run_in(SRC, "VW Edits", "ActionAfterRaiseAndMove")), "act");
+    take_hits();
+}
+
+#[test]
+fn a_second_close_after_a_refused_entry_raises_not_open() {
+    assert_eq!(
+        text(run_in(SRC, "VW Edits", "SecondCloseAfterRaise")),
+        "The TestPage is not open."
+    );
+    take_hits();
+}
+
+/// The OnValidate of the write that made a list's extension veto the insert raised: the next write goes main's way.
+#[test]
+fn a_refused_value_at_an_extension_veto_on_a_list_keeps_mains_answer() {
+    assert_eq!(text(run_in(SRC, "VW Edits", "ActionAfterVetoAndRaise")), "5b");
     take_hits();
 }
 

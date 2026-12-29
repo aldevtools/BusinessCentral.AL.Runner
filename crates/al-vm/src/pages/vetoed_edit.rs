@@ -50,16 +50,15 @@ impl Session {
             Some(Column::Part) => matches!(call, Some(pinned_shape::TestCall::Page(Next))),
             _ => false,
         };
-        let measured = left
-            && !rec.borrow().temporary
-            && (!self.pages.own_exited || named)
-            && !self.pages.ext_vetoed;
+        let measured = left && !rec.borrow().temporary && (!self.pages.own_exited || named) && !self.pages.ext_vetoed;
         let has_exit = !self.pages.own_exited && routine.is_some_and(|r| super::has_exit(&r.body));
         let typed = rec.borrow().fields.to_vec();
         let table = self.table(rec)?;
         let key = table.primary_key(&typed);
         let mut edits = st.borrow_mut().vetoed_edit.take().unwrap_or_default();
-        edits.rows.retain(|e| !Self::same_key(&table.primary_key(&e.typed), &key));
+        edits
+            .rows
+            .retain(|e| !Self::same_key(&table.primary_key(&e.typed), &key));
         edits.shown = false;
         if measured {
             if column == Some(Column::Part) && !edits.rows.is_empty() {

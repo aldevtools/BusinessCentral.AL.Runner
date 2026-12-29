@@ -9,6 +9,7 @@
 //! (`refuse_action_on_new_host_with_parts`). Entry points: `save_before_action`, `test_page_op_held`,
 //! `test_control_op_held`.
 
+use super::pinned_shape::{TestCall, TreeCall};
 use super::*;
 use al_builtins::page_op::{PageMethod, PageOp};
 
@@ -299,6 +300,46 @@ impl Session {
         s.host.is_none() && s.dirty && !s.trigger_errors.is_empty() && !s.errors.is_empty()
     }
 
+    /// The same on a Card or List that holds no other edit, for the action invoked right after the refused SetValue (reads
+    /// between them change nothing): the OnValidate of the table field raised and the control has none of its own
+    /// (corpus-pr3020:"PTA V4 Tests"/RaiseFirst_ListNamedTrigger_More, RaiseFirst_CardNamedTrigger_More).
+    fn action_right_after_refused_entry(&self, st: &St) -> bool {
+        let s = st.borrow();
+        let measured = s.open && s.opened_by_test && !s.modal && !s.lookup && !s.tree_calls_unknown;
+        if !measured
+            || self
+                .measured_column(st)
+                .is_none_or(|c| c == super::vetoed_insert::Column::Part)
+        {
+            return false;
+        }
+        let earlier = s.tree_calls.iter().rev().skip(1);
+        let Some(&TreeCall {
+            part: None,
+            call: TestCall::Write(idx),
+            failed: true,
+            ..
+        }) = earlier.skip_while(|c| Self::call_only_reads(c.call)).next()
+        else {
+            return false;
+        };
+        let engine = self.engine();
+        let control = &page_of(&engine, st).controls[idx];
+        let ir::Binding::Field(pos) = control.binding else {
+            return false;
+        };
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        s.trigger_errors.iter().any(|(i, _)| *i == idx)
+            && !rec.temporary
+            && control.trigger("onvalidate").is_none()
+            && control.ext_triggers.is_empty()
+            && engine.program.objects[rec.table as usize]
+                .table
+                .as_ref()
+                .is_some_and(|t| t.fields[pos].on_validate.is_some())
+    }
+
     /// `TestPage.*` with the rules above in front. The page notes the call (`note_test_call`), so a rule pinned for one
     /// scenario knows what the test did since the page opened.
     pub(super) fn test_page_op_held(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
@@ -368,8 +409,13 @@ impl Session {
         }
         // Close then runs no close trigger either (corpus:"LT AH Part Tests"/DocumentHost_PartEditExistingLine Card_ValidateError_Action `close` empty, the page's OnQueryClosePage
         // logs). It stores nothing and leaves the error as the last error, as `close_with` does after such a refusal
-        // (corpus:"LT AH Card Tests"/Close_AfterRefusedOnValidate).
-        if name == PageMethod::Close && (self.is_card(st) || self.is_list(st)) && self.refused_entry_held(st) {
+        // (corpus:"LT AH Card Tests"/Close_AfterRefusedOnValidate). A second Close raises that the page is not open
+        // (corpus:"QCV Close Veto Tests"/PlainVeto_SecondCloseRaisesNotOpen).
+        if name == PageMethod::Close
+            && st.borrow().open
+            && (self.is_card(st) || self.is_list(st))
+            && self.refused_entry_held(st)
+        {
             let trigger_errors = st.borrow().trigger_errors.clone();
             self.last_error = match trigger_errors.as_slice() {
                 [(_, message)] if !self.is_list(st) => al_builtins::native::AlError {
@@ -495,6 +541,10 @@ impl Session {
             return self.test_control_op(method, c, args);
         }
         if (self.is_card(st) || self.is_list(st)) && self.refused_entry_held(st) {
+            return Ok(Value::Null);
+        }
+        if self.action_right_after_refused_entry(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageTriggerAnswerStartsYes);
             return Ok(Value::Null);
         }
         let depth = self.frames.len();

@@ -1045,7 +1045,9 @@ impl Session {
             false => {
                 // The page's own false with every extension answering true is not pinned with extensions present.
                 if own == Some(false) {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageExtRecordTriggerPageFalse);
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::PageExtRecordTriggerPageFalse,
+                    );
                 }
                 Some(own.unwrap_or(true))
             }

@@ -25,7 +25,6 @@ use al_builtins::page_op::PageMethod;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PresetSave {
     InsertYes,
-    InsertNo,
     Modify,
 }
 
@@ -127,16 +126,19 @@ impl Session {
         use PageMethod::{First, Invoke, Last, Next, Previous};
         let r = root.borrow();
         let action = |c: &TreeCall| c.call == TestCall::Other(Invoke) && c.control.is_some();
-        let moving = matches!(r.tree_calls.last().map(|c| c.call), Some(TestCall::Page(First | Last | Next | Previous)));
+        let moving = matches!(
+            r.tree_calls.last().map(|c| c.call),
+            Some(TestCall::Page(First | Last | Next | Previous))
+        );
         r.tree_calls.iter().any(action) || column != Column::Card && moving
     }
 
     /// Marks `st` when the answer of its save ran the assumption.
     pub(super) fn mark_preset_save(&mut self, st: &St, name: &str, answer: Option<bool>) {
         let mark = match name {
-            "oninsertrecord" if answer == Some(false) => PresetSave::InsertNo,
-            "oninsertrecord" => PresetSave::InsertYes,
-            "onmodifyrecord" => PresetSave::Modify,
+            "oninsertrecord" if answer != Some(false) => PresetSave::InsertYes,
+            // An action saves the new row again: the page still stands on it.
+            "onmodifyrecord" if st.borrow().preset_save != Some(PresetSave::InsertYes) => PresetSave::Modify,
             _ => return,
         };
         if self.pages.preset_ran {
@@ -145,28 +147,26 @@ impl Session {
     }
 
     /// The calls after such a save that BC answers in a way the runner does not have: a Next off a row the preset Yes
-    /// inserted on a list (BC goes to a blank new row), a second Close after a SetValue raised (BC raises that the page is
-    /// not open), and a move back on a list after the test wrote records itself (BC shows the row as it was read before).
+    /// inserted on a list (BC goes to a blank new row), and a move back on a list after the test wrote records itself (BC
+    /// shows the row as it was read before).
     pub(super) fn refuse_after_preset_save(&mut self, st: &St, m: PageMethod) -> Result<(), Signal> {
-        use PageMethod::{Close, First, Last, Next, Previous};
+        use PageMethod::{First, Last, Next, Previous};
         let Some(mark) = st.borrow().preset_save else {
             return Ok(());
         };
         let root = Self::tree_root(st).0;
-        let insert = mark != PresetSave::Modify;
         let what = match m {
-            Close if insert && !st.borrow().open && Self::a_write_failed(&root) => "a second Close",
             Next if mark == PresetSave::InsertYes && self.is_list(st) => "Next() off the new row of a list",
-            First | Last | Next | Previous if !insert && self.is_list(st) && Self::test_wrote_between_calls(&root) => {
+            First | Last | Next | Previous
+                if mark == PresetSave::Modify && self.is_list(st) && Self::test_wrote_between_calls(&root) =>
+            {
                 "a move on a list after the test wrote records"
             }
             _ => return Ok(()),
         };
-        unsupported(format!("{what} after a page trigger that answered the save of this row (not pinned)"))
-    }
-
-    fn a_write_failed(root: &St) -> bool {
-        root.borrow().tree_calls.iter().any(|c| c.failed && matches!(c.call, TestCall::Write(_)))
+        unsupported(format!(
+            "{what} after a page trigger that answered the save of this row (not pinned)"
+        ))
     }
 
     fn test_wrote_between_calls(root: &St) -> bool {

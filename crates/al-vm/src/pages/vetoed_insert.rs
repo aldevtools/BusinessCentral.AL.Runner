@@ -405,6 +405,19 @@ impl Session {
             root.borrow_mut().vetoed_insert = None;
             return Ok(None);
         }
+        // An extension's No on a list whose write raised: every call but Close gets main's answer, on the row main leaves
+        // (`draft.rs`, the extension's veto on a list; corpus-pr3020:"PTA V4 Tests"/RaiseFirst_ListExtensionTrigger_More).
+        if step == Step::Refused
+            && column == Column::List
+            && self.pages.ext_vetoed
+            && !(target.is_none() && m == Close && on_root)
+        {
+            let mut r = root.borrow_mut();
+            r.vetoed_insert = None;
+            r.dirty = false;
+            self.pages.scope_unpinned.retain(|p| !Rc::ptr_eq(p, &root));
+            return Ok(None);
+        }
         let kind = self.target_kind(st, target);
         let ok = matches!(target, Some(ControlTarget::BuiltIn(n)) if n == "OK");
         let not_measured =
