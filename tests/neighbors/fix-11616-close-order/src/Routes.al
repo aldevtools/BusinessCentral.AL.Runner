@@ -73,7 +73,7 @@ page 78730 "NPC Card Part C"
     }
 }
 
-// A CardPart that only its subscriber refuses: no probe cell has it.
+// A CardPart that only its subscriber refuses: no probe cell has it at a test-opened page's OK.
 page 78731 "NPC Part E"
 {
     PageType = CardPart;
@@ -443,7 +443,7 @@ codeunit 78733 "NPC Route Tests"
         Log.Check('D.q');
     end;
 
-    // Standalone cell V_1SR: a View page shows the error as an OpenEdit page does, and no handler takes it.
+    // Cell "LT MXR Close Routes"/RaiseAfterRefusal_OpenView_Close: a View page shows the error as an OpenEdit page does, and no handler takes it.
     [Test]
     procedure PartSubscriberRaises_ViewPage_Close()
     var

@@ -1,5 +1,5 @@
-// The part kinds no cell refuses or raises with: a raising CardPart and a refusing CardPart in the FactBoxes area.
-// Each keeps the earlier answer.
+// A raising CardPart and a refusing CardPart in the FactBoxes area, each closed by TestPage.Close():
+// "LT MXS Close Matrix" (corpus PR 2985), Close_Raise_SA (host 2) and Close_V (host 12).
 page 78741 "NPC Part F"
 {
     PageType = CardPart;

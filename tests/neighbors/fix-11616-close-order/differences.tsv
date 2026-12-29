@@ -1,5 +1,5 @@
 # key	entry
-NPC Kind Tests::CardPartInFactBoxes_SubscriberRefuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell C_12_V
+NPC Kind Tests::CardPartInFactBoxes_SubscriberRefuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Close_V (host 12)
 NPC Refused Tests::CardPart_SubscriberRefuses_Ok	ASSUMED part-close-order-last-first,ran-after-refused-step (corpus PR 2985): cell VetoCardPart_ModalOk
 NPC Refused Tests::FactBoxLast_FactBoxRefuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985): cell RefuseFactBox_Close
 NPC Refused Tests::PageRun_PartRefuses_Ok	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
@@ -39,7 +39,7 @@ NPC Raise Tests::Card_Raise_HandlerCatches_Returns	ASSUMED part-close-order-last
 NPC Raise Tests::Card_Raise_HandlerCatches_Cancels	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_S_AN_cancel
 NPC Raise Tests::Card_Raise_HandlerCatches_RaisesOwn	ASSUMED part-close-order-last-first (corpus PR 2985): cell Card_S_AN_own
 NPC Raise Tests::List_Raise_HandlerCatches_Returns	ASSUMED part-close-order-last-first (corpus PR 2985): cell List_S_AN_return
-NPC Raise Tests::Worksheet_Raise_ModalOk	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell Om_9SA
-NPC Raise Tests::Worksheet_Raise_ViewClose	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell Vm_9SA
-NPC Tests::Worksheet_Ok	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell O_9_P
-NPC Kind Tests::CardPartSubscriberRaises_Close	ASSUMED part-close-order-last-first (corpus PR 2985): standalone cell E_2SA
+NPC Raise Tests::Worksheet_Raise_ModalOk	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Raise_SA_Handler (host 9)
+NPC Raise Tests::Worksheet_Raise_ViewClose	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Close_Raise_SA_Handler (host 9)
+NPC Tests::Worksheet_Ok	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Ok_P (host 9)
+NPC Kind Tests::CardPartSubscriberRaises_Close	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/Close_Raise_SA (host 2)

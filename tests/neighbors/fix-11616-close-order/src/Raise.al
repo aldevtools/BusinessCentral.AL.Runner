@@ -144,7 +144,7 @@ codeunit 78748 "NPC Raise Tests"
         CheckCode('Dialog');
     end;
 
-    // Cell Om_9SA: a Worksheet asks the part that raises first, twice, and the page is not asked.
+    // Cell "LT MXS Close Matrix"/Raise_SA_Handler (host 9): a Worksheet asks the part that raises first, twice, and the page is not asked.
     [Test]
     [HandlerFunctions('WorksheetOk,Shown')]
     procedure Worksheet_Raise_ModalOk()
@@ -161,7 +161,7 @@ codeunit 78748 "NPC Raise Tests"
         CheckLast('from the subscriber');
     end;
 
-    // Cell Vm_9SA: TestPage.Close() of a page opened with OpenView returns, the error stays the last one.
+    // Cell "LT MXS Close Matrix"/Close_Raise_SA_Handler (host 9): TestPage.Close() of a page opened with OpenView returns, the error stays the last one.
     [Test]
     [HandlerFunctions('Shown')]
     procedure Worksheet_Raise_ViewClose()
