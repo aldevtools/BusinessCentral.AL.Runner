@@ -75,3 +75,8 @@ NB3 CardPart Host Tests::StandardDialog_C_Next	ASSUMED page-binding-trap-close (
 NB3 CardPart Host Tests::ConfirmationDialog_A_Ends	ASSUMED page-binding-trap-close (corpus PR 3012)
 NB3 CardPart Host Tests::ConfirmationDialog_B_Open	ASSUMED page-binding-trap-close (corpus PR 3012)
 NB3 CardPart Host Tests::ConfirmationDialog_C_Next	ASSUMED page-binding-trap-close (corpus PR 3012)
+NB3 Part Property Tests::FactBoxListPart_Ends	ASSUMED page-binding-trap-close (corpus PR 3012)
+NB3 Part Property Tests::HiddenByExpressionPart_Ends	ASSUMED page-binding-trap-close (corpus PR 3012)
+NB3 Part Property Tests::ListUsedAsPart_Ends	ASSUMED page-binding-trap-close (corpus PR 3012)
+NB3 Part Property Tests::HiddenPart_OnValidateWhileOpen_Ends	ASSUMED page-binding-trap-close (corpus PR 3012); same result as main, flagged by the mark an earlier test of the codeunit left for the subscriber
+NB3 Part Property Tests::HiddenPart_ProcedureBeforeRun	ASSUMED page-binding-trap-close (corpus PR 3012); main's answer, BC ends the binding: a Visible = false part bound before the Run keeps it (follow-up issue), flagged by the mark of an earlier test
