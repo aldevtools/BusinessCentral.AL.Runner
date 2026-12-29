@@ -34,6 +34,9 @@ use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
 use al_syntax::ast;
 
+const ORDER_NOT_PINNED: &str =
+    "reportextensions of different apps change the run (their order across apps is not pinned)";
+
 /// The report extensions in the order they apply.
 pub(crate) struct ExtOrder {
     pub(crate) exts: Vec<usize>,
@@ -78,9 +81,7 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         return Ok(pinned(by_id));
     }
     if by_id.iter().any(|&e| ws.objects[e].id.is_none()) {
-        return Err(
-            "reportextensions of different apps change the run (their order across apps is not pinned)".to_string(),
-        );
+        return Err(ORDER_NOT_PINNED.to_string());
     }
     let app = |e: usize| ws.objects[e].app;
     let mut apps: Vec<usize> = by_id.iter().map(|&e| app(e)).collect();
@@ -116,7 +117,9 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     // path between any two apps. Every other set rests on the assumption and keeps the request page gate at main's answer.
     let one_each =
         apps.len() == by_id.len() && !apps.iter().any(|&a| apps.iter().any(|&b| a != b && ws.app_sees(a, b)));
-    let order = apps_in_order(ws, &apps);
+    let Some(order) = apps_in_order(ws, &apps) else {
+        return Err(ORDER_NOT_PINNED.to_string());
+    };
     by_id.sort_by_key(|&e| (order.iter().position(|&a| a == app(e)), ws.objects[e].id, e));
     Ok(ExtOrder {
         independent_apps: one_each,
@@ -130,23 +133,40 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
 }
 
 /// The apps `extending`, whose extensions change one report, in the order they apply: by app id (text, ascending), before each
-/// app the extending apps it depends on, each app once. The walk also goes through apps that do not extend the report: with
-/// P2 -> P1, Q2 -> Q1 and D -> P2, Q2 the set P1, Q1, D applies as P1, Q1, D although Q1 has the lower id (assumption
-/// `report-ext-independent-app-order`).
-fn apps_in_order(ws: &Workspace, extending: &[usize]) -> Vec<usize> {
+/// app the extending apps it depends on, each app once (assumption `report-ext-independent-app-order`).
+///
+/// An app that does not extend the report counts only between an extending app D and two or more extending apps D depends on:
+/// D's walk through its direct dependencies in app id order then leads to them in an order of its own. Where that order is not
+/// their app id order, it is measured for D and those two alone: they keep D's order, wherever D sorts (with P2 -> P1, Q2 -> Q1
+/// and D -> P2, Q2 the set P1, Q1, D applies as P1, Q1, D although Q1 has the lower id). None: that order with a fourth
+/// extending app, which is not measured.
+fn apps_in_order(ws: &Workspace, extending: &[usize]) -> Option<Vec<usize>> {
     let mut by_id: Vec<usize> = (0..ws.apps.len()).collect();
     by_id.sort_by_cached_key(|&a| ws.apps[a].id.to_lowercase());
-    let mut walk = AppWalk {
-        ws,
-        extending,
-        by_id: &by_id,
-        seen: Vec::new(),
-        order: Vec::new(),
+    let walk = |starts: &[usize]| {
+        let mut walk = AppWalk {
+            ws,
+            extending,
+            by_id: &by_id,
+            seen: Vec::new(),
+            order: Vec::new(),
+        };
+        starts.iter().for_each(|&app| walk.visit(app));
+        walk.order
     };
-    for &app in by_id.iter().filter(|a| extending.contains(a)) {
-        walk.visit(app);
+    let starts: Vec<usize> = by_id.iter().copied().filter(|a| extending.contains(a)).collect();
+    let mut decided = starts.iter().map(|&d| (d, walk(&[d]))).filter(|(d, own)| {
+        // The extending apps D reaches without another extending app between, in D's order.
+        let direct = |a: usize| a != *d && !(own.iter()).any(|&b| b != a && b != *d && ws.app_sees(b, a));
+        let place = |a: usize| by_id.iter().position(|&b| b == a);
+        let reached: Vec<_> = own.iter().copied().filter(|&a| direct(a)).map(place).collect();
+        !reached.is_sorted()
+    });
+    match decided.next() {
+        None => Some(walk(&starts)),
+        Some((_, own)) if starts.len() == 3 => Some(own),
+        Some(_) => None,
     }
-    walk.order
 }
 
 struct AppWalk<'a> {

@@ -717,22 +717,8 @@ impl Session {
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
         use crate::reports::dependency_items::Start;
         self.admit_start(object, if xml { Start::SaveAsXmlFromPage } else { Start::Other })?;
-        let ext: Vec<(Inst, usize)> = {
-            let state = st.borrow();
-            schema
-                .report()
-                .extensions
-                .iter()
-                .filter_map(|want| {
-                    state
-                        .ext_instances
-                        .iter()
-                        .find(|(e, _)| e == want)
-                        .map(|(e, i)| (i.clone(), *e))
-                })
-                .collect()
-        };
-        let ext = self.page_save_extensions(inst, schema.report()).unwrap_or(ext);
+        let on_page: Vec<(usize, Inst)> = st.borrow().ext_instances.clone();
+        let ext = self.page_save_extensions(inst, schema.report(), &on_page);
         let run = self.report_run_for(object, inst, ext, true);
         let layout = self.layout_evaluates_once(output, schema, xml)?;
         let evaluations = crate::reports::format_evaluations(true, xml, layout.once);

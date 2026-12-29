@@ -257,21 +257,27 @@ impl Session {
         Ok(window)
     }
 
-    /// The instances a save from the request page's handler runs when an extension of the report uses a data item of another:
-    /// those of every extension, also of one that adds nothing to the page (corpus-pr3054:"RXI Tests"/S13_RunModalPageSaveAsXml).
-    /// None: no extension does.
-    pub(crate) fn page_save_extensions(&mut self, inst: &Inst, report: &ir::Report) -> Option<Vec<(Inst, usize)>> {
-        let object = inst.borrow().object as usize;
-        if self.foreign_items(object) == ForeignItems::Unused {
-            return None;
+    /// The extensions a save from the request page's handler runs: every one that changes the run, in the order they apply. One
+    /// on the open page (`on_page`) runs on the page's instance; one that adds nothing to the page runs too (assumption
+    /// `report-request-page-save-extensions`, corpus-pr3054:"RXI Tests"/S13_RunModalPageSaveAsXml).
+    pub(crate) fn page_save_extensions(
+        &mut self,
+        inst: &Inst,
+        report: &ir::Report,
+        on_page: &[(usize, Inst)],
+    ) -> Vec<(Inst, usize)> {
+        let mut run = Vec::with_capacity(report.extensions.len());
+        for &e in &report.extensions {
+            let instance = match on_page.iter().find(|(page, _)| *page == e) {
+                Some((_, instance)) => instance.clone(),
+                None => {
+                    assume(Assumption::ReportRequestPageSaveExtensions);
+                    self.report_extension_state(inst, e)
+                }
+            };
+            run.push((instance, e));
         }
-        Some(
-            report
-                .extensions
-                .iter()
-                .map(|&e| (self.report_extension_state(inst, e), e))
-                .collect(),
-        )
+        run
     }
 
     pub(super) fn dataset_extension_instance(&mut self, inst: &Inst, extension: usize) -> Result<Inst, Signal> {

@@ -3371,14 +3371,6 @@ fn report_extension_refuses_unmeasured_parent_references() {
     let fixture = include_str!("../fixtures/report-added-item-parent-link.al");
     for (shape, source, refusal) in [
         (
-            "grandparent",
-            fixture.replace(
-                "DataItemLinkReference = AddedHeader;",
-                "DataItemLinkReference = Header;",
-            ),
-            "DataItemLinkReference",
-        ),
-        (
             "sibling",
             fixture.replace("DataItemLinkReference = Header;", "DataItemLinkReference = Line;"),
             "DataItemLinkReference",
@@ -3392,23 +3384,6 @@ fn report_extension_refuses_unmeasured_parent_references() {
             "no link",
             fixture.replacen("DataItemLink = ParentId = field(Id);", "", 1),
             "DataItemLinkReference",
-        ),
-        // The pin adds the item with addbefore of a base sibling (corpus:reportextension:"RPT Parent Link Extension"): the other
-        // anchors that name the same parent are not measured.
-        (
-            "addlast",
-            fixture.replace("addbefore(Line)", "addlast(Header)"),
-            "DataItemLinkReference on an item added",
-        ),
-        (
-            "addfirst",
-            fixture.replace("addbefore(Line)", "addfirst(Header)"),
-            "DataItemLinkReference on an item added",
-        ),
-        (
-            "addafter",
-            fixture.replace("addbefore(Line)", "addafter(Line)"),
-            "DataItemLinkReference on an item added",
         ),
     ] {
         let outcomes = run_with_deps(&[], &source);
@@ -4532,6 +4507,7 @@ fn dependency_report_extension_runs_measured_targets() {
             "before|owner=2|dependent=2|footer|after=2|",
         ),
         ("addbefore(FooterRow)", "addfirst(AddedRow)", DEPENDENCY_TRACE),
+        ("addafter(FooterRow)", "addlast(AddedRow)", DEPENDENCY_TRACE),
     ] {
         let changed = consumer.replace(from, to);
         all_pass(dependency_report_outcomes(
@@ -4548,7 +4524,6 @@ fn dependency_report_extension_refuses_unmeasured_targets() {
     let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
     let test = include_str!("../fixtures/cross-app-report-items-tests.al");
     for (from, to, refusal) in [
-        ("addafter(FooterRow)", "addlast(AddedRow)", "add"),
         (
             "DataItemLinkReference = AddedRow",
             "DataItemLinkReference = BaseRow",

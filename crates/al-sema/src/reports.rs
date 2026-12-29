@@ -2024,13 +2024,21 @@ fn target_table(base_items: &[ir::ReportItem], item: ir::ItemAnchor) -> Option<u
     }
 }
 
-/// The item of the report above `base_parent` that the DataItemLinkReference of `raw` names, at every place beside or in a
-/// nested item of the report (assumption `report-dependency-sibling-items`).
-fn linked_ancestor(cx: &ExtContext, raw: &RawItem, base_parent: Option<usize>) -> Option<usize> {
+/// The item of the report the DataItemLinkReference of `raw` names among the items `raw` stands in: the parent, or any item
+/// above it, at every place beside or in an item of the report, also through the extension's own items (assumption
+/// `report-dependency-sibling-items`). `parent`: the own item `raw` stands in.
+fn linked_ancestor(
+    cx: &ExtContext,
+    raw: &RawItem,
+    added: &[ir::AddedItem],
+    base_parent: Option<usize>,
+    parent: Option<usize>,
+) -> Option<usize> {
     let property = (raw.section.properties()).find(|p| p.name().eq_ignore_ascii_case("DataItemLinkReference"))?;
     let name = crate::scan::unquote_double(property.value_text().trim());
-    std::iter::successors(base_parent, |&p| cx.base_items[p].parent)
-        .skip(1)
+    let own = std::iter::successors(parent, |&k| added[k].item.parent).last();
+    let above = base_parent.or_else(|| own.and_then(|k| added[k].base_parent));
+    std::iter::successors(above, |&p| cx.base_items[p].parent)
         .find(|&p| cx.base_items[p].name.eq_ignore_ascii_case(&name))
 }
 
@@ -2209,7 +2217,11 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             .section
             .properties()
             .any(|p| p.name().eq_ignore_ascii_case("DataItemLink"));
-        let ancestor = has_link.then(|| linked_ancestor(cx, raw, base_parent)).flatten();
+        let ancestor = has_link
+            .then(|| linked_ancestor(cx, raw, &added, base_parent, parent))
+            .flatten();
+        // The last item in another extension's item, linked to that item.
+        let in_foreign = has_link && raw.place == Place::Last && base_parent.is_none() && foreign_parent.is_some();
         let enclosing = |name: &str| {
             // Issue #7904 and corpus PR #1358: corpus:reportextension:"RPT Parent Link Extension".
             let anchor = base_parent
@@ -2222,11 +2234,10 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
                 .or_else(|| ancestor.map(|p| (Some(p), cx.base_items[p].table)))
         };
         let item = item_ir(&o, raw, Some(n + j), parent, parent_table, &enclosing, &mut reasons);
-        assumed |= ancestor.is_some();
-        if has_explicit_reference(raw)
-            && ancestor.is_none()
-            && !pinned_link_anchor(raw, &place, base_parent, parent, foreign_parent)
-        {
+        let pinned = pinned_link_anchor(raw, &place, base_parent, parent, foreign_parent);
+        assumed |= ancestor.is_some_and(|p| !pinned || Some(p) != base_parent);
+        assumed |= in_foreign && has_explicit_reference(raw);
+        if has_explicit_reference(raw) && ancestor.is_none() && !in_foreign && !pinned {
             reasons.push(format!(
                 "dataitem {}: DataItemLinkReference on an item added by addfirst, addlast or addafter is not pinned",
                 raw.name

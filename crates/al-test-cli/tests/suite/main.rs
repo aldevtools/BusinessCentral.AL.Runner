@@ -305,6 +305,7 @@ mod report_run_system_printer_true;
 mod report_tx_type_session;
 mod reporter_repros_7820_7821;
 mod reportext_independent_request_page;
+mod reportext_links_and_page_save;
 mod reportext_own_record_controls;
 mod reportext_request_page_procs;
 mod reportext_request_page_run;
