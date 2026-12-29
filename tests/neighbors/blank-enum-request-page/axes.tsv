@@ -14,3 +14,4 @@ processing only	rule
 blank caption	cells	one space
 source record	cells	none
 control properties	cells	ApplicationArea|Caption|ToolTip
+control triggers	cells	none|OnValidate

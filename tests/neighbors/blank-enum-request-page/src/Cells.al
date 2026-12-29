@@ -81,6 +81,16 @@ report 77330 "BERP Report"
                 field(LongCaption; LongVar) { ApplicationArea = All; }
                 field(Sibling; SiblingVar) { ApplicationArea = All; }
                 field(Modified; ModifiedVar) { ApplicationArea = All; }
+                field(Looked; LookedVar)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnLookup(var Text: Text): Boolean
+                    begin
+                        Text := ' ';
+                        exit(true);
+                    end;
+                }
                 field(NotBlankControl; NotBlankVar)
                 {
                     ApplicationArea = All;
@@ -101,6 +111,7 @@ report 77330 "BERP Report"
         SiblingVar: Enum "BERP Blank Sibling";
         NotBlankVar: Enum "BERP Choice";
         ModifiedVar: Enum "BERP Choice";
+        LookedVar: Enum "BERP Choice";
 }
 
 reportextension 77330 "BERP Extension" extends "BERP Report"
@@ -251,6 +262,13 @@ codeunit 77330 "BERP Tests"
     end;
 
     [Test]
+    [HandlerFunctions('Handler')]
+    procedure WriteBackOfAnOnLookup()
+    begin
+        Run('lookup');
+    end;
+
+    [Test]
     [HandlerFunctions('SourceHandler')]
     procedure RequestPageWithASourceTable()
     begin
@@ -311,6 +329,8 @@ codeunit 77330 "BERP Tests"
                 Page.Sibling.SetValue(' ');
             'modified':
                 Page.Modified.SetValue(' ');
+            'lookup':
+                Page.Looked.Lookup();
             'notblank':
                 Page.NotBlankControl.SetValue(' ');
         end;

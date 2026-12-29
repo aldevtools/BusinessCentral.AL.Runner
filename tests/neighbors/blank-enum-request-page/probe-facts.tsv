@@ -28,3 +28,6 @@ source record	none	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWi
 control properties	ApplicationArea	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
 control properties	Caption	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
 control properties	ToolTip	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+control triggers	none	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+control triggers	OnValidate	corpus-pr3039:"LT RqBlank Tests"/SpaceReplacesAnotherMemberWithTheBlankOne
+control triggers	OnLookup	NOT MEASURED not asserted here
