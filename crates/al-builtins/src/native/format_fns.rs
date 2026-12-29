@@ -1,6 +1,6 @@
 use super::format_field_codes::{
     FIELD_FORMAT_STRINGS, FieldKind, Route, covered_field_template, error_of_the_variable_only,
-    fieldref_formats_stored_value, region_measured, route,
+    fieldref_formats_stored_value, lone_standard_format, region_measured, route,
 };
 use super::*;
 use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
@@ -106,7 +106,10 @@ pub(super) fn format_decimal_field(
                 return format_field_string(ctx, *d, len, t, places, kind, unpadded);
             }
             (Route::Field { .. }, ..) if kind == FieldKind::UnitAmount => return plain(ctx, r, args),
-            (Route::Variable, ..) => return plain(ctx, r, args),
+            (Route::Variable, ..) => {
+                keep_unit_amount_refusal(ctx, kind, t, &args[0])?;
+                return plain(ctx, r, args);
+            }
             (Route::MarkedVariable, ..) => {
                 assume(Assumption::DecimalFieldFormatString);
                 return plain(ctx, r, args);
@@ -241,6 +244,27 @@ fn format_field_string(
         assume(Assumption::DecimalFieldFormatString);
     }
     out
+}
+
+/// A unit amount field's lone `<Standard Format,2|3|4>` that runs as on a variable shows none of the field's places, where BC
+/// shows at least two: under a region that `formatstr::region` would answer, it keeps the variable's refusal (corpus PR 3028).
+fn keep_unit_amount_refusal(ctx: &mut dyn Ctx, kind: FieldKind, template: &str, value: &Value) -> Result<(), Signal> {
+    let std = match lone_standard_format(template) {
+        Some("2") => 2,
+        Some("3") => 3,
+        Some("4") => 4,
+        _ => return Ok(()),
+    };
+    if kind != FieldKind::UnitAmount {
+        return Ok(());
+    }
+    match crate::formatstr::region::refusal_the_region_answers(value, std, ctx) {
+        Some(refusal) => {
+            let refusal = Err(format!("format string `{template}`: {refusal}"));
+            format_string_out(refusal, ctx.language()).map(|_| ())
+        }
+        None => Ok(()),
+    }
 }
 
 /// The refusal of a format string on a Decimal field that has places.

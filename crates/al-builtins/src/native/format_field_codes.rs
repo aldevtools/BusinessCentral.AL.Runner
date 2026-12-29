@@ -132,7 +132,7 @@ pub(super) fn error_of_the_variable_only<T>(template: &str, out: &Result<T, crat
 
 /// The number of a template that is one `<Standard Format,N>` code. The name is read in any case, as BC does
 /// (`<standard format,0>`, `<STANDARD FORMAT,9>`: corpus PR 3028).
-fn lone_standard_format(template: &str) -> Option<&str> {
+pub(super) fn lone_standard_format(template: &str) -> Option<&str> {
     const NAME: &str = "<Standard Format,";
     let name = template.get(..NAME.len())?;
     let number = template[NAME.len()..].strip_suffix('>')?;

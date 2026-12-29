@@ -47,6 +47,8 @@ struct Numeric {
     negative_zero: bool,
     /// `<Standard Format,N>` takes no field places (`FieldPlaces`).
     unpadded_standard: bool,
+    /// The string has a `<Sign>` code.
+    signed: bool,
 }
 
 const CODE_NAMES: [&str; 22] = [
@@ -714,6 +716,9 @@ fn numeric_of(
         precision_after_std: false,
         negative_zero,
         unpadded_standard,
+        signed: pieces
+            .iter()
+            .any(|(code, text)| *code && text.eq_ignore_ascii_case("sign")),
     };
     let mut seen_integer = false;
     let mut seen_std = false;
@@ -920,6 +925,12 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
         // A Precision does not change an Integer (corpus:"LT SyT Format Basic"/Format_Integer).
         if let (Some((min, max)), Value::Decimal(_)) = (n.precision, v) {
             return precision_standard(n, (min, max), std, code, v, ctx);
+        }
+        // Not measured under a region after a `<Sign>` (`region::refusal_the_region_answers`).
+        if n.signed
+            && let Some(refusal) = region::refusal_the_region_answers(v, std, ctx)
+        {
+            return Err(refusal);
         }
         let places = (n.min_decimals, n.negative_zero, n.unpadded_standard);
         return field_places::standard_format(v, std, places, ctx);

@@ -14,22 +14,30 @@ pub(crate) fn measured(ctx: &dyn FormatCtx) -> bool {
         && region_in_force(ctx).is_none_or(|r| matches!(r.as_str(), "de-DE" | "de-de" | "en-US" | "fr-CH"))
 }
 
-/// `<Standard Format,std>` of `v`. Where `Format(Value, 0, std)` has no answer for a Decimal under a measured region: 0, 1, 3
+/// The refusal of `Format(v, 0, std)` for a Decimal under de-DE or fr-CH, which [`standard_format`] answers in the region's
+/// separators; en-US keeps the answer of `Format(v, 0, std)`. A caller with a shape that is not measured there returns it:
+/// a `<Sign>` before the code (BC writes a control character for format 2), a unit amount field's lone format 2, 3 or 4
+/// without its field's places.
+pub(crate) fn refusal_the_region_answers(v: &Value, std: i32, ctx: &dyn FormatCtx) -> Option<String> {
+    let region = region_in_force(ctx)?;
+    if !matches!(v, Value::Decimal(_)) || !(0..=9).contains(&std) || region == "en-US" || !measured(ctx) {
+        return None;
+    }
+    match format_value(v, 0, std, ctx) {
+        Err(FormatFail::Unsupported(refusal)) => Some(refusal),
+        _ => None,
+    }
+}
+
+/// `<Standard Format,std>` of `v`. Where `Format(Value, 0, std)` has no answer for a Decimal under de-DE or fr-CH: 0, 1, 3
 /// and 4 are written in the region's separators, 2 and 9 as without a region, 5 to 8 raise their error.
 pub(super) fn standard_format(v: &Value, std: i32, ctx: &dyn FormatCtx) -> Result<String, String> {
-    match format_value(v, 0, std, ctx) {
-        Err(FormatFail::Unsupported(_))
-            if matches!(v, Value::Decimal(_))
-                && (0..=9).contains(&std)
-                && region_in_force(ctx).is_some()
-                && measured(ctx) =>
-        {
-            assume(Assumption::DecimalFieldFormatString);
-            let plain = format_value(v, 0, std, &WithoutRegion(ctx)).map_err(fail)?;
-            Ok(standard_separators(&plain, std, v, ctx))
-        }
-        answer => answer.map_err(fail),
+    if refusal_the_region_answers(v, std, ctx).is_none() {
+        return format_value(v, 0, std, ctx).map_err(fail);
     }
+    assume(Assumption::DecimalFieldFormatString);
+    let plain = format_value(v, 0, std, &WithoutRegion(ctx)).map_err(fail)?;
+    Ok(standard_separators(&plain, std, v, ctx))
 }
 
 /// The en-US text of the Decimal `v` in standard format `std` in the region's separators; 2 and 9 are the same in every region.

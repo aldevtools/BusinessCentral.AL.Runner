@@ -16,6 +16,7 @@ table 87396 "FR Row"
         field(2; D22; Decimal) { DecimalPlaces = 2 : 2; }
         field(3; D05; Decimal) { DecimalPlaces = 0 : 5; }
         field(4; AFX; Decimal) { AutoFormatType = 10; AutoFormatExpression = '<Precision,3:3><Standard Format,0>'; }
+        field(5; AF2; Decimal) { AutoFormatType = 2; }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -51,6 +52,7 @@ codeunit 87397 "FR State"
         Row.D22 := D;
         Row.D05 := D;
         Row.AFX := D;
+        Row.AF2 := D;
         RecRef.GetTable(Row);
         FRef := RecRef.Field(2);
         case Source of
@@ -64,6 +66,8 @@ codeunit 87397 "FR State"
                 Out := Format(FRef, 0, Spec);
             5:
                 Out := Format(D, 0, Spec);
+            6:
+                Out := Format(Row.AF2, 0, Spec);
         end;
     end;
 
@@ -104,6 +108,7 @@ const D05: i32 = 2;
 const AFX: i32 = 3;
 const FIELDREF: i32 = 4;
 const VARIABLE: i32 = 5;
+const AF2: i32 = 6;
 
 /// `Format` of `d` from `source` in a report with the format region `region` (empty: none).
 fn go(d: &str, spec: &str, region: &str, source: i32) -> Result<String, Signal> {
@@ -227,6 +232,10 @@ fn strings_that_stay_refused() {
         ("<Integer><Comma,.><Decimals>", "sv-FI", D22),
         ("<Integer><Decimals>", "sv-FI", FIELDREF),
         ("<Integer><Comma,.><Decimals>", "da-DK", FIELDREF),
+        ("<Sign><Standard Format,2>", "de-DE", VARIABLE),
+        ("<Sign><Standard Format,2>", "fr-CH", VARIABLE),
+        ("<Standard Format,2>", "de-DE", AF2),
+        ("<Standard Format,2>", "fr-CH", AF2),
     ] {
         let got = go("1234.5678912", spec, region, source);
         assert!(matches!(got, Err(Signal::Unsupported(_))), "{spec} {region}: {got:?}");

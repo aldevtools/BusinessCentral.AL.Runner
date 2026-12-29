@@ -613,7 +613,9 @@ fn a_unit_amount_keeps_the_mark_of_the_separator_string() {
 }
 
 /// Shapes nobody measured keep the answer they had before the field's rule: another lone standard format with a Length, and
-/// a `<1000Character,x>` string that the runner rejects on a variable, which a unit amount rejects too.
+/// a `<1000Character,x>` string that the runner rejects on a variable, which a unit amount rejects too. The blank
+/// `<1000Character, >` before the grouped integer is measured: the unit amount takes its places, also on the 27 series
+/// (corpus PR 3028, codeunit LT Decimal Field Fmt Region).
 #[test]
 fn unmeasured_strings_keep_their_former_answer() {
     for bc in ["27.0", "28.0"] {
@@ -624,12 +626,13 @@ fn unmeasured_strings_keep_their_former_answer() {
             "12",
             "{bc}"
         );
-        for spec in [
-            "<1000Character,.><Integer Thousand>",
-            "<1000Character, ><Integer Thousand><Decimals>",
-        ] {
-            let r = one(bc, "UnitAmount", "1234.5678", spec, 0);
-            assert!(matches!(r, Err(Signal::Error(_))), "{bc} {spec}: {r:?}");
+        let dot = "<1000Character,.><Integer Thousand>";
+        let r = one(bc, "UnitAmount", "1234.5678", dot, 0);
+        assert!(matches!(r, Err(Signal::Error(_))), "{bc}: {r:?}");
+        let blank = "<1000Character, ><Integer Thousand><Decimals>";
+        let got = one(bc, "UnitAmount", "1234.5678912", blank, 0).unwrap();
+        assert_eq!(got, "1,234.56789", "{bc}");
+        for spec in [dot, blank] {
             let r = expr(bc, "1234.5678", spec, 0);
             assert!(matches!(r, Err(Signal::Unsupported(_))), "{bc} {spec}: {r:?}");
         }
