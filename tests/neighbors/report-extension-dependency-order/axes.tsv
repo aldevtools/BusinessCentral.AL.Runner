@@ -1,7 +1,22 @@
-# gate: al-sema/src/lower/ext_order.rs, report_extension_order; al-vm/src/reports/label_order.rs, unpinned
-paths between the apps	cells	none|one holder, the others depend on it
-ids along a path	rule
-extensions per app	rule	1|2|3
-apps on one path	no-shape	a longer path chains the two-app step pair by pair; depth and hop count are no shape (CLAUDE.md rule 3)
-paths between the apps that add labels	cells	none|one holder, the others depend on it
-labels per extension	cells	1
+# gate 1 (order:): al-sema/src/lower/ext_order.rs, report_extension_order; al-vm/src/reports/label_order.rs, unpinned
+order: paths between the apps	cells	none|one holder, the others depend on it
+order: ids along a path	rule
+order: extensions per app	rule	1|2|3
+order: apps on one path	no-shape	a longer path chains the two-app step pair by pair; depth and hop count are no shape (CLAUDE.md rule 3)
+order: paths between the apps that add labels	cells	none|one holder, the others depend on it
+order: labels per extension	cells	1
+# gate 2 (items:): al-vm/src/reports/dependency_items.rs, admit_start and modify_trigger_kind; al-sema/src/reports.rs, sibling_dependency_items and measured_sibling_modify
+items: start	cells	SaveAs by id|SaveAs of a variable|Run of a variable|Run by id|Execute by id|SaveAsXml of the handler
+items: request page closed by	cells	no page|OK|Cancel|SaveAsXml of a RunModal
+items: SaveAs arguments	cells	XML stream, empty parameters|the same with a RecordRef
+items: Execute arguments	cells	empty parameters
+items: report handler	cells	none
+items: place of the added item	rule
+items: owner app	cells	the report app|the consumer app|a direct dependency|a dependency of a dependency
+items: temporary item	rule
+items: item name	cells	unique
+items: modify property	cells	none|RequestFilterFields
+items: modify has a trigger	cells	true
+items: Break or Skip	cells	Break before the data item|Skip before the row|Skip after the row
+items: DataItemLinkReference	rule
+items: the item the consumer names	rule
