@@ -84,6 +84,8 @@ codeunit 51607 C
     procedure ActionSavesRecord(): Text begin Open(103, 101); Ws.SaveRec.Invoke(); exit(Done()); end;
     procedure ActionAssigns(): Text begin Open(103, 101); Ws.Assign.Invoke(); exit(Done()); end;
     procedure ActionAssignsAndUpdates(): Text begin Open(103, 101); Ws.AssignUpd.Invoke(); exit(Done()); end;
+    procedure TempAssigns(): Text
+    begin L.Set(103, 101); L.SetMode(0); Ws.OpenEdit(); Ws.Zone.SetValue('X'); Ws.Assign.Invoke(); Note(); exit(Done()); end;
     procedure Filter(): Text
     begin Open(105, 101); Ws.Filter.SetFilter("Line No.", '102..104'); Note(); Ws.Next(); Ws.Next(); Note(); exit(Done()); end;
     procedure PastTheLoad(): Text
@@ -319,4 +321,12 @@ fn a_tree_shows_its_first_row_and_keeps_the_row_at_a_second_fill() {
         run(true, "TreeTwice"),
         "101/1010{R101;R102;R103;R104;R105;R101;} 104/1040{R104;R104;R104;R105;R104;R103;R102;R101;} close{R104;}"
     );
+}
+
+/// A temporary tree keeps its answer for an action that assigns Rec without storing it.
+#[test]
+fn an_action_that_assigns_a_temporary_row_is_answered() {
+    let src = page(Layout::Tree, false).replace("SourceTable = \"SW Row\";", "SourceTable = \"SW Row\"; SourceTableTemporary = true;");
+    let out = al_testkit::text(al_testkit::run_in(&src, "C", "TempAssigns"));
+    assert_eq!(out, "101/1010{} close{}");
 }
