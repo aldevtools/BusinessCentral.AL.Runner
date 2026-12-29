@@ -190,8 +190,12 @@ impl Session {
             })
         };
         let before = generation();
+        st.borrow_mut().editable_left.in_oninit = true;
         let r = self.page_oninit(st);
-        st.borrow_mut().init_wrote_filters = generation() != before && !matches!(r, Ok(true));
+        let mut s = st.borrow_mut();
+        s.editable_left.in_oninit = false;
+        s.init_wrote_filters = generation() != before && !matches!(r, Ok(true));
+        drop(s);
         r.map(drop)
     }
 

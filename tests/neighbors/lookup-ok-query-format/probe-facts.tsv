@@ -1,0 +1,49 @@
+# axis	value	cell
+lookup: page type	Worksheet	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_OpenTrue_Var_HasOk
+lookup: page type	Card	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Card_OpenTrue_Var_HasOk
+lookup: page type	Document	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Document_OpenTrue_Var_HasOk
+lookup: page type	List	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_List_OpenTrue_Var_NoOk
+lookup: run route	page variable	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_OpenTrue_Var_HasOk
+lookup: run route	Page.RunModal(Id, Rec)	corpus-pr3033:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_OpenTrue_Static_HasOk
+lookup: page type	ListPlus	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_ListPlus_StaticId_Cells
+lookup: page type	no PageType	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_NoType_StaticId_Cells
+lookup: run route	Page.RunModal(Id)	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_StaticId_Cells
+lookup: run route	Page.RunModal(Id, temporary Rec)	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_StaticTemp_Cells
+lookup: page opened in lookup mode	yes	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_ModeBefore_Lookup
+lookup: page opened in lookup mode	no	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Worksheet_ModeBefore_NoLookup
+lookup: DeleteAllowed	absent	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Card_StaticId_Cells
+lookup: DeleteAllowed	false	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_CardNoDelete_Var_Cells
+lookup: ModifyAllowed	true	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Card_StaticId_Cells
+lookup: ModifyAllowed	false	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_CardNoModify_Var_Cells
+lookup: LookupMode call in OnOpenPage	true	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Card_ModeAfter_Lookup
+lookup: LookupMode call in OnOpenPage	false	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Card_ModeFalse_NoOk
+lookup: earlier run of the page variable	none	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Card_Twice_HasOk
+lookup: earlier run of the page variable	assigned true	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Card_Twice_HasOk
+lookup: earlier run of the page variable	assigned false	corpus-pr3050:"PLE Lookup OK Tests"/Page_RunModal_Card_Twice_NoOk
+query: DataItemTableFilter on the dataitem of the column	yes	corpus-pr3034:"QTF Table Filter Tests"/Query_Chain4_Default_TableFilter_Plain_NoFilter_Rows
+query: DataItemTableFilter on the dataitem of the column	no	corpus-pr3034:"QTF Table Filter Tests"/Query_Chain4_Default_NoTableFilter_Plain_NoFilter_Rows
+query: SqlJoinType on the dataitem	absent	corpus-pr3034:"QTF Table Filter Tests"/Query_Chain4_Default_TableFilter_Plain_NoFilter_Rows
+query: SqlJoinType on the dataitem	LeftOuterJoin	corpus-pr3034:"QTF Table Filter Tests"/Query_Chain4_LeftOuter_TableFilter_Count_NoFilter_Rows
+format: language	1030	corpus-pr3040:"LT OC Format Record"/FormatRecord_OwnTable_FirstMember_Danish
+format: language	1033	corpus-pr3040:"LT OC Format Record"/FormatRecord_OwnTable_FirstMember_English
+format: language	1036	corpus-pr3040:"LT OC Format Record"/FormatRecord_OwnTable_FirstMember_French
+format: table of	this app	corpus-pr3040:"LT OC Format Record"/FormatRecord_OwnTable_FirstMember_English
+format: table of	another app	corpus-pr3040:"LT OC Format Record"/FormatRecord_OtherAppTable_FirstMember_English
+query: SqlJoinType on the dataitem above	absent	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_JoinAbove_Default_Cells
+query: SqlJoinType on the dataitem above	InnerJoin	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_JoinAbove_Inner_Cells
+query: SqlJoinType on the dataitem above	LeftOuterJoin	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_JoinAbove_LeftOuter_Cells
+query: FlowField kind	min	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Min_NoTop_RunNone_Cells
+query: FlowField kind	count	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_RunNone_Cells
+query: FlowField kind	exist	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Exist_NoTop_RunNone_Cells
+query: negated CalcFormula	no	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_RunNone_Cells
+query: negated CalcFormula	yes	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_NegCount_Cells
+query: run-time filter on the column	SetRange one value	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_RunNone_Cells
+query: run-time filter on the column	SetRange two values	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_RunNone_Cells
+query: run-time filter on the column	SetFilter expression	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_RunNone_Cells
+query: run-time filter on the column	blank filter	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_RunNone_Cells
+query: run-time TopNumberOfRows	absent	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_RunNone_Cells
+query: run-time TopNumberOfRows	1	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_Run1_Cells
+query: run-time TopNumberOfRows	2	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_Run2_Cells
+query: run-time TopNumberOfRows	99	corpus-pr3050:"QFTJ Filter Top Join Tests"/Query_FlowFieldColumn_Count_NoTop_Run99_Cells
+format: field declared or modified by an extension	yes	corpus-pr3050:"LT OC Format Record"/FormatRecord_EnumAndCaptionModifiedField_FirstMember_Danish
+format: field declared or modified by an extension	no	corpus-pr3040:"LT OC Format Record"/FormatRecord_OwnTable_FirstMember_Danish
