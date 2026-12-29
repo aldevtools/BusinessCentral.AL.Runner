@@ -274,10 +274,8 @@ impl Session {
                 if !x.added.is_empty() || !x.adds.is_empty() {
                     continue;
                 }
-                let triggers = x.on_pre.is_some()
-                    || x.on_post.is_some()
-                    || x.on_pre_rendering.is_some()
-                    || !x.modifies.is_empty();
+                let triggers =
+                    x.on_pre.is_some() || x.on_post.is_some() || x.on_pre_rendering.is_some() || !x.modifies.is_empty();
                 if triggers {
                     assume(Assumption::ReportExtensionLayoutProperties);
                 }
