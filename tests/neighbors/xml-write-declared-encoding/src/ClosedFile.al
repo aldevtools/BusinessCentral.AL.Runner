@@ -68,9 +68,6 @@ codeunit 79616 "WDE Closed File"
     procedure Filled_One_NoIn_Document() begin Run('F,C1,D1'); end;
 
     [Test]
-    procedure Filled_One_NoIn_Csv() begin Run('F,C1,C1'); end;
-
-    [Test]
     procedure Filled_One_NoIn_Seek() begin Run('F,C1,S,W1'); end;
 
     [Test]
@@ -81,9 +78,6 @@ codeunit 79616 "WDE Closed File"
 
     [Test]
     procedure Filled_One_InBefore_Document() begin Run('F,I,C1,D1'); end;
-
-    [Test]
-    procedure Filled_One_InBefore_Csv() begin Run('F,I,C1,C1'); end;
 
     [Test]
     procedure Filled_One_InBefore_Seek() begin Run('F,I,C1,S,W1'); end;
@@ -99,9 +93,6 @@ codeunit 79616 "WDE Closed File"
 
     [Test]
     procedure Filled_One_InAfter_Document() begin Run('F,C1,I,D1'); end;
-
-    [Test]
-    procedure Filled_One_InAfter_Csv() begin Run('F,C1,I,C1'); end;
 
     [Test]
     procedure Filled_One_InAfter_Seek() begin Run('F,C1,I,S,W1'); end;
@@ -170,9 +161,6 @@ codeunit 79616 "WDE Closed File"
     procedure Filled_Two_NoIn_Document() begin Run('F,O,C1,D2'); end;
 
     [Test]
-    procedure Filled_Two_NoIn_Csv() begin Run('F,O,C1,C2'); end;
-
-    [Test]
     procedure Filled_Two_NoIn_Seek() begin Run('F,O,C1,S,W2'); end;
 
     [Test]
@@ -183,9 +171,6 @@ codeunit 79616 "WDE Closed File"
 
     [Test]
     procedure Filled_Two_InBefore_Document() begin Run('F,O,I,C1,D2'); end;
-
-    [Test]
-    procedure Filled_Two_InBefore_Csv() begin Run('F,O,I,C1,C2'); end;
 
     [Test]
     procedure Filled_Two_InBefore_Seek() begin Run('F,O,I,C1,S,W2'); end;
@@ -201,9 +186,6 @@ codeunit 79616 "WDE Closed File"
 
     [Test]
     procedure Filled_Two_InAfter_Document() begin Run('F,O,C1,I,D2'); end;
-
-    [Test]
-    procedure Filled_Two_InAfter_Csv() begin Run('F,O,C1,I,C2'); end;
 
     [Test]
     procedure Filled_Two_InAfter_Seek() begin Run('F,O,C1,I,S,W2'); end;
@@ -225,12 +207,32 @@ codeunit 79616 "WDE Closed File"
     [Test]
     procedure Reopened_OldStream() begin Run('C1,Q,W1'); end;
 
+    // Main refuses the tests below. They stand last, so that no other test runs behind a refused one.
     // A stream made after the save, and the length behind it.
     [Test]
     procedure Closed_NewStream_Text() begin Run('C1,O,W2'); end;
 
     [Test]
     procedure Closed_NewStream_Len() begin Run('C1,O,L'); end;
+
+    // A second save into a File with old content.
+    [Test]
+    procedure Filled_One_NoIn_Csv() begin Run('F,C1,C1'); end;
+
+    [Test]
+    procedure Filled_One_InBefore_Csv() begin Run('F,I,C1,C1'); end;
+
+    [Test]
+    procedure Filled_One_InAfter_Csv() begin Run('F,C1,I,C1'); end;
+
+    [Test]
+    procedure Filled_Two_NoIn_Csv() begin Run('F,O,C1,C2'); end;
+
+    [Test]
+    procedure Filled_Two_InBefore_Csv() begin Run('F,O,I,C1,C2'); end;
+
+    [Test]
+    procedure Filled_Two_InAfter_Csv() begin Run('F,O,C1,I,C2'); end;
 
     local procedure Run(Steps: Text)
     var
