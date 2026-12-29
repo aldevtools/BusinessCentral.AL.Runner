@@ -1,0 +1,13 @@
+# key	entry
+NW Tests::CodeunitErrorInside	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::CodeunitInsideArrayElement	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::CodeunitInsideRecordVariable	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::CodeunitSubject	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::InterfaceSubject	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::PageSubject	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::QuerySubject	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::RecordFunctionResultRead	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::RecordRefSubject	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::ReportSubject	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::XmlPortSubject	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::CodeunitEmptyBlock	ASSUMED with-any-subject (corpus PR 3073)

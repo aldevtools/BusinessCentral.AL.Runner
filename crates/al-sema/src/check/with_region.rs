@@ -282,6 +282,11 @@ impl<'a> Checker<'a> {
         if let Some(draft) = &mut self.with_draft {
             draft.unserved |= !known || !measured_subject(&t);
         }
+        if !self.measured_subject_expression(sc, &subject, &t)
+            && let Some(draft) = &mut self.with_draft
+        {
+            draft.unserved = true;
+        }
         let found = self.diags.len();
         if known {
             sc.withs.push((t, usize::from(node.text_range().start())));
@@ -299,6 +304,16 @@ impl<'a> Checker<'a> {
                 self.check_region(sc, node, &draft, raised);
             }
         }
+    }
+
+    /// Whether BC was measured with a subject of type `t` written as `subject`: a variable of any measured type; a
+    /// function result or an array element for a codeunit, a record and an interface only (corpus-pr3073:"WOBFlow"/
+    /// F08_EvalCountCodeunitResult, F09_EvalCountRecordResult, F11_ArrayIndexFunctionOnce, F23_IfaceFunctionResult).
+    fn measured_subject_expression(&self, sc: &Scope, subject: &SyntaxNode, t: &Ty) -> bool {
+        matches!(
+            t,
+            Ty::Record { .. } | Ty::Object(ObjKind::Codeunit | ObjKind::Interface, _)
+        ) || (subject.kind() == SyntaxKind::NameRef && self.is_variable(sc, subject))
     }
 
     /// Whether the name `n` is a variable, not a call written without parentheses.

@@ -1,0 +1,7 @@
+# gate: al-sema/src/check/with_region.rs, measured_subject and measured_subject_expression
+subject type	cells	codeunit|report|page|XmlPort|query|TestPage|interface|record|List|Dictionary|JsonObject|TextBuilder|XmlElement|RecordRef
+non-variable subject type	cells	codeunit|record|interface
+clashing caller name	rule
+subject changed in block	rule
+control flow	rule
+nesting	rule

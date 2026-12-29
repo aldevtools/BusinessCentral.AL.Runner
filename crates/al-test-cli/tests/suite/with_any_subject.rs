@@ -2,6 +2,7 @@
 //! corpus-pr3073:"WOBFlow" (F07, F08, F10, F24) and corpus-pr3073:"WOBNames" (N01, N13, N15, N16, N18), under
 //! assumption with-any-subject. Errors and coverage name the line the statement is written on, as for `X.Name`.
 
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 const OBJECTS: &str = "
@@ -93,7 +94,13 @@ const OBJECTS: &str = "
 
 #[test]
 fn a_with_over_any_measured_subject_gives_bc_s_result() {
-    for (name, outcome) in al_testkit::outcomes_in(OBJECTS, "T") {
+    for (name, outcome, marks) in al_testkit::outcomes_and_marks_alone_in(OBJECTS, "T") {
+        let flagged = marks.contains(&Assumption::WithAnySubject);
+        assert_eq!(
+            flagged,
+            outcome == Outcome::Pass && name != "Other",
+            "{name}: {marks:?}"
+        );
         match &*name {
             "Unmeasured" => assert!(
                 matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type SessionSettings")),

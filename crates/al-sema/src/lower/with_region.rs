@@ -48,12 +48,16 @@ impl<'a> Lowerer<'a> {
             }
         };
         let Some(region) = region else { return Err(no_place) };
-        // What main refused runs as an assumption; the place path above stays unmarked.
-        self.assume(al_builtins::assumptions::Assumption::WithAnySubject);
         let body = region.body();
         let outer = self.region.replace(region);
-        let body = self.stmt_or_empty(body.as_ref());
+        let mut body = self.stmt_or_empty(body.as_ref());
         self.region = outer;
+        // What main refused runs as an assumption; the place path above stays unmarked. The mark is a statement of its
+        // own here because `Lowerer::assume` marks nothing on a block that lowers to no statement.
+        body.insert(
+            0,
+            ir::Stmt::Assume(al_builtins::assumptions::Assumption::WithAnySubject),
+        );
         Ok(body)
     }
 

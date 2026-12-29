@@ -1,0 +1,33 @@
+# axis	value	cell
+subject type	codeunit	corpus-pr3073:"WOBFlow"/F01_CuCallAndRun
+subject type	report	corpus-pr3073:"WOBFlow"/F02_RepSetAndRunModal
+subject type	page	corpus-pr3073:"WOBFlow"/F03_PageBuiltins
+subject type	XmlPort	corpus-pr3073:"WOBFlow"/F05_XmlPortSetAndExport
+subject type	query	corpus-pr3073:"WOBFlow"/F06_QueryBuiltins
+subject type	TestPage	corpus-pr3073:"WOBFlow"/F07_TestPageSet
+subject type	interface	corpus-pr3073:"WOBFlow"/F17_AssignSubjectIface
+subject type	record	corpus-pr3073:"WOBFlow"/F13_ArrayIndexChangedInsideRec
+subject type	List	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	Dictionary	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	JsonObject	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	TextBuilder	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	XmlElement	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	RecordRef	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	FieldRef, stream, Dialog, value type	NOT MEASURED compiles, not run
+non-variable subject type	codeunit	corpus-pr3073:"WOBFlow"/F08_EvalCountCodeunitResult
+non-variable subject type	record	corpus-pr3073:"WOBFlow"/F09_EvalCountRecordResult
+non-variable subject type	interface	corpus-pr3073:"WOBFlow"/F23_IfaceFunctionResult
+non-variable subject type	query, XmlPort, report	NOT MEASURED not run
+clashing caller name	local	corpus-pr3073:"WOBNames"/N01_CuLocalVarBare
+clashing caller name	parameter	corpus-pr3073:"WOBNames"/N03_CuParameterBare
+clashing caller name	global	corpus-pr3073:"WOBNames"/N04_CuGlobalVarBare
+clashing caller name	procedure	corpus-pr3073:"WOBNames"/N05_CuCallerProcedure
+clashing caller name	platform built-in	corpus-pr3073:"WOBNames"/N06_CuMemberBuiltinNameAbs
+subject changed in block	assigned	corpus-pr3073:"WOBFlow"/F14_AssignSubjectCu
+subject changed in block	cleared	corpus-pr3073:"WOBFlow"/F15_ClearSubjectCu
+control flow	exit	corpus-pr3073:"WOBFlow"/F20_Exit
+control flow	break	corpus-pr3073:"WOBFlow"/F21_Break
+control flow	Error	corpus-pr3073:"WOBFlow"/F22_Error
+nesting	codeunit in codeunit	corpus-pr3073:"WOBNames"/N16_NestedCuCuSameMember
+nesting	record in codeunit	corpus-pr3073:"WOBNames"/N17_NestedCuOuterRecInner
+nesting	codeunit in record	corpus-pr3073:"WOBNames"/N18_NestedRecOuterCuInner
