@@ -205,7 +205,7 @@ codeunit 59814 "DFFS Region Tests"
     end;
 
     [Test]
-    procedure PrecisionInAnotherCaseStaysRefused()
+    procedure PrecisionInAnotherCaseIsServed()
     var
         Qty: Record "DFFS Qty";
     begin
