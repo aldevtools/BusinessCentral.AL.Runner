@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 mod client_expr;
 mod group_visible;
 pub(crate) mod rec_method;
-pub use client_expr::{ClientExpr, binary_arithmetic, client_expression};
+pub use client_expr::{ClientExpr, binary_arithmetic, client_expression, xor_client_error};
 pub use group_visible::{bound_to_procedure_call, client_expression_of, procedure_bound_value};
 use rec_method::unquoted_rec_name;
 
@@ -61,6 +61,18 @@ pub fn dynamic_type(prop: &str) -> Option<PropType> {
         "autoformatexpression" | "captionclass" => Some(PropType::Text),
         _ => None,
     }
+}
+
+/// The properties that get a routine: those of [`dynamic_type`], and `ShowMandatory` when its expression has none of the
+/// forms the client compile fails on or changes (no call, no member but `Rec`'s, no arithmetic). Its routine is no property
+/// value: the property keeps its text, and the page opens as it did before (`al_ir::show_mandatory_routine_name`).
+fn routine_type(prop: &str, value: &str) -> Option<PropType> {
+    if prop.eq_ignore_ascii_case("showmandatory") {
+        // `::` is left out too: the lowering cannot take every such value, and a routine it refuses refuses the page's tests.
+        let plain = client_expression(value).is_none() && binary_arithmetic(value).is_empty() && !value.contains("::");
+        return plain.then_some(PropType::Boolean);
+    }
+    dynamic_type(prop)
 }
 
 /// Whether a property value is a literal rather than an expression.
@@ -579,8 +591,10 @@ fn needed(
         if holder && !name.eq_ignore_ascii_case("visible") {
             continue;
         }
-        let Some(ty) = dynamic_type(&name) else { continue };
         let value = p.value_text();
+        let Some(ty) = routine_type(&name, &value) else {
+            continue;
+        };
         if !is_literal(ty, &value) {
             out.push((
                 name.to_ascii_lowercase(),
@@ -844,12 +858,23 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
                 p.value_text()
             ));
         }
+        // One routine per `ShowMandatory` expression text of the object (`al_ir::show_mandatory_routine_name`).
+        let mut show_mandatory = BTreeSet::new();
         for sec in control_sections(&obj) {
             for (prop, ty, offset, expr) in needed(&sec, base, &globals, extension_routines.as_ref(), rec_methods) {
                 let offset = shifted(offset);
+                let routine = if prop == "showmandatory" {
+                    let name = al_ir::show_mandatory_routine_name(&expr);
+                    if !show_mandatory.insert(name.clone()) {
+                        continue;
+                    }
+                    name
+                } else {
+                    synthetic_name(&prop, offset)
+                };
                 text.push_str(&format!(
                     "\nprocedure {}(): {} begin exit({}); end;",
-                    synthetic_name(&prop, offset),
+                    routine,
                     ty.al(),
                     expr
                 ));

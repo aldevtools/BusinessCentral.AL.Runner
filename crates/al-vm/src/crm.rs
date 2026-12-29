@@ -363,8 +363,14 @@ impl Session {
         }
     }
 
-    /// `Clear` neither opens a record nor closes it (B16, B23 and B24 of corpus PR 2581).
+    /// `Clear` neither opens a record nor closes it (B16, B23 and B24 of corpus PR 2581). Without a default connection, one of a record
+    /// that was never opened checks nothing (corpus PR 2958, "REC CrmClear Unused Tests"; assumption `recordref-gettable-crm-connection`).
     fn clear_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
+        let never_opened = rec.borrow().crm_opened.registration().is_none();
+        if is_stored_crm(rec) && never_opened && !self.crm_connected() {
+            assume(Assumption::RecordRefGetTableCrmConnection);
+            return Ok(());
+        }
         let open = self.opened_registration(rec).is_some();
         self.buffer_connection_check(rec)?;
         if !open {

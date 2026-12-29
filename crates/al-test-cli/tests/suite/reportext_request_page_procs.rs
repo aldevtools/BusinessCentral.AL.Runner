@@ -68,11 +68,10 @@ codeunit 62890 T
 fn a_request_page_procedure_of_a_report_extension_is_its_own() {
     assert_eq!(outcome("local ", false), Outcome::Pass);
     assert_eq!(outcome("", false), Outcome::Pass);
-    // An extension-level procedure makes the extension change the run, and with triggers on its request page that is still
-    // refused (`reportext_request_page_run.rs`).
-    assert!(
-        matches!(outcome("local ", true), Outcome::NotRun(why) if why.contains("a trigger on the extension's request page"))
-    );
+    // An extension-level procedure makes the extension change the run; its request page's triggers still call the request
+    // page's own procedure (BC 28.5 cells 48 and 49).
+    assert_eq!(outcome("local ", true), Outcome::Pass);
+    assert_eq!(outcome("", true), Outcome::Pass);
 }
 
 #[test]

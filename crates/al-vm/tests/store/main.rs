@@ -2,6 +2,7 @@
 
 mod adhoc_keys_shared_slot;
 mod allobj_in_install;
+mod api_web_service_gates;
 mod assigned_audit_fields;
 mod autoinc_non_key;
 mod blob_assign_in_memory_calcfields;
@@ -199,6 +200,7 @@ mod transferfields_size;
 mod truncate_database_delete;
 mod unpinned_record_paths;
 mod unseeded_install_delete_all;
+mod unsourced_object_reads;
 mod user_account_keys;
 mod user_gaps_filters;
 mod userpersonalization;

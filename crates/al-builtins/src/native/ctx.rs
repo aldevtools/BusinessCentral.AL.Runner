@@ -209,6 +209,10 @@ pub struct FieldTarget {
 /// The bytes `File.Open` opens and the placeholder mark they open with ([`Ctx::fs_read_to_open`]).
 pub type OpenedFile = (Vec<u8>, Option<std::sync::Arc<str>>);
 
+/// What al-runner answers to `Session.ApplicationIdentifier()`
+/// (corpus:"Probe Environment Contracts"/SystemFunctions_Answers, at the pin).
+pub const DEFAULT_APPLICATION_IDENTIFIER: &str = "NAV";
+
 pub trait Ctx: FormatCtx {
     /// Gives `request` to the running test's `[HttpClientHandler]` and answers the response it filled; raises the
     /// policy error without one. No request ever reaches a network.
@@ -597,6 +601,10 @@ pub trait Ctx: FormatCtx {
     fn module_by_id(&self, _id: &[u8; 16]) -> ModuleLookup {
         ModuleLookup::NotInstalled
     }
+    /// Whether program object `object` (an `Instance`'s index) is a codeunit, not a report or XmlPort.
+    fn is_codeunit_instance(&self, _object: u32) -> bool {
+        false
+    }
     /// What codeunit `id` (greater than 0) names in the program.
     fn codeunit_shape(&self, _id: u32) -> CodeunitShape {
         CodeunitShape::UNKNOWN
@@ -631,6 +639,11 @@ pub trait Ctx: FormatCtx {
     fn install_without_client(&self) -> bool {
         false
     }
+    /// What `Session.ApplicationIdentifier()` answers: 'NAV', except in a run compared with a sandbox server that
+    /// measured another value (registry.rs).
+    fn application_identifier(&self) -> String {
+        DEFAULT_APPLICATION_IDENTIFIER.to_string()
+    }
     /// Whether a test codeunit is being run by the test runner (under TestIsolation = Codeunit).
     fn in_test_run(&self) -> bool {
         false
@@ -645,6 +658,11 @@ pub trait Ctx: FormatCtx {
     fn hub_disabled(&self) -> bool {
         false
     }
+    /// Whether `StartSession` starts a session here: in a test codeunit under Disabled isolation, and in a session such a test
+    /// started (al-vm `bgsession.rs`).
+    fn starts_sessions(&self) -> bool {
+        self.in_test_run() && self.hub_disabled()
+    }
     /// `StartSession(var SessionId, CodeunitId [, Company [, var Record]])` under Disabled test isolation: runs the
     /// codeunit's OnRun in a new session to its end and commits what it wrote; the new session's id.
     fn start_background_session(
@@ -656,6 +674,17 @@ pub trait Ctx: FormatCtx {
         Err(Signal::Unsupported(
             "StartSession: a second session is not modelled in this context".into(),
         ))
+    }
+    /// The session the last [`Ctx::start_background_session`] or its Timeout form started did not open its company (an
+    /// OnCompanyOpen subscriber raised an error): `StartSession` returns false.
+    fn started_session_did_not_open(&self) -> bool {
+        false
+    }
+    /// The id of the session the last start gave one and that then did not open its company: the SessionId variable takes it,
+    /// also when the call raises. `None` when the session opened or no session started (the call at the limit of a chain),
+    /// where the variable is left to the call's own result.
+    fn unopened_session_id(&self) -> Option<i32> {
+        None
     }
     /// `StartSession` with a Timeout of `timeout_ms` milliseconds under Disabled test isolation: as
     /// [`Ctx::start_background_session`] for a session that ends before the Timeout.

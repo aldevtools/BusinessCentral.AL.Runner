@@ -46,6 +46,8 @@ pub enum Virtual {
     NavAppExtra,
     InstalledApplication,
     PublishedApplication,
+    /// The rows of API pages and API queries (al-vm `platform/api_web_service.rs`).
+    ApiWebService,
     /// Known to exist, not pinned: lowers, and every read is refused.
     ApiWebhookEntity,
     /// Media live in the session's media store (ADR-017); the table is not a view of it yet.
@@ -252,6 +254,11 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
         Provider::Virtual(Virtual::QueryMetadata),
     ),
     (
+        2_000_000_193,
+        "Api Web Service",
+        Provider::Virtual(Virtual::ApiWebService),
+    ),
+    (
         2_000_000_140,
         "Event Subscription",
         Provider::Virtual(Virtual::EventSubscription),
@@ -330,7 +337,7 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     // Empty on the corpus containers, and ordinary stored tables (corpus master metadata/platform-tables/
     // corpus:"LT Y35 Webhook Tables" and corpus:"LT Y35 MCP Tool Table", onprem): Webhook Subscription and Webhook Notification take Insert, a duplicate Insert (false),
     // filters, Delete(true) and DeleteAll, and keep the rows as written, except that the platform fills a blank
-    // "Application ID" of a subscription with 'NAV' (al-vm records.rs `webhook_application_id`). MCP Configuration Tool
+    // "Application ID" of a subscription with the application identifier (al-vm records/platform_rows.rs `webhook_application_id`). MCP Configuration Tool
     // takes Insert, Get, GetBySystemId, Modify, ModifyAll and Delete without a parent or object check; a Delete of an MCP
     // Configuration with tools differs by major and is refused (al-vm records.rs `stored_platform_check`).
     // Privacy Notice Approval (Cloud, main suite:
@@ -492,6 +499,11 @@ pub const ROW_KINDS: &[(u32, Rows)] = &[
     // Device: an Insert asks whether a subscriber of its insert events exists, before any event is raised (`al-vm`
     // `records.rs`, `device_write`). Only codeunits hold subscribers.
     (2_000_000_130, Rows::Kinds(&[("codeunit", Shown::Object)])),
+    // Api Web Service: the API pages and API queries (`platform/api_web_service.rs`).
+    (
+        2_000_000_193,
+        Rows::Kinds(&[("page", Shown::Object), ("query", Shown::Object)]),
+    ),
     // Host facts and generated rows (`platform/host_tables.rs`, `identity.rs`, `integer.rs`, `date.rs`): Integer,
     // Date, Session, Active Session, Feature Key, Printer, Table Synch. Setup, Server Instance, Time Zone, Windows
     // Language, Language Selection.
@@ -594,6 +606,7 @@ impl Virtual {
             | Virtual::LicensePermission
             | Virtual::NavAppExtra
             | Virtual::ApiWebhookEntity
+            | Virtual::ApiWebService
             | Virtual::MetadataPermissionSet
             | Virtual::PermissionSet
             | Virtual::AggregatePermissionSet
@@ -644,7 +657,6 @@ const COMPUTED_BY_BC: &[u32] = &[
     2_000_000_154,
     2_000_000_171,
     2_000_000_172,
-    2_000_000_193,
     2_000_000_202,
     2_000_000_204,
     2_000_000_223,

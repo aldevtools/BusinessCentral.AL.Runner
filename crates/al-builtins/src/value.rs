@@ -794,6 +794,9 @@ pub struct RecordState {
     /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`); a read of one field only when the mark names it. Clones
     /// of the state keep it; an assignment into the record ends it.
     pub buffer_assumption: Option<BufferAssumption>,
+    /// An xRec whose buffer rests on assumption `xrec-innermost-operation` too (al-vm `records/innermost_operation.rs`), beside
+    /// `buffer_assumption`: a read marks both. Clones of the state keep it; an assignment into the record ends it.
+    pub innermost_xrec_assumed: bool,
     /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
     /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
     /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
@@ -815,6 +818,10 @@ pub struct RecordState {
     /// Where the row the buffer holds came from, for the hand-on of assumption `by-value-validate-hand-on` (see
     /// [`RowSource`]).
     pub row_source: RowSource,
+    /// The record is the temporary `Rec` of a report instance, its request page's SourceTable record. It belongs to that
+    /// slot: a copy does not take it (al-vm `records/by_value_view/hand_on.rs` `note_request_page_source` sets it and names
+    /// who builds the slot).
+    pub request_page_source: bool,
     /// The marks of this state (ADR-088, [`crate::marks`]). No kind exists yet, so it is always empty. `marks` above is
     /// AL's `Mark` method.
     pub value_marks: crate::marks::Marks,
@@ -1203,8 +1210,7 @@ pub struct RowOrigin {
     /// company of corpus PR 2325 (al-vm `records/stale_rule.rs` `open_tx_contact`).
     pub read_by: ReadBy,
     /// Where the open transaction's write log ended when a Get or Find gave the buffer its version (al-vm `load_origin`);
-    /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
-    /// (al-vm `records/xrec_buffer_cells.rs`).
+    /// `None` for an origin no read gave.
     pub read_at: Option<WriteLogMark>,
 }
 
@@ -1381,6 +1387,12 @@ impl RecordState {
         self.take_buffer_marks(src);
     }
 
+    /// `src`'s marked rows (`Mark`) and `MarkedOnly`, in place of the record's own.
+    pub fn take_mark_set(&mut self, src: &RecordState) {
+        self.marks = src.marks.clone();
+        self.marked_only = src.marked_only;
+    }
+
     /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
         self.holds_own_insert = src.holds_own_insert;
@@ -1441,6 +1453,7 @@ impl RecordState {
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
+        st.request_page_source = false;
         if self.security_filtering_array {
             st.security_filtering_unmeasured_copy(self);
         }

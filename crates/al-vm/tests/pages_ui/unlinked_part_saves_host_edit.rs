@@ -1,11 +1,9 @@
 //! The first call on a part without a link saves the host's unsaved edit, and a failing save there is swallowed (al-runner
 //! issues 10511 and 10725; corpus PRs 2053, 2142 and 2213, through assumptions `unlinked-part-call-saves-host-edit` and
-//! `unlinked-part-call-save-failure-swallowed`, al-vm pages/part_call_saves_host_edit.rs). The objects read as the
-//! probes' (pages/part_call_save_pins.rs), renamed. Here: the save on a Document host, the swallowed failure with its last
-//! error, a move after it, and what no cell measures (review of runner PR 10823, round 1), which keeps main's path
-//! (a host table whose OnModify does more than a cell's, a failing save on another route or with a second host row) or,
-//! after the swallow, is refused (a SetValue of another control, a move after an error other than a plain Error(), Close
-//! after a swallowed TestField error).
+//! `unlinked-part-call-save-failure-swallowed`, al-vm pages/part_call_stores_pending.rs). The objects read as the
+//! probes', renamed. Here: the save on a Document host, the swallowed failure with its last error, and the calls after it.
+//! Every routine but `TestFieldDocumentThenClose` answers what BC 28.5 answers for the same routine (local run of these
+//! objects); Close after a swallowed TestField error is refused.
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -431,14 +429,18 @@ fn the_first_visible_of_an_unlinked_part_saves_the_typed_edit() {
         out.expect("runs"),
         "[H.OnInsert:///0;]1|/ read [H.OnModify:/N1//0;]1|/N1 close []1|/N1"
     );
-    assert!(hits.contains(&Assumption::UnlinkedPartCallSavesHostEdit), "{hits:?}");
+    // corpus:"LT HPS Tests"/TypedHost_Document_PartVisible_SavesTheEdit holds this shape.
+    assert!(hits.is_empty(), "{hits:?}");
 }
 
-/// `routine` keeps main's path at the part call: no trigger runs there.
-fn saves_nothing_at_the_call(routine: &str) {
+/// The part call of `routine` runs the host's save, which fails and is swallowed; the routine answers `want`.
+fn swallows(routine: &str, want: &str) {
     let (out, hits) = run(routine);
-    assert_eq!(out.expect("runs"), "[]");
-    assert!(!hits.contains(&Assumption::UnlinkedPartCallSavesHostEdit), "{hits:?}");
+    assert_eq!(out.expect("runs"), want, "{routine}");
+    assert!(
+        hits.contains(&Assumption::UnlinkedPartCallSaveFailureSwallowed),
+        "{routine}: {hits:?}"
+    );
 }
 
 /// A host table whose OnModify assigns a field, which no cell's does, is no pinned cell of PR 2213: main's path, the rule of
@@ -480,55 +482,24 @@ fn a_chain_of_calls_after_the_swallowed_save_is_served() {
     assert_eq!(run("FailingDocumentThenTwoMoves").0.expect("runs"), "No Yes N1");
 }
 
-/// Fail_*_ThenTypedAgain only reads and closes after its SetValue (round 3, H1).
+/// A SetValue after the swallowed save, of the same control or another (PendingRowsErrorKinds.al K_Card_FAIL_Qty), a row the
+/// test writes, and a move after them raise nothing; nor does a move after another kind of error (K_Card_DIV).
 #[test]
-fn a_move_after_typing_again_is_refused() {
-    refused("FailingDocumentThenTypedAgainThenNext", "TestPage.Next on a host");
+fn a_call_on_the_host_after_the_swallowed_save_raises_nothing() {
+    swallows("FailingDocumentThenOtherField", "no error");
+    swallows("FailingDocumentThenTypedAgainThenNext", "no error");
+    swallows("FailingDocumentThenInsertThenNext", "no error");
+    swallows("DivZeroDocumentThenNext", "no error");
 }
 
-/// Every Fail_* move cell runs with no row written since the swallow (round 3, H2).
+/// The part call runs the failing save whatever came before it: a host read, a typed key, a stored row opened with OpenEdit
+/// (PendingRowsErrorKinds.al K_Card_FAIL_Next), a second host row.
 #[test]
-fn a_move_after_a_row_was_written_is_refused() {
-    refused("FailingDocumentThenInsertThenNext", "TestPage.Next on a host");
-}
-
-/// Fail_*_ThenTypedAgain types the Name field again; a SetValue of another control is refused (round 1, H2).
-#[test]
-fn a_set_value_of_another_control_after_the_swallowed_save_is_refused() {
-    refused("FailingDocumentThenOtherField", "TestPage.SetValue on a host");
-}
-
-/// Every Fail_* cell makes the part call right after the SetValue: with a host read between, main's path (round 1, H1;
-/// round 2, H1).
-#[test]
-fn a_failing_save_after_a_host_read_saves_nothing_at_the_call() {
-    saves_nothing_at_the_call("FailingDocumentHostReadFirst");
-}
-
-/// Every Fail_* cell leaves the key blank.
-#[test]
-fn a_failing_save_after_the_key_was_typed_saves_nothing_at_the_call() {
-    saves_nothing_at_the_call("FailingDocumentKeyThenName");
-}
-
-/// The Fail_* cells measure a failing save only on the row OpenNew started and its SetValue inserted.
-#[test]
-fn a_failing_save_on_a_route_no_cell_measures_saves_nothing_at_the_call() {
-    saves_nothing_at_the_call("FailingDocumentOpenEditStored");
-}
-
-/// The moves after the swallow are measured with one host row (round 2, H2): with a second one the call takes main's rule,
-/// which refuses the failed save.
-#[test]
-fn a_failing_save_with_a_second_host_row_is_not_swallowed() {
-    refused("FailingDocumentSecondHostRow", "a failed save of a typed new host");
-}
-
-/// After a swallowed division by zero only field reads and Close are measured (NewHostTypedPartCallShapes.al
-/// Fail_*_DivZero, corpus PR 2213); the moves only after a plain Error(): Next() is refused.
-#[test]
-fn a_move_after_a_swallowed_error_other_than_a_plain_error_is_refused() {
-    refused("DivZeroDocumentThenNext", "TestPage.Next on a host");
+fn the_part_call_swallows_the_failing_save_on_every_route() {
+    swallows("FailingDocumentHostReadFirst", "[H.OnModify:/N1//0;]");
+    swallows("FailingDocumentKeyThenName", "[H.OnModify:K1/N1//0;]");
+    swallows("FailingDocumentOpenEditStored", "[H.OnModify:H1/N1//0;]");
+    swallows("FailingDocumentSecondHostRow", "[H.OnModify:/N1//0;]");
 }
 
 /// No cell measures Close() after a swallowed TestField error (corpus PR 2213 holds Held_Fail_*_TestField): refused.

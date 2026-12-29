@@ -21,6 +21,12 @@ impl Session {
         // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
         // (`relation_text_entry.rs`).
         self.relation_text_entry(st, idx, args)?;
+        self.control_write_value(st, idx, args)
+    }
+
+    /// The write of `control_set_value` after the typed text is read: also the write of a variable control lookup's pick,
+    /// which is a stored key, not typed text (`relation_lookup_variable.rs`).
+    pub(super) fn control_write_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         if st.borrow().lookup_setting_value {
             st.borrow_mut().lookup_left.value_written();
         }
@@ -44,15 +50,17 @@ impl Session {
         let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
+        let no_row = self.get_record_only_no_row(st, idx)?;
         let r = match (
             self.control_set_value_now(st, idx, args),
             self.pages.set_value_insert_error.take(),
         ) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
+            (Ok(_), None) if no_row => Err(row_not_found()),
             (r, _) => r,
         };
-        if let Some(before) = row_before {
-            self.note_set_value(st, dirty_before, &before);
+        if let Some(before) = &row_before {
+            self.note_set_value(st, dirty_before, before);
         }
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
@@ -66,7 +74,11 @@ impl Session {
             self.page_code_ran(st)?;
         }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
-            st.borrow_mut().set_value_held = true;
+            let changed = (dirty_before && st.borrow().set_value_changed)
+                || row_before.is_some_and(|before| !Self::same_values(&before, &self.page_rec(st).borrow().fields));
+            let mut s = st.borrow_mut();
+            s.set_value_held = true;
+            s.set_value_changed = changed;
         }
         // The control now holds an explicit value (see `PageState::set_controls`).
         if !st.borrow().set_controls.contains(&idx) {
@@ -256,7 +268,7 @@ impl Session {
             self.note_parts_moved_by_code(&start)?;
             self.read_parts_turned_visible(st, &mut start)?;
         }
-        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked, start.new_line.take())?;
         if own_onvalidate {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
@@ -1070,24 +1082,23 @@ impl Session {
                 self.page_validate_event(st, "onbeforevalidateevent", &element)
                     .inspect_err(|_| from_validation.set(true))?;
             }
-            for (e, r) in &ext_before {
-                self.owner_routine(st, Some(*e), *r)
-                    .inspect_err(|_| from_validation.set(true))?;
-            }
+            let held = self.request_ext_held_value(st, idx)?;
+            self.run_ext_validate(st, &ext_before, &from_validation)?;
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
-                    let start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
+                    let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
+                    start.saves_asked = st.borrow().saves_asked;
                     st.borrow_mut().filters_before_validate = Some(start);
                 }
+                self.note_saved_scan_validating(st);
                 if let Err(e) = self.run_control_onvalidate(st, idx, r) {
                     from_page_trigger.set(true);
                     return Err(e);
                 }
             }
-            for (e, r) in &ext_after {
-                self.owner_routine(st, Some(*e), *r)
-                    .inspect_err(|_| from_validation.set(true))?;
-            }
+            self.refuse_request_ext_rewrite(st, idx, held.as_ref())?;
+            self.run_ext_validate(st, &ext_after, &from_validation)?;
+            self.refuse_request_ext_rewrite(st, idx, held.as_ref())?;
             if rec_bound {
                 self.page_validate_event(st, "onaftervalidateevent", &element)
                     .inspect_err(|_| from_validation.set(true))?;
@@ -1350,10 +1361,7 @@ impl Session {
                     "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
                 ));
             }
-            let rec = self.page_rec(st);
-            if self.stored_row(&rec)?.is_some() {
-                self.populate_current(st)?;
-            }
+            self.read_after_goto_move(st, false)?;
         }
         Ok(())
     }
@@ -1379,7 +1387,15 @@ impl Session {
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
+        self.drop_client_place(st, m, !args.is_empty());
+        if let Some(v) = self.answer_after_swallowed_part_save(st, m, Some(&c.target), args)? {
+            return Ok(v);
+        }
         let field_read = m == PageMethod::Value && args.is_empty();
+        let action = matches!(&c.target, ControlTarget::Control(i) if page_of(&self.engine(), st).controls[*i].kind == ir::ControlKind::Action);
+        let only_reads =
+            field_read || matches!(m, PageMethod::AssertEquals | PageMethod::Caption | PageMethod::Visible);
+        Self::note_client_control_call(st, m, only_reads, action);
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
         // After a GoToKey that moved a list without OnAfterGetCurrRecord a Value read and SetValue read nothing, and the action
@@ -1725,59 +1741,16 @@ impl Session {
                 };
                 Ok(Value::Text(self.control_text(st, idx, &v)?.into()))
             }
-            // The properties as written; a computed one is not read (docs only).
-            PageMethod::HideValue | PageMethod::ShowMandatory => {
-                let name = if m == PageMethod::HideValue {
-                    "hidevalue"
-                } else {
-                    "showmandatory"
-                };
+            // The property as written; a computed one is not read (docs only).
+            PageMethod::HideValue => {
                 let engine = self.engine();
-                match page_of(&engine, st).controls[idx].prop(name) {
-                    // ShowMandatory is true when the page says nothing (corpus:"PA Page Handler Contracts":
-                    // TestPage_Members_ShowMandatoryHideValue_Defaults); HideValue is false.
-                    // A label shows no mandatory mark (corpus:"LT PnG Control Kinds"/LabelValueAndCaption `label-mandatory = No`).
-                    None if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) => {
-                        Ok(Value::Boolean(false))
-                    }
-                    // ShowMandatory without the property is Yes when another control of the page shows the same table field with
-                    // ShowMandatory = true, else No (corpus:"LT PnG Find Field"/HideValueAndShowMandatoryLiterals:
-                    // `PlainGrpCtl` Yes next to `MandatoryCtl` on the same field, `NameCtl` No; corpus:"LT P82 TestField":
-                    // Properties_DynamicVisible_And_ShowMandatory `no-showmandatory` No; corpus:"PA Page Handler Contracts":
-                    // TestPage_Members_ShowMandatoryHideValue_Defaults `name_showmandatory` Yes next to `ShowMandatoryField`). For
-                    // a control bound to something else than a table field the answer is not pinned.
-                    None if m == PageMethod::ShowMandatory => {
-                        let page = page_of(&engine, st);
-                        match &page.controls[idx].binding {
-                            ir::Binding::Field(pos) => {
-                                let mut any = false;
-                                for c in page
-                                    .controls
-                                    .iter()
-                                    .filter(|c| matches!(&c.binding, ir::Binding::Field(p) if p == pos))
-                                {
-                                    match c.prop("showmandatory") {
-                                        None => {}
-                                        Some(ir::PropVal::Lit(l)) => any |= lit_bool("showmandatory", l)?,
-                                        Some(_) => {
-                                            return unsupported(
-                                                "ShowMandatory of a control next to a computed ShowMandatory on the same field",
-                                            );
-                                        }
-                                    }
-                                }
-                                Ok(Value::Boolean(any))
-                            }
-                            _ => unsupported(
-                                "ShowMandatory of a control that is no table field, without the property (not pinned)",
-                            ),
-                        }
-                    }
+                match page_of(&engine, st).controls[idx].prop("hidevalue") {
                     None => Ok(Value::Boolean(false)),
-                    Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool(name, l)?)),
+                    Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool("hidevalue", l)?)),
                     Some(_) => unsupported(format!("TestField.{m} of a computed property")),
                 }
             }
+            PageMethod::ShowMandatory => Ok(Value::Boolean(self.test_control_show_mandatory(st, idx)?)),
             PageMethod::Editable => self.test_control_editable(st, idx),
             PageMethod::Enabled => self.test_control_enabled(st, idx),
             // A control of a part also answers what its part control says (see `part_visible_gate`).
@@ -1944,8 +1917,8 @@ pub(super) fn note_refusal(st: &St, idx: usize, text: String) -> Result<(), Sign
 impl Session {
     /// Whether the `modify` triggers `before` (OnBeforeValidate) and `after` (OnAfterValidate) of a control bound to a variable
     /// on the TestPage `st` are a shape nothing pins: OnBeforeValidate outside the request page
-    /// `ir::Report::request_page_ext_triggers` marks (its trigger order is assumption `ext-request-trigger-order`, marked when
-    /// the page opens), and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
+    /// `ir::Report::request_page_ext_triggers` marks (a request page with run-changing extension triggers; their order is
+    /// assumption `ext-request-trigger-order`, marked when the page opens), and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
     /// al-runtime-rs-staging-y64 85d86e7b, reports/extensions/Y64LocalProcNames.al:445 `ext rp MyProc<-ext aftervalidate`
     /// after `base MyProc<-base validate`).
     fn unpinned_ext_validate(&self, st: &St, before: &[(usize, usize)], after: &[(usize, usize)]) -> bool {
@@ -1953,7 +1926,21 @@ impl Session {
         (!before.is_empty() && !ext_triggers_page) || (!after.is_empty() && !self.is_request_page(st))
     }
 
-    /// The validate site of a control written on the TestPage `st`.
+    /// The OnBeforeValidate or OnAfterValidate triggers `triggers` of `modify` blocks (extension, routine), in extension order. An
+    /// error of one is the validation's, not the control's own (`from_validation`).
+    fn run_ext_validate(
+        &mut self,
+        st: &St,
+        triggers: &[(usize, usize)],
+        from_validation: &std::cell::Cell<bool>,
+    ) -> Result<(), Signal> {
+        for (e, r) in triggers {
+            self.owner_routine(st, Some(*e), *r)
+                .inspect_err(|_| from_validation.set(true))?;
+        }
+        Ok(())
+    }
+
     /// The table's validation of field `pos` of the page's record `rec` with `value`, as a TestPage SetValue runs it.
     pub(super) fn validate_table_field(&mut self, st: &St, rec: &Rec, pos: usize, value: Value) -> Result<(), Signal> {
         // The field's OnValidate sees its own number as CurrFieldNo

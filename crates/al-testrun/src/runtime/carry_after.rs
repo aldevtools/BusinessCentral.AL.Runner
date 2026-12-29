@@ -22,8 +22,16 @@ use super::run::Carried;
 use super::*;
 use std::collections::BTreeSet;
 
-/// The tables a carry left rows in, for `Unit::leak`.
-pub(super) type Leak = Option<Arc<BTreeSet<u32>>>;
+/// What a carry left, for `Unit::leak`.
+#[derive(Debug, Default)]
+pub(super) struct Left {
+    /// The tables it left rows in: a run notes in `leak_hits` the ones it reads.
+    pub(super) tables: BTreeSet<u32>,
+    /// What of it is not known: a test that reads it is refused ([`After::refused`]).
+    pub(super) unknown: al_vm::started_open::UnknownState,
+}
+
+pub(super) type Leak = Option<Arc<Left>>;
 
 /// What of a run after a carry is refused ([`After::refused`]).
 pub(super) enum Refused<'a> {
@@ -94,7 +102,7 @@ impl<'c> After<'c> {
             storage: carry.storage.clone(),
             unpinned: carry.unpinned.clone(),
             storage_by_reach: carry.storage_by_reach && super::discovery::reach_reads_storage(engine, lowered, oi),
-            unknown: if carry.unbounded { &carry.tables } else { &carry.unknown },
+            unknown: unknown_tables(carry),
             storage_why: carry.storage_why.clone(),
             unfinished: carry.unfinished.clone(),
             after_refused: carry.after_refused.clone(),
@@ -291,9 +299,37 @@ pub(super) fn widen_if_partial(partial: bool, set: al_vm::StorageSet) -> al_vm::
     }
 }
 
-/// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads.
+/// The tables of `carry` whose rows are not known.
+fn unknown_tables(carry: &Carried) -> &BTreeSet<u32> {
+    if carry.unbounded { &carry.tables } else { &carry.unknown }
+}
+
+/// What `carry` left, for `Unit::leak`.
 pub(super) fn leak(carry: Option<&Carried>) -> Leak {
-    carry.map(|c| Arc::new(c.tables.clone()))
+    carry.map(|c| {
+        let unknown = al_vm::started_open::UnknownState {
+            tables: unknown_tables(c).clone(),
+            storage: c.unpinned.clone(),
+        };
+        Arc::new(Left {
+            tables: c.tables.clone(),
+            unknown,
+        })
+    })
+}
+
+/// The tables of `left` the run of a codeunit watches. The sessions its tests start must not read, when they open their company,
+/// what refuses a test: what is not known of `left`, and what the code that opened the test session's company wrote
+/// ([`crate::install::CompanyOpenWrites::refusing`]).
+pub(super) fn watch_left(
+    session: &mut Session,
+    left: &Leak,
+    open: &crate::install::CompanyOpenWrites,
+) -> BTreeSet<u32> {
+    let mut unknown = left.as_ref().map(|l| l.unknown.clone()).unwrap_or_default();
+    unknown.tables.extend(open.refusing());
+    session.set_started_open_unknown(unknown);
+    left.as_ref().map(|l| l.tables.clone()).unwrap_or_default()
 }
 
 /// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub

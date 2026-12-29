@@ -150,6 +150,16 @@ impl<'g> View<'g> {
             .unwrap_or(false)
     }
 
+    /// Every app of `apps` (`Program::apps`) in the order BC visits them: ascending app id, each app's dependencies before
+    /// it, depth first, the dependencies themselves in ascending app id too. `dispatch::visit_orders` cites the pins for
+    /// event subscribers, al-testrun `open_order_apps` those for a company open.
+    pub fn walk_by_app_id(&self, apps: &[al_ir::AppInfo]) -> Vec<usize> {
+        let keys = crate::dispatch::app_id_keys(apps);
+        let mut roots: Vec<usize> = (0..apps.len()).collect();
+        roots.sort_by_key(|&a| &keys[a]);
+        crate::dispatch::dependency_walk(apps.len(), *self, &roots)
+    }
+
     /// Whether app `a` names app `b` as a dependency of its own.
     pub fn depends_directly(&self, a: usize, b: usize) -> bool {
         self.graph.direct.get(a).is_some_and(|d| d.contains(&b))
