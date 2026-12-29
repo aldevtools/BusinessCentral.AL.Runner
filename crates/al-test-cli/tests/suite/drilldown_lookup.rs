@@ -2,6 +2,7 @@
 //! `LookupPageId` and `TableRelation` properties. AL source -> compile -> run as a test codeunit. Each test names the
 //! corpus test it mirrors.
 
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 const OBJECTS: &str = r#"
@@ -158,20 +159,81 @@ fn drill_down_page_id_opens_that_page_non_modally() {
     ));
 }
 
-// The rows a DrillDownPageId page shows (its filter, its first row) are not pinned: with more than one row in the
-// target table the drill-down is refused.
-#[test]
-fn drill_down_page_id_over_several_rows_is_refused() {
-    refused(
-        &format!(
-            "{SEED}
-        [Test] [HandlerFunctions('SeeList')]
-        procedure DrillPage() var C: TestPage \"DL Card\"; begin
-            Seed(); C.OpenEdit(); C.DrillPage.Drilldown(); C.Close(); end;
-        [PageHandler] procedure SeeList(var P: TestPage \"DL Grp List\") begin P.First(); end;"
-        ),
-        "DrillDownPageId",
+const MARK: Assumption = Assumption::DrillDownPageRowsAndMode;
+
+const FLOW: &str = r#"
+table 64530 "DL Head"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Lines; Integer) { FieldClass = FlowField; CalcFormula = count("DL Grp"); }
+    }
+    keys { key(PK; "No.") { } }
+}
+page 64531 "DL Grp Sheet" { PageType = Worksheet; SourceTable = "DL Grp"; layout { area(Content) { repeater(R) { field(CodeCtl; Rec.Code) { } } } } }
+page 64532 "DL Grp Part" { PageType = ListPart; SourceTable = "DL Grp"; layout { area(Content) { repeater(R) { field(CodeCtl; Rec.Code) { } } } } }
+page 64533 "DL Head Card"
+{
+    PageType = Card; SourceTable = "DL Head";
+    layout
+    {
+        area(Content)
+        {
+            field(Sheet; Rec.Lines) { DrillDownPageId = "DL Grp Sheet"; }
+            field(Part; Rec.Lines) { DrillDownPageId = "DL Grp Part"; }
+            field(First; Rec."No.") { DrillDownPageId = "DL Grp Sheet"; }
+            field(Last; Rec."No.") { }
+        }
+    }
+}
+"#;
+
+/// Runs one test with the handler `Seen` of `page`, after `rows` rows in "DL Grp", and gives its result and marks.
+fn drill(page: &str, rows: u32, act: &str) -> (Outcome, Vec<Assumption>) {
+    let src = format!(
+        "{OBJECTS}{FLOW}\ncodeunit 64600 T {{ Subtype = Test;
+        [Test] [HandlerFunctions('Seen')] procedure Run() var C: TestPage \"DL Head Card\"; H: Record \"DL Head\"; G: Record \"DL Grp\"; i: Integer; begin
+            H.\"No.\" := 'H1'; H.Insert(); for i := 1 to {rows} do begin G.Code := Format(i); G.Insert(); end;
+            C.OpenEdit(); {act} C.Close(); end;
+        [PageHandler] procedure Seen(var P: TestPage \"{page}\") begin P.First(); end; }}"
     );
+    let mut out = al_testkit::outcomes_and_marks_in(&src, "T");
+    assert_eq!(out.len(), 1);
+    let (_, outcome, marks) = out.remove(0);
+    (outcome, marks)
+}
+
+// Over one row at most the control's page opens unfiltered and for edit, as it did before the rows and the mode were
+// measured: a Worksheet without a filter, and a page type no cell measures, carry no mark.
+#[test]
+fn a_page_over_one_row_that_opens_as_before_is_not_flagged() {
+    for (page, control) in [("DL Grp Sheet", "Sheet"), ("DL Grp Part", "Part")] {
+        let (outcome, marks) = drill(page, 1, &format!("C.{control}.Drilldown();"));
+        assert_eq!(outcome, Outcome::Pass, "{page}");
+        assert!(!marks.contains(&MARK), "{page}");
+    }
+}
+
+#[test]
+fn a_page_type_without_a_cell_is_refused_over_two_rows() {
+    let (outcome, _) = drill("DL Grp Part", 2, "C.Part.Drilldown();");
+    assert!(
+        matches!(&outcome, Outcome::NotRun(why) if why.contains("is not pinned")),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn the_last_control_over_a_field_decides_and_the_answer_is_flagged() {
+    let (outcome, marks) = drill(
+        "DL Grp Sheet",
+        0,
+        "asserterror C.First.Drilldown(); if GetLastErrorCode() <> 'MethodNotSupported' then Error(GetLastErrorCode());",
+    );
+    // The handler was not called, which fails the test as on BC.
+    assert!(matches!(outcome, Outcome::Fail(_)), "{outcome:?}");
+    assert!(marks.contains(&MARK));
 }
 
 // corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK P115_Lookup_PageIdAndRelation_OK: the control's

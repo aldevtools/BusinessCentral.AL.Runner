@@ -432,6 +432,8 @@ impl Walker<'_> {
             buffer,
             partial,
             write_mark,
+            // Read on a page's Rec only, which no image holds.
+            code_calc: _,
         } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
@@ -704,6 +706,7 @@ impl Maker<'_> {
             }),
             partial: l.partial,
             write_mark: l.write_mark,
+            code_calc: Vec::new(),
         }
     }
 
