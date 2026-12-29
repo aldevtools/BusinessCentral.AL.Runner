@@ -28,7 +28,8 @@ impl Session {
         if row_loaded != self.page_source_table(st).is_some() {
             return Ok(());
         }
-        let Some((visible, message)) = self.client_xor_property(st, mode, test_open) else {
+        let property = self.client_xor_property(st, mode, test_open);
+        let Some((visible, message)) = property.or_else(|| self.client_xor_action(st, mode, test_open)) else {
             return Ok(());
         };
         // The same split by major as a Visible with arithmetic (`client_arithmetic.rs`), measured again for `xor`.
@@ -81,27 +82,9 @@ impl Session {
             _ => return None,
         };
         let editable = prop == "editable";
-        // The body of the expression of property `name`, where it is one routine of the page that returns it.
-        let body = |name: &str| -> Option<ir::Expr> {
-            let (_, ir::PropVal::Routine(r)) = c.props.iter().find(|(n, _)| n == name)? else {
-                return None;
-            };
-            match o.routines.get(*r)?.body.stmts().as_slice() {
-                [ir::Stmt::Exit(Some(e))] => Some(e.clone()),
-                _ => None,
-            }
-        };
-        let variable = |e: &ir::Expr| match e {
-            ir::Expr::Load(ir::Place::Global(g)) if o.globals.get(*g).is_some_and(|s| s.ty == RtType::Boolean) => {
-                Some(*g)
-            }
-            _ => None,
-        };
-        // `A op B` of two different Boolean page variables, and nothing else.
-        let pair = |e: &ir::Expr, op: ir::BinOp| match e {
-            ir::Expr::Binary(o2, a, b) if *o2 == op => variable(a).zip(variable(b)).filter(|(a, b)| a != b),
-            _ => None,
-        };
+        let body = |name: &str| expression_body(o, c, name);
+        let pair = |e: &ir::Expr, op| pair(o, e, op);
+        let variable = |e: &ir::Expr| boolean_global(o, e);
         let expression = body(prop)?;
         // The two other forms have a message only: `A xor true` and `(A xor B) and A`.
         let slots = match (pair(&expression, ir::BinOp::Xor), &expression) {
@@ -118,23 +101,7 @@ impl Session {
             }
             _ => return None,
         };
-        // OnOpenPage, the only page trigger, assigns `true` to Boolean variables: the ones it assigns.
-        let assigned: Vec<usize> = match page.triggers.as_slice() {
-            [] => Vec::new(),
-            [(name, r)] if name.as_str() == "onopenpage" => o
-                .routines
-                .get(*r)?
-                .body
-                .stmts()
-                .iter()
-                .filter(|s| !matches!(s, ir::Stmt::Pos(_)))
-                .map(|s| match s {
-                    ir::Stmt::Assign(ir::Place::Global(g), ir::Expr::Const(ir::Const::Boolean(true))) => Some(*g),
-                    _ => None,
-                })
-                .collect::<Option<_>>()?,
-            _ => return None,
-        };
+        let assigned = assigned_true(page, o)?;
         let page_type = &engine.object_facts[object].page_type;
         let source = self.page_source_table(st).is_some();
         // A container of the field that states no property and sits directly in the content area.
@@ -204,6 +171,100 @@ impl Session {
                 .iter()
                 .all(|(k, _)| k.eq_ignore_ascii_case("pagetype") || k.eq_ignore_ascii_case("sourcetable"));
         measured.then(|| (prop == "visible", message.cloned()))
+    }
+
+    /// An action's `Enabled` written `A xor B`, on the one page a cell has: the `base` Card of `client_xor_property` with
+    /// the expression on its one action and none on its field (`PGC XorShape ActionEnabled`, page 89936,
+    /// ControlExpressionXorShapes.al XorShape_ActionEnabled_OpenEdit_RaisesExpressionParse, corpus pull request 2933).
+    /// `(false, message)`: not a Visible, and BC's message.
+    fn client_xor_action(&self, st: &St, mode: PageMode, test_open: bool) -> Option<(bool, Option<String>)> {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let object = st.borrow().object as usize;
+        let o = &engine.program.objects[object];
+        let [field, action] = page.controls.as_slice() else {
+            return None;
+        };
+        let [(prop, message)] = action.client_xor.as_slice() else {
+            return None;
+        };
+        let (a, b) = pair(o, &expression_body(o, action, "enabled")?, ir::BinOp::Xor)?;
+        let plain = |c: &ir::Control| c.parent.is_none() && c.owner.is_none() && c.ext_modifies.is_empty();
+        let text = |g: usize| o.globals.get(g).is_some_and(|s| s.ty == RtType::Text(Some(30)));
+        let area = |p: &(String, ir::PropVal)| all_areas(std::slice::from_ref(p));
+        let measured = prop == "enabled"
+            && test_open
+            && mode == PageMode::Edit
+            && engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
+            && self.page_source_table(st).is_none()
+            && field.kind == ir::ControlKind::Field
+            && action.kind == ir::ControlKind::Action
+            && plain(field)
+            && plain(action)
+            && matches!(field.binding, ir::Binding::Var(g) if text(g))
+            && field.triggers.is_empty()
+            && all_areas(&field.props)
+            && action.props.len() == 2
+            && action.props.iter().any(area)
+            && matches!(action.triggers.as_slice(), [(t, _)] if t.as_str() == "onaction")
+            && matches!(page.action_areas.as_slice(), [x] if x.name.eq_ignore_ascii_case("processing"))
+            && assigned_true(page, o)? == [a]
+            && a < b
+            && page.extensions.is_empty()
+            && page.dropped_parts == 0
+            && !engine.events.any_subscriber_of(object)
+            && o.properties.iter().all(|(k, _)| k.eq_ignore_ascii_case("pagetype"));
+        measured.then(|| (false, Some(message.clone())))
+    }
+}
+
+/// The body of the expression of property `name` of control `c`, where it is one routine of page `o` that returns it.
+fn expression_body(o: &ir::Object, c: &ir::Control, name: &str) -> Option<ir::Expr> {
+    let (_, ir::PropVal::Routine(r)) = c.props.iter().find(|(n, _)| n == name)? else {
+        return None;
+    };
+    match o.routines.get(*r)?.body.stmts().as_slice() {
+        [ir::Stmt::Exit(Some(e))] => Some(e.clone()),
+        _ => None,
+    }
+}
+
+/// The Boolean page variable `e` reads, where it reads one and nothing else.
+fn boolean_global(o: &ir::Object, e: &ir::Expr) -> Option<usize> {
+    match e {
+        ir::Expr::Load(ir::Place::Global(g)) if o.globals.get(*g).is_some_and(|s| s.ty == RtType::Boolean) => Some(*g),
+        _ => None,
+    }
+}
+
+/// `A op B` of two different Boolean page variables, and nothing else.
+fn pair(o: &ir::Object, e: &ir::Expr, op: ir::BinOp) -> Option<(usize, usize)> {
+    match e {
+        ir::Expr::Binary(o2, a, b) if *o2 == op => {
+            boolean_global(o, a).zip(boolean_global(o, b)).filter(|(a, b)| a != b)
+        }
+        _ => None,
+    }
+}
+
+/// The variables OnOpenPage, the only page trigger, assigns `true` to; empty with no page trigger. `None`: any other
+/// trigger or statement.
+fn assigned_true(page: &ir::Page, o: &ir::Object) -> Option<Vec<usize>> {
+    match page.triggers.as_slice() {
+        [] => Some(Vec::new()),
+        [(name, r)] if name.as_str() == "onopenpage" => o
+            .routines
+            .get(*r)?
+            .body
+            .stmts()
+            .iter()
+            .filter(|s| !matches!(s, ir::Stmt::Pos(_)))
+            .map(|s| match s {
+                ir::Stmt::Assign(ir::Place::Global(g), ir::Expr::Const(ir::Const::Boolean(true))) => Some(*g),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
     }
 }
 
