@@ -1,0 +1,24 @@
+# gate: al-vm/src/pages/filter.rs, find_temp_list_lands_at_start
+page type	cells	List
+open mode	cells	OpenView
+source	cells	temporary
+OnFindRecord	cells	only finds Rec
+OnAfterGetRecord	cells	declared
+OnNextRecord	cells	absent
+OnAfterGetCurrRecord	cells	absent
+parts	cells	none
+page extensions	cells	none
+GoToRecord order	rule
+Editable	cells	false
+SourceTableView	cells	absent
+filter value	cells	one plain value
+filter field	cells	Code, outside the primary key
+view before SetFilter	cells	primary key order, no other filter or mark
+tree repeater	cells	absent
+event subscribers	cells	none
+OnAfterGetRecord body	cells	sets no Rec or header value
+filter field class	cells	stored
+calls before SetFilter	cells	none|SetFilter|GoToRecord
+Rec before SetFilter	cells	any row
+filtered rows	cells	any
+unfiltered rows	cells	any

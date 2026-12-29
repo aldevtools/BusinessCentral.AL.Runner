@@ -1,5 +1,6 @@
 use super::*;
 use crate::pages::close_save_failed::Route;
+use crate::pages::lookup_ok_assigned::refuse_raising_query;
 use crate::pages::page_run_close::PageRunClose;
 use crate::pages::part_close_order::CloseAsked;
 use crate::pages::platform_close::action_value;
@@ -450,7 +451,11 @@ impl Session {
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
-        if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
+        let allowed = self.page_event(st, "onqueryclosepageevent", Some(true), None);
+        if matches!(allowed, Err(Signal::Error(_))) {
+            refuse_raising_query(st)?;
+        }
+        if !allowed? {
             st.borrow_mut().close.refused_by_subscriber();
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);

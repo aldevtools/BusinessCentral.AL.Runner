@@ -124,6 +124,10 @@ pub struct CloseOutcome {
     /// A part's error or a subscriber's veto ended the last close, and that close was the ModalPageHandler's OK or the
     /// platform's after it.
     part_error_ended_ok: bool,
+    /// `lookup_ok_assigned.rs` changed the answer for OK and the earlier rules did not answer OK (they answered "no OK" or refused), also
+    /// where the new answer is "no OK". A close then raises this refusal when no handler takes the message of an OnQueryClosePage error, or when a subscriber of OnQueryClosePageEvent raises: what Business Central does then
+    /// (`TestWrapped:MissingUIHandler` out of the action) is not reproduced. Cleared at each open.
+    pub refusal_if_query_raises: Option<String>,
 }
 
 impl CloseOutcome {

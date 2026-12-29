@@ -371,6 +371,7 @@ mod show_mandatory;
 mod stored_key_write;
 use lookup_editable::LookupLock;
 mod lookup_next;
+mod lookup_ok_assigned;
 mod lookup_refresh;
 mod lookup_start;
 mod lookup_trigger;

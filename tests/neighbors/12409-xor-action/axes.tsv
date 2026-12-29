@@ -1,0 +1,12 @@
+# gate: al-vm/src/pages/client_xor.rs, client_xor_action
+property	cells	Enabled
+page type	cells	Card
+source table	cells	none
+open mode	cells	OpenEdit
+ApplicationArea	cells	All
+OnAction trigger	cells	yes
+action count	cells	1
+OnOpenPage	cells	A
+expression	cells	A xor B
+action area	cells	Processing
+action in a group	cells	no
