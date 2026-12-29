@@ -11,6 +11,8 @@ table 69970 "TF Row"
         field(1; Id; Integer) { }
         field(2; Tm; Time) { }
         field(3; Note; Text[30]) { }
+        field(4; Df; DateFormula) { }
+        field(5; At; DateTime) { }
     }
     keys { key(PK; Id) { } key(TmKey; Tm) { } }
 }
@@ -21,6 +23,8 @@ table 69971 "TF Parent"
         field(1; Id; Integer) { }
         field(2; Note; Text[30]) { }
         field(3; Tm; Time) { }
+        field(4; Df; DateFormula) { }
+        field(5; At; DateTime) { }
     }
     keys { key(PK; Id) { } }
 }
@@ -43,11 +47,48 @@ query 69972 "TF Full Then Note"
     elements { dataitem(P; "TF Parent") { column(Pid; Id) { } dataitem(R; "TF Row") {
         DataItemLink = Id = P.Id; SqlJoinType = FullOuterJoin;
         column(Rid; Id) { } dataitem(S; "TF Parent") {
-            DataItemLink = Tm = R.Tm; SqlJoinType = LeftOuterJoin;
+            DataItemLink = Df = R.Df; SqlJoinType = LeftOuterJoin;
+            column(Sid; Id) { } } } } }
+}
+query 69973 "TF Full On DateTime"
+{
+    elements { dataitem(P; "TF Parent") { column(Pid; Id) { } dataitem(R; "TF Row") {
+        DataItemLink = Id = P.Id; SqlJoinType = LeftOuterJoin;
+        filter(NoteF; Note) { ColumnFilter = NoteF = const(''); } column(Rid; Id) { }
+        dataitem(S; "TF Row") {
+            DataItemLink = At = R.At; SqlJoinType = FullOuterJoin;
+            column(Sid; Id) { } dataitem(T; "TF Parent") {
+                DataItemLink = Id = S.Id; SqlJoinType = LeftOuterJoin;
+                column(Tid; Id) { } } } } } }
+}
+query 69974 "TF Skip By DateTime"
+{
+    elements { dataitem(P; "TF Parent") { column(Pid; Id) { } dataitem(R; "TF Row") {
+        DataItemLink = Id = P.Id; SqlJoinType = LeftOuterJoin;
+        column(Rid; Id) { } dataitem(S; "TF Parent") {
+            DataItemLink = At = P.At; SqlJoinType = LeftOuterJoin;
             column(Sid; Id) { } } } } }
 }
 codeunit 69970 "TF Test"
 {
+    procedure FullJoinInTheMiddle() Out: Text
+    var Q: Query "TF Full On DateTime";
+    begin
+        AddParent(1, '');
+        Q.Open();
+        while Q.Read() do
+            Out += StrSubstNo('%1:%2:%3:%4 ', Q.Pid, Q.Rid, Q.Sid, Q.Tid);
+    end;
+
+    procedure SkipByDateTime() Out: Text
+    var Q: Query "TF Skip By DateTime";
+    begin
+        AddParent(1, '');
+        Q.Open();
+        while Q.Read() do
+            Out += StrSubstNo('%1:%2:%3 ', Q.Pid, Q.Rid, Q.Sid);
+    end;
+
     local procedure ByFull() Out: Text
     var Q: Query "TF Full Then Note";
     begin
@@ -71,7 +112,7 @@ codeunit 69970 "TF Test"
     local procedure AddParentAt(Id: Integer; Tm: Time)
     var P: Record "TF Parent";
     begin
-        P.Id := Id; P.Tm := Tm; P.Insert();
+        P.Id := Id; P.Tm := Tm; Evaluate(P.Df, '<1D>'); P.Insert();
     end;
 
     local procedure Add(Id: Integer; Tm: Time; Note: Text[30])
@@ -140,8 +181,8 @@ fn a_rolled_time_in_a_child_that_passes_refuses() {
     );
 }
 
-/// Parent 1 has no child, so the third dataitem links from a missing row. A Time link there is not measured: it refuses when
-/// a row holds the default value, and only then.
+/// Parent 1 has no child, so the third dataitem links from a missing row. A DateFormula link there is not measured: it
+/// refuses when a row holds the default value, and only then.
 #[test]
 fn a_link_from_a_missing_row_refuses_when_a_row_holds_the_default() {
     assert_eq!(
@@ -149,6 +190,21 @@ fn a_link_from_a_missing_row_refuses_when_a_row_holds_the_default() {
         "a link that reads a dataitem without a row, where a row holds the default value (not measured)"
     );
     assert_eq!(text(run(SRC, "LinkFromMissingRowWithoutDefaultRow")), "1:0:0 ");
+}
+
+/// A full outer join in the middle: the childless parent keeps its row under the child's blank filter, and the DateTime link
+/// below it compares the default
+/// (corpus-pr3045:"LT SK Tests"/FullJoinBelowMissingChild_DateTime).
+#[test]
+fn a_full_join_on_a_datetime_below_a_filtered_join_keeps_the_childless_parent() {
+    assert_eq!(text(run(SRC, "FullJoinInTheMiddle")), "1:0:0:0 ");
+}
+
+/// A link that skips the missing child reads the parent's DateTime
+/// (corpus-pr3045:"LT SK Tests"/SkipAndChildLink_DateTime).
+#[test]
+fn a_datetime_link_past_a_missing_child_reads_the_parent() {
+    assert_eq!(text(run(SRC, "SkipByDateTime")), "1:0:1 ");
 }
 
 /// The unlinked rows are found by comparing values: the case counts, trailing blanks do not

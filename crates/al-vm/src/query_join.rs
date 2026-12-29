@@ -18,6 +18,7 @@ use crate::Session;
 use crate::queries::{JoinedRow, Plan};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr, all_match_on};
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::query_column_filter::ColumnFilterState;
@@ -148,18 +149,6 @@ pub(crate) fn missing_row_measured(ty: &RtType, item: usize, table: bool) -> boo
     }
 }
 
-/// Whether the probe measures a link from a field of type `source` to one of type `own` that reads a dataitem without a row,
-/// or is below one. `from_first`: it reads the missing first dataitem.
-fn missing_link_measured(own: &RtType, source: &RtType, from_first: bool) -> bool {
-    use RtType::{BigInteger, Boolean, Code, Date, Decimal, Enum, Guid, Integer, Option, Text};
-    std::mem::discriminant(own) == std::mem::discriminant(source)
-        && match own {
-            Integer | Code(_) => true,
-            Text(_) | Boolean | Option(_) | Enum(_) | Date | Decimal | Guid | BigInteger => !from_first,
-            _ => false,
-        }
-}
-
 /// Refuses the joins the pinned rule does not cover.
 fn pinned_shape(def: &ir::Query) -> Result<(), Signal> {
     let Some(level) = def.items.iter().position(|i| i.right_outer) else {
@@ -190,7 +179,7 @@ struct Link {
     from_missing: bool,
     /// It reads the missing first dataitem.
     from_first: bool,
-    /// The probe measures it: a cross join, or a link `missing_link_measured` allows.
+    /// The probe measures it: a cross join, or a link `Session::missing_link_measured` allows.
     measured: bool,
 }
 
@@ -234,8 +223,10 @@ impl Session {
             if !item.inner_by_column_filter || item.left_outer || plan.group_values.filters_item(i) {
                 continue;
             }
-            // A dataitem below may read the missing row this join gives.
-            let mut stays_outer = self.links_below_measured(def, i);
+            // A dataitem below may read the missing row this join gives, or skip it. Where a link there is not measured the
+            // join stays inner, as before; a shape that was refused before stays outer, and the link refuses.
+            let mut stays_outer = plan.beyond_pinned
+                || (i + 1..def.items.len()).all(|below| self.missing_link_measured(def, below, |k| k > 0));
             for f in plan.row_filters.iter().filter(|f| f.item == i && !f.removed) {
                 // Without a right or full outer join, a missing row the filter drops cannot change anything: the join stays
                 // inner and the scan keeps the filter.
@@ -246,20 +237,45 @@ impl Session {
         Ok(())
     }
 
-    /// Whether every link below dataitem `item` is measured for the case that a row above it is missing.
-    fn links_below_measured(&self, def: &ir::Query, item: usize) -> bool {
-        def.items.iter().skip(item + 1).all(|below| {
-            below.link.iter().enumerate().all(|(k, (own, theirs))| {
-                let Some(linked) = below.link_items.get(k).copied().or(below.parent) else {
-                    return true;
-                };
-                let field = |i: usize, f: usize| {
-                    let table = self.engine.tables[def.items[i].table].as_ref().expect("table");
-                    &table.fields[f].ty
-                };
-                let own = &self.engine.tables[below.table].as_ref().expect("table").fields[*own].ty;
-                missing_link_measured(own, field(linked, *theirs), false)
-            })
+    /// Whether the probe measures the link of the dataitem at `level` where `missing` says which dataitems above it have no
+    /// row. One rule for every measured type: a part that reads a row compares its value, a part that reads a missing
+    /// dataitem compares the type default, and every part must match (corpus PR 3045, "LT OL Link Tests", "LT SK Tests").
+    /// Not measured: parts of two types, a part that skips more than one missing dataitem, the missing first dataitem for
+    /// types other than Code and Integer (it matches nothing), and the session types under a right outer join.
+    fn missing_link_measured(&self, def: &ir::Query, level: usize, missing: impl Fn(usize) -> bool) -> bool {
+        use RtType::{
+            BigInteger, Boolean, Code, Date, DateTime, Decimal, Duration, Enum, Guid, Integer, Library, Option, Text,
+            Time,
+        };
+        let item = &def.items[level];
+        let field = |i: usize, f: usize| {
+            let table = self.engine.tables[def.items[i].table].as_ref().expect("table");
+            &table.fields[f].ty
+        };
+        let right_join = def.items[..=level].iter().any(|i| i.right_outer && !i.left_outer);
+        let mut first_part = None;
+        item.link.iter().enumerate().all(|(k, (own, theirs))| {
+            let Some(linked) = item.link_items.get(k).copied().or(item.parent) else {
+                return true;
+            };
+            let (own, source) = (field(level, *own), field(linked, *theirs));
+            let kind = std::mem::discriminant(own);
+            if kind != std::mem::discriminant(source)
+                || *first_part.get_or_insert(kind) != kind
+                || (linked + 1..level).filter(|&i| missing(i)).count() > 1
+            {
+                return false;
+            }
+            if missing(linked) && !holds_default(linked) {
+                return matches!(own, Integer | Code(_));
+            }
+            match own {
+                Integer | Code(_) | Text(_) | Boolean | Option(_) | Enum(_) | Date | Decimal | Guid | BigInteger => {
+                    true
+                }
+                DateTime | Time | Duration | Library(LibraryKind::RecordId) => !right_join,
+                _ => false,
+            }
         })
     }
 
@@ -399,16 +415,15 @@ impl Session {
             return Ok(link);
         };
         link.from_missing = chosen[parent].is_empty() || item.link_items.iter().any(|&a| chosen[a].is_empty());
+        if link.from_missing {
+            link.measured &= self.missing_link_measured(def, level, |i| chosen[i].is_empty());
+        }
         for (k, (own, theirs)) in item.link.iter().enumerate() {
             let linked = item.link_items.get(k).copied().unwrap_or(parent);
             let own_ty = &t.fields[*own].ty;
             let source = self.engine.tables[def.items[linked].table].clone().expect("table");
             let source_ty = &source.fields[*theirs].ty;
-            let from_first = chosen[linked].is_empty() && !holds_default(linked);
-            link.from_first |= from_first;
-            if link.from_missing {
-                link.measured &= missing_link_measured(own_ty, source_ty, from_first);
-            }
+            link.from_first |= chosen[linked].is_empty() && !holds_default(linked);
             // The default also finds the rows that make an unmeasured link from the first dataitem refuse.
             let value = match chosen[linked].get(*theirs) {
                 Some(v) => v.clone(),
