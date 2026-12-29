@@ -1,0 +1,350 @@
+dotnet
+{
+    assembly("Microsoft.Dynamics.Nav.AzureADGraphClient")
+    {
+        type("Microsoft.Dynamics.Nav.AzureADGraphClient.MockGraphQuery"; NbMockGraphQuery) { }
+        type("Microsoft.Dynamics.Nav.AzureADGraphClient.GraphQuery"; NbGraphQuery) { }
+    }
+    assembly("Microsoft.Dynamics.Nav.LicensingService.Model")
+    {
+        type("Microsoft.Dynamics.Nav.LicensingService.Model.UserInfo"; NbUserInfo) { }
+        type("Microsoft.Dynamics.Nav.LicensingService.Model.SkuInfo"; NbSkuInfo) { }
+        type("Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo"; NbUnits) { }
+        type("Microsoft.Dynamics.Nav.LicensingService.Model.ServicePlanInfo"; NbPlan) { }
+    }
+    assembly("mscorlib")
+    {
+        type("System.Collections.IEnumerator"; NbEnumerator) { }
+        type("System.Collections.Generic.IEnumerable`1"; NbEnumerable) { }
+    }
+}
+
+codeunit 50700 "Nb Mock Graph Sku"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Mock: DotNet NbMockGraphQuery;
+        Graph: DotNet NbGraphQuery;
+
+    [Test]
+    procedure Pinned_NewSkuDefaults()
+    var
+        Sku: DotNet NbSkuInfo;
+        Walk: DotNet NbEnumerator;
+        IdValue: Variant;
+        IdText: Text;
+    begin
+        Sku := Sku.SkuInfo();
+        IdValue := Sku.SkuId;
+        IdText := Sku.SkuId;
+        CheckText('Yes', Format(IdValue.IsGuid()));
+        CheckText('{00000000-0000-0000-0000-000000000000}', IdText);
+        CheckText('<||>0', '<' + Format(Sku.SkuPartNumber) + '|' + Format(Sku.CapabilityStatus) + '|' + Format(Sku.ObjectId) + '>' + Format(Sku.ConsumedUnits));
+        CheckText('Yes', Format(IsNull(Sku.PrepaidUnits())));
+        CheckText('No', Format(IsNull(Sku.ServicePlans())));
+        Walk := Sku.ServicePlans().GetEnumerator();
+        CheckText('No', Format(Walk.MoveNext()));
+    end;
+
+    [Test]
+    procedure Pinned_ReadOfNullPrepaidUnits()
+    var
+        Sku: DotNet NbSkuInfo;
+        Units: Integer;
+    begin
+        Sku := Sku.SkuInfo();
+        if TryReadEnabled(Sku, Units) then
+            Error('read %1', Units);
+        CheckText('DotNetVariableNotCreated', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure Pinned_SkuIdFromGuidAndVariant()
+    var
+        Sku: DotNet NbSkuInfo;
+        IdVariant: Variant;
+        Expected: Guid;
+        IdText: Text;
+    begin
+        Sku := Sku.SkuInfo();
+        Evaluate(Expected, '{22222222-0000-0000-0000-00000000000a}');
+        IdVariant := Expected;
+        Sku.SkuId := IdVariant;
+        IdText := Sku.SkuId;
+        CheckText('{22222222-0000-0000-0000-00000000000A}', IdText);
+        IdVariant := Sku.SkuId;
+        CheckText('Yes', Format(IdVariant.IsGuid()));
+        Evaluate(Expected, '{33333333-0000-0000-0000-00000000000b}');
+        Sku.SkuId := Expected;
+        CheckText('{33333333-0000-0000-0000-00000000000B}', Format(Sku.SkuId));
+    end;
+
+    [Test]
+    procedure Pinned_Scalars()
+    var
+        Sku: DotNet NbSkuInfo;
+        Value: Variant;
+    begin
+        Sku := Sku.SkuInfo();
+        Sku.SkuPartNumber := 'SKU-PART';
+        Sku.CapabilityStatus := 'Enabled';
+        Sku.ObjectId := 'sku-object-1';
+        Sku.ConsumedUnits := 7;
+        CheckText('SKU-PART/Enabled/sku-object-1/7', Format(Sku.SkuPartNumber()) + '/' + Format(Sku.CapabilityStatus()) + '/' + Format(Sku.ObjectId()) + '/' + Format(Sku.ConsumedUnits()));
+        Value := 'SKU-VARIANT';
+        Sku.SkuPartNumber := Value;
+        Value := 9;
+        Sku.ConsumedUnits := Value;
+        Sku.ObjectId := '';
+        CheckText('SKU-VARIANT//9', Format(Sku.SkuPartNumber) + '/' + Format(Sku.ObjectId) + '/' + Format(Sku.ConsumedUnits));
+    end;
+
+    [Test]
+    procedure Pinned_PrepaidUnitsSameInstance()
+    var
+        Sku: DotNet NbSkuInfo;
+        Units: DotNet NbUnits;
+        ReadUnits: DotNet NbUnits;
+    begin
+        Sku := Sku.SkuInfo();
+        Units := Units.LicenseUnitsInfo();
+        CheckText('0/0/0', Format(Units.Enabled) + '/' + Format(Units.Suspended) + '/' + Format(Units.Warning));
+        Units.Enabled := 25;
+        Units.Suspended := 3;
+        Units.Warning := 2;
+        Sku.PrepaidUnits := Units;
+        CheckText('No', Format(IsNull(Sku.PrepaidUnits())));
+        CheckText('25/3/2', Format(Sku.PrepaidUnits().Enabled()) + '/' + Format(Sku.PrepaidUnits().Suspended()) + '/' + Format(Sku.PrepaidUnits().Warning()));
+        Units.Enabled := 30;
+        CheckText('30', Format(Sku.PrepaidUnits.Enabled));
+        ReadUnits := Sku.PrepaidUnits();
+        ReadUnits.Warning := 11;
+        CheckText('11/11', Format(Units.Warning) + '/' + Format(Sku.PrepaidUnits().Warning()));
+    end;
+
+    [Test]
+    procedure Pinned_EnumeratorThroughGraphResets()
+    var
+        First: DotNet NbSkuInfo;
+        Second: DotNet NbSkuInfo;
+        Item: DotNet NbSkuInfo;
+        Plan: DotNet NbPlan;
+        Skus: DotNet NbEnumerable;
+        Walk: DotNet NbEnumerator;
+        Line: Text;
+        Pass: Integer;
+    begin
+        NewMock();
+        Skus := Graph.GetDirectorySubscribedSkus();
+        Walk := Skus.GetEnumerator();
+        CheckText('No', Format(Walk.MoveNext()));
+        First := First.SkuInfo();
+        First.SkuPartNumber := 'PART-1';
+        First.SkuId := CreateGuid();
+        Plan := Plan.ServicePlanInfo();
+        Plan.ServicePlanName := 'Sku Plan';
+        First.ServicePlans().Add(Plan);
+        Mock.AddDirectorySubscribedSku(First);
+        Second := Second.SkuInfo();
+        Second.SkuPartNumber := 'PART-2';
+        Mock.AddDirectorySubscribedSku(Second);
+        Skus := Graph.GetDirectorySubscribedSkus();
+        Walk := Skus.GetEnumerator();
+        First.ConsumedUnits := 5;
+        for Pass := 1 to 2 do begin
+            while Walk.MoveNext() do begin
+                Item := Walk.Current();
+                Line += Format(Item.SkuPartNumber()) + ':' + Format(Item.ConsumedUnits) + ';';
+            end;
+            Walk.Reset();
+        end;
+        CheckText('PART-1:5;PART-2:0;PART-1:5;PART-2:0;', Line);
+    end;
+
+    [Test]
+    procedure Pinned_DuplicateSkuIdRaises()
+    var
+        First: DotNet NbSkuInfo;
+        SameId: DotNet NbSkuInfo;
+        EmptyId: DotNet NbSkuInfo;
+        SecondEmptyId: DotNet NbSkuInfo;
+        Item: DotNet NbSkuInfo;
+        Line: Text;
+        SkuId: Guid;
+    begin
+        NewMock();
+        Evaluate(SkuId, '{22222222-0000-0000-0000-00000000000a}');
+        First := First.SkuInfo();
+        First.SkuId := SkuId;
+        First.SkuPartNumber := 'FIRST';
+        Mock.AddDirectorySubscribedSku(First);
+        asserterror Mock.AddDirectorySubscribedSku(First);
+        CheckRaised();
+        SameId := SameId.SkuInfo();
+        SameId.SkuId := SkuId;
+        asserterror Mock.AddDirectorySubscribedSku(SameId);
+        CheckRaised();
+        EmptyId := EmptyId.SkuInfo();
+        EmptyId.SkuPartNumber := 'EMPTY-ID';
+        Mock.AddDirectorySubscribedSku(EmptyId);
+        SecondEmptyId := SecondEmptyId.SkuInfo();
+        asserterror Mock.AddDirectorySubscribedSku(SecondEmptyId);
+        CheckRaised();
+        foreach Item in Mock.GetDirectorySubscribedSkus() do
+            Line += Format(Item.SkuPartNumber()) + ';';
+        CheckText('FIRST;EMPTY-ID;', Line);
+    end;
+
+    // Neighbors: shapes no pinned test measures.
+
+    [Test]
+    procedure Neighbor_DuplicateOfAnIdChangedAfterAdd()
+    var
+        First: DotNet NbSkuInfo;
+        Second: DotNet NbSkuInfo;
+    begin
+        NewMock();
+        First := First.SkuInfo();
+        Mock.AddDirectorySubscribedSku(First);
+        First.SkuId := CreateGuid();
+        Second := Second.SkuInfo();
+        Second.SkuId := First.SkuId;
+        Mock.AddDirectorySubscribedSku(Second);
+    end;
+
+    [Test]
+    procedure Neighbor_OldIdOfAnIdChangedAfterAdd()
+    var
+        First: DotNet NbSkuInfo;
+        Second: DotNet NbSkuInfo;
+    begin
+        NewMock();
+        First := First.SkuInfo();
+        Mock.AddDirectorySubscribedSku(First);
+        First.SkuId := CreateGuid();
+        Second := Second.SkuInfo();
+        Mock.AddDirectorySubscribedSku(Second);
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdFromText()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        Sku.SkuId := '{22222222-0000-0000-0000-00000000000a}';
+    end;
+
+    [Test]
+    procedure Neighbor_PrepaidUnitsSetToNull()
+    var
+        Sku: DotNet NbSkuInfo;
+        Units: DotNet NbUnits;
+    begin
+        Sku := Sku.SkuInfo();
+        Sku.PrepaidUnits := Units;
+    end;
+
+    [Test]
+    procedure Neighbor_NullUnitsInAVariable()
+    var
+        Sku: DotNet NbSkuInfo;
+        Units: DotNet NbUnits;
+    begin
+        Sku := Sku.SkuInfo();
+        Units := Sku.PrepaidUnits();
+        if Units.Enabled() = 0 then;
+    end;
+
+    [Test]
+    procedure Neighbor_NullUnitsSuspended()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        if Sku.PrepaidUnits().Suspended() = 0 then;
+    end;
+
+    [Test]
+    procedure Neighbor_CurrentBeforeMoveNext()
+    var
+        Sku: DotNet NbSkuInfo;
+        Plan: DotNet NbPlan;
+        Walk: DotNet NbEnumerator;
+    begin
+        Sku := Sku.SkuInfo();
+        Walk := Sku.ServicePlans().GetEnumerator();
+        Plan := Walk.Current();
+    end;
+
+    [Test]
+    procedure Neighbor_TwoServicePlansWalk()
+    var
+        Sku: DotNet NbSkuInfo;
+        Plan: DotNet NbPlan;
+        Walk: DotNet NbEnumerator;
+    begin
+        Sku := Sku.SkuInfo();
+        Plan := Plan.ServicePlanInfo();
+        Sku.ServicePlans().Add(Plan);
+        Plan := Plan.ServicePlanInfo();
+        Sku.ServicePlans().Add(Plan);
+        Walk := Sku.ServicePlans().GetEnumerator();
+        while Walk.MoveNext() do;
+    end;
+
+    [Test]
+    procedure Neighbor_UserPlansEnumerator()
+    var
+        User: DotNet NbUserInfo;
+        Walk: DotNet NbEnumerator;
+    begin
+        NewMock();
+        User := User.UserInfo();
+        Mock.AddUser(User);
+        Walk := User.AssignedPlans().GetEnumerator();
+        CheckText('No', Format(Walk.MoveNext()));
+    end;
+
+    [Test]
+    procedure Neighbor_AddAfterEnumerator()
+    var
+        Sku: DotNet NbSkuInfo;
+        Skus: DotNet NbEnumerable;
+        Walk: DotNet NbEnumerator;
+    begin
+        NewMock();
+        Skus := Mock.GetDirectorySubscribedSkus();
+        Walk := Skus.GetEnumerator();
+        Sku := Sku.SkuInfo();
+        Mock.AddDirectorySubscribedSku(Sku);
+        if Walk.MoveNext() then;
+    end;
+
+    local procedure NewMock()
+    begin
+        Mock := Mock.MockGraphQuery();
+        Graph := Graph.GraphQuery(Mock);
+    end;
+
+    [TryFunction]
+    local procedure TryReadEnabled(Sku: DotNet NbSkuInfo; var Result: Integer)
+    begin
+        Result := Sku.PrepaidUnits().Enabled();
+    end;
+
+    local procedure CheckRaised()
+    begin
+        CheckText('DotNetInvoke:Argument', GetLastErrorCode());
+        if not GetLastErrorText().EndsWith('SubscribedSku already exists.') then
+            Error('text: %1', GetLastErrorText());
+    end;
+
+    local procedure CheckText(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('Expected %1, got %2', Expected, Actual);
+    end;
+}
