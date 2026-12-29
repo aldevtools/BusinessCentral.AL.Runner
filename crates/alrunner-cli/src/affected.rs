@@ -449,6 +449,7 @@ mod tests {
                 application_aggregate: Vec::new(),
                 lazy: vec![None],
                 paths: Vec::new(),
+                named_reads: Vec::new(),
                 skipped: Vec::new(),
                 skipped_details: Vec::new(),
             };
