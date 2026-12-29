@@ -202,8 +202,7 @@ fn write_node_to_outstream(
     let h = recv_write_to(r)?;
     let stream = a.len() - 1;
     let options = a[..stream].first();
-    // The error of a File's closed stream is measured for XmlDocument.WriteTo(OutStream) alone; every other form keeps the
-    // refusal of `file_streams::closed_check`.
+    // The error of a File's closed stream is measured for XmlDocument.WriteTo(OutStream) alone; every other form writes on.
     if matches!(recv, Receiver::Own)
         && options.is_none()
         && with(&h, |d| matches!(d, XData::Document { .. }))

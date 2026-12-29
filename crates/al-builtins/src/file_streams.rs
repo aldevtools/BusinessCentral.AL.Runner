@@ -1,4 +1,4 @@
-//! The `File` stream state a buffer keeps: where the File's underlying .NET stream stands after `Query.SaveAsCsv` closed it
+//! The `File` stream state a buffer keeps: whether `Query.SaveAsCsv` closed the File's underlying .NET stream
 //! ([`Underlying`]), the generation of its last `File.CreateOutStream` and whether an `InStream` on it was used before a
 //! `Seek`. The assumptions `xml-write-declared-encoding` and `file-seek-write-lands` say which uses are served and which
 //! refuse, so the checks live here and the callers only call them.
@@ -25,18 +25,16 @@ pub struct FileStreams {
     pub(crate) state: StreamState,
 }
 
-/// The File's underlying .NET stream. `Query.SaveAsCsv` into any `OutStream` of the File closes it and leaves the AL File
-/// open. Neither a second `OutStream`, an `InStream` nor old content opens it again.
-#[derive(Debug, Clone, Default)]
+/// The File's underlying .NET stream. `Query.SaveAsCsv` into an `OutStream` of the File closes it and leaves the AL File
+/// open. What BC does behind `File.Seek`, `File.Close` or a `File.CreateOutStream` that follows is not served (al-runner
+/// issue 12506): from there on the File keeps the answer it had without this state.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Underlying {
     #[default]
     Open,
-    /// Closed by the save. `stream_behind`: `File.CreateOutStream` was called since, which BC accepts and main refuses.
-    Closed { stream_behind: bool },
-    /// `File.Close` followed. What BC raises for a write now is not served: main's answer, a write that goes nowhere.
-    Released { stream_behind: bool },
-    /// `File.Create` or `File.Open` of the same path then gave the File this buffer: an old `OutStream` writes into it.
-    Reopened(BlobRef),
+    Closed,
+    /// No later save closes it.
+    Unserved,
 }
 
 /// Refuses an `OutStream` of an older generation writing after a newer stream was created after a seek on the same file.
@@ -51,71 +49,20 @@ pub fn out_write_check(b: &BlobRef, stream_gen: Option<u32>) -> Result<(), Signa
 }
 
 pub(crate) fn is_closed(buf: &BlobBuf) -> bool {
-    matches!(buf.file_streams.underlying, Underlying::Closed { .. })
+    buf.file_streams.underlying == Underlying::Closed
 }
 
-/// `Query.SaveAsCsv` wrote into an `OutStream` of the File.
+/// `Query.SaveAsCsv` wrote into an `OutStream` of the File: no position rule is measured behind it.
 pub(crate) fn saved_as_csv(buf: &mut BlobBuf) {
-    if matches!(buf.file_streams.underlying, Underlying::Open) {
-        buf.file_streams.underlying = Underlying::Closed { stream_behind: false };
+    buf.file_streams.state = StreamState::Unmeasured;
+    if buf.file_streams.underlying == Underlying::Open {
+        buf.file_streams.underlying = Underlying::Closed;
     }
 }
 
-/// `File.CreateOutStream` gave a stream while the underlying stream was closed, which main refuses without a `Seek`.
-pub(crate) fn stream_created(buf: &mut BlobBuf, seeked: bool) {
-    if is_closed(buf) && !seeked {
-        assume(Assumption::XmlWriteDeclaredEncoding);
-        buf.file_streams.underlying = Underlying::Closed { stream_behind: true };
-    }
-}
-
-/// `File.Seek` while the underlying stream is closed: BC throws an exception that is not served, so main's answer stays
-/// and the streams write on.
-pub(crate) fn seeked(buf: &mut BlobBuf) {
-    if is_closed(buf) {
-        buf.file_streams.underlying = Underlying::Open;
-    }
-}
-
-/// `File.Close`.
-pub(crate) fn al_file_closed(buf: &mut BlobBuf) {
-    if let Underlying::Closed { stream_behind } = buf.file_streams.underlying {
-        buf.file_streams.underlying = Underlying::Released { stream_behind };
-    }
-}
-
-/// `File.Create` or `File.Open` of the path `File.Close` released gave the File the buffer `new`.
-pub(crate) fn al_file_reopened(old: &BlobRef, new: &BlobRef) {
-    let mut buf = old.borrow_mut();
-    if matches!(buf.file_streams.underlying, Underlying::Released { .. }) {
-        buf.file_streams.underlying = Underlying::Reopened(new.clone());
-    }
-}
-
-/// `File.Len`, `File.Seek` and `File.Write` on a File that got an `OutStream` while its underlying stream was closed: main
-/// refused that `OutStream`, and BC raises for these.
-pub(crate) fn behind_check(buf: &BlobBuf, what: &str) -> Result<(), Signal> {
-    if matches!(buf.file_streams.underlying, Underlying::Closed { stream_behind: true }) {
-        return unsupported(format!(
-            "{what} after File.CreateOutStream behind Query.SaveAsCsv (BC raises an error that is not served)"
-        ));
-    }
-    Ok(())
-}
-
-/// Refuses a write into the `OutStream` of a File whose underlying stream is closed, by a writer whose error is not
-/// measured: `WriteText` ([`write_text_check`]), `Query.SaveAsCsv` and `XmlDocument.WriteTo` ([`write_mode_check`]) are.
-/// Main writes on, which passes a test that fails in BC.
-pub fn closed_check(buf: &BlobBuf) -> Result<(), Signal> {
-    if matches!(
-        buf.file_streams.underlying,
-        Underlying::Closed { .. } | Underlying::Released { stream_behind: true }
-    ) {
-        return unsupported(
-            "a write into the OutStream of a File after Query.SaveAsCsv closed it (the error of this writer is not measured)",
-        );
-    }
-    Ok(())
+/// `File.Seek` or `File.Close` (and a `File.CreateOutStream` behind the save): no error of a closed stream from here on.
+pub(crate) fn unserved(buf: &mut BlobBuf) {
+    buf.file_streams.underlying = Underlying::Unserved;
 }
 
 fn closed_stream_error(message: &str, code: &str) -> Signal {
@@ -127,17 +74,13 @@ fn closed_stream_error(message: &str, code: &str) -> Signal {
     }))
 }
 
-fn write_mode_error() -> Signal {
-    closed_stream_error(
-        "The current setting of the WriteMode property is incompatible with the operation.",
-        "StreamAccess",
-    )
-}
-
 /// `Query.SaveAsCsv` and `XmlDocument.WriteTo` into the `OutStream` buffer `blob` (assumed `xml-write-declared-encoding`).
 pub fn write_mode_check(blob: &BlobRef) -> Result<(), Signal> {
     if is_closed(&blob.borrow()) {
-        return Err(write_mode_error());
+        return Err(closed_stream_error(
+            "The current setting of the WriteMode property is incompatible with the operation.",
+            "StreamAccess",
+        ));
     }
     Ok(())
 }
@@ -156,30 +99,18 @@ pub(crate) fn read_text_check(stream: Option<&Value>) -> Result<(), Signal> {
     }
 }
 
-/// `OutStream.WriteText(Text)`: an old stream of a File that was closed and opened again writes into the new buffer; while
-/// the underlying stream is closed it raises (assumed `xml-write-declared-encoding`).
+/// `OutStream.WriteText(Text)` while the File's underlying stream is closed (assumed `xml-write-declared-encoding`).
 pub fn write_text_check(stream: Option<&Value>) -> Result<(), Signal> {
     let Some(Value::Library(_, h)) = stream else {
         return Ok(());
     };
-    let LibraryValue::OutStream(b, ..) = &mut *h.borrow_mut() else {
-        return Ok(());
-    };
-    loop {
-        let next = match &b.borrow().file_streams.underlying {
-            Underlying::Reopened(next) => next.clone(),
-            _ => break,
-        };
-        assume(Assumption::XmlWriteDeclaredEncoding);
-        *b = next;
-    }
-    if is_closed(&b.borrow()) {
-        return Err(closed_stream_error(
+    match &*h.borrow() {
+        LibraryValue::OutStream(b, ..) if is_closed(&b.borrow()) => Err(closed_stream_error(
             "Unable to write data to stream.",
             "StreamIO:StreamAccess",
-        ));
+        )),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// A use of an `InStream` on a file: refuses after a seek that followed an earlier use, and notes the use.

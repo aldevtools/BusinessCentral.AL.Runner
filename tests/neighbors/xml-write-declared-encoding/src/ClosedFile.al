@@ -235,6 +235,32 @@ codeunit 79616 "WDE Closed File"
     [Test]
     procedure Closed_NewStream_Len() begin Run('C1,O,L'); end;
 
+    // Seek behind the save: main's answer from there on, also for a declaration main refuses (issue 12506).
+    [Test]
+    procedure Seeked_NewStream_Declared() begin Run('C1,S,O,Dw2'); end;
+
+    [Test]
+    procedure Seeked_OldStream_Declared() begin Run('C1,S,Dw1'); end;
+
+    [Test]
+    procedure Seeked_NewStream_SecondSave() begin Run('C1,S,O,C2,W2'); end;
+
+    // The stream made before the save, behind Close and Open: main's answer (issue 12506).
+    [Test]
+    procedure Reopened_ReadOnly_OldStream() begin Run('C1,QR,W1,I,R'); end;
+
+    [Test]
+    procedure Reopened_OldStream_NewStream() begin Run('C1,Q,W1,O,W2'); end;
+
+    [Test]
+    procedure Reopened_NewStream_OldStream() begin Run('C1,Q,O,W2,W1'); end;
+
+    [Test]
+    procedure Reopened_OldStream_Integer() begin Run('C1,Q,B1'); end;
+
+    [Test]
+    procedure Reopened_OldStream_TextThenInteger() begin Run('C1,Q,W1,B1'); end;
+
     local procedure Run(Steps: Text)
     var
         F: File;
@@ -288,6 +314,18 @@ codeunit 79616 "WDE Closed File"
                         F.Close();
                         F.Open(Path);
                     end;
+                'QR':
+                    begin
+                        F.Close();
+                        F.WriteMode(false);
+                        F.Open(Path);
+                    end;
+                'B1':
+                    Writers.Write('B', First);
+                'Dw1':
+                    Writers.Write('Dw', First);
+                'Dw2':
+                    Writers.Write('Dw', Second);
                 'L':
                     Read := Format(F.Len);
                 'W1':

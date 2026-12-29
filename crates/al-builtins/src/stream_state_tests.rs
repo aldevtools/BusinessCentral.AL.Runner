@@ -2,12 +2,8 @@
 //! codeunit 79615.
 
 use super::*;
-use crate::library_kind::LibraryKind;
 use crate::stream::{Encoding, new_blob};
 use crate::stream_borrowed::{Route, keep_position, measured_next, write_routed};
-use crate::value::{LibraryValue, Value};
-use std::cell::RefCell;
-use std::rc::Rc;
 
 fn file(bytes: &[u8]) -> BlobRef {
     let b = new_blob();
@@ -118,7 +114,7 @@ fn saved_as_csv(content: &[u8]) -> BlobRef {
 }
 
 fn closed(b: &BlobRef) -> bool {
-    crate::file_streams::closed_check(&b.borrow()).is_err()
+    crate::file_streams::is_closed(&b.borrow())
 }
 
 #[test]
@@ -142,36 +138,16 @@ fn an_assigned_stream_is_the_closed_one() {
     assert!(closed(&b));
 }
 
+/// Al-runner issue 12506: behind `File.Seek`, `File.Close` or a later `OutStream` no save closes the File, and the
+/// position rules stay off.
 #[test]
-fn a_second_stream_does_not_open_a_closed_file_again() {
-    let before = file(b"");
-    file_out_opened(&mut before.borrow_mut(), false, false);
-    file_out_opened(&mut before.borrow_mut(), true, false);
-    write_routed(&before, b"CSV", Route::SaveAsCsv).expect("served");
-    assert!(closed(&before));
-    let after = saved_as_csv(b"");
-    crate::file_streams::stream_created(&mut after.borrow_mut(), false);
-    assert!(closed(&after));
-    assert!(crate::file_streams::behind_check(&after.borrow(), "File.Len").is_err());
-}
-
-#[test]
-fn an_old_stream_writes_into_the_file_opened_again_after_close() {
-    let old = saved_as_csv(b"");
-    let reopened = file(b"");
-    crate::file_streams::al_file_reopened(&old, &reopened);
-    assert!(closed(&old), "without File.Close nothing changes");
-    crate::file_streams::al_file_closed(&mut old.borrow_mut());
-    assert!(!closed(&old), "behind Close a write gives main's answer");
-    crate::file_streams::al_file_reopened(&old, &reopened);
-    let stream = LibraryValue::OutStream(old, Encoding::default(), None, Some(0), Default::default());
-    let stream = Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(stream)));
-    crate::file_streams::write_text_check(Some(&stream)).expect("writes");
-    let Value::Library(_, h) = &stream else { unreachable!() };
-    let LibraryValue::OutStream(now, ..) = &*h.borrow() else {
-        unreachable!()
-    };
-    assert!(std::sync::Arc::ptr_eq(now, &reopened));
+fn a_file_left_to_issue_12506_never_closes_again() {
+    let b = saved_as_csv(b"");
+    crate::file_streams::unserved(&mut b.borrow_mut());
+    file_out_opened(&mut b.borrow_mut(), true, true);
+    write_routed(&b, b"CSV", Route::SaveAsCsv).expect("served");
+    assert!(!closed(&b));
+    assert_eq!(state_of(&b), StreamState::Unmeasured);
 }
 
 #[test]

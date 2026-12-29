@@ -2445,7 +2445,6 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
                     crate::stream_live_view::follow_out(b, view)?;
                     crate::file_streams::out_write_check(b, *stream_gen)?;
                     crate::stream_state::use_stream(b, crate::stream_copy_cut::stamp_here(*stream_gen, view))?;
-                    crate::file_streams::closed_check(&b.borrow())?;
                 }
                 Ok((b.clone(), *e))
             }

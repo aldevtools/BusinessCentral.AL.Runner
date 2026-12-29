@@ -82,8 +82,7 @@ pub fn use_stream(b: &BlobRef, stamp: Option<u32>) -> Result<(), Signal> {
 pub(crate) fn file_out_opened(buf: &mut BlobBuf, second: bool, seeked: bool) {
     let empty = buf.bytes.is_empty();
     let old = &mut buf.file_streams;
-    let saved = !matches!(old.underlying, crate::file_streams::Underlying::Open);
-    old.state = if old.state == StreamState::Unmeasured || saved || (second && !seeked) || (seeked && empty) {
+    old.state = if old.state == StreamState::Unmeasured || (second && !seeked) || (seeked && empty) {
         StreamState::Unmeasured
     } else if empty {
         StreamState::Only

@@ -329,7 +329,7 @@ pub enum Route {
     /// After a `CopyTo(OutStream)`: GZipDotNet_CopyToOutStream_ThenQuery, .._ThenMedia, .._ThenReport. Elsewhere, in a Blob and a
     /// File, assumed `xml-write-declared-encoding`, as every other route's place outside a copy.
     Stays,
-    /// As [`Route::Stays`]; into a File it closes the File's stream ([`crate::file_streams::closed_check`]).
+    /// As [`Route::Stays`]; into a File it closes the File's stream ([`crate::file_streams::saved_as_csv`]).
     SaveAsCsv,
     /// As [`Route::Stays`] after a `CopyTo(OutStream)`, where alone it is measured: `FromBase64`, an `XmlDocument`
     /// (.._ThenCopyStreamAndBase64, .._ThenXml). Elsewhere as [`Route::Unmeasured`].
@@ -378,7 +378,6 @@ pub fn write_export(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Si
 
 /// `mains`: main writes the same bytes.
 fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Result<(), Signal> {
-    crate::file_streams::closed_check(&blob.borrow())?;
     let ahead = blob.borrow().dotnet_ahead;
     if route == Route::Unmeasured || (route, ahead) == (Route::StaysAfterCopy, false) {
         to_mains_place(blob)?;
