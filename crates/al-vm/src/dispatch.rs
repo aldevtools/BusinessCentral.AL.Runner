@@ -1023,12 +1023,7 @@ impl Session {
 
     /// A failed bind or unbind: the statement form raises `e`; a used result is false and `e` is the last error, though no
     /// AL code caught an error (the count of caught errors stays).
-    fn subscription_failed(
-        &mut self,
-        mut e: AlError,
-        bind: bool,
-        ret_used: bool,
-    ) -> Result<Value, Signal> {
+    fn subscription_failed(&mut self, mut e: AlError, bind: bool, ret_used: bool) -> Result<Value, Signal> {
         use al_builtins::assumptions::{Assumption, assume};
         if !ret_used {
             // The statement-form bind is pinned, the unbind of a non-manual codeunit not yet.
