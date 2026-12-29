@@ -9,7 +9,7 @@ tree shape	IndentationColumn without ShowAsTree	corpus-pr3060:"PGWF SF Ind Tests
 CurrPage.Update on the fills	Update(false) on both	corpus-pr3060:"PGWF SF None Tests"/More
 CurrPage.Update on the fills	first Update(false), second none	corpus-pr3060:"PGWF SF None Tests"/More_NoUpd
 CurrPage.Update on the fills	none on either	corpus-pr3060:"PGWF SF Both Tests"/More_Plain
-CurrPage.Update on the fills	Update(true)	NOT MEASURED no second-fill or action cell with Update(true)
+CurrPage.Update on the fills	Update(true) on both	corpus-pr3067:"PGFF UpdT Agr Tests"/E_More_UpdT
 move between the fills	moves	corpus-pr3060:"PGWF SF None Tests"/More
 move between the fills	none	corpus-pr3060:"PGWF SF None Tests"/More_AtOnce
 rows of the second fill	5 (more)	corpus-pr3060:"PGWF SF None Tests"/More
@@ -19,7 +19,7 @@ rows of the second fill	0	corpus-pr3060:"PGWF SF None Tests"/Empty
 rows of the second fill	3 same keys	corpus-pr3060:"PGWF SF None Tests"/Same
 rows of the first fill	3	corpus-pr3060:"PGWF SF None Tests"/More
 number of fills	2	corpus-pr3060:"PGWF SF None Tests"/More
-number of fills	3	NOT MEASURED no third fill on these pages
+number of fills	3	corpus-pr3067:"PGFF UpdT Agr Tests"/E_More_Third
 find in the refill	FindFirst	corpus-pr3060:"PGWF Act Tests"/F1_Read
 find in the refill	Get	corpus-pr3060:"PGWF Act Tests"/F3_Read
 move before the action	none	corpus-pr3060:"PGWF Act Tests"/F1_Read
@@ -36,6 +36,11 @@ action page	modifying action on another page	NOT MEASURED only the flat page wit
 action with CurrPage.Update	Update(true) or none	NOT MEASURED action cells use Update(false) only
 source table	stored, User ID filter set at open and in the refill	corpus-pr3060:"PGWF SF None Tests"/More
 page mode	OpenEdit	corpus-pr3060:"PGWF SF None Tests"/More
-page mode	OpenView	NOT MEASURED not opened that way
+page mode	OpenView	corpus-pr3067:"PGFF UpdT Agr Tests"/V_More_Third
 BC version	28.5	corpus-pr3060:"PGWF SF None Tests"/More
 BC version	27.5 and 29.0	NOT MEASURED not observed; first run is the corpus CI
+indentation with OnAfterGetRecord and a second fill that ran Update(true)	none	corpus-pr3067:"PGFF UpdT Agr Tests"/E_Same_UpdT
+indentation with OnAfterGetRecord and a second fill that ran Update(true)	ShowAsTree	NOT MEASURED no such cell
+indentation with OnAfterGetRecord and a second fill that ran Update(true)	IndentationColumn without ShowAsTree	NOT MEASURED no such cell
+write on the refilled page	none	corpus-pr3067:"PGFF UpdT Agr Tests"/E_Same_UpdT
+write on the refilled page	repeater SetValue	NOT MEASURED measured on a local BC only, no corpus case

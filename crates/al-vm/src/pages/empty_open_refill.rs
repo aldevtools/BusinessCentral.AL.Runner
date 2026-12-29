@@ -168,7 +168,8 @@ impl Session {
         let saved = Self::saved_fill(st, by_update);
         // The row the reads start on, the row the client stands on after them, and whether it reads its row once more first.
         // With Rec on another row it does, but not after `CurrPage.Update(true)` (assumption `stored-worksheet-header-fill`:
-        // cells E_More_UpdT, E_Fewer_UpdT and E_Same_UpdT on a local BC).
+        // corpus-pr3067:"PGFF UpdT Agr Tests"/E_More_UpdT, corpus-pr3067:"PGFF UpdT Agr Tests"/E_Fewer_UpdT,
+        // corpus-pr3067:"PGFF UpdT Agr Tests"/E_Same_UpdT).
         let (from, stands, again) = match next.and_then(|start| row_of(&table.primary_key(&start.fields))) {
             Some(client) => (client, client, on_rec != client && !saved),
             None if level.is_none() => (on_rec, on_rec, false),

@@ -8,3 +8,5 @@ Repro Tests::D_Tree	ASSUMED stored-worksheet-header-fill (corpus PR 3060)
 Repro Tests::E_FlowFilterAndTrigger	ASSUMED stored-worksheet-header-fill (corpus PR 3060)
 Repro Tests::Neighbor_ActionAfterSavedFill	REFUSED CurrPage.Update on a page that shows no row
 Repro Tests::Neighbor_ThirdFill	REFUSED CurrPage.Update on a page that shows no row
+Repro Tests::Neighbor_SavedSecondFill	ASSUMED stored-worksheet-header-fill (corpus PR 3060)
+Repro Tests::Neighbor_SavedSecondFillIndented	REFUSED CurrPage.Update on a page that shows no row
