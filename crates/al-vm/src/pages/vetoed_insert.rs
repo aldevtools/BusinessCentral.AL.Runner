@@ -93,6 +93,11 @@ impl Session {
         if !opened || rec.borrow().temporary || self.stored_row(rec)?.is_some() {
             return Ok(false);
         }
+        // The error of the write alone is pinned in one cell; every later call passes the assumption in
+        // `answer_after_vetoed_insert`.
+        if !self.insert_veto_pinned(st)? {
+            assume(Assumption::PageTriggerAnswerStartsYes);
+        }
         let key = self.row_key(rec)?;
         {
             let mut s = st.borrow_mut();
@@ -108,7 +113,6 @@ impl Session {
             typed: rec.borrow().fields.to_vec(),
             awaits_value: true,
         });
-        assume(Assumption::PageTriggerAnswerStartsYes);
         Ok(true)
     }
 
@@ -148,6 +152,7 @@ impl Session {
         else {
             return Ok(None);
         };
+        assume(Assumption::PageTriggerAnswerStartsYes);
         let holder = part.unwrap_or_else(|| root.clone());
         if step != Step::Dropped {
             self.page_rec(&holder).borrow_mut().fields = typed.into();

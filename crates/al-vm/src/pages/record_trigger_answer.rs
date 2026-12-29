@@ -128,6 +128,14 @@ impl Session {
         self.pages.ext_answers.push(b);
     }
 
+    /// The No that just vetoed the insert of `st` is the pinned one: the page's own named return value, in the cell of
+    /// corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose, whose SetValue raises the filtered-view error.
+    pub(super) fn insert_veto_pinned(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(!self.pages.own_exited
+            && !self.pages.ext_vetoed
+            && self.probe_cell(st, "oninsertrecord", ProbeForm::False)?)
+    }
+
     /// The No is that of the page's own `exit(value)` alone, the one veto that always ran: it keeps its silent end.
     fn only_own_exit(&self) -> bool {
         self.pages.own_exited && !self.pages.ext_vetoed && !self.pages.ext_preset
