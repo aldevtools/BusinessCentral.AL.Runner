@@ -1,0 +1,8 @@
+# gate: al-builtins/src/xml/write.rs, end_declaration_line (the declaration slot is filtered in write_tree)
+declaration	cells	read with an encoding|set by AL|moved from a read document with an encoding|encoding added or changed by AL
+characters	cells	all allowed|a disallowed one in a declaration value
+indented	rule
+first text	rule
+encoding	rule
+route	rule
+text written by	rule
