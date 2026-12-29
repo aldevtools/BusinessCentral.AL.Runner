@@ -14,7 +14,10 @@ enum Load<'a> {
     /// The first fill of the page that was empty at the open.
     First,
     /// A later fill. `saved`: it ran `CurrPage.Update(true)`.
-    Later { start: &'a ValidateStart, saved: bool },
+    Later {
+        start: &'a ValidateStart,
+        saved: bool,
+    },
     Action,
 }
 
@@ -37,7 +40,7 @@ impl Session {
             let unmeasured = !by_update && self.has_source(st) && {
                 let rec = self.page_rec(st);
                 let r = rec.borrow();
-                r.temporary && (r.marked_only || st.borrow().save_record_called)
+                r.temporary && (r.marked_only || st.borrow().saves_asked != start.saves_asked)
             };
             return Ok(!unmeasured && self.first_fill_is_built(st)? && self.load_from_rec_view(st, Load::First)?);
         }
@@ -298,25 +301,33 @@ impl Session {
         }
     }
 
+    /// Whether an action on a refilled page left Rec with values its stored row does not have, before the client saves or settles.
+    pub(super) fn refilled_row_left_unsaved(&mut self, st: &St) -> Result<bool, Signal> {
+        if !st.borrow().client_arrival.filled {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let fields = rec.borrow().fields.to_vec();
+        self.stored_with_other_values(&rec, &fields)
+    }
+
     /// An action ended on a refilled page: the client loads it from the view the action left, on Rec's row or the next one the view
     /// holds (assumption `stored-worksheet-header-fill`: corpus-pr3060:"PGWF Act Tests"/F1_Read), also when it wrote rows, turned
     /// MarkedOnly on or ran `CurrPage.Update(false)`. Not measured: `CurrPage.Update(true)`, `CurrPage.SaveRecord`, and a change
-    /// of Rec that the action did not store (`client_saved`: the client stored it). Returns whether it handled the refresh.
+    /// of Rec that the action did not store (`unsaved`). Returns whether it handled the refresh.
     pub(super) fn reload_after_action_on_refilled_page(
         &mut self,
         st: &St,
         refresh_asked: bool,
-        client_saved: bool,
+        unsaved: bool,
     ) -> Result<bool, Signal> {
         if !st.borrow().client_arrival.filled || !st.borrow().open {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let fields = rec.borrow().fields.to_vec();
         if (refresh_asked && !st.borrow().refresh.update_false())
             || st.borrow().save_record_called
-            || client_saved
-            || self.stored_with_other_values(&rec, &fields)?
+            || unsaved
             || !self.settle_in_view(&rec)?
             || !self.load_from_rec_view(st, Load::Action)?
         {

@@ -24,6 +24,9 @@ page 51605 "SW Ws"
             action(Upd) { trigger OnAction() begin CurrPage.Update(false); end; }
             action(Save) { trigger OnAction() begin CurrPage.Update(true); end; }
             action(Change) { trigger OnAction() begin Rec.Indent := 7; Rec.Modify(); end; }
+            action(SaveRec) { trigger OnAction() begin CurrPage.SaveRecord(); end; }
+            action(Assign) { trigger OnAction() begin Rec.Indent := 7; end; }
+            action(AssignUpd) { trigger OnAction() begin Rec.Indent := 7; CurrPage.Update(false); end; }
             action(Mark)
             {
                 trigger OnAction()
@@ -39,7 +42,7 @@ page 51605 "SW Ws"
     local procedure Fill() var I: Integer;
     begin
         Rec.DeleteAll();
-        for I := 101 to 160 do if I <= L.Last() then begin Rec."Line No." := I; Rec.Indent := (I - 101) mod 3; Rec.Insert(); end;
+        for I := 101 to 160 do if I <= L.Last() then begin Rec."Line No." := I; Rec.Indent := (I - 101) mod 3; Rec.Tens := I * 10; Rec.Insert(); end;
         if Rec.Get(L.Stand()) then;
         case L.Mode() of
             1: CurrPage.Update(false);
@@ -47,7 +50,7 @@ page 51605 "SW Ws"
         end;
     end;
 }
-table 51604 "SW Row" { fields { field(1; "Line No."; Integer) { } field(2; Indent; Integer) { } } keys { key(PK; "Line No.") { } } }
+table 51604 "SW Row" { fields { field(1; "Line No."; Integer) { } field(2; Indent; Integer) { } field(3; Tens; Integer) { } } keys { key(PK; "Line No.") { } } }
 codeunit 51606 "SW Log"
 {
     SingleInstance = true;
@@ -78,6 +81,9 @@ codeunit 51607 C
     procedure ActionChanges(): Text begin Open(103, 101); Ws.Change.Invoke(); Note(); exit(Done()); end;
     procedure ChangedThenFilled(): Text begin Open(103, 101); Ws.Change.Invoke(); L.SetMode(0); Ws.Zone.SetValue('X'); exit(Done()); end;
     procedure ActionSaves(): Text begin Open(103, 101); Ws.Save.Invoke(); exit(Done()); end;
+    procedure ActionSavesRecord(): Text begin Open(103, 101); Ws.SaveRec.Invoke(); exit(Done()); end;
+    procedure ActionAssigns(): Text begin Open(103, 101); Ws.Assign.Invoke(); exit(Done()); end;
+    procedure ActionAssignsAndUpdates(): Text begin Open(103, 101); Ws.AssignUpd.Invoke(); exit(Done()); end;
     procedure Filter(): Text
     begin Open(105, 101); Ws.Filter.SetFilter("Line No.", '102..104'); Note(); Ws.Next(); Ws.Next(); Note(); exit(Done()); end;
     procedure PastTheLoad(): Text
@@ -132,7 +138,7 @@ fn page(layout: Layout, get_record: bool) -> String {
         Layout::Tree => "ShowAsTree = true; IndentationColumn = Rec.Indent; IndentationControls = LineNo;",
         Layout::Indented => "IndentationColumn = Rec.Indent; IndentationControls = LineNo;",
     };
-    PAGE.replace("SHOWN", "Rec.\"Line No.\" * 10")
+    PAGE.replace("SHOWN", "Rec.Tens")
         .replace("TREE", layout)
         .replace("GETREC", if get_record { GET_RECORD } else { "" })
 }
@@ -168,8 +174,15 @@ fn a_second_fill_without_update_keeps_the_row_of_the_client() {
 #[test]
 fn the_unmeasured_steps_after_a_fill_are_refused() {
     refused(Layout::Flat, false, "NoUpdateEmpty");
-    refused(Layout::Flat, false, "ActionSaves");
-    refused(Layout::Flat, true, "ActionSaves");
+    for action in [
+        "ActionSaves",
+        "ActionSavesRecord",
+        "ActionAssigns",
+        "ActionAssignsAndUpdates",
+    ] {
+        refused(Layout::Flat, false, action);
+        refused(Layout::Flat, true, action);
+    }
 }
 
 /// Cells `MS0` and `T3m`: BC ends with "Page cannot be saved" when the row of the client changed and the fill runs no
@@ -183,7 +196,7 @@ fn a_fill_without_update_over_a_changed_client_row_is_refused() {
 /// Cell `K0`: a column over a page variable shows what the first OnAfterGetRecord of the row left, which is not built.
 #[test]
 fn a_page_variable_column_with_the_row_trigger_is_refused() {
-    let src = page(Layout::Flat, true).replace("Rec.\"Line No.\" * 10) { }", "Shown) { }");
+    let src = page(Layout::Flat, true).replace("Rec.Tens) { }", "Shown) { }");
     refused_page(&src, "CloseOnLater");
 }
 
@@ -246,10 +259,7 @@ fn moves_past_the_load_read_as_on_the_page_of_the_walk_cells() {
         run(false, "PastTheLoad"),
         "119/1190{} 120/1200{R119;R120;R121;} 121/1210{} close{}"
     );
-    assert_eq!(
-        run(false, "LastOfTwoLoads"),
-        "123/1230{R120;R121;R122;R123;} close{}"
-    );
+    assert_eq!(run(false, "LastOfTwoLoads"), "123/1230{R120;R121;R122;R123;} close{}");
 }
 
 /// An action without a row trigger stays on Rec's row: after a fill with `Update(false)` or `Update(true)`, on an indented

@@ -424,6 +424,8 @@ pub struct ValidateStart {
     pub expanded: Vec<Vec<Value>>,
     /// The write mark when the OnValidate began (`empty_open_refill.rs`).
     pub writes: (i64, u64),
+    /// The page's `saves_asked` when the OnValidate began (`empty_open_refill.rs`).
+    pub saves_asked: u32,
 }
 
 impl ValidateStart {
@@ -436,6 +438,7 @@ impl ValidateStart {
             key: r.key,
             expanded,
             writes: (0, 0),
+            saves_asked: 0,
             left_new_line: false,
             ran: None,
         }
