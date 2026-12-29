@@ -1014,6 +1014,35 @@ fn find_greater_or_less_after_a_source_write_takes_mains_answer() {
     );
 }
 
+/// Writes of the record's own table by another variable: an insert, a delete and a modify.
+const OWN_TABLE_WRITES: [&str; 3] = [
+    "Other.Doc := 'C'; Other.Line := 10; Other.Link := 'P1'; Other.Insert();",
+    "Other.Get('B', 20); Other.Delete();",
+    "Other.Get('B', 20); Other.Link := 'P1'; Other.Modify();",
+];
+
+#[test]
+fn find_greater_or_less_after_another_variable_wrote_the_table_takes_mains_answer() {
+    // No open probe has `>` or `<` there (corpus PR 3024, "REC KPK Find Tests", measures the `=` forms).
+    for read in READS {
+        for write in OWN_TABLE_WRITES {
+            let start = format!("L.SetCurrentKey(ByFirst); {read} {write}");
+            for which in [">", "<"] {
+                walk_refuses(&format!("{start} if L.Find('{which}') then; Steps := 0;"));
+            }
+            for find in ["", "'='", "'=>'"] {
+                let r = walk(&format!("{start} if L.Find({find}) then; Steps := 0;"));
+                // A `Find()` or `=` of a deleted row answers false and is served too.
+                assert!(r.is_ok(), "{read} {write} {find}: {r:?}");
+            }
+        }
+    }
+    // A `Find('=')` that answers false keeps the buffer of the read, and the write stays behind it.
+    walk_refuses(
+        "L.SetCurrentKey(ByFirst); L.Get('B', 10); Other.Get('B', 20); Other.Delete(); L.SetRange(Doc, 'A'); if L.Find('=') then; L.SetRange(Doc); if L.Find('>') then; Steps := 0;",
+    );
+}
+
 #[test]
 fn find_greater_or_less_after_an_own_modify_of_a_link_field_takes_mains_answer() {
     for read in READS {

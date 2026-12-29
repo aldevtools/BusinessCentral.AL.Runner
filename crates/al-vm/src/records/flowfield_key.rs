@@ -261,9 +261,8 @@ impl Session {
         let stands = |s: Option<&al_builtins::key_walk::Stamp>| {
             walk.stand.read == r.fields.read_id()
                 && s.is_some_and(|s| {
-                    let own_written =
-                        (s.writes.iter()).any(|&(o, n)| o == t.object && self.tx.write_counts.of_tables(&[o]) != n);
-                    s.sorts_as(&r) && s.rollbacks == self.rollbacks && !(reads_itself && own_written)
+                    let own_written = || self.written_after(s, |o| o == t.object);
+                    s.sorts_as(&r) && s.rollbacks == self.rollbacks && !(reads_itself && own_written())
                 })
                 && (deciding.iter()).all(|&p| walk.row.get(p).is_some_and(|v| v.identical(&r.fields[p])))
         };
@@ -295,7 +294,13 @@ impl Session {
     /// Whether a `Find` with `args` under a Code lookup key starts from a measured place.
     fn find_from_measured_place(&self, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
         match self.place_in_buffer(rec, t) {
-            Place::Read | Place::NeverRead => true,
+            // `>` and `<` after another variable wrote the table are not measured either: corpus PR 3024,
+            // "REC KPK Find Tests", has only the forms with `=`.
+            Place::Read => {
+                !matches!(args, [Value::Text(w)] if matches!(w.as_str(), ">" | "<"))
+                    || !self.table_written_since_read(t, &rec.borrow().key_walk.stand)
+            }
+            Place::NeverRead => true,
             Place::ReadThenChanged => {
                 args.is_empty() || matches!(args, [Value::Text(w)] if matches!(w.as_str(), "=" | "=>"))
             }
