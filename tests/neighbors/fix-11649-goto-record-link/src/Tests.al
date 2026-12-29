@@ -654,6 +654,25 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
+    procedure GoToRecord_HostSavedEarlier()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Saved";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.HostName.SetValue('new');
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'xx' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
     procedure Served_GoToRecord_AfterLinkWrite()
     var
         Row: Record "NGL Host";

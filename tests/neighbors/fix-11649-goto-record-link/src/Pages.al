@@ -771,3 +771,37 @@ page 79914 "NGL Doc Writes"
         }
     }
 }
+
+page 79915 "NGL Doc Saved"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(HostCode; Rec."Code") { ApplicationArea = All; }
+            field(HostName; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.SaveRecord();
+    end;
+}
