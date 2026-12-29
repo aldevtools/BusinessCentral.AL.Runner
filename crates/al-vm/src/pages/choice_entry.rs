@@ -40,7 +40,8 @@ impl Session {
     /// position and declaring object do not matter (al-runner issue 12433; corpus probe EnumBlankRequestPage.al, corpus pull
     /// request 3039). The control has no property but ApplicationArea, Caption and ToolTip, no `modify` of an extension names
     /// it, it has no trigger but OnValidate, and the report has no source record. The empty text, a Text in a Variant and
-    /// every other control keep the caller's refusal.
+    /// every other control keep the caller's refusal. `TestField.Value :=` reaches this gate too, as it does what SetValue does
+    /// (corpus:"Probe Test Page Forms"/Value_AssignOnEditableField_VersusSetValue).
     pub(super) fn request_variable_takes_spaces(
         &self,
         st: &St,
