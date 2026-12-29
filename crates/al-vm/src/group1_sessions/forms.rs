@@ -146,7 +146,7 @@ impl Session {
     }
 
     /// The write `op` runs a database trigger (global triggers are not measured over a group 1 set).
-    fn database_trigger_on(&self, rec: &Rec, op: Group1Op) -> bool {
+    pub(super) fn database_trigger_on(&self, rec: &Rec, op: Group1Op) -> bool {
         Self::write_trigger(op).is_some_and(|global| self.table(rec).is_ok_and(|t| self.global_asked_on(&t, global)))
     }
 

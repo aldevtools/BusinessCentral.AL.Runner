@@ -876,6 +876,20 @@ impl Session {
         let left = al_builtins::xport_view::left_without_group(&rc.borrow(), ITEM_VIEW_GROUP);
         let left = left.map(|state| Rc::new(RefCell::new(state)));
         let rc = left.as_ref().unwrap_or(rc);
+        let v = self.param_copy_of(rc, param, call, index);
+        let refused = matches!(&v, Value::Record(c) if c.borrow().unpinned_buffer == Some(BY_VALUE_VIEW));
+        // The table's group 1 set is not the variable's: the copy is made without it and reads it as any variable does.
+        if refused && let Some(set) = self.session_set_taken(rc) {
+            assumptions::assume(Assumption::GroupOneSetEveryCall);
+            let v = self.param_copy_of(rc, param, call, index);
+            rc.borrow_mut().filters.extend(set);
+            return v;
+        }
+        v
+    }
+
+    /// [`Self::record_param_copy`] of `rc` with the view it holds now.
+    fn param_copy_of(&mut self, rc: &Rec, param: &RtType, call: &ByValueCall, index: usize) -> Value {
         let v = self.record_by_value_into(rc, param);
         if let Value::Record(copy) = &v {
             copy.borrow_mut().is_dirty_base = rc.borrow().is_dirty_base.copy();
