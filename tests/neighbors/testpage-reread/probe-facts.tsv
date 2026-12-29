@@ -30,3 +30,31 @@ list view: what sees the read	filtered view	corpus-pr3047:"RV List View Tests"/F
 list view: what sees the read	changed row	corpus-pr3047:"RV List View Tests"/Plain_Write_View
 list view: row	in view	corpus-pr3047:"RV List View Tests"/Agr_View
 list view: row	left the view	corpus-pr3047:"RV List View Tests"/FilterDesc_Leave_View
+typed value save: modify code	none	corpus-pr3047:"RV Review Tests"/A0_Plain
+typed value save: modify code	table OnModify	corpus-pr3047:"RV Review Tests"/A1_OnModify
+typed value save: modify code	OnBeforeModifyEvent subscriber	corpus-pr3047:"RV Review Tests"/A2_SubBefore
+typed value save: modify code	OnAfterModifyEvent subscriber	corpus-pr3047:"RV Review Tests"/A3_SubAfter
+typed value save: modify code	table extension triggers	corpus-pr3047:"RV Review Tests"/A4_TableExt
+typed value save: modify code	database trigger subscriber	corpus-pr3047:"RV Review Tests"/A5_Database
+typed value save: modify code	all together	corpus-pr3047:"RV Review Tests"/A7_All
+list view: part	ListPart	corpus-pr3047:"RV Review Tests"/B1_ListPart_Rows
+list view: part	CardPart	corpus-pr3047:"RV Review Tests"/B3_CardPart_Rows
+list view: part	both	corpus-pr3047:"RV Review Tests"/B5_Both_Rows
+list view: source	temporary	corpus-pr3047:"RV Review Tests"/B7_TempList
+list view: run	modal	corpus-pr3047:"RV Review Tests"/C_List_View_Same
+list view: run	modal in LookupMode	corpus-pr3047:"RV Review Tests"/C_ListLookup_View_Same
+list view: row	changed	corpus-pr3047:"RV Review Tests"/C_List_View_Changed
+list view: row	deleted, modal	corpus-pr3047:"RV Review Tests"/C_List_View_Deleted
+list view: row	out of the view, modal	corpus-pr3047:"RV Review Tests"/C_List_View_OutOfView
+list edit after view: page	with parts	corpus-pr3047:"RV Review Tests"/B5_Both_Rows
+list edit after view: page	temporary	corpus-pr3047:"RV Review Tests"/B7_TempList
+list edit after view: page	modal	corpus-pr3047:"RV Review Tests"/C_List_Edit_Same
+list edit after view: LookupMode row	same	corpus-pr3047:"RV Review Tests"/C_ListLookup_Edit_Same
+list edit after view: LookupMode row	deleted	corpus-pr3047:"RV Review Tests"/C_ListLookup_Edit_Deleted
+mode switch: row in memory only	OnFindRecord true	corpus-pr3047:"RV Review Tests"/D_CardFind_View
+mode switch: page type	Card	corpus-pr3047:"RV Review Tests"/C_Card_View_Same
+mode switch: page type	StandardDialog	corpus-pr3047:"RV Review Tests"/D_DialogFind_View
+mode switch: part without rows	ListPart, trigger on the page	corpus-pr3047:"RV Review Tests"/E_PageOnly_Empty
+mode switch: part without rows	ListPart, trigger on an extension	corpus-pr3047:"RV Review Tests"/E_ExtOnly_Empty
+mode switch: part without rows	ListPart, both	corpus-pr3047:"RV Review Tests"/E_Both_Empty
+mode switch: part without rows	CardPart	corpus-pr3047:"RV Review Tests"/F7_PageCardPart_Empty

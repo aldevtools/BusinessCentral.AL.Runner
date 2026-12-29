@@ -8,6 +8,7 @@ use super::state::RowGoneBy;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
+use al_ir::PageType;
 
 impl Session {
     /// The reads of the row before the trigger of an action that reads rows. `true`: the row was gone and was read
@@ -119,6 +120,10 @@ impl Session {
     /// their current row again (`TestPageRowReread`: C01 to C03, U02, D01, D03, L01, L06). A typed value whose stored row
     /// changed under the page is not saved and nothing is read (U03).
     pub(super) fn switch_mode_and_read(&mut self, st: &St, mode: PageMode) -> Result<Value, Signal> {
+        // BC fails inside itself on a StandardDialog (D_Dialog*, F2, F4 to F6): the mode switches only, as before.
+        if self.page_type(st) == Some(&PageType::StandardDialog) {
+            return self.switch_mode(st, mode);
+        }
         let typed = st.borrow().dirty;
         if typed && !self.typed_row_as_read(st)? {
             return self.switch_mode(st, mode);
@@ -128,10 +133,19 @@ impl Session {
             self.save_row(st)?;
         }
         let v = self.switch_mode(st, mode)?;
-        let tree = super::shown::shown_tree(st);
-        // A part without rows runs its OnAfterGetCurrRecord before the page reads its row (DocWithoutLines_View).
+        // A list reads its own row only: no part runs a trigger or shows a changed row (B1 to B6).
+        let tree = if self.is_list_page(st) {
+            vec![st.clone()]
+        } else {
+            super::shown::shown_tree(st)
+        };
+        // A ListPart without rows runs its OnAfterGetCurrRecord, of the page and of its extensions, before the page reads its
+        // row (DocWithoutLines_View, E_ExtOnly_Empty, E_Both_Empty); a CardPart does not (E_ExtCardPart_Empty, F7_PageCardPart_Empty).
         for p in tree.iter().filter(|p| !Rc::ptr_eq(p, st)) {
-            if p.borrow().cursor != Cursor::Row && self.declares(p, "onaftergetcurrrecord") {
+            if p.borrow().cursor != Cursor::Row
+                && matches!(self.page_type(p), Some(PageType::Other(t)) if t == "listpart")
+                && self.declares_or_extended(p, "onaftergetcurrrecord")
+            {
                 assume(Assumption::TestPageRowReread);
                 self.current_record_trigger(p, None)?;
             }
@@ -328,7 +342,13 @@ impl Session {
         Ok(self.row_in_view(&rec, &key)?.is_some())
     }
 
-    /// Whether the stored row of `st`, which holds a typed value, is still the one the page read.
+    /// Whether the page or one of its extensions declares trigger `name` (lower case).
+    fn declares_or_extended(&self, st: &St, name: &str) -> bool {
+        let engine = self.engine();
+        self.declares(st, name) || page_of(&engine, st).ext_triggers.iter().any(|(n, ..)| n == name)
+    }
+
+    /// Whether the stored row of `st` is still the one the page read.
     fn typed_row_as_read(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row || st.borrow().draft {
             return Ok(false);
@@ -341,17 +361,57 @@ impl Session {
         }
     }
 
+    /// Whether the save of `page` runs only modify code the cells measured (A0 to A8): the page's own OnModifyRecord, the table's
+    /// OnModify, and triggers of table extensions and subscribers of the table's modify events that belong to the table's app.
+    /// Global and database trigger subscribers of any app ran in every cell. Not measured: OnModifyRecord of a page extension,
+    /// a subscriber of the page's OnModifyRecordEvent, a hook of another app, one that is not compiled.
+    fn measured_modify_code(&self, page: &St) -> bool {
+        let engine = self.engine();
+        let (events, objects) = (&engine.events, &engine.program.objects);
+        let object = page.borrow().object as usize;
+        let table = self.page_rec(page).borrow().table as usize;
+        let app = objects[table].app;
+        let hooks_of_app = |object: usize, event: &str| {
+            let key = (object, event.to_string());
+            !events.missing.contains_key(&key)
+                && events
+                    .subscribers
+                    .get(&key)
+                    .is_none_or(|subs| subs.iter().all(|s| objects[s.object].app == app))
+        };
+        let page_event = (object, "onmodifyrecordevent".to_string());
+        let page_code = page_of(&engine, page)
+            .ext_triggers
+            .iter()
+            .any(|(n, ..)| n == "onmodifyrecord")
+            || events.missing.contains_key(&page_event)
+            || events.subscribers.get(&page_event).is_some_and(|subs| !subs.is_empty());
+        let modify_trigger = |name: &str| {
+            ["onbeforemodify", "onmodify", "onaftermodify"]
+                .iter()
+                .any(|n| name.eq_ignore_ascii_case(n))
+        };
+        !page_code
+            && hooks_of_app(table, "onbeforemodifyevent")
+            && hooks_of_app(table, "onaftermodifyevent")
+            && crate::table_facts::extensions_of(&engine.program, table)
+                .iter()
+                .filter(|&&ext| objects[ext].app != app)
+                .all(|&ext| {
+                    !(objects[ext].routines.iter())
+                        .any(|r| r.is_trigger && r.field.is_none() && modify_trigger(&r.name))
+                })
+    }
+
     /// Before an action of `st`: the typed value of another page is saved, and `st` reads its row again when that changed it.
-    /// The page's OnModifyRecord runs with it (Typed_OnModifyRecord_OtherAction); a table with its own modify code is not measured.
+    /// The page's OnModifyRecord runs with it (Typed_OnModifyRecord_OtherAction), and so does the table's modify code
+    /// (`measured_modify_code`).
     fn save_typed_beside_action(&mut self, st: &St) -> Result<(), Signal> {
         for page in self.other_test_pages(st) {
             if !page.borrow().dirty || !self.has_source(&page) || self.page_rec(&page).borrow().temporary {
                 continue;
             }
-            let object = page.borrow().object as usize;
-            let modify_code =
-                self.declares_record_trigger(&page, &["onmodify"]) || self.engine().events.any_subscriber_of(object);
-            if modify_code || !self.typed_row_as_read(&page)? {
+            if !self.measured_modify_code(&page) || !self.typed_row_as_read(&page)? {
                 continue;
             }
             let own = if self.shows_table_row(st) {
@@ -408,6 +468,12 @@ impl Session {
             self.populate_current(st)?;
             self.current_record_trigger(st, None)?;
         }
+        // A row only the page's memory holds stays shown while OnFindRecord finds it (D_CardFind_View, D_CardFindFill_Edit).
+        if found && same_row && stored.is_none() && self.declares(st, "onfindrecord") {
+            assume(Assumption::TestPageRowReread);
+            self.shown_refresh(st);
+            return Ok(true);
+        }
         let (true, true, Some(stored)) = (found, same_row, stored) else {
             assume(Assumption::TestPageRowReread);
             self.close_without_row(st, by)?;
@@ -440,6 +506,37 @@ impl Session {
             self.populate_current(st)?;
             self.current_record_trigger(st, None)?;
         }
+        self.list_settled_on_row(st)
+    }
+
+    /// The row after the one the list `st` stands on, in its view; `None` when the view has none.
+    pub(super) fn next_row_in_view(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        probe.borrow_mut().position = None;
+        self.ret_used = true;
+        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(">".into())])?;
+        let row = probe.borrow().fields.to_vec();
+        Ok(matches!(found, Value::Boolean(true)).then_some(row))
+    }
+
+    /// The modal list `st` whose row is gone moves to `row` and reads it twice, with one OnAfterGetCurrRecord
+    /// (C_List_View_Deleted, C_List_Edit_OutOfView).
+    pub(super) fn move_list_to_next_row(&mut self, st: &St, row: Vec<Value>) -> Result<(), Signal> {
+        assume(Assumption::TestPageRowReread);
+        let rec = self.page_rec(st);
+        {
+            let mut r = rec.borrow_mut();
+            r.fields = row.into();
+            r.position = None;
+        }
+        self.populate_current(st)?;
+        self.populate_current(st)?;
+        self.current_record_trigger(st, None)?;
+        self.list_settled_on_row(st)
+    }
+
+    fn list_settled_on_row(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let first = self.stands_on_first_of_view(st, &rec, &key)?;
         self.window_at_settled_row(st, &rec, first)?;

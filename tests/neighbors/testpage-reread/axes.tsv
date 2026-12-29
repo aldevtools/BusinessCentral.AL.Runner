@@ -7,4 +7,14 @@ close code	cells	ok|error
 close answered by	cells	extension|subscriber
 # gate: al-vm/src/pages/list_view_switch.rs, switch_list_without_card (the View of a List opened for edit that reads its row)
 list view: what sees the read	cells	trigger|extension trigger|subscriber|expression control|FlowField|platform FlowField|filtered view|changed row
-list view: row	cells	in view
+list view: row	cells	in view|changed|deleted, modal|out of the view, modal
+list view: part	cells	ListPart|CardPart|both
+list view: source	cells	temporary
+list view: run	cells	modal|modal in LookupMode
+list edit after view: page	cells	with parts|temporary|modal
+# gate: al-vm/src/pages/read_page_again.rs, measured_modify_code
+typed value save: modify code	cells	none|table OnModify|OnBeforeModifyEvent subscriber|OnAfterModifyEvent subscriber|table extension triggers|database trigger subscriber|all together
+# gate: al-vm/src/pages/read_page_again.rs, switch_mode_and_read
+mode switch: row in memory only	cells	OnFindRecord true
+mode switch: page type	cells	Card
+mode switch: part without rows	cells	ListPart, trigger on the page|ListPart, trigger on an extension|ListPart, both
