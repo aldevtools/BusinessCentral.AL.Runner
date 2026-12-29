@@ -1,5 +1,5 @@
-//! A temporary Worksheet that was empty at the open and that a control's OnValidate filled before `CurrPage.Update`
-//! (al-runner issue 12186): the page shows the row Rec is on. Entry point: `reread_refill_of_page_empty_at_open`.
+//! A temporary Worksheet that was empty at the open and that a control's OnValidate filled, with or without
+//! `CurrPage.Update` (al-runner issues 12186, 12355): the page shows the row Rec is on. Entry point: `reread_refill_of_page_empty_at_open`.
 
 use super::state::client_arrival::Step;
 use super::*;
