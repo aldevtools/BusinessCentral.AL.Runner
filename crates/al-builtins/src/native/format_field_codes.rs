@@ -42,7 +42,10 @@ pub(super) enum Route {
     Refused,
 }
 
-/// The one table. `from28`: BC 28 and later.
+/// The one table. `from28`: BC 28 and later. `regional`: a report format region is in force or was not read.
+/// - Under a region no field places are measured in `<Standard Format,N>`: a covered string (`covered_field_template`, every
+///   spelling of a lone 0, 1 or 9 among them) keeps its former answer.
+/// - `<precision,..>` in another case than `<Precision,..>` is not measured on a field and keeps its former answer.
 /// - A string with a `<Precision,..>` code formats the value by itself (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `P22S2` and `P2S2` of every field).
 /// - A lone `<Standard Format,0|1|9>`, in any spelling and with any Length, takes the places of every kind of field, also on the
 ///   27 series; there only the amount is the variable's text (corpus PR 3028).
@@ -51,11 +54,21 @@ pub(super) enum Route {
 /// - Any other lone standard format with a Length is not measured on a field.
 /// - On the 27 series the other strings are not measured for the unit amount and the field with an expression: the unit
 ///   amount is the variable's text outside `FIELD_FORMAT_STRINGS`, the expression field takes the covered strings only.
-pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: bool) -> Route {
+pub(super) fn route(kind: FieldKind, template: &str, with_length: bool, from28: bool, regional: bool) -> Route {
     let unit_amount = kind == FieldKind::UnitAmount;
     let unmeasured = if unit_amount { Route::Variable } else { Route::Refused };
     if has_precision(template) || (kind == FieldKind::Amount && !from28) {
         return Route::Variable;
+    }
+    if template.to_ascii_lowercase().contains("<precision,") {
+        return unmeasured;
+    }
+    if regional && covered_field_template(template) {
+        return if unit_amount && !FIELD_FORMAT_STRINGS.contains(&template) {
+            Route::Variable
+        } else {
+            Route::Field { unpadded: true }
+        };
     }
     match lone_standard_format(template) {
         Some("0" | "1" | "9") => return Route::Field { unpadded: false },
@@ -191,15 +204,35 @@ mod tests {
             for mode in 0..4 {
                 let kind = FieldKind::of_mode(mode as i64);
                 assert_eq!(
-                    route(kind, template, with_length, false),
+                    route(kind, template, with_length, false, false),
                     on27[mode],
                     "27 {kind:?} {template}"
                 );
                 assert_eq!(
-                    route(kind, template, with_length, true),
+                    route(kind, template, with_length, true, false),
                     from28[mode],
                     "28 {kind:?} {template}"
                 );
+            }
+        }
+    }
+
+    /// Under a format region, and for `<precision,..>` in another case, the former answer: DecimalPlaces, amount, unit amount,
+    /// expression from 28.
+    #[test]
+    fn route_keeps_the_former_answer() {
+        const U: Route = Route::Field { unpadded: true };
+        use Route::{Refused as R, Variable as V};
+        let rows = [
+            ("<Standard Format,0>", true, [U, U, U, U]),
+            ("<standard format,9>", true, [U, U, V, U]),
+            ("<Integer><Standard format,1>", true, [U, U, V, U]),
+            ("<precision,2:2><Integer>", false, [R, R, V, R]),
+        ];
+        for (template, regional, want) in rows {
+            for mode in 0..4 {
+                let got = route(FieldKind::of_mode(mode as i64), template, false, true, regional);
+                assert_eq!(got, want[mode], "{mode} {template}");
             }
         }
     }

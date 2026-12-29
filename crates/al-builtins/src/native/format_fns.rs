@@ -95,7 +95,17 @@ pub(super) fn format_decimal_field(
         }
     };
     let std = match args.get(2) {
-        Some(Value::Text(t) | Value::Code(t)) => match (route(kind, t, len != 0, from28), &args[0], places) {
+        Some(Value::Text(t) | Value::Code(t)) => match (
+            route(
+                kind,
+                t,
+                len != 0,
+                from28,
+                crate::format::region_in_force(ctx).is_some() || ctx.region_unpinned().is_some(),
+            ),
+            &args[0],
+            places,
+        ) {
             (Route::Number2, ..) => 2,
             (Route::Field { unpadded }, Value::Decimal(d), Some(places)) => {
                 return format_field_string(ctx, *d, len, t, places, kind, unpadded);
@@ -160,14 +170,13 @@ fn format_field_string(
             "Format of a Decimal field with places {min}:{max} of {d}, a negative value that rounds to zero, with `{template}` (not pinned)"
         )));
     }
-    // The pinned spelling without a Length runs unmarked. With a Length it goes the common way below, marked; under a format
-    // region that shape is not measured.
+    // The pinned spelling without a Length runs unmarked. With a Length it goes the common way below, marked, except where
+    // it keeps its former text (`unpadded`).
     let pinned_standard = matches!(
         template,
         "<Standard Format,0>" | "<Standard Format,1>" | "<Standard Format,9>"
     );
-    let regional = crate::format::region_in_force(ctx).is_some() || ctx.region_unpinned().is_some();
-    if pinned_standard && (len == 0 || regional) {
+    if pinned_standard && (len == 0 || unpadded) {
         let mut text = crate::pagefmt::decimal_text(&rounded, (min, max));
         if template != "<Standard Format,0>" {
             text.retain(|c| c != ',');
@@ -194,17 +203,35 @@ fn format_field_string(
     if !unit_amount && template.contains("<1000Character,") && matches!(out, Err(Signal::Error(_))) {
         return Err(unpinned_field_string(template));
     }
-    let pinned = if pinned_standard {
-        false
-    } else if unit_amount {
-        FIELD_FORMAT_STRINGS.contains(&template) || formats_like_a_variable(ctx, d, len, template, &out)
+    let listed = FIELD_FORMAT_STRINGS.contains(&template);
+    let covered = covered_field_template(template);
+    // The answer the call had before the field's rule, where it had one: a variable's for a unit amount's string outside
+    // the list, else the covered string's without field places in `<Standard Format,N>`.
+    let former = if unit_amount && !listed {
+        Some(with_marks_apart(|| {
+            crate::formatstr::format_with_string(&Value::Decimal(d), len, template, ctx)
+        }))
+    } else if !unit_amount && covered && !pinned_standard {
+        let (value, former_places) = (Value::Decimal(rounded), (min, negative_zero, true));
+        Some(with_marks_apart(|| {
+            crate::formatstr::format_with_field_places(&value, len, template, former_places, ctx)
+        }))
     } else {
-        covered_field_template(template)
+        None
     };
-    // A unit amount's string that gives the variable's text rests on no field place, also where the Length cut one off.
-    if unit_amount && pinned && !FIELD_FORMAT_STRINGS.contains(&template) {
-        marks = marks.without(HitBits::EMPTY.with(Assumption::DecimalFieldFormatString));
+    // The same answer rests on no field place, also where the Length cut one off: it keeps the field's mark only where the
+    // former answer needs it itself (the separator string).
+    let former = former.filter(|(answer, _)| same_answer(answer, &out));
+    if let Some((_, former_marks)) = &former {
+        let field = HitBits::EMPTY.with(Assumption::DecimalFieldFormatString);
+        marks = marks.without(field.without(*former_marks));
     }
+    let pinned = !pinned_standard
+        && if unit_amount {
+            listed || former.is_some()
+        } else {
+            covered
+        };
     add_hit_bits(marks);
     if !pinned && !matches!(out, Err(Signal::Unsupported(_))) {
         assume(Assumption::DecimalFieldFormatString);
@@ -219,20 +246,10 @@ fn unpinned_field_string(template: &str) -> Signal {
     ))
 }
 
-/// Whether `out`, the text or error of a field's value, is also that of a Decimal variable with the unrounded value: then the
-/// field's places decide nothing.
-fn formats_like_a_variable(
-    ctx: &dyn Ctx,
-    d: rust_decimal::Decimal,
-    len: i32,
-    template: &str,
-    out: &Result<Value, Signal>,
-) -> bool {
-    let (variable, _) = crate::assumptions::with_marks_apart(|| {
-        crate::formatstr::format_with_string(&Value::Decimal(d), len, template, ctx)
-    });
-    match (variable, out) {
-        (Ok(variable), Ok(Value::Text(field))) => variable == field.as_str(),
+/// Whether `out`, the text or error of a field's value, is `former`'s text, or both are an error.
+fn same_answer(former: &Result<String, String>, out: &Result<Value, Signal>) -> bool {
+    match (former, out) {
+        (Ok(former), Ok(Value::Text(field))) => former.as_str() == field.as_str(),
         (Err(_), Err(_)) => true,
         _ => false,
     }

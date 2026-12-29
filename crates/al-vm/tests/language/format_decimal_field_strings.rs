@@ -54,8 +54,72 @@ table 87393 "FS R6901 Row"
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
+codeunit 87394 "FS Region State"
+{
+    SingleInstance = true;
+    var
+        D: Decimal;
+        Spec: Text;
+        Len: Integer;
+        Which: Integer;
+        Out: Text;
+
+    procedure Put(NewD: Decimal; NewSpec: Text; NewLen: Integer; NewWhich: Integer)
+    begin
+        D := NewD;
+        Spec := NewSpec;
+        Len := NewLen;
+        Which := NewWhich;
+    end;
+
+    procedure Run()
+    var
+        Row: Record "FS Qs Row";
+        RoRow: Record "FS Ro Row";
+    begin
+        RoRow.DP22 := D;
+        Row.UnitAmt := D;
+        Row.Custom := D;
+        case Which of
+            1:
+                Out := Format(RoRow.DP22, Len, Spec);
+            2:
+                Out := Format(Row.UnitAmt, Len, Spec);
+            3:
+                Out := Format(Row.Custom, Len, Spec);
+        end;
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(Out);
+    end;
+}
+report 87395 "FS Region"
+{
+    UseRequestPage = false;
+    ProcessingOnly = true;
+
+    trigger OnPreReport()
+    var
+        State: Codeunit "FS Region State";
+    begin
+        // 'en-US' in a report started by Run is no region (`al-vm` `reports/format_region.rs`), so de-DE.
+        CurrReport.FormatRegion := 'de-DE';
+        State.Run();
+    end;
+}
 codeunit 87391 C
 {
+    procedure Regional(D: Decimal; Spec: Text; Len: Integer; Which: Integer): Text
+    var
+        State: Codeunit "FS Region State";
+    begin
+        State.Put(D, Spec, Len, Which);
+        Report.Run(Report::"FS Region", false);
+        exit(State.Get());
+    end;
+
     // The nine values of R6901DecimalFieldFormat.al, row N: the fields P04 to Plain and a Decimal variable, or only Amt.
     procedure R6901(Spec: Text; Len: Integer; N: Integer; Amount: Boolean): Text
     var
@@ -485,6 +549,72 @@ fn a_length_that_cuts_the_added_zeros_off_is_not_flagged() {
         }
     }
     assert!(marked.is_empty(), "{}", marked.join("\n"));
+}
+
+fn regional(d: &str, spec: &str, len: i32, which: i32) -> Result<String, Signal> {
+    let args = vec![
+        Value::Decimal(d.parse().unwrap()),
+        Value::Text(spec.into()),
+        Value::Integer(len),
+        Value::Integer(which),
+    ];
+    call("28.0", "Regional", args).map(|v| match v {
+        Value::Text(t) => t.to_string(),
+        other => panic!("{d} {spec}: {other:?}"),
+    })
+}
+
+/// Under a report format region no spelling of a lone standard format is measured with the field's places: each keeps the
+/// answer it had before. The canonical one has the places; another spelling is the value's text without added zeros.
+#[test]
+fn lone_standard_formats_under_a_format_region_keep_their_former_answer() {
+    let mut wrong = vec![];
+    for which in 1..=3 {
+        for (len, want) in [(0, "12".to_string()), (20, format!("{:>20}", "12"))] {
+            let got = regional("12", "<standard format,0>", len, which);
+            if !matches!(&got, Ok(t) if *t == want) {
+                wrong.push(format!("{which} {len}: want {want:?}, got {got:?}"));
+            }
+            // Standard formats 1 and 9 of a value are not measured under a region.
+            for spec in ["<STANDARD FORMAT,1>", "<Standard format,9>"] {
+                let got = regional("12", spec, len, which);
+                if !matches!(got, Err(Signal::Unsupported(_))) {
+                    wrong.push(format!("{which} {spec} {len}: {got:?}"));
+                }
+            }
+        }
+    }
+    for which in 1..=3 {
+        let got = regional("-0.000001", "<Standard Format,0>", 0, which);
+        if !matches!(got, Err(Signal::Unsupported(_))) {
+            wrong.push(format!("{which} negative zero: {got:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(regional("12", "<Standard Format,0>", 0, 1).unwrap(), "12.00");
+}
+
+/// The separator string is marked on a unit amount, whether the variable's text is the field's or not: the variable itself
+/// needs the assumption for it. A Length that cuts the added zeros of another spelling off leaves a clean text on every
+/// field kind.
+#[test]
+fn a_unit_amount_keeps_the_mark_of_the_separator_string() {
+    let string = "<1000Character,.><Integer Thousand><Decimals>";
+    let mut wrong = vec![];
+    for (routine, d, spec, len, want, flagged) in [
+        ("UnitAmount", "1234.56", string, 0, "1,234.56", true),
+        ("UnitAmount", "1234", string, 0, "1,234.00", true),
+        ("Expr", "1234", "<standard format,0>", 5, "1,234", false),
+        ("Expr", "1234", "<standard format,0>", 0, "1,234.0", true),
+    ] {
+        clear_hits();
+        let got = one("28.0", routine, d, spec, len);
+        let has = take_hits().contains(&Assumption::DecimalFieldFormatString);
+        if !matches!(&got, Ok(t) if t == want) || has != flagged {
+            wrong.push(format!("{routine} {d} {spec} {len}: got {got:?}, flagged {has}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Shapes nobody measured keep the answer they had before the field's rule: another lone standard format with a Length, and
