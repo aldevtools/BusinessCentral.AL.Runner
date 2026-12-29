@@ -7,9 +7,10 @@ write left Rec on another row	cells	no|yes
 validation left view	cells	unchanged
 validation left Rec fields	cells	saved
 validation left rows held	rule
-test call after another row	cells	First|GoToKey|filter|action
+test call after another row	cells	First|GoToKey|filter|empty action
 variable shows a control	rule
 filtered field type	rule
 event declared by	rule
 subscriber instance	rule
 IncludeSender	rule
+who validates	rule

@@ -33,7 +33,7 @@ validation left rows held	a row inserted	corpus-pr2923:"XA HXQ Tests"/E_InsertFr
 test call after another row	First	corpus-pr2923:"XA HXQ Tests"/E_GetOther_Land
 test call after another row	GoToKey	corpus-pr2923:"XA HXQ Tests"/E_GetOther_Land
 test call after another row	filter	corpus-pr2923:"XA HXQ Tests"/E_GetOther_Stay
-test call after another row	action	corpus-pr2923:"XA HXQ Tests"/P_GetOther_Stay
+test call after another row	empty action	corpus-pr2923:"XA HXQ Tests"/P_GetOther_Stay
 test call after another row	value read	corpus-pr2923:"XA HXQ Tests"/E_GetOther_Stay
 variable shows a control	yes	corpus-pr2919:"XA HXW Tests"/BoolTrue_Bool
 variable shows a control	no	corpus-pr2919:"XA HXW Tests"/NoneBeforeKey_Bool
@@ -45,3 +45,12 @@ subscriber instance	static	corpus-pr2923:"XA HXE Tests"/ExtOpen_Edit_EqOne_Boole
 subscriber instance	manual	corpus-pr2923:"XA HXE Tests"/Manual_Edit_EqOne_Boolean
 IncludeSender	false	corpus-pr2923:"XA HXE Tests"/ExtOpen_Edit_EqOne_Boolean
 IncludeSender	true	corpus-pr2919:"XA HXS Tests"/ExtSnd_EqZero
+test call after another row	action with a statement	corpus-pr2923:"XA HXR P Tests"/P_NoneM_Show
+test call after another row	action with a statement	corpus-pr2923:"XA HXR P Tests"/P_NoneM_Modify
+test call after another row	empty action	corpus-pr2923:"XA HXR P Tests"/P_NoneM_Empty
+validation left rows held	a row inserted	corpus-pr2923:"XA HXR P Tests"/P_InsFrontM_None
+validation left rows held	a row deleted	corpus-pr2923:"XA HXR P Tests"/P_DelFirstM_None
+validation left rows held	rows replaced	corpus-pr2923:"XA HXR P Tests"/P_ReplM_None
+who validates	page control	corpus-pr2923:"XA HXR P Tests"/P_NoneM_None
+who validates	extension control	corpus-pr2923:"XA HXR E Tests"/E_NoneM_None
+who validates	subscriber	corpus-pr2923:"XA HXR S Tests"/S_NoneM_None
