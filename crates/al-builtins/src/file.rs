@@ -462,6 +462,7 @@ fn seek(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             if buf.file && buf.file_streams.read && s.handle.in_streams > 0 {
                 buf.file_streams.refuse_read = true;
             }
+            crate::file_streams::seeked(&mut buf);
         }
         s.file_pos = pos as usize;
         s.seeked = true;

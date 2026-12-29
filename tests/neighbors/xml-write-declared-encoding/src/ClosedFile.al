@@ -221,6 +221,17 @@ codeunit 79616 "WDE Closed File"
     [Test]
     procedure Recreated_Text() begin Run('C1,Y,W1'); end;
 
+    // The stream made before the save writes into the File opened again.
+    [Test]
+    procedure Reopened_OldStream() begin Run('C1,Q,W1'); end;
+
+    // A stream made after the save, and the length behind it.
+    [Test]
+    procedure Closed_NewStream_Text() begin Run('C1,O,W2'); end;
+
+    [Test]
+    procedure Closed_NewStream_Len() begin Run('C1,O,L'); end;
+
     local procedure Run(Steps: Text)
     var
         F: File;
@@ -269,6 +280,13 @@ codeunit 79616 "WDE Closed File"
                         F.Create(Path);
                         F.CreateOutStream(First);
                     end;
+                'Q':
+                    begin
+                        F.Close();
+                        F.Open(Path);
+                    end;
+                'L':
+                    Read := Format(F.Len);
                 'W1':
                     Writers.Write('Z', First);
                 'W2':

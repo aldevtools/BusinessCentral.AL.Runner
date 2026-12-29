@@ -61,16 +61,19 @@ pub(crate) fn saved_as_csv(buf: &mut BlobBuf) {
     }
 }
 
-/// `File.CreateOutStream` gave a stream while the underlying stream was closed. Behind a `Seek`, which throws in BC and is
-/// not served, main's answer stays: the stream writes.
+/// `File.CreateOutStream` gave a stream while the underlying stream was closed, which main refuses without a `Seek`.
 pub(crate) fn stream_created(buf: &mut BlobBuf, seeked: bool) {
+    if is_closed(buf) && !seeked {
+        assume(Assumption::XmlWriteDeclaredEncoding);
+        buf.file_streams.underlying = Underlying::Closed { stream_behind: true };
+    }
+}
+
+/// `File.Seek` while the underlying stream is closed: BC throws an exception that is not served, so main's answer stays
+/// and the streams write on.
+pub(crate) fn seeked(buf: &mut BlobBuf) {
     if is_closed(buf) {
-        buf.file_streams.underlying = if seeked {
-            Underlying::Open
-        } else {
-            assume(Assumption::XmlWriteDeclaredEncoding);
-            Underlying::Closed { stream_behind: true }
-        };
+        buf.file_streams.underlying = Underlying::Open;
     }
 }
 
