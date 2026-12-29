@@ -236,7 +236,8 @@ codeunit 76010 "RIN Tests"
         Check(Line, 'C');
     end;
 
-    // ReadIsolation or LockTable after a read, under stored fields then a Date lookup: the walk goes on.
+    // ReadIsolation or LockTable in every round of a loop: from the second round the call follows a `Next`, which no
+    // cell has. Not run, as on main.
     [Test]
     procedure DateKey_LockTableInFindSetLoop()
     var
@@ -282,9 +283,9 @@ codeunit 76010 "RIN Tests"
         Check(Line, 'A');
     end;
 
-    // No cell has a lock after a read under another lookup type: not run, as on main.
+    // A call directly after the read, on a Record: the walk goes on under every key type.
     [Test]
-    procedure DateTimeKey_LockTableInFindSetLoop()
+    procedure DateTimeKey_FindSet_LockTable_Next()
     var
         Line: Record "RIN Line";
     begin
@@ -307,6 +308,88 @@ codeunit 76010 "RIN Tests"
         Line.LockTable();
         Line.Find('=');
         Check(Line, 'C');
+    end;
+
+    [Test]
+    procedure DateTimeKey_FindLast_ReadIsolationRead_Next()
+    var
+        Line: Record "RIN Line";
+        Level: IsolationLevel;
+    begin
+        Seed();
+        Line.SetCurrentKey("Changed At", "Document No.", "Line No.");
+        Line.FindLast();
+        Level := Line.ReadIsolation();
+        Line.Next(-1);
+        if Level <> IsolationLevel::Default then
+            Error(Format(Level));
+    end;
+
+    // No cell has these calls: not run, as on main.
+    [Test]
+    procedure DateTimeKey_RecordRef_FindFirst_LockTable_Next()
+    var
+        Line: Record "RIN Line";
+        Ref: RecordRef;
+    begin
+        Seed();
+        Line.SetCurrentKey("Changed At", "Document No.", "Line No.");
+        Ref.GetTable(Line);
+        Ref.FindFirst();
+        Ref.LockTable();
+        Ref.Next();
+    end;
+
+    [Test]
+    procedure DateKey_FindFirst_RepeatableRead_Next()
+    var
+        Line: Record "RIN Line";
+    begin
+        SeedDate(Line);
+        Line.FindFirst();
+        Line.ReadIsolation(IsolationLevel::RepeatableRead);
+        Line.Next();
+    end;
+
+    [Test]
+    procedure DateKey_FindDash_LockTable_Next()
+    var
+        Line: Record "RIN Line";
+    begin
+        SeedDate(Line);
+        Line.Find('-');
+        Line.LockTable();
+        Line.Next();
+    end;
+
+    [Test]
+    procedure DateKey_FindFirst_Insert_LockTable_Next()
+    var
+        Line: Record "RIN Line";
+        Other: Record "RIN Line";
+    begin
+        SeedDate(Line);
+        Line.FindFirst();
+        Other."Document No." := 'Z';
+        Other."Line No." := 10000;
+        Other.Insert();
+        Line.LockTable();
+        Line.Next();
+    end;
+
+    // `=<` after another variable deleted the row: no cell, not run.
+    [Test]
+    procedure CodeKey_FindAtOrBeforeAfterDelete()
+    var
+        Line: Record "RIN Line";
+        Other: Record "RIN Line";
+    begin
+        Seed();
+        Line.SetCurrentKey("Customer No.", "Document No.", "Line No.");
+        Line.FindFirst();
+        Other.Get(Line."Document No.", Line."Line No.");
+        Other.Delete();
+        Line.Find('=<');
     end;
 
     // No cell has `>` or `<` after a write since the read: not run, as on main.
