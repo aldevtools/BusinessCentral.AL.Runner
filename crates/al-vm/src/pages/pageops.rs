@@ -856,6 +856,7 @@ impl Session {
                 let before = st.borrow().triggers_run;
                 let r = self.page_move(st, m)?;
                 Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
+                self.show_vetoed_edit(st, m)?;
                 Ok(r)
             }
             PageMethod::GoToKey => {

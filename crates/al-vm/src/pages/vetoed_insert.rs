@@ -125,6 +125,7 @@ impl Session {
         target: Option<&ControlTarget>,
         args: &[Value],
     ) -> Result<Option<Value>, Signal> {
+        self.refuse_after_shown_edit(st, m, args.is_empty())?;
         match self.answer_after_vetoed_insert(st, m, target, args.is_empty())? {
             Some(v) => Ok(Some(v)),
             None => self.answer_after_swallowed_part_save(st, m, target, args),

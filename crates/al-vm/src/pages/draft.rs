@@ -873,6 +873,7 @@ impl Session {
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]))?;
         let answered_true = keep == Some(true);
         if keep == Some(false) {
+            self.note_vetoed_edit(st, &rec);
             return Ok(None);
         }
         // An OnModifyRecordEvent subscriber that vetoes the save: the same edit is not saved again, neither after the action that

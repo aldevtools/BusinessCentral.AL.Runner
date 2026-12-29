@@ -291,6 +291,7 @@ closed_check! {
     draft_stored: !*draft_stored,
     insert_vetoed_by_ext: insert_vetoed_by_ext.is_none(),
     vetoed_insert: vetoed_insert.is_none(),
+    vetoed_edit: vetoed_edit.is_none(),
     new_row_inserted_by_trigger: !*new_row_inserted_by_trigger,
     test_opened_new: !*test_opened_new,
     opened_by_test: !*opened_by_test,

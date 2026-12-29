@@ -473,6 +473,7 @@ mod typed_handler_temp;
 mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
+mod vetoed_edit;
 mod vetoed_insert;
 mod walk_parts;
 pub(crate) mod watched_calls;
