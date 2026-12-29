@@ -9,3 +9,11 @@ bound instance	false	corpus-pr3068:"CAS Shared Iface Tests"/C01_Plain_NeverCalle
 bound instance	true	NOT MEASURED no corpus test
 temp table shared by record outside	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
 temp table shared by record outside	true	NOT MEASURED no cell
+array holder	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
+array holder	true	corpus-pr3072:"CAK Stays Assigned Tests"/ClearAll_ArrayOfInterface_ElementsStayAssigned
+link seen outside the global	true	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
+link seen outside the global	false	NOT MEASURED no cell reads it
+running report with data items	false	corpus-pr3072:"CAK Rec Dataitem Tests"/ClearAll_Report_ClearsDataItemRecordAndRequestGlobal
+running report with data items	true	NOT MEASURED cut out of this pull request
+extension global holds codeunits	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
+extension global holds codeunits	true	NOT MEASURED no cell

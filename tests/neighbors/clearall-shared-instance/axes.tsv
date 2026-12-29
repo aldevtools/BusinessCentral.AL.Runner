@@ -1,5 +1,9 @@
-# gate: al-vm/src/clear_shared_codeunit/shared_instance.rs, shared_instance_owner and shared_instance_resets
+# gate: al-vm/src/clear_shared_codeunit/shared_instance.rs, shared_instance_owner, reset_measured and holds_shared_link
 owner kind	rule
 holder	rule
 bound instance	cells	false
 temp table shared by record outside	cells	false
+array holder	rule
+link seen outside the global	cells	true
+running report with data items	cells	false
+extension global holds codeunits	cells	false
