@@ -406,9 +406,96 @@ codeunit 50700 "Nb Mock Graph Sku"
         if Walk.MoveNext() then;
     end;
 
-    // ROUTES: other places a read SkuId can go.
+    // ROUTES: other places a read SkuId can go. BC's answers: corpus PR 3056, codeunits 61431 and 61433.
     [Test]
-    procedure Neighbor_SkuIdIntoShortText()
+    procedure Pinned_SkuIdIntoSizedList()
+    var
+        Sku: DotNet NbSkuInfo;
+        Texts: List of [Text[5]];
+    begin
+        Sku := Sku.SkuInfo();
+        Texts.Add(Sku.SkuId);
+        CheckText('{00000000-0000-0000-0000-000000000000}', Texts.Get(1));
+    end;
+
+    [Test]
+    procedure Pinned_SkuIdAsSizedDictionaryKeyAndValue()
+    var
+        Sku: DotNet NbSkuInfo;
+        ByKey: Dictionary of [Code[5], Integer];
+        ByNumber: Dictionary of [Integer, Text[5]];
+    begin
+        Sku := Sku.SkuInfo();
+        ByKey.Add(Sku.SkuId, 1);
+        ByNumber.Add(1, Sku.SkuId);
+        if not ByKey.ContainsKey('{00000000-0000-0000-0000-000000000000}') then
+            Error('key not found');
+        CheckText('{00000000-0000-0000-0000-000000000000}', ByNumber.Get(1));
+    end;
+
+    [Test]
+    procedure Pinned_SkuIdIntoStrLenAndCopyStr()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        CheckText('38', Format(StrLen(Sku.SkuId)));
+        CheckText('{0000', CopyStr(Sku.SkuId, 1, 5));
+    end;
+
+    [Test]
+    procedure Pinned_SkuIdReturnedByExitAndName()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        CheckText('{00000000-0000-0000-0000-000000000000}', ExitText(Sku));
+        CheckText('{00000000-0000-0000-0000-000000000000}', ExitText50(Sku));
+        CheckText('{00000000-0000-0000-0000-000000000000}', ExitCode50(Sku));
+        CheckText('{00000000-0000-0000-0000-000000000000}', NamedText50(Sku));
+    end;
+
+    local procedure ExitText(Sku: DotNet NbSkuInfo): Text
+    begin
+        exit(Sku.SkuId);
+    end;
+
+    local procedure ExitText50(Sku: DotNet NbSkuInfo): Text[50]
+    begin
+        exit(Sku.SkuId);
+    end;
+
+    local procedure ExitCode50(Sku: DotNet NbSkuInfo): Code[50]
+    begin
+        exit(Sku.SkuId);
+    end;
+
+    local procedure NamedText50(Sku: DotNet NbSkuInfo) Result: Text[50]
+    begin
+        Result := Sku.SkuId;
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdIntoTextUnder38()
+    var
+        Sku: DotNet NbSkuInfo;
+        Short: Text[37];
+    begin
+        Sku := Sku.SkuInfo();
+        Short := Sku.SkuId;
+    end;
+
+    [Test]
+    procedure Pinned_SkuIdAsTextArgument()
+    var
+        Sku: DotNet NbSkuInfo;
+    begin
+        Sku := Sku.SkuInfo();
+        CheckText('{00000000-0000-0000-0000-000000000000}', Sku.SkuId);
+    end;
+
+    [Test]
+    procedure Pinned_SkuIdIntoText50()
     var
         Sku: DotNet NbSkuInfo;
         Short: Text[50];
@@ -419,7 +506,7 @@ codeunit 50700 "Nb Mock Graph Sku"
     end;
 
     [Test]
-    procedure Neighbor_SkuIdIntoCode()
+    procedure Pinned_SkuIdIntoCode50()
     var
         Sku: DotNet NbSkuInfo;
         IdCode: Code[50];
@@ -430,7 +517,7 @@ codeunit 50700 "Nb Mock Graph Sku"
     end;
 
     [Test]
-    procedure Neighbor_SkuIdIntoSizedParameter()
+    procedure Pinned_SkuIdIntoText50Parameter()
     var
         Sku: DotNet NbSkuInfo;
     begin
@@ -440,15 +527,6 @@ codeunit 50700 "Nb Mock Graph Sku"
 
     local procedure TakeText50(Value: Text[50])
     begin
-    end;
-
-    [Test]
-    procedure Neighbor_SkuIdAsTextArgument()
-    var
-        Sku: DotNet NbSkuInfo;
-    begin
-        Sku := Sku.SkuInfo();
-        CheckText('{00000000-0000-0000-0000-000000000000}', Sku.SkuId);
     end;
 
     [Test]

@@ -1903,12 +1903,21 @@ impl Session {
 
     /// `Expr::DotNetCoerce`: a .NET result stored into a slot of type `t`.
     pub(crate) fn dotnet_coerce(&mut self, v: Value, t: &RtType) -> Result<Value, Signal> {
-        // `Text := Sku.SkuId` is the braced, upper-case Guid (assumption mock-graph-query-sku-members: corpus PR 3041,
-        // MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid). Another Guid result into a Text is not measured.
-        if let (Value::Guid(g), RtType::Text(None)) = (&v, t)
+        // `Text := Sku.SkuId` is the braced, upper-case Guid, 38 characters (assumption
+        // mock-graph-query-sku-members: corpus PR 3041, MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid; with a
+        // length corpus PR 3056, MockGraph_SkuId_ReturnedWithLength and MockGraph_SkuId_AssignedToLengthedVariable).
+        // A shorter destination is not served (BC differs there per boundary: MockGraph_SkuId_AsArgument raises,
+        // MockGraph_SkuId_AssignedToLengthedVariable does not). Another Guid result into a Text is not measured.
+        let holds_sku_id = match t {
+            RtType::Text(len) => len.is_none_or(|n| n >= 38),
+            RtType::Code(len) => len.is_some_and(|n| n >= 38),
+            _ => false,
+        };
+        if let Value::Guid(g) = &v
+            && holds_sku_id
             && self.dotnet.sku_read == Some(graph_mock::SkuRead::Id)
         {
-            return Ok(Value::Text(al_builtins::format::format_guid(g).into()));
+            return fit(Value::Text(al_builtins::format::format_guid(g).into()), t);
         }
         // A null `string` assigned to a Text reads as the empty text, to a Variant as the empty
         // Variant (corpus:"Test DotNet Value Kinds", codeunit

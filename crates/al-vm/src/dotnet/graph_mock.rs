@@ -919,7 +919,8 @@ fn add_sku(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Resu
     let id = sku_id(sku);
     let skus = slot(mock, M_SKUS);
     // Every held SKU counts with the SkuId it has now, the instance that is added again too; the one at its add plays no
-    // part (assumption mock-graph-query-sku-members, corpus PR 3041 and the runner's measurement of a changed SkuId).
+    // part (assumption mock-graph-query-sku-members, corpus PR 3041 and corpus PR 3056,
+    // MockGraph_AddSku_HeldIdChanged_NewTakesChangedOrOldId).
     let held = items(&skus)
         .iter()
         .any(|s| matches!((sku_id(s), &id), (Value::Guid(a), Value::Guid(b)) if a == *b));

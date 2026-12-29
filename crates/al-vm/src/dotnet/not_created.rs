@@ -82,8 +82,8 @@ impl Session {
             }
             // `Sku.PrepaidUnits().Enabled()` while PrepaidUnits is null, also `Suspended()`, `Warning()` and setting
             // `Enabled`: the chain names the member alone, a variable names the full type (assumption
-            // mock-graph-query-sku-members: corpus PR 3041, MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits, and the
-            // runner's measurement of the texts). The caller passes this type for the chain only.
+            // mock-graph-query-sku-members: corpus PR 3041, MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits, and
+            // corpus PR 3056, MockGraph_NullPrepaidUnits_ErrorTexts). The caller passes this type for the chain only.
             (MemberKind::Call, LICENSE_UNITS_INFO) if no_args && is("Enabled") => "Enabled",
             (MemberKind::Call, LICENSE_UNITS_INFO) if no_args && is("Suspended") => "Suspended",
             (MemberKind::Call, LICENSE_UNITS_INFO) if no_args && is("Warning") => "Warning",

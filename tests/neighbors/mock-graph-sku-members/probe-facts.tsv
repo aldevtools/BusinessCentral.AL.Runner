@@ -41,10 +41,15 @@ SkuId of a held SKU changed after its add	no	corpus-pr3041:"LT Y58 MockGraphQuer
 SkuId of a held SKU changed after its add	yes	corpus-pr3056:"LT Y58 Sku Id Cells"/MockGraph_AddSku_HeldIdChanged_NewTakesChangedOrOldId
 added instance	another	corpus-pr3041:"LT Y58 MockGraphQuery"/MockGraph_AddDirectorySubscribedSku_SameSkuId_SecondAddRaises
 added instance	the held one	corpus-pr3056:"LT Y58 Sku Id Cells"/MockGraph_AddSku_SameInstanceAfterIdChange
-slot of a read SkuId	sized parameter or return	corpus-pr3056:"LT Y58 Sku Id Text Cells"/MockGraph_SkuId_AsArgument
-slot of a read SkuId	sized variable by assignment	corpus-pr3056:"LT Y58 Sku Id Text Cells"/MockGraph_SkuId_AssignedToLengthedVariable
 member on a null PrepaidUnits	Suspended	corpus-pr3056:"LT Y58 Sku Guid And Units"/MockGraph_NullPrepaidUnits_ErrorTexts
 member on a null PrepaidUnits	Warning	corpus-pr3056:"LT Y58 Sku Guid And Units"/MockGraph_NullPrepaidUnits_ErrorTexts
 member on a null PrepaidUnits	set Enabled	corpus-pr3056:"LT Y58 Sku Guid And Units"/MockGraph_NullPrepaidUnits_ErrorTexts
 form of the null receiver	variable	corpus-pr3056:"LT Y58 Sku Guid And Units"/MockGraph_NullPrepaidUnits_ErrorTexts
 form of the null receiver	by-value parameter	NOT MEASURED in a corpus case: refused; a local run shows BC naming the member alone
+slot of a read SkuId	Text or Code of length 38 or more	corpus-pr3056:"LT Y58 Sku Id Text Cells"/MockGraph_SkuId_AssignedToLengthedVariable
+slot of a read SkuId	List element	corpus-pr3056:"LT Y58 Sku Id Collections"/MockGraph_SkuId_IntoTextList
+slot of a read SkuId	Dictionary key	corpus-pr3056:"LT Y58 Sku Id Collections"/MockGraph_SkuId_AsDictionaryTextKey
+slot of a read SkuId	Dictionary value	corpus-pr3056:"LT Y58 Sku Id Collections"/MockGraph_SkuId_AsDictionaryValue
+slot of a read SkuId	builtin parameter	corpus-pr3056:"LT Y58 Sku Id Collections"/MockGraph_SkuId_IntoMoreBuiltins
+slot of a read SkuId	Text or Code parameter under 38	corpus-pr3056:"LT Y58 Sku Id Text Cells"/MockGraph_SkuId_AsArgument
+slot of a read SkuId	Text or Code variable under 38	corpus-pr3056:"LT Y58 Sku Id Text Cells"/MockGraph_SkuId_AssignedToLengthedVariable
