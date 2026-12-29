@@ -6,7 +6,8 @@
 //! Close; on another list the switch runs without a read, as on main, only where `switch_read_unseen` holds.
 //!
 //! View and Edit on a list without a card switch its own mode (`switch_list_without_card`; without a
-//! read, as on main, only where `switch_read_unseen` holds), and the calls refused after Edit
+//! read, as on main, only where `switch_read_unseen` holds; View on any other page of PageType List
+//! opened for edit reads its row, `testpage-row-reread`), and the calls refused after Edit
 //! switched it back or switched a list opened for view (`refuse_after_list_edit_back`,
 //! `refuse_after_list_edit_back_control`). On the list of corpus PR 1467 only (`reopen_probe_list`:
 //! page, table and log procedure line for line, `pinned_body`): the row read of the switch
@@ -96,8 +97,9 @@ impl Session {
                  1467)"
             ));
         }
-        // Any other page of PageType List reads the row it stands on too. Refused there: Edit after View or on a list opened for
-        // view, a row that left the view, and a Worksheet (BC raises a NullReferenceException, Worksheet_View).
+        // Any other page of PageType List reads the row it stands on too (`testpage-row-reread`, corpus PR 3047 "RV List View
+        // Tests": triggers, extension, subscriber, expression, FlowField, filter, changed row). Refused there: Edit after View or
+        // on a list opened for view, a row that left the view, and a Worksheet (BC raises a NullReferenceException, Worksheet_View).
         let seen = !read && !self.switch_read_unseen(st)?;
         if seen && !edit && state == ListViewSwitch::None && self.is_list_page(st) && self.row_in_view(st)? {
             return self.switch_list_to_view_and_read(st);

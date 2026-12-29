@@ -5,7 +5,7 @@ TestPageRowReread => {
     probe: "The cells C, S, U, B, L, T, D and F, measured on a local BC, are the tests of corpus PR 3043. The closing pages, also with parts, handler pages and edge shapes (row left the view, deleted, inserted again, renamed, trapped and modal pages, table OnValidate) are the tests of corpus PR 3047, measured on a local BC.",
     awaiting: Awaiting {
         issues: &[12427, 12428],
-        cases: &[r#"corpus-pr3043:"RR Reread Tests""#, r#"corpus-pr3047:"RC Close Tests""#, r#"corpus-pr3047:"RN Tests""#],
+        cases: &[r#"corpus-pr3043:"RR Reread Tests""#, r#"corpus-pr3047:"RC Close Tests""#, r#"corpus-pr3047:"RN Tests""#, r#"corpus-pr3047:"RV List View Tests""#],
         since: "2026-12-29",
     },
 }
