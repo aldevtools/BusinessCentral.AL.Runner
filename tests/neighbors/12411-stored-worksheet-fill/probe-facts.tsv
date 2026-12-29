@@ -19,7 +19,7 @@ rows of the second fill	0	corpus-pr3060:"PGWF SF None Tests"/Empty
 rows of the second fill	3 same keys	corpus-pr3060:"PGWF SF None Tests"/Same
 rows of the first fill	3	corpus-pr3060:"PGWF SF None Tests"/More
 number of fills	2	corpus-pr3060:"PGWF SF None Tests"/More
-number of fills	3	corpus-pr3067:"PGFF UpdT Agr Tests"/E_More_Third
+number of fills	3	corpus-pr3076:"PGWM Refill Rule Tests"/FlatAgr_T3
 find in the refill	FindFirst	corpus-pr3060:"PGWF Act Tests"/F1_Read
 find in the refill	Get	corpus-pr3060:"PGWF Act Tests"/F3_Read
 move before the action	none	corpus-pr3060:"PGWF Act Tests"/F1_Read
@@ -31,7 +31,7 @@ action	moves Rec	corpus-pr3060:"PGWF Act Tests"/F1_Move
 action	modifies Rec	corpus-pr3060:"PGWF Act Tests"/F1_Change
 action	empty trigger	corpus-pr3060:"PGWF Act Tests"/F1_Idle
 action page	flat, no row triggers	corpus-pr3060:"PGWF Act Tests"/F1_Read
-action page	indented and tree pages	NOT MEASURED in a corpus case; local BC cells of 2026-12-29 show the flat rule
+action page	indented and tree pages	corpus-pr3076:"PGWM Refill Rule Tests"/IndAgr_A1, TreeAgr_A1
 action with CurrPage.Update	none or Update(false)	corpus-pr3060:"PGWF Act Tests"/F1_Read
 action with CurrPage.Update	Update(true) or SaveRecord	NOT MEASURED no action cell saves
 source table	stored, User ID filter set at open and in the refill	corpus-pr3060:"PGWF SF None Tests"/More
