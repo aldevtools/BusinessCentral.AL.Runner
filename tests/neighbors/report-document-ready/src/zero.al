@@ -183,6 +183,7 @@ codeunit 50120 "P Ready Zero Tests"
     local procedure ExtendedRun(Rep: Integer; How: Integer; ErrorText: Text)
     var
         TempBlob: Codeunit "Temp Blob";
+        Printers: Codeunit "P Printer Sub"; // declared here so the test can see the subscriber the report binds
     begin
         Start(0);
         asserterror
@@ -209,8 +210,11 @@ report 50123 "P Post Error Base"
     end;
 }
 
-reportextension 50123 "P Empty Ext" extends "P Post Error Base"
+reportextension 50123 "P Pre Ext" extends "P Post Error Base"
 {
+    trigger OnPreReport()
+    begin
+    end;
 }
 
 report 50124 "P Ext Error"
