@@ -1,5 +1,8 @@
 # gate: al-vm/src/pages/choice_entry.rs, variable_takes_spaces
 page	rule
+placement	rule
+declared member by	rule
+route	rule
 bound to	cells	page variable
 declared by	cells	the page
 blank captions	cells	1
@@ -15,4 +18,4 @@ blank member ordinal	rule	0|1|2|1000
 # gate: al-vm/src/pages/choice_entry.rs, sourceless_card_variable
 page type	cells	card
 hosted as a part	cells	no
-integer	cells	no value of the type
+integer	rule	above|negative|gap

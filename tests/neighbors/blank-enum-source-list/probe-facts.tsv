@@ -22,4 +22,15 @@ blank member ordinal	2	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
 blank member ordinal	1000	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
 page type	card	corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank
 hosted as a part	no	corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank
-integer	no value of the type	corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank
+integer	above	corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank
+page	list without source	corpus-pr3077:"LT PvBlank Tests"/ListNoSource
+placement	group	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+placement	repeater of a list with rows	corpus-pr3077:"LT PvBlank Tests"/ListTwoRows
+placement	repeater of a list without rows	corpus-pr3077:"LT PvBlank Tests"/ListNoRows
+integer	negative	corpus-pr3077:"LT PvBlank Tests"/IntegersNoMember
+integer	gap	corpus-pr3077:"LT PvBlank Tests"/IntegersNoMember
+declared member by	enumextension	corpus-pr3077:"LT PvBlank Tests"/BlankFromExtension
+declared member by	enumextension of another app	corpus-pr3077:"LT PvBlank Tests"/BlankFromExtension
+route	OpenEdit	corpus-pr3077:"LT PvBlank Tests"/CardNoSourceOpenEdit
+route	RunModal	corpus-pr3077:"LT PvBlank Tests"/ModalCardIntegers
+route	RunModal	corpus-pr3077:"LT PvBlank Tests"/ModalCardSpaces

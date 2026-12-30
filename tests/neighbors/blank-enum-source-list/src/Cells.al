@@ -93,6 +93,42 @@ page 77361 "BEPV List"
         PlainVar: Enum "BEPV Choice";
 }
 
+page 77362 "BEPV Sourceless List"
+{
+    PageType = List;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Plain; PlainVar) { }
+        }
+    }
+
+    var
+        PlainVar: Enum "BEPV Choice";
+}
+
+page 77363 "BEPV Card Repeater"
+{
+    PageType = Card;
+    SourceTable = "BEPV Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Plain; PlainVar) { }
+            }
+        }
+    }
+
+    var
+        PlainVar: Enum "BEPV Choice";
+}
+
 codeunit 77360 "BEPV Tests"
 {
     Subtype = Test;
@@ -126,6 +162,15 @@ codeunit 77360 "BEPV Tests"
         TP.Plain.SetValue('   ');
         if TP.Plain.Value() <> ' ' then
             Error('%1', TP.Plain.Value());
+    end;
+
+    [Test]
+    procedure SourcelessList()
+    var
+        TP: TestPage "BEPV Sourceless List";
+    begin
+        TP.OpenEdit();
+        TP.Plain.SetValue(' ');
     end;
 
     [Test]
@@ -213,6 +258,15 @@ codeunit 77360 "BEPV Tests"
     begin
         TP.OpenEdit();
         asserterror TP.NotBlankCtl.SetValue(5);
+    end;
+
+    [Test]
+    procedure RepeaterOfACard()
+    var
+        TP: TestPage "BEPV Card Repeater";
+    begin
+        TP.OpenEdit();
+        TP.Plain.SetValue(' ');
     end;
 }
 

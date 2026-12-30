@@ -563,6 +563,7 @@ impl Session {
         }
         // An Integer that is no value of the Enum is refused naming the ordinal the control held before, on a card with a row
         // (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBlank `int5` from blank names '0', corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBeta from Beta names '2'; a variable control corpus:"LT BE Enum SetValue Tests"/SetValue_VCompat_VariantInts_FromBlank).
+        // So does a plain variable control of a card without a source table (`sourceless_card_variable`).
         // Elsewhere it is not pinned.
         // An Option control does the same (corpus:"LT BE Enum SetValue Tests"/SetValue_FOpt_VariantInts_FromBlank from blank, corpus:"LT BE Enum SetValue Tests"/SetValue_FOpt_VariantInts_FromBeta from Beta; a variable control corpus:"LT BE Enum SetValue Tests"/SetValue_VOpt_VariantInts_FromBlank).
         let mut old_ordinal = None;

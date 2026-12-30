@@ -1,4 +1,5 @@
 # key	entry
 BEPV Tests::CardOneSpace	ASSUMED page-variable-enum-spaces (corpus PR 3077)
 BEPV Tests::ListThreeSpaces	ASSUMED page-variable-enum-spaces (corpus PR 3077)
-BEPV Tests::CardIntegerNoMember	PINNED corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank
+BEPV Tests::CardIntegerNoMember	ASSUMED page-variable-no-member-integer (corpus PR 3077)
+BEPV Tests::SourcelessList	ASSUMED page-variable-enum-spaces (corpus PR 3077)

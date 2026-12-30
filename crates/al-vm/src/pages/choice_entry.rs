@@ -63,21 +63,26 @@ impl Session {
 
     /// Whether this is a plain variable control of a card without a source table, open for edit and no part: an Integer that
     /// is no value of its Enum or Option is refused there as on a card with a row, naming the held ordinal
-    /// (corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank `enum int 5`, `opt int 7`).
+    /// (corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank `enum int 5`, `opt int 7`; negative and gap
+    /// values, also run modally: corpus probe EnumBlankPageVariable.al, corpus pull request 3077).
     pub(super) fn sourceless_card_variable(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
-        st.borrow().mode == PageMode::Edit
+        let serves = st.borrow().mode == PageMode::Edit
             && st.borrow().host.is_none()
             && self.page_type(st) == Some(&al_ir::PageType::Card)
             && !self.has_source(st)
             && !self.is_list(st)
             && page_of(&engine, st).controls[idx].triggers.is_empty()
-            && plain_variable_control(&page_of(&engine, st).controls[idx], &["applicationarea"])
+            && plain_variable_control(&page_of(&engine, st).controls[idx], &["applicationarea"]);
+        if serves {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageVariableNoMemberInteger);
+        }
+        serves
     }
 
     /// Whether a text of spaces selects the blank member `member` on a control over a page or report variable, where
     /// `member` has the caption `' '` and is the only member that shows blank. Its name, ordinal, position and declaring
-    /// object do not matter (the declaring object measured on the request page). The control has no property but
+    /// object do not matter. The control has no property but
     /// ApplicationArea (on a request page also Caption and ToolTip), no `modify` of an
     /// extension names it, and it has no trigger but OnValidate. Measured:
     /// - a report's own request page without a source record (al-runner issue 12433; corpus probe EnumBlankRequestPage.al,
@@ -120,7 +125,13 @@ impl Session {
         } else {
             &["applicationarea"]
         };
+        // A control in a repeater is measured on a list with a source table only.
+        let in_repeater = std::iter::successors(ctl.parent, |&p| page_of(&engine, st).controls[p].parent)
+            .any(|p| page_of(&engine, st).controls[p].kind == ir::ControlKind::Repeater);
+        let repeater_measured =
+            !in_repeater || (self.page_type(st) == Some(&al_ir::PageType::List) && self.has_source(st));
         let serves = plain_variable_control(ctl, props)
+            && repeater_measured
             && object.enum_captions.iter().any(|(v, c)| *v == member && c == " ")
             && object.enum_values.iter().filter(|(v, n)| shows(*v, n)).count() == 1;
         if serves {
