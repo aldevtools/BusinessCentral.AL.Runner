@@ -139,3 +139,5 @@ report in modify code	Run(Id) behind a Codeunit.Run with a report handler	corpus
 report in modify code	bound handler, report call in the modify code itself	NOT MEASURED no cell; main answers
 unlinked own parts	3 or more	NOT MEASURED no cell; refused
 SetValue after the held save	shown only, nothing saved	corpus-pr3074:"local BC cells, test not yet in the pull request"/SetRunModalCleared
+report shape in modify code	ProcessingOnly with an empty request page	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateCleared
+report shape in modify code	any other shape (testpage-reread-cut Shapes.al)	NOT MEASURED no cell; main answers

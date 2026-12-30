@@ -128,8 +128,7 @@ impl crate::Engine {
         let objects = &self.program.objects;
         let report = (objects.heads().iter()).position(|h| h.kind == ir::ObjKind::Report && h.id == Some(id));
         let own = report.and_then(|r| objects[r].report.as_ref());
-        own.is_some_and(|r| r.empty_request_page_only)
-            && objects.extensions(ir::ObjKind::Report, Some(id)).is_empty()
+        own.is_some_and(|r| r.empty_request_page_only) && objects.extensions(ir::ObjKind::Report, Some(id)).is_empty()
     }
 
     /// Whether the record method `id` runs no AL code: a read, or a row write of a table that has none for it.

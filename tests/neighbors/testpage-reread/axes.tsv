@@ -51,3 +51,5 @@ other page actions	no-shape	the gate does not read the actions of the other page
 page closed by	no-shape	the gate does not read how the page is closed
 modify code in	cells	page OnModifyRecord
 SetValue after the held save	no-shape	the gate has no condition on a later SetValue
+# gate: al-vm/src/pages/modify_code_reports.rs, Engine::plain_report (ir::Report::empty_request_page_only)
+report shape in modify code	cells	ProcessingOnly with an empty request page
