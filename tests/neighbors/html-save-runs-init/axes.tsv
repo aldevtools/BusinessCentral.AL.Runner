@@ -1,0 +1,6 @@
+# gate: al-vm/src/report_save/html_init.rs, measured_report and init_before_format_error
+layouts	cells	rdlc only
+answer form	cells	statement|used
+report target	cells	stream
+OnInitReport	cells	declared
+report variable	cells	yes
