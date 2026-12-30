@@ -209,6 +209,7 @@ closed_check! {
     part_kept_view: part_kept_view.is_new(),
     shown_vars: shown_vars.is_new(),
     host_refill: untouched(host_refill),
+    reread_at_changes: reread_at_changes.is_none(),
     open_read_asks: untouched(open_read_asks),
     calls_after_open: untouched(calls_after_open),
     fields_typed_over: fields_typed_over.is_none(),

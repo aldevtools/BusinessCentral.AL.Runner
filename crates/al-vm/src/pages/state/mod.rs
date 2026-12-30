@@ -949,6 +949,9 @@ pub struct PageState {
     pub part_open_row: Option<Vec<Value>>,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
+    /// When the part last read its rows after a host control's OnValidate: its store change counter, and whether it stood
+    /// below the first row.
+    pub reread_at_changes: Option<(u64, bool)>,
     /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
     /// `part_refill_at_open.rs`).
     pub open_read_asks: OpenReadAsks,

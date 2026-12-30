@@ -7,10 +7,10 @@ part triggers	cells	OnAfterGetRecord only
 part link	cells	none|SubPageLink
 part extension	cells	none|controls only
 other part on the host	cells	none|an empty part
-Update calls of the part	cells	none|one false|one true|two false|three false
+Update calls of the part	cells	none|one false|one true|two false|two true|three false
 calls before the change	cells	value reads and First|Next|SetValue of the host|action Invoke
-rows after the change	cells	0|1|2|3|60
-rows before the change	cells	0|1|2|3|60
+rows after the change	cells	0|1|2|3|25|60
+rows before the change	cells	0|1|2|3|25|60
 host source	cells	stored
-part stands	cells	on the first row|below the first row
+part stands	cells	on the first row|below the first row|on a row that goes
 rows written	cells	written|kept|kept and modified unchanged

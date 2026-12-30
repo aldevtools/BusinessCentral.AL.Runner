@@ -1037,6 +1037,17 @@ impl Session {
             let HostRefill::Done(from, _) = std::mem::take(&mut part.borrow_mut().host_refill) else {
                 continue;
             };
+            // Rows filled again since the read after an OnValidate are not the ones it measured
+            // (`OpenCard_RebuildThenRefill_ReadsNothingAtClose`).
+            let reread_at = part.borrow_mut().reread_at_changes.take();
+            if let Some((at, _)) = reread_at
+                && self.store_changes(&self.page_rec(&part)) != at
+            {
+                continue;
+            }
+            // On a part that stood below the first row, BC reads the row at the close also when it was the row read last
+            // (`OpenCard_OnThirdRow_StaysOnIt` `close` `R1=201;`).
+            let read_again = reread_at.is_some_and(|(_, stood_below)| stood_below);
             // The watched reads of an extension are the host control's refill's rules, not a moved-Rec part's.
             let moved_rec = from.moved_rec();
             let extension_reads = !moved_rec && !page_of(&self.engine(), &part).extensions.is_empty();
@@ -1073,6 +1084,7 @@ impl Session {
             // The row the OnValidate's move left showing is read also when it was the row read last (row 1: probe PR
             // 2516 pages/parts/PartOpenOnMovedRecCalls.al:50).
             if !moved_shown
+                && !read_again
                 && part
                     .borrow()
                     .agr_row

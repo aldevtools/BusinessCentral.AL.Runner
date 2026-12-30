@@ -13,6 +13,9 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// The rows one read of BC's client holds, the runner's window of a part.
+const CLIENT_ROWS: usize = 20;
+
 /// A part over a temporary table before the OnValidate: its store's change counter and, for a part of the measured shape,
 /// the primary keys of its rows.
 #[derive(Debug, Clone)]
@@ -59,27 +62,19 @@ impl Rebuild<'_> {
         {
             return false;
         }
-        // The number of `Update(false)` calls decides nothing (`OpenCard_ThreeUpdates_RereadsTheNewRow`).
-        let saves = self.asks.contains(&true);
+        // The number of `Update` calls and their flag decide nothing (`OpenCard_ThreeUpdates_RereadsTheNewRow`,
+        // `OpenCard_UpdateTrueTwice_RereadsTheNewRow`, `Full_OpenEdit_NoUpdate_RereadsTheNewRow`).
         match (self.before, self.after) {
-            // `OpenCard_KeptRowsWithUpdate_RereadsTheRow`.
-            (1, 1) if !self.written => !self.asks.is_empty() && !saves && self.open_edit && plain,
-            // A trapped run, measured with a linked part: a page variable's with an extension, no ask or two `Update(false)`
-            // (`Full_RunVariableNoUpdate_RereadsTheNewRow`); `Page.Run` with none, two (`LinkedCard_Trap_RereadsTheNewRow`).
-            (1, 1) if !self.open_edit && self.variable_run => {
-                self.linked && self.extended && !saves && self.asks.len() != 1
-            }
-            (1, 1) if !self.open_edit => self.linked && !self.extended && !saves && self.asks.len() > 1,
-            // `Full_OpenEdit_RereadsTheNewRow`.
-            (1, 1) if self.extended => !saves && self.asks.len() > 1,
-            (1, 1) if self.linked => !saves,
-            // `OpenCard_UpdateTrue_RereadsTheNewRow`, `OpenCard_KeptRowsModified_RereadsTheRow` and their siblings.
-            (1, 1) => !saves || self.asks == [true],
-            // A part without rows is measured only getting one.
-            (0, n) if n != 1 => false,
+            // A trapped run, measured with a linked part: a page variable's with an extension
+            // (`Full_RunVariable*`), `Page.Run` without (`LinkedCard_Trap*`).
+            (1, 1) if !self.open_edit => self.linked && self.extended == self.variable_run,
+            // `OpenCard_KeptRowsWithUpdate_RereadsTheRow`, `OpenCard_KeptRowsUpdateTrue_RereadsTheRow`.
+            (1, 1) => self.written || plain,
+            (0, 0) => false,
             // Any other row counts: `OpenCard_TwoRows_ReadsBothThenTheFirst`, `OpenCard_SixtyRows_ReadsTwentyThenTheFirst`,
-            // `OpenCard_OneRowBecomesNone_ShowsNoRow`, `OpenCard_NoRowBecomesOne_ReadsItInSetValue` and their siblings.
-            _ => self.written && !self.asks.is_empty() && !saves && self.open_edit && plain,
+            // `OpenCard_OnRow22_ReadsFromItBothWays`, `OpenCard_NoRowBecomesTwo_ReadsBothInSetValue` and their siblings.
+            // Several rows with `Update(true)` or a second call keep main's path.
+            _ => self.written && self.open_edit && plain && matches!(self.asks, [] | [false]),
         }
     }
 }
@@ -109,13 +104,6 @@ impl Session {
             if !rec.borrow().temporary {
                 continue;
             }
-            // A close read armed by an earlier rebuild was measured with no change between.
-            if self.rebuild_part_measured(host, *index, part) {
-                let mut p = part.borrow_mut();
-                if matches!(p.host_refill, HostRefill::Done(RefillFrom::Validate, _)) {
-                    p.host_refill = HostRefill::None;
-                }
-            }
             let keys = if self.rebuild_part_measured(host, *index, part) {
                 // A new line is measured only as the one line of a part without rows.
                 let new_line = part.borrow().draft;
@@ -142,16 +130,22 @@ impl Session {
         Ok(rows?.iter().map(|r| table.primary_key(r)).collect())
     }
 
-    /// Whether the rebuild left the keys as the cells do: each row that stays keeps its key and place, and `Rec` stands on the
-    /// first row or the second (`OpenCard_OnSecondRow_StaysOnIt`). A new key was not measured.
-    fn keys_as_measured(&mut self, rec: &Rec, before: &[Vec<Value>], after: &[Vec<Value>]) -> Result<bool, Signal> {
+    /// Whether the rebuild left the keys as the cells do: each row that stays keeps its key and place, and `Rec` stands on a
+    /// row that stays or, with that one gone and one row left, on it (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`,
+    /// `OpenCard_OnThirdRow_StaysOnIt`). A new key was not measured.
+    fn keys_as_measured(
+        &mut self,
+        rec: &Rec,
+        stood_on: &[Value],
+        before: &[Vec<Value>],
+        after: &[Vec<Value>],
+    ) -> Result<bool, Signal> {
         if after.is_empty() || before.is_empty() {
             return Ok(true);
         }
         let standing = self.row_key(rec)?;
-        let stands = before.iter().position(|k| Self::same_key(k, &standing));
         Ok(before.iter().zip(after).all(|(b, a)| Self::same_key(b, a))
-            && matches!(stands, Some(n @ (0 | 1)) if n < after.len()))
+            && (after.iter().any(|k| Self::same_key(k, &standing)) || Self::same_key(&standing, stood_on)))
     }
 
     /// After the OnValidate of control `idx` of `host` returned: when it wrote or asked (`part_updates`) exactly one part, and
@@ -193,9 +187,7 @@ impl Session {
             return Ok(());
         };
         let standing = self.row_key(&self.page_rec(part))?;
-        if self.store.change_counter() != b.database
-            || !keys_before.is_empty() && !Self::same_key(&standing, &b.standing)
-        {
+        if self.store.change_counter() != b.database {
             return Ok(());
         }
         if part_updates.iter().any(|(i, _)| *i != b.index) {
@@ -204,10 +196,17 @@ impl Session {
         let rec = self.page_rec(part);
         let engine = self.engine();
         let keys_after = self.row_keys(&rec)?;
-        if !self.keys_as_measured(&rec, keys_before, &keys_after)? {
+        if !self.keys_as_measured(&rec, &b.standing, keys_before, &keys_after)? {
             return Ok(());
         }
         let variable_run = host.borrow().trapped_run_after_view_and_record();
+        // Rec left on another row than the part stood on was not measured, unless that row is gone.
+        let kept = keys_after.iter().any(|k| Self::same_key(k, &b.standing));
+        // With that row gone, only one row left was measured (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`).
+        let moved_off = kept && !Self::same_key(&standing, &b.standing);
+        if !keys_before.is_empty() && (moved_off || !kept && keys_after.len() > 1) {
+            return Ok(());
+        }
         let shape = Rebuild {
             before: keys_before.len(),
             after: keys_after.len(),
@@ -223,12 +222,18 @@ impl Session {
             host_get: self.declares(host, "onaftergetrecord"),
             host_curr: self.declares(host, "onaftergetcurrrecord"),
         };
+        // More rows than one read of the client holds, from none: which further rows it reads was not settled.
+        if keys_before.is_empty() && keys_after.len() > CLIENT_ROWS {
+            return Ok(());
+        }
         // The part may have left the shape during the OnValidate (an edit of its own).
         if !shape.measured() || !self.rebuild_part_measured(host, b.index, part) {
             return Ok(());
         }
         assume(Assumption::PartRereadAfterHostVariableRebuild);
-        self.reread_rebuilt_part(part)?;
+        let stood_below =
+            !keys_before.is_empty() && keys_after.first().is_some_and(|k| !Self::same_key(k, &b.standing));
+        self.reread_rebuilt_part(part, stood_below)?;
         if keys_before.is_empty() && !keys_after.is_empty() {
             self.stand_on_new_line_again(part)?;
         }
@@ -392,13 +397,22 @@ impl Session {
     /// more first and steps back over the rows above it after the window (`OpenCard_OnSecondRow_StaysOnIt`
     /// `R2=202;R2=202;R3=203;R2=202;R1=201;`). A view with no row reads nothing
     /// (`OpenCard_OneRowBecomesNone_ShowsNoRow`).
-    fn reread_rebuilt_part(&mut self, part: &St) -> Result<(), Signal> {
+    fn reread_rebuilt_part(&mut self, part: &St, stood_below: bool) -> Result<(), Signal> {
         part.borrow_mut().refresh.cancel();
         let rec = self.page_rec(part);
         let used = self.ret_used;
-        let view = self.view_rows(&rec, 1);
+        let view = self.view_rows(&rec, usize::MAX);
         self.ret_used = used;
-        if view?.is_empty() {
+        let view = view?;
+        // The row the part stood on is gone: it stands on the first (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`).
+        let stands = self.row_key(&rec)?;
+        let table = self.table(&rec)?;
+        if let Some(first) = view.first()
+            && !view.iter().any(|r| Self::same_key(&table.primary_key(r), &stands))
+        {
+            rec.borrow_mut().fields = first.clone().into();
+        }
+        if view.is_empty() {
             let fresh = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = fresh;
             let mut p = part.borrow_mut();
@@ -433,7 +447,10 @@ impl Session {
         p.window.from_start = true;
         // With more than one row the host's close reads the row the part stands on (`OpenCard_ThreeRows_ReadsAllThenTheFirst`
         // `close` `R2=202;`); with one row it reads nothing.
-        p.host_refill = if r.is_ok() && p.window.len() > 1 {
+        p.reread_at_changes = Some((self.store_changes(&rec), stood_below));
+        // Having stood below the first row, the close reads the row it stands on even with one row left
+        // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`).
+        p.host_refill = if r.is_ok() && (p.window.len() > 1 || stood_below) {
             HostRefill::Done(RefillFrom::Validate, AsksInHostCall::default())
         } else {
             HostRefill::None

@@ -44,4 +44,8 @@ rows before the change	0	corpus-pr3010:"PAG VR Tests"/OpenCard_NoRowBecomesOne_R
 rows before the change	2	corpus-pr3010:"PAG VR Tests"/OpenCard_TwoRows_ReadsBothThenTheFirst
 rows before the change	60	corpus-pr3010:"PAG VR Tests"/OpenCard_SixtyRows_ReadsTwentyThenTheFirst
 rows written	kept and modified unchanged	corpus-pr3010:"PAG VR Tests"/OpenCard_UnchangedModifyNoUpdate_RereadsTheRow
-rows before the change	0, getting several	NOT MEASURED not in the probe
+rows before the change	0, getting more than 20	NOT MEASURED which further rows the client reads
+Update calls of the part	two true	corpus-pr3010:"PAG VR Tests"/OpenCard_UpdateTrueTwice_RereadsTheNewRow
+rows after the change	25	corpus-pr3010:"PAG VR Tests"/OpenCard_OnRow22_ReadsFromItBothWays
+rows before the change	25	corpus-pr3010:"PAG VR Tests"/OpenCard_OnRow22_ReadsFromItBothWays
+part stands	on a row that goes	corpus-pr3010:"PAG VR Tests"/OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow
