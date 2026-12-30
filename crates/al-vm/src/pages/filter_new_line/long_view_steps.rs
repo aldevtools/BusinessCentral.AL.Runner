@@ -149,6 +149,7 @@ impl Session {
         self.client_current(st, &mut line, &view.rows[at])?;
         line.load_above = false;
         line.long_view = true;
+        line.refilled = true;
         line.main_refuses = true;
         line.running = false;
         line.at_call = None;

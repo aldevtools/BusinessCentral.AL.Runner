@@ -28,9 +28,6 @@ impl FilterLine {
         let back = self.long_view && self.moved_next && moves(PageMethod::Previous);
         self.moved_next = next || back || (change && self.moved_next);
         self.long_view = next || back || (change && self.long_view);
-        if next || back {
-            self.next_held_at = None;
-        }
     }
 }
 
@@ -85,12 +82,12 @@ impl Session {
     }
 
     /// Whether an action (`invokes`) or a SetValue there has a rule. An action has one in every ascending view: the primary key,
-    /// a secondary key, MarkedOnly, and with row triggers that read xRec. The cells of a SetValue read a view in the ascending
-    /// primary key, without MarkedOnly, on a page whose row triggers do not read xRec. Either call may follow Next
-    /// (`long_view_goes_to_moved_row`).
+    /// a secondary key, MarkedOnly, and with row triggers that read xRec, but not after Next. The cells of a SetValue read a
+    /// view in the ascending primary key, without MarkedOnly, on a page whose row triggers do not read xRec; a SetValue may
+    /// follow Next (`long_view_goes_to_moved_row`).
     pub(super) fn long_view_call_ruled(&self, st: &St, line: &FilterLine, invokes: bool) -> Result<bool, Signal> {
         let view = match invokes {
-            true => line.long_view && self.in_ascending_view(st),
+            true => line.long_view && !line.moved_next && self.in_ascending_view(st),
             false => self.in_plain_primary_key(st) && !self.row_triggers_read_xrec(st),
         };
         Ok(view && self.on_long_view(st, line)?)
@@ -128,15 +125,8 @@ impl Session {
             first: self.find_row(&rec, "<")?.is_none(),
             ..CallStart::of(&rec)
         };
-        let held = held_keys(st);
         if let Some(line) = &mut st.borrow_mut().filter_line {
             line.at_call = Some(start);
-            if line.moved_next && line.next_held_at.is_none() {
-                line.next_held_at = line
-                    .cursor
-                    .as_ref()
-                    .and_then(|c| held.iter().position(|k| Self::same_key(k, c)));
-            }
         }
         Ok(())
     }
@@ -174,6 +164,7 @@ impl Session {
         let (mut row, mut deleted) = (None, None);
         if let (Some(start), Some(key)) = (line.at_call.take(), &line.cursor)
             && self.long_view_action_kept(st, &start)?
+            && self.deletes_ruled(st, &line, &start)
         {
             let gone = self.row_by_key(&rec, key)?.is_none();
             if let Some((next, kept)) = self.row_to_stand_on(&rec, key)? {
@@ -230,39 +221,29 @@ impl Session {
         (Self::more_after(line, view) && !line.moved_next && view.at >= least).then_some(ends)
     }
 
-    /// After Next the fill of an action depends on the held row the first action after it began on, counted from 1. On rows 2
-    /// to 4 every load runs (row 4: corpus-pr3096:"HDF Next Tests"/Next_41Rows_ThreeNextValueRead_ShowsK004). From row 10
-    /// (measured: 10 and 18 to 23) no load follows the row's own, and the second load above takes two loads of rows. A delete
-    /// of first rows is measured on rows 2 to 5. Rows 3, 10 and 18 to 22 were measured with a local app and are still to be
-    /// added to corpus pull request 3096. `false`: a row without a cell.
-    fn after_next(line: &FilterLine, view: &mut ClientView, deletes: bool) -> bool {
-        if !line.moved_next {
-            return true;
-        }
-        match (deletes, line.next_held_at) {
-            (true, Some(1..=4)) | (false, Some(1..=3)) => true,
-            (false, Some(9..)) => {
-                view.two_above = true;
-                view.ends = Self::more_after(line, view).then_some(EndsAbove::SecondLoad);
-                true
-            }
-            _ => false,
-        }
-    }
-
     /// The view has more rows after the row than one load: from a row a first load that is just full counts as well; from the
     /// line it does not.
     fn more_after(line: &FilterLine, view: &ClientView) -> bool {
         view.at + load_size() < view.rows.len() + usize::from(line.on_row())
     }
 
+    /// Whether an action that deleted rows has a rule, when it did delete one: it began on the first row of the view, in the
+    /// ascending primary key without MarkedOnly, on the rows of the header filter's first fill, and deleted 1 to 39 rows
+    /// (assumption `list-filter-refresh-long-view-calls`).
+    fn deletes_ruled(&self, st: &St, line: &FilterLine, start: &CallStart) -> bool {
+        // The window of 40 rows holds the row after 39 deleted ones.
+        const MOST: usize = 39;
+        let rows = start.watch.as_ref().map_or(0, |w| w.rows_deleted());
+        rows == 0 || (rows <= MOST && start.first && !line.refilled && self.in_plain_primary_key(st))
+    }
+
     /// The action deleted the row `current` the page stood on, and `next` is the one after it: how often the page goes to `next`
     /// before it fills. BC applies up to 5 changes one by one, and each deletion of the row the page then stands on moves it to
-    /// the next one, which it reads. From 6 changes on it only fills (assumption `list-filter-refresh-long-view-calls`).
+    /// the next one, which it reads. From 6 changes on it only fills; without OnAfterGetCurrRecord it goes there once
+    /// (assumption `list-filter-refresh-long-view-calls`).
     ///
-    /// `None`: no rule. The cells delete the first rows of the view in its order, write nothing else, and end on a row the
-    /// page held. Without OnAfterGetCurrRecord the page goes there once, also after other plain writes; those cells stand on
-    /// the first row.
+    /// `None`: no rule. The action deleted `current` first, then the rows after it in order, wrote nothing else, and `next` is
+    /// a row the page held. `deletes_ruled` holds.
     fn reads_per_deletion(
         &self,
         st: &St,
@@ -271,23 +252,19 @@ impl Session {
         next: &Rec,
     ) -> Result<Option<usize>, Signal> {
         const ONE_BY_ONE: usize = 5;
-        if !self.runs_row_trigger(st, "onaftergetcurrrecord") {
-            return Ok(start.first.then_some(1));
-        }
-        // In a secondary key view BC reads another number of times (the K71 cells), which is not served.
-        if self.page_rec(st).borrow().key != 0 {
-            return Ok(None);
-        }
         let Some(gone) = start.watch.as_ref().and_then(|w| w.only_deletes()) else {
             return Ok(None);
         };
         let (held, next) = (held_keys(st), self.row_key(next)?);
         let first_rows = held.get(gone.len()).is_some_and(|k| Self::same_key(k, &next))
             && held.iter().zip(&gone).all(|(h, g)| Self::same_key(h, g));
-        let from = gone.iter().position(|k| Self::same_key(k, current));
-        Ok(from.filter(|_| first_rows).map(|from| match gone.len() <= ONE_BY_ONE {
-            true => gone.len() - from,
-            false => 0,
+        if !first_rows || !gone.first().is_some_and(|k| Self::same_key(k, current)) {
+            return Ok(None);
+        }
+        Ok(Some(match self.runs_row_trigger(st, "onaftergetcurrrecord") {
+            false => 1,
+            true if gone.len() <= ONE_BY_ONE => gone.len(),
+            true => 0,
         }))
     }
 
@@ -305,9 +282,10 @@ impl Session {
         let mut view = self.client_view(row)?;
         view.ends = Self::loads_end_above(st, line, &view);
         let at = view.at;
-        if (deleted.is_some() && at > 0) || !Self::after_next(line, &mut view, deleted.is_some()) {
+        if deleted.is_some() && at > 0 {
             return Ok(false);
         }
+        line.refilled = true;
         Self::off_the_line(st);
         if let Some(goes) = deleted {
             for _ in 0..goes {

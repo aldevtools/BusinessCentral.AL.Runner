@@ -67,8 +67,8 @@ pub struct FilterLine {
     long_view: bool,
     /// Next went since a header filter on the line left the page on that row; later refreshes keep it (`long_view.rs`).
     moved_next: bool,
-    /// The place among the held rows, counted from 0, of the row the first action after the last such move began on.
-    next_held_at: Option<usize>,
+    /// A later fill than the header filter's first one replaced the rows the page holds: a delete then has no rule.
+    refilled: bool,
     /// An action raised an error and the page has not read itself again since; watches its table.
     after_error: Option<Rc<crate::table_watch::TableWatch>>,
     /// An action with RunObject ran a page. Only reads, Close and an action have a cell after it; the action clears this.
@@ -176,8 +176,6 @@ struct ClientView {
     from_start: bool,
     /// The fill ends with the rows above its row (`loads_end_above`).
     ends: Option<EndsAbove>,
-    /// The second load above takes two loads of rows also when `ends` is `None` (`after_next`).
-    two_above: bool,
 }
 
 /// Rec's fields and filters when a call began, and what page code asked of `CurrPage` in it since, in order.
@@ -732,7 +730,7 @@ impl Session {
             list: None,
             long_view: false,
             moved_next: false,
-            next_held_at: None,
+            refilled: false,
             after_error: None,
             ran_object: false,
             stored_at: None,
@@ -743,6 +741,7 @@ impl Session {
             writes: self.tx.write_log_mark(),
             at_call: None,
         });
+        line.refilled |= earlier.is_some();
         let served = if stays {
             self.client_refresh(st, &mut line, false)
         } else {
@@ -1019,7 +1018,7 @@ impl Session {
         if top > 0 && view.ends != Some(EndsAbove::FirstLoad) {
             self.client_stand(st, line, view, at)?;
             let first = top;
-            let loads = if view.two_above || view.ends.is_some() { 2 } else { 1 };
+            let loads = if view.ends.is_some() { 2 } else { 1 };
             let rows = loads * load_size();
             top = self.client_load(st, line, view, (first, -1), rows)?;
             let full = view.ends.is_none() && first - top == load_size();
@@ -1156,7 +1155,6 @@ impl Session {
             at,
             from_start,
             ends: None,
-            two_above: false,
         })
     }
 
@@ -1226,6 +1224,7 @@ impl Session {
         if after_action && self.has_long_view_row_triggers(st) && self.in_plain_primary_key(st) {
             view.ends = Self::loads_end_above(st, line, &view);
         }
+        line.refilled |= after_action;
         let at = view.at;
         let stood = self.stood_in(&rec, line, after_action)?;
         let read = &view.keys[at.saturating_sub(2 * load_size())..];
