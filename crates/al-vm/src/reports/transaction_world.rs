@@ -103,11 +103,21 @@ pub(crate) enum ReportCall {
     VariableRunModal,
     /// RunRequestPage, of a variable or static.
     RequestPage,
-    /// Any other call: a static Run, RunModal, Execute, SaveAs or Print.
+    StaticRunModal,
+    /// Any other call: a static Run, Execute, SaveAs or Print.
     Other,
 }
 
 impl ReportCall {
+    /// The static `Report.Run` or `Report.RunModal`.
+    pub(crate) fn of_static(modal: bool) -> Self {
+        if modal {
+            ReportCall::StaticRunModal
+        } else {
+            ReportCall::Other
+        }
+    }
+
     pub(crate) fn variable(modal: bool) -> Self {
         if modal {
             ReportCall::VariableRunModal
@@ -348,11 +358,12 @@ impl Session {
         // corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow, Report.Run(Id, true) in a test; the handler is not called).
         if self.in_write_transaction()? {
             let unwritten = !self.store.has_uncommitted();
-            // The save of a page before an action of another page, with no row written yet: `Report.RunRequestPage` shows the page
-            // (cell RR_N_O_nowrite). Only the page's own Modify started the write; the transaction goes on.
+            // The save of a page before an action of another page, with no row written yet: `Report.RunRequestPage` and the static
+            // `Report.RunModal` show the page (cells RR_N_O_nowrite and RunModalStateCleared). Only the page's own Modify started
+            // the write; the transaction goes on.
             if self.pages.saving_beside_action
                 && unwritten
-                && call == ReportCall::RequestPage
+                && matches!(call, ReportCall::RequestPage | ReportCall::StaticRunModal)
                 && !differs
                 && !self.tx.open.locks.any()
             {

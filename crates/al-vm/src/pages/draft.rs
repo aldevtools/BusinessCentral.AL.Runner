@@ -763,7 +763,7 @@ impl Session {
         let changed = !Self::same_but_unwritten_blobs(&self.page_rec(st).borrow().fields, before);
         let mut s = st.borrow_mut();
         s.set_value_changed_rec = changed || (dirty_before && s.set_value_changed_rec);
-        (s.save_failed_beside_action, s.save_stopped_beside_action) = (false, None);
+        s.save_failed_beside_action = false;
         s.test_field_holds_actions = false;
     }
 
@@ -870,7 +870,6 @@ impl Session {
             }
             return Err(error_code("Page cannot be saved.", "SaveAbort"));
         }
-        self.raise_stopped_save(st)?;
         // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]));
         let keep = keep.inspect_err(|_| self.note_page_trigger_failure(st))?;

@@ -46,6 +46,8 @@ table 51530 "SD Row"
             if Report.RunRequestPage(Report::"SD Rep") = '' then;
         if Log.Is(7) then
             Report.RunModal(Report::"SD Rep");
+        if Log.Is(9) then
+            Codeunit.Run(Codeunit::"SD Runner");
         if Log.Is(6) then
             Error('plain');
     end;
@@ -82,6 +84,24 @@ codeunit 51531 "SD Subs"
     begin
         Log.Add('sub');
         Rec.TestField(Must);
+    end;
+}
+codeunit 51534 "SD Runner"
+{
+    trigger OnRun() begin Report.Run(Report::"SD Rep"); end;
+}
+page 51534 "SD Run Card"
+{
+    PageType = Card;
+    SourceTable = "SD Row";
+    layout { area(Content) { field(IdF; Rec.Id) { } field(TxtF; Rec.Txt) { } } }
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Codeunit "SD Log";
+    begin
+        Log.Add('page');
+        if Log.Is(8) then
+            Report.Run(Report::"SD Rep");
     end;
 }
 page 51533 "SD Sub Card"
@@ -241,6 +261,13 @@ codeunit 51533 "SD Tests"
     begin
         O.OpenEdit();
         Edit(P, 4);
+        CheckHeld(P, O);
+    end;
+
+    local procedure CheckHeld(var P: TestPage "SD Card"; var O: TestPage "SD Other Card")
+    var
+        Log: Codeunit "SD Log";
+    begin
         O.Ping.Invoke();
         Log.Check('modify;action;');
         if P.ValidationErrorCount() <> 1 then
@@ -250,7 +277,19 @@ codeunit 51533 "SD Tests"
         CheckStored();
     end;
 
-    local procedure CheckStoppedRun(Kind: Integer)
+    [Test]
+    procedure ReportRunModalOtherPage()
+    var
+        P: TestPage "SD Card";
+        O: TestPage "SD Other Card";
+    begin
+        O.OpenEdit();
+        Edit(P, 7);
+        CheckHeld(P, O);
+    end;
+
+    // `Before`: what ran up to the second action.
+    local procedure CheckWaitsForClose(Kind: Integer; Before: Text)
     var
         P: TestPage "SD Card";
         O: TestPage "SD Other Card";
@@ -260,52 +299,63 @@ codeunit 51533 "SD Tests"
         Edit(P, Kind);
         O.Ping.Invoke();
         O.Ping.Invoke();
-        Log.Check('modify;action;action;');
+        Log.Check(Before);
+        if P.ValidationErrorCount() <> 0 then
+            Error('count: %1', P.ValidationErrorCount());
         asserterror P.Close();
         if StrPos(GetLastErrorText(), 'An error occurred and the transaction is stopped.') <> 1 then
             Error('close: %1', GetLastErrorText());
-        Log.Check('modify;action;action;');
+        Log.Check(Before + 'modify;');
         CheckStored();
-    end;
-
-    [Test]
-    procedure ReportRunModalOtherPage()
-    begin
-        CheckStoppedRun(7);
     end;
 
     [Test]
     [HandlerFunctions('RepHandler')]
     procedure RequestPageWithHandlerOtherPage()
     begin
-        CheckStoppedRun(4);
+        CheckWaitsForClose(4, 'action;action;');
         Commit();
         if Report.RunRequestPage(Report::"SD Rep") = '' then;
+    end;
+
+    [Test]
+    procedure RunInACodeunitRunOtherPage()
+    begin
+        CheckWaitsForClose(9, 'modify;action;action;');
+    end;
+
+    [Test]
+    procedure StaticRunOtherPage()
+    var
+        P: TestPage "SD Run Card";
+        O: TestPage "SD Other Card";
+        Row: Record "SD Row";
+        Log: Codeunit "SD Log";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        O.OpenEdit();
+        P.OpenEdit();
+        P.GoToKey(1);
+        P.TxtF.SetValue('typed');
+        Log.Arm(8);
+        O.Ping.Invoke();
+        Log.Check('action;');
+        if P.ValidationErrorCount() <> 0 then
+            Error('count: %1', P.ValidationErrorCount());
+        Log.Arm(0);
+        P.Close();
+        Log.Check('page;modify;after;');
+        Row.Get(1);
+        Row.TestField(Txt, 'typed');
     end;
 
     [RequestPageHandler]
     procedure RepHandler(var R: TestRequestPage "SD Rep")
     begin
         R.Cancel().Invoke();
-    end;
-
-    [Test]
-    procedure StoppedRunThenAnotherValue()
-    var
-        P: TestPage "SD Card";
-        O: TestPage "SD Other Card";
-        Log: Codeunit "SD Log";
-        Row: Record "SD Row";
-    begin
-        O.OpenEdit();
-        Edit(P, 7);
-        O.Ping.Invoke();
-        Log.Arm(0);
-        P.TxtF.SetValue('again');
-        P.Close();
-        Log.Check('modify;after;');
-        Row.Get(1);
-        Row.TestField(Txt, 'again');
     end;
 
     [Test]
@@ -457,14 +507,20 @@ fn a_request_page_nobody_handles_is_held_before_another_pages_action() {
     check(&["RequestPageBeforeAWriteOtherPage"]);
 }
 
-/// Not Business Central's answer: the runner cannot run the report there. The action runs, the modify code runs once, and the next
-/// save of that edit raises the error; another SetValue is a new edit.
+/// Cells RunModalStateCleared and RunModalAlways.
 #[test]
-fn a_stopped_report_run_beside_an_action_raises_at_the_close_without_a_second_modify() {
+fn a_run_modal_nobody_handles_is_held_before_another_pages_action() {
+    check(&["ReportRunModalOtherPage"]);
+}
+
+/// No cell: a bound request page handler, a static Report.Run. The edit is not saved beside the action and waits for the Close, so the
+/// modify code runs once. A run behind a Codeunit.Run is found only as it runs.
+#[test]
+fn an_unmeasured_report_run_leaves_the_edit_for_the_close() {
     check(&[
-        "ReportRunModalOtherPage",
         "RequestPageWithHandlerOtherPage",
-        "StoppedRunThenAnotherValue",
+        "StaticRunOtherPage",
+        "RunInACodeunitRunOtherPage",
     ]);
 }
 

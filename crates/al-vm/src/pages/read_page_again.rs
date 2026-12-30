@@ -391,7 +391,8 @@ impl Session {
     /// Whether the save of `page` runs only modify code the cells measured (A0 to A8, CO_E01, CO_E10): the page's own
     /// OnModifyRecord, the table's OnModify, and triggers of page and table extensions and subscribers of the table's modify events
     /// and of the page's OnModifyRecordEvent (D_Card_Subscriber, D_List_Subscriber) that belong to the table's app. Global and
-    /// database trigger subscribers of any app ran in every cell. Not measured: a hook of another app, one that is not compiled.
+    /// database trigger subscribers of any app ran in every cell. Not measured: a hook of another app, one that is not compiled, a
+    /// report run `modify_code_reports_measured` does not list.
     fn measured_modify_code(&self, page: &St) -> bool {
         let engine = self.engine();
         let (events, objects) = (&engine.events, &engine.program.objects);
@@ -410,11 +411,6 @@ impl Session {
             .ext_triggers
             .iter()
             .any(|(n, ext, _)| n == "onmodifyrecord" && objects[*ext].app != app);
-        let modify_trigger = |name: &str| {
-            ["onbeforemodify", "onmodify", "onaftermodify"]
-                .iter()
-                .any(|n| name.eq_ignore_ascii_case(n))
-        };
         !extension_of_other_app
             && hooks_of_app(object, "onmodifyrecordevent")
             && hooks_of_app(table, "onbeforemodifyevent")
@@ -422,10 +418,8 @@ impl Session {
             && crate::table_facts::extensions_of(&engine.program, table)
                 .iter()
                 .filter(|&&ext| objects[ext].app != app)
-                .all(|&ext| {
-                    !(objects[ext].routines.iter())
-                        .any(|r| r.is_trigger && r.field.is_none() && modify_trigger(&r.name))
-                })
+                .all(|&ext| !(objects[ext].routines.iter()).any(super::modify_code_reports::is_modify_trigger))
+            && self.modify_code_reports_measured(page)
     }
 
     /// Before an action of `st`: the typed value of another page is saved, and `st` reads its row again when that changed it.
@@ -436,7 +430,6 @@ impl Session {
             if !page.borrow().dirty
                 || page.borrow().save_failed
                 || page.borrow().save_failed_beside_action
-                || page.borrow().save_stopped_beside_action.is_some()
                 || !self.has_source(&page)
                 || self.page_rec(&page).borrow().temporary
             {
@@ -470,8 +463,7 @@ impl Session {
     /// An OnModifyRecordEvent subscriber of the page raises as the table's modify code does (M01CardError to M06ListErrorEmpty).
     fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
         page.borrow_mut().save_before_action_depth = Some(self.frames.len());
-        // Cell RR_N_O_nowrite measures the request page no handler takes. With a handler the report is stopped as `Report.RunModal` is.
-        let no_handler = !self.has_ui_handler(crate::ui::UiKind::RequestPage);
+        let no_handler = self.no_report_handler();
         let outer = std::mem::replace(&mut self.pages.saving_beside_action, no_handler);
         let saved = self.save_row(page);
         self.pages.saving_beside_action = outer;
@@ -480,12 +472,12 @@ impl Session {
             Err(Signal::Error(e)) => e,
             other => return other,
         };
-        // A report the runner cannot run here (`stopped_before_any_write`): the action runs and the edit waits for the close.
+        // A report run no cell measures, in code `modify_code_reports_measured` does not see (`stopped_before_any_write`): the edit
+        // waits for its next save, as it does where nothing is saved beside the action.
         if self.stopped_before_any_write(&e.code) {
             {
                 let mut s = page.borrow_mut();
-                s.dirty = true;
-                s.save_stopped_beside_action = Some(e);
+                (s.dirty, s.save_failed_beside_action) = (true, true);
             }
             self.clear_trigger_origin();
             return Ok(());
@@ -501,16 +493,6 @@ impl Session {
             }
         }
         self.hold_error(*e)
-    }
-
-    /// The error of a report the runner stopped in the save beside an action (`save_beside_action`): the next save of that edit
-    /// raises it once. The modify code ran then and does not run a second time.
-    pub(super) fn raise_stopped_save(&mut self, st: &St) -> Result<(), Signal> {
-        let Some(e) = st.borrow_mut().save_stopped_beside_action.take() else {
-            return Ok(());
-        };
-        self.pages.stopped_before_any_write = true;
-        Err(Signal::Error(e))
     }
 
     /// The current row of `st`, read again: OnFindRecord(`=`), OnAfterGetRecord, OnAfterGetCurrRecord. A read nobody can see (no

@@ -376,6 +376,8 @@ pub struct Engine {
     pub(crate) delete_subscribed: std::sync::OnceLock<std::collections::HashSet<String>>,
     /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
     pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
+    /// The report runs a modify routine can reach (`pages/modify_code_reports.rs`), per (object, routine).
+    pub(crate) modify_report_runs: std::sync::Mutex<std::collections::HashMap<(usize, usize), pages::ReportRuns>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
@@ -693,6 +695,7 @@ impl Engine {
             trace_never_on: Default::default(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
+            modify_report_runs: Default::default(),
             caption_open_risks: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: Default::default(),
@@ -748,6 +751,7 @@ impl Engine {
             trace_never_on: self.trace_never_on.clone(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
+            modify_report_runs: Default::default(),
             caption_open_risks: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: self.seed_tables.clone(),
@@ -833,6 +837,7 @@ impl Engine {
             private_test_rows: _,
             delete_subscribed: _,
             lasting_effects: _,
+            modify_report_runs: _,
             caption_open_risks: _,
             positions_by_object: _,
             enumerable_fields: _,
