@@ -204,8 +204,8 @@ pub(super) fn first_find_outcomes(
     read_outcomes(program, page, routine, rec_slot, ask, false)
 }
 
-/// `first_find_outcomes`; with `past_foreign_calls`, a statement that calls a procedure of another object with every
-/// argument by value is read as its arguments only: it cannot change the page's Rec or the Which, as a logging call.
+/// `first_find_outcomes`; with `past_foreign_calls`, a statement that calls a procedure on a variable other than Rec, of
+/// another object, with every argument by value is read as its arguments only: it cannot change the page's Rec or the Which, as a logging call.
 pub(super) fn read_outcomes(
     program: &ir::Program,
     page: usize,
@@ -411,11 +411,13 @@ impl Reader<'_> {
             ir::Stmt::Pos(_) | ir::Stmt::Assume(_) | ir::Stmt::TddMark(_) => paths,
             ir::Stmt::Expr(ir::Expr::Call {
                 object,
+                instance: Some(instance),
                 args,
                 try_call: false,
                 ..
             }) if self.past_foreign_calls
                 && *object != self.page
+                && matches!(bare(instance), ir::Expr::Load(p) if !self.is_rec(f, p))
                 && args.iter().all(|a| matches!(a, ir::Arg::Value(_))) =>
             {
                 let mut paths = paths;

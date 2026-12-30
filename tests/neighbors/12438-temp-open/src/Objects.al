@@ -6,6 +6,10 @@ table 79900 "NB TO Row"
         field(2; Kind; Code[10]) { }
     }
     keys { key(PK; "No.") { Clustered = true; } }
+
+    procedure Touch()
+    begin
+    end;
 }
 
 codeunit 79901 "NB TO Log"
@@ -1563,6 +1567,66 @@ codeunit 79986 "NB TO TempTable"
     var
         Log: Codeunit "NB TO Log";
         P: TestPage "NB TO TempTable";
+        T: Text;
+    begin
+        Log.Clear();
+        P.OpenView();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        Log.Add('|First=' + Format(P.First()) + ':' + P."No.".Value());
+        Error('%1 %2', T, Log.Get());
+    end;
+}
+
+page 79929 "NB TO RecProc"
+{
+    PageType = List;
+    SourceTable = "NB TO Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        Rec.DeleteAll();
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec."No." := No;
+            if No mod 2 = 1 then
+                Rec.Kind := 'YES'
+            else
+                Rec.Kind := 'NO';
+            Rec.Insert();
+        end;
+        Rec.Get(25);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Rec.Touch();
+        exit(Rec.Find(Which));
+    end;
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Format(Rec."No.") + ';');
+    end;
+
+    var
+        Log: Codeunit "NB TO Log";
+}
+
+codeunit 79987 "NB TO RecProc"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB TO Log";
+        P: TestPage "NB TO RecProc";
         T: Text;
     begin
         Log.Clear();
