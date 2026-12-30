@@ -351,6 +351,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `sleep_budget.rs`: Time the `Sleep` calls of one test asked for, and its limit. Entry: `Session::start_sleep_budget`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
+- `install_facts.rs`: what install code leaves that the runtime cannot know (ADR-046). Entry: `InstallFacts`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Session image after the raised login; a session holding it.
