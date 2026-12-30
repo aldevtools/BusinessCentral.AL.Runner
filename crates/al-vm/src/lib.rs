@@ -2565,6 +2565,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let aliases = std::mem::take(&mut self.events.next_aliases);
         let subscriber = std::mem::take(&mut self.events.next_is_subscriber);
+        let own_records = std::mem::take(&mut self.next_call.own_records);
         let by_value = records::ByValueCall::new(
             (object, routine),
             &instance,
@@ -2627,10 +2628,9 @@ impl Session {
                 // caller's rows through the Variant, though a by-value copy is an empty buffer
                 // (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue, corpus:"Test Temp Table Contracts"/InsertIntoTempByValue).
                 // Assigning the record to a Variant variable is a by-value copy
-                // (:TempRecord_AssignedToVariantVariable).
+                // (:TempRecord_AssignedToVariantVariable), and so is what such a Variant hands on (`variant_copy.rs`).
                 (Value::Record(rc), false) if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().temporary => {
-                    let st = rc.borrow().copy_as_unmeasured_variable();
-                    Value::Record(Rc::new(RefCell::new(st)))
+                    self.out_of_variant(&rc, false)
                 }
                 // A temporary record handed by value to a parameter that is NOT declared temporary gives the callee a record of the
                 // stored table, not a temporary one: IsTemporary is No, Count sees the stored rows, Insert, Modify and DeleteAll reach the
@@ -2753,6 +2753,7 @@ impl Session {
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
             bound_fields: self.take_bound_fields(facts.binds_fields),
+            own_records,
         };
         let is_try = facts.is_try;
         // [CommitBehavior] governs the whole dynamic extent of the procedure and ends when it
@@ -2986,6 +2987,9 @@ struct Frame {
     option_carried: Vec<crate::var_option::Carried>,
     /// Per parameter: what a `var` Codeunit parameter got from its caller (set by `finish_call`, `clear_shared_codeunit`).
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
+    /// The `var` parameters bound to an object's own `Rec` that holds a temporary record (`Session::own_record_args`). Empty
+    /// for almost every call.
+    own_records: Vec<(usize, variant_copy::OwnRecord)>,
     /// The `var` parameters bound to a record field (`var_decimal_field::Bound`).
     bound_fields: Option<Box<var_decimal_field::Bound>>,
     /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made

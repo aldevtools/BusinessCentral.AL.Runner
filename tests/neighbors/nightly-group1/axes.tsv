@@ -1,3 +1,0 @@
-# gate: al-vm/src/group1_sessions/main_rows.rs, MovedGroup1 and Group1Filters::stored_kept_rows
-# The call itself is served by assumption group-one-filter-forms-other-variable, whose gate is unchanged.
-the test codeunit that read rows past the set	no-shape	BC has one filter set per session and table, and no fact about what al-runner read before. A call of a later codeunit is the same call on the data it finds (CLAUDE.md rule 3: hop count and position are no shapes)
