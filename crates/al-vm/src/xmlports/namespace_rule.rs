@@ -141,7 +141,15 @@ impl<'a> Port<'a> {
     fn check(&self, parent: usize, e: &mut Elem, valid: bool) -> bool {
         let nodes: Vec<usize> = self.elements(parent).collect();
         let (written, local, ns) = (e.name.clone(), local_name(&e.name).to_string(), e.ns.clone());
-        for c in e.children.iter_mut() {
+        let names: Vec<Option<String>> = e
+            .children
+            .iter()
+            .map(|c| match c {
+                Node::Elem(c) if c.name.contains(':') => Some(c.name.clone()),
+                _ => None,
+            })
+            .collect();
+        for (at, c) in e.children.iter_mut().enumerate() {
             let Node::Elem(c) = c else { continue };
             let Some(&node) = nodes
                 .iter()
@@ -149,7 +157,11 @@ impl<'a> Port<'a> {
             else {
                 continue;
             };
-            let (uri, name) = (self.uri(node), &self.xp.nodes[node].xml_name);
+            // With a used default namespace and a `""` entry, a plain node below one that names a prefix is in the entry's uri.
+            let entry = uri_of(self.xp, "").filter(|_| {
+                self.xp.default_ns.is_some() && self.prefix(parent).is_some() && self.prefix(node).is_none()
+            });
+            let (uri, name) = (entry.unwrap_or(self.uri(node)), &self.xp.nodes[node].xml_name);
             let in_ns = |ns: &str| match ns {
                 "" => String::new(),
                 ns => format!(" in namespace '{ns}'"),
@@ -165,9 +177,12 @@ impl<'a> Port<'a> {
                 return true;
             }
             if c.name != self.name(node) || (self.prefix(node).is_none() && !self.free.contains(&c.ns.as_str())) {
-                // The reader names the element it stands on: the parent when that one has a prefix and the child has none.
-                let received = match written.contains(':') && !c.name.contains(':') && self.prefix(node).is_some() {
-                    true => &written,
+                // The reader names the element it stands on. Below a parent with a prefix it passes over children without one, to
+                // the next child that has a prefix, else back to the parent.
+                let passes =
+                    written.contains(':') && !c.name.contains(':') && (self.prefix(node).is_some() || entry.is_some());
+                let received = match passes {
+                    true => names[at..].iter().flatten().next().unwrap_or(&written),
                     false => &c.name,
                 };
                 let error = xerr(
