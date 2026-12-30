@@ -82,15 +82,15 @@ impl Session {
                 .iter()
                 .any(|v| self.page_property_is(st, "Editable", v));
         let s = st.borrow();
-        // `CurrPage.Editable := ` a value in OnOpenPage, and `P.Editable(true)` before RunModal, change nothing on the pages of
-        // `row_rule` (corpus PR 3115, "LT ORW Tests": the cells ending in _m1, _m2, _m3 and _p). No other page set has a cell,
-        // and a view without rows has none with false.
+        // `CurrPage.Editable := ` a value in OnOpenPage, and `P.Editable(true)` before RunModal, change nothing (corpus PR 3115,
+        // "LT ORW Tests": the cells ending in _m1, _m2, _m3 and _p). `false` there is served on the pages of `row_rule` alone,
+        // which are the measured ones; a view without rows has no cell with it.
         let untouched = (!s.editable_off || row_rule && s.open_editable == OpenEditable::InOpenPage(false))
-            && (s.open_editable == OpenEditable::Unset
-                || row_rule && matches!(s.open_editable, OpenEditable::InOpenPage(_)))
+            && (matches!(s.open_editable, OpenEditable::Unset | OpenEditable::InOpenPage(true))
+                || row_rule && s.open_editable == OpenEditable::InOpenPage(false))
             && !s.editable_set_after_open
             && s.editable_set_later.is_none()
-            && (s.editable_preset.is_none() || row_rule && s.modal && s.editable_preset == Some(true));
+            && (s.editable_preset.is_none() || s.modal && s.editable_preset == Some(true));
         drop(s);
         property && untouched && matches!(self.lookup_lock(st), Some(LookupLock::Nothing) | None)
     }
