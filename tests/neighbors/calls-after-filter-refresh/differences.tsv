@@ -44,7 +44,7 @@ CFR Round3 Tests::ErrorValueClose_39Rows	ASSUMED list-filter-refresh-long-view-c
 CFR Round3 Tests::ErrorValueClose_3Rows	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
 CFR Round3 Tests::ErrorValueClose_41Rows	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
 CFR Round3 Tests::ModifyFirst	REFUSED CurrPage.Update on a page that shows no row
-CFR Round3 Tests::Next20ThenInsert6	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::Next20ThenInsert6	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
 CFR Round4 Tests::ActionOnHeldRow3	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round4 Tests::ActionOnHeldRow10	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round4 Tests::ActionOnHeldRow5	REFUSED CurrPage.Update on a page that shows no row
