@@ -1,0 +1,13 @@
+# key	entry
+# Cells of corpus PR 3084 (not in the pinned corpus); main refused the port or, with a "" entry, wrote `<:Name>`.
+NB31 Tests::Elements	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::TableAndFields	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::BlankRootText	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::BlankRootTable	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::DefaultUnused	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::DefaultUsed	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::DefaultGenerated	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::EmptyEntry	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::DefaultBlankRoot	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::EmptyEntryBlankRoot	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::NeighborBothText	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)

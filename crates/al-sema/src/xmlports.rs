@@ -67,9 +67,12 @@ pub struct Layout {
     pub object_triggers: Vec<String>,
     /// The port is a measured one whose Namespaces no element uses (`namespaces::resolve`).
     pub unused_prefixes: Option<namespaces::UnusedPrefixes>,
+    /// The port's `NamespacePrefix = ''` nodes are read as nodes without the property (`empty_prefix::serve`).
+    pub empty_prefix: Option<empty_prefix::EmptyPrefix>,
 }
 
 mod containers;
+mod empty_prefix;
 /// `Table.Field` at the first dot outside quotes: a table name may hold a dot (`"Data Exch. Def".Code`).
 mod measured_shapes;
 mod namespaces;
@@ -231,6 +234,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
         object_properties: Vec::new(),
         object_triggers: obj.triggers().map(|t| t.name().to_ascii_lowercase()).collect(),
         unused_prefixes: None,
+        empty_prefix: None,
     };
     let (mut default_namespace, mut use_default_namespace) = (None::<String>, Some(false));
     let mut bc_namespace = false;
@@ -475,6 +479,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
             out.run_reasons.push(why);
         }
     }
+    empty_prefix::serve(&mut out, default_namespace.as_deref(), use_default_namespace == Some(true), utf8);
     out.unused_prefixes = namespaces::resolve(
         &out,
         default_namespace.as_deref(),
@@ -698,6 +703,11 @@ impl Layout {
             .properties()
             .find(|p| p.name().eq_ignore_ascii_case(name))
             .map(|p| p.value_text())
+            .filter(|v| {
+                !(self.empty_prefix.is_some()
+                    && name.eq_ignore_ascii_case("NamespacePrefix")
+                    && crate::scan::unquote_xmlport(v).is_empty())
+            })
     }
 
     /// The table node named `name` that precedes node `i` under the same parent, when no table element named `name` is above it:
@@ -1268,7 +1278,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         // corpus:"LT QR XP Container Tests" TS_Linked_Unbounded_* and TS_RootOnce_* (were assumptions
         // `xmlport-linked-max-unbounded`, `xmlport-root-min-occurs-once`). A port whose Namespaces no element uses rests on one
         // (`namespaces::resolve`); al-vm reads it to know the port's import.
-        assumes: namespaces::unused_prefixes_assumes(layout),
+        assumes: namespaces::port_assumes(layout),
         request_page: layout.request_page,
     }
 }
