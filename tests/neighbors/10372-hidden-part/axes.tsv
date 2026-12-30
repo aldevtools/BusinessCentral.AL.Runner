@@ -1,5 +1,5 @@
 # gate: al-vm/src/pages/hidden_part_update.rs, hidden_never_shown_ask
 shown before the ask	cells	never
 call	rule
-route	cells	OpenEdit	OpenView	Trapped
+route	cells	OpenEdit|OpenView|Trapped
 host ask beside	cells	none
