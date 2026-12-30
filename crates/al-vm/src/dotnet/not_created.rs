@@ -6,7 +6,7 @@
 use super::registry::MemberKind;
 use super::system_environment;
 use crate::{Frame, Session};
-use al_builtins::dotnet_sigs::USER_INFO;
+use al_builtins::dotnet_sigs::{LICENSE_UNITS_INFO, USER_INFO};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
@@ -80,6 +80,14 @@ impl Session {
             {
                 called
             }
+            // `Sku.PrepaidUnits().Enabled()` while PrepaidUnits is null, also `Suspended()`, `Warning()` and setting
+            // `Enabled`: the chain names the member alone, a variable names the full type (assumption
+            // mock-graph-query-sku-members: corpus PR 3041, MockGraph_SkuInfo_New_HasEmptyValuesAndNoPrepaidUnits, and
+            // corpus PR 3056, MockGraph_NullPrepaidUnits_ErrorTexts). The caller passes this type for the chain only.
+            (MemberKind::Call, LICENSE_UNITS_INFO) if no_args && is("Enabled") => "Enabled",
+            (MemberKind::Call, LICENSE_UNITS_INFO) if no_args && is("Suspended") => "Suspended",
+            (MemberKind::Call, LICENSE_UNITS_INFO) if no_args && is("Warning") => "Warning",
+            (MemberKind::Set, LICENSE_UNITS_INFO) if is("Enabled") => "Enabled",
             _ => return None,
         };
         let o = &self.engine.program.objects[f.object];
