@@ -28,7 +28,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 /// The `Integer` table's number.
 pub(crate) const INTEGER_TABLE: u32 = 2_000_000_026;
 
-type Inst = Rc<RefCell<Instance>>;
+pub(crate) type Inst = Rc<RefCell<Instance>>;
 type Rec = Rc<RefCell<al_builtins::value::RecordState>>;
 
 /// What a report trigger asked for with `CurrReport.Skip`, `Break` or `Quit`.
@@ -902,7 +902,7 @@ impl Session {
 
     /// Makes the globals of `inst` and, for a report that had none, runs `OnInitReport`. Returns
     /// whether the trigger quit the report.
-    fn report_init(&mut self, inst: &Inst) -> Result<bool, Signal> {
+    pub(crate) fn report_init(&mut self, inst: &Inst) -> Result<bool, Signal> {
         self.report_init_by(inst, crate::state::ReportStart::Init)
     }
 
@@ -2396,8 +2396,9 @@ impl Session {
             self.dataset_limit_refuses_output(&schema)?;
         }
         // ADR-040 and its amendments: the save table (`report_save`).
+        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         if format != "Xml" {
-            match self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some())? {
+            match self.static_or_variable_save((&schema, &inst), &failed, (&target, save_call), custom.is_some())? {
                 Ok(o) => output = o,
                 Err(e) => {
                     self.last_error = e;
@@ -2411,8 +2412,7 @@ impl Session {
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();
             let xml = (format == "Xml").then_some(stream);
-            let call = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-            return self.save_of_processing_only(&inst, &schema, xml, quit, &call);
+            return self.save_of_processing_only(&inst, &schema, xml, quit, &failed);
         }
         property_gates::save_as_declaration_refusals(&schema)?;
         // The language and region of the run: the session's, or what the variable set (reports/W3ReportObjectIdPreviewLanguage.al:
@@ -2454,7 +2454,6 @@ impl Session {
                 )
             })
         });
-        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         let quit = match at {
             0 => quit,
             _ => match self.static_save_init(&inst, &failed)? {
@@ -2492,7 +2491,7 @@ impl Session {
         self.report
             .report_preview_pinned
             .push(crate::state::ReportStart::SaveAs);
-        self.push_save_format(&inst, &format, &target, at != 0);
+        self.push_save_format(&inst, &format, (&target, record_ref), at != 0);
         let outer_region = std::mem::replace(&mut self.report.format_region, region.as_ref().map(|(r, _)| r.clone()));
         let outer_property = std::mem::replace(
             &mut self.report.region_property,
@@ -3651,7 +3650,7 @@ mod request_unshown;
 pub(crate) mod running;
 use running::Started;
 mod save_processing_only;
-mod save_trigger_error;
+pub(crate) mod save_trigger_error;
 pub(crate) mod transaction_world;
 use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;

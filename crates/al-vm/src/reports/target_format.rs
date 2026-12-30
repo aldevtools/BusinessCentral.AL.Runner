@@ -20,8 +20,8 @@ pub(crate) struct RunFormat {
     inst: Weak<RefCell<Instance>>,
     /// The `ReportFormat` ordinal, `None` for a start path that nothing measured.
     format: Option<i32>,
-    /// A `SaveAs` of a report variable: measured under `report-target-format` only.
-    instance_save: bool,
+    /// A `SaveAs` of a report variable, or a save to a server file: measured under `report-target-format` only.
+    assumed_only: bool,
     /// The call depth at the start of the run: a trigger of this run is deeper.
     depth: usize,
     /// The trigger being run is a reportextension's, whichever object's code it calls.
@@ -43,20 +43,40 @@ impl Session {
     /// (corpus:"LT CI Report Run Leads"/PostReport_ReportRun_ReportRunModal_SaveAs), Word and Excel
     /// (corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel), Pdf and Html
     /// (corpus:"LT CI Report Run Leads"/TargetFormat_PageNo_WordDefaultLayout, not run here yet: its layout selection),
-    /// and for a report variable's `SaveAs` with Pdf (`report-target-format`).
-    pub(super) fn push_save_format(&mut self, inst: &Inst, format: &str, target: &SaveTarget, is_static: bool) {
-        let measured = matches!(target, SaveTarget::Stream(_)) && (is_static || format == "Pdf");
+    /// for a report variable's `SaveAs` with Pdf, and for the static `Report.SaveAsPdf` of an RDLC-default report without
+    /// extensions to a server file (`report-target-format`).
+    pub(super) fn push_save_format(
+        &mut self,
+        inst: &Inst,
+        format: &str,
+        (target, record_ref): (&SaveTarget, Option<&Value>),
+        is_static: bool,
+    ) {
+        let stream = matches!(target, SaveTarget::Stream(_)) && (is_static || format == "Pdf");
+        let file = matches!(target, SaveTarget::File(_))
+            && is_static
+            && format == "Pdf"
+            && record_ref.is_none()
+            && self.rdlc_without_extensions(inst);
         let ordinal = al_builtins::sysenum::members("reportformat")
             .and_then(|m| m.iter().position(|m| *m == format))
             .and_then(|p| i32::try_from(p).ok());
-        self.push_format(inst, ordinal.filter(|_| measured), !is_static);
+        self.push_format(inst, ordinal.filter(|_| stream || file), !is_static || file);
     }
 
-    fn push_format(&mut self, inst: &Inst, format: Option<i32>, instance_save: bool) {
+    fn rdlc_without_extensions(&self, inst: &Inst) -> bool {
+        let object = inst.borrow().object;
+        self.engine.program.objects[object as usize]
+            .report
+            .as_ref()
+            .is_some_and(|r| r.layout == al_ir::ReportLayout::Rdlc && r.extensions.is_empty())
+    }
+
+    fn push_format(&mut self, inst: &Inst, format: Option<i32>, assumed_only: bool) {
         self.report.target_formats.push(RunFormat {
             inst: Rc::downgrade(inst),
             format,
-            instance_save,
+            assumed_only,
             depth: self.depth,
             ext_trigger: false,
             ext_post: false,
@@ -124,14 +144,15 @@ impl Session {
             Some(TrigKind::Row | TrigKind::PostReport) => !extension,
             _ => ext_post,
         };
-        // Pinned in the merged corpus: the report's own `OnPreReport`, not under a variable's `SaveAs`.
-        let pinned = !extension && kind == Some(TrigKind::Pre) && run.is_some_and(|run| !run.instance_save);
+        // Pinned in the merged corpus: the report's own `OnPreReport`, not under a variable's `SaveAs` or a save to a file.
+        let pinned = !extension && kind == Some(TrigKind::Pre) && run.is_some_and(|run| !run.assumed_only);
         let format = run.and_then(|run| run.format).filter(|_| measured);
         let (Some(format), Some(members)) = (format, al_builtins::sysenum::option_members("reportformat")) else {
             return unsupported(
                 "CurrReport.TargetFormat() here (measured: in OnPreReport, OnAfterGetRecord, OnPreRendering and OnPostReport of the \
-                 report and in OnPreReport, OnPreRendering and OnPostReport of a reportextension, under Report.SaveAs to a stream \
-                 and under Run, RunModal and Execute without a request page)",
+                 report and in OnPreReport, OnPreRendering and OnPostReport of a reportextension, under Report.SaveAs to a stream, \
+                 under Report.SaveAsPdf to a file of an RDLC report without extensions, and under Run, RunModal and Execute without \
+                 a request page)",
             );
         };
         if !pinned {

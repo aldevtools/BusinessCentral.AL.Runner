@@ -3,14 +3,13 @@
 //! `Answer::FalseAfterInit` rows call [`Session::init_before_format_error`]; what the reporter did not measure keeps
 //! the answer the table gave before.
 
-use std::rc::Rc;
-
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::unsupported;
 
 use super::fact_report::request_page_code;
 use crate::reports::save_trigger_error::FailedSave;
 use crate::reports::{Inst, Schema};
-use crate::{Session, Signal, unsupported};
+use crate::{Session, Signal};
 
 /// The reports of the cells: one RDLC layout (a rendering layout or the `RDLCLayout` property), or a rendering section
 /// with an RDLC default and a Word layout, where only a report without OnInitReport was measured. No reportextension,
@@ -50,15 +49,14 @@ impl Session {
         let measured = !call.by_variable
             && call.no_parameters
             && (call.result_used || call.plain_stream)
-            && measured_report(&Rc::clone(&self.engine).program, schema.object);
+            && measured_report(&self.engine.program, schema.object);
         if measured {
+            // Marked before the run: what the trigger wrote stays also when it raises or quits.
+            if schema.report().on_init.is_some() {
+                assume(Assumption::ReportHtmlSaveInit);
+            }
             match self.report_init(inst) {
-                Ok(false) => {
-                    if schema.report().on_init.is_some() {
-                        assume(Assumption::ReportHtmlSaveInit);
-                    }
-                    return Ok(());
-                }
+                Ok(false) => return Ok(()),
                 Ok(true) | Err(Signal::Error(_)) => self.report.failed_trigger = None,
                 Err(other) => return Err(other),
             }

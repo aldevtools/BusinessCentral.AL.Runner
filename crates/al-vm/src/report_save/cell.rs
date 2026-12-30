@@ -108,6 +108,8 @@ pub(crate) enum ErrorId {
 pub(crate) enum Answer {
     /// Before the run: false with this error as the last error; nothing runs and nothing is written.
     False(ErrorId),
+    /// As `False`, but OnInitReport runs first, for the calls `html_init` measured; other statements are refused.
+    FalseAfterInit(ErrorId),
     /// Before or after the run: refused, with the reason (BC's answer is measured and not reproduced here, or the old
     /// explicit refusal of a shape the cells do not cover).
     Refuse(&'static str),
@@ -132,7 +134,10 @@ pub(crate) enum Answer {
 impl Answer {
     /// Whether a row with this answer that reads no run fact answers before the report runs.
     pub(crate) fn before_run(self) -> bool {
-        matches!(self, Answer::False(_) | Answer::Dataset | Answer::Discard) || matches!(self, Answer::Refuse(_))
+        matches!(
+            self,
+            Answer::False(_) | Answer::FalseAfterInit(_) | Answer::Dataset | Answer::Discard | Answer::Refuse(_)
+        )
     }
 }
 

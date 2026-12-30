@@ -84,14 +84,9 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     let sole_layout = report.layout_properties.is_empty()
         && report.rendering_layouts.len() == 1
         && report.extension_layouts.is_empty();
-    // A request page trigger counts also when a reportextension adds it (`ir::Page::ext_triggers`), and any extension of
-    // the request page counts, since none is measured (the runtime refuses an extension's OnInit where the page's runs,
-    // `reports/request_unshown.rs`).
     let page = program.objects[schema.object].page.as_ref();
-    let request_page_code =
-        page.is_some_and(|p| !p.triggers.is_empty() || !p.ext_triggers.is_empty() || !p.extensions.is_empty());
     let request_triggers_measured = page.is_none_or(measured_request_triggers);
-    let init_triggers = report.on_init.is_some() || request_page_code;
+    let init_triggers = report.on_init.is_some() || request_page_code(program, schema.object);
     ReportFacts {
         kind,
         layout: if report.layout == al_ir::ReportLayout::Rdlc {
@@ -126,6 +121,14 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         layouts_only_extension: matches!(report.extensions.as_slice(), [e] if adds_nothing_to_the_run(program, *e)),
         empty_tree,
     }
+}
+
+/// Whether the report's request page has code. A trigger a reportextension adds counts (`ir::Page::ext_triggers`), and
+/// so does any extension of the request page, since none is measured (the runtime refuses an extension's OnInit where
+/// the page's runs, `reports/request_unshown.rs`).
+pub(super) fn request_page_code(program: &al_ir::Program, object: usize) -> bool {
+    let page = program.objects[object].page.as_ref();
+    page.is_some_and(|p| !p.triggers.is_empty() || !p.ext_triggers.is_empty() || !p.extensions.is_empty())
 }
 
 /// The request page triggers the trees of `stated_tree` are measured with: the page trigger `OnOpenPage` (corpus pull request

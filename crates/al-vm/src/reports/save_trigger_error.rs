@@ -18,23 +18,25 @@ use al_builtins::native::{AlError, ExceptionKind};
 use al_builtins::value::WriteLogMark;
 
 /// The SaveAs an error left.
-pub(super) struct FailedSave<'a> {
+pub(crate) struct FailedSave<'a> {
     pub format: &'a str,
+    /// The parameters string is empty.
+    pub no_parameters: bool,
     /// `Rep.SaveAs(..)` on a report variable, not the static `Report.SaveAs(Id, ..)`.
     pub by_variable: bool,
     /// The target is a stream, the parameters string is empty and no RecordRef is given.
     pub plain_stream: bool,
     pub result_used: bool,
     /// What the save table planned before the run (`static_or_variable_save`): for Pdf and Word its fact vector.
-    pub output: &'a SaveOutput,
+    pub(super) output: &'a SaveOutput,
     /// Which layout renders the save, as found before the run.
-    pub layout: SaveLayout,
+    pub(super) layout: SaveLayout,
     /// The database's write mark when the run started ([`Session::save_run`]).
-    pub changes: WriteMark,
+    pub(super) changes: WriteMark,
     /// The measured RunRequestPage the run made, if any (`request_page_closed`).
-    pub page: Option<MeasuredPage>,
+    pub(super) page: Option<MeasuredPage>,
     /// The SaveAs ran by number, or on a report variable that was not used before (`SaveRun::fresh`).
-    pub fresh: bool,
+    pub(super) fresh: bool,
 }
 
 impl<'a> FailedSave<'a> {
@@ -48,6 +50,7 @@ impl<'a> FailedSave<'a> {
         FailedSave {
             format,
             by_variable: at == 0,
+            no_parameters: parameters.is_empty(),
             plain_stream: matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none(),
             result_used,
             output: &SaveOutput::Dataset,

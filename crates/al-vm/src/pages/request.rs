@@ -717,7 +717,7 @@ impl Session {
                 BeforeRun::Discard => None,
                 // No row of the request page's form answers before the run (`report_save` test
                 // `report_save_the_request_page_form_answers_only_after_a_run`).
-                BeforeRun::Dataset | BeforeRun::False(_) => unreachable!("a request page save answers after its run"),
+                BeforeRun::Dataset | BeforeRun::False(..) => unreachable!("a request page save answers after its run"),
             }
         };
         // What the handler sees of a layout without a file, or of a processing-only report, is not pinned here.

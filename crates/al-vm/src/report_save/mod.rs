@@ -38,6 +38,7 @@ mod fact_run;
 mod fact_selection;
 mod facts;
 mod html_cell;
+mod html_init;
 mod lookup;
 
 #[cfg(test)]
@@ -51,7 +52,8 @@ use crate::dispatch::BoundAt;
 pub(crate) use crate::report_placeholder::Format;
 use crate::report_placeholder::SaveOutput;
 use crate::report_render::SaveCall;
-use crate::reports::{SaveTarget, Schema};
+use crate::reports::save_trigger_error::FailedSave;
+use crate::reports::{Inst, SaveTarget, Schema};
 use crate::{Session, Signal};
 use al_builtins::native::AlError;
 pub(crate) use cell::Renders;
@@ -112,8 +114,9 @@ pub(crate) enum BeforeRun {
     Dataset,
     /// Run and write nothing.
     Discard,
-    /// Answer false with this error in `GetLastErrorText`; nothing runs and nothing is written.
-    False(Box<AlError>),
+    /// Answer false with this error in `GetLastErrorText`; nothing runs and nothing is written. When the flag is set,
+    /// OnInitReport runs first (`html_init`).
+    False(Box<AlError>, bool),
 }
 
 /// What a save that ran writes or answers.
@@ -248,11 +251,10 @@ impl Session {
                 self.check_events(schema, &facts, row.events, plan.at)?;
                 mark(row);
                 match row.answer {
-                    Answer::False(e) => Ok(BeforeRun::False(Box::new(errors::error_of(
-                        e,
-                        self.object_id_of(schema.object as u32)?,
-                        format,
-                    )))),
+                    Answer::False(e) | Answer::FalseAfterInit(e) => Ok(BeforeRun::False(
+                        Box::new(errors::error_of(e, self.object_id_of(schema.object as u32)?, format)),
+                        matches!(row.answer, Answer::FalseAfterInit(_)),
+                    )),
                     Answer::Refuse(why) => Err(Signal::unsupported(format!("{}, {why}", what(&facts, schema)))),
                     Answer::Dataset => Ok(BeforeRun::Dataset),
                     Answer::Discard => Ok(BeforeRun::Discard),
@@ -286,19 +288,19 @@ impl Session {
     /// answer without a run.
     pub(crate) fn static_or_variable_save(
         &mut self,
-        schema: &Schema,
-        format: &str,
+        (schema, inst): (&Schema, &Inst),
+        call: &FailedSave<'_>,
         (target, save_call): (&SaveTarget, Option<SaveCall>),
-        result_used: bool,
         custom: bool,
     ) -> Result<Result<SaveOutput, AlError>, Signal> {
-        let Some(format) = Format::from_name(format) else {
+        let Some(format) = Format::from_name(call.format) else {
             return Err(Signal::unsupported(format!(
-                "Report.SaveAs of \"{}\" as {format}",
-                schema.name()
+                "Report.SaveAs of \"{}\" as {}",
+                schema.name(),
+                call.format
             )));
         };
-        let answer = if result_used {
+        let answer = if call.result_used {
             AnswerForm::Used
         } else {
             AnswerForm::Statement
@@ -309,8 +311,15 @@ impl Session {
                 BeforeRun::Dataset => SaveOutput::Dataset,
                 BeforeRun::Discard => SaveOutput::Discard,
                 // A statement raises the error (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Excel).
-                BeforeRun::False(e) if answer == AnswerForm::Statement => return Err(Signal::Error(e)),
-                BeforeRun::False(e) => return Ok(Err(*e)),
+                BeforeRun::False(e, after_init) => {
+                    if after_init {
+                        self.init_before_format_error(schema, inst, call)?;
+                    }
+                    if answer == AnswerForm::Statement {
+                        return Err(Signal::Error(e));
+                    }
+                    return Ok(Err(*e));
+                }
             },
         ))
     }
@@ -364,7 +373,9 @@ impl Session {
                 Ok(AfterRun::Answer(false))
             }
             Answer::Refuse(why) => Err(Signal::unsupported(format!("{}, {why}", what(&facts, schema)))),
-            Answer::False(_) | Answer::Dataset | Answer::Discard => unreachable!("rows read no run fact"),
+            Answer::False(_) | Answer::FalseAfterInit(_) | Answer::Dataset | Answer::Discard => {
+                unreachable!("rows read no run fact")
+            }
         }
     }
 
@@ -392,8 +403,11 @@ impl Session {
         let r = fact_report::report_facts(&self.engine.program, schema);
         cells::CELLS.iter().any(|c| {
             use cell::K::{Is, Unread};
-            c.answer == Answer::False(cell::ErrorId::UnsupportedFormat)
-                && c.key.stored == Unread
+            matches!(
+                c.answer,
+                Answer::False(cell::ErrorId::UnsupportedFormat)
+                    | Answer::FalseAfterInit(cell::ErrorId::UnsupportedFormat)
+            ) && c.key.stored == Unread
                 && c.key.format == Is(format)
                 && (c.key.kind == Unread || c.key.kind == Is(r.kind))
                 && (c.key.layout == Unread || c.key.layout == Is(r.layout))

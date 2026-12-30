@@ -71,7 +71,7 @@ const TEMP_EVENTS: &[&str] = &["selectedbuiltinlayouttype"];
 /// is not raised (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsExcel, corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf).
 pub(super) const UNSUPPORTED_EVENTS: &[&str] = &["substitutereport", "ondocumentready", "onafterdocumentready"];
 
-const STATEMENT_UNSUPPORTED: &str = "as a statement, of a report whose layout cannot give the format (the layout events BC \
+pub(super) const STATEMENT_UNSUPPORTED: &str = "as a statement, of a report whose layout cannot give the format (the layout events BC \
      raises before its error are not raised here; events/platform-triggers/PeVTests.al:713)";
 const FILE_UNSUPPORTED: &str =
     "to a file, of a report whose layout cannot give the format (only the stream form is pinned)";
@@ -393,9 +393,17 @@ fn unsupported_rows(t: &mut Vec<Cell>) {
         ..base
     };
     t.push(refuse_statement(rdlc_html));
-    for (selection, evidence) in [
-        (Selection::None, Evidence::Pinned(RDLC_HTML)),
-        (Selection::SameKind, Evidence::Kept(SAME_KIND)),
+    for (selection, answer, evidence) in [
+        (
+            Selection::None,
+            Answer::FalseAfterInit(ErrorId::UnsupportedFormat),
+            Evidence::Pinned(RDLC_HTML),
+        ),
+        (
+            Selection::SameKind,
+            Answer::False(ErrorId::UnsupportedFormat),
+            Evidence::Kept(SAME_KIND),
+        ),
     ] {
         let key = Key {
             answer: Is(AnswerForm::Used),
@@ -403,13 +411,21 @@ fn unsupported_rows(t: &mut Vec<Cell>) {
             selection: Is(selection),
             ..rdlc_html
         };
-        t.push(cell(
-            key,
-            Answer::False(ErrorId::UnsupportedFormat),
-            Events::NotChecked,
-            evidence,
-        ));
+        t.push(cell(key, answer, Events::NotChecked, evidence));
     }
+    // The statement form raises the same error after OnInitReport; `html_init` keeps refusing the calls not measured.
+    t.push(cell(
+        Key {
+            answer: Is(AnswerForm::Statement),
+            declares: Is(Declares::Other),
+            file: Is(LayoutFile::Present),
+            selection: Is(Selection::None),
+            ..rdlc_html
+        },
+        Answer::FalseAfterInit(ErrorId::UnsupportedFormat),
+        Events::NotRaised(UNSUPPORTED_EVENTS),
+        Evidence::Awaiting(Assumption::ReportHtmlSaveInit, RDLC_HTML),
+    ));
 }
 
 /// Main's refusal of the statement form; a report `cells_decl` measured has its own rows (`declares`), so the refusal keeps the
