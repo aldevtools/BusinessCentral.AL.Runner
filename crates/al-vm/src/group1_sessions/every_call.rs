@@ -327,18 +327,22 @@ impl Session {
     /// | any | count of the own table, beside filters of one value on stored Integer fields only | values, ranges, lists (U_SV_FOwn, S_*_FOwn, T_FOwn) |
     /// | export reread | stored Integer, Decimal and BigInteger only | values, ranges, lists (X_*, XN_*) |
     pub(super) fn set_is_measured(&self, rec: &Rec, filters: &[FieldFilter], use_: SetUse) -> Result<(), String> {
-        if let Some(why) = filters.iter().find_map(|f| self.field_rest(rec, f.field, Some(&f.expr))) {
+        if let Some(why) = filters
+            .iter()
+            .find_map(|f| self.field_rest(rec, f.field, Some(&f.expr)))
+        {
             return Err(why);
         }
         let Ok(t) = self.table(rec) else {
             return Ok(());
         };
         let own_count = |f: &FieldFilter| self.own_table_method(rec, f.field).is_some();
-        let one_integer = |f: &FieldFilter| {
-            t.fields[f.field].stored && t.fields[f.field].ty == RtType::Integer && one_value(&f.expr)
-        };
+        let one_integer =
+            |f: &FieldFilter| t.fields[f.field].stored && t.fields[f.field].ty == RtType::Integer && one_value(&f.expr);
         if filters.iter().any(own_count) && !filters.iter().all(|f| own_count(f) || one_integer(f)) {
-            return Err("a FlowField that counts its own table is filtered beside a filter no test combines".to_string());
+            return Err(
+                "a FlowField that counts its own table is filtered beside a filter no test combines".to_string(),
+            );
         }
         match use_ {
             SetUse::Truncate if self.filters_flow_filter(rec, filters) => {

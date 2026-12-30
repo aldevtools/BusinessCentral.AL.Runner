@@ -505,7 +505,8 @@ impl Session {
             },
             merged: !filters.is_empty() && old.is_some_and(|e| e.merged),
             lost_flow_filter: old.is_some_and(|e| {
-                let replaced = matches!(set, Group1Set::Setter) && e.by_view() && e.signature != signature_of(&filters, 1);
+                let replaced =
+                    matches!(set, Group1Set::Setter) && e.by_view() && e.signature != signature_of(&filters, 1);
                 e.lost_flow_filter || replaced && self.filters_flow_filter(rec, &e.filters)
             }),
             signature: signature_of(&filters, 1),
