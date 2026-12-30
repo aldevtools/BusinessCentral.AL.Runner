@@ -1,0 +1,4 @@
+# key	entry
+NB Culture Tests::NestedRun_InnerRegionFirst_OuterKeepsItsPair	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::NextDocument_LanguageOnly_KeepsRegion	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::Pair_2067_nlBE	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
