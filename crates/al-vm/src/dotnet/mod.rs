@@ -399,9 +399,9 @@ enum Target {
 /// Streams passed in one call, kept so the reply's effects can be applied.
 #[derive(Default)]
 struct StreamBook {
-    /// The InStream arguments: argument position, the stream, and where the bytes sent start in it (what .NET reports as
-    /// consumed counts from there).
-    ins: Vec<(usize, Rc<RefCell<LibraryValue>>, usize)>,
+    /// The InStream arguments: argument position, the stream, and the length of its bytes where [`StreamBook::pdf`] replaced
+    /// them (asking the stream would count as a look at the placeholder).
+    ins: Vec<(usize, Rc<RefCell<LibraryValue>>, Option<usize>)>,
     outs: Vec<BookOut>,
     /// The call may seed a bridge from a fresh `CreateOutStream` (`zip_blob_writes::fresh_update_ctor`), and the arguments it did.
     fresh_ok: bool,
@@ -1689,9 +1689,9 @@ impl Session {
         }
         // Streams first: the bytes .NET read, the new bridges, the bytes written into any bridge.
         for (idx, n) in &reply.streams.consumed {
-            if let Some((_, h, base)) = book.ins.iter().find(|(i, _, _)| i == idx) {
+            if let Some((_, h, len)) = book.ins.iter().find(|(i, _, _)| i == idx) {
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
-                    let at = (base + n).min(st.len());
+                    let at = (*n).min(len.unwrap_or_else(|| st.len()));
                     al_builtins::stream_borrowed::move_to(st, at);
                 }
             }
@@ -1805,12 +1805,13 @@ impl Session {
                 // A stream at its start sends its bytes; one that stands further on sends all its bytes and its position, since
                 // .NET may seek back before it (DotNetValue::InStreamAt, al-runner issue 7134).
                 LibraryValue::InStream(st) if st.pos.get() == 0 => {
-                    book.ins.push((arg, h.clone(), 0));
-                    DotNetValue::InStream(book.pdf.take().unwrap_or_else(|| st.rest()))
+                    let pdf = book.pdf.take();
+                    book.ins.push((arg, h.clone(), pdf.as_ref().map(Vec::len)));
+                    DotNetValue::InStream(pdf.unwrap_or_else(|| st.rest()))
                 }
                 LibraryValue::InStream(st) => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstreamDotnetSeekBack);
-                    book.ins.push((arg, h.clone(), 0));
+                    book.ins.push((arg, h.clone(), None));
                     DotNetValue::InStreamAt {
                         bytes: st.with_data(<[u8]>::to_vec),
                         at: st.pos.get().min(st.len()),

@@ -64,7 +64,10 @@ fn a_data_relationship_is_written_as_source() {
 #[test]
 fn a_payload_without_files_is_known_to_embed_none() {
     assert_eq!(files(vec![]), Attachments::default());
-    assert_eq!(files(vec![("attachments", Kind::Array(vec![]))]), Attachments::default());
+    assert_eq!(
+        files(vec![("attachments", Kind::Array(vec![]))]),
+        Attachments::default()
+    );
 }
 
 #[test]
@@ -113,6 +116,37 @@ fn the_update_is_well_formed_and_recognized() {
         assert!(pdf[at..].starts_with(format!("{number} 0 obj\n").as_bytes()));
     }
     assert!(is_ours(&Attachments::default().append_to(plain)));
+}
+
+/// What `PDF Document`.ToJson writes beside the attachments, and nothing else, is read as no protection and no other files.
+#[test]
+fn the_members_every_document_writes_are_read() {
+    let passwords = |user: &str| Kind::Object(vec![("user".into(), text(user)), ("admin".into(), text(""))]);
+    let with = |protection: Kind, more: Kind| {
+        planned(vec![
+            ("version", text("1.0")),
+            ("attachments", Kind::Array(vec![attachment("a.xml", r"C:\t\a", None)])),
+            ("additionalDocuments", more),
+            ("protection", protection),
+        ])
+    };
+    assert_eq!(with(passwords(""), Kind::Array(vec![])), Reading::Known(one(None)));
+    assert_eq!(with(passwords("u"), Kind::Array(vec![])), Reading::Unmeasured);
+    assert_eq!(with(passwords(""), Kind::Array(vec![text("a")])), Reading::Unmeasured);
+}
+
+/// A write keeps the old bytes behind its end: no save over old content may show the attachments of an earlier one.
+#[test]
+fn a_save_over_old_content_has_no_known_attachments() {
+    let old = one(None).append_to(placeholder_pdf());
+    for list in [None, Some(Attachments::default()), Some(one(None))] {
+        let new = saved_bytes(list.as_ref(), placeholder_pdf(), old.len());
+        let mut buffer = old.clone();
+        buffer[..new.len()].copy_from_slice(&new);
+        assert!(!is_ours(&buffer));
+    }
+    assert!(is_ours(&saved_bytes(Some(&one(None)), placeholder_pdf(), 0)));
+    assert!(!is_ours(&[old.as_slice(), old.as_slice()].concat()));
 }
 
 #[test]

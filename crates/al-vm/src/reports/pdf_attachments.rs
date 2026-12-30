@@ -34,6 +34,9 @@ const INVOICES: [(&str, &str); 2] = [("factur-x.xml", "EXTENDED"), ("xrechnung.x
 /// (corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_FiveRelationships_AreWrittenToTheFileSpecifications).
 const AF_RELATIONSHIPS: [&str; 5] = ["Source", "Data", "Alternative", "Supplement", "Unspecified"];
 
+/// The `version` that `PDF Document`.ToJson writes.
+const VERSION: &str = "1.0";
+
 const PDF_A: i64 = 1;
 const EINVOICE: i64 = 2;
 const UNKNOWN_FORMAT: i64 = 9;
@@ -117,7 +120,7 @@ fn on_disk(session: &mut Session, path: &str) -> Result<OnDisk, Signal> {
     if let Some(content) = session.fs_read(path)? {
         return Ok(OnDisk::Content(content));
     }
-    let folder = path.rsplit_once('\\').map_or("", |(folder, _)| folder);
+    let folder = path.rsplit_once(['\\', '/']).map_or("", |(folder, _)| folder);
     Ok(if folder.is_empty() || session.fs_dir_exists(folder) {
         OnDisk::NoFile
     } else {
@@ -138,6 +141,10 @@ fn plan(
             ("saveformat", Kind::Text(t)) if t.parse::<i32>().is_ok() => format = t.parse().ok(),
             ("primaryDocument", Kind::Text(t)) => primary = Some(t.as_str()),
             ("attachments", Kind::Array(a)) => items = Some(a),
+            // What `PDF Document`.ToJson writes for a document with no other files and no passwords.
+            ("version", Kind::Text(t)) if t == VERSION => {}
+            ("additionalDocuments", Kind::Array(a)) if a.is_empty() => {}
+            ("protection", Kind::Object(m)) if is_no_protection(m) => {}
             _ => return Ok(Reading::Unmeasured),
         }
     }
@@ -149,7 +156,9 @@ fn plan(
         (Some(PDF_A | UNKNOWN_FORMAT), None) => !items.is_empty(),
         (Some(EINVOICE), Some(_)) => !items.is_empty(),
         // corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OtherPrimaryWithoutSaveFormat_IsAccepted
-        (None, Some(p)) => matches!(items, [Kind::Object(m)] if matches!(member(m, "name"), Some(Kind::Text(n)) if n == p)),
+        (None, Some(p)) => {
+            matches!(items, [Kind::Object(m)] if matches!(member(m, "name"), Some(Kind::Text(n)) if n == p))
+        }
         _ => false,
     };
     if !measured {
@@ -193,6 +202,12 @@ fn plan(
         Some(files) => Reading::Known(Attachments { files, invoice }),
         None => Reading::Unmeasured,
     })
+}
+
+/// Whether `protection` holds its two passwords, both empty.
+fn is_no_protection(passwords: &[(String, Kind)]) -> bool {
+    let empty = |name| matches!(member(passwords, name), Some(Kind::Text(t)) if t.is_empty());
+    passwords.len() == 2 && empty("user") && empty("admin")
 }
 
 enum Item {
@@ -258,7 +273,12 @@ fn file(item: &Kind, on_disk: &mut dyn FnMut(&str) -> Result<OnDisk, Signal>) ->
 /// The `/AFRelationship` of a payload's relationship: a number (one outside the five is Unspecified) or a name. `None`: a list
 /// of names, which no test measured.
 fn relationship(value: Option<&Kind>) -> Option<&'static str> {
-    let of = |i: i64| usize::try_from(i).ok().and_then(|i| AF_RELATIONSHIPS.get(i)).unwrap_or(&"Unspecified");
+    let of = |i: i64| {
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| AF_RELATIONSHIPS.get(i))
+            .unwrap_or(&"Unspecified")
+    };
     match value {
         None => Some(AF_RELATIONSHIPS[0]),
         Some(Kind::Integer(i)) => Some(of(*i)),
@@ -345,12 +365,35 @@ fn invoice_metadata((name, level): (&str, &str)) -> String {
     )
 }
 
+/// The first line of an update: the length of the whole PDF, so that joined, cut or partly overwritten PDFs are not
+/// [`is_ours`].
+fn length_line(length: usize) -> String {
+    format!("%{length:010}\n")
+}
+
+/// The bytes a save writes over a buffer that holds `old` bytes: `plain` with the files of `list`. A write leaves the old bytes
+/// behind its end, and how long Business Central's own PDF is is not known: over old content the attachments are not known, and
+/// one more byte breaks the [`length_line`] of an old update that would stay behind `plain`.
+pub(crate) fn saved_bytes(list: Option<&Attachments>, mut plain: Vec<u8>, old: usize) -> Vec<u8> {
+    match list {
+        Some(list) if old == 0 => list.append_to(plain),
+        _ => {
+            if old > plain.len() && plain == placeholder_pdf() {
+                plain.push(b'\n');
+            }
+            plain
+        }
+    }
+}
+
 impl Attachments {
     /// The placeholder PDF with these files, as an incremental update behind its unchanged bytes. The entries only a read of the
     /// PDF's own bytes would show (the PDF/A ones, the catalog's `/AF`) are left out: that read is refused.
     pub(crate) fn append_to(&self, mut pdf: Vec<u8>) -> Vec<u8> {
         const FIRST_FREE: usize = 4;
         let previous = xref_of(&pdf);
+        let start = pdf.len();
+        pdf.extend_from_slice(length_line(0).as_bytes());
         let mut offsets: Vec<(usize, usize)> = Vec::new();
         let mut object = |pdf: &mut Vec<u8>, number: usize, head: &str, stream: Option<&[u8]>| {
             offsets.push((number, pdf.len()));
@@ -414,6 +457,8 @@ impl Attachments {
         pdf.extend_from_slice(
             format!("trailer\n<< /Size {next} /Root 1 0 R /Prev {previous} >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
         );
+        let line = length_line(pdf.len());
+        pdf[start..start + line.len()].copy_from_slice(line.as_bytes());
         pdf
     }
 }
@@ -421,7 +466,11 @@ impl Attachments {
 /// The offset of the last cross-reference table: the number on the line before the closing `%%EOF`.
 fn xref_of(pdf: &[u8]) -> String {
     let text = String::from_utf8_lossy(pdf);
-    let line = text.lines().rev().nth(1).expect("a placeholder PDF ends with its xref offset");
+    let line = text
+        .lines()
+        .rev()
+        .nth(1)
+        .expect("a placeholder PDF ends with its xref offset");
     line.to_string()
 }
 
@@ -453,11 +502,16 @@ fn is_ours(pdf: &[u8]) -> bool {
     let Some(update) = pdf.strip_prefix(plain.as_slice()) else {
         return false;
     };
-    let Some(xref) = update.ends_with(b"\n%%EOF\n").then(|| xref_of(pdf).parse::<usize>().ok()).flatten() else {
+    let Some(xref) = update
+        .ends_with(b"\n%%EOF\n")
+        .then(|| xref_of(pdf).parse::<usize>().ok())
+        .flatten()
+    else {
         return false;
     };
     let previous = format!("/Root 1 0 R /Prev {} >>\nstartxref\n{xref}\n%%EOF\n", xref_of(&plain));
-    xref >= plain.len()
+    update.starts_with(length_line(pdf.len()).as_bytes())
+        && xref >= plain.len()
         && pdf.get(xref..).is_some_and(|t| t.starts_with(b"xref\n"))
         && update.ends_with(previous.as_bytes())
 }

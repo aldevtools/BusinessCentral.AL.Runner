@@ -2462,7 +2462,7 @@ impl Session {
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
         fresh.attachments_measured = pdf_attachments::measured(&output);
-        let outer =self.report.dataset.replace(fresh);
+        let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
             return Err(e);
