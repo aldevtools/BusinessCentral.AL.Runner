@@ -24,3 +24,12 @@ fieldref: BC major	27	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_Val
 fieldref: what the text says	a dot clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
 fieldref: what the text says	a suffix clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
 fieldref: what the text says	a date and a clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+page: clock shape after a date	9	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: clock shape after a date	9 PM	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: clock shape after a date	9999	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: clock shape after a date	99.99	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: clock shape after a date	99,99	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: clock shape after a date	99-99	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: clock shape after a date	9.99 PM	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: clock shape after a date	99:99	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: clock shape after a date	99:99:99.999	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms

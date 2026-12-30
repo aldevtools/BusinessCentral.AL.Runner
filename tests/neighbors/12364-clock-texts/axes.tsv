@@ -2,6 +2,7 @@
 page: session language	cells	1033
 page: control type	cells	Time|DateTime
 page: date written before the clock	cells	m/d/y
+page: clock shape after a date	cells	9|9 PM|9999|99.99|99,99|99-99|9.99 PM|99:99|99:99:99.999
 page: where the control lies	no-shape	every control reads its text in one function (parse_control_text), which does not know the page it lies on
 # gate: al-builtins/src/fieldref_variant_cells.rs, text_into_temporal_field
 fieldref: session language	cells	1033

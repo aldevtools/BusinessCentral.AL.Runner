@@ -162,10 +162,31 @@ fn classify_measured(t: &str, f: &ControlFormat) -> (Typed, bool) {
     (typed, year_as_shown && clock_as_shown && rest.len() == time.len())
 }
 
-/// `outcome`, or for a text no other reader models (`NotModelled`) the date `m/d/y` with a clock Evaluate reads. A
-/// measured outcome of the control always wins.
+/// The clocks measured after a date, every digit written `9`
+/// (corpus-pr3118:"CTX TestPage Clock Text Tests", DateTimeTexts).
+const CLOCKS_AFTER_A_DATE: [&str; 9] = [
+    "9",
+    "9 PM",
+    "9999",
+    "99.99",
+    "99,99",
+    "99-99",
+    "9.99 PM",
+    "99:99",
+    "99:99:99.999",
+];
+
+/// `outcome`, or for a text no other reader models (`NotModelled`) the date `m/d/y`, one blank and a measured clock,
+/// as Evaluate reads it. A measured outcome of the control always wins.
 fn with_evaluate_clock(date: &str, time: &str, f: &ControlFormat, outcome: Typed) -> Typed {
-    if outcome != Typed::NotModelled || !date.contains('/') {
+    let shape: String = time
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '9' } else { c })
+        .collect();
+    if outcome != Typed::NotModelled
+        || !date.contains('/')
+        || !CLOCKS_AFTER_A_DATE.contains(&shape.as_str())
+    {
         return outcome;
     }
     match (day(date, f), super::entry_clock(time, f)) {
@@ -355,8 +376,9 @@ mod tests {
                 Typed::NotModelled,
                 &[
                     "02/004/27 05:06 PM",
-                    "02/04/27 5",
                     "02/04/27 5:06 P",
+                    "02/04/27 9p",
+                    "02/04/27 123456",
                     "02/04/27T17:06",
                     "02/04/27x",
                     "5",
@@ -434,6 +456,8 @@ mod tests {
                 assert_eq!(read(text, &f()), want, "{text}");
             }
         }
+        // corpus-pr3118:"CTX TestPage Clock Text Tests", DateTimeTexts: `03/05/25 9` is 9 o'clock of the date.
+        assert_eq!(stored("02/04/27 5"), "2027-02-04 05:00:00.000");
         let german = ControlFormat {
             language: Some(1031),
             ..f()
