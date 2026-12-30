@@ -57,7 +57,7 @@ fn form_measured(expr: &FilterExpr, at_sign: bool) -> bool {
 fn one_value(expr: &FilterExpr) -> bool {
     match expr {
         FilterExpr::Eq(_) | FilterExpr::RangeSame(_) => true,
-        FilterExpr::Range(Some(a), Some(b)) => a == b,
+        FilterExpr::Range(Some(a), Some(b)) => al_builtins::value_codec::same_stored(a, b),
         _ => false,
     }
 }
@@ -86,7 +86,8 @@ impl Session {
         args: &[Value],
         step: LoopStep,
     ) -> Result<Group1Use, Signal> {
-        let raises = || (self.database_trigger_on(rec, op)).then(|| "the write raises a global database trigger".to_string());
+        let raises =
+            || (self.database_trigger_on(rec, op)).then(|| "the write raises a global database trigger".to_string());
         if let Some(condition) = self.rest(rec, e, op, args).or_else(raises) {
             return unsupported(format!(
                 "{} on a record of a table with a filter in filter group 1 (the global group) that another record set: \

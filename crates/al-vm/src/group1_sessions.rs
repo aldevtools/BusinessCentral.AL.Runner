@@ -462,8 +462,10 @@ impl Session {
             }
             _ => own.cloned().collect(),
         };
-        let by_rule = by_another || old.is_some_and(|e| e.by_rule);
-        let field_written = by_another || old.is_some_and(|e| e.field_written);
+        // A set of views hands no mark to the set that follows it.
+        let real = old.filter(|e| !e.by_view());
+        let by_rule = by_another || real.is_some_and(|e| e.by_rule);
+        let field_written = by_another || real.is_some_and(|e| e.field_written);
         // A set that lost its last filter stays, empty: a variable that still holds an old filter, the holder's copy
         // included, reads it and not its own (assumption `group-one-filter-forms-other-variable`, the stale-copy cells).
         if filters.is_empty() && old.is_none() {
@@ -472,7 +474,7 @@ impl Session {
         let setter = VarKind::of(by_record, rec.borrow().temporary);
         // A filter call that empties a set of views leaves what a table without a set has, for all but an old holder.
         let views = filters.is_empty() && old.is_some_and(Entry::by_view);
-        let marks = old.filter(|_| !filters.is_empty()).map_or(HitBits::EMPTY, |e| e.marks);
+        let marks = real.filter(|_| !filters.is_empty()).map_or(HitBits::EMPTY, |e| e.marks);
         let made_in = match self.install_without_client {
             _ if views => MadeIn::View,
             false => MadeIn::Session,
@@ -806,14 +808,14 @@ impl Session {
         method: RecordOp,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
+        self.end_set_of_views(rec, table);
         self.worker_set_measured(rec, table, method, args)?;
         self.global_group1.note_worker_session(table);
         self.global_group1.note_worker_filter(table);
         let set = self.group1_set(rec, table, method, args)?;
         let by_record = self.is_al_record_call(method, rec);
         let r = self.record_op(method, rec, args)?;
-        let views = (self.global_group1.filters.by_table.get(&table)).is_some_and(Entry::by_view);
-        if matches!(set, Group1Set::Field(_)) && !views {
+        if matches!(set, Group1Set::Field(_)) {
             self.serve_refused_call(Group1Op::Record(method))?;
         }
         if matches!(set, Group1Set::TemporaryNotAtSet) {
@@ -898,6 +900,17 @@ impl Session {
         Ok(!matches!(row, Value::Boolean(false) | Value::Integer(0)))
     }
 
+    /// `rec`, which does not hold the set of views of its table ([`MadeIn::View`]), runs SetRange or SetFilter in group 1:
+    /// no cell measures what the views leave, so the table is as if it had no set. The variables keep the filters the views
+    /// wrote on them.
+    fn end_set_of_views(&mut self, rec: &Rec, table: u32) {
+        let sets = &mut self.global_group1.filters.by_table;
+        let r = rec.borrow();
+        if (sets.get(&table)).is_some_and(|e| e.by_view() && (r.temporary || group1_signature(&r) != e.signature)) {
+            sets.remove(&table);
+        }
+    }
+
     /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
     fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
         let entry = self.global_group1.filters.read(table);
@@ -934,14 +947,6 @@ impl Session {
         let pinned = match entry {
             None => starts_set(),
             Some(e) if own == e.signature && own.is_empty() => starts_set(),
-            Some(e) if e.by_view() => {
-                // The set takes the filter where the rule serves it; else the variable's own filters start the set.
-                let holder = own == e.signature && !temporary;
-                if !holder && let Some(field) = self.field_set_by_any(rec, method, args, entry) {
-                    return Ok(Group1Set::Field(field));
-                }
-                starts_set()
-            }
             Some(e) if own == e.signature => {
                 if !temporary || set_range && args.len() == 1 {
                     return Ok(Group1Set::Setter);

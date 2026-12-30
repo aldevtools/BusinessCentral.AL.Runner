@@ -595,6 +595,35 @@ codeunit 70963 G
     begin
         Seed(); SetTag(); R.FilterGroup(1); O.CopyFilter(Tag, R.Tag); R.FilterGroup(0); exit(Ids());
     end;
+
+    local procedure View(var A: Record "LT G1 Plain")
+    begin
+        Seed(); A.FilterGroup(1); A.SetView('where(Id=filter(2..4))'); A.FilterGroup(0);
+    end;
+
+    procedure ViewThenOtherSetRange(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    begin
+        View(A); B.FilterGroup(1); B.SetRange(Tag, 1); B.FilterGroup(0); exit(Ids() * 10 + B.Count());
+    end;
+
+    procedure ViewThenOtherSetFilter(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    begin
+        View(A); B.FilterGroup(1); B.SetFilter(Tag, '%1', 1); B.FilterGroup(0); exit(Ids() * 10 + B.Count());
+    end;
+
+    procedure ViewThenOtherTakesBack(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    begin
+        View(A); B.FilterGroup(1); B.SetRange(Id); B.FilterGroup(0); exit(Ids() * 10 + A.Count());
+    end;
+
+    procedure ViewThenFirstCounts(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    begin
+        View(A); B.FilterGroup(1); B.SetRange(Tag, 1); B.FilterGroup(0); exit(A.Count());
+    end;
 }
 "#;
 
@@ -608,6 +637,21 @@ fn flagged_in_other(proc_name: &str, want: i32) {
     al_builtins::assumptions::clear_hits();
     assert_eq!(in_other(proc_name), want, "{proc_name}");
     assert!(!al_builtins::assumptions::take_hits().is_empty(), "{proc_name}");
+}
+
+// No cell has SetRange or SetFilter by another variable on a set only views made: the set of views ends, and the runner
+// answers as it does without one, with no mark of it.
+#[test]
+fn a_filter_of_another_variable_ends_a_set_of_views() {
+    for (p, want) in [
+        ("ViewThenOtherSetRange", 132),
+        ("ViewThenOtherSetFilter", 132),
+        ("ViewThenOtherTakesBack", 12343),
+    ] {
+        al_builtins::assumptions::clear_hits();
+        assert_eq!(in_other(p), want, "{p}");
+        assert_eq!(al_builtins::assumptions::take_hits(), [], "{p}");
+    }
 }
 
 // Issue 12500, second cells: every call that sets a filter in filter group 1 writes the table's one set, whichever variable
@@ -867,7 +911,7 @@ codeunit 70972 G
 "#;
 
 // Issue 12500, cells C8Callee, C8CalleeGroup1Add, C8CalleeTakeBack and C8GetTable under the lookup set: the callee's record
-// and a third variable read the table's one set. No cell hands over the holder of a set on an Exist FlowField.
+// and a third variable read the table's one set. Cell W_V_FExist: the holder of a set on an Exist FlowField, by value.
 #[test]
 fn the_holder_of_a_lookup_set_handed_by_value_keeps_the_table_s_set() {
     for (p, want) in [
@@ -875,17 +919,13 @@ fn the_holder_of_a_lookup_set_handed_by_value_keeps_the_table_s_set() {
         ("LookupAdds", 11),
         ("LookupTakesBack", 44),
         ("LookupRefReads", 22),
+        ("ExistReads", 4),
     ] {
         al_builtins::assumptions::clear_hits();
         let mut b = Built::from_source(FLOW_SET);
         assert_eq!(int(b.run_in("G", p)), want, "{p}");
         assert!(!al_builtins::assumptions::take_hits().is_empty(), "{p}");
     }
-    let refused = Built::from_source(FLOW_SET).run_in("G", "ExistReads");
-    assert!(
-        matches!(refused, Err(al_builtins::native::Signal::Unsupported(_))),
-        "{refused:?}"
-    );
 }
 
 // Issue 12500, cell C9RefRecordId.
