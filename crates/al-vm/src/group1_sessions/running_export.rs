@@ -58,6 +58,14 @@ impl Session {
         Ok(())
     }
 
+    /// A write changed the set of views of `table` ([`MadeIn::View`]). Every later call reads the new set, also in the trigger
+    /// that wrote it (cells X_*). A running pass goes on with the filters its record holds, which is not measured.
+    pub(super) fn views_changed_in_export(&mut self, table: u32) {
+        for pass in self.global_group1.filters.exports.iter_mut() {
+            pass.changed |= pass.table == table;
+        }
+    }
+
     /// `method` changed the set of `table`. Refused where a running pass got its rows from the set as it was: without the
     /// assumption those are other rows. Any other running pass goes on without the set ([`Session::keep_main_rows`]).
     pub(super) fn group1_changed_in_export(&mut self, table: u32, method: RecordOp) -> Result<(), Signal> {

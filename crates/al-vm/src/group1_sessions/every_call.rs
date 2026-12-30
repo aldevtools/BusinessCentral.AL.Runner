@@ -16,6 +16,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::ReadBy;
 use al_data::Store;
 use al_ir::CalcMethod;
@@ -151,17 +152,10 @@ impl Session {
 
     /// What the call `op` reads where SetView, SetRecFilter or CopyFilter made the set `e` ([`MadeIn::View`]): the set where a
     /// rule serves the call, else the variable's own filters. It refuses nothing, and a call the set cannot change is not
-    /// marked. DeleteAll and ModifyAll of a table with no row have nothing to filter and are not marked (every test of one
-    /// codeunit starts with them).
+    /// marked ([`Session::reads_no_part_of_set`]).
     pub(super) fn view_set_use(&self, rec: &Rec, (table, e): (u32, &Entry), op: Group1Op, args: &[Value]) -> Group1Use {
         let own = group1_signature(&rec.borrow());
-        let writes = matches!(
-            op,
-            Group1Op::Record(RecordOp::SetView | RecordOp::SetRecFilter)
-                | Group1Op::RecordRef("SetView" | "SetRecFilter")
-        );
-        let blind = keyed(op) || reads_no_set(op) || no_row_no_filter_read(op);
-        if own == e.signature || writes || blind || writes_found_rows(op) && self.database_table_is_empty(rec) {
+        if own == e.signature || self.reads_no_part_of_set(rec, op) {
             return Group1Use::Own;
         }
         if e.taken_back() {
@@ -206,9 +200,9 @@ impl Session {
         if matches!(
             op,
             Group1Op::Record(RecordOp::Truncate) | Group1Op::RecordRef("Truncate")
-        ) && !self.truncate_measured(rec, e)
+        ) && self.filters_flow_filter(rec, e)
         {
-            return Some("Truncate under such a filter".to_string());
+            return Some("Truncate under a filter on a FlowFilter field".to_string());
         }
         if e.temporary_not_at_clears.is_some() {
             return Some("the filter is the '<>@' a temporary record set".to_string());
@@ -226,37 +220,14 @@ impl Session {
         None
     }
 
-    /// Truncate reads the set `e`, whatever the form of its filters: all on stored fields of a measured type, where it
-    /// deletes the rows of the set (cells X_*_B and X_*_Ref of issue 12500), or all on Lookup and Exist FlowFields, where it
-    /// raises BC's error (cells X_Lookup_B, X_Exist_B). Under a FlowFilter set BC stops with a CLR exception (cell
-    /// X_FlowFilter_B); the other kinds are not measured.
-    fn truncate_measured(&self, rec: &Rec, e: &Entry) -> bool {
-        let Ok(t) = self.table(rec) else {
-            return false;
-        };
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        let stored = |f: &FieldFilter| {
-            t.fields.get(f.field).is_some_and(|d| {
-                d.stored
-                    && matches!(
-                        d.ty,
-                        RtType::Integer
-                            | RtType::Enum(_)
-                            | RtType::Boolean
-                            | RtType::Code(_)
-                            | RtType::Text(_)
-                            | RtType::Decimal
-                            | RtType::Date
-                            | RtType::DateTime
-                    )
-            })
-        };
-        let flow_field = |f: &FieldFilter| {
-            (schema.and_then(|s| s.fields.get(f.field)))
-                .and_then(|d| d.calc.as_ref())
-                .is_some_and(|c| matches!(c.method, CalcMethod::Lookup | CalcMethod::Exist))
-        };
-        e.filters.iter().all(stored) || e.filters.iter().all(flow_field)
+    /// The set `e` filters a FlowFilter field: there Truncate stops BC with a CLR exception (cell X_FlowFilter_B). Under any
+    /// other set it reads the set as its variable's own filters: it deletes the rows of the set, or raises BC's error for a
+    /// filter on a FlowField (cells T_* and TC_*).
+    fn filters_flow_filter(&self, rec: &Rec, e: &Entry) -> bool {
+        let table = rec.borrow().table as usize;
+        let schema = self.engine.program.objects[table].table.as_ref();
+        let flow_filter = |f: &FieldFilter| schema.and_then(|s| s.fields.get(f.field)).is_some_and(|d| d.flow_filter);
+        e.filters.iter().any(flow_filter)
     }
 
     /// `rec` holds no row that passes its filters, and it is not a measured record: one without filters of its own whose
@@ -320,25 +291,41 @@ impl Session {
                 | RtType::Decimal
                 | RtType::Duration
                 | RtType::DateTime
+                | RtType::BigInteger
+                | RtType::Time
+                | RtType::DateFormula
+                | RtType::Library(LibraryKind::RecordId)
         );
         let name = &def.name;
         let Some(c) = calc else {
             return (!(def.stored && typed))
                 .then(|| format!("the filter is on the field '{name}', of a type no test filters"));
         };
-        if c.table == t.object as usize {
+        if c.table == t.object as usize && !matches!(c.method, CalcMethod::Count) {
             return Some(format!(
-                "the filter is on the FlowField '{name}', which reads its own table"
+                "the filter is on the FlowField '{name}', which reads its own table and does not count"
             ));
         }
-        match c.method {
-            CalcMethod::Lookup | CalcMethod::Exist | CalcMethod::Sum | CalcMethod::Count | CalcMethod::Min => {
-                (!typed).then(|| format!("the filter is on the FlowField '{name}' of a type no test filters"))
-            }
-            _ => Some(format!(
-                "the filter is on the FlowField '{name}', whose method no test filters"
-            )),
+        (!typed).then(|| format!("the filter is on the FlowField '{name}' of a type no test filters"))
+    }
+
+    /// What the set of `rec`'s table adds to the formula of the FlowField `pos`, which reads that table itself and which the
+    /// set filters: the set's filters on stored fields. BC calculates the FlowField under the set (cells U_SV_FOwn and
+    /// S_SF_FOwn: FOwn counts two rows of the group under Tag = 1, three without it).
+    pub(crate) fn own_table_formula_set(&self, rec: &Rec, pos: usize) -> Vec<FieldFilter> {
+        let Ok(t) = self.table(rec) else {
+            return Vec::new();
+        };
+        let r = rec.borrow();
+        let set = || r.filters.iter().filter(|f| f.group == 1);
+        if !set().any(|f| f.field == pos) {
+            return Vec::new();
         }
+        let stored: Vec<FieldFilter> = set().filter(|f| t.fields[f.field].stored).cloned().collect();
+        if !stored.is_empty() {
+            assume(Assumption::GroupOneSetEveryCall);
+        }
+        stored
     }
 
     /// The field a SetRange or SetFilter in group 1 changes in the set `entry` where [`Self::field_set_measured`] has no
@@ -398,52 +385,40 @@ impl Session {
         })
     }
 
-    /// The write `w` goes into the set of its table: every filter of the set and every one the call set is on a field of a
-    /// measured kind ([`Self::set_field_rest`]), no `<>@` of a temporary record waits for its clears, no XmlPort writes the
-    /// table's rows, no page background task's worker runs without the table's set, and no rows were read without a set
-    /// another call made.
-    fn write_served(&self, w: &Group1Write) -> bool {
+    /// Why the write over the set `e`, which SetRange or SetFilter made, keeps its refusal: a `<>@` of a temporary record
+    /// waits for its clears, an XmlPort writes the table's rows, a page background task's worker runs without the table's
+    /// set, or rows were read without the set. The next read would put the old set in place of the filter it wrote.
+    fn write_over_set_refused(&self, table: u32, e: &Entry) -> bool {
         let g = &self.global_group1;
-        let served = |f: &FieldFilter| self.set_field_rest(&w.target, f.field).is_none();
-        g.kept_aside(w.table).is_none()
-            && !g.filters.export_runs(w.table)
-            && g.filters.by_table.get(&w.table).is_none_or(|e| {
-                e.temporary_not_at_clears.is_none()
-                    && (e.by_view() || e.signature.is_empty() || !g.kept_rows())
-                    && e.filters.iter().all(served)
-            })
-            && (w.target.borrow().filters.iter())
-                .filter(|f| f.group == 1 && !matches!(w.set, Group1Set::Field(field) if field != f.field))
-                .all(served)
+        g.kept_aside(table).is_some()
+            || g.filters.export_runs(table)
+            || e.temporary_not_at_clears.is_some()
+            || !e.signature.is_empty() && g.kept_rows()
     }
 
-    /// The call of `w` ran: what it left in group 1 of its variable goes into the set of the table, for every variable. A
-    /// variable that held the set holds the new one. A SetView that left no filter changes nothing. A write no rule serves
-    /// ([`Self::write_served`]) is refused: the next read would put the old set in place of the filter it wrote. Over no set,
-    /// or a set only such calls made ([`MadeIn::View`]), it leaves the table without one, so that every variable keeps its own
-    /// filters. A set of views marks the calls it changes, not the write.
+    /// The call of `w` ran: what it left in group 1 of its variable goes into the set of the table, for every variable, and
+    /// replaces the filters of those fields only (cells U_*, X_*). A variable that held the set holds the new one. A SetView
+    /// that left no filter changes nothing. The write marks nothing; the calls that read the set do
+    /// ([`Session::mark_merged_set`]). While a page background task's worker runs, a write over no set or over a set of views
+    /// ([`MadeIn::View`]) makes no set, which is not measured: every variable keeps its own filters.
     pub(super) fn group1_written(&mut self, w: Group1Write) -> Result<(), Signal> {
         let left = group1_signature(&w.target.borrow());
-        let writes = !(left.is_empty() && matches!(w.set, Group1Set::View));
-        let old = self.global_group1.filters.by_table.get(&w.table);
+        let g = &self.global_group1;
+        let old = g.filters.by_table.get(&w.table);
         let views = old.is_none_or(|e| e.signature.is_empty() || e.by_view());
-        if writes && !self.write_served(&w) {
-            if old.is_some_and(|e| !e.by_view()) {
+        if !(left.is_empty() && matches!(w.set, Group1Set::View)) {
+            if old.is_some_and(|e| !e.by_view() && self.write_over_set_refused(w.table, e)) {
                 return self.group1_refusal(false, Group1Op::Record(w.method));
             }
-            self.global_group1.filters.by_table.remove(&w.table);
-            return Ok(());
-        }
-        let mut changed = false;
-        if writes {
-            changed = self.write_group1((w.table, &w.target), w.method, (w.by_record, !w.holds), w.set)?;
-        }
-        let entry = self.global_group1.filters.by_table.get_mut(&w.table);
-        if let Some(e) = entry {
-            if views {
-                e.made_in = MadeIn::View;
-            } else if changed && !e.filters.is_empty() {
-                e.marks = e.marks.with(Assumption::GroupOneSetEveryCall);
+            if views && g.worker_parked.is_some() {
+                return Ok(());
+            }
+            let changed = self.write_group1((w.table, &w.target), w.method, (w.by_record, !w.holds), w.set)?;
+            if let Some(e) = self.global_group1.filters.by_table.get_mut(&w.table) {
+                e.merged |= changed && !views && !e.filters.is_empty();
+                if views {
+                    e.made_in = MadeIn::View;
+                }
             }
         }
         if w.holds || views {
@@ -451,10 +426,34 @@ impl Session {
         } else {
             w.target.borrow_mut().filters.retain(|f| f.group != 1);
         }
-        if changed && !views || group1_signature(&w.target.borrow()) != left {
-            assume(Assumption::GroupOneSetEveryCall);
+        if group1_signature(&w.target.borrow()) != left
+            && let Some(e) = self.global_group1.filters.by_table.get_mut(&w.table)
+        {
+            e.merged = true;
         }
         Ok(())
+    }
+
+    /// The call `op` of `rec` reads a set that a write merged ([`Entry::merged`]): it is marked, unless it cannot read the set.
+    pub(super) fn mark_merged_set(&self, rec: &Rec, e: &Entry, op: Group1Op) {
+        if e.merged && !self.reads_no_part_of_set(rec, op) {
+            assume(Assumption::GroupOneSetEveryCall);
+        }
+    }
+
+    /// The set cannot change what the call `op` of `rec` answers. DeleteAll and ModifyAll of a table with no row have nothing
+    /// to filter (every test of one codeunit starts with them).
+    fn reads_no_part_of_set(&self, rec: &Rec, op: Group1Op) -> bool {
+        let writes = matches!(
+            op,
+            Group1Op::Record(RecordOp::SetView | RecordOp::SetRecFilter)
+                | Group1Op::RecordRef("SetView" | "SetRecFilter")
+        );
+        writes
+            || keyed(op)
+            || reads_no_set(op)
+            || no_row_no_filter_read(op)
+            || writes_found_rows(op) && self.database_table_is_empty(rec)
     }
 
     /// `rec`, which wrote the set of its table, holds all of it.
@@ -465,9 +464,9 @@ impl Session {
         r.filters.extend(entry.iter().flat_map(|e| e.filters.iter().cloned()));
     }
 
-    /// `rec`, a database record that did not hold the set of views of its table ([`MadeIn::View`]), ran SetRange or SetFilter
-    /// on `field` in group 1, which replaced the filter of that field (cells O_View_*). The set is `rec`'s from now on. The
-    /// write is marked where the views left a filter on another field; else the table is as it is without the views.
+    /// `rec`, which did not hold the set of views of its table ([`MadeIn::View`]) or is temporary, ran SetRange or SetFilter
+    /// on `field` in group 1, which replaced the filter of that field (cells O_View_*, S_*, H_*). The set is `rec`'s from now
+    /// on. Its readers are marked where the views left a filter on another field; else the table is as it is without the views.
     /// A call that takes a filter back leaves the filters of the other fields (cell T_RecRemove). Where it took the last one
     /// back, which is not measured, it ends the set, and every variable keeps its own filters.
     pub(super) fn field_written_over_views(&mut self, rec: &Rec, table: u32) {
@@ -478,8 +477,7 @@ impl Session {
         } else if let Some(e) = sets.get_mut(&table)
             && e.signature != own
         {
-            e.marks = e.marks.with(Assumption::GroupOneSetEveryCall);
-            assume(Assumption::GroupOneSetEveryCall);
+            e.merged = true;
             self.hand_over_set(table, rec);
         }
     }

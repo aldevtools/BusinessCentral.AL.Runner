@@ -74,6 +74,9 @@ struct Entry {
     worker: WorkerReads,
     /// What a call that reads the entry marks ([`Filters::mark`]).
     marks: HitBits,
+    /// The set holds filters of more than one write, or one a view replaced: a call that reads it is marked
+    /// ([`Session::mark_merged_set`]), the write is not.
+    merged: bool,
     /// A second variable changed the set, or an earlier test codeunit left it: every call that reads it runs through the
     /// assumption `group-one-filter-forms-other-variable`.
     by_rule: bool,
@@ -287,6 +290,7 @@ impl Group1Filters {
         let entry = |(&t, e): (&u32, &Entry)| {
             let unread = e.find_set_readers.iter().all(|w| w.strong_count() == 0)
                 && e.temporary_not_at_clears.is_none()
+                && !e.merged
                 && e.marks == HitBits::EMPTY;
             unread.then(|| {
                 let (signature, filters) = (e.signature.clone(), e.filters.clone());
@@ -321,6 +325,7 @@ impl Group1Filters {
                     temporary_not_at_clears: None,
                     worker: e.worker,
                     marks: HitBits::EMPTY,
+                    merged: false,
                     by_rule: e.by_rule,
                     field_written: e.field_written,
                     cleared_by_another: e.cleared_by_another,
@@ -424,9 +429,12 @@ impl Session {
         let held =
             |s: &Self| (s.global_group1.filters.by_table.get(&table)).map_or(String::new(), |e| e.signature.clone());
         let before = held(self);
+        let views = (self.global_group1.filters.by_table.get(&table)).is_some_and(|e| e.by_view() && !e.taken_back());
         self.note_group1((table, rec), (by_record, by_another), set)?;
         let changed = held(self) != before;
-        if changed {
+        if changed && views {
+            self.views_changed_in_export(table);
+        } else if changed {
             self.group1_changed_in_export(table, method)?;
         }
         Ok(changed)
@@ -489,6 +497,7 @@ impl Session {
             } else {
                 self.worker_reads(rec, &filters, setter)
             },
+            merged: !filters.is_empty() && old.is_some_and(|e| e.merged),
             signature: signature_of(&filters, 1),
             filters,
             setter,
@@ -542,6 +551,7 @@ impl Session {
                 cleared_by_another: false,
                 made_in: MadeIn::Session,
                 marks: e.marks,
+                merged: false,
             };
             true
         });
@@ -904,11 +914,17 @@ impl Session {
         Ok(!matches!(row, Value::Boolean(false) | Value::Integer(0)))
     }
 
-    /// `rec` is a database record that does not hold the set of its table, which only views made ([`MadeIn::View`]).
+    /// Only views made the set of `rec`'s table ([`MadeIn::View`]), and `rec` does not hold it or is temporary.
     fn writes_over_views(&self, rec: &Rec, table: u32) -> bool {
         let r = rec.borrow();
         let entry = self.global_group1.filters.by_table.get(&table);
-        !r.temporary && entry.is_some_and(|e| e.by_view() && e.signature != group1_signature(&r))
+        entry.is_some_and(|e| {
+            e.by_view()
+                && match r.temporary {
+                    true => !e.taken_back(),
+                    false => e.signature != group1_signature(&r),
+                }
+        })
     }
 
     /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
@@ -1110,6 +1126,7 @@ impl Session {
         let Some(entry) = self.global_group1.filters.read(table) else {
             return Ok(Group1Use::Own);
         };
+        self.mark_merged_set(rec, entry, op);
         if entry.by_view() {
             return Ok(self.view_set_use(rec, (table, entry), op, args));
         }

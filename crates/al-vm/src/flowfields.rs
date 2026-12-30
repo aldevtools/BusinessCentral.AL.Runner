@@ -553,7 +553,10 @@ impl Session {
             return Ok(Value::Text(self.user_name_field_value(rec, no, name)?.into()));
         }
         let calc = f.calc.as_ref().expect("checked by check_calc_field");
-        let filters = self.calc_filters(rec, calc, stack)?;
+        let mut filters = self.calc_filters(rec, calc, stack)?;
+        if calc.table == table {
+            filters.extend(self.own_table_formula_set(rec, pos));
+        }
         let src_t = self.engine.tables[calc.table].clone().expect("table");
         self.crm_source_refused(&src_t, "a FlowField")?;
         // The source table is read even when the record holding the FlowField is temporary.
