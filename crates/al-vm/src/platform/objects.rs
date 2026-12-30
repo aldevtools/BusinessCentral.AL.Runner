@@ -580,7 +580,11 @@ pub(super) fn entries(
             set!(r, t, *id, v.clone());
         }
         match build(o, &mut r) {
-            Ok(()) => out.push(Entry::ok(r)),
+            // Table Metadata alone rows a CDS table by kind: its TableType there rests on the same probe.
+            Ok(()) => {
+                let cds = t.name.eq_ignore_ascii_case("Table Metadata") && prop(o, "TableType").is_some_and(is_cds);
+                out.push(long_name_marked(o, cds, Entry::ok(r)));
+            }
             Err(why) => {
                 let mut k = blank.row();
                 for (id, v) in key {
@@ -698,7 +702,7 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             set!(k, t, 1, option(t, 1, 0));
             set!(k, t, 3, Value::Integer(id as i32));
             fill(t, &mut k, ALL_OBJ, |col| all_obj_value(c.apps, o, col));
-            out.push(Entry::ok(k));
+            out.push(long_name_marked(o, false, Entry::ok(k)));
         }
     }
     out
@@ -732,6 +736,38 @@ pub(super) const CDS_SUBTYPE: &str = "CRM";
 
 fn is_cds(table_type: &str) -> bool {
     member(&["CDS"], table_type).is_some()
+}
+
+/// A table's name as the columns of declared length 30 hold it: AllObj and AllObjWithCaption "Object Name", Field and Key
+/// TableName (assumption `cds-long-table-name`: corpus-pr3121:"Test Cds Long Table Names"/AllObjObjectNameIsCutTo30,
+/// corpus-pr3121:"Test Cds Long Table Names"/FieldAndKeyTableNameAreCutTo30). "Table Metadata" Name is not cut.
+pub(super) fn cut_object_name(name: &str) -> Value {
+    Value::Text(truncate(name, OBJECT_NAME_LENGTH).into())
+}
+
+const OBJECT_NAME_LENGTH: usize = 30;
+
+/// A table whose name is longer than 30 characters: only a CDS table compiles with one (AL0305).
+fn has_long_table_name(o: &ObjectHead) -> bool {
+    o.kind == al_ir::ObjKind::Table && o.name.chars().count() > OBJECT_NAME_LENGTH
+}
+
+/// `e`, a platform table row of object `o`, flagged when read if it holds a long CDS table name, cut or whole, or is the
+/// Table Metadata row of a CDS table (`cds`).
+pub(super) fn long_name_marked(o: &ObjectHead, cds: bool, e: Entry) -> Entry {
+    let long = has_long_table_name(o) && prop(o, "TableType").is_some_and(is_cds);
+    match long || cds {
+        true => e.assuming(Assumption::CdsLongTableName),
+        false => e,
+    }
+}
+
+/// [`long_name_marked`] over the rows of object `o` that `rows` holds from index `from` on (the Field and Key rows).
+pub(super) fn long_names_marked(o: &ObjectHead, rows: &mut Vec<Entry>, from: usize) {
+    if has_long_table_name(o) {
+        let own = rows.split_off(from);
+        rows.extend(own.into_iter().map(|e| long_name_marked(o, false, e)));
+    }
 }
 
 /// The assumption Object Subtype of `row`, a row of the database table AllObjWithCaption (`t`), rests on, if any. Told by
@@ -786,6 +822,11 @@ fn fill(t: &TableDef, r: &mut Row, table: u32, value: impl Fn(u32) -> Option<Val
 /// has a row at all.
 fn name_value(o: &ObjectHead, measured: &[al_ir::ObjKind]) -> Value {
     let stub = gives_way(o);
+    if has_long_table_name(o) {
+        let why = "the value of field 'Name' of the AllObj tables is not known for a table whose name is longer than 30 \
+                   characters: no corpus test pins it";
+        return Value::Unknown(why.into());
+    }
     if measured.contains(&o.kind) && !stub {
         return Value::Text(o.name.clone().into());
     }
@@ -820,7 +861,7 @@ const CAPTION_NAMES: &[al_ir::ObjKind] = &[
 /// What AllObj holds in column `col` for object `o`.
 fn all_obj_value(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
     Some(match col {
-        4 => Value::Text(o.name.clone().into()),
+        4 => cut_object_name(&o.name),
         NAME => name_value(o, ALL_OBJ_NAMES),
         60 => Value::Guid(package_of(apps, o)),
         61 => Value::Guid(runtime_package_id(apps, o)),
@@ -1131,6 +1172,13 @@ fn table_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) ->
             caption_value(o, 120)
         }
     );
+    // A CDS table: TableType reads CRM, and only the columns the probe reads are served (assumption
+    // `cds-long-table-name`: corpus-pr3121:"Test Cds Long Table Names"/TableMetadataNameAndCaptionAreNotCut).
+    if prop(o, "TableType").is_some_and(is_cds) {
+        set!(r, t, 11, option(t, 11, ordinal_of(TABLE_TYPES, CDS_SUBTYPE).unwrap_or_default()));
+        super::unknown_unmeasured(t, r, &[1, 2, 3, 11], &format!("the CDS table '{}'", o.name));
+        return Ok(());
+    }
     // DataPerCompany defaults to true (corpus:"Test Table Metadata Virt Tbl", `DeclaredTable_ReturnsMatchingRow`).
     set!(r, t, 4, Value::Boolean(prop(o, "DataPerCompany").is_none_or(truthy)));
     set!(r, t, 5, Value::Integer(page("LookupPageId")?));
