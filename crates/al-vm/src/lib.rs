@@ -177,6 +177,7 @@ mod query_captions;
 mod query_date_filter;
 mod query_getter_pins;
 mod query_group_key;
+mod query_join;
 mod query_opening;
 mod query_reopen;
 mod query_save_as;
@@ -1202,6 +1203,10 @@ pub struct Session {
     pub(crate) seed_refusal: Option<String>,
     /// Whether the builtin being called has its result used (ADR-011 `ret_used`).
     pub(crate) ret_used: bool,
+    /// The record whose `Validate` or `Modify` on a lookup key runs now (`records/flowfield_key.rs`).
+    pub(crate) lookup_write: Option<records::Rec>,
+    /// The record whose row a fill of the lookup key served in the call under way (`records/lookup_walk.rs`).
+    pub(crate) lookup_served: Option<*const RefCell<RecordState>>,
     /// The handles of a Json object that are no name of it.
     pub(crate) receiver: json_vars::ReceiverHandles,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
@@ -1459,8 +1464,8 @@ pub struct Session {
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
     pub(crate) find_load: Option<VersionHow>,
-    /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
-    pub(crate) find_through_recordref: bool,
+    /// The buffer of the find that runs through a RecordRef, by address (`empty_find_origin.rs`, `FindVia::of`).
+    pub(crate) find_through_recordref: Option<usize>,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
     /// are not a Record variable's (`assigned_audit.rs`).
     pub(crate) through_recordref: bool,
@@ -1585,7 +1590,7 @@ impl Session {
             get_load: false,
             sysid_load: false,
             find_load: None,
-            find_through_recordref: false,
+            find_through_recordref: None,
             through_recordref: false,
             relation_field_no_refs: Default::default(),
             assumed_values_stored: Default::default(),
@@ -1679,6 +1684,8 @@ impl Session {
             baseline_origin: None,
             seed_refusal: None,
             ret_used: true,
+            lookup_write: None,
+            lookup_served: None,
             receiver: Default::default(),
             exited_with_value: false,
             field_error_form: None,
@@ -2158,6 +2165,7 @@ impl Session {
     pub fn mark_install_end(&mut self) {
         self.install_row_version = self.next_row_version;
         self.reset_query_cache();
+        self.global_group1.install_ended();
     }
 
     /// The `SessionId()` this session answers: an install session's own id, else the host's.
@@ -2553,6 +2561,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let aliases = std::mem::take(&mut self.events.next_aliases);
         let subscriber = std::mem::take(&mut self.events.next_is_subscriber);
+        let own_records = std::mem::take(&mut self.next_call.own_records);
         let by_value = records::ByValueCall::new(
             (object, routine),
             &instance,
@@ -2615,10 +2624,9 @@ impl Session {
                 // caller's rows through the Variant, though a by-value copy is an empty buffer
                 // (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue, corpus:"Test Temp Table Contracts"/InsertIntoTempByValue).
                 // Assigning the record to a Variant variable is a by-value copy
-                // (:TempRecord_AssignedToVariantVariable).
+                // (:TempRecord_AssignedToVariantVariable), and so is what such a Variant hands on (`variant_copy.rs`).
                 (Value::Record(rc), false) if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().temporary => {
-                    let st = rc.borrow().copy_as_unmeasured_variable();
-                    Value::Record(Rc::new(RefCell::new(st)))
+                    self.out_of_variant(&rc, false)
                 }
                 // A temporary record handed by value to a parameter that is NOT declared temporary gives the callee a record of the
                 // stored table, not a temporary one: IsTemporary is No, Count sees the stored rows, Insert, Modify and DeleteAll reach the
@@ -2741,6 +2749,7 @@ impl Session {
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
             bound_fields: self.take_bound_fields(facts.binds_fields),
+            own_records,
         };
         let is_try = facts.is_try;
         // [CommitBehavior] governs the whole dynamic extent of the procedure and ends when it
@@ -2974,6 +2983,9 @@ struct Frame {
     option_carried: Vec<crate::var_option::Carried>,
     /// Per parameter: what a `var` Codeunit parameter got from its caller (set by `finish_call`, `clear_shared_codeunit`).
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
+    /// The `var` parameters bound to an object's own `Rec` that holds a temporary record (`Session::own_record_args`). Empty
+    /// for almost every call.
+    own_records: Vec<(usize, variant_copy::OwnRecord)>,
     /// The `var` parameters bound to a record field (`var_decimal_field::Bound`).
     bound_fields: Option<Box<var_decimal_field::Bound>>,
     /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made

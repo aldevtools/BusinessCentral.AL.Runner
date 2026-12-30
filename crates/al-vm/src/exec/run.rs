@@ -812,6 +812,8 @@ impl Session {
         for &r in &site.arg_regs {
             values.push(take(f, r, nl));
         }
+        self.hand_records((object, routine), true, &site.record_params, &mut values);
+        self.next_call.own_records = self.own_record_args(&site.args, &values, f);
         // Taken by the callee's frame; cleared here too when the call ends before its frame (a refused or blocked call). The
         // frame's index stays noted in `iface_frames` while the call runs (records/running_call_xrec.rs reads it).
         self.next_interface_call = true;
@@ -819,6 +821,7 @@ impl Session {
         let result = self.finish_call(object, routine, inst, &site.args, values, false, f);
         self.iface_frames.pop();
         self.next_interface_call = false;
+        self.next_call = Default::default();
         result
     }
 
@@ -1106,6 +1109,7 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
+        self.hand_records((site.object, site.routine), false, &site.record_params, &mut values);
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
         let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
         self.next_call = crate::records::NextCall {
@@ -1115,6 +1119,7 @@ impl Session {
                 Vec::new()
             },
             receiver: site.instance.is_some(),
+            own_records: self.own_record_args(&site.args, &values, f),
         };
         let r = self.call_site(
             site.object,
@@ -1275,7 +1280,13 @@ impl Session {
         // A held TestPage field may be passed by value. Check the callback before
         // dispatch so the plain, stream and VM paths use the same allowlist.
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
-            hook.note_call(site.id);
+            let base_caller = matches!(hook, crate::stale_own_modify::HookGet::FilteredStock { .. })
+                .then(|| self.frames.last())
+                .flatten()
+                .map(|&object| &self.engine.program.objects[object])
+                .filter(|o| self.engine.program.apps[o.app as usize].id == al_ir::BASE_APPLICATION_APP_ID)
+                .map(|o| o.name.as_str());
+            hook.note_call(site.id, base_caller);
         }
         self.note_builtin_call(Some(site.id));
         self.note_stream_write(recv, values);

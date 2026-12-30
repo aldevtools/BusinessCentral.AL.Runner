@@ -520,7 +520,7 @@ impl Session {
                 if let Some(v) = blank {
                     if !pinned_card
                         && !pinned_list_not_blank
-                        && !self.request_variable_takes_spaces(st, idx, (*id, v), from_variant)
+                        && !self.variable_takes_spaces(st, idx, (*id, v), from_variant)
                     {
                         return unsupported(
                             "SetValue of a blank text on an Enum control with a blank caption on a list or a page without a row (not pinned)",
@@ -563,6 +563,7 @@ impl Session {
         }
         // An Integer that is no value of the Enum is refused naming the ordinal the control held before, on a card with a row
         // (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBlank `int5` from blank names '0', corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBeta from Beta names '2'; a variable control corpus:"LT BE Enum SetValue Tests"/SetValue_VCompat_VariantInts_FromBlank).
+        // So does a plain variable control of a card without a source table (`sourceless_card_variable`).
         // Elsewhere it is not pinned.
         // An Option control does the same (corpus:"LT BE Enum SetValue Tests"/SetValue_FOpt_VariantInts_FromBlank from blank, corpus:"LT BE Enum SetValue Tests"/SetValue_FOpt_VariantInts_FromBeta from Beta; a variable control corpus:"LT BE Enum SetValue Tests"/SetValue_VOpt_VariantInts_FromBlank).
         let mut old_ordinal = None;
@@ -582,7 +583,10 @@ impl Session {
         // So does a request page control bound to an Option or Enum field of a global record, and Value then shows the held
         // ordinal (corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueRefused, corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueRefused).
         if let Some(held) = not_a_value {
-            if !pinned_card && self.request_record_choice_type(st, idx).is_none() {
+            if !pinned_card
+                && self.request_record_choice_type(st, idx).is_none()
+                && (from_variant || !self.sourceless_card_variable(st, idx))
+            {
                 return unsupported(
                     "SetValue of an Integer that is no value of the Enum or Option on a list or a page without a row (not pinned)",
                 );
@@ -1488,6 +1492,9 @@ impl Session {
                 return self.test_filter_op(m, st, args);
             }
             ControlTarget::BuiltIn(name) if m == PageMethod::Invoke => {
+                if name == "Preview" && self.is_request_page(st) {
+                    self.request_preview_print_pinned(st, name, true)?;
+                }
                 self.reread_after_goto(st, name)?;
                 self.sync_marked_row(st)?;
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open

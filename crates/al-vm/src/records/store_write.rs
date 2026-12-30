@@ -27,12 +27,14 @@ impl Session {
     ) -> Result<(InsertOutcome, bool), Signal> {
         let after = self.cap_row_copy(&row);
         self.bg_store_write(BgWrite::Insert, rec, t);
-        let store = self.store_for(rec)?;
+        let store = self.store_used(rec, RowUse::ByAnswer)?;
         store.mark_next_write(mark);
         let done = store.insert_appending(cx, t, row, appends).map_err(refused)?;
         self.bg_write_done();
         if matches!(done.0, InsertOutcome::Inserted) {
             self.cap_row_stored(t, None, after);
+        } else {
+            crate::variant_copy::note_row_shown(rec);
         }
         Ok(done)
     }
