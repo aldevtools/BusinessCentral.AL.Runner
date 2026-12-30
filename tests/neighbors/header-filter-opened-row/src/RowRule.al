@@ -171,6 +171,17 @@ page 77443 "HFN Lines Header"
                     end;
                 }
                 field(LastCtl; LastRead) { }
+                field(LineFilterCtl; LineFilter)
+                {
+                    trigger OnValidate()
+                    begin
+                        if LineFilter = 'date' then
+                            Rec.SetFilter("Due Date", '>=%1', DMY2Date(4, 1, 2027))
+                        else
+                            Rec.SetFilter("Line No.", LineFilter);
+                        CurrPage.Update(false);
+                    end;
+                }
             }
             repeater(Rows)
             {
@@ -196,6 +207,7 @@ page 77443 "HFN Lines Header"
         Log: Codeunit "HFN Log";
         DocNo: Code[20];
         LastRead: Text;
+        LineFilter: Text;
 
     trigger OnOpenPage()
     begin
@@ -334,6 +346,30 @@ codeunit 77442 "HFN Row Rule Tests"
     procedure Sheet_DateThenDocument()
     begin
         RunLines('both', '', 2, true);
+    end;
+
+    // The filter goes away again on a row: no cell, so main's answer.
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure Sheet_FilterRemoved_Main()
+    begin
+        RunLines('clear', '', 2, true);
+    end;
+
+    // A filter on the last field of the key has no cell.
+    [Test]
+    [HandlerFunctions('HeaderHandler')]
+    procedure Header_LastKeyField_Main()
+    begin
+        RunHeader('line', '', true);
+    end;
+
+    // A filter with only a lower end has no cell.
+    [Test]
+    [HandlerFunctions('HeaderHandler')]
+    procedure Header_OpenRange_Main()
+    begin
+        RunHeader('from', '', true);
     end;
 
     // The filter leaves no row.
@@ -503,6 +539,11 @@ codeunit 77442 "HFN Row Rule Tests"
                     Note(P.DocNoCtl.Value() + '-' + P.LineCtl.Value());
                     P.DocCtl.SetValue('D2');
                 end;
+            'clear':
+                begin
+                    P.DateCtl.SetValue(DMY2Date(3, 1, 2027));
+                    P.DateCtl.SetValue(0D);
+                end;
             'none':
                 P.DocCtl.SetValue('D9');
             'close':
@@ -520,8 +561,14 @@ codeunit 77442 "HFN Row Rule Tests"
     procedure HeaderHandler(var P: TestPage "HFN Lines Header")
     begin
         Note('open');
-        if Step = 'doc' then
-            P.DocCtl.SetValue('D2');
+        case Step of
+            'doc':
+                P.DocCtl.SetValue('D2');
+            'line':
+                P.LineFilterCtl.SetValue('4');
+            'from':
+                P.LineFilterCtl.SetValue('date');
+        end;
         Note(P.LineCtl.Value() + ' ' + P.LastCtl.Value());
         P.Act.Invoke();
         Note(P.LineCtl.Value() + ' ' + P.LastCtl.Value());

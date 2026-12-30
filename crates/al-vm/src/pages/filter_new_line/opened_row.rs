@@ -27,6 +27,8 @@ enum EmptyView {
 struct FilterShape {
     /// The filters and the page have the cells of corpus PR 3115, which also measure a later row and a second filter.
     row_rule: bool,
+    /// The OnValidate removed the filter of a field.
+    removes: bool,
 }
 
 /// The filter groups with measured cells, each with the answers of group 0 (corpus PR 3099, "LT ORP Tests":
@@ -129,7 +131,10 @@ impl Session {
                 && !crate::records::same_filters(&l.opening_filters, &start.filters)
                 && !(sheet && l.kept_opened_row())
         };
-        if earlier.as_ref().is_some_and(moved) {
+        // A filter goes away on the modal Worksheet's view without rows alone (corpus PR 3099, "LT ORT Tests":
+        // `ModalFirst03_AllMoves`, the last move).
+        let on_empty = |l: &FilterLine| sheet && !l.on_row();
+        if earlier.as_ref().is_some_and(moved) || shape.removes && !earlier.as_ref().is_some_and(on_empty) {
             return Ok(false);
         }
         let mut line = match earlier.clone() {
@@ -255,16 +260,14 @@ impl Session {
                 .all(|a| start.filters.iter().any(|b| a.group == b.group && a.field == b.field));
         let values_changed =
             same_places && (modal_sheet || (!modal && !r.filters.is_empty() && r.filters.iter().all(one_of)));
-        // Corpus PR 3115, "LT ORW Tests": a filter set or changed on a field in or outside the key, of a List and of the modal
-        // Worksheet that run OnAfterGetRecord alone, and `CurrPage.Update(false)`. A filter that changes its group has no cell.
+        // Corpus PR 3115, "LT ORW Tests": a filter set or changed on a field outside the key or in the middle of it, of a List
+        // and of the modal Worksheet that run OnAfterGetRecord alone, and `CurrPage.Update(false)`. A filter that changes its
+        // group has no cell.
         let measured = |f: &FieldFilter| {
             header_filter_group(f)
                 && facts[f.field].class == al_ir::FieldClass::Normal
-                && (one_value(&f.expr)
-                    || matches!(
-                        f.expr,
-                        FilterExpr::Or(..) | FilterExpr::Range(..) | FilterExpr::Le(_) | FilterExpr::Ge(_) | FilterExpr::Gt(_)
-                    ))
+                && ![key.first(), key.last()].contains(&Some(&f.field))
+                && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Or(..) | FilterExpr::Range(..)))
         };
         let group_kept = |a: &FieldFilter| {
             same_places || !start.filters.iter().any(|b| a.field == b.field && a.group != b.group)
@@ -294,7 +297,8 @@ impl Session {
             && source_ok
             && (values_changed || row_rule)
             && Self::same_with_blob_bytes(&start.fields, &r.fields);
-        served.then_some(FilterShape { row_rule })
+        let removes = !start.filters.iter().all(|b| r.filters.iter().any(|a| a.field == b.field));
+        served.then_some(FilterShape { row_rule, removes })
     }
 
     /// `same_values`, where two Blobs are equal when their bytes are (corpus PR 3115, "LT ORW Tests": the `B_` and `C_` cells).
