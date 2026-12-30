@@ -27,6 +27,14 @@ pub(super) struct PartBefore {
     standing: Vec<Value>,
     /// The change counter of the database's store: a write to a stored table was not measured.
     database: u64,
+    /// The close read an earlier rebuild left, put back when this OnValidate changed nothing.
+    armed: Option<ArmedClose>,
+}
+
+#[derive(Debug, Clone)]
+struct ArmedClose {
+    refill: HostRefill,
+    read_at: (u64, bool, usize),
 }
 
 /// What the cells measured of one rebuild: the part's rows before and after, whether its procedure wrote them, and the
@@ -110,7 +118,15 @@ impl Session {
             } else {
                 None
             };
+            let armed = {
+                let mut p = part.borrow_mut();
+                p.reread_at_changes.take().map(|read_at| ArmedClose {
+                    refill: std::mem::take(&mut p.host_refill),
+                    read_at,
+                })
+            };
             before.push(PartBefore {
+                armed,
                 index: *index,
                 changes: self.store_changes(&rec),
                 keys,
@@ -159,6 +175,7 @@ impl Session {
         before: &[PartBefore],
         host_refreshed: bool,
     ) -> Result<(), Signal> {
+        self.keep_rebuild_close_reads(host, part_updates, before, host_refreshed)?;
         if host_refreshed || !self.rebuild_host_measured(host, idx) {
             return Ok(());
         }
@@ -279,6 +296,45 @@ impl Session {
                 p.host_refill = HostRefill::None;
                 p.reread_at_changes = None;
             }
+        }
+        Ok(())
+    }
+
+    /// A close read an earlier rebuild left stays only past an OnValidate that asked no refresh or update, wrote no store
+    /// and left each part's `Rec` on its row, as the one other control the cells set
+    /// (`OpenCard_RebuildThenOtherSet_ReadsNothingMore`, `OpenCard_NextAfterRebuildThenOtherSet_ReadsRowTwoAtClose`); no cell
+    /// has another, so the close then keeps main's path.
+    fn keep_rebuild_close_reads(
+        &mut self,
+        host: &St,
+        part_updates: &[(usize, bool)],
+        before: &[PartBefore],
+        host_refreshed: bool,
+    ) -> Result<(), Signal> {
+        if host_refreshed || !part_updates.is_empty() {
+            return Ok(());
+        }
+        let parts = host.borrow().parts.clone();
+        let mut armed = Vec::new();
+        for b in before {
+            let Some((_, part)) = parts.iter().find(|(i, _)| *i == b.index) else {
+                return Ok(());
+            };
+            let rec = self.page_rec(part);
+            if self.store_changes(&rec) != b.changes
+                || self.store.change_counter() != b.database
+                || !Self::same_key(&self.row_key(&rec)?, &b.standing)
+            {
+                return Ok(());
+            }
+            if let Some(a) = &b.armed {
+                armed.push((part, a));
+            }
+        }
+        for (part, a) in armed {
+            let mut p = part.borrow_mut();
+            p.host_refill = a.refill;
+            p.reread_at_changes = Some(a.read_at);
         }
         Ok(())
     }
