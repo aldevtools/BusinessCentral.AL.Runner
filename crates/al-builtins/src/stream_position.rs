@@ -30,10 +30,10 @@ impl Position {
         self.past_own_pdf = false;
     }
 
-    /// .NET read `at` bytes of the runtime's own PDF. The start is the same place in both PDFs.
-    pub fn set_past_own_pdf(&mut self, at: usize) {
-        self.set(at);
-        self.past_own_pdf = at > 0;
+    /// .NET was handed the runtime's own PDF on this stream. Refused from here on, wherever .NET left the stream: where Business
+    /// Central's stream stands after `PdfAttachmentManager` read its PDF was not measured.
+    pub fn read_as_own_pdf(&mut self) {
+        self.past_own_pdf = true;
     }
 
     /// Refuses `what`, which would show where the stream stands in the runtime's own PDF.

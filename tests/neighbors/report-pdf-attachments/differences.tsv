@@ -1,0 +1,10 @@
+# Main refuses every read of this PDF by "PDF Document" ("Incorrect file header"), so no row loses a pass on main.
+PATN Tests::EmptyList_ReadByClass	ASSUMED report-pdf-attachments,ran-after-refused-step (corpus PR 3107)
+PATN Tests::NewStreamAfterClassRead_EosAnswers	ASSUMED report-pdf-attachments,ran-after-refused-step (corpus PR 3107)
+PATN Tests::RefusedSecondSave_ListsTheEarlierFile	ASSUMED report-pdf-attachments (corpus PR 3107)
+PATN Tests::EmptyList_CopyStreamAfterClassRead	REFUSED CopyStream after .NET read the PDF of a report
+PATN Tests::EmptyList_ImportStreamAfterClassRead	REFUSED ImportStream after .NET read the PDF of a report
+PATN Tests::EmptyList_EosAfterClassRead	REFUSED InStream.EOS after .NET read the PDF of a report
+PATN Tests::OneFile_EosAfterClassRead	REFUSED InStream.EOS after .NET read the PDF of a report
+PATN Tests::EmptyList_PositionAfterClassRead	REFUSED a read of the content of a placeholder Pdf
+PATN Tests::EmptyList_PositionSetAfterClassRead	REFUSED a read of the content of a placeholder Pdf

@@ -1,0 +1,12 @@
+# gate: al-vm/src/reports/pdf_attachments.rs, measured (saved_bytes reads the Blob before)
+format	cells	Pdf
+target	cells	stream
+layout kind	cells	rdlc
+selection	cells	none
+custom	cells	false
+processing_only	cells	false
+blob before	cells	empty|own longer PDF
+trigger	rule
+call form	rule
+file count	rule	0|1|5
+relationship	rule	-1|4|9

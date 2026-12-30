@@ -1410,6 +1410,12 @@ Al-runner issue 11854. This uses the unknown size of the amendment of 2026-12-24
 
 ## Amendment 2026-12-30: the placeholder PDF holds the files that AL attached (Proposed)
 
+Status: Proposed. Text accepted by the supervisor on 2026-12-30; becomes Accepted when the conditions are met: only payload shapes
+with a named cell in corpus pull request 3107 are read, that pull request is green on the 27, 28 and 29 series before the merge, every
+pass carries `report-pdf-attachments` until a bump pins it, tests show the refusals below, and the finish run shows no lost pass.
+
+**The PDF bytes are not Business Central's. They never count as proof of a rendered PDF or of its bytes.**
+
 ### The problem
 
 A report can attach files to its PDF: its `OnPreRendering` trigger fills the `RenderingPayload`. Codeunit `PDF Document` reads them back
@@ -1432,8 +1438,8 @@ Everything runs under the assumption `report-pdf-attachments` until corpus pull 
 ### What stays refused
 
 - Reads of the raw PDF bytes: file specifications, relationships, XMP metadata, PDF/A entries.
-- `InStream.Position`, `CopyStream` and `ImportStream` from the place where `PdfAttachmentManager` left the stream: the length of Business
-  Central's PDF is not known.
+- `InStream.Position`, `InStream.EOS`, `CopyStream` and `ImportStream` on a stream that `PdfAttachmentManager` read: where Business
+  Central's stream stands then was not measured, and the length of its PDF is not known.
 
 ### Risk
 

@@ -1890,6 +1890,11 @@ fn in_eos_plain(r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     {
         return Err(crate::xml::uninitialized("InStream"));
     }
+    if let Some(Value::Library(_, h)) = r.as_deref()
+        && let LibraryValue::InStream(s) = &*h.borrow()
+    {
+        s.pos.refuse_past_own_pdf("InStream.EOS")?;
+    }
     if let Some(answer) =
         crate::placeholder_output::pdf_in(r.as_deref(), &mut [], crate::placeholder_output::PdfRead::Eos)
     {
