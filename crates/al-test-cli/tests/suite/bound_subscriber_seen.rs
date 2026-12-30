@@ -82,8 +82,12 @@ codeunit 69509 T
 
     local procedure Check(Want: Text; Got: Text) begin if Want <> Got then Error('want [%1] got [%2]', Want, Got); end;
     local procedure Save()
-    var Tmp: Record "BSS Row" temporary; Out: OutStream;
+    var R: Record "BSS Row"; Tmp: Record "BSS Row" temporary; Out: OutStream;
     begin
+        // A run without a row writes no Html.
+        R.DeleteAll();
+        R.Id := 1;
+        R.Insert();
         Tmp.Data.CreateOutStream(Out);
         Report.SaveAs(Report::"BSS Word", '', ReportFormat::Html, Out);
     end;
