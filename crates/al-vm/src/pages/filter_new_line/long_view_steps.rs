@@ -48,8 +48,9 @@ impl Session {
         control_call && line.after_error.as_ref().is_some_and(untouched)
     }
 
-    /// Before the next action the page reads itself again as after an action.
-    pub(super) fn filter_line_reload_after_error(&mut self, st: &St) -> Result<(), Signal> {
+    /// Before the next action the page reads itself again as after an action, and only then come the reads that every action
+    /// on a row starts with (the AErr cells: `R1-20;R1;R20-40;` then `R1;R1;A1/1`).
+    pub(in crate::pages) fn filter_line_reload_after_error(&mut self, st: &St) -> Result<(), Signal> {
         let failed = |l: &mut FilterLine| l.after_error.take().is_some();
         if !st.borrow_mut().filter_line.as_mut().is_some_and(failed) {
             return Ok(());

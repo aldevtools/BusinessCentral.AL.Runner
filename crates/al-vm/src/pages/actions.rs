@@ -999,6 +999,9 @@ impl Session {
             r?;
             st.borrow_mut().refresh.cancel();
         }
+        if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            self.filter_line_reload_after_error(st)?;
+        }
         // The client reads the row it stands on before an action runs (corpus
         // corpus:"PC Reads Probe"/Card_ReadsAfterEachAction and List_ReadsAfterEachAction: one
         // OnAfterGetRecord before the action's own trigger, only when the row is not dirty, which has

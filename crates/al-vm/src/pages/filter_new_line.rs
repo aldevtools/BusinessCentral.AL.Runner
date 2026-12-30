@@ -677,6 +677,9 @@ impl Session {
         // A filter the OnValidate left as it was may have any form (BC 28.5, some of these cells are in corpus pull request 2937:
         // the b_VN, b_VB, b_ON and b_OB cells: a SourceTableView filter, and one of OnOpenPage next to it, change nothing).
         let same_filter_before = |f: &FieldFilter| crate::records::has_filter(&start.filters, f);
+        // From the row of a long view also a range with both ends, to a view that has rows.
+        let measured = |f: &FieldFilter| single(f) || same_filter_before(f);
+        let bounded = |f: &FieldFilter| matches!(f.expr, FilterExpr::Range(Some(_), Some(_)));
         // The Clear cells of `list-header-filter-new-line`.
         let filled = st.borrow().filter_line.as_ref().is_some_and(|l| l.bookmark.is_some());
         let same_places = (!now.is_empty() || (again && filled))
@@ -691,7 +694,7 @@ impl Session {
             || !Self::same_values(&start.fields, &rec.borrow().fields)
             || !now
                 .iter()
-                .all(|f| !key.contains(&f.field) && (single(f) || same_filter_before(f)))
+                .all(|f| !key.contains(&f.field) && (measured(f) || (on_row && bounded(f))))
             || (!again && crate::records::same_filters(&start.filters, &now))
         {
             return Ok(false);
@@ -704,7 +707,7 @@ impl Session {
             return self.torn_down_on_error(st, served);
         }
         let after_next = st.borrow().filter_line.as_ref().is_some_and(|l| l.moved_next);
-        if (rows == 0 && !stays) || (rows > 0 && on_row) || (on_row && after_next) {
+        if (rows == 0 && !stays) || (rows > 0 && on_row) || (on_row && after_next) || !now.iter().all(measured) {
             return Ok(false);
         }
         let earlier = st.borrow_mut().filter_line.take();
