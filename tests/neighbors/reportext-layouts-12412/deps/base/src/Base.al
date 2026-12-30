@@ -124,6 +124,64 @@ report 50418 "RLN Excel ExtRdlc"
     dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
 }
 
+// A rendering default of type RDLC or Word, extended by another app with a layout property (review round 7).
+report 50420 "RLN RR ExtRdlc"
+{
+    DefaultRenderingLayout = R1;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(R1) { Type = RDLC; LayoutFile = './l/b420.rdlc'; } }
+}
+
+report 50421 "RLN RR ExtWord"
+{
+    DefaultRenderingLayout = R1;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(R1) { Type = RDLC; LayoutFile = './l/b421.rdlc'; } }
+}
+
+report 50422 "RLN RR ExtExcel"
+{
+    DefaultRenderingLayout = R1;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(R1) { Type = RDLC; LayoutFile = './l/b422.rdlc'; } }
+}
+
+report 50423 "RLN RW ExtRdlc"
+{
+    DefaultRenderingLayout = W1;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(W1) { Type = Word; LayoutFile = './l/b423.docx'; } }
+}
+
+report 50424 "RLN RW ExtWord"
+{
+    DefaultRenderingLayout = W1;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(W1) { Type = Word; LayoutFile = './l/b424.docx'; } }
+}
+
+report 50425 "RLN RW ExtExcel"
+{
+    DefaultRenderingLayout = W1;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(W1) { Type = Word; LayoutFile = './l/b425.docx'; } }
+}
+
+// Declarations no cell has with a layout property of another app: the run keeps main's answer.
+report 50426 "RLN DW OwnRdlc"
+{
+    DefaultLayout = Word;
+    RDLCLayout = './l/b426.rdlc';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+report 50427 "RLN DR OwnWord"
+{
+    DefaultLayout = RDLC;
+    WordLayout = './l/b427.docx';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
 // The base report of another app, as the document reports of the Base Application: a request page with SaveValues, a rendering
 // section with several layouts, a Word default.
 report 50400 "RLN Other App"
