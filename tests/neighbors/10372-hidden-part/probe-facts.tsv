@@ -1,0 +1,44 @@
+# axis	value	cell
+visible at the ask	no	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+visible at the ask	yes	corpus:pending local cell C06 (BC adds nothing; the gate keeps the earlier answer)
+Visible calls a procedure	no	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+Visible calls a procedure	yes	NOT MEASURED a Visible expression that calls a procedure
+call	UpdateFalse	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+call	UpdateTrue	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateTrue_OpenEdit_SameAsNoUpdate
+call	no argument	corpus-pr3098:"USP Source-less Part Tests"/UpdateWithoutArgument_AddsNothing
+route	OpenEdit	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+route	OpenView	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenView_SameAsNoUpdate
+route	Trapped	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_Trapped_SameAsNoUpdate
+route	OpenNew	NOT MEASURED OpenNew
+route	RunModal	NOT MEASURED RunModal
+host ask beside	none	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+host ask beside	Update or SaveRecord	NOT MEASURED a host Update or SaveRecord beside the ask
+shown before the ask	never	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+shown before the ask	by SetValue	corpus-pr3098:"USP Source-less Part Tests"/SetValueShowHideBeforeAsk_UpdateFalse_AddsNothing and corpus-pr3098:"USP Source-less Part Tests"/SetValueShowHideBeforeAsk_UpdateTrue_AddsNothing
+shown before the ask	inside the action	corpus-pr3098:"USP Source-less Part Tests"/ActionShowsAndHidesBeforeAsk_AddsNothing and corpus-pr3098:"USP Source-less Part Tests"/ActionShowsAndHidesAfterAsk_AddsNothing
+how it is hidden	variable	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+how it is hidden	literal false	corpus-pr3098:"USP Source-less Part Tests"/PartVisibleLiteralFalse_AddsNothing
+how it is hidden	hidden group	corpus-pr3098:"USP Source-less Part Tests"/PartInHiddenGroup_AddsNothing
+part page type	CardPart	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+part page type	ListPart	corpus-pr3098:"USP Source-less Part Tests"/HiddenListPart_AddsNothing
+host page type	Card	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+host page type	Document	corpus-pr3098:"USP Source-less Part Tests"/DocumentHostWithSourceTable_AddsNothing
+host page type	List	corpus-pr3098:"USP Source-less Part Tests"/ListHostWithSourceTable_AddsNothing
+host page type	Worksheet	corpus-pr3098:"USP Source-less Part Tests"/WorksheetHostWithSourceTable_AddsNothing
+asked from	action	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+asked from	row trigger after the action	corpus-pr3098:"USP Source-less Part Tests"/AskFromHostOnAfterGetRecord_AddsNothing and corpus-pr3098:"USP Source-less Part Tests"/AskFromHostOnAfterGetCurrRecord_UpdateFalse_AddsNothing and corpus-pr3098:"USP Source-less Part Tests"/AskFromHostOnAfterGetCurrRecord_UpdateTrue_AddsNothing
+parts that ask	one	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+parts that ask	two	corpus-pr3098:"USP Source-less Part Tests"/TwoHiddenPartsInOneAction_UpdateFalse_AddsNothing and corpus-pr3098:"USP Source-less Part Tests"/TwoHiddenPartsInOneAction_UpdateTrue_AddsNothing
+part triggers	some	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+part triggers	none	corpus-pr3098:"USP Source-less Part Tests"/PartWithoutTriggers_AddsNothing
+shown before the ask	at open, hidden by the asking action	corpus-pr3098:"USPM Host Move Tests"/CardPartShownAtOpenThenHidden_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/ListPartShownAtOpenThenHidden_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/ActionHidesPartShownAtOpen_ThenAsks_AddsNothing
+asked from	page event subscriber, page extension action	corpus-pr3098:"USPM Host Move Tests"/AskFromPageEventSubscriber_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/AskFromPageExtensionAction_AddsNothing
+later host move	Next, Previous, GoToKey	corpus-pr3098:"USPM Host Move Tests"/AskThenHostNextAndPrevious_UpdateFalse_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/AskThenHostNextAndPrevious_UpdateTrue_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/AskThenHostGoToKey_AddsNothing
+sort direction	set by the asking action	corpus-pr3098:"USPM Host Move Tests"/ActionSortsAscendingHostDescending_ThenAsks_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/ActionSortsDescendingHostDescending_ThenAsks_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/ActionSortsDescendingHostAscending_ThenAsks_AddsNothing
+host source table	no	corpus-pr3098:"USP Source-less Part Tests"/CardHostWithoutSourceTable_SetValueShowHide_AddsNothing
+host page type	Document without a source table	corpus-pr3098:"USP Source-less Part Tests"/DocumentHostWithoutSourceTable_AddsNothing
+host row triggers	none	corpus-pr3098:"USP Source-less Part Tests"/CardHostWithoutRowTriggers_AddsNothing
+later host move	none	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+sort direction	as the page declares it	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+host source table	yes	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+host row triggers	some	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate

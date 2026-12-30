@@ -253,6 +253,8 @@ pub(crate) struct NextCall {
     pub(crate) origins: Vec<ArgOrigin>,
     /// The call names a receiver (`Rec.Proc(Rec)`), not the bare `Proc(Rec)`.
     pub(crate) receiver: bool,
+    /// The `var` arguments that are the caller's own `Rec` (`Session::own_record_args`), for the callee's frame.
+    pub(crate) own_records: Vec<(usize, crate::variant_copy::OwnRecord)>,
 }
 
 /// Where an argument of a call comes from, as far as the by-value view asks ([`Session::by_value_arg_origins`]).

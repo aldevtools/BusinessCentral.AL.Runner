@@ -147,7 +147,7 @@ impl Session {
                         Some(al_builtins::value::RtType::Variant)
                     );
                     let copy = if variant {
-                        self.record_into_variant(&rc)
+                        self.record_handed_on(&rc)
                     } else {
                         self.record_by_value_unmeasured(&rc)
                     };
