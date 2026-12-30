@@ -61,6 +61,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: a condition's field.
 - `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: a filter value.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field with translated captions.
+- `evaluate/separated_time.rs`: Clock texts with separated fields. Entries: `separated_time`, `clock_after_date`.
+- `evaluate/separated_time/after_date.rs`: The statement error after a date, by measured text. Entry: `statement_error`.
 - `metadata_not_found.rs`: MetadataNotFound error text. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
@@ -228,6 +230,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/` (190 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `pages/action_save.rs`: Whether the client saves around a page action. Entry: `client_saves_after_action`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
+- `pages/filter_new_line/client_list.rs`: Moves in the list after SaveRecord alone. Entry: `list_move`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
@@ -239,7 +242,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `flowfield_validate.rs`: FlowField `Validate`.
 - `flowfields.rs`: FlowFields, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
+- `group1_sessions/forms.rs`: Group 1 forms of corpus PR 2446. Entry: `Session::forms_read`.
 - `group1_sessions/key_entry.rs`: Another record's read of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
+- `group1_sessions/main_rows.rs`: Rows read without the group 1 set, beside a refused call. Entry: `Session::keep_main_rows`.
+- `group1_sessions/running_export.rs`: The group 1 set changes while an XmlPort reads the table. Entry: `Session::group1_export_view`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for all client types. Entry: `Session::get_url`.
 - `geturl/base.rs`: The base of a `GetUrl` address. Entry: `Session::url_base`.
@@ -363,6 +369,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `typed_boolean.rs`: Boolean into a FieldRef of another type. Entry: `typed_boolean_write`.
 - `variant_copy.rs`: Temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
+- `xmlports/group1_reads.rs`: One pass of an export over a table with a group 1 set. Entry: `xp_in_pass`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
 - `xmlports/linked_rows.rs`: Whether a read of a linked export element gets other rows without its two rules. Entry: `xp_noted_read`.
 - `xmlports/pass.rs`: Table element passes of an export: row loop, start view, link filters.

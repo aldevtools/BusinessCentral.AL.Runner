@@ -228,11 +228,13 @@ mod choice_entry;
 pub(crate) mod client_part_filters;
 mod closed_on_no_row;
 mod document_handler_error;
+mod event_raise_sites;
 mod filter;
 mod filter_enum;
 mod filter_enum_text;
 mod filter_eq_text;
 mod filter_link_numbers;
+mod filter_new_line;
 mod filter_option_ne;
 mod filter_reading;
 mod find_field;
@@ -368,6 +370,7 @@ mod show_mandatory;
 mod stored_key_write;
 use lookup_editable::LookupLock;
 mod lookup_next;
+mod lookup_ok_assigned;
 mod lookup_refresh;
 mod lookup_start;
 mod lookup_trigger;
@@ -471,6 +474,7 @@ mod typed_handler_temp;
 mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
+mod validation_left;
 mod walk_parts;
 pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
@@ -513,12 +517,11 @@ impl Session {
     }
 
     /// Whether every page whose `Rec` is `rc` passes `measured`; true for the record of no page. The pages are those with an
-    /// instance (`EventState::pages_with_instance`) and the TestPage variables a trap gave the instance of the page AL code
-    /// ran (`PageClients::trap_adopted`). False when the state of one of them cannot be read now (code is changing it).
+    /// instance (`Session::page_states_with_instance`). False when the state of one of them cannot be read now (code is
+    /// changing it).
     pub(crate) fn every_page_holding_rec(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
         let objects = &self.engine.program.objects;
-        let pages = self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted);
-        pages.filter_map(std::rc::Weak::upgrade).all(|st| {
+        self.page_states_with_instance().all(|st| {
             let Ok(s) = st.try_borrow() else {
                 return false;
             };

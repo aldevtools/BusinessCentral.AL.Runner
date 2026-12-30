@@ -1,5 +1,6 @@
 use super::*;
 use crate::pages::close_save_failed::Route;
+use crate::pages::lookup_ok_assigned::refuse_raising_query;
 use crate::pages::page_run_close::PageRunClose;
 use crate::pages::platform_close::action_value;
 use crate::state::ImmediateErrors;
@@ -228,6 +229,7 @@ impl Session {
         self.read_refilled_parts_on_close(st)?;
         self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
+        self.filter_line_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);
@@ -459,6 +461,7 @@ impl Session {
                 let shown = self.ui_message(e.message);
                 let mut shown = self.request_ext_query_error_shown(st, shown);
                 if let Err(Signal::Error(delivery)) = &mut shown {
+                    refuse_raising_query(st)?;
                     st.borrow_mut()
                         .close
                         .query_message_failed(delivery, &mut self.pages.query_message_deliveries);
@@ -482,7 +485,11 @@ impl Session {
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
-        if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
+        let allowed = self.page_event(st, "onqueryclosepageevent", Some(true), None);
+        if matches!(allowed, Err(Signal::Error(_))) {
+            refuse_raising_query(st)?;
+        }
+        if !allowed? {
             st.borrow_mut().close.refused_by_subscriber();
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
