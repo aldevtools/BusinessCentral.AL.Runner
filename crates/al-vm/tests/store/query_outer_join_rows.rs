@@ -280,19 +280,18 @@ fn a_right_join_keeps_which_text_rows_count_as_unlinked() {
     assert_eq!(text(run(SRC, "RightByNote")), "0:13 1:11 1:15 2:12 3:14 ");
 }
 
-/// A link that passes over the missing child and a child with a row counts only the missing one: the steps of
-/// corpus-pr3045:"LT SK Tests"/SkipLink_Code, then an ordinary link further out (assumption
-/// `query-outer-join-column-filter`).
+/// A link past the missing child and a dataitem with a row reads the parent
+/// (corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastPresentThird, LinkPastPresentThirdViaChild).
 #[test]
 fn a_link_past_a_missing_and_a_present_child_leaves_the_join_outer() {
     assert_eq!(text(run(SRC, "SkipPastPresentChild")), "1:0:11:1 ");
     assert_eq!(text(run(SRC, "SkipBelowDefaultChild")), "1:0:9:1 ");
 }
 
-/// Where the rows read make a link pass over two missing dataitems (not measured), the query keeps the inner join for
-/// every parent.
+/// A link past two missing dataitems reads the parent the same way
+/// (corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastMissingThird, LinkPastMissingThirdViaChild).
 #[test]
-fn a_link_past_two_missing_children_keeps_the_inner_join() {
-    assert_eq!(text(run(SRC, "SkipPastTwoMissing")), "2:2:11:2 ");
-    assert_eq!(text(run(SRC, "SkipBelowNoDefaultChild")), "");
+fn a_link_past_two_missing_children_leaves_the_join_outer() {
+    assert_eq!(text(run(SRC, "SkipPastTwoMissing")), "1:0:11:1 2:2:11:2 3:0:0:3 ");
+    assert_eq!(text(run(SRC, "SkipBelowNoDefaultChild")), "1:0:0:1 ");
 }

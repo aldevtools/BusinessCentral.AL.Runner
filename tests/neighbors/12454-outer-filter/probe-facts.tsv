@@ -64,7 +64,11 @@ read route under the rule	Read	corpus-pr3045:"LT SK Tests"/SkipLink_Integer
 parts of a link	one type	corpus-pr3045:"LT SK Tests"/SaveAsCsv_MixedLink_Text
 parts of a link	two types	NOT MEASURED two link parts of different types
 missing dataitems a link skips	one	corpus-pr3045:"LT SK Tests"/SkipLink_Integer
-missing dataitems a link skips	two	NOT MEASURED more than one skipped level
+missing dataitems a link skips	two	corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastMissingThird
+row past the missing child	third links to the parent, has a row	corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastPresentThird
+row past the missing child	third links to the parent, no row	corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastMissingThird
+row past the missing child	third links to the child, default row	corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastPresentThirdViaChild
+row past the missing child	third links to the child, no row	corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastMissingThirdViaChild
 missing dataitems a link skips	the first	NOT MEASURED the skipped item is the first dataitem
 session type link under a right outer join	no	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_DateTime
 session type link under a right outer join	yes	NOT MEASURED DateTime, Time, Duration or RecordId below a right outer join

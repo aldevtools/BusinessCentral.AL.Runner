@@ -10,7 +10,8 @@ link past a missing child	cells	Code|Text|Integer|Boolean|Option|Enum|Date|DateT
 full outer join below a missing child	rule	DateTime|Code
 read route under the rule	rule	Read|SaveAsCsv
 parts of a link	cells	one type
-missing dataitems a link skips	cells	one
+missing dataitems a link skips	rule	one|two
+row past the missing child	rule	third links to the parent, has a row|third links to the parent, no row|third links to the child, default row|third links to the child, no row
 session type link under a right outer join	cells	no
 missing dataitem the link reads	rule	first|below the first|none, a skipped parent
 filter over a FlowField	cells	no

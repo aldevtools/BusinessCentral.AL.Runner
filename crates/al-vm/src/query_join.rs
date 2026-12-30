@@ -241,8 +241,9 @@ impl Session {
     /// Whether the probe measures the link of the dataitem at `level` where `missing` says which dataitems above it have no
     /// row. One rule for every measured type: a part that reads a row compares its value, a part that reads a missing
     /// dataitem compares the type default, and every part must match (corpus PR 3045, "LT OL Link Tests", "LT SK Tests").
-    /// Not measured: parts of two types, a part that skips more than one missing dataitem, the missing first dataitem for
-    /// types other than Code and Integer (it matches nothing), and the session types under a right outer join.
+    /// The dataitems between, with or without a row, change nothing (corpus PR 3045, "REC OFSP Skip Past Tests").
+    /// Not measured: parts of two types, the missing first dataitem for types other than Code and Integer (it matches
+    /// nothing), and the session types under a right outer join.
     fn missing_link_measured(&self, def: &ir::Query, level: usize, missing: impl Fn(usize) -> bool) -> bool {
         use RtType::{
             BigInteger, Boolean, Code, Date, DateTime, Decimal, Duration, Enum, Guid, Integer, Library, Option, Text,
@@ -261,10 +262,7 @@ impl Session {
             };
             let (own, source) = (field(level, *own), field(linked, *theirs));
             let kind = std::mem::discriminant(own);
-            if kind != std::mem::discriminant(source)
-                || *first_part.get_or_insert(kind) != kind
-                || (linked + 1..level).filter(|&i| missing(i)).count() > 1
-            {
+            if kind != std::mem::discriminant(source) || *first_part.get_or_insert(kind) != kind {
                 return false;
             }
             if missing(linked) && !holds_default(linked) {

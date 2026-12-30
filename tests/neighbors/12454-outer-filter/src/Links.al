@@ -413,7 +413,7 @@ codeunit 52242 "NL Link Tests"
     end;
 
     [Test]
-    procedure TwoSkippedLevels_MainAnswer()
+    procedure TwoSkippedLevels()
     var
         Q: Query "NL Skip Two Levels";
         R: Text;
@@ -452,7 +452,7 @@ codeunit 52242 "NL Link Tests"
     end;
 
     [Test]
-    procedure SkipPastMissingChild_MainAnswer()
+    procedure SkipPastMissingChild()
     var
         Q: Query "NL Past Missing";
         R: Text;
@@ -478,7 +478,7 @@ codeunit 52242 "NL Link Tests"
     end;
 
     [Test]
-    procedure SkipPastMissingChild_ChildLinksToFiltered_MainAnswer()
+    procedure SkipPastMissingChild_ChildLinksToFiltered()
     var
         Q: Query "NL Past Missing Via Child";
         R: Text;
