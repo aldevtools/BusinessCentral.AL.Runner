@@ -176,6 +176,8 @@ struct CallStart {
     stored: Option<Vec<Value>>,
     /// What an action on a row of a long view does to the page's table (`long_view.rs`).
     watch: Option<Rc<crate::table_watch::TableWatch>>,
+    /// That row was the first of the view.
+    first: bool,
 }
 
 /// Where an action on the line left the page (`Session::filter_line_after_action`).
@@ -203,6 +205,7 @@ impl CallStart {
             saves: Vec::new(),
             stored: None,
             watch: None,
+            first: false,
         }
     }
 }
@@ -1214,12 +1217,17 @@ impl Session {
 
     /// The row nearest the blank Rec `rec`, in the order of the view: `Find('=><')`. `None`: the view has no row.
     fn nearest_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
+        self.find_row(rec, "=><")
+    }
+
+    /// A copy of `rec` on the row of the view that `Find(which)` goes to.
+    fn find_row(&mut self, rec: &Rec, which: &str) -> Result<Option<Rec>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         let found = self.record_op(
             al_builtins::record_op::RecordOp::Find,
             &probe,
-            &mut [Value::Text("=><".into())],
+            &mut [Value::Text(which.into())],
         )?;
         Ok(matches!(found, Value::Boolean(true)).then_some(probe))
     }

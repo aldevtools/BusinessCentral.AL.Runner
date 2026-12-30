@@ -70,6 +70,7 @@ impl Session {
         let table = self.table(&rec)?.object;
         line.at_call = Some(CallStart {
             watch: Some(self.watch_table(table, &rec)),
+            first: self.find_row(&rec, "<")?.is_none(),
             ..CallStart::of(&rec)
         });
         st.borrow_mut().filter_line = Some(line);
@@ -79,18 +80,25 @@ impl Session {
     /// After that trigger, when its code left Rec and its filters as they were, called nothing of `CurrPage` but
     /// `Update(false)`, and wrote to the page's table only by `Insert`, `Modify` or `Delete` of a record variable, committed or
     /// not: the page reads the row, fills from it and stays on it (the Add*, ReadRec and UpdateOnly cells of
-    /// corpus-pr3052:"HLV Action Tests"; the Commit cells of corpus-pr3080:"HLC Commit Tests"). Every other action
+    /// corpus-pr3052:"HLV Action Tests"; the Commit cells of corpus-pr3080:"HLC Commit Tests"). When it
+    /// deleted that row, the first of the view, the page goes to the next one (its DeleteRow cells). Every other action
     /// has no cell, and neither has a view that the loads now read to its end.
     pub(super) fn long_view_after_action(&mut self, st: &St, mut line: FilterLine) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let row = match (line.at_call.take(), &line.cursor) {
-            (Some(start), Some(key)) if self.long_view_action_kept(st, &start)? => self.row_in_view(&rec, key)?,
-            _ => None,
-        };
+        let (mut row, mut deleted) = (None, false);
+        if let (Some(start), Some(key)) = (line.at_call.take(), &line.cursor)
+            && self.long_view_action_kept(st, &start)?
+        {
+            row = self.row_in_view(&rec, key)?;
+            if row.is_none() && start.first && self.row_by_key(&rec, key)?.is_none() {
+                deleted = true;
+                row = self.find_row(&rec, ">")?;
+            }
+        }
         let Some(row) = row else {
             return unsupported(UPDATE_ON_NO_ROW);
         };
-        let served = self.long_view_read_again(st, &mut line, &row);
+        let served = self.long_view_read_again(st, &mut line, &row, deleted);
         if !self.torn_down_on_error(st, served)? {
             return unsupported(UPDATE_ON_NO_ROW);
         }
@@ -120,12 +128,27 @@ impl Session {
             && self.same_stored_fields(&rec, &r.fields, &start.fields)?)
     }
 
-    /// `false`: the loads reached the end of the view.
-    fn long_view_read_again(&mut self, st: &St, line: &mut FilterLine, row: &Rec) -> Result<bool, Signal> {
+    /// `deleted`: the page stood on the first row, the action deleted it, and `row` is the one after it. The page goes to that
+    /// row, which must be the first now, before it fills. `false`: no rule, or the loads reached the end of the view.
+    fn long_view_read_again(
+        &mut self,
+        st: &St,
+        line: &mut FilterLine,
+        row: &Rec,
+        deleted: bool,
+    ) -> Result<bool, Signal> {
         let mut view = self.client_view(row)?;
         let at = view.at;
+        if deleted && at > 0 {
+            return Ok(false);
+        }
         Self::off_the_line(st);
-        view.held[at] = Some(self.client_read(st, line, &view.rows[at])?);
+        if deleted {
+            self.client_current(st, line, &view.rows[at])?;
+            self.client_stand(st, line, &mut view, at)?;
+        } else {
+            view.held[at] = Some(self.client_read(st, line, &view.rows[at])?);
+        }
         if self.client_fill(st, line, &mut view, true)? {
             return Ok(false);
         }
