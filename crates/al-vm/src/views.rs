@@ -668,6 +668,10 @@ impl Session {
                     .iter()
                     .any(|b| flow_filter(b) && (a.field < b.field || number(a) < number(b)))
         });
+        let find_error = matches!(reader, FiltersOf::FindError { .. });
+        if !pair && find_error && crate::filter_order::formula_less_flowfield(&filters, &schema.fields) {
+            return filters;
+        }
         let r = rec.borrow();
         let set_at = |f: &FieldFilter| r.filters.iter().position(|g| g.field == f.field && g.group == f.group);
         let own = |f: &FieldFilter| schema.fields[f.field].declared_in == Some(t.object);

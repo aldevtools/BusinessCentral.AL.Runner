@@ -299,3 +299,73 @@ fn without_the_pair_getfilters_keeps_field_order() {
     );
     assert_eq!(run("NormalAndFlowField"), ("Name: a, Total: 0".to_string(), false));
 }
+
+const SYSTEM_AND_BARE: &str = r#"
+table 50347 Named
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Bare; Decimal) { FieldClass = FlowField; }
+        field(3; Name; Text[20]) { }
+        field(4; "Day Filter"; Integer) { FieldClass = FlowFilter; }
+    }
+    keys { key(PK; Id) { } }
+}
+
+codeunit 50348 U
+{
+    procedure UserNameListing(): Text
+    var
+        Row: Record Named;
+    begin
+        Row.SetRange("Day Filter", 1);
+        Row.SetRange(SystemCreatedByUserName, 'u');
+        Row.SetRange(SystemCreatedAt, 0DT);
+        Row.SetRange(Name, 'a');
+        exit(Row.GetFilters());
+    end;
+
+    procedure BareInAFindError()
+    var
+        Row: Record Named;
+    begin
+        Row.SetRange(Name, 'a');
+        Row.SetRange(Bare, 0);
+        Row.FindFirst();
+    end;
+}
+"#;
+
+/// The BC 29 series: a user-name system field stands with the system fields, behind the stored fields and before the
+/// FlowFilters, in field number order (assumption `filter-list-class-order`, corpus PR 3097).
+#[test]
+fn a_user_name_system_field_lists_with_the_system_fields() {
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("29.0").unwrap());
+    let apps = vec![al_testkit::app(SYSTEM_AND_BARE)];
+    let (ws, l) = al_sema::lower::compile_for(apps, &Default::default(), &target);
+    assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+    let mut built = al_testkit::Built::with(l, |e| e.target = Some(target));
+    assumptions::clear_hits();
+    let out = text(built.run_in("U", "UserNameListing"));
+    assert!(!assumptions::take_hits().is_empty());
+    let at = |name: &str| out.find(name).unwrap_or_else(|| panic!("{name} in {out}"));
+    let order = [at("Name: a"), at("Created At"), at("(User Name)"), at("Day Filter")];
+    assert!(order.is_sorted(), "{out}");
+}
+
+/// BC raises another error for a FindFirst with a filter on a FlowField without a CalcFormula and shows no filter list, so
+/// the runner's list keeps field order and no assumption.
+#[test]
+fn a_find_error_with_a_formula_less_flowfield_keeps_field_order() {
+    assumptions::clear_hits();
+    match run_in(SYSTEM_AND_BARE, "U", "BareInAFindError") {
+        Err(Signal::Error(e)) => assert!(
+            e.message.ends_with("Filters: Bare: 0, Name: a"),
+            "{}",
+            e.message
+        ),
+        other => panic!("{other:?}"),
+    }
+    assert!(assumptions::take_hits().is_empty());
+}
