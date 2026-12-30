@@ -1,0 +1,17 @@
+# gate: al-vm/src/query_join.rs, missing_row_measured, Session::missing_link_measured, Session::link, Session::settle_joins
+stored column type under the join	cells	Code|Text|Integer|Boolean|Option|Enum|Date|Decimal
+filter state of the column	cells	static|set at run time|removed at run time
+join of the filtered item	cells	left|default|full
+element	rule	filter|column
+filtered dataitem	rule	first|other
+joins after the filtered join	rule	none|left|inner|cross|right|full
+link from a dataitem without a row	cells	Code|Text|Integer|Boolean|Option|Enum|Date|DateTime|Time|Duration|Decimal|Guid|BigInteger|RecordId
+link past a missing child	cells	Code|Text|Integer|Boolean|Option|Enum|Date|DateTime|Time|Duration|Decimal|Guid|BigInteger|RecordId
+full outer join below a missing child	rule	DateTime|Code
+read route under the rule	rule	Read|SaveAsCsv
+parts of a link	cells	one type
+missing dataitems a link skips	rule	one|two
+row past the missing child	rule	third links to the parent, has a row|third links to the parent, no row|third links to the child, default row|third links to the child, no row
+session type link under a right outer join	cells	no
+missing dataitem the link reads	rule	first|below the first|none, a skipped parent
+filter over a FlowField	cells	no
