@@ -19,6 +19,7 @@ use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, GLOBAL_GROUP, OR_GROUP, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
 use std::cell::RefCell;
@@ -57,6 +58,14 @@ pub(crate) enum FiltersOf {
     /// The text of a Find error. `hides_lone_mark`: the Find form is one whose error was measured on a record with
     /// MarkedOnly and no field filter (FindFirst, FindLast, FindSet, `Find` with `=`, `-` or `+`).
     FindError { hides_lone_mark: bool },
+}
+
+impl FiltersOf {
+    /// The reader of the error of `method`, a Find form with the search string `which`.
+    pub(crate) fn find_error(method: RecordOp, which: &str) -> Self {
+        let hides_lone_mark = method != RecordOp::Find || matches!(which, "=" | "-" | "+");
+        Self::FindError { hides_lone_mark }
+    }
 }
 
 impl Session {

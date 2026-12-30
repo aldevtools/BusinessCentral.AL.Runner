@@ -24,10 +24,20 @@ table 77301 "NB FO Head"
         }
         field(4; Flag; Boolean) { }
         field(5; Name; Text[20]) { }
+        field(6; Bare; Integer) { FieldClass = FlowField; }
+        field(7; "Late Filter"; Integer) { FieldClass = FlowFilter; }
     }
     keys
     {
         key(PK; Id) { }
+    }
+}
+
+tableextension 77303 "NB FO Head Ext" extends "NB FO Head"
+{
+    fields
+    {
+        field(77304; Extra; Integer) { }
     }
 }
 
@@ -109,6 +119,70 @@ codeunit 77302 "NB FO Tests"
     end;
 
     [Test]
+    procedure RowVersionNextToStoredField()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Name, 'a');
+        Head.SetFilter(SystemRowVersion, '>%1', 0);
+        Error('%1 ## %2 ## %3', Head.GetFilters(), Head.GetView(true), Head.GetView(false));
+    end;
+
+    [Test]
+    procedure RowVersionViewRoundTrip()
+    var
+        Head: Record "NB FO Head";
+        Other: Record "NB FO Head";
+        Numbers: Record "NB FO Head";
+    begin
+        Head.SetFilter(SystemRowVersion, '>%1', 5);
+        Other.SetView(Head.GetView(true));
+        Numbers.SetView(Head.GetView(false));
+        Error('%1 ## %2', Other.GetFilter(SystemRowVersion), Numbers.GetFilter(SystemRowVersion));
+    end;
+
+    [Test]
+    procedure FilterPageBuilderKeepsRowVersionName()
+    var
+        Head: Record "NB FO Head";
+        Builder: FilterPageBuilder;
+    begin
+        Head.SetFilter(SystemRowVersion, '>%1', 5);
+        Builder.AddRecord('Head', Head);
+        Error('%1', Builder.GetView('Head', false));
+    end;
+
+    [Test]
+    procedure FormulaLessFlowFieldWithFlowFilter()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(Bare, '1');
+        Head.SetFilter("Late Filter", '2');
+        Error('%1', Head.GetFilters());
+    end;
+
+    [Test]
+    procedure SystemModifiedAtWithExtensionField()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(SystemModifiedAt, '<>%1', 0DT);
+        Head.SetRange(Extra, 1);
+        Error('%1', Head.GetView(false));
+    end;
+
+    [Test]
+    procedure UserNameFieldKeepsPositionOrder()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(SystemCreatedByUserName, 'x');
+        Head.SetRange(Extra, 1);
+        Error('%1', Head.GetFilters());
+    end;
+
+    [Test]
     procedure FlowFieldSetBeforeStoredField()
     var
         Head: Record "NB FO Head";
@@ -116,5 +190,15 @@ codeunit 77302 "NB FO Tests"
         Head.SetFilter(Total, '1');
         Head.SetRange(Name, 'a');
         Error('%1', Head.GetFilters());
+    end;
+
+    // Last: the runner stops here on both sides.
+    [Test]
+    procedure MarkedOnlyFindGreaterKeepsItsText()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.MarkedOnly(true);
+        Head.Find('=>');
     end;
 }

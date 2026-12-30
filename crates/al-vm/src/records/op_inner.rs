@@ -1213,9 +1213,7 @@ impl Session {
                     // corpus:"PA Event Contracts"/RecordErrors_GetMissing_TestField_Modify (FindFirst, FindLast, FindSet
                     // with a filter): the text lists the filters; without one it is not pinned.
                     None => {
-                        let hides_lone_mark = method != RecordOp::Find || matches!(which.as_str(), "=" | "-" | "+");
-                        let reader = crate::views::FiltersOf::FindError { hides_lone_mark };
-                        let filters = self.get_filters(rec, &t, reader)?;
+                        let filters = self.get_filters(rec, &t, crate::views::FiltersOf::find_error(method, &which))?;
                         // Without a filter the table itself is empty, on every version: FindFirst and FindLast
                         // corpus:"LT P68 Empty Finds"/Empty_Asserterror_FindFirst_FindLast ( passes on the BC 27 oracle
                         // too), FindSet corpus:"LT ErT Trigger Errors"/ModifyAllWithTriggerError and corpus:"LT P68 Empty Finds"/Empty_Composite_Table_Unused_Result.
