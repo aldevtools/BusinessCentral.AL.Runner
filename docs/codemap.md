@@ -141,6 +141,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
 - `load_write_mark.rs`: whether AL wrote to a record variable. Entry: `WriteMark`.
 - `value.rs`: Runtime values (ADR-010).
+- `value_version_entry_tests.rs`: Tests of `VersionEntry`. Entry: none.
 - `version.rs`: Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: The XML types. Entry: `native_for`. Also `search_eq.rs`
@@ -307,6 +308,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `queries.rs`: Query objects. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
+- `query_join.rs`: Joins of a query and the filters on the joined rows. Entry: `Session::joined_rows`.
 - `query_opening.rs`: OnBeforeOpen and the virtual-table error of Query.Open and the saves. Entry: `query_save_read`.
 - `query_reopen.rs`: Query.Open on an open query. Entry: `query_open_started`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
