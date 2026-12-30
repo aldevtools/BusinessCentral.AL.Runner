@@ -619,6 +619,7 @@ impl Session {
                 self.restore_language_set_by_call(language_before);
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
+                self.close_page_of_read_denial(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
@@ -1111,9 +1112,12 @@ impl Session {
         }
         self.hand_records((site.object, site.routine), false, &site.record_params, &mut values);
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
+        let caller = self.engine.program.objects[f.object].kind;
         self.next_call = crate::records::NextCall {
-            origins: if !site.local_values.is_empty() || from_page {
+            origins: if !site.local_values.is_empty()
+                || caller == ir::ObjKind::Page
+                || (caller == ir::ObjKind::Table && values.len() == 2 && f.object == site.object)
+            {
                 self.by_value_arg_origins(site, f, &values)
             } else {
                 Vec::new()
