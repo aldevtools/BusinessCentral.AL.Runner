@@ -18,7 +18,9 @@ preview: extension trigger	rule
 preview: extension content without a layout	cells	trigger only
 preview: number of extensions	cells	1|2
 preview: opened by	cells	Report.Run|Report.RunModal|variable Run|variable RunModal|RunRequestPage
-preview: variable run shape	cells	no extension rendering layout without a property|extension Excel rendering on a report without a layout
+# A variable run with an extension rendering layout in the report's app: the corpus opens an Excel one. RDLC and Word are
+# measured by a standalone app on a local BC (assumption report-extension-layout-properties), no corpus case yet.
+preview: variable run shape	cells	no extension rendering layout without a property|extension Excel rendering on a report without a layout|extension rendering layout in the report's app
 excel: default declaration	cells	rendering default Excel
 excel: extensions	cells	none|RDLC and a trigger split over two|RDLC and a trigger in one|trigger only
 excel: OnInitReport	rule

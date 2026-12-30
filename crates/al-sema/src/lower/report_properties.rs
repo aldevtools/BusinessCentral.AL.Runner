@@ -28,13 +28,16 @@ pub(super) fn apply(
     let mut files = Vec::new();
     let mut rendering: Vec<String> = Vec::new();
     let mut changes_a_run = false;
+    let mut rendering_in_report_app = true;
     for &e in ws.extensions_of(oi).iter().filter(|&&e| usable(e)) {
         let ext = ws.object_ast(e);
         let own = layout_property_files(|n| object_property(&ext, n));
         changes_a_run |= !own.is_empty() && changing.contains(&e);
         files.extend(own);
         // A layout of an extension's rendering section counts like a property, next to an extension with one.
-        rendering.extend(rendering_layouts(&ext).into_iter().map(|(_, kind, ..)| kind));
+        let added = rendering_layouts(&ext);
+        rendering_in_report_app &= added.is_empty() || ws.objects[e].app == ws.objects[oi].app;
+        rendering.extend(added.into_iter().map(|(_, kind, ..)| kind));
     }
     let own = layout_property_files(|n| object_property(obj, n));
     let served = !files.is_empty() && distinct_files(own.iter().chain(&files).cloned());
@@ -54,7 +57,13 @@ pub(super) fn apply(
     if !l.processing_only && !l.layout_file_missing && (files.is_empty() || served) {
         let own_rendering: Vec<&str> = l.rendering.iter().map(|(_, kind, ..)| kind.as_str()).collect();
         let ext_rendering: Vec<&str> = rendering.iter().map(String::as_str).collect();
-        l.preview_visible = preview_visible(&declared, &own_rendering, &ext_properties, &ext_rendering);
+        l.preview_visible = preview_visible(
+            &declared,
+            &own_rendering,
+            &ext_properties,
+            &ext_rendering,
+            rendering_in_report_app,
+        );
     }
     if served {
         let of_rendering = rendering

@@ -71,20 +71,22 @@ pub fn extended_layout(own: &OwnLayouts, extensions: &[&'static str]) -> Option<
 pub struct PreviewVisible {
     pub visible: bool,
     /// `false`: measured only for `Report.Run` and `Report.RunModal`, not for a run on a report variable. That is a
-    /// rendering layout of an extension without a layout property, except an Excel one on a report that declares no layout
-    /// (corpus pull request 3053, codeunit 98354).
+    /// rendering layout, without a layout property, of an extension in another app than the report, except an Excel one on a
+    /// report that declares no layout (corpus pull request 3053, codeunit 98354). In the report's app a variable run answers
+    /// as the static one (assumption `report-extension-layout-properties`).
     pub by_variable: bool,
 }
 
 /// `Visible` of the Preview action on a request page that offers it: Yes exactly when the default layout is an RDLC
 /// layout, of the report or of an extension (assumption `report-extension-layout-properties`). `rendering` and
-/// `ext_rendering` are the kinds in the rendering sections of the report and of its extensions. `None`: a declaration
-/// without a cell.
+/// `ext_rendering` are the kinds in the rendering sections of the report and of its extensions, and `in_report_app` says
+/// that every extension with such a section is in the report's app. `None`: a declaration without a cell.
 pub fn preview_visible(
     own: &OwnLayouts,
     rendering: &[&str],
     extensions: &[&'static str],
     ext_rendering: &[&str],
+    in_report_app: bool,
 ) -> Option<PreviewVisible> {
     // No cell has a layout property of an extension next to a rendering layout of an extension, of the same one or of
     // another, under any way to run.
@@ -96,7 +98,8 @@ pub fn preview_visible(
         && own.default_layout.is_none()
         && own.properties.is_empty()
         && rendering.is_empty();
-    let by_variable = !without_property || (declares_none && ext_rendering.iter().all(|k| *k == "excel"));
+    let by_variable =
+        !without_property || in_report_app || (declares_none && ext_rendering.iter().all(|k| *k == "excel"));
     let visible = preview_shown(own, rendering, extensions, ext_rendering)?;
     Some(PreviewVisible { visible, by_variable })
 }
@@ -194,7 +197,7 @@ mod tests {
     }
 
     fn visible(own: &OwnLayouts, rendering: &[&str], ext: &[&'static str], ext_rendering: &[&str]) -> Option<bool> {
-        preview_visible(own, rendering, ext, ext_rendering).map(|p| p.visible)
+        preview_visible(own, rendering, ext, ext_rendering, false).map(|p| p.visible)
     }
 
     #[test]
@@ -233,9 +236,11 @@ mod tests {
         let rdlc = declared(Some("rdlc"), &["rdlc"]);
         let word = declared(Some("word"), &["word"]);
         let excel = declared(Some("excel"), &["excel"]);
-        let by_variable =
-            |own: &OwnLayouts, kinds: &[&str]| preview_visible(own, &[], &[], kinds).map(|p| p.by_variable);
-        // Codeunit 98354 opens only the Excel one on a report that declares no layout from a report variable.
+        let of = |own: &OwnLayouts, kinds: &[&str], in_app| preview_visible(own, &[], &[], kinds, in_app);
+        // In the report's app a run on a report variable answers as the static one.
+        assert_eq!(of(&none, &["rdlc"], true).map(|p| (p.visible, p.by_variable)), Some((true, true)));
+        let by_variable = |own: &OwnLayouts, kinds: &[&str]| of(own, kinds, false).map(|p| p.by_variable);
+        // Of another app, codeunit 98354 opens only the Excel one on a report without a layout from a report variable.
         assert_eq!(by_variable(&none, &["excel"]), Some(true));
         assert_eq!(by_variable(&none, &["rdlc"]), Some(false));
         assert_eq!(by_variable(&none, &["word"]), Some(false));

@@ -62,6 +62,12 @@ report 50401 "RLN Two Layouts"
         Opt: Integer;
 }
 
+// A report without a layout, extended by another app with a rendering layout only.
+report 50402 "RLN Other Rend"
+{
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
 // The base report of another app, as the document reports of the Base Application: a request page with SaveValues, a rendering
 // section with several layouts, a Word default.
 report 50400 "RLN Other App"

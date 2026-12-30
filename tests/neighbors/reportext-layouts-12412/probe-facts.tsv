@@ -59,7 +59,8 @@ preview: opened by	variable RunModal	corpus-pr3053:"XLP Preview Tests"/EveryOpen
 preview: opened by	RunRequestPage	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
 preview: variable run shape	no extension rendering layout without a property	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
 preview: variable run shape	extension Excel rendering on a report without a layout	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRenderingExcel
-preview: variable run shape	any other extension rendering layout without a property	NOT MEASURED keeps the refusal
+preview: variable run shape	extension rendering layout in the report's app	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRenderingExcel
+preview: variable run shape	extension rendering layout of another app, other than the Excel one above	NOT MEASURED keeps the refusal
 excel: default declaration	rendering default Excel	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
 excel: default declaration	DefaultLayout Excel	NOT MEASURED a run next to extensions stays refused
 excel: extensions	none	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension

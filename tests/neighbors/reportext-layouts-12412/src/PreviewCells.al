@@ -9,6 +9,21 @@ reportextension 50160 "x Pc Rend Rdlc" extends "Pc Rend Rdlc"
     rendering { layout(PcL0) { Type = RDLC; LayoutFile = './l/pc160.rdlc'; } }
 }
 
+report 50190 "Pc Rend Word"
+{
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+reportextension 50190 "x Pc Rend Word" extends "Pc Rend Word"
+{
+    rendering { layout(PcL1) { Type = Word; LayoutFile = './l/pc190.docx'; } }
+}
+
+reportextension 50191 "x RLN Other Rend" extends "RLN Other Rend"
+{
+    rendering { layout(PcL2) { Type = RDLC; LayoutFile = './l/pc191.rdlc'; } }
+}
+
 report 50161 "Pc Rdlc Word"
 {
     DefaultLayout = RDLC;
@@ -101,6 +116,86 @@ codeunit 50117 "RLN Preview Cell Tests"
         R.Same('Yes,Yes', Seen);
     end;
 
+    // A report variable answers as the static run.
+    [Test]
+    [HandlerFunctions('RendRdlc')]
+    procedure RendRdlc_VariableRun()
+    var
+        Rep: Report "Pc Rend Rdlc";
+    begin
+        Commit();
+        Rep.Run();
+        R.Same('Yes,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('RendRdlc')]
+    procedure RendRdlc_VariableRunModal()
+    var
+        Rep: Report "Pc Rend Rdlc";
+    begin
+        Commit();
+        Rep.RunModal();
+        R.Same('Yes,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('RendWord')]
+    procedure RendWord_VariableRunModal()
+    var
+        Rep: Report "Pc Rend Word";
+    begin
+        Commit();
+        Rep.RunModal();
+        R.Same('No,Yes', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure RendWord(var P: TestRequestPage "Pc Rend Word")
+    begin
+        Seen := Format(P.Preview().Visible()) + ',' + Format(P.Preview().Enabled());
+        P.Cancel().Invoke();
+    end;
+
+    // The extension with the rendering layout is in another app than the report: not measured on a report variable.
+    [Test]
+    [HandlerFunctions('OtherRend')]
+    procedure OtherAppRendRdlc_Run()
+    begin
+        Commit();
+        Report.Run(Report::"RLN Other Rend");
+        R.Same('Yes,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('OtherRend')]
+    procedure OtherAppRendRdlc_VariableRun()
+    var
+        Rep: Report "RLN Other Rend";
+    begin
+        Commit();
+        Rep.Run();
+        R.Same('No,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('OtherRend')]
+    procedure OtherAppRendRdlc_VariableRunModal()
+    var
+        Rep: Report "RLN Other Rend";
+    begin
+        Commit();
+        Rep.RunModal();
+        R.Same('No,Yes', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure OtherRend(var P: TestRequestPage "RLN Other Rend")
+    begin
+        Seen := Format(P.Preview().Visible()) + ',' + Format(P.Preview().Enabled());
+        P.Cancel().Invoke();
+    end;
+
     [Test]
     [HandlerFunctions('RdlcWord')]
     procedure RdlcWord_RunModal()
@@ -132,7 +227,7 @@ codeunit 50117 "RLN Preview Cell Tests"
         R.Same('No,Yes', Seen);
     end;
 
-    // The two shapes above are measured only under Report.Run and Report.RunModal: the variable calls keep main's refusal.
+    // The same two shapes under Report.Run and Report.RunModal.
     [Test]
     [HandlerFunctions('WordRdlc')]
     procedure WordRdlc_Run()
