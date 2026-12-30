@@ -363,13 +363,15 @@ impl Writer<'_> {
     }
 }
 
-/// `subject` without the parentheses around it: `with (Var) do` reads the variable itself.
-fn without_parens(mut subject: SyntaxNode) -> SyntaxNode {
+/// The subject of statement `with` without the parentheses around it, which change nothing for any kind of subject (BC
+/// 28.5 standalone cells R01 to R21, assumption with-any-subject). The checker and the lowering read a subject only here.
+pub(crate) fn subject_of(with: &SyntaxNode) -> Option<SyntaxNode> {
+    let mut subject = with.children().next()?;
     while subject.kind() == SyntaxKind::ParenExpr {
         let Some(inner) = subject.children().next() else { break };
         subject = inner;
     }
-    subject
+    Some(subject)
 }
 
 /// The region of statement `with`, without what the check of its body finds.
@@ -379,12 +381,7 @@ fn write_out(with: &SyntaxNode, draft: &WithDraft) -> Option<WithRegion> {
     let subjects = with
         .descendants()
         .filter(|n| n.kind() == SyntaxKind::WithStmt)
-        .filter_map(|n| {
-            Some((
-                usize::from(n.text_range().start()),
-                without_parens(n.children().next()?),
-            ))
-        })
+        .filter_map(|n| Some((usize::from(n.text_range().start()), subject_of(&n)?)))
         .collect();
     let mut writer = Writer {
         draft,
@@ -564,7 +561,7 @@ impl<'a> Checker<'a> {
             return (Source::Class, Ty::Builtin(class.as_str().into()));
         }
         let t = self.ty_of_inferred(sc, subject, e);
-        if !is_this_keyword(&without_parens(subject.clone())) {
+        if !is_this_keyword(subject) {
             return (Source::Value, t);
         }
         (Source::This, self.this_object(sc).unwrap_or(t))
@@ -587,10 +584,8 @@ impl<'a> Checker<'a> {
     /// (corpus:"LT WithAmb"); the inner statement's record comes first, then the outer's (corpus:"LT WithN"). The
     /// subject itself is read in the scope outside this statement.
     pub(crate) fn walk_with(&mut self, sc: &mut Scope, node: &SyntaxNode) {
-        let mut kids = node.children();
-        let subject = kids.next();
-        let body: Vec<SyntaxNode> = kids.collect();
-        let Some(subject) = subject.filter(|s| is_expr(s.kind())) else {
+        let body: Vec<SyntaxNode> = node.children().skip(1).collect();
+        let Some(subject) = subject_of(node).filter(|s| is_expr(s.kind())) else {
             body.iter().for_each(|b| self.walk(sc, b));
             return;
         };

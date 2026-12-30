@@ -16,3 +16,4 @@ field type	cells	Text|Blob|Media|MediaSet
 result type	cells	Codeunit|Record|Interface|Text|ErrorInfo
 element type	cells	Codeunit|Record|Interface
 type name	cells	Session|System|CompanyProperty|NumberSequence|IsolatedStorage|NavApp|ProductName|SessionInformation
+subject in parentheses	no-shape	every subject kind is stripped of them in one place (subject_of) before the gate reads it; standalone cells R02 to R21 on a local BC, the values are kept as comment lines of probe-facts.tsv

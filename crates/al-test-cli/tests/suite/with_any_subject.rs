@@ -199,11 +199,6 @@ fn a_with_over_any_measured_subject_gives_bc_s_result() {
                 matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type XmlDocumentType")),
                 "{name}: {outcome:?}"
             ),
-            // No cell measured a subject in parentheses that is no record.
-            "ParenthesizedCodeunit" => assert!(
-                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type codeunit")),
-                "{name}: {outcome:?}"
-            ),
             // A repeater is no member (standalone cell T15); a group was not measured.
             "UnmeasuredGroup" => assert!(
                 matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type TestPage")),
@@ -234,6 +229,38 @@ fn a_with_over_a_record_without_a_call_or_an_index_is_no_assumed_step() {
     for (name, outcome, marks) in al_testkit::outcomes_and_marks_alone_in(objects, "T") {
         assert_eq!(outcome, Outcome::Pass, "{name}");
         assert!(!marks.contains(&Assumption::WithAnySubject), "{name}: {marks:?}");
+    }
+}
+
+/// Parentheses around a subject change nothing, for every kind of subject (BC 28.5 standalone cells R01 to R21, assumption
+/// with-any-subject).
+#[test]
+fn parentheses_around_a_with_subject_change_nothing() {
+    let objects = "
+    codeunit 63154 \"W Paren\" {
+        procedure Mark(): Integer begin exit(4); end;
+        procedure Two() R: Integer begin with ((this)) do R := Mark(); end;
+    }
+    codeunit 63155 T { Subtype = Test;
+        var Count: Integer;
+        [Test] procedure Variable() var C: Codeunit \"W Paren\"; begin
+            with (C) do if Mark() <> 4 then Error('x');
+            with ((C)) do if Mark() <> 4 then Error('x');
+        end;
+        [Test] procedure This() var C: Codeunit \"W Paren\"; begin
+            if C.Two() <> 4 then Error('x');
+        end;
+        [Test] procedure Value() var L: List of [Text]; begin
+            Count := 99;
+            with (L) do begin Add('a'); if Count <> 1 then Error('x'); end;
+        end;
+        [Test] procedure TypeName() begin
+            with (Session) do if ApplicationArea() <> '' then Error('x');
+        end;
+    }";
+    for (name, outcome, marks) in al_testkit::outcomes_and_marks_alone_in(objects, "T") {
+        assert_eq!(outcome, Outcome::Pass, "{name}");
+        assert!(marks.contains(&Assumption::WithAnySubject), "{name}: {marks:?}");
     }
 }
 

@@ -174,3 +174,23 @@ type name	SessionInformation	corpus-pr3073:"WOBValues"/StaticClassSubjects
 # global variable through this or CurrPage	ThisList	standalone H06ThisList
 # global variable through this or CurrPage	CurrPageCodeunit	standalone H07CurrPageCodeunit
 # test part member	repeater is no member	standalone T15TestPart
+# subject in parentheses	codeunit	standalone R02CodeunitOne
+# subject in parentheses	codeunit twice	standalone R03CodeunitTwo
+# subject in parentheses	this	standalone R04ThisCodeunit
+# subject in parentheses	this in a page	standalone R05ThisInPage
+# subject in parentheses	CurrPage.X	standalone R06CurrPageInPage
+# subject in parentheses	this in a table, report or XmlPort	standalone R07ThisInTableReportPort
+# subject in parentheses	page	standalone R08PageVariable
+# subject in parentheses	report	standalone R09ReportVariable
+# subject in parentheses	XmlPort	standalone R10XmlPortVariable
+# subject in parentheses	query	standalone R11QueryVariable
+# subject in parentheses	List	standalone R12ListVariable
+# subject in parentheses	Text	standalone R13TextVariable
+# subject in parentheses	RecordRef	standalone R14RecordRefVariable
+# subject in parentheses	function result	standalone R15FunctionResult
+# subject in parentheses	codeunit array element	standalone R16ArrayElement
+# subject in parentheses	Text field	standalone R17TextField
+# subject in parentheses	record	standalone R18RecordVariable
+# subject in parentheses	type name	standalone R19TypeName
+# subject in parentheses	TestPage	standalone R20TestPageVariable
+# subject in parentheses	test page control	standalone R21TestPageControl

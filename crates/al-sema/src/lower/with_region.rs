@@ -3,7 +3,7 @@
 //!
 //! Entry points: `with_stmt`, `raw_res`, `raw_ty`, `file_offset`, `file_span`.
 use super::*;
-use crate::check::with_region::{WithRegion, measured_subject};
+use crate::check::with_region::{WithRegion, measured_subject, subject_of};
 
 impl<'a> Lowerer<'a> {
     /// `with X do S`. A record subject is read as a place each time a name of `S` reads or writes it
@@ -21,13 +21,12 @@ impl<'a> Lowerer<'a> {
         let region_only = region.is_some()
             && kids[1..].iter().flat_map(|b| b.descendants()).any(|w| {
                 w.kind() == SyntaxKind::WithStmt
-                    && w.children()
-                        .next()
-                        .is_some_and(|s| !matches!(self.ty_ref(&s), Ty::Record { .. }))
+                    && subject_of(&w).is_some_and(|s| !matches!(self.ty_ref(&s), Ty::Record { .. }))
             });
-        let no_place = match self.ty_ref(&kids[0]) {
+        let subject = subject_of(n).ok_or("a with statement without a subject")?;
+        let no_place = match self.ty_ref(&subject) {
             Ty::Record { .. } if region_only => String::new(),
-            Ty::Record { .. } => match self.place(&kids[0]) {
+            Ty::Record { .. } => match self.place(&subject) {
                 Ok(p) => {
                     self.with_places.insert(start, p);
                     let body = self.stmt_or_empty(kids.get(1));
@@ -41,7 +40,7 @@ impl<'a> Lowerer<'a> {
                 let unmeasured = n
                     .descendants()
                     .filter(|w| w.kind() == SyntaxKind::WithStmt)
-                    .filter_map(|w| w.children().next())
+                    .filter_map(|w| subject_of(&w))
                     .map(|s| self.ty_ref(&s))
                     .find(|t| !measured_subject(t));
                 format!("with on a value of type {} is not lowered", unmeasured.unwrap_or(other))
