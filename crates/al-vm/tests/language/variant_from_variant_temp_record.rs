@@ -1089,6 +1089,65 @@ fn a_pages_xrec_into_a_variant_keeps_mains_result() {
     }
 }
 
+/// An element a `List` or `Dictionary` hands out is no record variable: what `V` took from it keeps main's result, its table
+/// going to a by-value parameter. No cell has this source.
+#[test]
+fn a_platform_methods_result_keeps_mains_result() {
+    const SRC: &str = r#"
+table 69898 "VVT Element" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+codeunit 69899 Elements
+{
+    local procedure Add(V: Variant)
+    var
+        R: RecordRef;
+        F: FieldRef;
+    begin
+        R.GetTable(V);
+        F := R.Field(1);
+        F.Value := 7;
+        R.Insert();
+    end;
+
+    local procedure N(V: Variant): Integer
+    var
+        R: RecordRef;
+    begin
+        R.GetTable(V);
+        exit(R.Count());
+    end;
+
+    procedure ListElement(): Text
+    var
+        Tmp: Record "VVT Element" temporary;
+        L: List of [Variant];
+        V: Variant;
+    begin
+        L.Add(Tmp);
+        V := L.Get(1);
+        Add(V);
+        exit(Format(N(V)));
+    end;
+
+    procedure DictionaryElement(): Text
+    var
+        Tmp: Record "VVT Element" temporary;
+        D: Dictionary of [Integer, Variant];
+        V: Variant;
+    begin
+        D.Add(1, Tmp);
+        V := D.Get(1);
+        Add(V);
+        exit(Format(N(V)));
+    end;
+}
+"#;
+    for routine in ["ListElement", "DictionaryElement"] {
+        al_builtins::assumptions::clear_hits();
+        let got = text(al_testkit::run_in(SRC, "Elements", routine));
+        assert_eq!((got.as_str(), marked()), ("1", false), "{routine}");
+    }
+}
+
 /// `src/BaseGlobals.al` of the neighbor app: each of its tests ends in `Error` with the rows it saw.
 const BASE_GLOBALS: &str = include_str!("../../../../tests/neighbors/variant-temp-record-moves/src/BaseGlobals.al");
 

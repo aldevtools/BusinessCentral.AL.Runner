@@ -92,6 +92,8 @@ pub(crate) enum VariantSource {
     Ternary(Box<[Option<VariantSource>; 2]>),
     /// A call through an interface (its targets): a Variant source when the method returns a Variant.
     Interface(Vec<(usize, usize)>),
+    /// A platform method's result, such as `List.Get`: no Variant source and no record variable. No cell has it.
+    Builtin,
 }
 
 /// One assignment of a possible Variant: the place assigned and the form of the right-hand side.
@@ -146,6 +148,7 @@ pub(crate) fn source_of(inner: &ir::Expr, locals: &[RtType], params: usize, by_v
             (arms.iter().any(Option::is_some)).then(|| VariantSource::Ternary(Box::new(arms)))
         }
         ir::Expr::InterfaceCall { targets, .. } => Some(VariantSource::Interface(targets.clone())),
+        ir::Expr::Builtin { .. } => Some(VariantSource::Builtin),
         _ => None,
     }
 }
@@ -225,6 +228,8 @@ impl Session {
                     Store::Move {
                         pinned: shared && self.pinned_move(site, lone, &rc.borrow(), f),
                     }
+                } else if site.source == VariantSource::Builtin {
+                    Store::AssignResult
                 } else {
                     self.own_record_source(&site.source, f)
                         .map_or(Store::Assign, Store::AssignOwn)
@@ -363,7 +368,7 @@ impl Session {
             |(o, r): (usize, usize)| matches!(self.engine.program.objects[o].routines[r].ret, Some(RtType::Variant));
         match source {
             VariantSource::ByValueParam | VariantSource::VarParam | VariantSource::Local(_) => true,
-            VariantSource::RecordParam(_) => false,
+            VariantSource::RecordParam(_) | VariantSource::Builtin => false,
             VariantSource::Call { object, routine, .. } => returns_variant((*object, *routine)),
             VariantSource::Place(p) => matches!(self.place_type(p, f), RtType::Variant),
             VariantSource::Ternary(arms) => arms.iter().flatten().any(|a| self.is_variant_source(a, f)),
@@ -525,6 +530,8 @@ pub(crate) fn mark_assigned(how: Store, from: &RecordState, copy: &Value) {
         t.set_variant_content(match how {
             Store::Assign => VariantContent::Assigned,
             Store::AssignOwn(_) => VariantContent::Unmeasured,
+            // Not "assigned": a taker shares its table, as on main.
+            Store::AssignResult => VariantContent::Shared,
             _ => content(from),
         });
         if from.temp_id.as_ref().is_some_and(|t| t.rows_refused()) {

@@ -324,7 +324,8 @@ impl<'a> Render<'a> {
                 temp = Some(n);
                 match t.variant_content() {
                     al_builtins::value::VariantContent::Shared => format!("temp table {n}"),
-                    other => format!("temp table {n} of a Variant ({other:?})"),
+                    al_builtins::value::VariantContent::Assigned => format!("temp table {n} of an assigned Variant"),
+                    al_builtins::value::VariantContent::Unmeasured => format!("temp table {n} of an unmeasured Variant"),
                 }
             }
             (Some(_), true) => return Err("temporary Record whose rows rest on an assumption".into()),
