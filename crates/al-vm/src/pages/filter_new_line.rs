@@ -337,6 +337,9 @@ impl Session {
         if call == TestCall::Page(OK) {
             return Ok(());
         }
+        if line.opened_row_left() && matches!(call, TestCall::Page(First | Last | Next | Previous)) {
+            return self.leave_filter_line(st);
+        }
         let on_line = line.cursor.is_none();
         let types_field = matches!(call, TestCall::Write(i)
             if matches!(page_of(&self.engine(), st).controls[i].binding, ir::Binding::Field(_)));

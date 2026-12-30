@@ -1,5 +1,6 @@
-//! A header control's filter with `CurrPage.Update` while the page stands on the row it opened on (`FilterLine::opened`). A
-//! row the test went to with GoToKey keeps main's answer: the Close after it read one row more than BC. The page takes the
+//! A header control's filter with `CurrPage.Update` while the page stands on the row it opened on, the first of its view
+//! (`FilterLine::opened`). A later row, and one the test went to with GoToKey, keep the answer without these rules: BC runs
+//! the row triggers there in another order. The page takes the
 //! rules of a filter from the row of a long view (`long_view_filtered_again`): it stays on the row, else goes to the next
 //! one, else to the one before. A view without rows shows the new-row line (a page that can insert), else no row
 //! (`EmptyView`), and the opening view then fills from the row the page stood on (`client_refresh`, `client_after_save`).
@@ -31,6 +32,11 @@ impl FilterLine {
     /// The page stands on the row it opened on, which its filter kept: every later call answered before these rules.
     pub(super) fn kept_opened_row(&self) -> bool {
         self.opened && self.on_row() && !self.main_refuses
+    }
+
+    /// A served filter took the page off the row it opened on: a move by the test from there has no cited cell.
+    pub(super) fn opened_row_left(&self) -> bool {
+        self.opened && self.main_refuses
     }
 }
 
@@ -97,7 +103,9 @@ impl Session {
         }
         let mut line = match earlier.clone() {
             Some(line) => line,
-            None if self.stands_where_opened(st) => self.opened_line(st, start)?,
+            None if self.stands_where_opened(st) && self.opened_on_first_row(st, start)? => {
+                self.opened_line(st, start)?
+            }
             None => return Ok(false),
         };
         let rows = self.view_row_count(st)?;
@@ -164,7 +172,7 @@ impl Session {
 
     /// The page and the OnValidate of the cells: the filters of Rec, all in filter groups 0, 2, 4 or 10, changed in their
     /// values alone, on normal fields outside the primary key, or stayed as they were; or the modal temporary Worksheet
-    /// with its one filter on the key and `CurrPage.Update(false)` alone.
+    /// with its one filter on the key, changed in its value alone, and `CurrPage.Update(false)` alone.
     fn opened_row_filter(&self, st: &St, start: &ValidateStart) -> bool {
         use CurrPageSave::{SaveRecord, Update};
         let Some(ran) = start.ran.as_ref() else {
@@ -211,7 +219,9 @@ impl Session {
             && matches!(ran.saves.as_slice(), [Update(false)])
             && [&r.filters[..], &start.filters[..]]
                 .iter()
-                .all(|filters| filters.len() <= 1 && filters.iter().all(on_key));
+                .all(|filters| filters.len() == 1 && filters.iter().all(on_key));
+        // A List over a temporary table reads one row at the open that BC reads before the OnValidate (issue 12563).
+        let source_ok = !r.temporary || matches!(page_type, Some(al_ir::PageType::Worksheet));
         let same_places = r.filters.len() == start.filters.len()
             && r.filters
                 .iter()
@@ -233,15 +243,29 @@ impl Session {
             && self
                 .other_table_writes_since(ran.record_writes, table)
                 .is_some_and(|w| self.only_single_inserts(w, ran.changes))
-            && (modal_sheet || (!modal && !r.filters.is_empty() && same_places && r.filters.iter().all(one_of)))
+            && source_ok
+            && same_places
+            && (modal_sheet || (!modal && !r.filters.is_empty() && r.filters.iter().all(one_of)))
             && Self::same_values(&start.fields, &r.fields)
     }
 
-    /// The test read values since the page opened, and now sets the control.
+    /// The test read values at most since the page opened, and now sets the control.
     fn stands_where_opened(&self, st: &St) -> bool {
         st.borrow().cursor == Cursor::Row
             && !st.borrow().draft
             && self.var_control_written_after(st, false, MoreCalls::OtherTableDeleted)
+    }
+
+    /// That row is the first of the opening view. From a later one BC runs the row triggers in another order (corpus PR
+    /// 3099, "LT ORF Tests": `SheetOpen03_Next`; al-runner issue 12563).
+    fn opened_on_first_row(&mut self, st: &St, start: &ValidateStart) -> Result<bool, Signal> {
+        let mut view = self.page_rec(st).borrow().clone();
+        view.filters = start.filters.clone().into();
+        let first = self.view_rows(&Rc::new(RefCell::new(view)), 1)?;
+        let table = self.table(&self.page_rec(st))?;
+        Ok(first
+            .first()
+            .is_some_and(|row| Self::same_key(&table.primary_key(row), &table.primary_key(&start.fields))))
     }
 
     fn opened_line(&self, st: &St, start: &ValidateStart) -> Result<FilterLine, Signal> {

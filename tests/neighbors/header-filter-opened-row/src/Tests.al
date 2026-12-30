@@ -377,6 +377,94 @@ codeunit 77431 "HFN Tests"
         Done();
     end;
 
+    // The modal sheet keeps main's answer unless its one key filter stays in its group and it opened on its first row.
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure ModalSheet_GroupChange_Main()
+    begin
+        Sheet('group');
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure ModalSheet_Remove_Main()
+    begin
+        Sheet('remove');
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure ModalSheet_LaterRow_Main()
+    begin
+        Sheet('later');
+    end;
+
+    // Moves by the test after the filter: main's answer on a kept row, refused after the page left its row.
+    [Test]
+    procedure KeptThenNext_Main()
+    begin
+        ThenMove(2, 'next');
+    end;
+
+    [Test]
+    procedure MovedThenNext_Main()
+    begin
+        ThenMove(3, 'next');
+    end;
+
+    [Test]
+    procedure MovedThenPrevious_Main()
+    begin
+        ThenMove(3, 'previous');
+    end;
+
+    [Test]
+    procedure MovedThenFirst_Main()
+    begin
+        ThenMove(3, 'first');
+    end;
+
+    [Test]
+    procedure EmptyThenNext_Main()
+    begin
+        ThenMove(9, 'next');
+    end;
+
+    [Test]
+    procedure EmptyThenFirst_Main()
+    begin
+        ThenMove(9, 'first');
+    end;
+
+    local procedure Sheet(Mode: Text)
+    begin
+        Log.Start(3, Mode);
+        Page.RunModal(Page::"HFN ModalSheet");
+        Done();
+    end;
+
+    local procedure ThenMove(Sel: Integer; Move: Text)
+    var
+        P: TestPage "HFN Base";
+        Moved: Boolean;
+    begin
+        Log.Start(3, '');
+        P.OpenEdit();
+        P.SelCtl.SetValue(Sel);
+        Note(P.NoCtl.Value());
+        case Move of
+            'next':
+                Moved := P.Next();
+            'previous':
+                Moved := P.Previous();
+            'first':
+                Moved := P.First();
+        end;
+        Note(Format(Moved, 0, 9));
+        Note(P.NoCtl.Value());
+        Done();
+    end;
+
     // Filter group 1 keeps main's refusal. Last: the filter stays on the table and later reads there are refused.
     [Test]
     procedure Group1_Next_Main()

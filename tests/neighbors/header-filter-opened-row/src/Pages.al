@@ -665,12 +665,21 @@ page 77441 "HFN ModalSheet"
                     begin
                         Log.Add('V');
                         case Log.GetMode() of
-                            'g2':
+                            'g2', 'later':
                                 begin
                                     Rec.FilterGroup(2);
                                     Rec.SetFilter("No.", '>K001');
                                     Rec.FilterGroup(0);
                                 end;
+                            'group':
+                                begin
+                                    Rec.SetRange("No.");
+                                    Rec.FilterGroup(2);
+                                    Rec.SetFilter("No.", '>K001');
+                                    Rec.FilterGroup(0);
+                                end;
+                            'remove':
+                                Rec.SetRange("No.");
                             'upd':
                                 if Sel = 9 then
                                     Rec.SetRange("No.", 'Z')
@@ -702,12 +711,20 @@ page 77441 "HFN ModalSheet"
         Sel := 1;
         Log.Fill(Rec, Log.Rows());
         // The reporter's shape: the same key field filtered in group 2 at the open and by the header control.
-        if Log.GetMode() = 'g2' then begin
-            Rec.FilterGroup(2);
-            Rec.SetFilter("No.", '>A003');
-            Rec.FilterGroup(0);
-            Rec.FindFirst();
+        case Log.GetMode() of
+            'g2', 'later':
+                begin
+                    Rec.FilterGroup(2);
+                    Rec.SetFilter("No.", '>A003');
+                    Rec.FilterGroup(0);
+                end;
+            'group', 'remove':
+                Rec.SetFilter("No.", '>A003');
         end;
+        if Log.GetMode() in ['g2', 'group', 'remove'] then
+            Rec.FindFirst();
+        if Log.GetMode() = 'later' then
+            Rec.Get('K001');
     end;
 
     trigger OnNewRecord(BelowxRec: Boolean)

@@ -7,7 +7,7 @@ DelayedInsert	rule
 row triggers	cells	OnNewRecord+OnAfterGetRecord|OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord|OnNewRecord+OnAfterGetCurrRecord|OnAfterGetRecord
 save calls	cells	Update(false)|Update(true)|SaveRecord+Update(false)
 open mode	cells	edit|view
-opened on	cells	first|middle|last
+opened on	cells	first
 source	rule
 page type	cells	List|Worksheet
 filter value	cells	single value|alternatives
@@ -25,4 +25,4 @@ row triggers of others	cells	none
 row trigger reads xRec	cells	no
 OnValidate writes the page table	cells	no
 Editable	cells	true|false
-move after the filter	no-shape	the gate decides at the filter; a later move by the test keeps the rules of the line it stands on
+move after the filter	no-shape	on a kept row main answers it; after the page left its row First, Last, Next and Previous are refused

@@ -237,7 +237,7 @@ fn unmeasured_filters_keep_the_answer_without_the_rule() {
     );
 }
 
-/// An action on the row the filter kept answers (corpus-pr3099:"LT ORF Tests"): an earlier head of the rule refused it.
+/// An action on the row the filter kept answers (corpus-pr3099:"LT ORP Tests"): an earlier head of the rule refused it.
 #[test]
 fn an_action_on_the_kept_row_answers() {
     check(
