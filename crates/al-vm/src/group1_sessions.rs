@@ -95,6 +95,9 @@ enum MadeIn {
     PinnedInstall,
     /// Elsewhere in an app's install session: it ends too, through the assumption.
     Install,
+    /// By SetView, SetRecFilter or CopyFilter on a table with no set ([`Session::group1_written`]): a call no rule serves
+    /// reads its variable's own filters and is not refused.
+    View,
 }
 
 /// The group 1 entries a session image of the login carries (`login_image/session_parts.rs`, [`Group1Filters::image`]),
@@ -217,6 +220,11 @@ impl Entry {
         self.signature.is_empty() && !self.by_rule
     }
 
+    /// See [`MadeIn::View`].
+    fn by_view(&self) -> bool {
+        self.made_in == MadeIn::View
+    }
+
     /// The set lost its last filter, with no clear of the `<>@` sequence left.
     fn taken_back(&self) -> bool {
         self.signature.is_empty() && self.temporary_not_at_clears.is_none()
@@ -335,10 +343,10 @@ impl Group1Filters {
     /// record took back holds none, and the worker runs there as on a table with no entry, as main does.
     pub(crate) fn enter_worker(&mut self) -> Filters {
         let parked = std::mem::take(&mut self.filters);
-        let held = parked.by_table.iter().filter(|(_, e)| !e.filters.is_empty());
+        let held = (parked.by_table.iter()).filter(|(_, e)| !e.filters.is_empty() && !e.by_view());
         self.worker_parked = Some(held.map(|(&t, _)| t).collect());
         self.worker_kept_aside = (parked.by_table.iter())
-            .filter(|(_, e)| !e.signature.is_empty())
+            .filter(|(_, e)| !e.signature.is_empty() && !e.by_view())
             .map(|(&t, e)| (t, e.worker))
             .collect();
         parked
@@ -352,7 +360,7 @@ impl Group1Filters {
         self.worker_kept_aside.clear();
         let worker = std::mem::replace(&mut self.filters, parked);
         let filtered = std::mem::take(&mut self.worker_filtered);
-        let worker = worker.by_table.into_iter().filter(|(_, e)| !e.idle());
+        let worker = (worker.by_table.into_iter()).filter(|(_, e)| !e.idle() && !e.by_view());
         for table in worker.map(|(t, _)| t).chain(filtered) {
             if !self.worker_ended.contains(&table) {
                 self.worker_ended.push(table);
@@ -462,7 +470,11 @@ impl Session {
             return Ok(());
         }
         let setter = VarKind::of(by_record, rec.borrow().temporary);
+        // A filter call that empties a set of views leaves what a table without a set has, for all but an old holder.
+        let views = filters.is_empty() && old.is_some_and(Entry::by_view);
+        let marks = old.filter(|_| !filters.is_empty()).map_or(HitBits::EMPTY, |e| e.marks);
         let made_in = match self.install_without_client {
+            _ if views => MadeIn::View,
             false => MadeIn::Session,
             true if setter == Some(VarKind::Record) && self.pinned_install_set() => MadeIn::PinnedInstall,
             true => MadeIn::Install,
@@ -479,7 +491,7 @@ impl Session {
             setter,
             find_set_readers: Vec::new(),
             temporary_not_at_clears,
-            marks: HitBits::EMPTY,
+            marks,
             by_rule,
             field_written,
             cleared_by_another: matches!(set, Group1Set::ClearByAnother),
@@ -512,7 +524,7 @@ impl Session {
             if e.made_in == MadeIn::Session {
                 return true;
             }
-            if e.filters.is_empty() || e.made_in == MadeIn::PinnedInstall && !e.by_rule {
+            if e.filters.is_empty() || e.by_view() || e.made_in == MadeIn::PinnedInstall && !e.by_rule {
                 return false;
             }
             *e = Entry {
@@ -800,7 +812,8 @@ impl Session {
         let set = self.group1_set(rec, table, method, args)?;
         let by_record = self.is_al_record_call(method, rec);
         let r = self.record_op(method, rec, args)?;
-        if matches!(set, Group1Set::Field(_)) {
+        let views = (self.global_group1.filters.by_table.get(&table)).is_some_and(Entry::by_view);
+        if matches!(set, Group1Set::Field(_)) && !views {
             self.serve_refused_call(Group1Op::Record(method))?;
         }
         if matches!(set, Group1Set::TemporaryNotAtSet) {
@@ -854,7 +867,7 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
             return Ok(());
         }
-        if from_set {
+        if from_set && !entry.by_view() {
             let op = match reader {
                 RowReader::Page => Group1Op::Page,
                 RowReader::ItemOrElement => Group1Op::RowRead,
@@ -869,7 +882,7 @@ impl Session {
     pub(crate) fn group1_refuse_field_written(&self, rec: &Rec) -> Result<(), Signal> {
         let table = rec.borrow().table;
         match self.global_group1.filters.read(table) {
-            Some(e) if e.field_written => self.group1_refusal(e.taken_back(), Group1Op::Page),
+            Some(e) if e.field_written && !e.by_view() => self.group1_refusal(e.taken_back(), Group1Op::Page),
             _ => Ok(()),
         }
     }
@@ -921,6 +934,14 @@ impl Session {
         let pinned = match entry {
             None => starts_set(),
             Some(e) if own == e.signature && own.is_empty() => starts_set(),
+            Some(e) if e.by_view() => {
+                // The set takes the filter where the rule serves it; else the variable's own filters start the set.
+                let holder = own == e.signature && !temporary;
+                if !holder && let Some(field) = self.field_set_by_any(rec, method, args, entry) {
+                    return Ok(Group1Set::Field(field));
+                }
+                starts_set()
+            }
             Some(e) if own == e.signature => {
                 if !temporary || set_range && args.len() == 1 {
                     return Ok(Group1Set::Setter);
@@ -1078,6 +1099,9 @@ impl Session {
         let Some(entry) = self.global_group1.filters.read(table) else {
             return Ok(Group1Use::Own);
         };
+        if entry.by_view() {
+            return Ok(self.view_set_use(rec, (table, entry), op, args));
+        }
         if entry.by_rule {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
         }

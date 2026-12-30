@@ -162,7 +162,7 @@ impl Session {
         }
         let in_set = {
             let r = rec.borrow();
-            (sets.get(&r.table)).is_none_or(|e| e.signature == group1_signature(&r))
+            (sets.get(&r.table)).is_none_or(|e| e.by_view() || e.signature == group1_signature(&r))
         };
         if in_set {
             return Ok(());
@@ -173,7 +173,7 @@ impl Session {
     /// The runtime reads rows of `table` for a FlowField, a TableRelation or a query, which ask no set.
     pub(crate) fn group1_table_read(&self, table: u32) -> Result<(), Signal> {
         match self.global_group1.filters.by_table.get(&table) {
-            Some(e) if !e.signature.is_empty() => self.keep_main_rows(Group1Op::OwnRead),
+            Some(e) if !e.signature.is_empty() && !e.by_view() => self.keep_main_rows(Group1Op::OwnRead),
             _ => Ok(()),
         }
     }
