@@ -86,7 +86,8 @@ impl Session {
         args: &[Value],
         step: LoopStep,
     ) -> Result<Group1Use, Signal> {
-        if let Some(condition) = self.rest(rec, e, op, args) {
+        let raises = || (self.database_trigger_on(rec, op)).then(|| "the write raises a global database trigger".to_string());
+        if let Some(condition) = self.rest(rec, e, op, args).or_else(raises) {
             return unsupported(format!(
                 "{} on a record of a table with a filter in filter group 1 (the global group) that another record set: \
                  {condition} (not pinned)",
@@ -109,7 +110,7 @@ impl Session {
 
     /// What the call `op` reads where SetView, SetRecFilter or CopyFilter made the set `e` ([`MadeIn::View`]): the set where a
     /// rule serves the call, else the variable's own filters. It refuses nothing, and a call the set cannot change is not
-    /// marked.
+    /// marked. DeleteAll and ModifyAll are always filtered, also where the write raises a global database trigger.
     pub(super) fn view_set_use(&self, rec: &Rec, (table, e): (u32, &Entry), op: Group1Op, args: &[Value]) -> Group1Use {
         let own = group1_signature(&rec.borrow());
         let writes = matches!(
@@ -165,9 +166,6 @@ impl Session {
             && let Some(why) = (e.filters.iter()).find_map(|f| self.set_field_rest(rec, f.field, Some(&f.expr)))
         {
             return Some(why);
-        }
-        if self.database_trigger_on(rec, op) {
-            return Some("the write raises a global database trigger".to_string());
         }
         let group = rec.borrow().filter_group;
         let filtered = |field: &Value| matches!(field, Value::Integer(p) if e.filters.iter().any(|f| usize::try_from(*p) == Ok(f.field)));
