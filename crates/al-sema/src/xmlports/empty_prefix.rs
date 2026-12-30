@@ -21,9 +21,10 @@ pub struct EmptyPrefix {
 /// - `Format = Xml`, `Encoding = UTF8`, no UseLax, InlineSchema, V11 or PreserveWhiteSpace; `Namespaces` with named entries
 ///   (not `xml` or `xmlns`, each once, with a uri) and at most one `""` entry.
 /// - A node names a declared prefix. Without one, only an importing port is measured (cell "blank root and child").
+/// - `Direction = Export` or `Import`; no cell has `Both`.
 /// - An export: text, table and field elements; attributes of a table element below the root (69201), there without
 ///   DefaultNamespace, UseDefaultNamespace and a `""` entry.
-/// - An import (`Direction = Import` or `Both`): text elements only, none of the three settings. A successful import of a
+/// - An import: text elements only, none of the three settings. A successful import of a
 ///   table or field element is not measured.
 /// - With one of the three settings the root is a text element with a `NamespacePrefix`; `''` on it is measured with
 ///   DefaultNamespace and UseDefaultNamespace = true (69208) and with a `""` entry alone (69209).
@@ -46,7 +47,7 @@ pub(super) fn serve(layout: &mut Layout, default_namespace: Option<&str>, udn: b
             .map(|(_, u)| u.clone())
     };
     let named_use = prefixes.iter().flatten().any(|p| uri_of(p).is_some());
-    let importing = layout.direction != ir::XmlDirection::Export;
+    let importing = layout.direction == ir::XmlDirection::Import;
     let settings = entry || udn || default_namespace.is_some();
     let all_text = layout.nodes.iter().all(|n| n.kind == ir::XmlNodeKind::Text);
     let root_measured = || {
@@ -59,7 +60,8 @@ pub(super) fn serve(layout: &mut Layout, default_namespace: Option<&str>, udn: b
                 || (entry && !udn && default_namespace.is_none())
                 || (!entry && udn && default_namespace.is_some()))
     };
-    if (importing && (!all_text || settings))
+    if layout.direction == ir::XmlDirection::Both
+        || (importing && (!all_text || settings))
         || (!importing && !named_use)
         || (entry && (udn || default_namespace.is_some()))
         || default_namespace.is_some_and(str::is_empty)

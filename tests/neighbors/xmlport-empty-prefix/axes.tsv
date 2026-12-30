@@ -1,0 +1,13 @@
+# gate: al-sema/src/xmlports/empty_prefix.rs, serve
+Format	cells	Xml
+Encoding	cells	UTF8
+UseLax, InlineSchema, V11, PreserveWhiteSpace	cells	off
+Direction	cells	Export|Import
+named prefix use	cells	a node names one|none, import
+settings	cells	none|DefaultNamespace|DefaultNamespace and UseDefaultNamespace|UseDefaultNamespace|a "" entry
+root kind	cells	text|table
+root prefix	cells	named|blank|omitted
+export node kind	cells	text element|table element|field element|attribute
+import node kind	cells	text element
+blank element parent	cells	root itself|text element
+attribute owner	cells	table element below the root

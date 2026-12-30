@@ -10,4 +10,5 @@ NB31 Tests::DefaultGenerated	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3
 NB31 Tests::EmptyEntry	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
 NB31 Tests::DefaultBlankRoot	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
 NB31 Tests::EmptyEntryBlankRoot	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
-NB31 Tests::NeighborBothText	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
+NB31 Tests::ImportBlankChildBelowPrefixedRoot	REFUSED XmlPort import of a document whose root element is in a namespace
+NB31 Tests::ImportBlankRootAndChild	REFUSED XmlPort import error in a port whose Namespaces no element uses

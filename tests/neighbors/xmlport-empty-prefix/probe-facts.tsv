@@ -1,0 +1,31 @@
+# axis	value	cell
+Format	Xml	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+Encoding	UTF8	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+UseLax, InlineSchema, V11, PreserveWhiteSpace	off	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+Direction	Export	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+Direction	Import	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_Import_SameOutcomeAsWithoutProperty
+Direction	Both	NOT MEASURED no cell has it
+named prefix use	a node names one	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+named prefix use	none, import	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_Import_SameOutcomeAsWithoutProperty
+settings	none	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+settings	DefaultNamespace	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_DefaultNamespaceSettings_WrittenAsWithoutProperty
+settings	DefaultNamespace and UseDefaultNamespace	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_DefaultNamespaceSettings_WrittenAsWithoutProperty
+settings	UseDefaultNamespace	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_DefaultNamespaceSettings_WrittenAsWithoutProperty
+settings	a "" entry	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_DefaultNamespaceSettings_WrittenAsWithoutProperty
+root kind	text	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
+root kind	table	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
+root prefix	named	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+root prefix	blank	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
+root prefix	omitted	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
+export node kind	text element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+export node kind	table element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
+export node kind	field element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
+export node kind	attribute	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
+import node kind	text element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_Import_SameOutcomeAsWithoutProperty
+import node kind	table element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_Import_SameOutcomeAsWithoutProperty
+import node kind	field element	NOT MEASURED no cell imports one
+blank element parent	root itself	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
+blank element parent	text element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+blank element parent	table element	NOT MEASURED no cell
+attribute owner	table element below the root	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
+attribute owner	other	NOT MEASURED no cell
