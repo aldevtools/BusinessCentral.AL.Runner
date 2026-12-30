@@ -113,14 +113,25 @@ impl Session {
     /// subscriber a trigger bound is seen there (`refuse_rebound_run_events`).
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
-        let done = self.report_triggers_and_items(run, schema)?;
-        if !run.dataset && !schema.report().output.is_empty() {
-            self.refuse_rebound_run_events(schema, at)?;
-            if done {
-                self.raise_run_document(schema, run.wrote_row.get(), at)?;
-            }
+        let ran = self.report_triggers_and_items(run, schema);
+        if run.dataset || schema.report().output.is_empty() {
+            return ran;
         }
-        Ok(done)
+        match ran {
+            Ok(done) => {
+                self.refuse_rebound_run_events(schema, at)?;
+                if done {
+                    self.raise_run_document(schema, run.wrote_row.get(), at)?;
+                }
+                Ok(done)
+            }
+            // Past the items only OnPostReport is left.
+            Err(Signal::Error(e)) if run.items_done.get() => {
+                self.raise_run_document_of_post_error(schema, &e, run.wrote_row.get(), at)?;
+                Err(Signal::Error(e))
+            }
+            failed => failed,
+        }
     }
 
     /// Refuses a run while a subscriber the test can see listens to an event of [`RUN_EVENTS`].

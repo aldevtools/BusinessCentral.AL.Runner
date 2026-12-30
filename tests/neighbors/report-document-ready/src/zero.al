@@ -148,6 +148,25 @@ codeunit 50120 "P Ready Zero Tests"
         Check(TempBlob, 1, '', 'SUBERR');
     end;
 
+    // An OnPostReport error does not stop the document of a run either: the event is raised once, then the error.
+    [Test] procedure E_Run() begin FailedRun(1); end;
+    [Test] procedure E_RunModal() begin FailedRun(2); end;
+    [Test] procedure E_Execute() begin FailedRun(3); end;
+
+    local procedure FailedRun(How: Integer)
+    var
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Start(0);
+        asserterror
+            case How of
+                1: Report.Run(50122, false);
+                2: Report.RunModal(50122, false);
+                3: Report.Execute(50122, '');
+            end;
+        Check(TempBlob, 1, '', 'POSTERR');
+    end;
+
     // A rendered output of a failed save that no cell measures: expected NOT RUN.
     [Test] procedure Refused_E_Word() begin Save(50122, ReportFormat::Word, 0, false, 1, '*', 'POSTERR'); end;
 }

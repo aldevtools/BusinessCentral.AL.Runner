@@ -1437,6 +1437,7 @@ impl Session {
             dataset,
             rows: Default::default(),
             wrote_row: Default::default(),
+            items_done: Default::default(),
         }
     }
 
@@ -1488,6 +1489,7 @@ impl Session {
             dataset: false,
             rows: Default::default(),
             wrote_row: Default::default(),
+            items_done: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1895,7 +1897,7 @@ impl Session {
                 inside.push((r, rec.clone()));
                 // A record with columns that no child row carries counts as one row (`dataset_limit.rs`): before the
                 // OnPostDataItem of its last child when that has columns, else after its children.
-                run.wrote_row.set(run.wrote_row.get() || !item.print_only_if_detail);
+                run.wrote_row.set(run.wrote_row.get() || crate::dataset::row_counts(item.print_only_if_detail, false));
                 let carries = !item.columns.is_empty() && !item.print_only_if_detail;
                 let before = run.rows.get();
                 let children = run.children(r);
@@ -1971,6 +1973,8 @@ pub(crate) struct Run {
     rows: std::cell::Cell<u64>,
     /// Whether the run gave a dataset row: a record of an item that does not wait for detail rows (`Dataset::end_row`).
     pub(crate) wrote_row: std::cell::Cell<bool>,
+    /// The data items are through: what still runs is OnPostReport.
+    pub(crate) items_done: std::cell::Cell<bool>,
 }
 
 impl Run {
@@ -3614,6 +3618,7 @@ pub(crate) mod running;
 use running::Started;
 mod save_processing_only;
 mod save_trigger_error;
+pub(crate) use save_trigger_error::literal_error;
 pub(crate) mod transaction_world;
 use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;

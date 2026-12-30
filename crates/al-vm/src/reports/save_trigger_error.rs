@@ -150,7 +150,7 @@ fn cells_insert(t: &TxWrite) -> bool {
 
 /// An `Error('literal')`: code Dialog, of the Dialog kind (the error the cells raise in their triggers, handlers and
 /// SetupPrinters subscriber).
-fn literal_error(e: &AlError) -> bool {
+pub(crate) fn literal_error(e: &AlError) -> bool {
     e.code == "Dialog" && e.exception == ExceptionKind::Dialog
 }
 
@@ -696,6 +696,7 @@ impl Session {
     /// Before the OnPostReport of `run` and of its extensions. Only a run that writes the dataset of a SaveAs counts, not a
     /// report that a trigger of it runs.
     pub(super) fn save_items_done(&mut self, run: &Run) {
+        run.items_done.set(true);
         if let Some(dataset) = self.report.dataset.as_mut().filter(|_| run.dataset) {
             dataset.items_done = true;
         }

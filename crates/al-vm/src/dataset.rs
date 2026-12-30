@@ -505,6 +505,11 @@ impl SaveKind {
     }
 }
 
+/// Whether a row of a data item counts: with `PrintOnlyIfDetail` only when its nested items wrote one.
+pub(crate) fn row_counts(only_if_detail: bool, detail_rows: bool) -> bool {
+    !only_if_detail || detail_rows
+}
+
 /// A dataset being written: the DataItems block, and who is open.
 #[derive(Default)]
 pub(crate) struct Dataset {
@@ -789,7 +794,7 @@ impl Dataset {
     /// taken back (corpus:"LT RpT Filters"/PrintOnlyIfDetail_Dataset, `1,3,`).
     pub(crate) fn end_row(&mut self, only_if_detail: bool) {
         let mark = self.marks.pop().expect("a row is open");
-        if only_if_detail && mark.kids == 0 {
+        if !row_counts(only_if_detail, mark.kids > 0) {
             self.body.truncate(mark.body);
             self.flat.truncate(mark.flat);
             self.rows = mark.rows;

@@ -7,10 +7,10 @@ use super::Format;
 use super::facts::{Facts, Kind, Target};
 use crate::dispatch::BoundAt;
 use crate::report_placeholder::SaveOutput;
-use crate::reports::{SaveTarget, Schema};
+use crate::reports::{SaveTarget, Schema, literal_error};
 use crate::{Session, Signal};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::unsupported;
+use al_builtins::native::{AlError, unsupported};
 use al_builtins::stream::BlobRef;
 use al_builtins::stream_borrowed::{Route, write_routed};
 use al_builtins::value::Value;
@@ -119,13 +119,6 @@ impl Session {
         if rows == 0 && rendered == Some(Kind::Rdlc) {
             return Ok(true);
         }
-        if blob.borrow().bytes.is_empty() || (rows == 0 && rendered == Some(Kind::Word)) {
-            return unsupported(format!(
-                "a save of report \"{}\" that answers true without a dataset row, with a subscriber to ReportManagement's \
-                 {SERVED} (not pinned)",
-                schema.name()
-            ));
-        }
         let document = Document {
             blob: &blob,
             documenttype,
@@ -169,6 +162,29 @@ impl Session {
             buf.saved_output = (!buf.file).then_some(mark);
         }
         Ok(())
+    }
+
+    /// A run whose OnPostReport failed with `e`: as of a save, the document is delivered first and the error is raised after
+    /// (assumption `report-document-ready-event`). Another error than an `Error('literal')`, or no dataset row, has no
+    /// measurement: refused.
+    pub(crate) fn raise_run_document_of_post_error(
+        &mut self,
+        schema: &Schema,
+        e: &AlError,
+        rows: bool,
+        at: BoundAt,
+    ) -> Result<(), Signal> {
+        if !self.run_makes_a_document(schema) || !self.after_document_ready_is_seen(at) {
+            return Ok(());
+        }
+        if !rows || !literal_error(e) {
+            return unsupported(format!(
+                "a run of report \"{}\" with this error in OnPostReport and a subscriber to ReportManagement's {SERVED} \
+                 (not pinned)",
+                schema.name()
+            ));
+        }
+        self.raise_run_document(schema, rows, at)
     }
 
     /// The event of a run that renders, once its triggers ran: the document is a PDF placeholder whose content is refused,
