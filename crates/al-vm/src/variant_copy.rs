@@ -521,7 +521,7 @@ fn note_at(v: &Value, note: impl FnOnce(&mut TempId)) {
 }
 
 /// `copy` is what a Variant holds of `from` after the store `how` over a table of its own: an assignment of a record variable
-/// makes it "assigned" (one no cell measured: unmeasured), any other store leaves it what `from` was.
+/// makes it "assigned" (one no cell measured: unmeasured), any other store leaves it what `from` was, its marks included.
 pub(crate) fn mark_assigned(how: Store, from: &RecordState, copy: &Value) {
     note_at(copy, |t| {
         t.set_variant_content(match how {
@@ -529,8 +529,13 @@ pub(crate) fn mark_assigned(how: Store, from: &RecordState, copy: &Value) {
             Store::AssignOwn(_) => VariantContent::Unmeasured,
             _ => content(from),
         });
-        if from.temp_id.as_ref().is_some_and(|t| t.rows_refused()) {
-            t.refuse_rows();
+        if let Some(source) = &from.temp_id {
+            if source.rows_refused() {
+                t.refuse_rows();
+            }
+            if !how.is_plain() {
+                t.keep_marks_of(source);
+            }
         }
     });
 }

@@ -1324,6 +1324,77 @@ fn a_parameter_that_took_a_record_result_moves_its_own_table_on() {
     }
 }
 
+/// A `var Variant` procedure puts a marked record that nothing used into its parameter: the hand-back gives the caller's
+/// Variant a handle of its own.
+const HANDED_BACK: &str = r#"
+table 69895 "VHB Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+codeunit 69894 "VHB Moves"
+{
+    var
+        G: Record "VHB Row" temporary;
+        Out: Integer;
+
+    local procedure Source(): Record "VHB Row" temporary
+    begin
+        exit(G);
+    end;
+
+    local procedure Echo(P: Variant): Variant
+    begin
+        exit(P);
+    end;
+
+    local procedure Take(var X: Variant; Q: Variant)
+    begin
+        X := Q;
+    end;
+
+    local procedure TakeEchoed(var X: Variant)
+    begin
+        X := Echo(Source());
+    end;
+
+    procedure FilledSource(): Integer
+    var
+        V: Variant;
+        R: RecordRef;
+    begin
+        G.Id := 1;
+        G.Insert();
+        Take(V, Source());
+        R.GetTable(V);
+        exit(R.Count());
+    end;
+
+    procedure EmptySource(): Integer
+    var
+        V: Variant;
+        R: RecordRef;
+        F: FieldRef;
+    begin
+        TakeEchoed(V);
+        R.GetTable(V);
+        F := R.Field(1);
+        F.Value := 2;
+        R.Insert();
+        exit(R.Count() * 10 + G.Count());
+    end;
+}
+"#;
+
+/// The hand-back keeps the handle's marks: its rows (a written source) and its Inserts (an empty one) stay on the assumption.
+#[test]
+fn a_var_hand_back_of_an_unused_record_keeps_its_marks() {
+    for (routine, rows) in [("FilledSource", 0), ("EmptySource", 10)] {
+        al_builtins::assumptions::clear_hits();
+        match al_testkit::run_in(HANDED_BACK, "VHB Moves", routine) {
+            Ok(al_builtins::value::Value::Integer(n)) => assert_eq!(n, rows, "{routine}"),
+            other => panic!("{routine}: {other:?}"),
+        }
+        assert!(marked(), "{routine}");
+    }
+}
+
 /// `src/BaseGlobals.al` of the neighbor app: each of its tests ends in `Error` with the rows it saw.
 const BASE_GLOBALS: &str = include_str!("../../../../tests/neighbors/variant-temp-record-moves/src/BaseGlobals.al");
 

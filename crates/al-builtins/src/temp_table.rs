@@ -190,6 +190,16 @@ impl TempId {
         }
     }
 
+    /// Takes over what `from` notes on an assumption, for this new handle that stands for the same record.
+    pub fn keep_marks_of(&mut self, from: &TempId) {
+        if from.rows_flagged() {
+            self.flag_rows();
+        }
+        if from.0.assumed.by_insert.get() {
+            self.flag_inserts_with(from);
+        }
+    }
+
     /// An Insert into the table: whether it rests on what [`TempId::flag_inserts_with`] noted.
     pub fn insert_is_assumed(&self) -> bool {
         let assumed = &self.0.assumed;
