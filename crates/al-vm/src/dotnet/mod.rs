@@ -220,12 +220,9 @@ pub struct DotNetState {
     null_string: bool,
     /// What the last `DotNet` member read of the in-memory Graph's SkuInfo, for the step right after it
     /// (`graph_mock::SkuRead`); cleared at the start of every `DotNet` member and `foreach` step and by
-    /// `clear_null_string`, which clears `sku_store` (where the settled value goes) too.
+    /// `clear_null_string`, which clears `checked_store` (the settled value goes into a slot that checks its length) too.
     pub(crate) sku_read: Option<graph_mock::SkuRead>,
-    pub(crate) sku_store: Option<ir::OperandUse>,
-    /// `dotnet_coerce` served a `SkuId` into an `exit` or array element (`StoreUncheckedRechecked`): the step right
-    /// after it takes this and keeps the value instead of checking its length.
-    pub(crate) sku_unchecked: bool,
+    pub(crate) checked_store: bool,
     /// The generator behind `PasswordGenerator.GeneratePassword` (`server_helpers`), with the clock key of the test method
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
     pub(crate) password_rng: Option<(u64, al_host::random::NetRandom)>,
@@ -270,8 +267,7 @@ impl DotNetState {
             null_string,
             // Read only right after the `DotNet` member that set it, which clears it first.
             sku_read: _,
-            sku_store: _,
-            sku_unchecked: _,
+            checked_store: _,
             password_rng,
             host_calls,
         } = self;
@@ -325,8 +321,7 @@ impl DotNetState {
             shared_in_event: _,
             null_string: _,
             sku_read: _,
-            sku_store: _,
-            sku_unchecked: _,
+            checked_store: _,
             password_rng,
             host_calls,
         } = self;
@@ -366,8 +361,7 @@ impl DotNetState {
     pub(crate) fn clear_null_string(&mut self) {
         self.null_string = false;
         self.sku_read = None;
-        self.sku_store = None;
-        self.sku_unchecked = false;
+        self.checked_store = false;
     }
 
     /// Hands dropped handles to the host. Called before every call and when the session closes.
@@ -1914,26 +1908,19 @@ impl Session {
     /// `Expr::DotNetCoerce`: a .NET result stored into a slot of type `t`.
     pub(crate) fn dotnet_coerce(&mut self, v: Value, t: &RtType) -> Result<Value, Signal> {
         // `Sku.SkuId` into a Text or Code is the braced, upper-case Guid, 38 characters (assumption
-        // mock-graph-query-sku-members: corpus PR 3041, MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid). Where the
-        // value goes decides the length check (corpus PR 3056, codeunit "LT Y58 Sku Id Destinations"): a by-value
-        // parameter and a table field check it, a local variable, an array element, `exit` and the named return hold all
-        // 38 characters at any length, and a `List` or `Dictionary` element has no length. Another destination with a
-        // length is not measured, nor is another Guid result into a Text: both keep the refusal of `fit`.
+        // mock-graph-query-sku-members: corpus PR 3041, MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid). A slot
+        // without a length takes it (a Text, a `List` or `Dictionary` element), and a by-value parameter or a table
+        // field with a length checks it (corpus PR 3056, codeunit "LT Y58 Sku Id Destinations"). Another slot with a
+        // length is not served: a local variable, a local array element and a return value hold all 38 characters in BC
+        // at any length (same codeunit), and the rest is not measured. Nor is another Guid result into a Text measured.
+        // All of those keep the refusal of `fit`.
         if let Value::Guid(g) = &v
             && self.dotnet.sku_read == Some(graph_mock::SkuRead::Id)
+            && (matches!(t, RtType::Text(None) | RtType::Code(None))
+                || (matches!(t, RtType::Text(_) | RtType::Code(_))
+                    && self.dotnet.checked_store))
         {
-            use ir::OperandUse as U;
-            let slot = match (t, self.dotnet.sku_store) {
-                (RtType::Text(None) | RtType::Code(None), _)
-                | (RtType::Text(_) | RtType::Code(_), Some(U::StoreChecked)) => Some(t.clone()),
-                (RtType::Text(_), Some(U::StoreUnchecked | U::StoreUncheckedRechecked)) => Some(RtType::Text(None)),
-                (RtType::Code(_), Some(U::StoreUnchecked | U::StoreUncheckedRechecked)) => Some(RtType::Code(None)),
-                _ => None,
-            };
-            if let Some(slot) = slot {
-                self.dotnet.sku_unchecked = self.dotnet.sku_store == Some(U::StoreUncheckedRechecked);
-                return fit(Value::Text(al_builtins::format::format_guid(g).into()), &slot);
-            }
+            return fit(Value::Text(al_builtins::format::format_guid(g).into()), t);
         }
         // A null `string` assigned to a Text reads as the empty text, to a Variant as the empty
         // Variant (corpus:"Test DotNet Value Kinds", codeunit
@@ -1974,8 +1961,8 @@ impl Session {
     pub(crate) fn settle_operand(&mut self, v: Value, how: ir::OperandUse) -> Result<Value, Signal> {
         use ir::OperandUse as U;
         // Where the value of a coercion goes: the value itself is `dotnet_coerce`'s to check.
-        if matches!(how, U::StoreChecked | U::StoreUnchecked | U::StoreUncheckedRechecked) {
-            self.dotnet.sku_store = Some(how);
+        if how == U::StoreChecked {
+            self.dotnet.checked_store = true;
             return Ok(v);
         }
         if how == U::CodeKeyOrValue {

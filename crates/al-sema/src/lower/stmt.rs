@@ -109,8 +109,6 @@ impl Lowerer<'_> {
         self.var_params.clone_from(&by_var);
         self.mock_value_params = mock_value;
         self.reads_var_max_len = false;
-        self.sku_id_locals.clear();
-        self.max_len_locals.clear();
         self.has_with = false;
         let ret_ty = r.return_type().map(|t| Ty::from_type_ref(&t));
         self.ret_decl = ret_ty.clone();
@@ -1360,7 +1358,7 @@ impl Lowerer<'_> {
                     }
                     Ok(ir::Stmt::Exit(Some(match (self.ty_ref(e), &self.ret_ty) {
                         (Ty::DotNet(a), Some(rt)) if a.is_empty() && !matches!(rt, RtType::DotNet(_)) => {
-                            super::convert::exit_store(rt, v)
+                            ir::Expr::DotNetCoerce(rt.clone(), Box::new(v))
                         }
                         _ => v,
                     })))
@@ -1584,7 +1582,7 @@ impl Lowerer<'_> {
                     self.declared_in_both_proc(self.oi, *offset)?;
                     let value = self.expr(&kids[1])?;
                     let value = self.convert_to(&params[0].ty, self.ty_ref(&kids[1]), value)?;
-                    let value = super::convert::into_store(value, Some(ir::OperandUse::StoreChecked));
+                    let value = super::convert::checked_store(value);
                     self.calls.push((self.oi, routine));
                     let try_call = self.routine_has_attribute(self.oi, routine, &["tryfunction"]);
                     return Ok(ir::Stmt::Expr(ir::Expr::Call {
@@ -1848,17 +1846,11 @@ impl Lowerer<'_> {
             Some(SyntaxKind::Assign) | None => self.converted_assigned(&place, &target_ty, &kids[1], value)?,
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
-        let store = self.assigned_store(&place);
-        if matches!(
-            store,
-            Some(ir::OperandUse::StoreUnchecked | ir::OperandUse::StoreUncheckedRechecked)
-        ) && matches!(target_ty, Ty::Text(Some(_)) | Ty::Code(Some(_)))
-            // Only a `DotNet` result: an AL procedure or field of that name keeps its `MaxStrLen`.
-            && matches!(value, ir::Expr::DotNetCoerce(..))
-        {
-            self.note_sku_id_local(&place, &kids[1])?;
-        }
-        let value = super::convert::into_store(value, store);
+        // A table field is the only assigned destination with a length that a `SkuId` is measured into.
+        let value = match place {
+            ir::Place::Field(..) => super::convert::checked_store(value),
+            _ => value,
+        };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
         if let Some((l, flag)) = self.qcp_ret {
             if place == ir::Place::Local(l) {

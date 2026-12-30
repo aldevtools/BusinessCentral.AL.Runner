@@ -2850,10 +2850,7 @@ impl Session {
             }
         };
         self.exited_with_value = ret.is_some();
-        // A `SkuId` that `exit` handed out holds all its characters at any declared length (`dotnet_coerce`).
-        let unchecked = std::mem::take(&mut self.dotnet.sku_unchecked);
         let value = match (&r.ret, ret, r.ret_local) {
-            (Some(_), Some(v), _) if unchecked => v,
             (Some(t), Some(v), _) => ops::convert_plain(v, t)?,
             (Some(_), None, Some(l)) => frame.locals[l].clone(),
             // A Record left by a bare `exit;` or by the end of the body is a fresh record of its table, with the InitValue

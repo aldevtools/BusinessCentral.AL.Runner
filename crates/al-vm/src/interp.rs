@@ -2171,8 +2171,6 @@ impl Session {
                 return self.write_char(base, idx, v, f);
             }
             ir::Place::Index(base, idx) => {
-                // Taken ahead of the index expressions, which may call routines.
-                let unchecked = std::mem::take(&mut self.dotnet.sku_unchecked);
                 let el_ty = self.place_type(p, f);
                 let (arr, flat) = match self.element(base, idx, false, f) {
                     Ok(e) => e,
@@ -2191,10 +2189,7 @@ impl Session {
                     }
                     Err(e) => return Err(e),
                 };
-                let value = match unchecked {
-                    true => v,
-                    false => self.element_value(v, &el_ty, &arr.borrow()[flat], how, base, f)?,
-                };
+                let value = self.element_value(v, &el_ty, &arr.borrow()[flat], how, base, f)?;
                 arr.borrow_mut()[flat] = value;
             }
             ir::Place::Field(..) => unreachable!("handled above"),
