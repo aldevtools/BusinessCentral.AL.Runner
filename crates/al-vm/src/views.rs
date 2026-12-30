@@ -782,11 +782,17 @@ impl Session {
                 // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
                 let numeric_option =
                     !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Option(_) | RtType::Enum(_));
-                let text = if option_ordinals || numeric_option {
+                // It writes a Boolean as 1 or 0 too (corpus PR 3085, assumption `filter-list-class-order`).
+                let numeric_boolean =
+                    !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Boolean);
+                if numeric_boolean {
+                    assume(Assumption::FilterListClassOrder);
+                }
+                let text = if option_ordinals || numeric_option || numeric_boolean {
                     // A Date or DateTime value takes the XML form here too (corpus:"LT W Pt Observe"/FilterPageBuilder_Run
                     // `WHERE(Field5=1(2020-01-01..))`). A Boolean filter of a FilterPageBuilder's GetView(Name, false) is not
                     // pinned (al-runner issue 7632).
-                    if matches!(t.fields[f.field].ty, RtType::Boolean) {
+                    if option_ordinals && matches!(t.fields[f.field].ty, RtType::Boolean) {
                         return unsupported(format!(
                             "FilterPageBuilder.GetView(Name, false) with a filter on the Boolean field {}: the text is not pinned",
                             t.fields[f.field].name
@@ -1205,6 +1211,7 @@ pub(crate) fn invalid_view(view: &str) -> Signal {
 fn ordinals(e: &FilterExpr) -> FilterExpr {
     let v = |x: &Value| match x {
         Value::Option(o, _) | Value::Enum(_, o) => Value::Integer(*o),
+        Value::Boolean(b) => Value::Integer(i32::from(*b)),
         other => other.clone(),
     };
     match e {
