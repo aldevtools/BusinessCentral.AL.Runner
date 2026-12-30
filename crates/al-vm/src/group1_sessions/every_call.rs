@@ -391,7 +391,7 @@ impl Session {
     fn write_over_set_refused(&self, table: u32, e: &Entry) -> bool {
         let g = &self.global_group1;
         g.kept_aside(table).is_some()
-            || g.filters.export_runs(table)
+            || g.filters.export_runs(table) && !e.signature.is_empty()
             || e.temporary_not_at_clears.is_some()
             || !e.signature.is_empty() && g.kept_rows()
     }

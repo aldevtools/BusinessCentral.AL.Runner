@@ -19,10 +19,26 @@ set of a holder handed by value	FlowFilter	NOT MEASURED the second cells have a 
 temporary view writer	SetView	corpus-pr3088:"REC G1R Stored Set"/TempSetViewNoSet
 temporary view writer	SetRecFilter	corpus-pr3088:"REC G1R Stored Set"/TempSetRecFilterNoSet
 temporary view writer	CopyFilter	corpus-pr3088:"REC G1R Stored Set"/TempCopyFilterNoSet
-kind of field in the set	Sum or Count FlowField	NOT MEASURED measured on a local BC container only (2026-12-29), no corpus test yet
-kind of field in the set	Min, Max or Average FlowField	NOT MEASURED no cell has such a filter
+kind of field in the set	Sum FlowField	NOT MEASURED measured on a local BC container only (2026-12-29), no corpus test yet
+kind of field in the set	Min FlowField	NOT MEASURED no cell has such a filter
 kind of field in the set	Lookup FlowField of a type other than the pinned one	NOT MEASURED measured on a local BC container only (2026-12-29), no corpus test yet
 kind of field in the set	Decimal, Text or Duration stored field	NOT MEASURED measured on a local BC container only (2026-12-29), no corpus test yet
 kind of field in the set	key field of type Code, Text or Guid	NOT MEASURED measured on a local BC container only (2026-12-29), no corpus test yet
-variable that writes	another variable after a set of views	NOT MEASURED B.SetRange or B.SetFilter on another field after A.SetView in group 1; main and head keep the filter of B only
 writing call	DeleteAll or ModifyAll under a set of views with a global database trigger	NOT MEASURED corpus PR 2953 has the trigger writes over SetRange sets only
+kind of field in the set	BigInteger stored field	corpus-pr3100:"REC G1D Writers Set"/SetViewOverViewSet_BigInteger
+kind of field in the set	Time stored field	corpus-pr3100:"REC G1D Writers Set"/SetViewOverViewSet_Time
+kind of field in the set	DateFormula stored field	corpus-pr3100:"REC G1D Writers Set"/SetViewOverViewSet_DateFormula
+kind of field in the set	RecordId stored field	corpus-pr3100:"REC G1D Writers Set"/SetViewOverViewSet_RecordId
+kind of field in the set	Max FlowField	corpus-pr3100:"REC G1D Writers Set"/SetViewOverViewSet_MaxFlowField
+kind of field in the set	Average FlowField	corpus-pr3100:"REC G1D Writers Set"/SetViewOverViewSet_AverageFlowField
+kind of field in the set	own-table count FlowField	corpus-pr3100:"REC G1D Writers Set"/SetViewOverViewSet_OwnTableFlowField
+set of views rewritten during an XmlPort pass	same field, SetView	corpus-pr3100:"REC G1D Writers Set"/XmlPortExport_SetView_SameField
+set of views rewritten during an XmlPort pass	another field, SetView	corpus-pr3100:"REC G1D Writers Set"/XmlPortExport_SetView_Decimal
+set of views rewritten during an XmlPort pass	CopyFilter	corpus-pr3100:"REC G1D Writers Set"/XmlPortExport_CopyFilter_Decimal
+set of views rewritten during an XmlPort pass	SetRange	corpus-pr3100:"REC G1D Writers Set"/XmlPortExport_SetRange_Decimal
+set of views rewritten during an XmlPort pass	taken back	NOT MEASURED measured on a local BC container only (2026-12-30), no corpus test yet
+set of views rewritten during an XmlPort pass	made by the trigger with no set before	NOT MEASURED measured on a local BC container only (2026-12-30), no corpus test yet
+set a Truncate reads	stored field	corpus-pr3100:"REC G1D Writers Set"/Truncate_ViewSet_BigInteger
+set a Truncate reads	Count FlowField	corpus-pr3100:"REC G1D Writers Set"/Truncate_ViewSet_CountFlowField
+set a Truncate reads	Max FlowField	corpus-pr3100:"REC G1D Writers Set"/Truncate_ViewSet_MaxFlowField
+set a Truncate reads	Average FlowField	corpus-pr3100:"REC G1D Writers Set"/Truncate_ViewSet_AverageFlowField
