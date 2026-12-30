@@ -53,3 +53,15 @@ by value: who calls the procedure	report item record to a codeunit	corpus-pr3106
 by value: who calls the procedure	report item record to another report	NOT MEASURED no cell hands the record to another report's procedure
 by value: own procedure caller view	plain	corpus-pr3106:"local BC cells, test not yet in the pull request"/o1s0
 by value: own procedure caller view	filter group 3	corpus-pr3106:"local BC cells, test not yet in the pull request"/o1s1
+report: RecordRef state	ad hoc key	corpus-pr3106:"local BC cells, test not yet in the pull request"/k1
+report: RecordRef state	SetAscending	corpus-pr3106:"local BC cells, test not yet in the pull request"/s1
+report: RecordRef state	SetCurrentKey and SetAscending	corpus-pr3106:"local BC cells, test not yet in the pull request"/t1
+report: RecordRef state	group -1	corpus-pr3106:"local BC cells, test not yet in the pull request"/g1
+report: RecordRef state	group 10	corpus-pr3106:"local BC cells, test not yet in the pull request"/h1
+report: RecordRef company and AutoCalcFields	none	corpus-pr3106:"RRP RecRef Params Tests"/VarExecuteUnfilteredRecRefReadsAllRows
+report: RecordRef company and AutoCalcFields	set	NOT MEASURED kept as main outside a static Execute and a primary key filter
+SetTable: ShareTable	false	corpus-pr3106:"RRA AutoCalc Handoff Tests"/VariantSetTableCalculatesBlob
+SetTable: ShareTable	true	corpus-pr3106:"local BC cells, test not yet in the pull request"/b1
+by value: temporary caller marks	marked	corpus-pr3106:"local BC cells, test not yet in the pull request"/a1
+by value: temporary caller SetLoadFields	none	corpus-pr3106:"RRA AutoCalc Handoff Tests"/TemporaryRecordByValueDropsAutoCalc
+by value: temporary caller SetLoadFields	requested	corpus-pr3106:"local BC cells, test not yet in the pull request"/a3

@@ -66,7 +66,7 @@ codeunit 50333 "PN Round 2 Tests"
         TempHead: Record "PB Head" temporary;
     begin
         Temp(TempHead);
-        TempHead.Mark(true);
+        MarkTwo(TempHead);
         TempHead.SetAutoCalcFields(Total);
         Error('R=%1', Export.OneHop(TempHead));
     end;
@@ -77,7 +77,7 @@ codeunit 50333 "PN Round 2 Tests"
         TempHead: Record "PB Head" temporary;
     begin
         Temp(TempHead);
-        TempHead.Mark(true);
+        MarkTwo(TempHead);
         TempHead.MarkedOnly(true);
         TempHead.SetAutoCalcFields(Total);
         Error('R=%1', Export.OneHop(TempHead));
@@ -89,6 +89,7 @@ codeunit 50333 "PN Round 2 Tests"
         TempHead: Record "PB Head" temporary;
     begin
         Temp(TempHead);
+        TempHead.Get('A');
         TempHead.SetLoadFields(Name);
         TempHead.SetAutoCalcFields(Total);
         Error('R=%1', Export.OneHop(TempHead));
@@ -97,10 +98,15 @@ codeunit 50333 "PN Round 2 Tests"
     local procedure Temp(var TempHead: Record "PB Head" temporary)
     var
         Child: Record "PB Child";
+        Head: Record "PB Head";
         C: Code[10];
     begin
         Child.DeleteAll();
+        Head.DeleteAll();
         foreach C in ListOfCodes() do begin
+            // A by-value parameter that is not declared temporary reads the database.
+            Head."No." := C;
+            Head.Insert();
             Child.Head := C;
             Child.LineNo := 1;
             Child.Qty := 7;
@@ -112,7 +118,16 @@ codeunit 50333 "PN Round 2 Tests"
         TempHead.FindFirst();
     end;
 
-    local procedure ListOfCodes() Codes: List of [Code[10]]
+    local procedure MarkTwo(var TempHead: Record "PB Head" temporary)
+    begin
+        TempHead.Get('A');
+        TempHead.Mark(true);
+        TempHead.Get('B');
+        TempHead.Mark(true);
+        TempHead.Get('A');
+    end;
+
+    local procedure ListOfCodes()Codes: List of [Code[10]]
     begin
         Codes.Add('A');
         Codes.Add('B');

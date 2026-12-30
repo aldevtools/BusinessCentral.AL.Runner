@@ -14,7 +14,10 @@ SetTable: target AutoCalc fields before	rule
 by value: AutoCalc field class	cells	Blob|FlowField
 by value: caller MarkedOnly	rule
 by value: caller record	rule
-by value: temporary caller marks	cells	unmarked
+by value: temporary caller marks	rule
+by value: temporary caller SetLoadFields	rule
+report: RecordRef company and AutoCalcFields	cells	none
+SetTable: ShareTable	rule
 by value: caller filter group	cells	0
 by value: who calls the procedure	cells	codeunit calls a codeunit|report calls its own|report item record to a codeunit
 by value: own procedure caller view	cells	plain
