@@ -1,8 +1,11 @@
 # axis	value	cell
-shown before the ask	never	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
-shown before the ask	shown	NOT MEASURED a hidden part that was shown before
+visible at the ask	no	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+visible at the ask	yes	corpus:pending local cell C06 (BC adds nothing; the gate keeps the earlier answer)
+Visible calls a procedure	no	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+Visible calls a procedure	yes	NOT MEASURED a Visible expression that calls a procedure
 call	UpdateFalse	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
 call	UpdateTrue	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateTrue_OpenEdit_SameAsNoUpdate
+call	no argument	corpus:pending local cell C03
 route	OpenEdit	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
 route	OpenView	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenView_SameAsNoUpdate
 route	Trapped	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_Trapped_SameAsNoUpdate
@@ -10,3 +13,21 @@ route	OpenNew	NOT MEASURED OpenNew
 route	RunModal	NOT MEASURED RunModal
 host ask beside	none	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
 host ask beside	Update or SaveRecord	NOT MEASURED a host Update or SaveRecord beside the ask
+shown before the ask	never	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+shown before the ask	by SetValue	corpus:pending local cells C04 and C05
+shown before the ask	inside the action	corpus:pending local cells C07 and C08
+how it is hidden	variable	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+how it is hidden	literal false	corpus:pending local cell C09
+how it is hidden	hidden group	corpus:pending local cell C10
+part page type	CardPart	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+part page type	ListPart	corpus:pending local cell C11
+host page type	Card	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+host page type	Document	corpus:pending local cell H03
+host page type	List	corpus:pending local cell H05
+host page type	Worksheet	corpus:pending local cell H07
+asked from	action	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+asked from	row trigger after the action	corpus:pending local cells C15 to C17
+parts that ask	one	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+parts that ask	two	corpus:pending local cells C12 and C13
+part triggers	some	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+part triggers	none	corpus:pending local cell C14

@@ -1,5 +1,13 @@
-# gate: al-vm/src/pages/hidden_part_update.rs, hidden_never_shown_ask
-shown before the ask	cells	never
+# gate: al-vm/src/pages/hidden_part_update.rs, hidden_part_ask
+visible at the ask	cells	no
+Visible calls a procedure	cells	no
 call	rule
 route	cells	OpenEdit|OpenView|Trapped
 host ask beside	cells	none
+shown before the ask	rule
+how it is hidden	rule
+part page type	rule
+host page type	rule
+asked from	rule
+parts that ask	rule
+part triggers	rule

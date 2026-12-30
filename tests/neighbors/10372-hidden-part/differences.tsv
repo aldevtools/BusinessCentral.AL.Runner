@@ -1,5 +1,15 @@
 # key	entry
-HPU Tests::Served	ASSUMED hidden-never-shown-part-update (corpus PR 3086)
+HPU Tests::Served	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::SetValueShowHide	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::ShowHideInsideBeforeAsk	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::ShowHideInsideAfterAsk	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::ShownBefore	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::ShownInsideTheAction	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::HiddenGroup	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::ListPartAsks	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::TwoParts	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::FromRowTrigger	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::DocumentHost	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Tests::WorksheetHost	ASSUMED hidden-part-update (corpus PR 3086)
 HPU Tests::HostSaveAfter	REFUSED CurrPage.Update of a hidden part without a source table beside a CurrPage.Update or SaveRecord of its host
 HPU Tests::HostUpdateAfter	REFUSED CurrPage.Update of a hidden part without a source table beside a CurrPage.Update or SaveRecord of its host
-HPU Tests::ShownInsideTheAction	REFUSED CurrPage.Update of a hidden part without a source table beside a CurrPage.Update or SaveRecord of its host

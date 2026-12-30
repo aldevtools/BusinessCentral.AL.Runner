@@ -559,8 +559,8 @@ impl Session {
         let shape = matches!(asked, Some(Asked::Action(_)))
             && route.is_some_and(|route| self.measured_shape(part, host, route));
         if !cell && !shape {
-            // A hidden, never shown part's Update does nothing, on any host (`hidden_part_update.rs`).
-            if self.hidden_never_shown_ask(part, host)? {
+            // A hidden part's Update does nothing, on any host (`hidden_part_update.rs`).
+            if self.hidden_part_ask(part, host)? {
                 return Ok(());
             }
             return unsupported(format!(
