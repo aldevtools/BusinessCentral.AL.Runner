@@ -1839,9 +1839,7 @@ impl<'a> Checker<'a> {
                 // `CurrPage.<protected var of the base page>` in a page extension: the base page's variable, as the plain name
                 // is (corpus:pageextension:"LT UP Protected Var Ext"/OnOpenPage with corpus:"LT UP Page Ext Tests"/UP_PageExt_AssignsProtectedVarUnqualified, a read; corpus PR 808 at branch commit 910da83e;
                 // al-runner issue 6219). Lowering refuses it as an assignment target (not pinned).
-                if self.ws.objects[sc.oi].kind == ObjKind::PageExtension
-                    && with_region::is_currpage(sc, &kids[0])
-                {
+                if self.ws.objects[sc.oi].kind == ObjKind::PageExtension && with_region::is_currpage(sc, &kids[0]) {
                     let key = kids.get(1).map(name_of).unwrap_or_default().to_lowercase();
                     if sc.base_vars.contains(&key) {
                         if let Some(t) = sc.globals.get(&key).cloned() {
