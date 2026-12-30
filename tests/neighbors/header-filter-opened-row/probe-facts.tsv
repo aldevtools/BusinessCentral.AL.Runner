@@ -61,7 +61,14 @@ filter group	1 or another	NOT MEASURED no cell
 save calls on the modal sheet	Update(false)	corpus-pr3099:"LT ORP Tests"/Group2Modal03_EmptyBack
 save calls on the modal sheet	Update(true)	corpus-pr3099:"LT ORP Tests"/Group2SaveModal03_EmptyBack
 key order	descending or another key	NOT MEASURED no cell
-move after the filter	test moves	NOT MEASURED no cell
+move after the filter	test moves	corpus-pr3099:"LT ORM Tests"/First03_RowsBelow
+value read before the SetValue	none	corpus-pr3099:"LT ORM Tests"/NoRead03_RowKept
+filter value	alternatives	corpus-pr3099:"LT ORM Tests"/RangeOrValue03
+rows in the view	22	corpus-pr3099:"LT ORM Tests"/RowCount22_EmptyBack
+page handle	Trap	corpus-pr3099:"LT ORT Tests"/TrapList03_AllMoves
+page handle	page handler	corpus-pr3099:"LT ORT Tests"/HandlerList03_AllMoves
+source	Worksheet over a database table	corpus-pr3099:"LT ORT Tests"/DbSheet03_AllMoves
+source	List over a temporary table	corpus-pr3099:"LT ORT Tests"/TempList03_AllMoves
 Editable	true	corpus-pr3099:"LT ORF Tests"/Base03_Next
 Editable	false	corpus-pr3099:"LT ORP Tests"/NoEdit03_Empty
 Editable	CurrPage.Editable(false)	NOT MEASURED no cell; the gate refuses it
