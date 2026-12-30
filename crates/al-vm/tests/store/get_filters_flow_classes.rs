@@ -443,14 +443,10 @@ fn the_find_forms_answer_by_whether_one_record_is_fixed() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// A filter of a kind no cell holds, on the key or on another field: no ID 0 error.
+/// A filter on the key of a kind no cell holds: no ID 0 error.
 #[test]
-fn a_filter_no_cell_holds_keeps_the_answer() {
-    for filters in [
-        "Row.SetFilter(Id, '55');",
-        "Row.SetFilter(Id, '>%1', 5);",
-        "Row.SetRange(\"Stored Code\", 'A', 'B');",
-    ] {
+fn a_key_filter_no_cell_holds_keeps_the_answer() {
+    for filters in ["Row.SetFilter(Id, '55');", "Row.SetFilter(Id, '>%1', 5);"] {
         assert_eq!(bare_find(filters, "First").0, "DB:NothingInsideFilter", "{filters}");
     }
 }

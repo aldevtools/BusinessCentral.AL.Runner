@@ -69,15 +69,18 @@ pub(crate) enum BareFind {
     ClassList,
 }
 
-/// Whether the filters fix a single record: one value on every field of the primary key `key`, or on SystemId. `None`
-/// where a filter is of a kind no cell holds: a cell holds `SetRange(F, A)` on any field, a range and `<>` on a primary
-/// key field, and `<>` on SystemId (corpus PR 3097, "GFS Bare Find Form Tests"/BareFind_ObjectZero_OtherFilters and
-/// BareFind_SingleRecordFilter).
+/// Whether the filters fix a single record: one value on every field of the primary key `key`, or on SystemId. A filter
+/// on another field decides nothing. `None` where a filter on a key field or SystemId is of a kind no cell holds: a cell
+/// holds `SetRange(F, A)` on both, a range and `<>` on a primary key field, and `<>` on SystemId (corpus PR 3097,
+/// "GFS Bare Find Form Tests"/BareFind_ObjectZero_OtherFilters and BareFind_SingleRecordFilter).
 fn fixes_one_record(filters: &[FieldFilter], fields: &[ir::Field], key: &[usize]) -> Option<bool> {
     let (mut key_values, mut system_id) = (0, false);
     for f in filters {
         let primary = key.contains(&f.field);
         let id = fields[f.field].id == SYSTEM_ID;
+        if !primary && !id {
+            continue;
+        }
         match &f.expr {
             FilterExpr::Range(Some(_), Some(_)) if f.equal_ends.is_none() && single_value(&f.expr) => {
                 key_values += usize::from(primary);

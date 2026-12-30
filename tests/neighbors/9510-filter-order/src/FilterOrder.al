@@ -270,6 +270,70 @@ codeunit 77302 "NB FO Tests"
         Head.FindSet();
     end;
 
+    [Test]
+    procedure BareStoredFilterFindBefore()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Name, 'a');
+        Head.SetRange(Bare, 1);
+        Head.Find('<');
+    end;
+
+    [Test]
+    procedure BareKeyValueFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Bare, 1);
+        Head.SetRange(Name, 'a');
+        Head.SetRange(Id, 55);
+        Head.FindFirst();
+    end;
+
+    [Test]
+    procedure BareKeyValueFindNotBefore()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Bare, 1);
+        Head.SetRange(Id, 55);
+        Head.Find('>=');
+    end;
+
+    [Test]
+    procedure BareMarkedOnlyFindFromHere()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Bare, 1);
+        Head.MarkedOnly(true);
+        Head.Find('=>');
+    end;
+
+    // Not measured: a key filter set by a filter text keeps main's answer.
+    [Test]
+    procedure BareKeyTextFilterFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Bare, 1);
+        Head.SetFilter(Id, '>%1', 5);
+        Head.FindFirst();
+    end;
+
+    // Main refuses a list with the pair.
+    [Test]
+    procedure BarePairFindEquals()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Total, 1);
+        Head.SetRange("Late Filter", 2);
+        Head.SetRange(Bare, 1);
+        Head.Find('=');
+    end;
+
     // Last: the runner stops here on both sides.
     [Test]
     procedure MarkedOnlyFindGreaterKeepsItsText()
