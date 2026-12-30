@@ -44,6 +44,7 @@ impl Session {
             || self.in_repeater(st, idx)
             || self.has_tree_repeater(st)
             || !client_writable(page_of(&engine, st), idx)
+            || !page_editable(&engine.program.objects[st.borrow().object as usize].properties)
         {
             return Ok(());
         }
@@ -232,4 +233,11 @@ fn client_writable(page: &ir::Page, idx: usize) -> bool {
                 || matches!(value, ir::PropVal::Lit(v) if v.trim().eq_ignore_ascii_case("true"))
         })
     })
+}
+
+/// Whether the page declares no `Editable` other than `true`: a header SetValue on a page that does is not measured.
+fn page_editable(properties: &[(String, String)]) -> bool {
+    properties
+        .iter()
+        .all(|(name, value)| !name.eq_ignore_ascii_case("editable") || value.trim().eq_ignore_ascii_case("true"))
 }

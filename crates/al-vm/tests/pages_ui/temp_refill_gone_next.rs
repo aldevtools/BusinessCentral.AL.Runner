@@ -295,3 +295,20 @@ fn gate_a_client_on_the_third_of_four_rows_keeps_main() {
     let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
     assert_eq!(got.split('|').next(), Some("T;E;R101;"));
 }
+
+/// Not measured: a page that declares `Editable = false` keeps main's reads, nothing before the trigger.
+#[test]
+fn gate_a_page_that_is_not_editable_keeps_main() {
+    let src = PAGE
+        .replace(
+            "InsertAllowed = false;",
+            "Editable = false;\n    InsertAllowed = false;",
+        )
+        .replace(
+            "        Log.Take();\n        Ws.Zone",
+            "        Ws.Next();\n        Log.Take();\n        Ws.Zone",
+        );
+    assert!(src.contains("Editable = false;\n    InsertAllowed"));
+    let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
+    assert_eq!(got.split('|').next(), Some("T;E;R101;"));
+}
