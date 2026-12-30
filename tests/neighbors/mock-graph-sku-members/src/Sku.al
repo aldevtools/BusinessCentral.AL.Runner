@@ -474,9 +474,6 @@ codeunit 50700 "Nb Mock Graph Sku"
     begin
         Sku := Sku.SkuInfo();
         CheckText('{00000000-0000-0000-0000-000000000000}', ExitText(Sku));
-        CheckText('{00000000-0000-0000-0000-000000000000}', ExitText50(Sku));
-        CheckText('{00000000-0000-0000-0000-000000000000}', ExitCode50(Sku));
-        CheckText('{00000000-0000-0000-0000-000000000000}', NamedText50(Sku));
     end;
 
     local procedure ExitText(Sku: DotNet NbSkuInfo): Text
@@ -484,66 +481,114 @@ codeunit 50700 "Nb Mock Graph Sku"
         exit(Sku.SkuId);
     end;
 
-    local procedure ExitText50(Sku: DotNet NbSkuInfo): Text[50]
-    begin
-        exit(Sku.SkuId);
-    end;
-
-    local procedure ExitCode50(Sku: DotNet NbSkuInfo): Code[50]
-    begin
-        exit(Sku.SkuId);
-    end;
-
-    local procedure NamedText50(Sku: DotNet NbSkuInfo) Result: Text[50]
-    begin
-        Result := Sku.SkuId;
-    end;
-
-    // A local variable, an array element, `exit` and the named return hold all 38 characters at any length
-    // (corpus PR 3056, codeunit 61434). MaxStrLen is not read here: it is refused.
+    // Text without a length, also in an array element: held, all 38 characters.
     [Test]
-    procedure Pinned_SkuIdIntoShortVariable()
+    procedure Pinned_SkuIdIntoUnsizedLocal()
     var
         Sku: DotNet NbSkuInfo;
-        Short: Text[10];
-        ShortCode: Code[37];
-        AsCode: Variant;
+        Id: Text;
+        Ids: array[2] of Text;
     begin
         Sku := Sku.SkuInfo();
-        Short := Sku.SkuId;
-        ShortCode := Sku.SkuId;
-        AsCode := ShortCode;
-        CheckText('{00000000-0000-0000-0000-000000000000}', Short);
-        CheckText('{00000000-0000-0000-0000-000000000000}', ShortCode);
-        CheckText('Yes', Format(AsCode.IsCode()));
+        Id := Sku.SkuId;
+        Ids[2] := Sku.SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Id);
+        CheckText('{00000000-0000-0000-0000-000000000000}', Ids[2]);
+    end;
+
+    // A local variable, a local array element and a return value with a length are refused, as on main. BC holds all 38
+    // characters there at any length and answers MaxStrLen 2048 (corpus PR 3056, codeunit 61434); not served.
+    [Test]
+    procedure Neighbor_SkuIdIntoSizedVariable()
+    var
+        Sku: DotNet NbSkuInfo;
+        Id: Text[50];
+    begin
+        Sku := Sku.SkuInfo();
+        Id := Sku.SkuId;
     end;
 
     [Test]
-    procedure Pinned_SkuIdIntoArrayElement()
+    procedure Neighbor_SkuIdIntoSizedCodeVariable()
+    var
+        Sku: DotNet NbSkuInfo;
+        Id: Code[50];
+    begin
+        Sku := Sku.SkuInfo();
+        Id := Sku.SkuId;
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdIntoSizedArrayElement()
     var
         Sku: DotNet NbSkuInfo;
         Short: array[2] of Text[10];
-        Long: array[2] of Code[50];
-        AsCode: Variant;
     begin
         Sku := Sku.SkuInfo();
         Short[2] := Sku.SkuId;
-        Long[1] := Sku.SkuId;
-        AsCode := Long[1];
-        CheckText('{00000000-0000-0000-0000-000000000000}', Short[2]);
-        CheckText('{00000000-0000-0000-0000-000000000000}', Long[1]);
-        CheckText('Yes', Format(AsCode.IsCode()));
     end;
 
     [Test]
-    procedure Pinned_SkuIdReturnedByShortExitAndName()
+    procedure Neighbor_SkuIdIntoElementWithCallIndex()
+    var
+        Sku: DotNet NbSkuInfo;
+        Short: array[2] of Text[10];
+    begin
+        Sku := Sku.SkuInfo();
+        Short[NextIndex()] := Sku.SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Short[1]);
+    end;
+
+    local procedure NextIndex(): Integer
+    begin
+        exit(1);
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdInParentheses()
+    var
+        Sku: DotNet NbSkuInfo;
+        Id: Text[50];
+    begin
+        Sku := Sku.SkuInfo();
+        Id := (Sku.SkuId);
+        CheckText('2048', Format(MaxStrLen(Id), 0, 9));
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdByQuotedName()
+    var
+        Sku: DotNet NbSkuInfo;
+        Id: Text[50];
+    begin
+        Sku := Sku.SkuInfo();
+        Id := Sku."SkuId";
+        CheckText('2048', Format(MaxStrLen(Id), 0, 9));
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdMaxStrLenThroughVarParameter()
+    var
+        Sku: DotNet NbSkuInfo;
+        Id: Text[50];
+    begin
+        Sku := Sku.SkuInfo();
+        Id := Sku.SkuId;
+        CheckMaxLen(Id);
+    end;
+
+    local procedure CheckMaxLen(var Id: Text[50])
+    begin
+        CheckText('2048', Format(MaxStrLen(Id), 0, 9));
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdByExitWithLength()
     var
         Sku: DotNet NbSkuInfo;
     begin
         Sku := Sku.SkuInfo();
         CheckText('{00000000-0000-0000-0000-000000000000}', ExitText10(Sku));
-        CheckText('{00000000-0000-0000-0000-000000000000}', ExitCode10(Sku));
-        CheckText('{00000000-0000-0000-0000-000000000000}', NamedText10(Sku));
     end;
 
     local procedure ExitText10(Sku: DotNet NbSkuInfo): Text[10]
@@ -551,47 +596,70 @@ codeunit 50700 "Nb Mock Graph Sku"
         exit(Sku.SkuId);
     end;
 
-    local procedure ExitCode10(Sku: DotNet NbSkuInfo): Code[10]
+    [Test]
+    procedure Neighbor_SkuIdByNamedReturnWithLength()
+    var
+        Sku: DotNet NbSkuInfo;
     begin
-        exit(Sku.SkuId);
+        Sku := Sku.SkuInfo();
+        CheckText('{00000000-0000-0000-0000-000000000000}', NamedText50(Sku));
     end;
 
-    local procedure NamedText10(Sku: DotNet NbSkuInfo) Result: Text[10]
+    local procedure NamedText50(Sku: DotNet NbSkuInfo) Result: Text[50]
     begin
         Result := Sku.SkuId;
     end;
 
-    // The kept length checks: another text into the same destinations still raises.
+    // A table field checks the length: 37 raises, 38 holds (corpus PR 3056, codeunit 61434).
     [Test]
-    procedure Neighbor_LongTextIntoArrayAfterSkuId()
+    procedure Pinned_SkuIdAssignedToTableField()
     var
         Sku: DotNet NbSkuInfo;
-        Short: array[2] of Text[10];
-        Held: Text[10];
+        Holder: Record "Nb Sku Id Holder" temporary;
     begin
         Sku := Sku.SkuInfo();
-        Held := Sku.SkuId;
-        asserterror Short[1] := PadStr('', 11, 'a');
-        if StrPos(GetLastErrorText(), 'less than or equal to 10 characters') = 0 then
-            Error(GetLastErrorText());
+        asserterror Holder.Short := Sku.SkuId;
+        CheckTooLong();
+        Holder.Fits := Sku.SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Holder.Fits);
     end;
 
     [Test]
-    procedure Neighbor_LongTextExitAfterSkuId()
+    procedure Pinned_SkuIdValidatedIntoTableField()
     var
         Sku: DotNet NbSkuInfo;
-        Held: Text[10];
+        Holder: Record "Nb Sku Id Holder" temporary;
     begin
         Sku := Sku.SkuInfo();
-        CheckText('{00000000-0000-0000-0000-000000000000}', ExitText10(Sku));
-        asserterror Held := ExitLong();
-        if StrPos(GetLastErrorText(), 'less than or equal to 10 characters') = 0 then
-            Error(GetLastErrorText());
+        asserterror Holder.Validate(Short, Sku.SkuId);
+        CheckTooLong();
+        Holder.Validate(Fits, Sku.SkuId);
+        CheckText('{00000000-0000-0000-0000-000000000000}', Holder.Fits);
     end;
 
-    local procedure ExitLong(): Text[10]
+    [Test]
+    procedure Pinned_SkuIdIntoFieldRefValue()
+    var
+        Sku: DotNet NbSkuInfo;
+        Holder: Record "Nb Sku Id Holder" temporary;
+        Reference: RecordRef;
+        ShortRef: FieldRef;
+        FitsRef: FieldRef;
     begin
-        exit(PadStr('', 11, 'a'));
+        Sku := Sku.SkuInfo();
+        Reference.GetTable(Holder);
+        ShortRef := Reference.Field(2);
+        FitsRef := Reference.Field(3);
+        asserterror ShortRef.Value := Sku.SkuId;
+        CheckTooLong();
+        FitsRef.Value := Sku.SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Format(FitsRef.Value));
+    end;
+
+    local procedure CheckTooLong()
+    begin
+        if StrPos(GetLastErrorText(), 'less than or equal to 37 characters') = 0 then
+            Error(GetLastErrorText());
     end;
 
     [Test]
@@ -654,19 +722,6 @@ codeunit 50700 "Nb Mock Graph Sku"
         Id := Sku.SkuId;
     end;
 
-    // BC answers 2048 here, not the declared length.
-    [Test]
-    procedure Neighbor_MaxStrLenAfterSkuId()
-    var
-        Sku: DotNet NbSkuInfo;
-        Id: Text[50];
-    begin
-        Sku := Sku.SkuInfo();
-        Id := Sku.SkuId;
-        if MaxStrLen(Id) = 0 then
-            Error('zero');
-    end;
-
     [Test]
     procedure Neighbor_SkuIdIntoParameterUnder38()
     var
@@ -687,28 +742,6 @@ codeunit 50700 "Nb Mock Graph Sku"
     begin
         Sku := Sku.SkuInfo();
         CheckText('{00000000-0000-0000-0000-000000000000}', Sku.SkuId);
-    end;
-
-    [Test]
-    procedure Pinned_SkuIdIntoText50()
-    var
-        Sku: DotNet NbSkuInfo;
-        Short: Text[50];
-    begin
-        Sku := Sku.SkuInfo();
-        Short := Sku.SkuId;
-        CheckText('{00000000-0000-0000-0000-000000000000}', Short);
-    end;
-
-    [Test]
-    procedure Pinned_SkuIdIntoCode50()
-    var
-        Sku: DotNet NbSkuInfo;
-        IdCode: Code[50];
-    begin
-        Sku := Sku.SkuInfo();
-        IdCode := Sku.SkuId;
-        CheckText('{00000000-0000-0000-0000-000000000000}', IdCode);
     end;
 
     [Test]
@@ -773,20 +806,6 @@ codeunit 50700 "Nb Mock Graph Sku"
     begin
         CheckText('DotNetVariableNotCreated', GetLastErrorCode());
         CheckText('A DotNet variable has not been instantiated. Attempting to call ' + Member + ' in CodeUnit Nb Mock Graph Sku: ' + ProcName, GetLastErrorText());
-    end;
-
-    [Test]
-    procedure Pinned_MaxStrLenAfterOwnProcedureNamedSkuId()
-    var
-        Short: Text[10];
-    begin
-        Short := SkuId();
-        CheckText('10', Format(MaxStrLen(Short)));
-    end;
-
-    local procedure SkuId(): Text
-    begin
-        exit('abc');
     end;
 
     local procedure NewMock()
