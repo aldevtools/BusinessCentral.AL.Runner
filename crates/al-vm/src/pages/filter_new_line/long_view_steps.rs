@@ -97,7 +97,8 @@ impl Session {
         Ok(())
     }
 
-    /// After it: the page reads nothing and stays where it is. A target that wrote to the page's table has no rule.
+    /// After it: the page reads nothing and stays where it is, and only reads and Close have a rule
+    /// (`FilterLine::ran_object`): after an error the next action showed state that no read had shown. A target that wrote to the page's table has no rule.
     pub(in crate::pages) fn filter_line_run_object_ends(&self, st: &St, ro: &ir::RunObject) -> Result<(), Signal> {
         if !self.run_object_ruled(st, ro) {
             return Ok(());
@@ -108,6 +109,7 @@ impl Session {
             assume(Assumption::ListFilterRefreshLongViewCalls);
             if let Some(line) = &mut st.borrow_mut().filter_line {
                 line.running = false;
+                line.ran_object = true;
             }
         }
         Ok(())

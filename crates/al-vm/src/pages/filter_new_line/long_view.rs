@@ -1,8 +1,9 @@
 //! The page of `filter_new_line.rs` on the row where a refresh left it because the view has more rows after that row than its
 //! loads reach, 40 or more (`FilterLine::long_view`). `Visible()`, `Enabled()` and `Editable()` answer there without a trigger
 //! or a move, and an action runs with Rec on that row; after it the page reads the view again and stays on the row. A second
-//! SetValue may filter to a view without rows: the page goes to its line (`filter_line_refresh`)
-//! (assumption `list-filter-refresh-long-view-calls`). A move ends the state: the calls after it have no cell. Entry points:
+//! SetValue may filter to a view without rows: the page goes to its line (`filter_line_refresh`), or to another long view
+//! (`long_view_steps.rs`, which also has errors and RunObject) (assumption `list-filter-refresh-long-view-calls`). A move
+//! ends the state, but a SetValue may follow Next. Entry points:
 //! `on_long_view`, `long_view_call_ruled` and `long_view_server_to_row` (by `filter_line_call_begins`), `on_long_view_call`
 //! (by `empty_page_shape` and `filter_line_refresh`), `long_view_before_action` and `long_view_after_action` (by `action.rs`).
 
@@ -173,7 +174,7 @@ impl Session {
             return Ok(false);
         }
         // How many rows the action deleted up to `row`: with OnAfterGetCurrRecord the page reads its new row once more after
-        // two (BothDelF_41); three or more have no cell there.
+        // two (assumption `list-filter-refresh-long-view-calls`); three or more have no cell there.
         let place = held_keys(st).iter().position(|k| Self::same_key(k, &view.keys[at]));
         let more_reads = deleted && place != Some(1) && self.runs_row_trigger(st, "onaftergetcurrrecord");
         if more_reads && place != Some(2) {

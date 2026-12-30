@@ -69,6 +69,8 @@ pub struct FilterLine {
     moved_next: bool,
     /// An action raised an error and the page has not read itself again since; watches its table.
     after_error: Option<Rc<crate::table_watch::TableWatch>>,
+    /// An action with RunObject ran a page. Only reads and Close have a cell after it, and none of them clears this.
+    ran_object: bool,
     /// The page after the last action that stored the line (`left_rows.rs`).
     stored_at: Option<StoredAt>,
     /// Where the page stood before these rules.
@@ -171,8 +173,8 @@ struct ClientView {
     /// `rows` begins with the first row of the view.
     from_start: bool,
     /// The fill reads the rows of a page again that held them: with 10 rows or more above its row, up to the first one of the
-    /// view, it does not load a second time after it (BC 28 series, corpus PR 3080 follow-up cells: 10, 19 and 20 rows
-    /// inserted first; 1, 2 and 8 rows above load on).
+    /// view, it does not load a second time after it (assumption `list-filter-refresh-long-view-calls`: measured with 1, 2,
+    /// 8, 10, 19 and 20 rows above; 3 to 7 and 9 rows load on as they did before this rule).
     again: bool,
 }
 
@@ -302,10 +304,10 @@ impl Session {
         let on_control = matches!(control, Some(ControlTarget::Control(_)));
         let property_read = on_control && matches!(call, TestCall::Other(Editable | Enabled | Visible));
         let invokes = on_control && call == TestCall::Other(Invoke);
-        if line.after_error.is_some()
-            && !Self::call_reads_row(call)
-            && !self.call_after_error_ruled(&line, property_read || invokes)
-        {
+        let after_error_unruled =
+            line.after_error.is_some() && !self.call_after_error_ruled(&line, property_read || invokes);
+        let after_object_unruled = line.ran_object && !property_read && call != TestCall::Page(Close);
+        if (after_error_unruled || after_object_unruled) && !Self::call_reads_row(call) {
             return self.leave_filter_line(st);
         }
         if property_read && self.on_long_view(st, &line)? {
@@ -721,6 +723,7 @@ impl Session {
             long_view: false,
             moved_next: false,
             after_error: None,
+            ran_object: false,
             stored_at: None,
             stood: Stood::Line,
             main_refuses: false,
@@ -984,8 +987,8 @@ impl Session {
     /// The client fills its rows from row `view.at` (corpus pull request 2914, the F, L, A, N and M cells): a load that begins
     /// with that row; a load before it; when the view has more rows before these, from that row a second load before them; when
     /// it has more rows after the first load, from that row a second load after them. A second load before that is full leaves
-    /// a third one: `after_action` it runs here, else `FilterLine::load_above` holds it. `false`: the second load after was
-    /// full too, so the client does not know the end of the view.
+    /// a third one: `after_action` it runs here, else `FilterLine::load_above` holds it. `ClientView::again` can leave out the
+    /// second load after. `false`: that load was full too, or left out, so the client does not know the end of the view.
     fn client_fill(
         &mut self,
         st: &St,
