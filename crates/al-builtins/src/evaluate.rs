@@ -2302,9 +2302,8 @@ fn evaluate_with_max(
         }
         return crate::json::evaluate_array(c, &mut a[0], &text);
     }
-    if let Some(read) = document_date::read(c, &a[0], &text, number, place) {
-        a[0] = read?;
-        return Ok(Value::Boolean(true));
+    if let Some(done) = document_date::read(c, &mut a[0], &text, number, place) {
+        return done;
     }
     if matches!(&a[0], Value::Date(..))
         && let Some(read) = closing_in_language(c, &text, (a.len() > 2).then_some(number))

@@ -9,10 +9,11 @@ use crate::describe::Describe;
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
 
-/// The answer for `text` in a report document, `None` where no document's region is in force.
+/// The result of `Evaluate` of `text` in a report document, with `target` written, `None` where no document's region is in
+/// force.
 pub(super) fn read(
     c: &dyn Ctx,
-    target: &Value,
+    target: &mut Value,
     text: &str,
     number: i64,
     place: Place,
@@ -22,7 +23,10 @@ pub(super) fn read(
     }
     let measured = matches!(target, Value::Date(..)) && number == 0 && place == Place::Variable;
     match measured.then(|| day_first(c, text)).flatten() {
-        Some(read) => Some(Ok(read)),
+        Some(read) => {
+            *target = read;
+            Some(Ok(Value::Boolean(true)))
+        }
         None => Some(unsupported(format!(
             "Evaluate of `{text}` into {} in a report document with CurrReport.FormatRegion (only the short date of the region into a Date variable is measured)",
             target.describe()
