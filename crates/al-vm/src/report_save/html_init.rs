@@ -65,10 +65,11 @@ impl Session {
         if call.result_used {
             return Ok(());
         }
+        // The text of the table's refusal (`refuse_statement`).
         unsupported(format!(
-            "Report.SaveAs of \"{}\" as {}, {}",
-            schema.name(),
+            "Report.SaveAs as {} of report \"{}\", {}",
             call.format,
+            schema.name(),
             super::cells::STATEMENT_UNSUPPORTED
         ))
     }
