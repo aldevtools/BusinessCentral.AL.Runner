@@ -50,9 +50,6 @@ RLN Run Tests::SExRW_Xml	ASSUMED report-extension-layout-properties
 RLN Run Tests::SWxRW	ASSUMED report-extension-layout-properties,report-run-without-output
 RLN Run Tests::WxR	ASSUMED report-extension-layout-properties,report-run-without-output
 RLN Run Tests::WxW	ASSUMED report-extension-layout-properties
-RLN Preview Tests::ExcelDefault_PrintFromThePage	ASSUMED ran-after-refused-step,report-extension-layout-properties
-RLN Preview Tests::ExcelDefault_SplitExecute	ASSUMED ran-after-refused-step,report-extension-layout-properties
-RLN Preview Tests::ExcelDefault_SplitRun	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Preview Tests::Preview_ExcelDefault	ASSUMED report-extension-layout-properties
 RLN Preview Tests::Preview_ExtExcelRendering	ASSUMED report-extension-layout-properties
 RLN Preview Tests::Preview_ExtRdlcAndTrigger	ASSUMED report-extension-layout-properties
@@ -65,7 +62,6 @@ RLN Preview Cell Tests::ExtExcelOnly_VariableRunModal	ASSUMED ran-after-refused-
 RLN Preview Cell Tests::RendRdlc_Run	ASSUMED report-extension-layout-properties
 RLN Preview Cell Tests::RunRequestPage_Preview	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Preview Cell Tests::WordRdlc_Run	ASSUMED ran-after-refused-step,report-extension-layout-properties
-RLN Preview Tests::Preview_RunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Mix Tests::Mix_InOne_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
 RLN Mix Tests::Mix_InOne_VariableRun	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
 RLN Mix Tests::Mix_Quiet_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
