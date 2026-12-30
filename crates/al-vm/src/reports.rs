@@ -949,6 +949,7 @@ impl Session {
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;
         let quit = std::mem::take(&mut self.report.report_quit);
+        self.report.note_init_run(inst, &r);
         r?;
         Ok(quit)
     }

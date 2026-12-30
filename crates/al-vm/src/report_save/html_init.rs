@@ -4,12 +4,15 @@
 //! rows call [`Session::init_before_format_error`]; `static_save_init` runs OnInitReport and answers its errors for
 //! every save. A shape without a cell keeps the answer the table gave before.
 
+use std::rc::Rc;
+
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, unsupported};
 use al_builtins::value::Value;
 
 use crate::reports::save_trigger_error::FailedSave;
 use crate::reports::{Inst, Schema};
+use crate::state::ReportState;
 use crate::{Session, Signal};
 
 use super::fact_report::request_page_code;
@@ -48,6 +51,23 @@ pub(crate) fn html_layout(program: &al_ir::Program, object: usize) -> Option<Htm
     (section && kinds == ["word"]).then_some(HtmlLayout::Renders)
 }
 
+impl ReportState {
+    /// Remembers whether this run of OnInitReport on `inst` ended in an error.
+    pub(crate) fn note_init_run<T>(&mut self, inst: &Inst, run: &Result<T, Signal>) {
+        self.init_raised
+            .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
+        if matches!(run, Err(Signal::Error(_))) {
+            self.init_raised.push(Rc::downgrade(inst));
+        }
+    }
+
+    fn init_raised(&self, inst: &Inst) -> bool {
+        self.init_raised
+            .iter()
+            .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+    }
+}
+
 impl Session {
     /// [`html_layout`] of an Html save without a parameters string, the calls the cells make.
     pub(crate) fn html_save_layout(&self, inst: &Inst, call: &FailedSave<'_>) -> Option<HtmlLayout> {
@@ -57,7 +77,7 @@ impl Session {
     }
 
     /// The answer of a save whose layout cannot give Html. OnInitReport runs first; a report variable ran it at its first
-    /// use. Its error ends the save in place of `error` (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitError), and after
+    /// use, and runs it again when that run raised (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitError). Its error ends the save in place of `error` (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitError), and after
     /// `CurrReport.Quit` the save answers false and leaves no error, also as a statement and on a variable
     /// (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitQuit). A call without a cell keeps the table's answer.
     pub(super) fn init_before_format_error(
@@ -69,7 +89,8 @@ impl Session {
         if self.html_save_layout(inst, call) == Some(HtmlLayout::Unsupported) {
             let runs_init = !call.by_variable && schema.report().on_init.is_some();
             // Marked before the run: what the trigger wrote stays also when it raises or quits.
-            if !call.result_used || runs_init || call.quit {
+            let reruns = call.by_variable && self.report.init_raised(inst);
+            if !call.result_used || runs_init || call.quit || reruns {
                 assume(Assumption::ReportHtmlSaveInit);
             }
             let quit = if runs_init {
@@ -77,6 +98,10 @@ impl Session {
                     Ok(quit) => quit,
                     Err(answer) => return Ok(answer),
                 }
+            } else if reruns {
+                // The error of this run raises, also with a used result.
+                inst.borrow_mut().initialized = false;
+                self.report_init(inst)?
             } else {
                 call.quit
             };
