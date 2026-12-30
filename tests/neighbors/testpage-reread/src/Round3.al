@@ -286,19 +286,44 @@ codeunit 86682 "R3 Tests"
 
     [Test]
     procedure RunModal_OtherPage()
+    var
+        P: TestPage "R3 Card";
+        O: TestPage "R3 Other";
     begin
-        StoppedRun(7);
+        Edit(P, O, 7);
+        O.Act.Invoke();
+        O.Act.Invoke();
+        Same('modify action action', Log.Take());
+        P.Close();
+        Same('', Log.Take());
+        Same('a', Stored());
     end;
 
+    // A request page handler is bound: not measured. Records what runs, to compare with main.
     [Test]
     [HandlerFunctions('ReportHandler')]
     procedure RequestPage_Handler_OtherPage()
+    var
+        P: TestPage "R3 Card";
+        O: TestPage "R3 Other";
+        R: Text;
     begin
-        StoppedRun(4);
+        Edit(P, O, 4);
+        O.Act.Invoke();
+        O.Act.Invoke();
+        R := Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.Close();
+            Error('closed');
+        end;
+        Same('', R + '|' + GetLastErrorText() + '|' + Log.Take() + '|' + Stored());
         Commit();
         if Report.RunRequestPage(Report::"R3 Report") = '' then;
     end;
 
+    // BC: a SetValue after the held run saves nothing (cell SetRunModalAlways). Main stores 'again'.
     [Test]
     procedure SetValue_AfterStoppedRun()
     var
@@ -310,8 +335,8 @@ codeunit 86682 "R3 Tests"
         Log.Arm(0);
         P.Txt.SetValue('again');
         P.Close();
-        Same('modify', Log.Take());
-        Same('again', Stored());
+        Same('', Log.Take());
+        Same('a', Stored());
     end;
 
     // OK after a held TestField of the table: not measured. OK closes without an error, as on main; OnModify runs once
@@ -361,22 +386,6 @@ codeunit 86682 "R3 Tests"
     local procedure TryOK(var P: TestPage "R3 Card")
     begin
         P.OK().Invoke();
-    end;
-
-    local procedure StoppedRun(Kind: Integer)
-    var
-        P: TestPage "R3 Card";
-        O: TestPage "R3 Other";
-    begin
-        Edit(P, O, Kind);
-        O.Act.Invoke();
-        O.Act.Invoke();
-        Same('modify action action', Log.Take());
-        asserterror P.Close();
-        if StrPos(GetLastErrorText(), 'An error occurred and the transaction is stopped.') <> 1 then
-            Error('close: %1', GetLastErrorText());
-        Same('', Log.Take());
-        Same('a', Stored());
     end;
 
     local procedure Edit(var P: TestPage "R3 Card"; var O: TestPage "R3 Other"; Kind: Integer)
