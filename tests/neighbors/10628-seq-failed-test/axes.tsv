@@ -7,9 +7,8 @@ failure	cells	Error|TestField|Get
 failed test wrote rows	cells	no|yes
 failed test committed	cells	no|yes
 run in the failed test	cells	none|guarded, wrote a row|unguarded, wrote a row
-step in the report	cells	Commit|run|guarded run|guarded run that failed|asserterror|report
-report call	cells	Report.Run|SaveAs Xml
 AutoRollback test before the draws	cells	wrote a row
-trapped error or report in the failed test	cells	none
 second run, or a Commit() beside the run, in the failed test	cells	no
 model of the failed test	cells	AutoCommit
+trapped error or report in the failed test	cells	none|asserterror beside a draw, no row|Report.Run beside a draw, no row|SaveAs Xml beside a draw, no row
+report, how it is started and its step	cells	Report.Run, Commit|Report.Run, run|Report.Run, guarded run|Report.Run, guarded run that failed|Report.Run, asserterror|Report.Run, report|SaveAs Xml, run|RunModal, Commit|Report.Run in an unguarded run, Commit

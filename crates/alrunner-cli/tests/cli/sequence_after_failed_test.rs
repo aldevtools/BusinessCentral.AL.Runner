@@ -24,6 +24,8 @@ const ROW: Result<&str, &str> = Ok("runner-function-auto-rollback-row");
 const INSIDE: Result<&str, &str> =
     Err("no cell has a Commit(), a Codeunit.Run, a trapped error or another report inside a report");
 
+const TRAPPED: &str = "no cell has a failed test with a trapped error, but a test that draws";
+const REPORTED: &str = "no cell has a failed test with a report run, but a test that draws";
 const RUN: Result<&str, &str> = Err("no cell has a failed test with a Codeunit.Run, but one run that ended well");
 
 const fn cell(name: &'static str, draws: &'static str, last: u32, read_is: Result<&'static str, &'static str>) -> Cell {
@@ -143,18 +145,55 @@ const CELLS: &[Cell] = &[
     ),
     cell(
         "Trap Then Fails",
-        "NEXT asserterror Error('trapped'); FAIL",
-        101,
-        Err("no cell has a failed test that trapped an error before"),
+        "RANGE asserterror Error('trapped'); FAIL",
+        103,
+        FAILED,
+    ),
+    cell(
+        "Report Then Fails",
+        "RANGE Report.Run(Report::\"SF Quiet\", false); FAIL",
+        103,
+        FAILED,
+    ),
+    cell("Save Then Fails", "RANGE Steps.SaveQuiet(); FAIL", 103, FAILED),
+    // The same with one more fact: a row, a draw in the asserterror, a second one, no draw, another call, a report that draws.
+    cell(
+        "Row Trap Fails",
+        "ROW RANGE asserterror Error('trapped'); FAIL",
+        103,
+        Err(TRAPPED),
+    ),
+    cell(
+        "Trapped Draw Fails",
+        "RANGE asserterror Steps.DrawThenFail(); FAIL",
+        104,
+        Err(TRAPPED),
+    ),
+    cell(
+        "Two Traps Fail",
+        "RANGE asserterror Error('one'); asserterror Error('two'); FAIL",
+        103,
+        Err(TRAPPED),
+    ),
+    before(
+        "asserterror Error('trapped'); FAIL",
+        cell("After Failed Trap", "RANGE", 103, Err(TRAPPED)),
+    ),
+    cell(
+        "Modal Then Fails",
+        "RANGE Report.RunModal(Report::\"SF Quiet\", false); FAIL",
+        103,
+        Err(REPORTED),
+    ),
+    cell(
+        "Drawing Report Fails",
+        "RANGE Report.Run(Report::\"SF Draws\", false); FAIL",
+        104,
+        Err(REPORTED),
     ),
     before(
         "Report.Run(Report::\"SF Quiet\", false); FAIL",
-        cell(
-            "After Failed Report",
-            "RANGE",
-            103,
-            Err("no cell has a failed test that ran a report, in an earlier test, A_Before"),
-        ),
+        cell("After Failed Report", "RANGE", 103, Err(REPORTED)),
     ),
     // Steps inside a report: a Commit(), a run, a guarded run, two trapped errors, another report. The test takes a Range: `next_kept`
     // already serves some of these after Nexts alone.
@@ -196,17 +235,37 @@ const CELLS: &[Cell] = &[
     ),
     // Report.SaveAs as Xml, whose data item runs a codeunit that draws, changes the row and commits.
     cell("Report Saved", "ROW RANGE Commit(); Steps.Save();", 105, STEPS),
-    // The same steps where no cell has them.
+    // A Commit() of the report itself and a guarded run have no cell there.
+    cell("Report Saved Commits", "RANGE Steps.SaveCommits();", 103, INSIDE),
+    // A Commit() in a report by Report.RunModal and in one inside an unguarded run; every other step there has no cell.
     cell(
         "Report Modal",
         "RANGE Steps.Use(Name); Report.RunModal(Report::\"SF Commits\", false);",
         104,
+        STEPS,
+    ),
+    cell(
+        "Report Modal Runs",
+        "RANGE Report.RunModal(Report::\"SF Runs\", false);",
+        105,
         INSIDE,
     ),
     cell(
         "Report In Run",
         "RANGE Commit(); Steps.Use(Name); Codeunit.Run(Codeunit::\"SF Reports\");",
         104,
+        STEPS,
+    ),
+    cell(
+        "Report In Guarded Run",
+        "RANGE Commit(); if not Codeunit.Run(Codeunit::\"SF Reports\") then Error('the run failed');",
+        104,
+        INSIDE,
+    ),
+    cell(
+        "Report Runs In Run",
+        "RANGE Commit(); Codeunit.Run(Codeunit::\"SF Reports Runs\");",
+        105,
         INSIDE,
     ),
     cell(
@@ -257,6 +316,23 @@ codeunit 50610 "SF Writes" { trigger OnRun() var Row: Record "SF Row"; begin Row
 codeunit 50611 "SF Writes And Commits" { trigger OnRun() var Row: Record "SF Row"; begin Row.Insert(); Commit(); end; }
 codeunit 50612 "SF Runs Writes" { trigger OnRun() begin Codeunit.Run(Codeunit::"SF Writes"); end; }
 codeunit 50613 "SF Writes And Fails" { trigger OnRun() var Row: Record "SF Row"; begin Row.Insert(); Error('the run fails'); end; }
+codeunit 50614 "SF Reports Runs" { trigger OnRun() begin Report.Run(Report::"SF Runs", false); end; }
+report 50609 "SF Draws"
+{
+    ProcessingOnly = true; UseRequestPage = false;
+    trigger OnPreReport() var Names: Codeunit "SF Names"; begin Names.Draw(); end;
+}
+report 50611 "SF Saved Commits"
+{
+    UseRequestPage = false;
+    dataset { dataitem(R; "SF Row") { column(Id; Id) { } } }
+    trigger OnPostReport() begin Commit(); end;
+}
+report 50610 "SF Reads"
+{
+    UseRequestPage = false;
+    dataset { dataitem(R; "SF Row") { column(Id; Id) { } } }
+}
 report 50600 "SF Quiet" { ProcessingOnly = true; UseRequestPage = false; }
 report 50601 "SF Commits"
 {
@@ -312,6 +388,28 @@ codeunit 50608 "SF Steps"
     procedure Use(Name: Text) var Names: Codeunit "SF Names"; begin Names.Use(Name); end;
 
     procedure WriteRow() var Row: Record "SF Row"; begin Row.Insert(); end;
+
+    procedure DrawThenFail() var Names: Codeunit "SF Names"; begin Names.Draw(); Error('trapped'); end;
+
+    procedure SaveCommits()
+    var
+        Row: Record "SF Row" temporary;
+        Target: OutStream;
+    begin
+        Row.Content.CreateOutStream(Target);
+        if not Report.SaveAs(Report::"SF Saved Commits", '', ReportFormat::Xml, Target) then
+            Error('not saved');
+    end;
+
+    procedure SaveQuiet()
+    var
+        Row: Record "SF Row" temporary;
+        Target: OutStream;
+    begin
+        Row.Content.CreateOutStream(Target);
+        if not Report.SaveAs(Report::"SF Reads", '', ReportFormat::Xml, Target) then
+            Error('not saved');
+    end;
 
     procedure Save()
     var

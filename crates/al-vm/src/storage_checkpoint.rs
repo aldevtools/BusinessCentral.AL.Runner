@@ -23,7 +23,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
 pub(crate) use runner_rollback::NotKept;
-use runner_rollback::ReportCaller;
+use runner_rollback::{ReportCall, ReportCaller, ReportStep};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -159,12 +159,16 @@ fn measured_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
     }
 }
 
-/// Those of [`measured_report_call`] whose report may have steps of its own (assumption `runner-function-report-steps`):
-/// Report.Run, and Report.SaveAs as Xml.
-fn steps_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
+/// Which of [`measured_report_call`] it is, for the steps its report may have (assumption `runner-function-report-steps`).
+fn report_call(id: al_ir::BuiltinId, args: &[Value]) -> ReportCall {
     use al_builtins::builtin_id::ids;
     let xml = |v: &Value| matches!(v, Value::Option(n, names) if names.get(*n as usize).is_some_and(|name| name.to_string() == "Xml"));
-    measured_report_call(id, args) && (id == ids::REPORT_RUN_3 || args.get(2).is_some_and(xml))
+    match id {
+        ids::REPORT_RUN_3 => ReportCall::Run,
+        ids::REPORT_RUNMODAL_3 => ReportCall::RunModal,
+        ids::REPORT_SAVEAS_2 if measured_report_call(id, args) && args.get(2).is_some_and(xml) => ReportCall::SaveAsXml,
+        _ => ReportCall::Other,
+    }
 }
 
 impl Session {
@@ -243,29 +247,34 @@ impl Session {
 
     /// A Codeunit.Run begins (`runner_rollback::Beyond::Run`). Inside a TryFunction whose result is used, and under a
     /// TransactionModel other than AutoCommit, no cell has one: there it is another step.
-    pub(crate) fn runner_log_run(&mut self) {
+    pub(crate) fn runner_log_run(&mut self, guarded: bool) {
         let not_measured = if self.used_try_running() {
             Some(NotKept::RunInTryFunction)
         } else {
             self.other_transaction_model()
         };
-        self.runner_log_beyond(not_measured, runner_rollback::Beyond::Run);
+        let step = if guarded {
+            ReportStep::GuardedRun
+        } else {
+            ReportStep::Run
+        };
+        self.runner_log_beyond(not_measured, runner_rollback::Beyond::Run, step);
     }
 
     /// Runs `body`, the OnRun of a Codeunit.Run, and notes a run that ended well, wrote rows and did nothing else
-    /// (`runner_rollback::Log::run_only_wrote`).
+    /// (`runner_rollback::Log::cell_step`).
     pub(crate) fn runner_logged_run<T>(
         &mut self,
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let own = self.outside_uncounted_step();
         let rows = self.store.change_counter();
-        let done = self.unmeasured.runner_log.as_mut().map(|log| log.done());
+        let done = self.runner_log_done();
         let result = body(self);
         let ended_with_rows = own && result.is_ok() && self.store.change_counter() != rows;
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, ended_with_rows) {
             if Some(log.done()) == done {
-                log.run_only_wrote();
+                log.cell_step();
             }
         }
         result
@@ -283,14 +292,14 @@ impl Session {
         (id, args): (al_ir::BuiltinId, &[Value]),
         body: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        let set = |s: &mut Self, (measured, steps)| match &mut s.unmeasured.runner_log {
+        let set = |s: &mut Self, (measured, call)| match &mut s.unmeasured.runner_log {
             Some(log) => (
                 std::mem::replace(&mut log.measured_report_call, measured),
-                std::mem::replace(&mut log.steps_report_call, steps),
+                std::mem::replace(&mut log.report_call, call),
             ),
-            None => (false, false),
+            None => (false, ReportCall::Other),
         };
-        let outer = set(self, (measured_report_call(id, args), steps_report_call(id, args)));
+        let outer = set(self, (measured_report_call(id, args), report_call(id, args)));
         let result = body(self);
         set(self, outer);
         result
@@ -305,17 +314,26 @@ impl Session {
         let own = self.outside_uncounted_step();
         // The report has its transaction world already (`report_in_world`).
         let world = self.tx.tx_world;
+        let guarded = !self.tx.guarded_runs.is_empty();
+        let mut done = None;
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
             let caller = match world {
                 1 => ReportCaller::Test,
-                2 if log.in_outer_report() => ReportCaller::Report,
+                2 if log.in_outer_report(1) => ReportCaller::Report,
+                2 if log.outside_reports() && !guarded => ReportCaller::UnguardedRun,
                 _ => ReportCaller::Other,
             };
-            log.report_begins(not_measured, caller);
+            log.report_begins(not_measured, caller, world);
+            let as_in_a_cell =
+                caller == ReportCaller::Test && matches!(log.report_call, ReportCall::Run | ReportCall::SaveAsXml);
+            done = as_in_a_cell.then(|| log.done());
         }
         let result = body(self);
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
             log.report_ended(result.is_err());
+            if Some(log.done()) == done {
+                log.cell_step();
+            }
         }
         result
     }
@@ -339,19 +357,40 @@ impl Session {
             TrappedBy::TryArguments => Some(NotKept::TrapInArguments),
             TrappedBy::FailedCommit => Some(NotKept::RunFailedAtCommit),
         };
-        self.runner_log_beyond(not_measured, runner_rollback::Beyond::TrappedError);
+        self.runner_log_beyond(not_measured, runner_rollback::Beyond::TrappedError, ReportStep::Other);
     }
 
-    /// The code of a report that the test itself started runs, not a run, a page or another report inside it: each begins a
-    /// transaction world.
+    /// What the running stretch did so far (`runner_rollback::Log::done`), for [`Session::runner_logged_run`] and
+    /// [`Session::runner_log_lone_trap`].
+    pub(crate) fn runner_log_done(&mut self) -> Option<runner_rollback::Done> {
+        self.unmeasured.runner_log.as_mut().map(|log| log.done())
+    }
+
+    /// An asserterror that began at `before` trapped its error ([`Session::runner_log_trapped`]): as in a cell with a failed test when
+    /// that is all it did (`runner_rollback::Log::cell_step`).
+    pub(crate) fn runner_log_lone_trap(&mut self, before: Option<runner_rollback::Done>) {
+        if let (Some(log), Some((calls, commits, steps, other))) = (&mut self.unmeasured.runner_log, before) {
+            if log.done() == (calls, commits, steps + 1, other) {
+                log.cell_step();
+            }
+        }
+    }
+
+    /// The code of the outermost report runs, not a run, a page or another report inside it: each begins a transaction world.
     fn directly_in_report(&self) -> bool {
-        self.tx.tx_world == 1 && (self.unmeasured.runner_log.as_ref()).is_some_and(|log| log.in_outer_report())
+        (self.unmeasured.runner_log.as_ref()).is_some_and(|log| log.in_outer_report(self.tx.tx_world))
     }
 
     /// Notes `step` of the test codeunit's own code, as another step when no cell has it there (`not_measured`, why).
-    fn runner_log_beyond(&mut self, not_measured: Option<NotKept>, step: runner_rollback::Beyond) {
+    /// `in_report`: which step of a report it is.
+    fn runner_log_beyond(
+        &mut self,
+        not_measured: Option<NotKept>,
+        step: runner_rollback::Beyond,
+        in_report: ReportStep,
+    ) {
         let own = self.outside_uncounted_step();
-        let in_report = self.directly_in_report();
+        let in_report = self.directly_in_report().then_some(in_report);
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
             log.went_beyond(step, in_report);
             if let Some(why) = not_measured {
@@ -378,8 +417,9 @@ impl Session {
     /// AL code committed, by any kind of commit (`Session::commit_as`, `Session::commit_world`)
     /// ([`Session::begin_runner_log`]).
     pub(crate) fn runner_log_commit(&mut self, committed: runner_rollback::Committed) {
+        let in_report = self.directly_in_report();
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.commit(committed);
+            log.commit(committed, in_report);
         }
     }
 

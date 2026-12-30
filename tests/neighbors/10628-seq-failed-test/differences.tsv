@@ -8,6 +8,8 @@ SFT Failed In Procedure::Z_Reads	ASSUMED runner-function-failed-test,runner-func
 SFT Two Readers::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
 SFT Failed Between::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
 SFT Failed Run Rows::Z_Reads	ASSUMED runner-function-codeunit-run,runner-function-failed-test
+SFT Failed Trap::Z_Reads	ASSUMED runner-function-failed-test,runner-function-trapped-error
+SFT Report Modal::Z_Reads	ASSUMED runner-function-report-run,runner-function-report-steps
 SFT Report Commits::Z_Reads	ASSUMED runner-function-report-run,runner-function-report-steps
 SFT Report Before::Z_Reads	ASSUMED runner-function-report-run,runner-function-report-steps
 SFT Rollback Row::Z_Reads	ASSUMED runner-function-auto-rollback-row,runner-function-range-commit

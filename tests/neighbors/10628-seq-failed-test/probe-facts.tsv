@@ -20,19 +20,25 @@ failed test committed	yes	corpus-pr3105:"LT SQFT F2 F"/Z_Report
 run in the failed test	none	corpus-pr3105:"LT SQFT F1 C"/Z_Report
 run in the failed test	guarded, wrote a row	corpus-pr3105:"LT SQFT X7 C"/Z_Report
 run in the failed test	unguarded, wrote a row	corpus-pr3105:"LT SQFT X7A C"/Z_Report
-step in the report	Commit	corpus-pr3105:"LT SQRP R1 C"/Z_Report
-step in the report	run	corpus-pr3105:"LT SQRP R2 F"/Z_Report
-step in the report	guarded run	corpus-pr3105:"LT SQRP R3 C"/Z_Report
-step in the report	guarded run that failed	corpus-pr3105:"LT SQRP R4 F"/Z_Report
-step in the report	asserterror	corpus-pr3105:"LT SQRP R5 C"/Z_Report
-step in the report	report	corpus-pr3105:"LT SQRP R6 F"/Z_Report
-report call	Report.Run	corpus-pr3105:"LT SQRP R1 C"/Z_Report
-report call	SaveAs Xml	corpus-pr3105:"LT SQRP R8 F"/Z_Report
 AutoRollback test before the draws	wrote a row	corpus-pr3105:"LT SQRP M1 F"/Z_Report
-trapped error or report in the failed test	none	corpus-pr3105:"LT SQFT F1 C"/Z_Report
-trapped error or report in the failed test	trapped error	corpus-pr3105:"LT SQFT X8 C"/Z_Report
-trapped error or report in the failed test	report	corpus-pr3105:"LT SQFT X9 C"/Z_Report
 second run, or a Commit() beside the run, in the failed test	no	corpus-pr3105:"LT SQFT X7A C"/Z_Report
 second run, or a Commit() beside the run, in the failed test	yes	NOT MEASURED no cell has one
 model of the failed test	AutoCommit	corpus-pr3105:"LT SQFT F1 C"/Z_Report
 model of the failed test	AutoRollback	NOT MEASURED no cell has a failing test under it
+trapped error or report in the failed test	none	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+trapped error or report in the failed test	asserterror beside a draw, no row	corpus-pr3105:"LT SQFT X8 C"/Z_Report
+trapped error or report in the failed test	Report.Run beside a draw, no row	corpus-pr3105:"LT SQFT X9 C"/Z_Report
+trapped error or report in the failed test	SaveAs Xml beside a draw, no row	corpus-pr3105:"LT SQFT X9S F"/Z_Report
+trapped error or report in the failed test	guarded run that commits and fails	corpus-pr3105:"LT SQFT X8R F"/Z_Report
+trapped error or report in the failed test	beside a row, or without a draw	NOT MEASURED no cell has one
+report, how it is started and its step	Report.Run, Commit	corpus-pr3105:"LT SQRP R1 C"/Z_Report
+report, how it is started and its step	Report.Run, run	corpus-pr3105:"LT SQRP R2 F"/Z_Report
+report, how it is started and its step	Report.Run, guarded run	corpus-pr3105:"LT SQRP R3 C"/Z_Report
+report, how it is started and its step	Report.Run, guarded run that failed	corpus-pr3105:"LT SQRP R4 F"/Z_Report
+report, how it is started and its step	Report.Run, asserterror	corpus-pr3105:"LT SQRP R5 C"/Z_Report
+report, how it is started and its step	Report.Run, report	corpus-pr3105:"LT SQRP R6 F"/Z_Report
+report, how it is started and its step	SaveAs Xml, run	corpus-pr3105:"LT SQRP R8 F"/Z_Report
+report, how it is started and its step	RunModal, Commit	corpus-pr3105:"LT SQRP R7 C"/Z_Report
+report, how it is started and its step	Report.Run in an unguarded run, Commit	corpus-pr3105:"LT SQRP R9 C"/Z_Report
+report, how it is started and its step	SaveAs Xml, another step	NOT MEASURED only the unguarded run of R8 F is read there
+report, how it is started and its step	RunModal or in a run, another step	NOT MEASURED no cell has one
