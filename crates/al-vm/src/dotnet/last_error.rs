@@ -20,8 +20,8 @@ use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
 use crate::Session;
 use al_builtins::dotnet_sigs::{
     AL_EXCEPTION, AL_INNER_EXCEPTION, DIVIDE_BY_ZERO_EXCEPTION, METADATA_NOT_FOUND_EXCEPTION, MISSING_OBJECT_EXCEPTION,
-    NCL_DIALOG_EXCEPTION, NCL_EVALUATE_EXCEPTION, NULL_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION, RUNTIME_TYPE,
-    TEST_FIELD_EXCEPTION,
+    NCL_DIALOG_EXCEPTION, NCL_EVALUATE_EXCEPTION, NCL_EVENT_BINDING_EXCEPTION, NULL_EXCEPTION,
+    RECORD_NOT_FOUND_EXCEPTION, RUNTIME_TYPE, TEST_FIELD_EXCEPTION,
 };
 use al_builtins::native::{EXC_CALL_STACK, EXC_MESSAGE, Signal, UNTRACKED_CALL_STACK, unsupported};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
@@ -53,6 +53,7 @@ pub(crate) fn is_exception(type_name: &str) -> bool {
         TEST_FIELD_EXCEPTION,
         NCL_EVALUATE_EXCEPTION,
         DIVIDE_BY_ZERO_EXCEPTION,
+        NCL_EVENT_BINDING_EXCEPTION,
     ]
     .contains(&type_name)
 }
@@ -156,6 +157,14 @@ pub(crate) fn exception_text(session: &Session, this: &Rc<DotNetObject>) -> Resu
         return unsupported("a last-error exception without its message");
     };
     let mut out = format!("{type_name}: {msg}");
+    // A failed bind or unbind has .NET's frames already, no AL ones (`error_fns.rs` `event_binding_trace`).
+    if type_name == NCL_EVENT_BINDING_EXCEPTION {
+        for f in stack.split('\n') {
+            out.push_str("\n   at ");
+            out.push_str(f);
+        }
+        return Ok(out);
+    }
     if type_name == NCL_DIALOG_EXCEPTION {
         let frames: Vec<&str> = stack.split('\n').filter(|f| !f.is_empty()).collect();
         let first = frames.first().and_then(|f| codeunit_frame(f));
@@ -294,6 +303,18 @@ fn exception(clr_name: &str) -> RegistryType {
     }
 }
 
+/// The exception of a failed `BindSubscription` or `UnbindSubscription` (`ExceptionKind::EventBinding`), the members of
+/// [`exception`] pinned by their own corpus file (corpus PR 3062, open; assumption `subscription-failure-last-error`).
+fn event_binding_exception() -> RegistryType {
+    let mut t = exception(NCL_EVENT_BINDING_EXCEPTION);
+    for m in &mut t.members {
+        m.pin = Pin::Corpus(
+            "tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObjectEventBinding.al:66".into(),
+        );
+    }
+    t
+}
+
 /// An exception of `RecordRef.Get` of a RecordId of no table (`ExceptionKind::MetadataNotFound`, `ExceptionKind::MissingObject`):
 /// `Message` and `GetType` (corpus PR 1877, RecordRefGetNoTableErrorObject.al:77-78, :128-129; assumption
 /// `recordref-get-record-id-no-table-error`).
@@ -368,6 +389,7 @@ pub fn types() -> Vec<RegistryType> {
         exception(AL_EXCEPTION),
         exception(TEST_FIELD_EXCEPTION),
         exception(NCL_EVALUATE_EXCEPTION),
+        event_binding_exception(),
         // The base exception of a division by zero: its message and its class name are pinned.
         RegistryType {
             clr_name: DIVIDE_BY_ZERO_EXCEPTION.into(),

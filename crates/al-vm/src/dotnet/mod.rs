@@ -218,6 +218,11 @@ pub struct DotNetState {
     /// cleared at the start of every `DotNet` member, so a settle step that runs right after
     /// the member reads the declared type of the null it got.
     null_string: bool,
+    /// What the last `DotNet` member read of the in-memory Graph's SkuInfo, for the step right after it
+    /// (`graph_mock::SkuRead`); cleared at the start of every `DotNet` member and `foreach` step and by
+    /// `clear_null_string`, which clears `checked_store` (the settled value goes into a slot that checks its length) too.
+    pub(crate) sku_read: Option<graph_mock::SkuRead>,
+    pub(crate) checked_store: bool,
     /// The generator behind `PasswordGenerator.GeneratePassword` (`server_helpers`), with the clock key of the test method
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
     pub(crate) password_rng: Option<(u64, al_host::random::NetRandom)>,
@@ -260,6 +265,9 @@ impl DotNetState {
             mocks_made: _,
             shared_in_event: _,
             null_string,
+            // Read only right after the `DotNet` member that set it, which clears it first.
+            sku_read: _,
+            checked_store: _,
             password_rng,
             host_calls,
         } = self;
@@ -312,6 +320,8 @@ impl DotNetState {
             mocks_made: _,
             shared_in_event: _,
             null_string: _,
+            sku_read: _,
+            checked_store: _,
             password_rng,
             host_calls,
         } = self;
@@ -350,6 +360,8 @@ impl DotNetState {
 
     pub(crate) fn clear_null_string(&mut self) {
         self.null_string = false;
+        self.sku_read = None;
+        self.checked_store = false;
     }
 
     /// Hands dropped handles to the host. Called before every call and when the session closes.
@@ -575,6 +587,7 @@ impl Session {
         }
         self.note_dotnet();
         self.dotnet.null_string = false;
+        let null_units = self.dotnet.sku_read.take() == Some(graph_mock::SkuRead::NullUnits);
         let declared = |i: usize| {
             let d = &self.engine.program.dotnet_types[i];
             DotNetType {
@@ -613,8 +626,14 @@ impl Session {
                 "DotNet {member}: the object was cleared through another variable; whether that Clear disposed it is not pinned"
             ));
         }
-        if let (Value::Null, Some(d)) = (&recv, &decl)
-            && let Some(r) = self.not_created(kind, &member, values.is_empty(), &d.name, f)
+        // A null LicenseUnitsInfo is pinned only as the chain `Sku.PrepaidUnits().Enabled()`, which has no declared
+        // receiver type; a variable that holds the null stays refused.
+        let null_ty = match &decl {
+            Some(d) => Some(d.name.as_str()).filter(|n| *n != al_builtins::dotnet_sigs::LICENSE_UNITS_INFO),
+            None => null_units.then_some(al_builtins::dotnet_sigs::LICENSE_UNITS_INFO),
+        };
+        if let (Value::Null, Some(ty)) = (&recv, null_ty)
+            && let Some(r) = self.not_created(kind, &member, values.is_empty(), ty, f)
         {
             return r;
         }
@@ -1208,6 +1227,8 @@ impl Session {
         let Value::DotNet(en) = enumerator else {
             return unsupported("a foreach loop over a .NET collection that is not set up");
         };
+        // No element below is a SkuInfo read, so an earlier one does not give a Guid its text form.
+        self.dotnet.sku_read = None;
         let walk = match generic_dictionary::foreach_next(en) {
             Some(next) => Some(next),
             None => graph_mock::foreach_next(en).transpose()?,
@@ -1886,6 +1907,22 @@ impl Session {
 
     /// `Expr::DotNetCoerce`: a .NET result stored into a slot of type `t`.
     pub(crate) fn dotnet_coerce(&mut self, v: Value, t: &RtType) -> Result<Value, Signal> {
+        // `Sku.SkuId` into a Text or Code is the braced, upper-case Guid, 38 characters (assumption
+        // mock-graph-query-sku-members: corpus PR 3041, MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid). A slot
+        // without a length takes it (a Text, a `List` or `Dictionary` element), and a by-value parameter or a table
+        // field with a length checks it (corpus PR 3056, codeunit "LT Y58 Sku Id Destinations"). Another slot with a
+        // length is not served: a local variable, a local array element and a return value hold all 38 characters in BC
+        // at any length (same codeunit), and the rest is not measured. Nor is another Guid result into a Text measured.
+        // All of those keep the refusal of `fit`.
+        // Taken, not read: a store inside the right side must not answer for the outer destination.
+        let checked = std::mem::take(&mut self.dotnet.checked_store);
+        if let Value::Guid(g) = &v
+            && self.dotnet.sku_read == Some(graph_mock::SkuRead::Id)
+            && (matches!(t, RtType::Text(None) | RtType::Code(None))
+                || (matches!(t, RtType::Text(_) | RtType::Code(_)) && checked))
+        {
+            return fit(Value::Text(al_builtins::format::format_guid(g).into()), t);
+        }
         // A null `string` assigned to a Text reads as the empty text, to a Variant as the empty
         // Variant (corpus:"Test DotNet Value Kinds", codeunit
         // 61400, `NullStringResult_IsEmptyInExpressions`: `Text := <null string>` has length 0 and
@@ -1922,8 +1959,17 @@ impl Session {
     /// `ClrResults_ReadAsTheirAlKind`). An object is refused naming its CLR type; a null object is
     /// refused too, because `StrLen` and `Format` of one raise an error `asserterror` cannot catch
     /// and the other uses are not pinned.
-    pub(crate) fn settle_operand(&self, v: Value, how: ir::OperandUse) -> Result<Value, Signal> {
+    pub(crate) fn settle_operand(&mut self, v: Value, how: ir::OperandUse) -> Result<Value, Signal> {
         use ir::OperandUse as U;
+        // Where the value of a coercion goes: the value itself is `dotnet_coerce`'s to check.
+        if how == U::StoreChecked {
+            self.dotnet.checked_store = true;
+            return Ok(v);
+        }
+        if how == U::CodeKeyOrValue {
+            // corpus PR 3056, codeunit "LT Y58 Sku Id Destinations": the upper-case `Code` key or value.
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MockGraphQuerySkuMembers);
+        }
         match v {
             Value::Boolean(_)
             | Value::Integer(_)
@@ -1939,7 +1985,7 @@ impl Session {
             Value::Text(_) | Value::Code(_) => Ok(v),
             Value::Null if self.dotnet.null_string => match how {
                 U::Variant => Ok(Value::Null),
-                U::Strict => unsupported(
+                U::Strict | U::CodeKeyOrValue => unsupported(
                     "a null .NET string passed to a builtin: BC raises an error that asserterror cannot catch (not modeled)",
                 ),
                 _ => Ok(Value::Text(String::new().into())),

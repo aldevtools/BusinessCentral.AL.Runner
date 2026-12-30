@@ -306,6 +306,9 @@ impl Session {
     /// `Enabled` of a built-in action the page has (`modal_builtin_found` answered when the handler named it): true, assumed outside the
     /// shapes `pinned_builtin_enabled` names.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
+        if which == "Preview" && self.is_request_page(st) && self.request_preview_enabled(st) {
+            return Ok(Value::Boolean(true));
+        }
         if !self.modal_rule(st) {
             return unsupported(format!(
                 "Enabled of the built-in action {which} on this page (not measured)"
