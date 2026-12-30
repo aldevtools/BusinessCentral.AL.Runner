@@ -1175,7 +1175,12 @@ fn table_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) ->
     // A CDS table: TableType reads CRM, and only the columns the probe reads are served (assumption
     // `cds-long-table-name`: corpus-pr3121:"Test Cds Long Table Names"/TableMetadataNameAndCaptionAreNotCut).
     if prop(o, "TableType").is_some_and(is_cds) {
-        set!(r, t, 11, option(t, 11, ordinal_of(TABLE_TYPES, CDS_SUBTYPE).unwrap_or_default()));
+        set!(
+            r,
+            t,
+            11,
+            option(t, 11, ordinal_of(TABLE_TYPES, CDS_SUBTYPE).unwrap_or_default())
+        );
         super::unknown_unmeasured(t, r, &[1, 2, 3, 11], &format!("the CDS table '{}'", o.name));
         return Ok(());
     }
