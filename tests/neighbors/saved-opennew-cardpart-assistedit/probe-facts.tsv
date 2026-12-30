@@ -36,3 +36,33 @@ assist sequence	after shown replacement: host moves, part Next, Last, filters	NO
 assist sequence	First or GoToKey on shown replacement with DeleteAll without Marker	NOT MEASURED in corpus PR 3104
 assist sequence	host First on same row with DeleteAll	NOT MEASURED in corpus PR 3104
 assist sequence	other part types, composite keys, unlinked pages	NOT MEASURED in corpus PR 3104
+assist step	Shown_NoStep	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_NoStep
+assist step	Shown_PartFirst	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_PartFirst
+assist step	Shown_PartNext	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_PartNext
+assist step	Shown_PartLast	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_PartLast
+assist step	Shown_PartPrevious	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_PartPrevious
+assist step	Shown_PartGoToKeySame	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_PartGoToKeySame
+assist step	Shown_PartGoToKeyOther	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_PartGoToKeyOther
+assist step	Shown_HostFirst	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_HostFirst
+assist step	Shown_HostNext	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_HostNext
+assist step	Shown_HostGoToKeySame	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_HostGoToKeySame
+assist step	Shown_HostGoToKeyOther	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_HostGoToKeyOther
+assist step	Shown_PartFilterSet	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_PartFilterSet
+assist step	Shown_PartFilterSetRemoved	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_PartFilterSetRemoved
+assist step	Shown_HostClose	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_HostClose
+assist step	Shown_FailedMarker	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Shown_FailedMarker
+assist step	Saved_NoStep	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_NoStep
+assist step	Saved_PartFirst	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_PartFirst
+assist step	Saved_PartNext	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_PartNext
+assist step	Saved_PartLast	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_PartLast
+assist step	Saved_PartPrevious	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_PartPrevious
+assist step	Saved_PartGoToKeySame	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_PartGoToKeySame
+assist step	Saved_PartGoToKeyOther	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_PartGoToKeyOther
+assist step	Saved_HostFirst	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_HostFirst
+assist step	Saved_HostNext	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_HostNext
+assist step	Saved_HostGoToKeySame	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_HostGoToKeySame
+assist step	Saved_HostGoToKeyOther	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_HostGoToKeyOther
+assist step	Saved_PartFilterSet	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_PartFilterSet
+assist step	Saved_PartFilterSetRemoved	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_PartFilterSetRemoved
+assist step	Saved_HostClose	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_HostClose
+assist step	Saved_FailedMarker	corpus-pr3104:"PAG OpenNew Assist Tests"/AssistCell_Saved_FailedMarker
