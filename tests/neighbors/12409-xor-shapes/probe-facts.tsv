@@ -1,0 +1,25 @@
+# axis	value	cell
+property	Visible	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_SourceVisible_Open
+property	Enabled	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_SourceEnabled_Open
+property	Editable	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_TemporaryEditable_Open
+property	HideValue	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_SourceHideValue_Read
+control	field	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_SourceEnabled_Open
+control	action	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_ActionVisible_Open
+control	group	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_GroupOwnEnabled_Open
+control	part field	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_PartEnabled_Open
+page type	Card	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_SourceEnabled_Open
+page type	Document	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_DocumentEnabled_Open
+page type	List	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_RepeaterEnabled_Open
+source table	none	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_NoActEnabled_Open
+source table	table	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_SourceEnabled_Open
+source table	temporary	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_TemporaryEnabled_Open
+open mode	OpenEdit	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_SourceEnabled_Open
+open mode	OpenView	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_OpenViewEnabled_Open
+open mode	OpenNew	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_OpenNewEnabled_Open
+field container	none	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_SourceEnabled_Open
+field container	group	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_GroupEnabled_Open
+field container	repeater	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_RepeaterEnabled_Open
+actions on the page	0	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_NoActEnabled_Open
+actions on the page	1	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_SourceEnabled_Open
+part link	none	corpus-pr3095:"PGC XorCtl Tests"/XorCtl_PartEnabled_Open
+part link	SubPageLink	NOT MEASURED no cell has a linked part

@@ -1,0 +1,9 @@
+# gate: al-vm/src/pages/client_xor.rs
+property	cells	Visible|Enabled|Editable|HideValue
+control	cells	field|action|group|part field
+page type	cells	Card|Document|List
+source table	cells	none|table|temporary
+open mode	cells	OpenEdit|OpenView|OpenNew
+field container	cells	none|group|repeater
+actions on the page	cells	0|1
+part link	cells	none
