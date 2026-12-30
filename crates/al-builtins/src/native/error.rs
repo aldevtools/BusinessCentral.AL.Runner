@@ -270,9 +270,10 @@ pub enum ExceptionKind {
     Dialog,
     /// `Error(Text, ...)` with a text that is not a literal (a Label, a variable): assumed the same exception.
     DialogComputed,
-    /// A failed `BindSubscription` or `UnbindSubscription`: NavNCLEventBindingException, no inner exception; set only by al-vm
-    /// `dispatch.rs` `binding_error` (assumption `subscription-failure-last-error`).
-    EventBinding,
+    /// A failed `BindSubscription` or `UnbindSubscription` (`unbind`): NavNCLEventBindingException, no inner exception; set
+    /// only by al-vm `dispatch.rs` `binding_error` (assumption `subscription-failure-last-error`). `raised`: the statement
+    /// form, whose .NET trace goes on past the two platform frames.
+    EventBinding { unbind: bool, raised: bool },
     /// `Get` without a row: NavCSideRecordNotFoundException, code `DB:RecordNotFound` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow).
     RecordNotFound,
     /// A division by zero: NavALException with an inner exception, code `AL:DivideByZero` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterDivisionByZero).

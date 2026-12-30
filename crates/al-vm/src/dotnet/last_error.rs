@@ -157,6 +157,14 @@ pub(crate) fn exception_text(session: &Session, this: &Rc<DotNetObject>) -> Resu
         return unsupported("a last-error exception without its message");
     };
     let mut out = format!("{type_name}: {msg}");
+    // A failed bind or unbind has .NET's frames already, no AL ones (`error_fns.rs` `event_binding_trace`).
+    if type_name == NCL_EVENT_BINDING_EXCEPTION {
+        for f in stack.split('\n') {
+            out.push_str("\n   at ");
+            out.push_str(f);
+        }
+        return Ok(out);
+    }
     if type_name == NCL_DIALOG_EXCEPTION {
         let frames: Vec<&str> = stack.split('\n').filter(|f| !f.is_empty()).collect();
         let first = frames.first().and_then(|f| codeunit_frame(f));
@@ -204,11 +212,7 @@ pub(crate) fn exception_text(session: &Session, this: &Rc<DotNetObject>) -> Resu
     if type_name == AL_EXCEPTION {
         out.push_str(&format!("\n ---> {DIVIDE_BY_ZERO_EXCEPTION}: {msg}"));
     }
-    // A failed bind or unbind gets no asserterror frame: a Boolean result raises nothing, and no cell reads a frame of this
-    // exception. Corpus PR 3062 "LT Bind Error Object Tests" reads the first line, the `   at ` marker and that Format equals
-    // ToString (GetLastErrorObjectEventBinding.al:80-86).
     if let Some((id, name)) = frames.first().and_then(|f| codeunit_frame(f))
-        && type_name != NCL_EVENT_BINDING_EXCEPTION
         && name != "OnRun"
         && !is_try_function(session, id, name)
     {

@@ -309,7 +309,43 @@ codeunit 77270 "NB Tests"
         ClearLastError();
         if BindSubscription(Static) then
             Error('true');
-        ExpectBindingTrace();
+        ExpectBindingTrace(false, false);
+    end;
+
+    [Test]
+    procedure UsedFalseUnbindObjectText()
+    var
+        Static: Codeunit "NB Static";
+    begin
+        ClearLastError();
+        if UnbindSubscription(Static) then
+            Error('true');
+        ExpectBindingTrace(true, false);
+    end;
+
+    [Test]
+    procedure UsedFalseInOnRunObjectText()
+    begin
+        ClearLastError();
+        Codeunit.Run(Codeunit::"NB Runner");
+        ExpectBindingTrace(false, false);
+    end;
+
+    [Test]
+    procedure UsedFalseInTryFunctionObjectText()
+    begin
+        ClearLastError();
+        if not TryBind() then
+            Error('try false');
+        ExpectBindingTrace(false, false);
+    end;
+
+    [Test]
+    procedure StatementUnbindInTryFunctionObjectText()
+    begin
+        if TryUnbind() then
+            Error('try true');
+        ExpectBindingTrace(true, true);
     end;
 
     [Test]
@@ -319,7 +355,7 @@ codeunit 77270 "NB Tests"
     begin
         ClearLastError();
         asserterror UnbindSubscription(Static);
-        ExpectBindingTrace();
+        ExpectBindingTrace(true, true);
     end;
 
     local procedure Same(Expected: Variant; Actual: Variant): Boolean
@@ -327,25 +363,33 @@ codeunit 77270 "NB Tests"
         exit(Format(Expected, 0, 2) = Format(Actual, 0, 2));
     end;
 
-    local procedure ExpectBindingTrace()
+    local procedure ExpectBindingTrace(Unbind: Boolean; Raised: Boolean)
     var
         Exc: DotNet NbExc;
         Trace: Text;
+        Expected: Text;
         LineFeed: Text[1];
     begin
         Exc := GetLastErrorObject();
         Trace := Exc.ToString();
         LineFeed[1] := 10;
-        if not Same(Exc.ToString(), Format(Exc)) then
-            Error('Format differs');
-        if CopyStr(Trace, 1, StrPos(Trace + LineFeed, LineFeed) - 1) <>
-           'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException: ' + GetLastErrorText()
-        then
-            Error('first line [%1]', Trace);
-        if StrPos(Trace, '   at ') = 0 then
-            Error('no frame marker');
-        if StrPos(Trace, 'AssertErrorAsync') <> 0 then
-            Error('asserterror frame');
+        Expected := 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException: ' + GetLastErrorText() + LineFeed;
+        if Unbind then
+            Expected += '   at Microsoft.Dynamics.Nav.Runtime.NavCodeunit.UnBindSubscription()' + LineFeed +
+                '   at Microsoft.Dynamics.Nav.Runtime.ALSession.ALUnbindSubscription(DataError errorLevel, Object codeunit)'
+        else
+            Expected += '   at Microsoft.Dynamics.Nav.Runtime.NavCodeunit.BindSubscription()' + LineFeed +
+                '   at Microsoft.Dynamics.Nav.Runtime.ALSession.ALBindSubscription(DataError errorLevel, Object codeunit)';
+        if Raised then begin
+            // BC writes further frames: only the three lines are read.
+            if StrPos(Trace, Expected + LineFeed + '   at ') <> 1 then
+                Error('raised trace');
+        end else begin
+            if not Same(Exc.ToString(), Format(Exc)) then
+                Error('Format differs');
+            if Trace <> Expected then
+                Error('trace [%1]', Trace);
+        end;
     end;
 
     local procedure ExpectSameText()

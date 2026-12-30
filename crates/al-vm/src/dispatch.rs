@@ -91,11 +91,11 @@ fn subscription_failure(bind: bool, manual: bool, bound: bool) -> Option<&'stati
 /// The error of a failed `BindSubscription` or `UnbindSubscription` of codeunit `id`, code `EventBinding`: a
 /// NavNCLEventBindingException whose text `GetLastErrorText(true)` leaves as it is (corpus PR 3062 "BLE Last Error Tests",
 /// assumption `subscription-failure-last-error`).
-fn binding_error(id: u32, why: &str) -> AlError {
+fn binding_error(id: u32, why: &str, unbind: bool, raised: bool) -> AlError {
     AlError {
         message: format!("The binding of codeunit {id} was unsuccessful. {why}"),
         code: "EventBinding".into(),
-        exception: ExceptionKind::EventBinding,
+        exception: ExceptionKind::EventBinding { unbind, raised },
         origin: ErrorOrigin::SameText,
         // The statement form carries no `read_hits`: its flagged text and its exception object are unmeasured by the
         // corpus, so those two readers mark the assumption.
@@ -995,7 +995,7 @@ impl Session {
             .position(|b| b.instance.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)));
         if let Some(why) = subscription_failure(bind, manual, at.is_some()) {
             let id = crate::object_ids::declared_id(self.engine.program.objects[object].id)?;
-            return self.subscription_failed(binding_error(id, why), bind, ret_used);
+            return self.subscription_failed(binding_error(id, why, !bind, !ret_used), bind, ret_used);
         }
         if bind {
             self.ensure_initialized(&inst);

@@ -180,12 +180,24 @@ codeunit 50702 C
         exit(Trace());
     end;
 
-    procedure TraceAfterStatementUnbind(): Text
+    procedure TraceAfterUsedUnbind(): Text
     var
         S: Codeunit Static;
     begin
-        asserterror UnbindSubscription(S);
+        ClearLastError();
+        if UnbindSubscription(S) then
+            exit('true');
         exit(Trace());
+    end;
+
+    procedure TraceAfterStatementUnbind(): Text
+    var
+        S: Codeunit Static;
+        Exc: DotNet BindExc;
+    begin
+        asserterror UnbindSubscription(S);
+        Exc := GetLastErrorObject();
+        exit(Exc.ToString());
     end;
 
     [TryFunction]
@@ -208,6 +220,10 @@ codeunit 50702 C
 
 const STATIC: &str =
     "EventBinding|The binding of codeunit 50700 was unsuccessful. The codeunit does not use manual binding|stack";
+
+const CLASS: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException";
+const WHY: &str = "The binding of codeunit 50700 was unsuccessful. The codeunit does not use manual binding";
+const UNTRACKED: &str = al_builtins::native::UNTRACKED_CALL_STACK;
 
 fn run(procedure: &str) -> String {
     al_testkit::text(al_testkit::run_in(SRC, "C", procedure))
@@ -246,22 +262,36 @@ fn the_exception_object_and_the_flagged_text_of_a_failure() {
     );
 }
 
-/// `ToString` and `Format`: corpus PR 3062 "LT Bind Error Object Tests" reads that the two are equal, the first line and the
-/// `   at ` marker. No cell reads a frame: the AL frames follow, without the asserterror frame of other exceptions.
+/// `ToString` and `Format` of a Boolean-form failure are BC's three lines, no AL frame (assumption
+/// `subscription-failure-last-error`, corpus PR 3062 "LT Bind Error Object Tests" reads the first line and the marker).
 #[test]
-fn the_exception_text_has_no_asserterror_frame() {
-    for procedure in ["TraceAfterUsedBind", "TraceAfterStatementUnbind"] {
+fn the_exception_text_of_a_false_result_is_the_two_platform_frames() {
+    for (procedure, why, method, al) in [
+        ("TraceAfterUsedBind", "BindSubscription", "BindSubscription", "ALBindSubscription"),
+        ("TraceAfterUsedUnbind", "UnbindSubscription", "UnBindSubscription", "ALUnbindSubscription"),
+    ] {
         al_builtins::assumptions::clear_hits();
         let text = format!(
-            "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException: The binding of codeunit 50700 was \
-             unsuccessful. The codeunit does not use manual binding\n   at \
-             Microsoft.Dynamics.Nav.BusinessApplication.Codeunit50702.{procedure}()"
+            "{CLASS}: {WHY}\n   at Microsoft.Dynamics.Nav.Runtime.NavCodeunit.{method}()\n   at \
+             Microsoft.Dynamics.Nav.Runtime.ALSession.{al}(DataError errorLevel, Object codeunit)"
         );
-        assert_eq!(run(procedure), text, "{procedure}");
+        assert_eq!(run(procedure), text, "{why}");
         let hits = al_builtins::assumptions::hit_bits();
         assert!(hits.has(Assumption::SubscriptionFailureLastError));
-        assert!(hits.has(Assumption::ExceptionToStringStackFrames));
+        assert!(!hits.has(Assumption::ExceptionToStringStackFrames));
     }
+}
+
+/// A statement-form failure has further .NET frames that name compiler-made classes: the two platform frames, then the
+/// untracked call-stack mark, which refuses a read past them.
+#[test]
+fn the_exception_text_of_a_raised_failure_ends_in_the_untracked_mark() {
+    let text = format!(
+        "{CLASS}: {WHY}\n   at Microsoft.Dynamics.Nav.Runtime.NavCodeunit.UnBindSubscription()\n   at \
+         Microsoft.Dynamics.Nav.Runtime.ALSession.ALUnbindSubscription(DataError errorLevel, Object codeunit)\n   at \
+         {UNTRACKED}"
+    );
+    assert_eq!(run("TraceAfterStatementUnbind"), text);
 }
 
 #[test]

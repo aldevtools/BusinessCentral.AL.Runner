@@ -11,4 +11,4 @@ reader	rule
 page event subscriber	no-shape	the gate reads no subscriber, only the codeunit property EventSubscriberInstance
 codeunit of another app	no-shape	the app of the codeunit is not read (CLAUDE.md rule 3)
 object member	rule
-exception frame lines	no-shape	no gate reads a frame cell; al-vm/src/dotnet/last_error.rs exception_text writes the AL frames under exception-tostring-stack-frames, without the asserterror frame
+exception frame lines	no-shape	no gate reads a frame cell; al-builtins/src/native/error_fns.rs event_binding_trace writes the platform frames by the axes call and result used (assumption subscription-failure-last-error)

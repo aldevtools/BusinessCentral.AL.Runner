@@ -28,4 +28,4 @@ object member	GetType	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfASta
 object member	GetBaseException	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
 object member	Equals	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
 object member	ToString and Format	corpus-pr3062:"LT Bind Error Object Tests"/FalseBindOfAStaticCodeunit
-exception frame lines	read	NOT MEASURED the cells read the first line and the at marker, no frame
+exception frame lines	read	NOT MEASURED by a corpus cell (first line and at marker only); every line measured standalone, assumption subscription-failure-last-error
