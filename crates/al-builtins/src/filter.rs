@@ -2702,27 +2702,27 @@ mod compare_error_tests {
         assert!(f.compare_error(&Value::Code("".into())).is_none());
     }
 
-    /// al-runner issue 8195: `SetRange(Name, 'A', 'B')` on a Text field finds `Ærø` (assumption `text-key-ae-sorts-as-ae`); on a
-    /// Code field the range keeps main's answer.
+    /// `A..B` finds `Ærø` and `ærø` on a Text and on a Code field (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges `rangeAtoB`
+    /// and `codeRangeAtoB`: N05; `aerø`, N24, has the spelling of `ærø`; al-runner issue 8195).
     #[test]
-    fn a_text_range_holds_the_capital_ae_as_ae() {
+    fn a_range_holds_ae_as_two_letters() {
         let t = |s: &str| Value::Text(s.to_string().into());
         let c = |s: &str| Value::Code(s.to_string().into());
         let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
         assert!(range.matches_checked(&t("Ærø")));
         assert!(range.matches_checked(&t("Alpha")));
         assert!(!range.matches_checked(&t("Bravo")));
-        assert!(!range.matches_checked(&t("ærø")));
-        assert!(!FilterExpr::Range(Some(c("A")), Some(c("B"))).matches_checked(&c("ÆRØ")));
+        assert!(range.matches_checked(&t("ærø")));
+        assert!(FilterExpr::Range(Some(c("A")), Some(c("B"))).matches_checked(&c("ÆRØ")));
     }
 
-    /// Review of al-runner PR 8220: `FilterExpr::matches` does not know whether the record is a normal one, so a range on `Æ` and an
-    /// `@` filter on `É` refuse there; equality and plain letters keep their answer.
+    /// Review of al-runner PR 8220: `FilterExpr::matches` does not know whether the record is a normal one, so an `@` filter on `É`
+    /// refuses there; a range on `Æ` is the same on both (corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `rangeAtoB`).
     #[test]
     fn matches_refuses_the_letters_measured_on_normal_records_only() {
         let t = |s: &str| Value::Text(s.to_string().into());
         let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
-        assert!(range.matches(&t("Ærø")).is_err());
+        assert!(range.matches(&t("Ærø")).unwrap());
         assert!(range.matches(&t("Alpha")).unwrap());
         assert!(FilterExpr::Eq(t("Ærø")).matches(&t("Ærø")).unwrap());
         assert!(FilterExpr::Like("emile".into(), true).matches(&t("Émile")).is_err());

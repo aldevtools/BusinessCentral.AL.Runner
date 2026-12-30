@@ -229,7 +229,7 @@ pub fn code_filter_order(a: &str, b: &str, unassumed: impl Fn() -> Option<Orderi
 }
 
 /// [`compare`] as a total order, for sorting keys, with the symbols in the order of [`KEY_SYMBOLS`]: a character without a weight
-/// follows the weighted ones (by code point), and two different accents on one letter are ordered by [`accent_rank`]. Never an `Err`.
+/// follows the weighted ones (by code point), and two different accents on one letter are ordered by [`accent_order`]. Never an `Err`.
 pub fn compare_total(a: &str, b: &str) -> Ordering {
     compare_with(a, b, Rule::Key).unwrap_or_else(|_| a.cmp(b))
 }
@@ -339,9 +339,7 @@ fn weights(t: &str, rule: Rule) -> impl Iterator<Item = Weight> + Clone + '_ {
 fn compare_general(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
     let order = compare_levels(a, b, rule)?;
     // An answer the key order gave before assumption `latin-accent-order` does not rest on it.
-    if rule == Rule::Key
-        && (holds_assumed(a) || holds_assumed(b))
-        && compare_levels(a, b, Rule::Unassumed) != Ok(order)
+    if rule == Rule::Key && (holds_assumed(a) || holds_assumed(b)) && compare_levels(a, b, Rule::Unassumed) != Ok(order)
     {
         assume_letters();
     }
@@ -519,12 +517,18 @@ mod tests {
     #[test]
     fn a_query_orders_what_the_operators_refuse() {
         use super::compare_query;
-        for (a, b) in [("Á1", "À1"), ("Ö1", "Ø1"), ("P", "ß"), ("ß", "SS"), ("Ø1", "P")] {
+        for (a, b) in [
+            ("Á1", "À1"),
+            ("Ö1", "Ø1"),
+            ("P", "ß"),
+            ("ß", "SS"),
+            ("Ø1", "P"),
+            ("â", "ã"),
+        ] {
             assert_eq!(compare_query(a, b), Ok(Less), "{a} < {b}");
             assert_eq!(compare_query(b, a), Ok(Greater), "{b} > {a}");
             assert!(compare(a, b).is_err(), "{a} {b}");
         }
-        assert!(compare_query("â", "ã").is_err());
         assert!(compare_query("a", "Ж").is_err());
     }
 
