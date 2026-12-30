@@ -1,0 +1,81 @@
+# test	entry (probe: corpus PR 3053)
+RLN Page Tests::NoProperty_Saves	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-pdf-placeholder
+RLN Page Tests::NoProperty_Variable	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Page Tests::OffPageExtension_Saves	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-pdf-placeholder
+RLN Page Tests::OffPageExtension_Variable	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Page Tests::OtherApp_Cancel	ASSUMED report-extension-layout-properties
+RLN Page Tests::OtherApp_Pdf	ASSUMED report-extension-layout-properties,report-pdf-placeholder
+RLN Page Tests::OtherApp_Xml	ASSUMED report-extension-layout-properties
+RLN Page Tests::OtherApp_Xml_SavedValue_Cancel	ASSUMED report-extension-layout-properties
+RLN Page Tests::QuietExtension_PreviewVisible	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Page Tests::Reporter_RequestPage	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Page Tests::TwoLayouts_OtherApp	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-layout-list-property-rows,report-pdf-placeholder
+RLN Render Tests::DWNxW_Excel	REFUSED Report.SaveAs as Excel of report "DWNxW", as a statement
+RLN Render Tests::DWNxW_Pdf	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-pdf-placeholder
+RLN Render Tests::DWRxR_Pdf	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Render Tests::DWRxW_Word	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-word-placeholder
+RLN Render Tests::NxSW_AndExtensionRdlc_Pdf	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-pdf-placeholder
+RLN Render Tests::QuietExtension_NxqR_Pdf	ASSUMED ran-after-refused-step,report-extension-layout-properties,report-pdf-placeholder
+RLN Render Tests::RxRW_Excel	ASSUMED report-excel-placeholder,report-extension-layout-properties
+RLN Render Tests::RxRW_Pdf	ASSUMED report-extension-layout-properties,report-pdf-placeholder
+RLN Render Tests::SExRW_Pdf	REFUSED Report.SaveAs as Pdf of report "SExRW": not measured on BC
+RLN Render Tests::SRxR_Pdf	ASSUMED report-extension-layout-properties,report-pdf-placeholder
+RLN Render Tests::SWxRW_Excel	REFUSED Report.SaveAs as Excel of report "SWxRW", as a statement
+RLN Render Tests::SWxRW_Pdf	ASSUMED report-extension-layout-properties,report-pdf-placeholder
+RLN Render Tests::SWxRW_Word	ASSUMED report-extension-layout-properties,report-word-placeholder
+RLN Render Tests::WxR_Pdf	ASSUMED report-extension-layout-properties,report-pdf-placeholder
+RLN Render Tests::WxW_Pdf	ASSUMED report-extension-layout-properties
+RLN Render Tests::WxW_Word	ASSUMED report-extension-layout-properties
+RLN Row Tests::DWNxW	ASSUMED report-layout-list-property-rows
+RLN Row Tests::DWRxR	ASSUMED report-layout-list-property-rows
+RLN Row Tests::NxR_AndExtensionWithoutProperty	ASSUMED report-layout-list-property-rows
+RLN Row Tests::NxSW_AndExtensionRdlc	ASSUMED report-layout-list-property-rows
+RLN Row Tests::OtherApp	ASSUMED report-layout-list-property-rows
+RLN Row Tests::QRxR	ASSUMED report-layout-list-property-rows
+RLN Row Tests::QuietExtension_RxqW	ASSUMED report-layout-list-property-rows
+RLN Row Tests::SRxR	ASSUMED report-layout-list-property-rows
+RLN Run Tests::DWNxW	ASSUMED report-extension-layout-properties,report-run-without-output
+RLN Run Tests::DWRxR	ASSUMED report-extension-layout-properties
+RLN Run Tests::DWRxW	ASSUMED report-extension-layout-properties,report-run-without-output
+RLN Run Tests::NxR_AndExtensionWithoutProperty	ASSUMED report-extension-layout-properties,report-run-without-output
+RLN Run Tests::NxSW_AndExtensionRdlc	ASSUMED report-extension-layout-properties,report-run-without-output
+RLN Run Tests::PxR_Run	ASSUMED report-extension-layout-properties
+RLN Run Tests::PxR_Xml	ASSUMED report-extension-layout-properties
+RLN Run Tests::QuietExtension_NxqR	ASSUMED report-extension-layout-properties,report-run-without-output
+RLN Run Tests::QuietExtension_RxqW	ASSUMED report-run-without-output
+RLN Run Tests::Reporter_RenderingSection	ASSUMED report-extension-layout-properties,report-run-without-output
+RLN Run Tests::Reporter_TwoProperties	ASSUMED report-extension-layout-properties,report-run-without-output
+RLN Run Tests::SExRW_Run	ASSUMED report-extension-layout-properties
+RLN Run Tests::SExRW_Xml	ASSUMED report-extension-layout-properties
+RLN Run Tests::SWxRW	ASSUMED report-extension-layout-properties,report-run-without-output
+RLN Run Tests::WxR	ASSUMED report-extension-layout-properties,report-run-without-output
+RLN Run Tests::WxW	ASSUMED report-extension-layout-properties
+RLN Preview Tests::ExcelDefault_PrintFromThePage	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Tests::ExcelDefault_SplitExecute	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Tests::ExcelDefault_SplitRun	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Tests::Preview_ExcelDefault	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_ExtExcelRendering	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_ExtRdlcAndTrigger	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_ExtWord	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_OwnRdlc	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::ExcelDefault_RunModalPrint	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::ExcelDefault_VariableRunModalPreview	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::ExcelExcel_RunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::ExtExcelOnly_VariableRunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::RdlcWord_RunModal	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::RendRdlc_Run	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::RunRequestPage_Preview	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::WordRdlc_Run	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Tests::Preview_RunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Mix Tests::Mix_InOne_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_InOne_VariableRun	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_Quiet_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_RdlcRdlc_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_RdlcRdlc_VariableRun	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_RdlcRdlc_VariableRunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
+RLN Mix Tests::Mix_RdlcWord_VariableRun	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_WordWord_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_WordWord_VariableRunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
+RLN Mix Tests::Mix_Quiet_VariableRunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
+RLN Mix Tests::Mix_RdlcRdlc_RunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
+RLN Mix Tests::Mix_RdlcWord_RunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
