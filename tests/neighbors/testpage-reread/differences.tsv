@@ -75,7 +75,6 @@ RW Review Tests::LookupList_EditDeleted_MovesToNext	ASSUMED testpage-row-reread 
 RW Review Tests::MemoryCard_ViewEdit_StaysOpen	ASSUMED testpage-row-reread (corpus PR 3047)
 RW Review Tests::ListWithParts_View_ReadsContentParts	ASSUMED first-last-stay-parts,testpage-row-reread (corpus PR 3074)
 R3 Tests::GoneRow_TwoParts_View	ASSUMED testpage-row-reread (corpus PR 3074)
-R3 Tests::RequestPage_Handler_OtherPage	ASSUMED testpage-row-reread (corpus PR 3074)
 R3 Tests::RequestPage_NoHandler_OtherPage	ASSUMED testpage-row-reread (corpus PR 3074)
 R3 Tests::RunModal_OtherPage	ASSUMED testpage-row-reread (corpus PR 3074)
 R3 Tests::SetValue_AfterStoppedRun	ASSUMED testpage-row-reread (corpus PR 3074)
@@ -83,3 +82,5 @@ R3 Tests::Subscriber_List_Error	ASSUMED testpage-row-reread (corpus PR 3074)
 R3 Tests::Subscriber_Card_TestField	ASSUMED close-save-error-page-types,testpage-row-reread (corpus PR 3074)
 R3 Tests::OK_AfterHeldTestField	ASSUMED close-save-error-page-types,testpage-row-reread (corpus PR 3074)
 R3 Tests::OK_AfterStoppedRun	ASSUMED testpage-row-reread (corpus PR 3074)
+RG Tests::TwoContentParts_RowDeleted_View	ASSUMED ran-after-refused-step,testpage-row-reread (corpus PR 3074)
+R3 Tests::RequestPage_Handler_OtherPage	PINNED corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow the same transaction stop as main, only the flag of the refused test before it is gone
