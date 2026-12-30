@@ -42,6 +42,11 @@ fn equal_sign(v: &Value) -> &'static str {
     }
 }
 
+/// Whether `ordered` lists the fields in another order than `positions`.
+fn moved(positions: &[FieldFilter], ordered: &[FieldFilter]) -> bool {
+    positions.iter().zip(ordered).any(|(a, b)| a.field != b.field)
+}
+
 /// Who reads the list of filters (`Session::get_filters`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FiltersOf {
@@ -602,13 +607,19 @@ impl Session {
     /// (`reader`). The text of a Find error keeps the source captions: no probe measured it.
     pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Result<String, Signal> {
         let in_force = reader != FiltersOf::FindError;
+        let filters = self.get_filters_order(rec, t, reader);
         let mut parts = Vec::new();
         // A record on MarkedOnly names it first (corpus:"LT P128 Sel Tests" `marked A only`,
         // corpus:"LT P135 Sel Filter Tests"/P135_SelFilter_GroupMarkedPresetTwice `filters=[Marked: Yes]` with no other filter).
+        // A Find error leaves it out next to other filters (corpus PR 3085, assumption `filter-list-class-order`); alone it stays.
         if rec.borrow().marked_only {
-            parts.push("Marked: Yes".to_string());
+            if reader == FiltersOf::FindError && !filters.is_empty() {
+                crate::filter_order::mark();
+            } else {
+                parts.push("Marked: Yes".to_string());
+            }
         }
-        for f in self.get_filters_order(rec, t, reader == FiltersOf::Record)? {
+        for f in filters {
             self.enum_ml_filter_check(t, &f)?;
             let (caption, text) = match in_force {
                 true => (self.filter_field_caption(t, f.field), self.filter_text_in_force(t, &f)?),
@@ -622,16 +633,14 @@ impl Session {
         Ok(parts.join(", "))
     }
 
-    /// The filters `get_filters` lists, in declaration order, except where a filter on a FlowField and a filter on a FlowFilter
-    /// field form a pair: the FlowField comes first by declaration position or by field number. BC lists the FlowFilter first in
-    /// the one shape pinned (corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit with corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit, corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure with corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure):
-    /// `Record.GetFilters`, filter group 0, no MarkedOnly, exactly those two filters, both fields declared by the table itself,
-    /// the FlowField before the FlowFilter by position and by number alike, the FlowFilter's set first. Every other shape with
-    /// such a pair refuses, also RecordRef.GetFilters and the filter list of a Find error: the order over field classes is not
-    /// measured.
-    fn get_filters_order(&self, rec: &Rec, t: &TableDef, record: bool) -> Result<Vec<FieldFilter>, Signal> {
+    /// The filters `get_filters` lists, in BC's order ([`crate::filter_order::listed`]). Clean, without the assumption: a
+    /// listing that keeps the position order and holds no FlowField before a FlowFilter (by position or number), and the
+    /// pinned by-value pair of corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit and
+    /// corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure.
+    fn get_filters_order(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Vec<FieldFilter> {
         al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
         let filters = Self::filters_in_field_order(rec);
+        let ordered = self.class_order(t, filters.clone());
         let schema = self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
@@ -645,13 +654,10 @@ impl Session {
                     .iter()
                     .any(|b| flow_filter(b) && (a.field < b.field || number(a) < number(b)))
         });
-        if !pair {
-            return Ok(filters);
-        }
         let r = rec.borrow();
         let set_at = |f: &FieldFilter| r.filters.iter().position(|g| g.field == f.field && g.group == f.group);
         let own = |f: &FieldFilter| schema.fields[f.field].declared_in == Some(t.object);
-        let measured = record
+        let pinned = reader == FiltersOf::Record
             && r.filter_group == 0
             && !r.marked_only
             && filters.len() == 2
@@ -661,12 +667,10 @@ impl Session {
             && own(&filters[0])
             && own(&filters[1])
             && set_at(&filters[1]) < set_at(&filters[0]);
-        if !measured {
-            return unsupported(
-                "GetFilters of a filter on a FlowField and a filter on a FlowFilter field, outside the one pinned shape (ByValueRecordView.al:575-582; the order over field classes is not pinned)",
-            );
+        if !pinned && (pair || moved(&filters, &ordered)) {
+            crate::filter_order::mark();
         }
-        Ok(vec![filters[1].clone(), filters[0].clone()])
+        ordered
     }
 
     /// `GetView(UseNames)`: `SORTING(keyfields) [ORDER(Descending)] [WHERE(f=FILTER(x),...)]`.
@@ -675,13 +679,35 @@ impl Session {
     pub(crate) fn get_view(&self, rec: &Rec, t: &TableDef, use_names: bool) -> Result<String, Signal> {
         Ok(format!(
             "VERSION(1) {}",
-            self.get_view_with(rec, t, use_names, false, true)?
+            self.get_view_with(rec, t, use_names, false, true, true)?
         ))
+    }
+
+    /// The filters of a view: in BC's order with `by_class` ([`crate::filter_order::listed`]), flagged where that moves one.
+    fn where_clause_filters(&self, rec: &Rec, t: &TableDef, by_class: bool) -> Vec<FieldFilter> {
+        let filters = Self::filters_in_field_order(rec);
+        if !by_class {
+            return filters;
+        }
+        let ordered = self.class_order(t, filters.clone());
+        if moved(&filters, &ordered) {
+            crate::filter_order::mark();
+        }
+        ordered
+    }
+
+    fn class_order(&self, t: &TableDef, filters: Vec<FieldFilter>) -> Vec<FieldFilter> {
+        let schema = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .expect("table");
+        crate::filter_order::listed(filters, &schema.fields, self.engine.target.as_ref())
     }
 
     /// `get_view`; with `option_ordinals` an Option or Enum filter value is written as its
     /// ordinal (a FilterPageBuilder's `GetView(Name, false)`, corpus
     /// corpus:"Test Filter Page Builder"/FilterPageBuilder_GetView_CaptionsFlag_RendersAnOptionFilterDifferently).
+    /// Without `by_class` (a FilterPageBuilder) the filters stay in position order: no probe measured the builder's.
     pub(crate) fn get_view_with(
         &self,
         rec: &Rec,
@@ -689,6 +715,7 @@ impl Session {
         use_names: bool,
         option_ordinals: bool,
         record_form: bool,
+        by_class: bool,
     ) -> Result<String, Signal> {
         let name = |pos: usize| {
             if use_names {
@@ -746,7 +773,7 @@ impl Session {
             });
         }
         al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
-        let filters = Self::filters_in_field_order(rec);
+        let filters = self.where_clause_filters(rec, t, by_class);
         if !filters.is_empty() {
             let mut items = Vec::new();
             for f in &filters {
