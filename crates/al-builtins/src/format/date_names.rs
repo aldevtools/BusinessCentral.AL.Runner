@@ -416,15 +416,18 @@ mod tests {
         assert_eq!(of_stamp(16), None);
     }
 
-    // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language; the other months
-    // and days, and 2067 that is not a report's language, are refused.
+    // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language. March and Tuesday
+    // are `maart dinsdag` for 5 March 2024 (corpus PR 3087, `Docs_LanguageOnly`). The other months and days, and 2067 that is not
+    // a report's language, are refused.
     #[test]
     fn dutch_names_that_are_pinned() {
         let wed_dec = (2024, 12, 25);
         assert_eq!(name("<Month Text>", wed_dec, 2067, true).unwrap(), "december");
         assert_eq!(name("<Weekday Text>", wed_dec, 2067, true).unwrap(), "woensdag");
-        assert_eq!(name("<Weekday Text>", (2024, 12, 24), 2067, true), None);
-        assert_eq!(name("<Month Text>", (2024, 3, 13), 2067, true), None);
+        assert_eq!(name("<Month Text>", (2024, 3, 5), 2067, true).unwrap(), "maart");
+        assert_eq!(name("<Weekday Text>", (2024, 3, 5), 2067, true).unwrap(), "dinsdag");
+        assert_eq!(name("<Weekday Text>", (2024, 12, 23), 2067, true), None);
+        assert_eq!(name("<Month Text>", (2024, 4, 13), 2067, true), None);
         assert_eq!(name("<Month Text,3>", wed_dec, 2067, true), None);
         assert_eq!(name("<Month Text>", wed_dec, 2067, false), None);
         assert_eq!(name("<Weekday Text>", wed_dec, 2067, false), None);
