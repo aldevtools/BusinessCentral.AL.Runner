@@ -1,0 +1,196 @@
+# axis	value	cell
+subject type	codeunit	corpus-pr3073:"WOBFlow"/F01_CuCallAndRun
+subject type	report	corpus-pr3073:"WOBFlow"/F02_RepSetAndRunModal
+subject type	page	corpus-pr3073:"WOBFlow"/F03_PageBuiltins
+subject type	XmlPort	corpus-pr3073:"WOBFlow"/F05_XmlPortSetAndExport
+subject type	query	corpus-pr3073:"WOBFlow"/F06_QueryBuiltins
+subject type	TestPage	corpus-pr3073:"WOBFlow"/F07_TestPageSet
+subject type	interface	corpus-pr3073:"WOBFlow"/F17_AssignSubjectIface
+subject type	record	corpus-pr3073:"WOBFlow"/F13_ArrayIndexChangedInsideRec
+subject type	List	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	Dictionary	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	JsonObject	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	TextBuilder	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	XmlElement	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+subject type	RecordRef	corpus-pr3073:"WOBFlow"/F24_OtherTypes
+non-variable subject type	codeunit	corpus-pr3073:"WOBFlow"/F08_EvalCountCodeunitResult
+non-variable subject type	record	corpus-pr3073:"WOBFlow"/F09_EvalCountRecordResult
+non-variable subject type	interface	corpus-pr3073:"WOBFlow"/F23_IfaceFunctionResult
+non-variable subject type	query, XmlPort, report	NOT MEASURED not run
+clashing caller name	local	corpus-pr3073:"WOBNames"/N01_CuLocalVarBare
+clashing caller name	parameter	corpus-pr3073:"WOBNames"/N03_CuParameterBare
+clashing caller name	global	corpus-pr3073:"WOBNames"/N04_CuGlobalVarBare
+clashing caller name	procedure	corpus-pr3073:"WOBNames"/N05_CuCallerProcedure
+clashing caller name	platform built-in	corpus-pr3073:"WOBNames"/N06_CuMemberBuiltinNameAbs
+subject changed in block	assigned	corpus-pr3073:"WOBFlow"/F14_AssignSubjectCu
+subject changed in block	cleared	corpus-pr3073:"WOBFlow"/F15_ClearSubjectCu
+control flow	exit	corpus-pr3073:"WOBFlow"/F20_Exit
+control flow	break	corpus-pr3073:"WOBFlow"/F21_Break
+control flow	Error	corpus-pr3073:"WOBFlow"/F22_Error
+nesting	codeunit in codeunit	corpus-pr3073:"WOBNames"/N16_NestedCuCuSameMember
+nesting	record in codeunit	corpus-pr3073:"WOBNames"/N17_NestedCuOuterRecInner
+nesting	codeunit in record	corpus-pr3073:"WOBNames"/N18_NestedRecOuterCuInner
+subject expression	this in a codeunit	corpus-pr3073:"WOBThis"/H01_GlobalVariable
+subject expression	this in a codeunit	corpus-pr3073:"WOBThis"/H03_LocalProcedure
+subject expression	this in a page	corpus-pr3073:"WOBThis"/H11_PageThis
+subject expression	this in a report	corpus-pr3073:"WOBThis"/H12_ReportThis
+subject expression	this in an XmlPort	corpus-pr3073:"WOBThis"/H13_XmlPortThis
+subject expression	this in a table	corpus-pr3073:"WOBThis"/H14_TableThis
+this member kind	global variable is not a member	corpus-pr3073:"WOBThis"/H04_LocalVsGlobalVariable
+this member kind	global procedure is a member	corpus-pr3073:"WOBThis"/H06_LocalVsGlobalProcedure
+this member kind	internal procedure is a member	corpus-pr3073:"WOBThis"/H17_OuterVsThisInternalProcedure
+this member kind	local procedure is not a member	corpus-pr3073:"WOBThis"/H07_LocalVsLocalProcedure
+subject expression	codeunit array element	corpus-pr3073:"WOBElements"/E01_CodeunitConstantIndex
+subject expression	interface array element	corpus-pr3073:"WOBElements"/E06_InterfaceConstantIndex
+subject expression	variable	corpus-pr3073:"WOBFlow"/F01_CuCallAndRun
+subject expression	function result	corpus-pr3073:"WOBFlow"/F08_EvalCountCodeunitResult
+index evaluation	every member reference	corpus-pr3073:"WOBElements"/E02_CodeunitFunctionIndex
+index evaluation	empty block, none	corpus-pr3073:"WOBElements"/E03_CodeunitEmptyBlock
+base variable	page extension of the same app	corpus-pr3073:"WOBBaseVars"/V03_PageExtensionCodeunit
+base variable	report extension of the same app	corpus-pr3073:"WOBBaseVars"/V11_ReportExtensionCodeunit
+base variable	another app or a table extension	NOT MEASURED same-app extension only
+this in an interface default body	any	NOT MEASURED the compiler rejects a procedure body in an interface (AL0413)
+BC version	27.5, 29.0	NOT MEASURED compile check only until the CI of the corpus pull request
+subject type	value type	corpus-pr3073:"WOBValues"/NumberAndSimpleValueSubjects
+subject type	Text	corpus-pr3073:"WOBValues"/TextSubjects_MemberWinsOverCallerName
+subject type	date or time value	corpus-pr3073:"WOBValues"/DateAndTimeSubjects
+subject type	static class	corpus-pr3073:"WOBValues"/StaticClassSubjects
+subject type	platform object	corpus-pr3073:"WOBValues"/PlatformObjectSubjects_SettersChangeTheVariable
+subject type	FieldRef	corpus-pr3073:"WOBValues"/ReferenceAndMetadataSubjects
+non-variable subject type	Text	corpus-pr3073:"WOBValues"/FunctionResultSubject_EvaluatedAtEveryReference
+non-variable subject type	Blob or Media field	corpus-pr3073:"WOBValues"/FieldSubjects_BlobMediaAndMediaSet
+# One row per type and form of SUBJECTS (check/with_region.rs).
+variable type	Codeunit	corpus-pr3073:"WOBFlow"
+variable type	Report	corpus-pr3073:"WOBFlow"
+variable type	Page	corpus-pr3073:"WOBFlow"
+variable type	XmlPort	corpus-pr3073:"WOBFlow"
+variable type	Query	corpus-pr3073:"WOBFlow"
+variable type	Interface	corpus-pr3073:"WOBFlow"
+variable type	TestPage	corpus-pr3073:"WOBFlow"
+variable type	Record	corpus-pr3073:"WOBFlow"
+variable type	List	corpus-pr3073:"WOBFlow"
+variable type	Dictionary	corpus-pr3073:"WOBFlow"
+variable type	JsonObject	corpus-pr3073:"WOBFlow"
+variable type	TextBuilder	corpus-pr3073:"WOBFlow"
+variable type	XmlElement	corpus-pr3073:"WOBFlow"
+variable type	RecordRef	corpus-pr3073:"WOBFlow"
+variable type	Text	corpus-pr3073:"WOBValues"
+variable type	Label	corpus-pr3073:"WOBValues"
+variable type	Integer	corpus-pr3073:"WOBValues"
+variable type	BigInteger	corpus-pr3073:"WOBValues"
+variable type	Decimal	corpus-pr3073:"WOBValues"
+variable type	Boolean	corpus-pr3073:"WOBValues"
+variable type	Byte	corpus-pr3073:"WOBValues"
+variable type	Guid	corpus-pr3073:"WOBValues"
+variable type	Variant	corpus-pr3073:"WOBValues"
+variable type	Date	corpus-pr3073:"WOBValues"
+variable type	Time	corpus-pr3073:"WOBValues"
+variable type	DateTime	corpus-pr3073:"WOBValues"
+variable type	Duration	corpus-pr3073:"WOBValues"
+variable type	RecordId	corpus-pr3073:"WOBValues"
+variable type	FieldRef	corpus-pr3073:"WOBValues"
+variable type	KeyRef	corpus-pr3073:"WOBValues"
+variable type	ModuleInfo	corpus-pr3073:"WOBValues"
+variable type	Version	corpus-pr3073:"WOBValues"
+variable type	SecretText	corpus-pr3073:"WOBValues"
+variable type	OutStream	corpus-pr3073:"WOBValues"
+variable type	InStream	corpus-pr3073:"WOBValues"
+variable type	BigText	corpus-pr3073:"WOBValues"
+variable type	Dialog	corpus-pr3073:"WOBValues"
+variable type	ErrorInfo	corpus-pr3073:"WOBValues"
+variable type	Notification	corpus-pr3073:"WOBValues"
+variable type	FilterPageBuilder	corpus-pr3073:"WOBValues"
+variable type	SessionSettings	corpus-pr3073:"WOBValues"
+variable type	DataTransfer	corpus-pr3073:"WOBValues"
+variable type	HttpClient	corpus-pr3073:"WOBValues"
+variable type	HttpContent	corpus-pr3073:"WOBValues"
+variable type	HttpHeaders	corpus-pr3073:"WOBValues"
+variable type	HttpRequestMessage	corpus-pr3073:"WOBValues"
+variable type	HttpResponseMessage	corpus-pr3073:"WOBValues"
+variable type	Cookie	corpus-pr3073:"WOBValues"
+variable type	JsonToken	corpus-pr3073:"WOBValues"
+variable type	JsonArray	corpus-pr3073:"WOBValues"
+variable type	JsonValue	corpus-pr3073:"WOBValues"
+variable type	XmlDocument	corpus-pr3073:"WOBValues"
+variable type	XmlNode	corpus-pr3073:"WOBValues"
+field type	Text	corpus-pr3073:"WOBValues"
+field type	Blob	corpus-pr3073:"WOBValues"
+field type	Media	corpus-pr3073:"WOBValues"
+field type	MediaSet	corpus-pr3073:"WOBValues"
+result type	Codeunit	corpus-pr3073:"WOBFlow"
+result type	Record	corpus-pr3073:"WOBFlow"
+result type	Interface	corpus-pr3073:"WOBFlow"
+result type	Text	corpus-pr3073:"WOBValues"
+result type	ErrorInfo	corpus-pr3073:"WOBValues"
+element type	Codeunit	corpus-pr3073:"WOBElements"
+element type	Record	corpus-pr3073:"WOBFlow"
+element type	Interface	corpus-pr3073:"WOBElements"
+type name	Session	corpus-pr3073:"WOBValues"/StaticClassSubjects
+type name	System	corpus-pr3073:"WOBValues"/StaticClassSubjects
+type name	CompanyProperty	corpus-pr3073:"WOBValues"/StaticClassSubjects
+type name	NumberSequence	corpus-pr3073:"WOBValues"/StaticClassSubjects
+type name	IsolatedStorage	corpus-pr3073:"WOBValues"/StaticClassSubjects
+type name	NavApp	corpus-pr3073:"WOBValues"/StaticClassSubjects
+type name	ProductName	corpus-pr3073:"WOBValues"/StaticClassSubjects
+type name	SessionInformation	corpus-pr3073:"WOBValues"/StaticClassSubjects
+# Standalone cells on a local BC, no corpus case (assumption with-any-subject). Comment rows: a data row takes a corpus citation only.
+# variable type	XmlAttribute	standalone T01XmlAttribute
+# variable type	XmlAttributeCollection	standalone T02XmlAttributeCollection
+# variable type	XmlCData	standalone T03XmlCData
+# variable type	XmlComment	standalone T04XmlComment
+# variable type	XmlDeclaration	standalone T05XmlDeclaration
+# variable type	XmlNamespaceManager	standalone T07XmlNamespaceManager
+# variable type	XmlNameTable	standalone T08XmlNameTable
+# variable type	XmlNodeList	standalone T09XmlNodeList
+# variable type	XmlProcessingInstruction	standalone T10XmlProcessingInstruction
+# variable type	XmlText	standalone T11XmlText
+# variable type	ModuleDependencyInfo	standalone T12ModuleDependencyInfo
+# variable type	TestHttpResponseMessage	standalone T17TestHttpResponseMessage
+# variable type	TestHttpRequestMessage	standalone T18TestHttpRequestMessage
+# variable type	WebServiceActionContext	standalone T19WebServiceActionContext
+# variable type	FileUpload	standalone T20FileUpload
+# control type	TestField	standalone T13TestField
+# control type	TestAction	standalone T14TestAction
+# control type	TestPart	standalone T15TestPart
+# control type	TestFilter	standalone T16TestFilter
+# type name	Codeunit	standalone S01Codeunit
+# type name	Page	standalone S02Page
+# type name	Report	standalone S03Report
+# type name	XmlPort	standalone S04Xmlport
+# type name	Query	standalone S05Query
+# type name	Debugger	standalone S06Debugger
+# type name	TaskScheduler	standalone S07TaskScheduler
+# type name	File	standalone S08File
+# type name	Dialog	standalone S09Dialog
+# type name	Text	standalone S10Text
+# type name	Version	standalone S11Version
+# type name	XmlElement	standalone S12XmlElement
+# type name	XmlDocument	standalone S13XmlDocument
+# global variable through this or CurrPage	ThisText	standalone H01ThisText
+# global variable through this or CurrPage	ThisTextReassigned	standalone H02ThisTextReassigned
+# global variable through this or CurrPage	ThisInteger	standalone H03ThisInteger
+# global variable through this or CurrPage	ThisCodeunit	standalone H04ThisCodeunit
+# global variable through this or CurrPage	ThisErrorInfo	standalone H05ThisErrorInfo
+# global variable through this or CurrPage	ThisList	standalone H06ThisList
+# global variable through this or CurrPage	CurrPageCodeunit	standalone H07CurrPageCodeunit
+# test part member	repeater is no member	standalone T15TestPart
+# subject in parentheses	codeunit	standalone R02CodeunitOne
+# subject in parentheses	codeunit twice	standalone R03CodeunitTwo
+# subject in parentheses	this	standalone R04ThisCodeunit
+# subject in parentheses	this in a page	standalone R05ThisInPage
+# subject in parentheses	CurrPage.X	standalone R06CurrPageInPage
+# subject in parentheses	this in a table, report or XmlPort	standalone R07ThisInTableReportPort
+# subject in parentheses	page	standalone R08PageVariable
+# subject in parentheses	report	standalone R09ReportVariable
+# subject in parentheses	XmlPort	standalone R10XmlPortVariable
+# subject in parentheses	query	standalone R11QueryVariable
+# subject in parentheses	List	standalone R12ListVariable
+# subject in parentheses	Text	standalone R13TextVariable
+# subject in parentheses	RecordRef	standalone R14RecordRefVariable
+# subject in parentheses	function result	standalone R15FunctionResult
+# subject in parentheses	codeunit array element	standalone R16ArrayElement
+# subject in parentheses	Text field	standalone R17TextField
+# subject in parentheses	record	standalone R18RecordVariable
+# subject in parentheses	type name	standalone R19TypeName
+# subject in parentheses	TestPage	standalone R20TestPageVariable
+# subject in parentheses	test page control	standalone R21TestPageControl
