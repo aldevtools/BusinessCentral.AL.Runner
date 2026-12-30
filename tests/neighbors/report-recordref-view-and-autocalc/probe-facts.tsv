@@ -1,0 +1,55 @@
+# axis	value	cell
+# A cell named "local BC cells, test not yet in the pull request" was measured on a local Business Central server of the
+# 28 series with a standalone app. Corpus PR 3106 does not assert it yet.
+report: call	static SaveAs	corpus-pr3106:"RRP RecRef Params Tests"/StaticSaveAsUnfilteredRecRefReadsAllRows
+report: call	variable SaveAs	corpus-pr3106:"RRP RecRef Params Tests"/VarSaveAsUnfilteredRecRefReadsAllRows
+report: call	variable Execute	corpus-pr3106:"RRP RecRef Params Tests"/VarExecuteUnfilteredRecRefReadsAllRows
+report: call	static Execute	corpus-pr3106:"RRP RecRef Params Tests"/StaticExecuteUnfilteredRecRefReadsAllRows
+report: RecordRef state	no filter	corpus-pr3106:"RRP RecRef Params Tests"/VarExecuteUnfilteredRecRefReadsAllRows
+report: RecordRef state	positioned	corpus-pr3106:"RRP RecRef Params Tests"/PositionedRecRefReadsAllRows
+report: RecordRef state	filter	corpus-pr3106:"RRP RecRef Params Tests"/NonKeyFieldFilterOfTheRecRefApplies
+report: RecordRef state	other key and filter	corpus-pr3106:"RRP RecRef Params Tests"/OtherKeyAndFilterOfTheRecRefApply
+report: RecordRef state	descending	corpus-pr3106:"RRP RecRef Params Tests"/DescendingRecRefReadsDescending
+report: RecordRef state	marks with MarkedOnly	corpus-pr3106:"RRP RecRef Params Tests"/MarkedOnlyRecRefReadsMarkedRows
+report: RecordRef state	marks without MarkedOnly	corpus-pr3106:"RRP RecRef Params Tests"/MarksWithoutMarkedOnlyReadAllRows
+report: RecordRef state	group 2	corpus-pr3106:"RRP RecRef Params Tests"/FilterGroup2OfTheRecRefApplies
+report: RecordRef state	temporary	corpus-pr3106:"RRP RecRef Params Tests"/TemporaryRecRefDoesNotChangeTheRows
+report: DataItemTableView	none	corpus-pr3106:"RRP RecRef Params Tests"/VarExecuteUnfilteredRecRefReadsAllRows
+report: DataItemTableView	sorting and where	corpus-pr3106:"RRP RecRef Params Tests"/VarExecuteKeepsTableViewSortingAndWhere
+report: DataItemTableView	where	corpus-pr3106:"RRP RecRef Params Tests"/VarExecuteKeepsTableViewWhereWithoutSorting
+report: DataItemTableView	sorting	corpus-pr3106:"RRP RecRef Params Tests"/VarExecuteKeepsTableViewSortingWithoutWhere
+report: call over a DataItemTableView	Execute	corpus-pr3106:"RRP RecRef Params Tests"/VarExecuteKeepsTableViewSortingAndWhere
+report: call over a DataItemTableView	SaveAs	corpus-pr3106:"local BC cells, test not yet in the pull request"/r5s00
+report: group 2 filter against the view	same field	corpus-pr3106:"RRP RecRef Params Tests"/VarExecuteTableViewGroup2WinsOverRecRefGroup2
+report: group 2 filter against the view	other field	corpus-pr3106:"local BC cells, test not yet in the pull request"/r1s12
+report: group 2 filter against the view	both	corpus-pr3106:"local BC cells, test not yet in the pull request"/r1s14
+report: parameters item	with a filter	corpus-pr3106:"RRP RecRef Params Tests"/PrimaryKeyFilterOfTheRecRefReplacesParameterFilter
+report: parameters item	sorting only	corpus-pr3106:"RRP RecRef Params Tests"/ParametersSortingWithoutFilterHasNoEffect
+report: parameters item	empty string	corpus-pr3106:"RRP RecRef Params Tests"/EmptyParametersReadAllRows
+SetTable: source AutoCalc fields	none	corpus-pr3106:"RRA AutoCalc Handoff Tests"/SetTableReplacesTargetAutoCalcWithNone
+SetTable: source AutoCalc fields	Blob	corpus-pr3106:"RRA AutoCalc Handoff Tests"/SetTableReplacesTargetAutoCalcWithSourceBlob
+SetTable: source AutoCalc fields	FlowField	corpus-pr3106:"RRA AutoCalc Handoff Tests"/VariantSetTableCalculatesFlowField
+SetTable: source AutoCalc fields	Blob and FlowField	corpus-pr3106:"RRA AutoCalc Handoff Tests"/VariantSetTableCalculatesBlobAndFlowField
+SetTable: source AutoCalc fields	two of each	corpus-pr3106:"local BC cells, test not yet in the pull request"/t1a4f
+SetTable: temporary side	neither	corpus-pr3106:"RRA AutoCalc Handoff Tests"/VariantSetTableCalculatesBlob
+SetTable: temporary side	source	corpus-pr3106:"local BC cells, test not yet in the pull request"/t1a1f
+SetTable: temporary side	target	corpus-pr3106:"local BC cells, test not yet in the pull request"/t2a1f
+SetTable: temporary side	both	corpus-pr3106:"local BC cells, test not yet in the pull request"/t3a1f
+SetTable: target AutoCalc fields before	none	corpus-pr3106:"RRA AutoCalc Handoff Tests"/VariantSetTableCalculatesBlob
+SetTable: target AutoCalc fields before	own	corpus-pr3106:"RRA AutoCalc Handoff Tests"/SetTableReplacesTargetAutoCalcWithSourceBlob
+by value: AutoCalc field class	Blob	corpus-pr3106:"RRA AutoCalc Handoff Tests"/ByValueKeepsBlobBufferAndDropsAutoCalc
+by value: AutoCalc field class	FlowField	corpus-pr3106:"RRA AutoCalc Handoff Tests"/ByValueKeepsFlowFieldBufferAndDropsAutoCalc
+by value: caller MarkedOnly	off	corpus-pr3106:"RRA AutoCalc Handoff Tests"/ByValueKeepsBlobBufferAndDropsAutoCalc
+by value: caller MarkedOnly	on	corpus-pr3106:"RRA AutoCalc Handoff Tests"/ByValueDropsMarkedOnly
+by value: caller record	database	corpus-pr3106:"RRA AutoCalc Handoff Tests"/ByValueKeepsBlobBufferAndDropsAutoCalc
+by value: caller record	temporary	corpus-pr3106:"RRA AutoCalc Handoff Tests"/TemporaryRecordByValueDropsAutoCalc
+by value: temporary caller marks	unmarked	corpus-pr3106:"RRA AutoCalc Handoff Tests"/TemporaryRecordByValueDropsAutoCalc
+by value: temporary caller marks	marked and MarkedOnly	corpus-pr3106:"local BC cells, test not yet in the pull request"/h3a1
+by value: caller filter group	0	corpus-pr3106:"RRA AutoCalc Handoff Tests"/ByValueKeepsBlobBufferAndDropsAutoCalc
+by value: caller filter group	2	corpus-pr3106:"local BC cells, test not yet in the pull request"/h1a1f
+by value: who calls the procedure	codeunit calls a codeunit	corpus-pr3106:"RRA AutoCalc Handoff Tests"/ByValueKeepsBlobBufferAndDropsAutoCalc
+by value: who calls the procedure	report calls its own	corpus-pr3106:"local BC cells, test not yet in the pull request"/o1s0
+by value: who calls the procedure	report item record to a codeunit	corpus-pr3106:"RRA AutoCalc Handoff Tests"/ReportDataItemHandsOverBlobAutoCalc
+by value: who calls the procedure	report item record to another report	NOT MEASURED no cell hands the record to another report's procedure
+by value: own procedure caller view	plain	corpus-pr3106:"local BC cells, test not yet in the pull request"/o1s0
+by value: own procedure caller view	filter group 3	corpus-pr3106:"local BC cells, test not yet in the pull request"/o1s1
