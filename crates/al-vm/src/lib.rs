@@ -1202,6 +1202,10 @@ pub struct Session {
     pub(crate) seed_refusal: Option<String>,
     /// Whether the builtin being called has its result used (ADR-011 `ret_used`).
     pub(crate) ret_used: bool,
+    /// The record whose `Validate` or `Modify` on a lookup key runs now (`records/flowfield_key.rs`).
+    pub(crate) lookup_write: Option<records::Rec>,
+    /// The record whose row a fill of the lookup key served in the call under way (`records/lookup_walk.rs`).
+    pub(crate) lookup_served: Option<*const RefCell<RecordState>>,
     /// The handles of a Json object that are no name of it.
     pub(crate) receiver: json_vars::ReceiverHandles,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
@@ -1459,8 +1463,8 @@ pub struct Session {
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
     pub(crate) find_load: Option<VersionHow>,
-    /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
-    pub(crate) find_through_recordref: bool,
+    /// The buffer of the find that runs through a RecordRef, by address (`empty_find_origin.rs`, `FindVia::of`).
+    pub(crate) find_through_recordref: Option<usize>,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
     /// are not a Record variable's (`assigned_audit.rs`).
     pub(crate) through_recordref: bool,
@@ -1585,7 +1589,7 @@ impl Session {
             get_load: false,
             sysid_load: false,
             find_load: None,
-            find_through_recordref: false,
+            find_through_recordref: None,
             through_recordref: false,
             relation_field_no_refs: Default::default(),
             assumed_values_stored: Default::default(),
@@ -1679,6 +1683,8 @@ impl Session {
             baseline_origin: None,
             seed_refusal: None,
             ret_used: true,
+            lookup_write: None,
+            lookup_served: None,
             receiver: Default::default(),
             exited_with_value: false,
             field_error_form: None,

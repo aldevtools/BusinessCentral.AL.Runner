@@ -544,6 +544,11 @@ pub struct RecordState {
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
+    /// This RecordRef got its key through `GetTable` from a record with a measured lookup FlowField key, and was given no
+    /// other key since: `SetTable` then carries that key's mark (al-vm `records/flowfield_key.rs`).
+    pub get_table_lookup_key: bool,
+    /// Where the variable stands in its rows under a sort key with a lookup FlowField.
+    pub key_walk: crate::key_walk::KeyWalk,
     /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
     pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
@@ -1146,6 +1151,27 @@ impl DirtyBase {
 }
 
 impl RecordState {
+    /// `walk` is about the row the buffer holds now: both take the name of one read. A walk without a [`KeyWalk::row`]
+    /// takes the buffer as that read left it; one that has it keeps it (no row was read).
+    ///
+    /// [`KeyWalk::row`]: crate::key_walk::KeyWalk::row
+    pub fn settle_key_walk(&mut self, walk: crate::key_walk::KeyWalk) {
+        let read = crate::key_walk::ReadId::fresh();
+        self.fields.set_read_id(read);
+        self.key_walk = walk;
+        self.key_walk.stand.read = read;
+        if self.key_walk.row.is_empty() {
+            self.key_walk.row = self.fields.to_vec();
+        }
+    }
+
+    /// Ends the walk when the buffer is not the one it is about: a page or an assignment put another row into the variable.
+    pub fn end_key_walk_of_other_buffer(&mut self) {
+        if self.key_walk.stand.read != self.fields.read_id() {
+            self.key_walk = Default::default();
+        }
+    }
+
     /// Copies the whole record buffer of `src`: the fields and the mark of the row version they hold. Every copy of one
     /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself.
     pub fn take_buffer(&mut self, src: &RecordState) {
@@ -1159,8 +1185,10 @@ impl RecordState {
         self.marked_only = src.marked_only;
     }
 
-    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`). The own walk does not
+    /// go on from another variable's row (`key_walk`).
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
+        self.key_walk = self.key_walk.turned();
         self.holds_own_insert = src.holds_own_insert;
         self.row_id = src.row_id;
     }
