@@ -53,6 +53,15 @@ fn form_measured(expr: &FilterExpr, at_sign: bool) -> bool {
     }
 }
 
+/// `expr` filters one value: SetRange with one value and SetRecFilter write a range with two equal ends.
+fn one_value(expr: &FilterExpr) -> bool {
+    match expr {
+        FilterExpr::Eq(_) | FilterExpr::RangeSame(_) => true,
+        FilterExpr::Range(Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
 /// A call beside SetRange and SetFilter that sets a filter in filter group 1, noted before it runs
 /// ([`Session::group1_write`]).
 pub(crate) struct Group1Write {
@@ -225,9 +234,7 @@ impl Session {
                 && match def.ty {
                     RtType::Decimal | RtType::Duration => outside_key(&t, field) && form(false),
                     RtType::Text(_) if outside_key(&t, field) => form(true),
-                    RtType::Code(_) | RtType::Text(_) | RtType::Guid => {
-                        matches!(expr, Some(x @ (FilterExpr::Eq(_) | FilterExpr::RangeSame(_))) if form_measured(x, false))
-                    }
+                    RtType::Code(_) | RtType::Text(_) | RtType::Guid => expr.is_some_and(one_value) && form(false),
                     _ => false,
                 };
             return (!served)
