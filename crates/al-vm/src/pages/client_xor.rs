@@ -49,7 +49,12 @@ impl Session {
             (s.mode, s.opened_by_test)
         };
         match self.client_xor_cell(st, mode, by_test) {
-            Some(cell) if cell.prop == "hidevalue" && cell.control == idx => Err(cell.raise()),
+            Some(cell) if cell.prop == "hidevalue" && cell.control == idx => {
+                // No major split as a Visible has; a major the probe did not run is still flagged.
+                let opens = al_version::control_expr_arithmetic_visible_reads(self.engine.target.as_ref());
+                al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), opens);
+                Err(cell.raise())
+            }
             _ => unsupported("TestField.HideValue of a computed property"),
         }
     }
@@ -210,6 +215,7 @@ impl Session {
             "hidevalue" => {
                 let repeated = *page_type == Some(List);
                 forms
+                    && mode == PageMode::Edit
                     && actions.len() <= 1
                     && !temporary
                     && (repeated || (*page_type == Some(Card) && c.parent.is_none()))
@@ -290,6 +296,7 @@ impl Session {
             && engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card)
             && self.page_source_table(st).is_none()
             && group.parent.is_none()
+            && !group.factbox
             && group.props.len() == 1
             && group.triggers.is_empty()
             && !group.fixed_or_grid
@@ -297,8 +304,12 @@ impl Session {
             && plain_field(o, field)
             && field.parent == Some(0)
             && all_areas(&field.props)
+            && action.parent.is_none()
+            && action.owner.is_none()
+            && action.ext_modifies.is_empty()
             && all_areas(&action.props)
             && on_action(action)
+            && matches!(page.action_areas.as_slice(), [x] if x.name.eq_ignore_ascii_case("processing"))
             && assigned_true(page, o)? == [a]
             && a < b;
         measured.then(|| Cell {
@@ -332,6 +343,7 @@ impl Session {
             && host_page.triggers.is_empty()
             && all_areas(&part.props)
             && part.parent.is_none()
+            && !part.factbox
             && part.triggers.is_empty()
             && part
                 .part_link
