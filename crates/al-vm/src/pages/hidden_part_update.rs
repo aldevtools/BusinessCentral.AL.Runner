@@ -10,8 +10,8 @@
 //! with a Provider link. Entry points: `hidden_never_shown_ask`, `hidden_ask_action_starts`, `hidden_ask_action_ends`,
 //! `refuse_host_ask_beside_hidden_part`, `note_sourceless_part_shown`.
 
-use super::page_run_close::PageRunCall;
 use super::no_source_part_pins::Route;
+use super::page_run_close::PageRunCall;
 use super::*;
 
 const REFUSAL: &str = "CurrPage.Update of a hidden part without a source table beside a CurrPage.Update or SaveRecord of its \
