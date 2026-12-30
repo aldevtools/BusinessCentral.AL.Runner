@@ -21,7 +21,7 @@
 //! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
 //! `land_on_new_line_staged`), `filter_line_row_read_at_test_close` (by `close_with`). Last, Previous, `New()` and the
 //! moves between held rows are in `moves.rs`; the moves after `CurrPage.SaveRecord` alone stored the line of an action
-//! are in `client_list.rs`.
+//! are in `client_list.rs`. The first filter on the row the page opened on is in `opened_row.rs`.
 
 use super::empty_after_action::SettledRow;
 use super::pinned_shape::TestCall;
@@ -41,6 +41,7 @@ mod left_rows;
 mod long_view;
 mod long_view_steps;
 mod moves;
+mod opened_row;
 
 use client_list::ClientList;
 use left_rows::StoredAt;
@@ -53,6 +54,12 @@ type Key = Vec<Value>;
 /// showed for them, are `PageState::window`.
 #[derive(Clone, Debug)]
 pub struct FilterLine {
+    /// The first header filter came on the row the page opened on, not on a new-row line (`opened_row.rs`).
+    opened: bool,
+    /// Such a page came back to a row from the new-row line: its later fills are those of any long view.
+    back_from_line: bool,
+    /// The filters of the view it opened with then.
+    opening_filters: Vec<FieldFilter>,
     /// The row the page stands on.
     cursor: Option<Key>,
     /// The row the server read last.
@@ -139,6 +146,32 @@ impl RowStand {
 }
 
 impl FilterLine {
+    /// The state before the first refresh, on the line of a view without rows.
+    fn on_empty_view(writes: WriteLogMark) -> Self {
+        Self {
+            opened: false,
+            opening_filters: Vec::new(),
+            cursor: None,
+            server: None,
+            bookmark: None,
+            load_above: false,
+            list: None,
+            long_view: false,
+            moved_next: false,
+            refilled: false,
+            back_from_line: false,
+            after_error: None,
+            ran_object: false,
+            stored_at: None,
+            stood: Stood::Line,
+            main_refuses: false,
+            running: false,
+            owes_id: false,
+            writes,
+            at_call: None,
+        }
+    }
+
     /// Before these rules the page did not stand on the line here: it stood on a row, or it had refused.
     fn below_rows(&self) -> bool {
         matches!(self.stood, Stood::Row(_) | Stood::Refused)
@@ -203,6 +236,15 @@ pub(super) enum AfterFilterLine {
     /// On the row it stood on before these rules: the action goes on as one that began on that row
     /// (`Session::filter_line_row_start`).
     OnRow,
+}
+
+/// A filter on one value: a single value, or a range with two equal ends.
+fn one_value(expr: &FilterExpr) -> bool {
+    match expr {
+        FilterExpr::Eq(_) => true,
+        FilterExpr::Range(Some(a), Some(b)) => Session::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
+        _ => false,
+    }
 }
 
 /// The keys of the rows the page holds, in their order.
@@ -302,6 +344,9 @@ impl Session {
         let property_read = on_control && matches!(call, TestCall::Other(Editable | Enabled | Visible));
         let invokes = on_control && call == TestCall::Other(Invoke);
         let closes = call == TestCall::Page(Close);
+        if line.opened_row_left() && !line.answered_off_row(call, invokes, property_read) {
+            return self.leave_filter_line(st);
+        }
         let after_error_unruled =
             line.after_error.is_some() && !self.call_after_error_ruled(&line, property_read || invokes || closes);
         let after_object_unruled = line.ran_object && !property_read && !invokes && !closes;
@@ -476,7 +521,7 @@ impl Session {
             s.control_onvalidate.is_some()
                 && s.filter_line
                     .as_ref()
-                    .is_some_and(|l| l.running && !l.main_refuses && l.below_rows())
+                    .is_some_and(|l| l.running && !l.opened && !l.main_refuses && l.below_rows())
         };
         if leaves { self.leave_filter_line(st) } else { Ok(()) }
     }
@@ -620,7 +665,7 @@ impl Session {
         start: &ValidateStart,
         without_curr: bool,
     ) -> Result<bool, Signal> {
-        if self.filter_line_refresh(st, start, without_curr)? {
+        if self.opened_row_refresh(st, start, without_curr)? || self.filter_line_refresh(st, start, without_curr)? {
             return Ok(true);
         }
         self.leave_filter_line(st)?;
@@ -674,16 +719,11 @@ impl Session {
         let only_logged = self
             .other_table_writes_since(ran.record_writes, table.object)
             .is_some_and(|w| self.only_single_inserts(w, ran.changes));
-        let single = |f: &FieldFilter| match &f.expr {
-            FilterExpr::Eq(_) => true,
-            FilterExpr::Range(Some(a), Some(b)) => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
-            _ => false,
-        };
         // A filter the OnValidate left as it was may have any form (BC 28.5, some of these cells are in corpus pull request 2937:
         // the b_VN, b_VB, b_ON and b_OB cells: a SourceTableView filter, and one of OnOpenPage next to it, change nothing).
         let same_filter_before = |f: &FieldFilter| crate::records::has_filter(&start.filters, f);
         // From the row of a long view also a range with both ends, to a view that has rows.
-        let measured = |f: &FieldFilter| single(f) || same_filter_before(f);
+        let measured = |f: &FieldFilter| one_value(&f.expr) || same_filter_before(f);
         let bounded = |f: &FieldFilter| matches!(f.expr, FilterExpr::Range(Some(_), Some(_)));
         // The Clear cells of `list-header-filter-new-line`.
         let filled = st.borrow().filter_line.as_ref().is_some_and(|l| l.bookmark.is_some());
@@ -722,25 +762,9 @@ impl Session {
         }
         let earlier = st.borrow_mut().filter_line.take();
         let held = !st.borrow().window.is_empty();
-        let mut line = earlier.clone().unwrap_or(FilterLine {
-            cursor: None,
-            server: None,
-            bookmark: None,
-            load_above: false,
-            list: None,
-            long_view: false,
-            moved_next: false,
-            refilled: false,
-            after_error: None,
-            ran_object: false,
-            stored_at: None,
-            stood: Stood::Line,
-            main_refuses: false,
-            running: false,
-            owes_id: false,
-            writes: self.tx.write_log_mark(),
-            at_call: None,
-        });
+        let mut line = earlier
+            .clone()
+            .unwrap_or_else(|| FilterLine::on_empty_view(self.tx.write_log_mark()));
         line.refilled |= earlier.is_some();
         let served = if stays {
             self.client_refresh(st, &mut line, false)
@@ -780,7 +804,7 @@ impl Session {
                 && r.field_descending == 0
                 && matches!(rows, 1 | 2 | 4)
                 && !r.marked_only
-                && now.iter().all(single)
+                && now.iter().all(|f| one_value(&f.expr))
                 && !self.engine().object_facts[object].has_source_table_view
         };
         line.long_view &= rows > 0;
@@ -1221,7 +1245,7 @@ impl Session {
         }
         let mut view = self.client_view(marked.as_ref().unwrap_or(&nearest))?;
         // In another key an insert above has no cell: the page fills as before this rule.
-        if after_action && self.has_long_view_row_triggers(st) && self.in_plain_primary_key(st) {
+        if (after_action && self.has_long_view_row_triggers(st) && self.in_plain_primary_key(st)) || line.opened {
             view.ends = Self::loads_end_above(st, line, &view);
         }
         line.refilled |= after_action;
@@ -1359,7 +1383,11 @@ impl Session {
 
     /// Whether the page still stands untouched on the line of `filter_line`.
     pub(super) fn on_filter_line(&self, st: &St) -> bool {
-        st.borrow().filter_line.as_ref().is_some_and(|l| l.cursor.is_none()) && Self::on_untyped_new_line(st)
+        // A page opened for view shows no line (`opened_row.rs`).
+        let no_line = |l: &FilterLine| l.opened && st.borrow().cursor == Cursor::None;
+        let s = st.borrow();
+        let line = s.filter_line.as_ref().filter(|l| l.cursor.is_none());
+        line.is_some_and(|l| no_line(l) || Self::on_untyped_new_line(st))
     }
 
     /// Whether the page stands on a new-row line that holds no typed value.
