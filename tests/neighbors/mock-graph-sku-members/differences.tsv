@@ -35,6 +35,11 @@ Nb Mock Graph Sku::Neighbor_SkuIdByQuotedName	REFUSED a .NET result of kind Guid
 Nb Mock Graph Sku::Neighbor_SkuIdMaxStrLenThroughVarParameter	REFUSED a .NET result of kind Guid stored into Text[50]
 Nb Mock Graph Sku::Neighbor_SkuIdByExitWithLength	REFUSED a .NET result of kind Guid stored into Text[10]
 Nb Mock Graph Sku::Neighbor_SkuIdByNamedReturnWithLength	REFUSED a .NET result of kind Guid stored into Text[50]
+# A store with a length inside the right side does not answer for the sized local.
+Nb Mock Graph Sku::Neighbor_SkuIdAfterHelperArgumentStoreShort	REFUSED a .NET result of kind Guid stored into Text[10]
+Nb Mock Graph Sku::Neighbor_SkuIdAfterHelperArgumentStoreLong	REFUSED a .NET result of kind Guid stored into Text[50]
+Nb Mock Graph Sku::Neighbor_SkuIdAfterHelperFieldStoreShort	REFUSED a .NET result of kind Guid stored into Text[10]
+Nb Mock Graph Sku::Neighbor_SkuIdAfterHelperFieldStoreLong	REFUSED a .NET result of kind Guid stored into Text[50]
 # Served: the destination decides the length check.
 Nb Mock Graph Sku::Pinned_SkuIdIntoUnsizedLocal	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdAssignedToTableField	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
