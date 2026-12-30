@@ -290,6 +290,9 @@ pub enum ExceptionKind {
     /// `missing_table_of_record_ref_get`): a NavALException whose Message is the text, on every version
     /// (RecordRefGetCallerName.al:160-161, :2150-2151); only `Message` and `GetType` are served.
     MissingObject,
+    /// The copy-filters error `SetTableView` raises for a record of another table (al-vm `pages/page_var_view.rs`):
+    /// code `DB:Ok`, and `TestWrapped:CSide` once it leaves a test page's action (al-vm `pages/actions.rs`).
+    CopyAllFilters,
 }
 
 /// How the text of `Error(Text, ...)` or `FieldError(Field, Text)` is written in the code: the text `GetLastErrorText(true)`

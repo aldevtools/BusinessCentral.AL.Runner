@@ -1180,9 +1180,11 @@ impl Session {
             let r = match r {
                 Err(Signal::Error(mut e)) => {
                     let add_in = e.code == crate::control_add_in::NOT_CREATED;
-                    if matches!(e.code.as_str(), "TableIdMismatch" | "CSide") {
+                    let filters = e.exception == al_builtins::native::ExceptionKind::CopyAllFilters;
+                    if filters || e.code == "TableIdMismatch" {
                         // Measured for the mismatch errors of the CurrPage methods (corpus PR 3022): a reader of the code marks it.
-                        e.code = format!("TestWrapped:{}", e.code);
+                        let code = if filters { "CSide" } else { "TableIdMismatch" };
+                        e.code = format!("TestWrapped:{code}");
                         e.code_read_hit = Some(al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod);
                     }
                     e.code = self.page_view_action_code(st, idx, &e, action_error_code);

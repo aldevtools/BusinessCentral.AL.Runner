@@ -9,8 +9,8 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022, cell
-    /// E5_View:122). Every other page keeps the view it is handed.
+    /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022, cells
+    /// E5_View:122, I2, OpV). Every other page keeps the view it is handed.
     fn view_of_another_table(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let shown = st.borrow().open && st.borrow().opened_by_test && st.borrow().host.is_none();
@@ -24,12 +24,14 @@ impl Session {
         }
         let (page, other) = (self.table(&rec)?.name.clone(), self.table(r)?.name.clone());
         assume(Assumption::OwnProcedureBesidePageMethod);
-        Err(error_code(
-            format!(
+        Err(Signal::Error(Box::new(al_builtins::native::AlError {
+            message: format!(
                 "Copying all filters at once can only be done between records that belong to the same table.\\\\Table: {page} <-- {other}\\\\Copy the necessary filters individually."
             ),
-            "CSide",
-        ))
+            code: "DB:Ok".into(),
+            exception: al_builtins::native::ExceptionKind::CopyAllFilters,
+            ..Default::default()
+        })))
     }
 
     /// `P.SetTableView(Rec)` hands the page variable the view of Rec (filters and sorting) but not its position, so the page opens

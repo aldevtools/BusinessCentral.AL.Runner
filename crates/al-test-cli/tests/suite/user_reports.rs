@@ -3529,6 +3529,26 @@ codeunit 50997 T {{
     }
 }
 
+/// al-runner issue 12339: the copy-filters error of `SetTableView` has code `DB:Ok` where it is caught, and
+/// `TestWrapped:CSide` when it leaves the action (corpus PR 3022, cells OpV, I2).
+#[test]
+fn set_table_view_of_another_table_has_the_code_of_where_it_is_caught() {
+    for (action, test) in [
+        (
+            "trigger OnAction() var R: Record \"Own Other\"; begin asserterror CurrPage.SetTableView(R); if GetLastErrorCode() <> 'DB:Ok' then Error(GetLastErrorCode()); end;",
+            "P.Check.Invoke();",
+        ),
+        (
+            "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetTableView(R); end;",
+            "asserterror P.Check.Invoke(); if GetLastErrorCode() <> 'TestWrapped:CSide' then Error(GetLastErrorCode());",
+        ),
+    ] {
+        let (outcome, marks) = own_method_outcome(action, "", test);
+        assert!(matches!(outcome, Outcome::Pass), "{action}: {outcome:?}");
+        assert_eq!(marks.len(), 1, "{marks:?}");
+    }
+}
+
 /// al-runner issue 12339: extension code runs the platform `SetRecord`, also beside an own one for another table that the
 /// call would fit (corpus PR 3022, cell E2_Set:222).
 #[test]
