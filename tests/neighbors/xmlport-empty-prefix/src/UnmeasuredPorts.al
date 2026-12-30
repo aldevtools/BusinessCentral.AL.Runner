@@ -106,6 +106,23 @@ xmlport 69301 "NB31 Entry Named Table Root"
     }
 }
 
+xmlport 69310 "NB31 Unused Several"
+{
+    Format = Xml; Direction = Export; Encoding = UTF8; UseRequestPage = false;
+    Namespaces = "" = 'urn:lt-xn-e', ns1 = 'urn:lt-xn', ns2 = 'urn:lt-xn-2';
+    DefaultNamespace = 'urn:lt-xn-d';
+    UseDefaultNamespace = false;
+    schema
+    {
+        textelement(Root)
+        {
+            NamespacePrefix = 'ns1';
+            textelement(C) { NamespacePrefix = ''; trigger OnBeforePassVariable() begin C := 'c'; end; }
+            textelement(D) { NamespacePrefix = 'ns2'; trigger OnBeforePassVariable() begin D := 'd'; end; }
+        }
+    }
+}
+
 codeunit 69262 "NB31 Unmeasured"
 {
     Subtype = Test;
@@ -113,13 +130,13 @@ codeunit 69262 "NB31 Unmeasured"
     [Test]
     procedure EntrySeveralBlank()
     begin
-        Export(Xmlport::"NB31 Entry Several Blank", '');
+        Export(Xmlport::"NB31 Entry Several Blank", '<Root xmlns:ns1="urn:lt-xn" xmlns:ns2="urn:lt-xn-2" xmlns="urn:lt-xn">|  <C>c</C>|  <ns2:D>d</ns2:D>|</Root>|');
     end;
 
     [Test]
     procedure EntrySeveral()
     begin
-        Export(Xmlport::"NB31 Entry Several", '<ns1:Root ');
+        Export(Xmlport::"NB31 Entry Several", '<Root xmlns:ns1="urn:lt-xn" xmlns:ns2="urn:lt-xn-2" xmlns="urn:lt-xn">|  <C>c</C>|  <ns2:D>d</ns2:D>|</Root>|');
     end;
 
     [Test]
@@ -139,6 +156,14 @@ codeunit 69262 "NB31 Unmeasured"
         OutS.WriteText('<Root><C>x</C></Root>');
         TempBlob.CreateInStream(InS, TextEncoding::UTF8);
         asserterror Xmlport.Import(Xmlport::"NB31 No Namespaces Import", InS);
+        if GetLastErrorText() <> 'got x' then
+            Error('outcome %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure UnusedSeveral()
+    begin
+        Export(Xmlport::"NB31 Unused Several", '');
     end;
 
     [Test]

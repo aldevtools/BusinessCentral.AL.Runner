@@ -29,6 +29,12 @@ struct Settings<'a> {
     udn: bool,
 }
 
+impl Settings<'_> {
+    fn none(&self) -> bool {
+        !self.entry && !self.udn && self.default_namespace.is_none()
+    }
+}
+
 /// Decides for the whole port. Runs before anything reads a `NamespacePrefix`. `udn` is `UseDefaultNamespace = true`.
 ///
 /// For an export with a `""` entry and a named prefix on its text root it also sets how the root is written:
@@ -93,29 +99,41 @@ fn port_measured(layout: &Layout) -> bool {
         && !(layout.use_lax || layout.inline_schema || layout.xml_v11 || layout.preserve_whitespace)
 }
 
-/// `Namespaces` is one named entry and at most one `""` entry, and all uris of the port, DefaultNamespace included, are set and
-/// differ from each other.
+/// `Namespaces` has each prefix once, none of them `xml` or `xmlns`, and every uri of the port is set. The uris, DefaultNamespace
+/// included, differ and one prefix is named, except in:
+/// - an export with a `""` entry alone: several named prefixes, also with one uri or with the uri of the `""` entry
+///   (XpBlankNsPrefixPorts.al 69286 to 69291);
+/// - an import of text elements into a port without `Namespaces` and settings (XpBlankNsPrefixPorts.al 69292, 69293).
 fn uris_measured(layout: &Layout, settings: Settings) -> bool {
-    let ns = &layout.namespaces;
-    let named: Vec<&str> = ns.iter().map(|(p, _)| p.as_str()).filter(|p| !p.is_empty()).collect();
-    let uris: Vec<&str> = ns
+    fn differ(items: &[&str]) -> bool {
+        items.iter().enumerate().all(|(i, item)| !items[..i].contains(item))
+    }
+    let prefixes: Vec<&str> = layout.namespaces.iter().map(|(p, _)| p.as_str()).collect();
+    let uris: Vec<&str> = layout
+        .namespaces
         .iter()
         .map(|(_, u)| u.as_str())
         .chain(settings.default_namespace)
         .collect();
-    named.len() == 1
-        && !matches!(named[0], "xml" | "xmlns")
-        && ns.len() - named.len() <= 1
-        && uris
-            .iter()
-            .enumerate()
-            .all(|(i, u)| !u.is_empty() && !uris[..i].contains(u))
+    let named = prefixes.iter().filter(|p| !p.is_empty()).count();
+    let entry_alone = settings.entry && !settings.udn && settings.default_namespace.is_none();
+    let count_measured = match layout.direction {
+        ir::XmlDirection::Export if entry_alone => named >= 1,
+        ir::XmlDirection::Import if prefixes.is_empty() => {
+            settings.none() && layout.nodes.iter().all(|n| n.kind == ir::XmlNodeKind::Text)
+        }
+        _ => named == 1 && differ(&uris),
+    };
+    count_measured
+        && differ(&prefixes)
+        && !prefixes.iter().any(|p| matches!(*p, "xml" | "xmlns"))
+        && !uris.iter().any(|u| u.is_empty())
 }
 
 /// The settings the cells have per `Direction`: an export with every combination; `Both` with none; an import with none, or with
 /// text elements only and one of the three: DefaultNamespace in use, UseDefaultNamespace alone, a `""` entry alone.
 fn direction_measured(layout: &Layout, settings: Settings) -> bool {
-    let none = !settings.entry && !settings.udn && settings.default_namespace.is_none();
+    let none = settings.none();
     match layout.direction {
         ir::XmlDirection::Export => true,
         ir::XmlDirection::Both => none,
