@@ -10,7 +10,7 @@ view order	cells	ascending primary key|secondary key
 call	cells	property read|action
 CurrPage call of the action	cells	none|Update(false)
 write of the action	cells	none|Insert of a record variable|Modify of a record variable|Delete of a record variable
-rows the action inserts	no-shape	the gate reads the kind of each write, not how many; 0, 1, 2, 10, 19 and 20 are measured, no cap (decision recorded in the entry)
+rows the action inserts	no-shape	the gate reads the kind of each write, not how many; 0, 1, 2, 10, 19, 20, 40 and 60 are measured, no cap (decision recorded in the entry)
 MarkedOnly	rule
 marks without MarkedOnly	rule
 SourceTableView where filter	rule
@@ -19,5 +19,9 @@ extension action triggers	rule
 action event subscribers	rule
 action kind	cells	OnAction|RunObject page|RunObject page with RunPageOnRec
 action outcome	cells	returns|error
-header filters in the session	cells	first|second to a view without rows|second keeping the row|second, every row sorts before the row
-rows above the row of a fill	cells	1|2|10|19|20
+header filters in the session	cells	first|second to a view without rows|second keeping the row|second, every row sorts before the row|second, the row gone with rows after it
+rows above the row of a fill	cells	1|2|5|6|10|20
+rows deleted with OnAfterGetCurrRecord	cells	3|30
+call after Next	cells	a value read
+call after a RunObject action	cells	an action
+call after an error	cells	an action
