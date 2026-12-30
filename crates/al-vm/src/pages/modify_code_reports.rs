@@ -36,7 +36,9 @@ impl crate::Engine {
                     ir::Expr::InterfaceCall { targets, .. } => targets,
                     ir::Expr::Builtin { id, args, .. } => {
                         match *id {
-                            ids::REPORT_RUNMODAL_3 | ids::REPORT_RUNREQUESTPAGE_2 if args.len() == 1 => found.measured = true,
+                            ids::REPORT_RUNMODAL_3 | ids::REPORT_RUNREQUESTPAGE_2 if args.len() == 1 => {
+                                found.measured = true
+                            }
                             ids::REPORT_RUN_1
                             | ids::REPORT_RUN_3
                             | ids::REPORT_RUNMODAL_1
@@ -77,7 +79,11 @@ impl Session {
         let own = (shown.triggers.iter()).filter_map(|(n, r)| (n == "onmodifyrecord").then_some((object, *r)));
         let extended = (shown.ext_triggers.iter()).filter_map(|(n, e, r)| (n == "onmodifyrecord").then_some((*e, *r)));
         let mut roots: Vec<(usize, usize)> = own.chain(extended).collect();
-        for t in std::iter::once(table).chain(crate::table_facts::extensions_of(&engine.program, table).iter().copied()) {
+        for t in std::iter::once(table).chain(
+            crate::table_facts::extensions_of(&engine.program, table)
+                .iter()
+                .copied(),
+        ) {
             let routines = engine.program.objects[t].routines.iter().enumerate();
             roots.extend(routines.filter(|(_, r)| is_modify_trigger(r)).map(|(i, _)| (t, i)));
         }

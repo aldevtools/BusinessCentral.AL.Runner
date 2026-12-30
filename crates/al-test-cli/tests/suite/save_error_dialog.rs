@@ -517,11 +517,13 @@ fn a_run_modal_nobody_handles_is_held_before_another_pages_action() {
 /// modify code runs once. A run behind a Codeunit.Run is found only as it runs.
 #[test]
 fn an_unmeasured_report_run_leaves_the_edit_for_the_close() {
-    check(&[
-        "RequestPageWithHandlerOtherPage",
-        "StaticRunOtherPage",
-        "RunInACodeunitRunOtherPage",
-    ]);
+    let all = al_testkit::outcomes_and_marks_alone_in(SRC, "SD Tests");
+    for name in ["RequestPageWithHandlerOtherPage", "StaticRunOtherPage"] {
+        let (_, outcome, marks) = all.iter().find(|(n, ..)| n == name).expect("the test ran");
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
+    }
+    check(&["RunInACodeunitRunOtherPage"]);
 }
 
 /// Cells M02CardTestField and M05ListTestField.
