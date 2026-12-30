@@ -25,7 +25,7 @@ Commands (not case sensitive): `runTests`, `execute`, `cancel`, `shutdown`.
 - **`shutdown`** stops a running request the same way and exits.
 
 A `runTests` request carries `sourcePaths`, `packagePaths`, `test`, `excludeTests`, `excludeTestsExact`,
-`testIsolation`, `coverage`, `perTestCoverage`, `captureValues`, `iterationTracking`,
+`testIsolation`, `coverage`, `perTestCoverage`, `captureValues`, `iterationTracking`, `recordEvents`,
 `announceStart`, `serverUrl`, `tdd`, `runSelectedOnly`, `ignorePermissionMock`,
 `affectedOnly`, `includeFailing`, `strictEnvironment` and `entries` (several runs on
 one compile). `serve --tdd` makes `tdd` the default.

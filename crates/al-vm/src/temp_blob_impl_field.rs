@@ -5,8 +5,8 @@
 //! `Clear` of the Temp Blob) or a field given another buffer since does not count.
 //!
 //! The same question for the Blob field of a record of a `TableType = Temporary` table in a local variable of a `[Test]`
-//! method, both of whose streams that method opened ([`TestLocalBlobFields`]): the repro of al-runner issue 9322, assumption
-//! `base-convert-line-breaks-temporary-table-blob`.
+//! method, both of whose streams that method opened ([`TestLocalBlobFields`]): the repro of al-runner issue 9322.
+//! No reader today: `stream_line_breaks` serves every measured holder.
 
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::stream::{BlobCell, BlobRef};
@@ -27,7 +27,7 @@ type BufMark = (std::sync::Weak<BlobCell>, u32, bool);
 /// Whether a `Blob.CreateOutStream(var OutStream [, TextEncoding])` or `Blob.CreateInStream(var InStream [, TextEncoding])`
 /// call gave only its stream argument (`args`, the receiver apart). Both forms are one builtin and an explicit
 /// `TextEncoding::MSDos` resolves to the default encoding, so the call site's arguments are the only place that tells them
-/// apart; the repro of issue 9322 omits the encoding on both opens (tests/neighbors/9322/src/Repro.al).
+/// apart; the repro of issue 9322 omits the encoding on both opens (src/Repro.al in 9322 of runner PR 9327).
 fn opened_without_encoding(args: &[ir::Arg]) -> bool {
     args.len() == 1
 }
@@ -139,7 +139,7 @@ impl TestLocalBlobFields {
     /// Whether `b` is now the field of a noted live record on which the method opened one OutStream and one InStream,
     /// both on `b` itself and both without an encoding argument, and nothing edited `b` since but the one `WriteText`
     /// between the two calls (its edit count one past the OutStream's, the same as the InStream's;
-    /// `stream_line_breaks::measured_line_break_stream` reads that the history since the buffer was made or cleared is that
+    /// the caller reads that the history since the buffer was made or cleared is that
     /// one CreateOutStream and that one WriteText).
     pub(crate) fn holds(&self, b: &BlobRef) -> bool {
         let edits = b.borrow().content_edits;
@@ -189,7 +189,7 @@ impl Session {
             }
             return;
         }
-        // The repro of issue 9322 declares the record without `temporary` (tests/neighbors/9322/src/Repro.al).
+        // The repro of issue 9322 declares the record without `temporary` (src/Repro.al in 9322 of runner PR 9327).
         if let ir::Place::Local(slot) = **base
             && self.is_test_method(f.object, f.routine)
             && !self.engine.program.objects[f.object].routines[f.routine].locals[slot].declared_temporary
@@ -199,6 +199,47 @@ impl Session {
         {
             self.test_local_blob_fields
                 .note(&rc, *pos, id, opened_without_encoding(args));
+        }
+    }
+}
+
+impl Session {
+    /// Whether instance `rc` is an instance of System Application's codeunit `name`.
+    fn is_system_application_codeunit(&self, rc: &Rc<RefCell<al_builtins::value::Instance>>, name: &str) -> bool {
+        let object = &self.engine.program.objects[rc.borrow().object as usize];
+        object.name == name
+            && self
+                .module_of_app(object.app as usize)
+                .is_some_and(|app| app.name == "System Application")
+    }
+
+    /// `Clear(TempBlob)` of a variable that alone holds its System Application "Temp Blob" instance: the streams opened on the
+    /// Blob of its record read nothing from now on, whatever they read before (assumption `instream-live-view`, corpus pull
+    /// request 2077 InStreamBeforeBlobWrite.al:330, a local variable, the reader unread, partly read and read to the end).
+    /// A variable another holds the instance with (a `var` parameter, an alias, an interface) keeps main's answer.
+    pub(crate) fn temp_blob_cleared(&self, v: &Value) {
+        // The variable's own slot and the copy of its value the `Clear` call holds.
+        let held_once = |rc: &Rc<RefCell<al_builtins::value::Instance>>| Rc::strong_count(rc) <= 2;
+        let Value::Codeunit(blob) = v else { return };
+        if !held_once(blob) || !self.is_system_application_codeunit(blob, "Temp Blob") {
+            return;
+        }
+        for g in blob.borrow().globals.iter() {
+            let Value::Codeunit(imp) = g else { continue };
+            if Rc::strong_count(imp) != 1 || !self.is_system_application_codeunit(imp, "Temp Blob Impl.") {
+                continue;
+            }
+            for g in imp.borrow().globals.iter() {
+                let Value::Record(r) = g else { continue };
+                if Rc::strong_count(r) != 1 || !r.borrow().temporary {
+                    continue;
+                }
+                for f in r.borrow().fields.iter() {
+                    if let Value::Blob(b) = f {
+                        al_builtins::stream_live_view::detached(b);
+                    }
+                }
+            }
         }
     }
 }

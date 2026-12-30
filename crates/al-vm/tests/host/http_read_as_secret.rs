@@ -171,7 +171,7 @@ codeunit 50192 C
         Kept.WriteFrom(SecretStrSubstNo('test'));
         if not Kept.GetHeaders(Headers) then
             Error('no headers');
-        if Headers.Contains('Content-Type') then
+        if Headers.Contains('Content-Type') or Headers.ContainsSecret('Content-Type') then
             Headers.Remove('Content-Type');
         Headers.Add('Content-Type', 'application/json');
     end;
@@ -922,7 +922,10 @@ fn the_pinned_http_content_impl_sequence_runs() {
     let got = al_testkit::text(al_testkit::run_in(SRC, "C", "ImplShape"));
     assert_eq!(
         take_hits(),
-        vec![al_builtins::assumptions::Assumption::HttpTypedHeaderValueShapes]
+        vec![
+            al_builtins::assumptions::Assumption::HttpSecretHeaderNames,
+            al_builtins::assumptions::Assumption::HttpTypedHeaderValueShapes
+        ]
     );
     assert_eq!(got, "No");
 }

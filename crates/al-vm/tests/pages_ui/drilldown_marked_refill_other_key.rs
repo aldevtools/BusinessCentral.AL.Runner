@@ -231,14 +231,7 @@ codeunit 50120 T
 }
 "##;
 
-use al_builtins::native::Signal;
-
-fn refusal(r: Result<al_builtins::value::Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
+use al_testkit::refusal;
 
 /// The corpus pin's shape on the reporter's page: three marked rows in the Name key (rows 3, 2, 1), Rec left on the last
 /// (row 1); the refill reads row 1 twice, the rows above it from the nearest up, row 1 three times and OnAfterGetCurrRecord

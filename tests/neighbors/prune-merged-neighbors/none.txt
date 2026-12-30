@@ -1,0 +1,1 @@
+No binary behavior changes: only comments and assumption evidence text that named a neighbor folder, and test sources moved to tests/fixtures.

@@ -147,7 +147,7 @@ pub(super) fn fresh_update_seed(buf: &BlobBuf, opened_at: Option<u32>) -> bool {
 /// [`still_stamped`] in `rewrite_verdict` after it).
 pub(crate) fn unstamp_out_stream(v: &Value) {
     if let Value::Library(al_builtins::library_kind::LibraryKind::OutStream, h) = v
-        && let al_builtins::value::LibraryValue::OutStream(.., opened_at) = &mut *h.borrow_mut()
+        && let al_builtins::value::LibraryValue::OutStream(_, _, _, opened_at, _) = &mut *h.borrow_mut()
     {
         *opened_at = None;
     }
@@ -202,7 +202,7 @@ fn still_stamped(state: &super::DotNetState, bridge: &Bridge) -> bool {
         return false;
     };
     let opened_at = match &*cell.borrow() {
-        al_builtins::value::LibraryValue::OutStream(blob, .., opened_at) if Arc::ptr_eq(blob, &bridge.blob) => {
+        al_builtins::value::LibraryValue::OutStream(blob, _, _, opened_at, _) if Arc::ptr_eq(blob, &bridge.blob) => {
             *opened_at
         }
         _ => None,
@@ -326,6 +326,7 @@ mod tests {
             al_builtins::stream::Encoding::Utf8,
             None,
             Some(1),
+            Default::default(),
         )))
     }
 

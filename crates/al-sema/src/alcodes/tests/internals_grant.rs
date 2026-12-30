@@ -45,7 +45,8 @@ fn codes(app_id: &str, granted: &[&str]) -> Vec<String> {
         },
     ];
     let mut ws = Workspace::load_apps(apps, vec![AppKind::Workspace, AppKind::Dependency], &Default::default());
-    ws.set_internals_granted(granted.iter().map(|s| s.to_string()).collect());
+    let system = crate::workspace::PLATFORM_APP_ID.to_string();
+    ws.set_internals_granted(granted.iter().map(|s| (system.clone(), s.to_string())).collect());
     check_workspace(&ws).into_iter().map(|d| d.code.to_string()).collect()
 }
 

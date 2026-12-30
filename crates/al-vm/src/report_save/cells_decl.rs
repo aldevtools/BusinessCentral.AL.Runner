@@ -43,13 +43,48 @@ const TEMP: &[Pin] = &[
     pin(RXD, 1651),
 ];
 /// The rgba replace of `Email Message.Create` on the Html of the selected layout (GetBody holds `rgb(1, 2, 3)` for the
-/// layout's `rgba(1,2,3,1)`), with no row of the company and over one.
-const RGBA_TEMP: &[Pin] = &[
-    pin(RXD_BODY, 69),
-    pin(RXD_BODY, 199),
-    pin(RXD_BODY, 251),
-    pin(RXD_BODY, 329),
-    pin(RXD_BODY, 407),
+/// layout's `rgba(1,2,3,1)`), with no row of the company and over one: the five stored states of `Setup(State, 1)` (no row, the
+/// company's RDLC row, the empty-company RDLC row, both, the company's Word row), each saved in the four forms of
+/// `RGBA_FORMS`. The procedure lines of the cells, by form.
+const RGBA_USED: &[Pin] = &[
+    pin(RXD_BODY, 110),
+    pin(RXD_BODY, 240),
+    pin(RXD_BODY, 292),
+    pin(RXD_BODY, 370),
+    pin(RXD_BODY, 448),
+];
+/// `Report.SaveAs(..)` as a statement (`Helper.TrySaveStatement`, `EmailBodyStatement_*_TempGuid`).
+const RGBA_STATEMENT: &[Pin] = &[
+    pin(RXD_BODY, 500),
+    pin(RXD_BODY, 550),
+    pin(RXD_BODY, 600),
+    pin(RXD_BODY, 650),
+    pin(RXD_BODY, 700),
+];
+/// The Report Selections form: the five-argument statement with the source record (`Helper.TrySaveStatementWithRecord`,
+/// `EmailBodyStatementRecord_*_TempGuid`).
+const RGBA_STATEMENT_RECORD: &[Pin] = &[
+    pin(RXD_BODY, 525),
+    pin(RXD_BODY, 575),
+    pin(RXD_BODY, 625),
+    pin(RXD_BODY, 675),
+    pin(RXD_BODY, 725),
+];
+/// The five-argument form with the answer used (`Helper.TrySaveWithRecord`, `EmailBodyRecord_*_TempGuid`).
+const RGBA_USED_RECORD: &[Pin] = &[
+    pin(RXD_BODY, 784),
+    pin(RXD_BODY, 812),
+    pin(RXD_BODY, 840),
+    pin(RXD_BODY, 868),
+    pin(RXD_BODY, 896),
+];
+/// The forms the cells save the report in: the answer form and the call, each measured over the five stored states. The
+/// other calls (a report variable, request parameters) and the statement of them are not measured.
+const RGBA_FORMS: [(AnswerForm, Call, &[Pin]); 4] = [
+    (AnswerForm::Used, Call::StaticPlain, RGBA_USED),
+    (AnswerForm::Statement, Call::StaticPlain, RGBA_STATEMENT),
+    (AnswerForm::Statement, Call::StaticRecordRef, RGBA_STATEMENT_RECORD),
+    (AnswerForm::Used, Call::StaticRecordRef, RGBA_USED_RECORD),
 ];
 
 /// The facts every row here requires, as the probe measured them.
@@ -82,21 +117,29 @@ pub(super) fn decl_rows(t: &mut Vec<Cell>) {
         stored_rdlc_rows(t, answer);
         temp_rows(t, answer);
     }
-    let key = Key {
-        rows: Is(Rows::Some),
-        named: Is(false),
-        dataset_rgba: Is(false),
-        ..base(AnswerForm::Used, Format::Html, Selection::TempWord, Stored::None)
+    let rgba = |answer, call: K<Call>, evidence| {
+        let key = Key {
+            call,
+            rows: Is(Rows::Some),
+            named: Is(false),
+            dataset_rgba: Is(false),
+            ..base(answer, Format::Html, Selection::TempWord, Stored::None)
+        };
+        Cell {
+            rgba: true,
+            ..cell(
+                key,
+                Answer::Placeholder(Renders::Selected),
+                Events::NotRaised(&[]),
+                evidence,
+            )
+        }
     };
-    t.push(Cell {
-        rgba: true,
-        ..cell(
-            key,
-            Answer::Placeholder(Renders::Selected),
-            Events::NotRaised(&[]),
-            Evidence::Pinned(RGBA_TEMP),
-        )
-    });
+    for (answer, call, pins) in RGBA_FORMS {
+        t.push(rgba(answer, Is(call), Evidence::Pinned(pins)));
+    }
+    // The answer used by another call (a report variable, request parameters) kept main's answer: not measured.
+    t.push(rgba(AnswerForm::Used, K::Unread, Evidence::Kept(RGBA_USED)));
 }
 
 fn stored_rdlc_rows(t: &mut Vec<Cell>, answer: AnswerForm) {

@@ -48,7 +48,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#versions[@]} -gt 0 ] || versions=(29)
-git() { command git -C "$root" "$@"; }
+# quotepath off: git otherwise quotes a listed path with non-ASCII characters, and no `tests/neighbors/...` match holds.
+git() { command git -C "$root" -c core.quotepath=false "$@"; }
 if [ -z "$base" ]; then
   base="$(git merge-base HEAD origin/main)" || exit 2
   [ "$base" = "$(git rev-parse origin/main)" ] ||
@@ -67,8 +68,15 @@ cap() {
   fi
 }
 
+# The cap of one neighbor app run. The first run on a binary that depends on the Base Application builds the compile
+# cache of the dependency layers cold, which peaks at 2.9 to 3.3 GB resident (measured, issue 10692); a 3 GB scope stops
+# that run at 7/8 of the cap. Every later run reads the cache and holds about 0.45 GB, so the cap is only room for the cold
+# build. A ceiling on one run, not a ratchet.
+app_run_cap=6G
+
 # The rule (tests/neighbors/README.md): a change of a binary input, other than a pure rename, comes with a changed
-# folder tests/neighbors/<topic>/ that holds an app (app.json) or a none.txt with the reason. Sets `apps`.
+# folder tests/neighbors/<topic>/ that holds an app (app.json) or a none.txt with the reason. Sets `apps`. The apps
+# then pass the axis table check (tools/axis_table.py).
 plan() {
   local runtime folders f status=0
   runtime="$(git diff --name-status -M100% "$base" -- "${inputs[@]}" | awk '$1 != "R100"' | head -1)"
@@ -97,6 +105,18 @@ plan() {
   if [ -n "$runtime" ] && [ -z "$folders" ]; then
     echo "A binary input changed (${runtime##*[[:space:]]} and maybe more), but no folder under tests/neighbors/ did." >&2
     echo "Add a neighbor app with its differences.tsv, or a none.txt with the reason (tests/neighbors/README.md)." >&2
+    status=1
+  fi
+  # The axis table (README, "Axis table"): a pull request whose head newly serves a shape says what its gate serves
+  # per axis, and every served value has a probe cell. Only the folders the pull request itself changes (`stale_mode`
+  # strict): a corpus bump that rewrites citation tokens serves nothing new.
+  local own=()
+  for f in "${apps[@]}"; do [ "$(stale_mode "$f")" = note ] || own+=("$f"); done
+  [ ${#own[@]} -eq 0 ] || python3 "$here/axis_table.py" "${own[@]}" || status=1
+  # The list of folders that need no table only shrinks (the commit that adds the file aside).
+  if git cat-file -e "$base:tools/axis-table-exempt.txt" 2>/dev/null &&
+    git diff -U0 "$base" -- tools/axis-table-exempt.txt | grep -q '^+[^+]'; then
+    echo "tools/axis-table-exempt.txt only shrinks: delete lines, never add one." >&2
     status=1
   fi
   echo "neighbor apps: ${#apps[@]}"
@@ -251,7 +271,7 @@ for app in "${apps[@]}"; do
       # against the app, wherever the script runs from, and files a run writes there touch neither the repo nor the other run.
       cwd="$out/$name-$v.$side.cwd"
       rm -rf "$cwd" && cp -r "$app" "$cwd" || exit 2
-      (cd "$cwd" && cap 3G env "${side_env[@]}" timeout 900 "$bin" test "$run_app" "${dep_args[@]}" "${flag_args[@]}" --bc-version "${build:-$v}" \
+      (cd "$cwd" && cap "$app_run_cap" env "${side_env[@]}" timeout 900 "$bin" test "$run_app" "${dep_args[@]}" "${flag_args[@]}" --bc-version "${build:-$v}" \
         --seed 1 --junit "$out/$name-$v.$side.xml" --output-json="$out/$name-$v.$side.json") > "$out/$name-$v.$side.log" 2>&1
       [ -s "$out/$name-$v.$side.xml" ] || { echo "neighbor-diff: no JUnit file, see $out/$name-$v.$side.log" >&2; exit 2; }
     done

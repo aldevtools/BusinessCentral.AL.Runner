@@ -198,6 +198,9 @@ fn mixed_page_properties_keep_main_values_without_an_assumption() {
         1,
     );
     clear_hits();
-    assert!(text(al_testkit::run_in(&src, "C", "One")).ends_with("|10000|100"));
+    assert_eq!(
+        text(al_testkit::run_in(&src, "C", "One")),
+        "F=><;R1;F=;R1;C1;|10000|100"
+    );
     assert!(!take_hits().contains(&Assumption::PartUpdateFirstRowFindForward));
 }

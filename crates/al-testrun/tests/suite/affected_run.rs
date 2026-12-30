@@ -36,7 +36,7 @@ fn the_narrow_callback_sees_the_hash_of_every_workspace_object() {
         object_hashes: true,
         impact_trace: true,
         narrow: Some(Narrow(Arc::new(move |input: &NarrowInput| {
-            let facts = al_testrun::affected::facts(input.lowered);
+            let facts = al_testrun::affected::facts(input.lowered, input.engine);
             *out.lock().unwrap() = facts.iter().map(|f| f.key()).collect();
             None
         }))),
@@ -73,7 +73,7 @@ fn hashing(out: Arc<Mutex<Vec<(String, String)>>>) -> RunOptions {
         object_hashes: true,
         impact_trace: true,
         narrow: Some(Narrow(Arc::new(move |input: &NarrowInput| {
-            let facts = al_testrun::affected::facts(input.lowered);
+            let facts = al_testrun::affected::facts(input.lowered, input.engine);
             let mut v: Vec<(String, String)> = facts.iter().map(|f| (f.key(), f.hash.clone())).collect();
             v.sort();
             *out.lock().unwrap() = v;
@@ -236,4 +236,53 @@ fn with_a_dependency_app_every_workspace_object_has_its_hash_too() {
         keys,
         vec!["a5/codeunit 50500", "a5/codeunit 50501", "a5/codeunit 50502"]
     );
+}
+
+/// A workspace subscriber of the company open and two test codeunits that never call it.
+const OPEN_SUBSCRIBER: &str = r#"
+codeunit 50510 "Open Sub"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure OnOpen()
+    begin
+    end;
+}
+codeunit 50511 "First Tests" { Subtype = Test; [Test] procedure A() begin end; [Test] procedure B() begin end; }
+codeunit 50512 "Second Tests" { Subtype = Test; [Test] procedure C() begin end; }
+"#;
+
+// The company open of each test session runs before the codeunit's first test with the trace on: what it entered is in
+// the record of every codeunit, so a change of a subscriber of the open selects them all (ADR-050 decision 4). The
+// .NET rule rests on it (al-vm `Session::note_dotnet`).
+#[test]
+fn the_company_open_of_each_session_is_in_the_record_of_its_codeunit() {
+    let opts = RunOptions {
+        impact_trace: true,
+        ..Default::default()
+    };
+    let rt = CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "A5".into(),
+            name: "a".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), OPEN_SUBSCRIBER.into())],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &opts,
+    );
+    for codeunit in [50511, 50512] {
+        let entered: Vec<&String> = (rt.results().iter())
+            .filter(|r| r.codeunit == codeunit)
+            .flat_map(|r| &r.entered)
+            .collect();
+        assert!(
+            entered.contains(&&"a5/codeunit 50510".to_string()),
+            "{codeunit}: {entered:?}"
+        );
+    }
 }

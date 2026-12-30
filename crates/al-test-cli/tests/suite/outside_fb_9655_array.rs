@@ -11,20 +11,19 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
-const PROBE: &str =
-    include_str!("../../../../tests/neighbors/9655-array-element-control/src/ProbeArrayElementControl.al");
+const PROBE: &str = include_str!("../fixtures/9655-array-element-control/ProbeArrayElementControl.al");
 
 /// The neighbor just past the cells, with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-array-element-control/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9655-array-element-control/Neighbors.al");
 
 /// The neighbors the review of PR 9693 asks for, each with BC's answer (BC 29.1).
-const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-array-element-control/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/9655-array-element-control/ReviewNeighbors.al");
 
 /// The neighbors the second review of PR 9693 asks for, each with BC's answer (BC 29.1).
-const INDEX: &str = include_str!("../../../../tests/neighbors/9655-array-element-control/src/IndexNeighbors.al");
+const INDEX: &str = include_str!("../fixtures/9655-array-element-control/IndexNeighbors.al");
 
 /// The neighbors the third review of PR 9693 asks for, each with BC's answer (BC 29.1).
-const SET: &str = include_str!("../../../../tests/neighbors/9655-array-element-control/src/SetNeighbors.al");
+const SET: &str = include_str!("../fixtures/9655-array-element-control/SetNeighbors.al");
 
 /// Every cell passes, flagged with the new entry: the repro, the control without its CaptionClass, the element set in
 /// OnAfterGetRecord, which the control shows, and (reviews of PR 9693) a ToolTip on the control, arrays of Text[30], both, and

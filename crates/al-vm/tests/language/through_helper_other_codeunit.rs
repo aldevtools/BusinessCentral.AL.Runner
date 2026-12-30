@@ -1,9 +1,12 @@
 //! A subscriber of a Validate's OnAfterValidateEvent that calls a procedure of another codeunit, which calls a table
-//! procedure reading xRec (al-runner issue 9609). That frame is no helper of the subscriber's codeunit (`through_helper` in
-//! `validate_event_xrec.rs`): the read refuses, as it does when the helper's routine index happens to be one of the
-//! subscriber codeunit's. Before the fix, an index past the subscriber codeunit's routine count panicked.
+//! procedure reading xRec (al-runner issue 9609). The read gives the xRec of the Validate running on that record,
+//! whatever codeunit is between (al-runner issue 6924). Before the 9609 fix, a helper routine index past the subscriber
+//! codeunit's routine count panicked.
+//!
+//! BC 28.5 gives 3 with 0 and with 7 helpers: a standalone app of the source below on a BC container, 2026-12-24,
+//! result standalone-xr-xrec-helper-fe74dbeb8990.json, tests Helpers0 and Helpers7 of codeunit 50130.
 
-use al_builtins::native::Signal;
+use al_builtins::value::Value;
 
 /// `helpers` empty procedures put the helper's `Run` at that routine index of its codeunit; the subscriber's codeunit has one.
 fn src(helpers: usize) -> String {
@@ -47,19 +50,12 @@ codeunit 91713 C
     )
 }
 
-fn refusal(helpers: usize) -> String {
-    match al_testkit::run_in(&src(helpers), "C", "Go") {
-        Err(Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("{helpers} helpers: expected a refusal, got {other:?}"),
-    }
+fn seen(helpers: usize) -> Value {
+    al_testkit::run_in(&src(helpers), "C", "Go").unwrap_or_else(|why| panic!("{helpers} helpers: {why:?}"))
 }
 
 #[test]
-fn other_codeunit_helper_refuses_whatever_its_routine_index() {
-    let within = refusal(0);
-    assert!(
-        within.starts_with("xRec in a table procedure called through other code"),
-        "{within}"
-    );
-    assert_eq!(refusal(7), within);
+fn other_codeunit_helper_reads_the_validate_xrec_whatever_its_routine_index() {
+    assert!(matches!(seen(0), Value::Integer(3)));
+    assert!(matches!(seen(7), Value::Integer(3)));
 }

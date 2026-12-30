@@ -1,17 +1,21 @@
 //! An AL error that leaves the run of a `Report.SaveAs` (moved out of `report_save_core`): whether the SaveAs raises it or
 //! answers false, and what the last error holds then. One rule (corpus pull request 1579, issue 8486): SaveAs never swallows
 //! the error. The statement form raises it; the Boolean form answers false and holds it as the last error. Each shape it
-//! runs for is pinned or under the assumption `saveas-trigger-error-reaches-caller`; [`Session::trigger_error_cover`] is the
-//! one place that names them. Every other shape keeps main's answer or main's refusal.
+//! runs for is pinned or under the assumption `saveas-trigger-error-reaches-caller` (one write-free run) or
+//! `saveas-onprereport-error-writes` (the cells of corpus pull request 2083: a run that wrote nothing or one Insert, the
+//! caller's transaction state at the call, a Commit in the trigger, more layout sets, one extension that adds layouts); [`Session::trigger_error_cover`] is the one place that names them. Every other shape keeps main's answer or main's refusal.
 
+use super::column_source_error::{ColumnSave, SaveLayout};
+use super::dataset_limit::is_cancel;
 use super::run_request_page::{PageCall, PageForm};
 use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
 use crate::report_placeholder::SaveOutput;
 use crate::report_save::{self as save, DataItems, Extensions, Kind, ReportFacts, Selection, Stored};
-use crate::state::MeasuredPage;
+use crate::state::{MeasuredPage, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{AlError, ExceptionKind};
+use al_builtins::value::WriteLogMark;
 
 /// The SaveAs an error left.
 pub(super) struct FailedSave<'a> {
@@ -23,6 +27,8 @@ pub(super) struct FailedSave<'a> {
     pub result_used: bool,
     /// What the save table planned before the run (`static_or_variable_save`): for Pdf and Word its fact vector.
     pub output: &'a SaveOutput,
+    /// Which layout renders the save, as found before the run.
+    pub layout: SaveLayout,
     /// The database's write mark when the run started ([`Session::save_run`]).
     pub changes: WriteMark,
     /// The measured RunRequestPage the run made, if any (`request_page_closed`).
@@ -45,6 +51,7 @@ impl<'a> FailedSave<'a> {
             plain_stream: matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none(),
             result_used,
             output: &SaveOutput::Dataset,
+            layout: SaveLayout::default(),
             changes: WriteMark::default(),
             page: None,
             fresh: false,
@@ -52,9 +59,10 @@ impl<'a> FailedSave<'a> {
     }
 
     /// With what the save table planned and what the run left ([`Session::save_run`]).
-    pub(super) fn after(self, output: &'a SaveOutput, end: SaveRunEnd) -> Self {
+    pub(super) fn after(self, (output, layout): (&'a SaveOutput, SaveLayout), end: SaveRunEnd) -> Self {
         FailedSave {
             output,
+            layout,
             changes: end.changes,
             page: end.page,
             fresh: end.fresh,
@@ -74,11 +82,70 @@ pub(super) struct SaveRunEnd {
 /// store and the store of each CRM table connection, `records.rs` `store_of`; temporary records live in neither and do not
 /// count). `MemStore::writes`, not the change counter: a snapshot put back (a failed Isolated subscriber) restores the change
 /// counter but not the write count, so a write rolled back still counts. And the count of reports started (`ReportState::reports_started`): the run of the SaveAs itself, and no other.
-#[derive(Default, PartialEq)]
+#[derive(Default)]
 pub(super) struct WriteMark {
     store: u64,
-    crm: Vec<(String, u64)>,
+    crm: Vec<(u32, u64)>,
     reports: u64,
+    /// The errors AL code caught so far (`Session::caught_errors`): the cells catch none inside the run.
+    caught: u64,
+    /// The end of the open transaction's Record write log (`TxState::write_log_mark`), to tell what a run wrote.
+    log: Option<WriteLogMark>,
+}
+
+/// What the run of a SaveAs wrote to the database since its start mark ([`Session::run_writes`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RunWrites {
+    Nothing,
+    /// One Record Insert into the company's tables, with RunTrigger false and no other write, as the OnPreReport of the
+    /// cells of corpus pull request 2083 (`SOW Mode.Fire`, site 6).
+    OneInsert,
+    Other,
+}
+
+/// The write log split at the call ([`Session::write_split`]).
+struct WriteSplit<'a> {
+    caller: &'a [TxWrite],
+    run: &'a [TxWrite],
+    /// An AL `Commit()` ran in the run: `caller` and `run` are the writes that Commit made durable.
+    committed: bool,
+}
+
+/// The transaction state of the cells of `saveas-onprereport-error-writes` ([`Session::cells_tx`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CellsTx {
+    /// No write of the caller pending and no Commit in the run: the cells' NoWrite (DeleteAll, Commit) and Committed (the
+    /// caller's row inserted and committed), which the log cannot tell apart, and a guarded `Codeunit.Run` after a Commit.
+    Clear,
+    /// The caller's own Insert pending, no Commit in the run.
+    Pending,
+    /// The caller's own Insert pending, and an AL `Commit()` in the run (sites 7 and 8 of the cells).
+    PendingCommitted,
+}
+
+/// The layout set of the report in the cells ([`Session::measured_onprereport_error_writes`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CellsSet {
+    Word,
+    Rdlc,
+    Excel,
+    Multi,
+    Tri,
+    Ext,
+}
+
+/// How a SaveAs is called ([`Session::call_form`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CallForm {
+    Bool,
+    Try,
+    Assert,
+}
+
+/// One Record Insert into the session company's tables with RunTrigger false (the writes of the cells of
+/// `saveas-onprereport-error-writes`: the caller's `Start` and the trigger's site 6).
+fn cells_insert(t: &TxWrite) -> bool {
+    t.kind == TxWriteKind::Insert && !t.through_recordref && t.company.is_none() && t.by.is_some_and(|b| !b.run_trigger)
 }
 
 /// An `Error('literal')`: code Dialog, of the Dialog kind (the error the cells raise in their triggers, handlers and
@@ -87,13 +154,30 @@ fn literal_error(e: &AlError) -> bool {
     e.code == "Dialog" && e.exception == ExceptionKind::Dialog
 }
 
+/// The outputs of the OnPostReport cells of `saveas-init-and-post-report-error`: the Xml dataset (no layout and an RDLC, a Word
+/// and an Excel layout, with and without an extension; corpus PR 2582 MDO_Excel_Xml_Post, MDO_ExcelExt_Xml_Post for Excel),
+/// Word, Pdf and Html of a report with a Word layout (Word also
+/// with an extension), and after the cancel only (the save without an error did not render there) Pdf of a report with an RDLC
+/// layout and no extension.
+fn measured_output(e: &AlError, schema: &Schema, format: &str) -> bool {
+    let report = schema.report();
+    let layout = report.default_layout_kind.as_str();
+    match (format, report.extensions.is_empty()) {
+        ("Xml", _) => true,
+        ("Word", _) | ("Pdf" | "Html", true) if layout == "word" => true,
+        ("Pdf", true) => is_cancel(&e.code) && layout == "rdlc",
+        _ => false,
+    }
+}
+
 /// What measures the error of a SaveAs.
 #[derive(PartialEq)]
 enum Cover {
     /// corpus:"LT PnB SaveAs Xml"/PW_TriggerError_InPreReport_LastError.
     Pinned,
-    /// The cells of corpus pull request 1579 (`saveas-trigger-error-reaches-caller`).
-    Assumed,
+    /// The cells of an open corpus pull request: 1579 (`saveas-trigger-error-reaches-caller`) or 2083
+    /// (`saveas-onprereport-error-writes`).
+    Assumed(Assumption),
     Not,
 }
 
@@ -108,6 +192,7 @@ impl Session {
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> (SaveRunEnd, Result<T, Signal>) {
         self.clear_trigger_origin();
+        self.report.column_error = crate::state::ColumnError::None;
         // The report body the SaveAs is about to start counts one.
         let expected = self.report.reports_started + 1;
         // A SaveAs by number always runs a new instance; one on a report variable, a fresh one only when the variable was not
@@ -162,6 +247,9 @@ impl Session {
         save_as: bool,
     ) -> Result<bool, Signal> {
         self.report.reports_started += 1;
+        if shows_page {
+            self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
+        }
         self.report_handler_takes_run(inst, schema, shows_page, save_as)
     }
 
@@ -488,16 +576,86 @@ impl Session {
     }
 
     fn save_write_mark(&self) -> WriteMark {
-        let mut crm: Vec<(String, u64)> = self
-            .crm_stores
-            .iter()
-            .map(|(name, s)| (name.clone(), s.store.writes()))
-            .collect();
-        crm.sort();
         WriteMark {
             store: self.store.writes(),
-            crm,
+            crm: self.crm_stores.writes(),
             reports: self.report.reports_started,
+            caught: self.caught_errors(),
+            log: Some(self.tx.write_log_mark()),
+        }
+    }
+
+    /// What the run wrote since `start` (the mark `save_run` took): nothing in any store, or exactly one Record Insert
+    /// into the company's tables (no CRM table connection, no report started), run without triggers, that is the store's last
+    /// change (an Insert a failed Isolated subscriber rolled back is not: the rollback restores the change counter).
+    fn run_writes(&self, start: &WriteMark) -> RunWrites {
+        let now = self.save_write_mark();
+        if (now.store, &now.crm, now.reports) == (start.store, &start.crm, start.reports) {
+            return RunWrites::Nothing;
+        }
+        let one = (now.crm == start.crm && now.reports == start.reports && now.store == start.store + 1)
+            && self
+                .write_split(start)
+                .is_some_and(|w| matches!(w.run, [t] if cells_insert(t) && t.after == self.store.change_counter()));
+        if one { RunWrites::OneInsert } else { RunWrites::Other }
+    }
+
+    /// The Record writes of the open transaction at the call (`caller`: the log up to the run's start mark) and of the run
+    /// (`run`). With an AL `Commit()` in the run (exactly one, `TxState::last_commit`, and nothing written after it) the
+    /// writes are the log of the transaction that Commit ended, split at the same position. `None` when anything else ended
+    /// a transaction since the start (a rollback, an isolated event's or a guarded run's commit, a second Commit).
+    fn write_split(&self, start: &WriteMark) -> Option<WriteSplit<'_>> {
+        let (ended, pending) = start.log.map(WriteLogMark::parts)?;
+        let tx = &self.tx;
+        let (log, committed) = match (&tx.last_commit, tx.ended == ended) {
+            (_, true) => (tx.writes_since(WriteLogMark::new(ended, 0))?, false),
+            (Some(c), false)
+                if c.statement && c.ended == tx.ended && tx.ended == ended + 1 && tx.open.writes.is_empty() =>
+            {
+                (c.writes.as_slice(), true)
+            }
+            _ => return None,
+        };
+        let (caller, run) = log.split_at_checked(pending)?;
+        Some(WriteSplit { caller, run, committed })
+    }
+
+    /// The transaction state the cells of `saveas-onprereport-error-writes` have at the call and in the run (`write_split`):
+    /// `Clear`, `Pending` or `PendingCommitted` (the variants say which). A run that inserted a row inserted it into the
+    /// table of the caller's row, and `wrote` agrees with the log. Anything else (a pending write that is not one Insert of
+    /// the caller's own, a Commit with nothing pending, a Commit in a guarded run) is not the cells' state.
+    fn cells_tx(&self, start: &WriteMark, wrote: RunWrites) -> Option<CellsTx> {
+        let w = self.write_split(start)?;
+        let guarded = !self.tx.guarded_runs.is_empty();
+        let same_table = |c: &TxWrite| w.run.iter().all(|r| r.table == c.table);
+        let tx = match (guarded, w.caller, w.committed) {
+            (_, [], false) => CellsTx::Clear,
+            (false, [c], committed) if cells_insert(c) && same_table(c) => {
+                if committed {
+                    CellsTx::PendingCommitted
+                } else {
+                    CellsTx::Pending
+                }
+            }
+            _ => return None,
+        };
+        ((wrote == RunWrites::OneInsert) == (w.run.len() == 1)).then_some(tx)
+    }
+
+    /// The form of the call the cells have, read from the catchers the SaveAs runs under: the result used with no catcher
+    /// (Boolean), a used TryFunction as the only catcher (Try), an `asserterror` as the only catcher (Assert).
+    fn call_form(&self, call: &FailedSave) -> Option<CallForm> {
+        let tx = &self.tx;
+        match (
+            call.result_used,
+            tx.used_tries.len(),
+            tx.assert_frames.len(),
+            tx.guarded_runs.len(),
+        ) {
+            (true, 0, 0, 0) => Some(CallForm::Bool),
+            (false, 1, 0, 0) => Some(CallForm::Try),
+            (false, 0, 1, 0) => Some(CallForm::Assert),
+            _ => None,
         }
     }
 
@@ -511,21 +669,124 @@ impl Session {
         };
     }
 
+    /// OnInitReport of a static SaveAs, which runs before the run of the SaveAs (`save_run`): whether it quit the report, or
+    /// the answer of a SaveAs whose result is used and that an error left there. That answer is false, the error stays the
+    /// last error and nothing is written, for a `MaximumDatasetSize` cancel of a report the trigger ran and for an
+    /// `Error('literal')`, to a stream, whatever the format and the layout (assumption `saveas-init-and-post-report-error`).
+    /// The statement form raises it, and so does a SaveAs on a report variable, whose OnInitReport runs before this
+    /// (`report_instance`). Any other error, a file target, and a call with parameters or a RecordRef keep main's answer: it
+    /// is raised. What the trigger wrote and what the caller has pending are not read: with the result used nothing is rolled
+    /// back, as for OnPostReport (corpus PR 2582 MDO_None_Xml_InitIns, MDO_None_Xml_InitPend, MDO_None_Xml_PostPend).
+    pub(super) fn static_save_init(
+        &mut self,
+        inst: &Inst,
+        call: &FailedSave<'_>,
+    ) -> Result<Result<bool, Value>, Signal> {
+        match self.report_init(inst) {
+            Err(Signal::Error(e))
+                if call.result_used && call.plain_stream && (is_cancel(&e.code) || literal_error(&e)) =>
+            {
+                assumptions::assume(Assumption::SaveasInitAndPostReportError);
+                self.false_or_raise(e, true).map(Err)
+            }
+            init => init.map(Ok),
+        }
+    }
+
+    /// Before the OnPostReport of `run` and of its extensions. Only a run that writes the dataset of a SaveAs counts, not a
+    /// report that a trigger of it runs.
+    pub(super) fn save_items_done(&mut self, run: &Run) {
+        if let Some(dataset) = self.report.dataset.as_mut().filter(|_| run.dataset) {
+            dataset.items_done = true;
+        }
+    }
+
+    /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
+    /// output of the save before the error is answered (assumption `saveas-init-and-post-report-error`: the rows of the Xml, and
+    /// that the other formats are not empty). An error
+    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no subscriber to
+    /// OnDocumentReady the test can see. Answers whether the output was written: then the error is answered as those cells
+    /// measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file, nothing
+    /// is written and the error keeps main's answer.
+    pub(super) fn save_output_of_post_error(
+        &mut self,
+        e: &AlError,
+        schema: &Schema,
+        call: &FailedSave<'_>,
+        (target, standard): (SaveTarget, bool),
+        written: Option<Dataset>,
+    ) -> Result<bool, Signal> {
+        let Some(dataset) = written.filter(|d| d.items_done) else {
+            return Ok(false);
+        };
+        let measured = standard
+            && call.plain_stream
+            && measured_output(e, schema, call.format)
+            && (is_cancel(&e.code) || literal_error(e));
+        if !measured {
+            return Ok(false);
+        }
+        let output = self
+            .dataset_header(schema)
+            .and_then(|header| dataset.finish_counted(&header));
+        let Ok((bytes, rows, _)) = output else {
+            return Ok(false);
+        };
+        assumptions::assume(Assumption::SaveasInitAndPostReportError);
+        self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?;
+        Ok(true)
+    }
+
+    /// The answer the cells measured for an error of a SaveAs: the statement form raises it; with the result used the SaveAs
+    /// answers false, the error is the last error and it unwinds no further.
+    pub(super) fn false_or_raise(&mut self, e: Box<AlError>, result_used: bool) -> Result<Value, Signal> {
+        if !result_used {
+            return Err(Signal::Error(e));
+        }
+        self.clear_trigger_origin();
+        self.hold_error(*e)?;
+        Ok(Value::Boolean(false))
+    }
+
     pub(super) fn save_trigger_error(
         &mut self,
         e: Box<AlError>,
         schema: &Schema,
         call: FailedSave<'_>,
     ) -> Result<Value, Signal> {
+        // The cancel of `MaximumDatasetSize` is answered as the cells measured it (`dataset_limit.rs`).
+        if is_cancel(&e.code) {
+            return self.false_or_raise(e, call.result_used);
+        }
         // Read, not taken: a statement form re-raises the error, and the origin stays for the triggers of an outer report it
         // unwinds through; the Boolean form clears it right after the cover is computed (below).
         let site = self.report.failed_trigger;
+        // An error a report column's source left is decided once, whatever the layout: served or refused (`column_source_error.rs`).
+        let e = match self.save_column_error(e, schema, &call) {
+            ColumnSave::Answer(answer) => return answer,
+            ColumnSave::Other(e) => e,
+        };
         let cover = self.trigger_error_cover(&e, site, schema, &call);
         // A false answer catches the error: it unwinds no further.
         if call.result_used {
             self.clear_trigger_origin();
         }
         let report = schema.report();
+        if al_builtins::json::is_rendering_payload_unreadable(&e) {
+            // Whatever the layout, the extensions and the report that raised it (a nested one's statement form passes it on):
+            // the statement form raises it (corpus:"LT AB Tests"/RenderSaveAsPdf, RenderSaveAsWord, RenderSaveAsXml); with
+            // the answer used SaveAs answers false and holds it (`report-rendering-payload`).
+            if !call.result_used {
+                // In an Excel or Html save the raise was observed on a local BC only.
+                if !matches!(call.format, "Xml" | "Pdf" | "Word") {
+                    assumptions::assume(Assumption::ReportRenderingPayload);
+                }
+                return Err(Signal::Error(e));
+            }
+            assumptions::assume(Assumption::ReportRenderingPayload);
+            self.hold_error(*e)?;
+            return Ok(Value::Boolean(false));
+        }
         match (report.layout, !report.extensions.is_empty()) {
             // With no layout the error reaches the caller
             // (corpus:"RXT Report Extension Tests"/SaveAsXml_ExtPreReportError_FailsTheSave).
@@ -553,29 +814,23 @@ impl Session {
             // the last error then holds the error is measured by corpus pull request 1579 (the SaveAs_Rdlc_* tests): the
             // shapes of those cells mark the assumption, every other shape keeps this answer unmarked.
             (ir::ReportLayout::Rdlc, false) => {
-                if cover == Cover::Assumed {
-                    assumptions::assume(Assumption::SaveasTriggerErrorReachesCaller);
+                if let Cover::Assumed(a) = cover {
+                    assumptions::assume(a);
                 }
-                if !call.result_used {
-                    return Err(Signal::Error(e));
-                }
-                self.hold_error(*e)?;
-                Ok(Value::Boolean(false))
+                self.false_or_raise(e, call.result_used)
             }
-            _ if cover == Cover::Assumed => {
-                assumptions::assume(Assumption::SaveasTriggerErrorReachesCaller);
-                if !call.result_used {
-                    return Err(Signal::Error(e));
+            _ => match cover {
+                Cover::Assumed(a) => {
+                    assumptions::assume(a);
+                    self.false_or_raise(e, call.result_used)
                 }
-                self.hold_error(*e)?;
-                Ok(Value::Boolean(false))
-            }
-            _ => unsupported(format!(
-                "an error in a SaveAs of report \"{}\", which has a layout of this kind or an extension \
-                 (whether SaveAs raises it or answers false is not pinned): {}",
-                schema.name(),
-                e.message
-            )),
+                _ => unsupported(format!(
+                    "an error in a SaveAs of report \"{}\", which has a layout of this kind or an extension \
+                     (whether SaveAs raises it or answers false is not pinned): {}",
+                    schema.name(),
+                    e.message
+                )),
+            },
         }
     }
 
@@ -590,7 +845,7 @@ impl Session {
     /// - the error and its trigger as the cells pair them (`Mode.Fire` :113-130, called from each trigger): `Error('literal')`
     ///   (E1, E2, E3) in OnPreReport, OnAfterGetRecord or OnPostReport, and the TestField of an empty field in OnPreDataItem;
     ///   the same error raised in the trigger body itself, not through a procedure, is not measured and taken as the same;
-    /// - the run wrote no row to the database before the error, and no other report ran during the run;
+    /// - the run wrote no row to the database before the error (`RunWrites::Nothing`; the cells of pull request 2083 also have one Insert and a Commit, `measured_onprereport_error_writes`), and no other report ran during the run;
     /// - the static `Report.SaveAs(Id, '', Format, OutStream)` as Pdf, Word or Xml, as a statement or in the Boolean form
     ///   ("SAE Cells" :377-424), not the company build and not an allow-listed report, and for Pdf and Word with no layout
     ///   selection row and no custom or stored layout;
@@ -641,10 +896,10 @@ impl Session {
             TrigKind::PreItem => crate::recmeta::is_empty_field_error(e),
             _ => false,
         };
-        // A row written, or another report started during the run (a nested report's OnInitReport, OnPostDataItem, a first
-        // use of a report variable): not the cells' shape.
-        let changed = self.save_write_mark() != call.changes;
-        if !measured_pair || changed || !call.plain_stream {
+        // Another report started during the run (a nested report's OnInitReport, OnPostDataItem, a first use of a report
+        // variable), or a write other than the cells' (`RunWrites`): not the cells' shape.
+        let wrote = self.run_writes(&call.changes);
+        if !measured_pair || wrote == RunWrites::Other || !call.plain_stream {
             return Cover::Not;
         }
         let r = save::report_facts_of(&self.engine.program, schema);
@@ -657,22 +912,135 @@ impl Session {
         if page.is_some() && (r.kind != Kind::Word || r.extensions != Extensions::None) {
             return Cover::Not;
         }
-        if self.measured_trigger_error_save(&r, schema, call, (kind, from_extension)) {
-            return Cover::Assumed;
+        if wrote == RunWrites::Nothing && self.measured_trigger_error_save(&r, schema, call, (kind, from_extension)) {
+            return Cover::Assumed(Assumption::SaveasTriggerErrorReachesCaller);
+        }
+        if self.measured_onprereport_error_writes(&r, schema, call, (kind, from_extension, literal, wrote)) {
+            return Cover::Assumed(Assumption::SaveasOnprereportErrorWrites);
         }
         let report = schema.report();
-        let pin_items = matches!(report.items.as_slice(), [a, b, c]
-            if a.parent.is_none() && b.parent == Some(0) && c.parent.is_none());
-        let pinned = call.by_variable
+        let pinned = wrote == RunWrites::Nothing
+            && call.by_variable
             && call.format == "Xml"
             && kind == TrigKind::Pre
-            && pin_items
+            && parent_child_and_top(report)
             && report.extensions.is_empty()
             && report.layout == ir::ReportLayout::None
             && report.rendering_layouts.is_empty()
             && report.layout_properties.is_empty()
             && report.extension_layouts.is_empty();
         if pinned { Cover::Pinned } else { Cover::Not }
+    }
+
+    /// The session facts of the assumed cells, both entries: for Pdf and Word the fact vector the save table computed
+    /// (`variable`: the call may be a fresh report variable's `Rep.SaveAs`), for Xml the company build and the allow-list
+    /// ([`Session::plain_session`]).
+    fn measured_session(&self, schema: &Schema, call: &FailedSave, variable: bool) -> bool {
+        let shape = match call.output {
+            SaveOutput::Rendered(plan) if matches!(call.format, "Pdf" | "Word") => {
+                let f = plan.facts();
+                (f.call == save::Call::StaticPlain || (variable && f.call == save::Call::Other))
+                    && f.target == save::Target::Stream
+            }
+            SaveOutput::Dataset => call.format == "Xml",
+            _ => false,
+        };
+        shape && self.plain_session(schema, call)
+    }
+
+    /// The session facts every cell shares, whatever the call: no custom layout, layout selection row or stored layout row,
+    /// not the company build, not an allow-listed report. `false` for a save whose output is discarded.
+    pub(super) fn plain_session(&self, schema: &Schema, call: &FailedSave) -> bool {
+        match call.output {
+            SaveOutput::Rendered(plan) => {
+                let f = plan.facts();
+                !f.custom && !f.company_build && !f.listed && f.selection == Selection::None && f.stored == Stored::None
+            }
+            SaveOutput::Dataset => !self.company_build && !self.output_is_ignored(schema),
+            SaveOutput::Discard => false,
+        }
+    }
+
+    /// The cells of corpus pull request 2083 (reports/layouts-saveas/SaveAsOnPreReportErrorWrites.al at d0586ab217, codeunit
+    /// 74087; assumption `saveas-onprereport-error-writes`): in the report's own OnPreReport, `Error('E1')` (site 1), one Insert
+    /// and then `Error('E6')` (site 6), a `Commit()` and then `Error('E7')` (site 7), or one Insert, a `Commit()` and then
+    /// `Error('E8')` (site 8), raised through `SOW Mode.Fire` :51-93. Each fact by equality with them:
+    /// - the error: a literal Dialog error, from the OnPreReport of the report itself, none of a RunRequestPage (`literal`,
+    ///   `kind == Pre`, `!from_extension`, `page` none), no error caught inside the run, and what the run wrote: nothing, or one
+    ///   Record Insert with RunTrigger false in the session company (`RunWrites`);
+    /// - the transaction (`cells_tx`): with the caller's own Insert pending (`Start` of "SOW Cells" :441-450 and state 3 of "SOW
+    ///   Caller Cells") no Commit in the run, in every set and format below (sites 1 and 6), or one AL Commit in the run (sites 7
+    ///   and 8, Word and Multi as Pdf, the Boolean and asserterror forms, :2588-2705; site 8 Multi only); with nothing pending (the
+    ///   cells' states NoWrite and Committed, which the log cannot tell apart; sites 1 and 6, Word and Multi as Pdf, :2276-2575)
+    ///   no Commit in the run, or a guarded Codeunit.Run after a Commit (form 5, any set and format below). A Commit with nothing
+    ///   pending is the cells' NoWrite at sites 7 and 8 and their unmeasured Committed state: refused;
+    /// - the call: the static `Report.SaveAs(Id, '', Format, OutStream)` as Pdf, Word or Xml (`measured_session`; `SOW Cells`
+    ///   :400-458), in any form (Boolean, TryFunction, asserterror, Codeunit.Run after a Commit), except that a Commit in the run
+    ///   is measured for the Boolean and asserterror forms only (`call_form`);
+    /// - the report (`SOW * Rpt`, :95-372): not processing-only, no OnInitReport or request page trigger, `DefaultRenderingLayout`
+    ///   naming the default layout, no layout property, and one of the layout sets Word (one Word layout, one data item; the
+    ///   Pdf block starts :467), RDLC (one RDLC; :755), Excel as Xml (one Excel; :1235, as Pdf and Word the platform's error
+    ///   comes first), Multi (a Word and an RDLC layout, default Word; :1331), Tri (Word, RDLC and Excel, default RDLC; :1619),
+    ///   Multi and Tri with data items `Head` with `Line` inside it and `Tail`, and Ext (a Word layout and one report extension
+    ///   that only adds an RDLC and an Excel layout; :1907), with one data item.
+    fn measured_onprereport_error_writes(
+        &self,
+        r: &ReportFacts,
+        schema: &Schema,
+        call: &FailedSave,
+        (kind, from_extension, literal, wrote): (TrigKind, bool, bool, RunWrites),
+    ) -> bool {
+        let report = schema.report();
+        let layouts: Vec<&str> = report.rendering_layouts.iter().map(|l| l.kind.as_str()).collect();
+        let own = r.decl == save::Decl::Rendering && report.layout_properties.is_empty();
+        let added: Vec<&str> = report.extension_layouts.iter().map(String::as_str).collect();
+        let set = match (layouts.as_slice(), r.kind, added.as_slice()) {
+            (["word"], Kind::Word, []) if r.data_items == DataItems::One => Some(CellsSet::Word),
+            (["rdlc"], Kind::Rdlc, []) if r.data_items == DataItems::One => Some(CellsSet::Rdlc),
+            (["excel"], Kind::Excel, []) if r.data_items == DataItems::One && call.format == "Xml" => {
+                Some(CellsSet::Excel)
+            }
+            (["word", "rdlc"], Kind::Word, []) if parent_child_and_top(report) => Some(CellsSet::Multi),
+            (["word", "rdlc", "excel"], Kind::Rdlc, []) if parent_child_and_top(report) => Some(CellsSet::Tri),
+            (["word"], Kind::Word, ["rdlc", "excel"]) if r.layouts_only_extension && r.data_items == DataItems::One => {
+                Some(CellsSet::Ext)
+            }
+            _ => None,
+        };
+        // No extension but the one the Ext set has: a second one adds its own layouts and is not measured.
+        let extensions = if added.is_empty() {
+            r.extensions == Extensions::None
+        } else {
+            r.layouts_only_extension
+        };
+        let (Some(set), Some(tx)) = (set, self.cells_tx(&call.changes, wrote)) else {
+            return false;
+        };
+        // The cells with nothing pending and with a Commit in the run exist for Word and Multi as Pdf only.
+        let word_or_multi_pdf = matches!(set, CellsSet::Word | CellsSet::Multi) && call.format == "Pdf";
+        let transaction = match tx {
+            CellsTx::Pending => true,
+            CellsTx::Clear => !self.tx.guarded_runs.is_empty() || word_or_multi_pdf,
+            CellsTx::PendingCommitted => {
+                word_or_multi_pdf
+                    && matches!(self.call_form(call), Some(CallForm::Bool | CallForm::Assert))
+                    // Site 8 (an Insert, then the Commit) is measured for Multi.
+                    && (wrote == RunWrites::Nothing || set == CellsSet::Multi)
+            }
+        };
+        literal
+            && kind == TrigKind::Pre
+            && !from_extension
+            && call.page.is_none()
+            && !call.by_variable
+            // No error caught inside the run (an Isolated subscriber's, a used TryFunction's): a state the cells do not have.
+            && self.caught_errors() == call.changes.caught
+            && transaction
+            && self.measured_session(schema, call, false)
+            && !r.processing_only
+            && !r.init_triggers
+            && own
+            && extensions
     }
 
     /// The call, session and report facts of the assumed cells (see [`Session::trigger_error_cover`]).
@@ -695,20 +1063,7 @@ impl Session {
                 _ => false,
             }
             && call.fresh;
-        let session = match call.output {
-            SaveOutput::Rendered(plan) if matches!(call.format, "Pdf" | "Word") => {
-                let f = plan.facts();
-                (f.call == save::Call::StaticPlain || (variable && f.call == save::Call::Other))
-                    && f.target == save::Target::Stream
-                    && !f.custom
-                    && !f.company_build
-                    && !f.listed
-                    && f.selection == Selection::None
-                    && f.stored == Stored::None
-            }
-            SaveOutput::Dataset if call.format == "Xml" => !self.company_build && !self.output_is_ignored(schema),
-            _ => false,
-        };
+        let session = self.measured_session(schema, call, variable);
         let report =
             (!call.by_variable || variable) && !r.processing_only && r.data_items == DataItems::One && !r.init_triggers;
         let one_rendering_layout = r.sole_layout && r.decl == save::Decl::Rendering;
@@ -729,4 +1084,11 @@ impl Session {
         };
         session && report && shape
     }
+}
+
+/// A report with a top-level item that has one item inside it, and a second top-level item (the data items of "SOW Multi Rpt"
+/// and "SOW Tri Rpt", `Head` with `Line` and `Tail`, corpus pull request 2083), and the pinned "LT PnB Rep".
+fn parent_child_and_top(report: &ir::Report) -> bool {
+    matches!(report.items.as_slice(), [a, b, c]
+        if a.parent.is_none() && b.parent == Some(0) && c.parent.is_none())
 }

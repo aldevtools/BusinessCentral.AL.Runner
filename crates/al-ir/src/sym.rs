@@ -293,6 +293,13 @@ pub const UNSUPPORTED_TABLE_PROPERTY: &str = "\0unsupported";
 pub struct TableContribution {
     pub fields: Vec<crate::Field>,
     pub keys: Vec<KeyDecl>,
+    /// The extension's app id and upper-cased source path: link orders the keys of one app's extensions by it
+    /// (assumption `table-extension-key-order`).
+    #[serde(default)]
+    pub file_order: (String, String),
+    /// The extension declares a key with `ObsoleteState = Removed` (`Table::removed_key_declared_in`).
+    #[serde(default)]
+    pub declares_removed_key: bool,
     pub modifies: Vec<FieldModify>,
     /// The object-level properties the extension sets on its table (`DataCaptionFields`, `LookupPageId`,
     /// `DrillDownPageId`), as (name, value) in declared order.

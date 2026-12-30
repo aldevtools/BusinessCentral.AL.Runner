@@ -25,7 +25,7 @@ use crate::Session;
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream::{AssignedWrite, copy_blob_db_row_of, copy_for_assignment, new_blob};
+use al_builtins::stream::{AssignedWrite, Replaced, copy_blob_db_row_of, copy_for_assignment, new_blob};
 use al_builtins::value::{LibraryValue, ProbedSource, RecordState, RtType, Value};
 use al_ir::{Attribute, Const};
 use std::cell::RefCell;
@@ -724,9 +724,76 @@ pub(crate) fn moved(
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
 ) -> Result<Value, Signal> {
+    if let Value::Blob(b) = &v {
+        al_builtins::stream_live_view::look_at_left(&b.borrow());
+    }
+    let of_record = match (&v, how) {
+        (
+            Value::Blob(b),
+            BlobMove::GetTable
+            | BlobMove::SetTable
+            | BlobMove::SetTableShared
+            | BlobMove::RecordCopy { .. }
+            | BlobMove::RecordByValue { .. },
+        ) => {
+            let set_table = matches!(how, BlobMove::SetTable | BlobMove::SetTableShared);
+            // `SetTable` back into the record parts it from its temporary row.
+            if set_table && matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b)) {
+                b.borrow_mut().replaced.own();
+            }
+            // A copy is no longer the buffer that stands for the temporary row's Blob.
+            let replaced = match b.borrow().replaced.clone() {
+                Replaced::No if set_table => Replaced::Own,
+                Replaced::Assigned { row, kept: None } => Replaced::Assigned {
+                    row,
+                    kept: Some(b.clone()),
+                },
+                state => state,
+            };
+            Some((replaced, std::sync::Arc::as_ptr(b)))
+        }
+        _ => None,
+    };
     let out = moved_blob(cur, v, how, holder, kind)?;
     unmeasured_after_move(how, &out);
+    match (of_record, &out) {
+        // The source still holds a shared buffer, whose state is the source's.
+        (Some((_, from)), Value::Blob(b)) if std::sync::Arc::as_ptr(b) == from => {}
+        (Some((replaced, _)), Value::Blob(b)) => b.borrow_mut().replaced = replaced,
+        _ => note_replaced(cur, &out, how),
+    }
     Ok(out)
+}
+
+/// The moved Blob `new` takes the place of the one the field held, `cur` (`BlobBuf::replaced`). Only `Target.Field := Source`
+/// reaches the row of a temporary record, and only when the field still held the empty buffer its Insert stored.
+fn note_replaced(cur: Option<&Value>, new: &Value, how: BlobMove) {
+    let (Some(Value::Blob(old)), Value::Blob(new)) = (cur, new) else {
+        return;
+    };
+    if std::sync::Arc::ptr_eq(old, new) {
+        return;
+    }
+    let assigned = matches!(
+        how,
+        BlobMove::Assign {
+            target_temporary: true,
+            ..
+        }
+    );
+    let replaced = {
+        let o = old.borrow();
+        match &o.replaced {
+            Replaced::Assigned { kept: None, .. } if assigned => o.replaced.clone(),
+            Replaced::Assigned { .. } | Replaced::Unserved => Replaced::Unserved,
+            Replaced::No if assigned => Replaced::Assigned {
+                row: std::sync::Arc::downgrade(old),
+                kept: None,
+            },
+            _ => Replaced::Yes,
+        }
+    };
+    new.borrow_mut().replaced = replaced;
 }
 
 /// [`moved`] before the mark of an assigned copy is settled.
@@ -771,7 +838,9 @@ fn moved_blob(
             from_own_record,
             target_temporary,
         } if std::sync::Arc::strong_count(b) > 1 => {
-            return Ok(assigned_copy(cur, b, &s, from_own_record, target_temporary));
+            let copy = assigned_copy(cur, b, &s, from_own_record, target_temporary);
+            readers_follow(cur, &s, from_own_record, &copy);
+            return Ok(copy);
         }
         BlobMove::Assign { .. } => return Ok(v),
         BlobMove::TransferFields(_) if !s.loaded && !s.written => return Ok(Value::Blob(new_blob())),
@@ -806,7 +875,15 @@ fn moved_blob(
     };
     let Some(cell) = cell else { return Ok(v) };
     Ok(Value::Blob(match cell {
-        Cell::Copy => copy_for_assignment(b),
+        Cell::Copy => {
+            let copy = copy_for_assignment(b);
+            // Record.Copy and a by-value parameter of a temporary row nobody loaded: Insert and Modify do not write that Blob
+            // (`records/blob_saves.rs`; BlobInsertUnloadedTempForms.al H_Copy, H_ByValue; BlobModifyUnloadedTemp.al Other_Copy_*).
+            if matches!(how, BlobMove::RecordCopy { .. } | BlobMove::RecordByValue { .. }) {
+                copy.borrow_mut().temp_read = b.borrow().temp_read;
+            }
+            copy
+        }
         Cell::Unread => new_blob(),
         Cell::UnreadRow => copy_blob_db_row_of(b, uncompressed),
     }))
@@ -855,6 +932,32 @@ fn assigned_copy(
     }
     copy.borrow_mut().assigned_write = assigned_write(cur, b, s, from_own_record, target_temporary);
     Value::Blob(copy)
+}
+
+/// The streams on the buffer `cur` the field held read the copy `copy` that `Target.Field := Source` stored in its place, from the
+/// position they stood at (assumption `instream-live-view`, corpus pull request 2077 InStreamBeforeBlobWrite.al:511 and :765,
+/// and through "Temp Blob" `FromFieldRef`, `FromRecord` and `FromRecordRef`, :154, :183, :212, :241, :360). Only in the shape those cells run: the
+/// source a loaded Blob of another record that no row read left unloaded, in no other mark (`Source::plain_buffer`), and the
+/// target a loaded Blob of a row no read left unloaded, in no other mark either. Any other assignment keeps main's answer: a
+/// stream on the old buffer keeps reading it.
+fn readers_follow(cur: Option<&Value>, s: &Source, from_own_record: bool, copy: &Value) {
+    let (Some(Value::Blob(old)), Value::Blob(new)) = (cur, copy) else {
+        return;
+    };
+    let target_plain = {
+        let o = old.borrow();
+        (
+            o.loaded,
+            o.db_row,
+            o.temp_row,
+            o.file,
+            o.render_pending.is_none(),
+            o.dotnet_view,
+        ) == (true, false, false, false, true, 0)
+    };
+    if (s.loaded, s.row_copy, s.plain_buffer, from_own_record, target_plain) == (true, false, true, false, true) {
+        al_builtins::stream_live_view::assigned_over(old, new);
+    }
 }
 
 /// The `BlobBuf::assigned_write` of the copy `Target.Field := Source` stores (`assigned_copy`). The pinned shape

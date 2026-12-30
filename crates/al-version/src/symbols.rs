@@ -62,6 +62,16 @@ pub fn corpus_symbols(version: &BcVersion, released: &ReleasedMinors) -> BTreeSe
     out
 }
 
+/// The BC major whose corpus symbols `symbols` holds, the highest `BC<n>PLUS` ([`corpus_symbols`] the other way), or
+/// none.
+pub fn corpus_symbols_major(symbols: &BTreeSet<String>) -> Option<u16> {
+    symbols
+        .iter()
+        .filter_map(|s| s.strip_prefix("BC")?.strip_suffix("PLUS")?.parse::<u16>().ok())
+        .filter(|n| (MIN_BC_MAJOR..100).contains(n))
+        .max()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,6 +112,18 @@ mod tests {
         assert_eq!(at("29.0", &none), s(&["BC27PLUS", "BC28PLUS", "BC29PLUS"]));
         assert_eq!(at("29.1", &none), s(&["BC27PLUS", "BC28PLUS", "BC29PLUS"]));
         assert!(at("30.0", &none).contains("BC30PLUS"));
+    }
+
+    /// The major is the highest major symbol; minor symbols and other names do not count.
+    #[test]
+    fn the_major_of_a_symbol_set_is_its_highest_major_symbol() {
+        assert_eq!(corpus_symbols_major(&at("28.5", &today())), Some(28));
+        assert_eq!(corpus_symbols_major(&at("29.2", &today())), Some(29));
+        assert_eq!(
+            corpus_symbols_major(&s(&["BC143PLUS", "CLEAN27", "BC27PLUS"])),
+            Some(27)
+        );
+        assert_eq!(corpus_symbols_major(&s(&["CLEAN27"])), None);
     }
 
     /// An empty list is refused (`ReleasedMinors::parse`); no list is `NotRecorded`.

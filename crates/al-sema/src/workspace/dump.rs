@@ -35,6 +35,8 @@ impl Workspace {
             iface_derived,
             // Filled on first ask from the objects and the files, which are dumped.
             usable_cache: _,
+            // Set by the runner from the dependency packages, never by the load.
+            unsourced: _,
             // A defect report of a second parse, never part of a compile.
             flakes: _,
             compiled,
@@ -44,7 +46,7 @@ impl Workspace {
             lazy_text: _,
             // How many files the load read: the stored load gives each file without reading it.
             loaded_files: _,
-            user_name_fields,
+            bc_major,
             internals_granted,
             propagate_dependencies,
             implied,
@@ -120,7 +122,7 @@ impl Workspace {
         let _ = writeln!(out, "propagate_dependencies {}", propagate.join(","));
         let _ = writeln!(
             out,
-            "user_name_fields {user_name_fields} internals_granted {internals_granted:?} implied {:?}",
+            "bc_major {bc_major:?} internals_granted {internals_granted:?} implied {:?}",
             implied.dependencies()
         );
         out

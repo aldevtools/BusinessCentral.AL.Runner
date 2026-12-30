@@ -16,6 +16,7 @@ mod alt_cache;
 #[cfg(test)]
 mod alt_cache_tests;
 mod append_watch;
+pub use append_watch::WatchSaved;
 mod band;
 #[cfg(test)]
 mod collation_read_tests;
@@ -28,11 +29,15 @@ mod key_value_tests;
 mod order_carry;
 mod replace;
 mod row_changes;
+mod row_marks;
+pub use row_marks::{KeptState, RowMarks, add_kept_marks, add_state_marks, hold_row_marks, take_held_row_marks};
 mod row_writes;
 mod scan;
 mod shape;
 pub use row_writes::{RowMark, WriteClock};
 pub use shape::{CommittedMarks, CommittedRows};
+#[cfg(test)]
+mod row_changes_tests;
 mod source_stamps;
 #[cfg(test)]
 mod source_stamps_tests;
@@ -163,6 +168,7 @@ fn next_stamp() -> u64 {
 struct AccessCounts {
     accesses: std::cell::Cell<u64>,
     writes: std::cell::Cell<u64>,
+    mutations: std::cell::Cell<u64>,
 }
 
 #[derive(Clone, Default)]
@@ -190,7 +196,7 @@ pub struct MemStore {
     committed_emptied: crate::pmap::PMap<Slot, ()>,
     /// The tables (object index, in any company) the runtime marked as written ([`MemStore::note_written`]). It follows
     /// `tables` through commit and rollback, so a rolled-back write leaves no mark (al-runner issue 9277; asserterror undoes
-    /// the writes since the last Commit, corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit QU_C07_AssertErrorAroundCommit, body
+    /// the writes since the last Commit, corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit, body
     /// corpus:"LT QU Probe"/ObserveAssertErrorCommit), and every copy of the store (a clone, a snapshot, a frozen store, the bytes of a baseline) keeps the
     /// committed mark with the committed rows.
     written: std::collections::BTreeSet<u32>,
@@ -251,7 +257,7 @@ pub struct MemStore {
     /// Per table with noted columns, the Modifies since its last other write (`held_cols::ModifyRun`).
     modify_runs: std::collections::HashMap<Slot, held_cols::ModifyRun>,
     /// A virtual table took a change (a Feature Key's Enabled) since the last commit: whether a rollback undoes it is
-    /// not settled (metadata/platform-tables/AwTests.al:557-576, a Linux suspect), so the session refuses that rollback.
+    /// not settled (corpus:"LT AW Feature Key Tests"/FeatureKey_D_ModifyThenRollback, a Linux suspect), so the session refuses that rollback.
     virtual_write_pending: bool,
     /// While set, the tables whose access is watched and the first one that was read or written ([`MemStore::watch`]).
     /// Shared by the clones of the store, so a snapshot, a restore or a rollback does not lose it.
@@ -259,15 +265,17 @@ pub struct MemStore {
     /// How many reads and writes of a table the store took ([`MemStore::accesses`], [`MemStore::writes`]). Shared by the
     /// clones of the store, so a snapshot put back does not lower them.
     counts: std::rc::Rc<AccessCounts>,
+    /// What the rows of a table rest on (`row_marks.rs`).
+    row_marks: Option<std::rc::Rc<row_marks::RowMarks>>,
     /// The store stands for the database ([`MemStore::as_database`]): a Decimal it keeps carries no trailing zeros.
     database: bool,
     /// The store holds the rows of a table connection ([`MemStore::as_table_connection`]), which BC does not read through SQL.
     connection: bool,
 }
 
-/// The tables [`MemStore::watch`] watches and the first of them that was read or written, and the window open on top
-/// of it ([`MemStore::watch_window`]) with the first of its tables accessed while it is open.
-#[derive(Debug, Default)]
+/// The tables [`MemStore::watch`] watches and the first of them that was read or written, and the windows open on top
+/// of it ([`MemStore::watch_window`]), innermost last, each with the first of its tables accessed while it is open.
+#[derive(Debug, Clone, Default)]
 struct Watch {
     tables: std::collections::BTreeSet<u32>,
     hit: Option<u32>,
@@ -279,7 +287,7 @@ struct Watch {
     appending: Option<u32>,
     /// The watched tables whose appends leave the key they took unmeasured ([`MemStore::watch_appends`]).
     unmeasured_keys: std::collections::BTreeSet<u32>,
-    window: Option<(std::collections::BTreeSet<u32>, Option<u32>)>,
+    windows: Vec<(std::collections::BTreeSet<u32>, Option<u32>)>,
     /// The watched tables accessed while each open recording runs ([`MemStore::watch_record`]), innermost last.
     recordings: Vec<std::collections::BTreeSet<u32>>,
     /// The watched tables an answer made from them was taken again ([`MemStore::watch_again`]), with no access.
@@ -1020,23 +1028,18 @@ impl MemStore {
 
     /// Opens a window on `tables`: [`MemStore::watch_window_end`] says which of them was accessed first while it is
     /// open. The watch ([`MemStore::watch`]) goes on as it was, and an access the watch noted before does not count.
+    /// Windows nest: an access counts for every open one.
     pub fn watch_window(&mut self, tables: std::collections::BTreeSet<u32>) {
-        match &self.watch {
-            Some(w) => w.borrow_mut().window = Some((tables, None)),
-            None => {
-                self.watch = Some(std::rc::Rc::new(std::cell::RefCell::new(Watch {
-                    window: Some((tables, None)),
-                    ..Default::default()
-                })))
-            }
-        }
+        let watch = self.watch.get_or_insert_default();
+        watch.borrow_mut().windows.push((tables, None));
     }
 
-    /// Closes the window of [`MemStore::watch_window`]: the first of its tables accessed while it was open, if any. A watch
-    /// that only held the window ends with it.
+    /// Closes the innermost window of [`MemStore::watch_window`]: the first of its tables accessed while it was open, if any.
+    /// A watch that only held windows ends with the last one.
     pub fn watch_window_end(&mut self) -> Option<u32> {
-        let hit = self.watch.as_ref()?.borrow_mut().window.take()?.1;
-        if self.watch.as_ref().is_some_and(|w| w.borrow().tables.is_empty()) {
+        let hit = self.watch.as_ref()?.borrow_mut().windows.pop()?.1;
+        let ended = |w: &Watch| w.tables.is_empty() && w.windows.is_empty();
+        if self.watch.as_ref().is_some_and(|w| ended(&w.borrow())) {
             self.watch = None;
         }
         hit
@@ -1053,29 +1056,62 @@ impl MemStore {
         self.counts.writes.get()
     }
 
+    /// How many times a table or company was changed: every write, rename, company copy, move or drop counts once or more. Not
+    /// reset by a rollback or by an uncounted read, so the difference of two readings says whether anything wrote between them.
+    pub fn mutations(&self) -> u64 {
+        self.counts.mutations.get()
+    }
+
+    fn count_mutation(&self) {
+        self.counts.mutations.set(self.counts.mutations.get() + 1);
+    }
+
+    /// The next change stamp: a new change counter, and one more of [`MemStore::mutations`].
+    fn stamp(&mut self) {
+        self.count_mutation();
+        self.counter = next_stamp();
+    }
+
     /// A copy of the store without the rows of table `t` under `keys`, for a reader that must not see them (al-vm
     /// `records/insert_buffer.rs`). Taking it is no read or write: no access, write or store operation is counted, the watch
     /// sees nothing, no restored change is written down, and the change counter stays where it was, so a reader that chains the
     /// session's noted writes to it (al-vm `writes_all_noted`) finds them all. The deleted rows' table gets a new version, so a
     /// result cached by its stamp is not taken for the full table's.
     pub fn without_rows(&self, cx: &AccessContext, t: &TableDef, keys: &[Vec<Value>]) -> Result<MemStore, StoreError> {
-        let (ops, accesses, writes) = (store_ops(), self.accesses(), self.writes());
         let mut view = self.clone();
         let (watch, log) = (view.watch.take(), view.restored_log.take());
         // The copy's deletes are no write of the session; what a reader of the copy reads is the table without them.
-        let r = keys
-            .iter()
-            .try_for_each(|k| Store::delete(&mut view, cx, t, k).map(|_| ()));
+        let r = self.uncounted(|| {
+            keys.iter()
+                .try_for_each(|k| Store::delete(&mut view, cx, t, k).map(|_| ()))
+        });
         (view.watch, view.restored_log) = (watch, log);
         view.counter = self.counter;
+        r.map(|()| view)
+    }
+
+    /// Runs the read `f` of this store as no read: no access, write or store operation is counted and the watch sees nothing.
+    /// For a reader that only looks (al-vm `capture/events.rs`, the rows the recorder of record events keeps).
+    pub fn read_silently<R>(&mut self, f: impl FnOnce(&MemStore) -> R) -> R {
+        let (watch, marks) = (self.watch.take(), self.row_marks.take());
+        let r = self.uncounted(|| f(self));
+        (self.watch, self.row_marks) = (watch, marks);
+        r
+    }
+
+    /// Runs `f` and puts the counts of store operations, accesses and writes back to what they were before it.
+    fn uncounted<R>(&self, f: impl FnOnce() -> R) -> R {
+        let (ops, accesses, writes) = (store_ops(), self.accesses(), self.writes());
+        let r = f();
         STORE_OPS.with(|c| c.set(ops));
         self.counts.accesses.set(accesses);
         self.counts.writes.set(writes);
-        r.map(|()| view)
+        r
     }
 
     /// Notes an access to table `object` for the watch and the count of [`MemStore::accesses`].
     fn seen(&self, object: u32) {
+        self.raise_row_marks(object);
         self.counts.accesses.set(self.counts.accesses.get() + 1);
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
@@ -1087,8 +1123,8 @@ impl MemStore {
                     w.reads.insert(object);
                 }
             }
-            if let Some((tables, hit @ None)) = &mut w.window {
-                if tables.contains(&object) {
+            for (tables, hit) in &mut w.windows {
+                if hit.is_none() && tables.contains(&object) {
                     *hit = Some(object);
                 }
             }
@@ -1107,8 +1143,8 @@ impl MemStore {
             w.reads = w.tables.clone();
             let w = &mut *w;
             w.recordings.iter_mut().for_each(|r| r.extend(w.tables.iter().copied()));
-            if let Some((tables, hit @ None)) = &mut w.window {
-                *hit = tables.iter().next().copied();
+            for (tables, hit) in &mut w.windows {
+                *hit = hit.or(tables.iter().next().copied());
             }
         }
     }
@@ -1240,17 +1276,18 @@ impl MemStore {
             .collect();
         for slot in doomed {
             self.tables.remove(&slot);
-            self.counter = next_stamp();
+            self.stamp();
             self.versions.insert(slot.clone(), self.counter);
             self.shapes.insert(slot, self.counter);
         }
         self.dropped_backed_companies.insert(company.into(), ());
         self.copies.remove(&std::sync::Arc::from(company));
+        self.count_mutation();
         self.source_changed(company);
     }
 
     /// Moves every row of company `old` to company `new`, as renaming the company does
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212). Part of the open transaction.
+    /// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt). Part of the open transaction.
     pub fn rename_company(&mut self, old: &str, new: &str) {
         let moved: Vec<Slot> = self
             .tables
@@ -1262,10 +1299,10 @@ impl MemStore {
             if let Some(table) = self.tables.remove(&slot) {
                 let target: Slot = (std::sync::Arc::from(new), slot.1);
                 self.tables.insert(target.clone(), table);
-                self.counter = next_stamp();
+                self.stamp();
                 self.versions.insert(slot.clone(), self.counter);
                 self.shapes.insert(slot, self.counter);
-                self.counter = next_stamp();
+                self.stamp();
                 self.versions.insert(target.clone(), self.counter);
                 self.shapes.insert(target, self.counter);
             }
@@ -1277,6 +1314,7 @@ impl MemStore {
         }
         self.dropped_backed_companies.insert(old.into(), ());
         self.dropped_backed_companies.remove(&std::sync::Arc::from(new));
+        self.count_mutation();
         self.source_changed(old);
         self.source_changed(new);
     }
@@ -1290,6 +1328,7 @@ impl MemStore {
             self.copies.insert(to.into(), source);
         }
         self.dropped_backed_companies.remove(&std::sync::Arc::from(to));
+        self.count_mutation();
         self.source_changed(to);
         let copied: Vec<(Slot, Table)> = self
             .tables
@@ -1299,7 +1338,7 @@ impl MemStore {
             .collect();
         for (target, table) in copied {
             self.tables.insert(target.clone(), table);
-            self.counter = next_stamp();
+            self.stamp();
             self.versions.insert(target.clone(), self.counter);
             self.shapes.insert(target, self.counter);
         }
@@ -1332,7 +1371,7 @@ impl MemStore {
     /// A write of the table: a new version, and one more of [`MemStore::writes`].
     fn touch(&mut self, cx: &AccessContext, t: &TableDef) {
         self.counts.writes.set(self.counts.writes.get() + 1);
-        self.counter = next_stamp();
+        self.stamp();
         self.versions.insert(slot(cx, t), self.counter);
     }
 

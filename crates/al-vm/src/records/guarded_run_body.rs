@@ -38,6 +38,8 @@ pub(crate) struct GuardedBody {
     step: Step,
     /// A guarded run nested in this one failed and dropped its Consistent(false) marks (`consistent_marks.rs`).
     pub(crate) marks_dropped_inside: bool,
+    /// How the cells of corpus PR 2340 serve the drop (`consistent_marks/nested_drop.rs`).
+    pub(crate) drop_cells: crate::consistent_marks::DropCells,
     /// The CommitBehavior scope in effect when this run started: a scope opened above the run is not the cell's shape.
     pub(crate) commit_behavior_at_start: crate::transactions::CommitBehavior,
     /// A guarded run started inside this one (read by `consistent_marks/page_view.rs`: a nested run's raise and an inner
@@ -82,6 +84,7 @@ impl Session {
                 rec,
                 step: Step::Start,
                 marks_dropped_inside: false,
+                drop_cells: crate::consistent_marks::DropCells::No,
                 commit_behavior_at_start: self.tx.commit_behavior,
                 runs_inside: false,
                 lifted: Vec::new(),

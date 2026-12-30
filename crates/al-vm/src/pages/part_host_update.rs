@@ -1,15 +1,18 @@
 //! A host's own `CurrPage.Update` while its ListPart stands on a later row of its view: the part stays on that row.
 //!
-//! Pinned (corpus:"LT WF3 Host Update", al-runner issue 7194, same on all three majors) for a
-//! Document, Card or ListPlus host with one linked ListPart of at most a window of rows, standing on its second or third row,
-//! that declares only OnAfterGetRecord, after a host field's OnValidate called `CurrPage.Update(true)` or `Update(false)`
-//! (WF3_*_FieldUpdateTrue, _FieldUpdateFalse: `Host.AGR;Part.AGR(2);Part.AGR(2);Part.AGR(3);Part.AGR(2);Part.AGR(1)`, row 3:
-//! `Part.AGR(3);Part.AGR(3);Part.AGR(2);Part.AGR(1)`). The part reads its row, then walks as after its own Update, without the two
-//! reads of the row at the end. After a host action that calls Update, BC reads the part before the action runs; that needs a
-//! look into the action, so the Update is refused there (`refuse_update_in_action`).
+//! Pinned (corpus:"LT WF3 Host Update", al-runner issue 7194, same on all three majors) for a Document, Card or
+//! ListPlus host with one linked ListPart of at most a window of rows, standing on its second or third row, that
+//! declares only OnAfterGetRecord, after a host field's OnValidate called `CurrPage.Update(true)` or `Update(false)`
+//! (WF3_*_FieldUpdateTrue, _FieldUpdateFalse: `Host.AGR;Part.AGR(2);Part.AGR(2);Part.AGR(3);Part.AGR(2);Part.AGR(1)`,
+//! row 3: `Part.AGR(3);Part.AGR(3);Part.AGR(2);Part.AGR(1)`). The part reads its row, then walks as after its own
+//! Update, without the two reads of the row at the end. After a host action that calls Update, BC reads the part before
+//! the action runs; that needs a look into the action, so the Update is refused there (`refuse_update_in_action`). A
+//! part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
+//! main's path here.
 
 use super::pinned_shape::TestCall;
 use super::*;
+use crate::state::{TxWriteKind, WriteLogMark};
 use al_builtins::page_op::PageMethod;
 
 /// A part's view (up to a window of rows) and the place of its row in it.
@@ -18,8 +21,8 @@ type LaterRow = (Vec<Vec<Value>>, usize);
 /// The reread a Document host owes after a CardPart drilldown (`PageState::deferred_part_drilldown_refresh`).
 #[derive(Debug, Clone)]
 pub(crate) enum DeferredReread {
-    /// The measured drilldown changed the stored header of this key: the host's next SetValue rereads it first.
-    Pending(Vec<Value>),
+    /// The drilldown changed the stored header of this key. The next host SetValue (OpenEdit) or Value on this scan control (OpenNew) rereads it.
+    Pending { key: Vec<Value>, scan: Option<usize> },
     /// A second drilldown on the part came while one was pending: no reread, and it sets no new one (not measured).
     Spent,
 }
@@ -30,7 +33,8 @@ impl Session {
     /// (TestCardPartDrilldownRefresh1Fixture51737.al:23-32), the Document host the test opened with OpenEdit (:22) still shows
     /// the old value (:25), and its next SetValue validates against the stored header (:26-28). Measured sequence: the
     /// drilldown, reads of host fields, then the host's SetValue; every other test call on the page tree ends the pending
-    /// reread (`end_deferred_host_reread`). Any other host keeps main's result (no reread).
+    /// reread (`end_deferred_host_reread`). The saved OpenNew variant before a variable control's Value write
+    /// is measured by corpus PR 2104 and corpus PR 2373, datatypes/testpage/data-type/PAGONRefreshWorker.Codeunit.al:181.
     pub(super) fn defer_host_refresh_after_part_drilldown(&mut self, part: &St) -> Result<(), Signal> {
         let (host, index) = {
             let child = part.borrow();
@@ -48,14 +52,28 @@ impl Session {
             };
             (host, index)
         };
-        if !host.borrow().test_open_edit()
-            || !self.clean_document_refresh_row(&host)
-            || !self.unextended_unsubscribed(&host)
-            || !self.has_source(part)
-        {
+        if !self.clean_document_refresh_row(&host) || !self.has_source(part) {
             return Ok(());
         }
         let engine = self.engine();
+        let saved_open_new = {
+            let h = host.borrow();
+            h.opened_by_test && h.mode == PageMode::New && h.draft_from_open && !h.modal
+        };
+        let scan = if saved_open_new {
+            let Some(SavedScan::Drilling(idx)) = host.borrow_mut().saved_scan.replace(SavedScan::Spent) else {
+                return Ok(());
+            };
+            if !self.saved_scan_document(&host, index, idx) {
+                return Ok(());
+            }
+            Some(idx)
+        } else {
+            if !host.borrow().test_open_edit() || !self.unextended_unsubscribed(&host) {
+                return Ok(());
+            }
+            None
+        };
         let control = &page_of(&engine, &host).controls[index];
         if !matches!(control.prop("updatepropagation"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both")) {
             return Ok(());
@@ -74,6 +92,9 @@ impl Session {
             return Ok(());
         }
         let key = self.row_key(&hrec)?;
+        if saved_open_new && !matches!(key.as_slice(), [Value::Code(_)]) {
+            return Ok(());
+        }
         if Self::same_key(&key, &self.row_key(&crec)?)
             && self
                 .stored_row(&hrec)?
@@ -81,7 +102,7 @@ impl Session {
         {
             let mut h = host.borrow_mut();
             if h.deferred_part_drilldown_refresh.is_none() {
-                h.deferred_part_drilldown_refresh = Some(DeferredReread::Pending(key));
+                h.deferred_part_drilldown_refresh = Some(DeferredReread::Pending { key, scan });
             }
         }
         Ok(())
@@ -101,33 +122,60 @@ impl Session {
     }
 
     /// The test makes call `call` (method `method`) on page `st`: a pending reread of its page tree's host stays only for the
-    /// measured next steps, a read of a host field and a SetValue of a host control (which takes it,
-    /// `refresh_host_before_set_value`). A drilldown on a part leaves it `Spent`; any other call ends it, `Value := x` too.
+    /// measured next steps, a read of a host field and a SetValue of a host control (which takes it).
+    /// On saved OpenNew only Value on the first scan's control keeps it. A different write ends it. A second drilldown leaves it `Spent`.
     pub(super) fn end_deferred_host_reread(st: &St, call: Option<TestCall>, method: PageMethod) {
         let Some(call) = call else { return };
         let (root, part) = Self::tree_root(st);
         let mut r = root.borrow_mut();
+        // Corpus PR 2373, PAGONRefreshWorker.Codeunit.al: read-only host steps before
+        // drilldown do not depend on the length or contents of the bounded call log.
+        r.saved_scan = r.saved_scan.take().map(|scan| scan.before_call(part, call));
         if r.deferred_part_drilldown_refresh.is_none() {
             return;
         }
-        r.deferred_part_drilldown_refresh = match (part, call) {
-            (None, TestCall::Read) => r.deferred_part_drilldown_refresh.take(),
-            (None, TestCall::Write(_)) if method == PageMethod::SetValue => r.deferred_part_drilldown_refresh.take(),
-            (Some(_), TestCall::Other(PageMethod::DrillDown)) => Some(DeferredReread::Spent),
+        let pending = r.deferred_part_drilldown_refresh.take();
+        r.deferred_part_drilldown_refresh = match (part, call, pending) {
+            (None, TestCall::Read, Some(DeferredReread::Pending { scan: Some(_), .. })) => None,
+            (None, TestCall::Read, pending) => pending,
+            (None, TestCall::Write(idx), Some(DeferredReread::Pending { key, scan })) => {
+                let keep = match scan {
+                    Some(first) => method == PageMethod::Value && first == idx,
+                    None => method == PageMethod::SetValue,
+                };
+                keep.then_some(DeferredReread::Pending { key, scan })
+            }
+            (Some(_), TestCall::Other(PageMethod::DrillDown), _) => Some(DeferredReread::Spent),
             _ => None,
         };
     }
 
-    pub(super) fn refresh_host_before_set_value(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn refresh_host_before_set_value(
+        &mut self,
+        st: &St,
+        idx: usize,
+        method: PageMethod,
+    ) -> Result<(), Signal> {
         let pending = st.borrow_mut().deferred_part_drilldown_refresh.take();
-        let Some(DeferredReread::Pending(key)) = pending else {
+        let Some(DeferredReread::Pending { key, scan }) = pending else {
             return Ok(());
         };
-        if self.clean_document_refresh_row(st) && Self::same_key(&key, &self.row_key(&self.page_rec(st))?) {
-            st.borrow_mut().refresh.ask();
-            self.run_refresh(st)?;
+        if !self.clean_document_refresh_row(st) || !Self::same_key(&key, &self.row_key(&self.page_rec(st))?) {
+            return Ok(());
         }
-        Ok(())
+        if let Some(first) = scan {
+            if method != PageMethod::Value
+                || first != idx
+                || !self.control_editable(st, idx)?
+                || !self.control_enabled(st, idx)?
+                || !self.control_visible(st, idx)?
+            {
+                return Ok(());
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewDocumentPartDrilldownRefresh);
+        }
+        st.borrow_mut().refresh.ask();
+        self.run_refresh(st)
     }
 
     /// Whether `child` is a linked ListPart on a stored row of its view other than the first, within a window, and the view
@@ -143,8 +191,15 @@ impl Session {
         if cursor != Cursor::Row || draft || dirty {
             return Ok(None);
         }
+        // A part opened on the row its OnOpenPage left Rec on and standing there still is on its first row for main
+        // (main reads it from row 1): its host's Update takes main's path, no refusal and no keep (review of runner PR
+        // 10543, round 8c; the shape the cells of probe PR 2201 pages/parts/PartOpenMovedRecWalksUpdate.al measure is
+        // served before, `moved_rec_update_in_action_served`).
+        if self.moved_rec_part_kept(child)? {
+            return Ok(None);
+        }
         let rec = self.page_rec(child);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held));
@@ -190,17 +245,17 @@ impl Session {
         let Some((rows, at)) = self.part_on_later_row(child)? else {
             return Ok(false);
         };
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return Ok(false);
         }
-        self.read_part_rows_after_host_update(child, &rows, at)?;
+        self.read_other_part_rows_around(child, &rows, at)?;
         Ok(true)
     }
 
     /// `CurrPage.Update` inside a host action while a part stands on a later row: BC reads the part before the action runs,
     /// which is known only by looking into the action (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`). Refused.
     pub(super) fn refuse_update_in_action(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().running_action.is_none() {
+        if st.borrow().running_action.is_none() || self.moved_rec_update_in_action_served(st) {
             return Ok(());
         }
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
@@ -216,4 +271,309 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// An attempt stays spent on failure or on a second write. Only a completed Value assignment
+/// on the saved row can supply the control for the one pending drilldown.
+#[derive(Debug, Clone)]
+pub(crate) enum SavedScan {
+    /// The write is running; the end of the write log and the key of `Rec`'s row when its validation began.
+    Writing(WriteLogMark, Rc<[Value]>),
+    /// The write is running, and its validation's `Rec` modified its row before it asked for `CurrPage.Update`.
+    Updated,
+    Written(usize),
+    Checking(usize),
+    Finding(usize),
+    Drilling(usize),
+    Spent,
+}
+
+impl SavedScan {
+    fn before_call(self, part: Option<usize>, call: TestCall) -> Self {
+        // Corpus PR 2373, PAGONRefreshWorker.Codeunit.al:495-680. First can keep the
+        // scanned header or move to another. At drilldown the live host and cue keys
+        // must agree. Neither the number of rows nor an earlier assertion picks the key.
+        match (self, part, call) {
+            (Self::Written(i), None, TestCall::Read | TestCall::Other(PageMethod::AssertEquals)) => Self::Checking(i),
+            (Self::Written(i), None, TestCall::Page(PageMethod::First)) => Self::Finding(i),
+            (Self::Written(i), Some(_), TestCall::Other(PageMethod::DrillDown)) => Self::Drilling(i),
+            _ => Self::Spent,
+        }
+    }
+}
+
+impl Session {
+    pub(super) fn finish_scan_first(st: &St, answer: &Result<Value, Signal>) {
+        let mut state = st.borrow_mut();
+        if let Some(SavedScan::Finding(idx)) = state.saved_scan {
+            state.saved_scan = Some(if matches!(answer, Ok(Value::Boolean(true))) {
+                SavedScan::Written(idx)
+            } else {
+                SavedScan::Spent
+            });
+        }
+    }
+
+    pub(super) fn begin_saved_scan(
+        &self,
+        st: &St,
+        call: Option<TestCall>,
+        method: PageMethod,
+        target: &ControlTarget,
+    ) -> Option<SavedScan> {
+        if let Some(SavedScan::Checking(scan)) = st.borrow().saved_scan
+            && let ControlTarget::Control(idx) = target
+        {
+            let engine = self.engine();
+            // Corpus PR 2373 reads the host's field controls and the validated scan variable.
+            // Only success restores Written.
+            let binding = &page_of(&engine, st).controls.get(*idx)?.binding;
+            return (matches!(method, PageMethod::Value | PageMethod::AssertEquals)
+                && (*idx == scan || matches!(binding, ir::Binding::Field(_))))
+            .then_some(SavedScan::Written(scan));
+        }
+        let Some(TestCall::Write(idx)) = call else { return None };
+        let engine = self.engine();
+        if st.borrow().mode != PageMode::New
+            || !st.borrow().opened_by_test
+            || !matches!(page_of(&engine, st).controls.get(idx)?.binding, ir::Binding::Var(_))
+            || engine.object_facts[st.borrow().object as usize].page_type != Some(ir::PageType::Document)
+        {
+            return None;
+        }
+        let eligible = method == PageMethod::Value;
+        let mark = self.tx.write_log_mark();
+        let has_source = self.has_source(st);
+        let mut state = st.borrow_mut();
+        if state.saved_scan.replace(SavedScan::Spent).is_none()
+            && eligible
+            && has_source
+            && state.draft_from_open
+            && !state.modal
+        {
+            state.saved_scan = Some(SavedScan::Writing(mark, Rc::from([])));
+            Some(SavedScan::Written(idx))
+        } else {
+            None
+        }
+    }
+
+    /// The scan's OnValidate starts: a save the page made before it is not the validation's.
+    pub(super) fn note_saved_scan_validating(&self, st: &St) {
+        if matches!(st.borrow().saved_scan, Some(SavedScan::Writing(..))) {
+            // A row without a readable key stays empty, which no key equals.
+            let row = self.row_key(&self.page_rec(st)).unwrap_or_default();
+            st.borrow_mut().saved_scan = Some(SavedScan::Writing(self.tx.write_log_mark(), row.into()));
+        }
+    }
+
+    /// Whether the page's `Rec` variable itself modified the row it stands on since `mark`, by the write log. A write by
+    /// another variable that `Rec` then reads is not measured, and a Commit since `mark` empties the log.
+    fn rec_modified_its_row(&self, st: &St, mark: WriteLogMark) -> bool {
+        let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else { return false };
+        let writer = Rc::as_ptr(&rec) as usize;
+        let r = rec.borrow();
+        let key = crate::sqltime::rounded_key(&table.primary_key(&r.fields));
+        self.tx.writes_since(mark).is_some_and(|writes| {
+            writes.iter().any(|w| {
+                w.kind == TxWriteKind::Modify
+                    && w.table == table.object
+                    && w.company == r.company
+                    && crate::records::same_key(&w.pk, &key)
+                    && w.by.is_some_and(|by| by.writer == writer)
+            })
+        })
+    }
+
+    /// `CurrPage.Update` on a page whose scan is running. Only `Update(false)` after `Rec` already modified its row
+    /// counts: the page's own save after the trigger is not the measured `Modify`, and an update that saves (`save`) is
+    /// not measured.
+    pub(super) fn note_saved_scan_update(&self, st: &St, save: bool) {
+        let scan = st.borrow().saved_scan.clone();
+        let next = match scan {
+            Some(SavedScan::Writing(..) | SavedScan::Updated) if save => SavedScan::Spent,
+            Some(SavedScan::Writing(mark, row))
+                if self
+                    .row_key(&self.page_rec(st))
+                    .is_ok_and(|now| Self::same_key(&now, &row))
+                    && self.rec_modified_its_row(st, mark) =>
+            {
+                SavedScan::Updated
+            }
+            _ => return,
+        };
+        st.borrow_mut().saved_scan = Some(next);
+    }
+
+    /// A scan counts only when its validation stored the page's row, then asked for `CurrPage.Update`, and left no
+    /// unsaved edit.
+    pub(super) fn finish_saved_scan(st: &St, next: SavedScan, success: bool) {
+        let mut state = st.borrow_mut();
+        let done = match state.saved_scan {
+            Some(SavedScan::Updated) => !state.dirty,
+            Some(SavedScan::Checking(_)) => true,
+            _ => false,
+        };
+        state.saved_scan = Some(
+            if success && state.trigger_errors.is_empty() && state.errors.is_empty() && done {
+                next
+            } else {
+                SavedScan::Spent
+            },
+        );
+    }
+
+    /// The structure the OpenNew reread is served on, the one corpus PRs 2104 and 2373 measured (their host page
+    /// "Probe Packing Document"; object and member names are free): exactly one page extension, which has no code,
+    /// property or subscriber, modifies no control and adds exactly one field bound to a table field; a host whose
+    /// OnAfterGetCurrRecord only copies fields of Rec into variables, without OnAfterGetRecord, subscriber or hidden
+    /// part; a scan control with OnValidate; the drilldown's part (control `link`) and exactly two other part controls,
+    /// one before and one after it, showing the same page, each shown, linked without a provider and open as a ListPart.
+    /// No control of the host has a computed property; all three parts are quiet (`quiet_part`), the ListParts also
+    /// `quiet_list`. Any other host keeps its old row (al-runner issue 12295).
+    fn saved_scan_document(&self, host: &St, link: usize, scan: usize) -> bool {
+        let engine = self.engine();
+        let object = host.borrow().object as usize;
+        let page = page_of(&engine, host);
+        let [ext] = page.extensions.as_slice() else {
+            return false;
+        };
+        let layout = &engine.program.objects[*ext];
+        let added: Vec<_> = page.controls.iter().filter(|c| c.owner.is_some()).collect();
+        let one_field = matches!(added.as_slice(), [c] if c.kind == ir::ControlKind::Field
+            && matches!(c.binding, ir::Binding::Field(_)));
+        let unmodified = page
+            .controls
+            .iter()
+            .all(|c| c.ext_modifies.is_empty() && c.ext_replaced.is_empty() && c.caption_modifies.is_empty());
+        if layout.written_routines().next().is_some()
+            || !layout.properties.is_empty()
+            || engine.events.any_subscriber_of(*ext)
+            || !one_field
+            || !unmodified
+            || !copies_rec_fields_only(&engine.program, object)
+            || engine.events.any_subscriber_of(object)
+            || !page
+                .controls
+                .get(scan)
+                .is_some_and(|c| c.trigger("onvalidate").is_some())
+            || self.declares(host, "onaftergetrecord")
+            || !literal_props(page)
+            || !host.borrow().hidden_parts.is_empty()
+        {
+            return false;
+        }
+        // A part with Visible = false is not among the open parts, so every part control of the page is read: neither it
+        // nor a group around it sets Visible to anything but true.
+        let always_shown = |mut i: usize| loop {
+            let c = &page.controls[i];
+            let shown = c
+                .prop("visible")
+                .is_none_or(|v| matches!(v, ir::PropVal::Lit(t) if t.eq_ignore_ascii_case("true")));
+            if !shown {
+                break false;
+            }
+            let Some(parent) = c.parent else { break true };
+            i = parent;
+        };
+        let parts = host.borrow().parts.clone();
+        let others: Vec<_> = page
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| c.part_page.is_some() && *i != link)
+            .collect();
+        let [(before, first), (after, second)] = others.as_slice() else {
+            return false;
+        };
+        if !(*before < link && link < *after && first.part_page == second.part_page) {
+            return false;
+        }
+        parts.iter().any(|(at, child)| *at == link && self.quiet_part(child))
+            && others.iter().all(|&(i, c)| {
+                let linked = c
+                    .part_link
+                    .as_ref()
+                    .is_some_and(|l| !l.entries.is_empty() && l.provider.is_none());
+                linked
+                    && always_shown(i)
+                    && parts.iter().any(|(at, child)| {
+                        *at == i
+                            && self.engine.object_facts[child.borrow().object as usize].page_type_lower() == "listpart"
+                            && self.is_list(child)
+                            && self.quiet_part(child)
+                            && self.quiet_list(child)
+                    })
+            })
+    }
+
+    /// A part page the host's reread runs no code of: no page extension, subscriber, page trigger or computed property.
+    fn quiet_part(&self, part: &St) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, part);
+        self.unextended_unsubscribed(part) && page.triggers.is_empty() && literal_props(page)
+    }
+
+    /// A ListPart whose refill runs no code either: no control trigger, and a source table without code, extension or
+    /// subscriber (the refill of an empty part validates the link field).
+    fn quiet_list(&self, part: &St) -> bool {
+        let engine = self.engine();
+        let Ok(table) = self.table(&self.page_rec(part)) else {
+            return false;
+        };
+        page_of(&engine, part).controls.iter().all(|c| c.triggers.is_empty())
+            && engine.program.objects[table.object as usize]
+                .written_routines()
+                .next()
+                .is_none()
+            && engine.program.objects[table.object as usize]
+                .table
+                .as_ref()
+                .is_some_and(|t| t.extensions.is_empty())
+            && !engine.events.any_subscriber_of(table.object as usize)
+    }
+}
+
+/// Every control property of the page is written as a literal: the reread evaluates computed ones.
+fn literal_props(page: &ir::Page) -> bool {
+    page.controls
+        .iter()
+        .all(|c| c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_))))
+}
+
+/// Whether the page's OnAfterGetCurrRecord has statements and each assigns a local or global variable from a field of
+/// `Rec`, so that running it again calls, writes and shows nothing.
+fn copies_rec_fields_only(program: &ir::Program, object: usize) -> bool {
+    fn field_of(e: &ir::Expr, rec: usize) -> bool {
+        match e {
+            ir::Expr::Convert(_, a) => field_of(a, rec),
+            ir::Expr::Load(ir::Place::Field(base, _)) => matches!(base.as_ref(), ir::Place::Global(g) if *g == rec),
+            _ => false,
+        }
+    }
+    let o = &program.objects[object];
+    let (Some(rec), Some(page)) = (o.rec_slot, o.page.as_ref()) else {
+        return false;
+    };
+    let Some(body) = page
+        .triggers
+        .iter()
+        .find(|(n, _)| n == "onaftergetcurrrecord")
+        .and_then(|(_, r)| o.routines.get(*r))
+    else {
+        return false;
+    };
+    let mut statements = body
+        .body
+        .stmts()
+        .iter()
+        .filter(|s| !matches!(s, ir::Stmt::Pos(_)))
+        .peekable();
+    statements.peek().is_some()
+        && statements.all(|s| match s {
+            ir::Stmt::Assign(ir::Place::Local(_), e) => field_of(e, rec),
+            ir::Stmt::Assign(ir::Place::Global(g), e) => *g != rec && Some(*g) != o.xrec_slot && field_of(e, rec),
+            _ => false,
+        })
 }

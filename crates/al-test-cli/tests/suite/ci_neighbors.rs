@@ -1,6 +1,6 @@
 //! Owner decision 2026-11-21 (ci.yml header): the job `neighbors` runs `tools/neighbor-diff.sh` on every pull request,
 //! drafts and fork pull requests included, checks the rule before it builds anything, and compares with the main
-//! binary the `corpus` job uploads on a push to main.
+//! binary the BC 29 leg of `corpus-run` uploads on a push to main.
 
 use super::ci_bc_artifacts::{before, job, read};
 
@@ -43,7 +43,7 @@ fn the_neighbor_job_checks_out_the_corpus_only_for_apps() {
 
 #[test]
 fn a_push_to_main_uploads_the_main_binary_the_neighbor_job_fetches() {
-    let corpus = job(&read(".github/workflows/ci.yml"), "corpus");
+    let corpus = job(&read(".github/workflows/ci.yml"), "corpus-run");
     before(
         &corpus,
         "cargo build --release -p alrunner-cli",
@@ -53,7 +53,7 @@ fn a_push_to_main_uploads_the_main_binary_the_neighbor_job_fetches() {
     let step = &corpus[..corpus.find("name: al-runner-main-").unwrap()];
     let condition = step.lines().rev().find(|l| l.trim_start().starts_with("if:")).unwrap();
     assert!(
-        condition.contains("github.event_name == 'push' && github.ref == 'refs/heads/main'"),
+        condition.contains("github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 29"),
         "{condition}"
     );
     assert!(upload.contains("path: target/release/al-runner"));
@@ -111,4 +111,19 @@ fn the_neighbor_job_uploads_the_head_binary_it_builds() {
             .collect()
     };
     assert_eq!(args(line), args(build), "{line}");
+}
+
+/// Issue 10692: the first run of a neighbor app on a binary that depends on the Base Application builds the compile cache
+/// of the dependency layers cold, and that build peaked at 2.9 to 3.3 GB resident (measured on 4 CPUs and on 32, builds of
+/// 2026-12-09 and 2026-12-10), over the 7/8 stop line of a 3 GB scope (`al_testrun::runtime::memory::compile_stop`).
+/// Every later run reads the cache and holds about 0.45 GB. The cap of an app run is the room for that cold build, so it
+/// stays at 6 GB. It is a ceiling on one run, not a ratchet; the other `cap` calls of the script keep their sizes.
+#[test]
+fn a_neighbor_app_run_has_room_for_the_cold_dependency_compile() {
+    let script = read("tools/neighbor-diff.sh");
+    assert!(script.contains("app_run_cap=6G"), "tools/neighbor-diff.sh");
+    assert!(
+        script.contains("cap \"$app_run_cap\" env \"${side_env[@]}\""),
+        "tools/neighbor-diff.sh"
+    );
 }

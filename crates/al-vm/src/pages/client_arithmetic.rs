@@ -271,7 +271,7 @@ impl Session {
     /// For `open_row_error`: OnAfterGetRecord or OnAfterGetCurrRecord of the first row raised at a TestPage's OpenEdit
     /// of a Card, where main closes the page (`has_to_close`). On a measured page with an Editable or Enabled of this
     /// kind, build 29.1.57326.57497 gives OnAfterGetRecord's own error there instead (neighbor page 50173 of
-    /// tests/neighbors/9694-control-expr-arithmetic; OnAfterGetCurrRecord was not run), and no cell has either. So
+    /// 9694-control-expr-arithmetic of runner PR 9710; OnAfterGetCurrRecord was not run), and no cell has either. So
     /// this keeps main's way, a failed open, and withholds only main's text: the error's text and code are not
     /// answered (`unpinned_error`), an `asserterror` keeps its pass and a read of the error refuses. No assumption is
     /// used. `None` on every other page.

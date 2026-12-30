@@ -9,7 +9,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::http::{fresh_test_response, split_url};
 use al_builtins::native::{HttpOutgoing, Signal, raise, unsupported};
-use al_builtins::value::{LibraryValue, TestHttpRequestState, TestHttpResponseState, Value};
+use al_builtins::value::{FailedRequest, LibraryValue, TestHttpRequestState, TestHttpResponseState, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -93,9 +93,10 @@ impl Session {
                     ),
                     "TestCodeunitUnhandledHttpRequest",
                 ),
-                // The request goes out for real, with no approval prompt (corpus bump 43: corpus:"Test HttpClient" and
-                // corpus:"LT CZ Http Outbound" bind no StrMenuHandler).
-                _ => real_request(&request.url),
+                // The request goes out for real: the app's stored setting or the outbound prompt decides first
+                // (`http_prompt.rs`).
+                None | Some("AllowAllOutboundRequests") => self.prompted_request(&request.url),
+                Some(_) => real_request(&request.url),
             };
         }
         if !request.url.contains("://") && !matches!(policy, Some("BlockOutboundRequests" | "AllowOutboundFromHandler"))
@@ -135,17 +136,21 @@ impl Session {
                 request_type: self.http_request_type(&request.method)?,
             }))),
         );
+        let measured = al_version::http_handler_response_measured(self.engine.target.as_ref());
         let resp = Value::Library(
             "TestHttpResponseMessage".into(),
-            Rc::new(RefCell::new(LibraryValue::TestHttpResponse(fresh_test_response()))),
+            Rc::new(RefCell::new(LibraryValue::TestHttpResponse(fresh_test_response(
+                measured,
+            )))),
         );
         let Some((answer, resp)) = self.dispatch_http_handler(req, resp)? else {
             return unsupported("the [HttpClientHandler] went away");
         };
         match answer {
             Value::Boolean(false) | Value::Null => {}
-            // The handler lets the real request go, with no approval prompt: corpus:"LT AY Http Handler"/Handler_FallThrough_ConnectionRefused
-            // and the PY_HandlerTrue_* tests (BC 29, `menu=0`), PyHttpPolicy.al:Handler_AnswersTrue_* (corpus bump 43).
+            // The handler lets the real request go. With no [StrMenuHandler] and no stored setting it goes with no prompt:
+            // corpus:"LT AY Http Handler"/Handler_FallThrough_ConnectionRefused and PyHttpPolicy.al:Handler_AnswersTrue_*
+            // (corpus bump 43). Otherwise as a request with no handler (`http_prompt.rs`).
             // Under BlockOutboundRequests the request may not go out: PZHttpBlock.al:131-155
             // (RS_PassOnHandler_ReturnsTrue_UnderBlockOutboundRequests, BC 29; the handler ran once). BC 27 and 28 are not measured
             // (the corpus discards those legs); refusing there would lose that baseline case, so they raise the same error.
@@ -160,13 +165,24 @@ impl Session {
                     "NotAllowedHttpClientHandlerFallThrough",
                 );
             }
+            // Under no policy, AllowAllOutboundRequests and AllowOutboundFromHandler the request then goes out as one no
+            // handler answers: the stored setting or the prompt decides first (corpus PR 2565, `HttpOutboundPromptRow.al`,
+            // assumption `http-outbound-prompt`).
+            Value::Boolean(true)
+                if matches!(
+                    policy,
+                    None | Some("AllowAllOutboundRequests" | "AllowOutboundFromHandler")
+                ) =>
+            {
+                return self.prompted_request(&request.url);
+            }
             Value::Boolean(true) => return real_request(&request.url),
             other => return unsupported(format!("an [HttpClientHandler] that answers {}", other.describe())),
         }
         match resp {
             Value::Library(_, cell) => match &*cell.borrow() {
                 LibraryValue::TestHttpResponse(s) => with_reason_phrase(s.clone()),
-                LibraryValue::Empty => Ok(fresh_test_response()),
+                LibraryValue::Empty => Ok(fresh_test_response(measured)),
                 _ => unsupported("an [HttpClientHandler] left something else than a TestHttpResponseMessage"),
             },
             _ => unsupported("an [HttpClientHandler] left something else than a TestHttpResponseMessage"),
@@ -175,21 +191,24 @@ impl Session {
 }
 
 /// A request that goes out for real: answered only where it fails before any connection
-/// (`al_builtins::http::failure_without_connection`), else refused, since the runtime never opens a connection (ADR-027).
-fn real_request(url: &str) -> Result<TestHttpResponseState, Signal> {
-    match al_builtins::http::failure_without_connection(url) {
-        Some((message, code)) => {
-            let mut failed = fresh_test_response();
-            failed.request_failed = true;
-            failed.failure = Some((message.into(), code.into()));
-            Ok(failed)
-        }
+/// (`al_builtins::http::failed_connection`), else refused, since the runtime never opens a connection (ADR-027).
+pub(crate) fn real_request(url: &str) -> Result<TestHttpResponseState, Signal> {
+    match al_builtins::http::failed_connection(url) {
+        Some(failed) => Ok(failed_response(failed)),
         None => unsupported(
             "an outbound HTTP request that a test handler does not answer: the runtime never opens a connection (ADR-027). \
              To run the test, bind an [HttpClientHandler] that answers the request, or set TestHttpRequestPolicy = \
              BlockOutboundRequests on the test codeunit to get BC's error for it",
         ),
     }
+}
+
+/// The state of a request no handler answered that ends as `failed`.
+pub(crate) fn failed_response(failed: FailedRequest) -> TestHttpResponseState {
+    // `answer_failed` builds the response the caller sees; this content is never read.
+    let mut state = fresh_test_response(true);
+    state.failed = Some(failed);
+    state
 }
 
 /// A response whose handler set a status but no `ReasonPhrase` gets the status's reason phrase: 200 keeps "OK"

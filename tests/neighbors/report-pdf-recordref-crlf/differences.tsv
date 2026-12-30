@@ -1,3 +1,8 @@
 # key	entry
-RNR Pdf Pair Test::PdfOfComputedCrLf	ASSUMED report-word-pdf-recordref-crlf,report-pdf-placeholder
-RNR Pdf Pairs Test::PdfOfRepeatedComputedCrLf	ASSUMED report-word-pdf-recordref-crlf,report-pdf-placeholder
+RPT Breaks Link Tests::SavePdf_RecordRef_ComputedTextWithCrLf	ASSUMED report-pdf-placeholder,report-word-pdf-recordref-crlf
+RPT Breaks Link Tests::SavePdf_RecordRef_ComputedTextWithRepeatedCrLf	ASSUMED report-pdf-placeholder,report-word-pdf-recordref-crlf
+RPT Breaks Link Tests::SavePdf_RecordRef_CrLfBoundColumn	ASSUMED report-pdf-placeholder,report-word-pdf-recordref-crlf
+RPT Breaks Link Tests::SavePdf_RecordRef_CrLfManyPairs	ASSUMED report-pdf-placeholder,report-word-pdf-recordref-crlf
+RPT Breaks Link Tests::SavePdf_RecordRef_CrLfStatement	ASSUMED report-pdf-placeholder,report-word-pdf-recordref-crlf
+RPT Breaks Link Tests::SavePdf_RecordRef_CrLfTryUnused	ASSUMED report-pdf-placeholder,report-word-pdf-recordref-crlf
+RPT Breaks Link Tests::SavePdf_RecordRef_CrLfTryUsed	ASSUMED report-pdf-placeholder,report-word-pdf-recordref-crlf

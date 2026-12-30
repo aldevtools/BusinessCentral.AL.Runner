@@ -1,3 +1,0 @@
-# key	entry
-# Main serves the cells since #9720 (assumption shadowed-ui-handler; corpus PR 1710, the reader at RpP9TwoHandlers.al:220-268),
-# so no test differs from main.

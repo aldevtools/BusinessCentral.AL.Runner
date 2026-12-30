@@ -46,6 +46,8 @@ pub enum Virtual {
     NavAppExtra,
     InstalledApplication,
     PublishedApplication,
+    /// The rows of API pages and API queries (al-vm `platform/api_web_service.rs`).
+    ApiWebService,
     /// Known to exist, not pinned: lowers, and every read is refused.
     ApiWebhookEntity,
     /// Media live in the session's media store (ADR-017); the table is not a view of it yet.
@@ -74,13 +76,15 @@ pub enum Virtual {
     /// One row per object; only a query's Metadata Blob is pinned, as the input of Microsoft's `QueryMetadataReader`
     /// (al-vm `platform/objects.rs`, `application_object_metadata_rows`).
     ApplicationObjectMetadata,
+    /// Tenant Media Set (2000000183): a read of one unused set ID finds no row; every other read and every write is refused
+    /// (al-vm `platform/mod.rs` `tenant_media_set_rows`).
+    TenantMediaSet,
     /// A table of the platform app that is not in [`REGISTRY`]: it lowers, a temporary record of it is
     /// an ordinary temporary table, and every read or write of its persistent rows is refused.
     Unprovided,
-    /// No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows Y21_Printer_NoRows).
+    /// No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows).
     Printer,
-    /// No rows, and every write refused: Table Synch. Setup (al-language-onprem metadata/TableSynchSetupRows.al:275-304, 98208
-    /// TableSynchSetup_RowsAtTestTime; no row at install either, :243-273). Insert and Delete are not measured (:20).
+    /// No rows, and every write refused: Table Synch. Setup (corpus:"MD TableSync Tests"/TableSynchSetup_RowsAtTestTime, codeunit 98208; no row at install either, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerDatabase, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerCompany). Insert and Delete are not measured (the file header of corpus:"MD TableSync Tests").
     TableSynchSetup,
     /// One row, the server instance the session runs on (al-language-onprem
     /// metadata/platform-tables/Y21EnvColumnsOnPrem.al:276-301 Y21_ServerInstance_OwnRow).
@@ -250,6 +254,11 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
         Provider::Virtual(Virtual::QueryMetadata),
     ),
     (
+        2_000_000_193,
+        "Api Web Service",
+        Provider::Virtual(Virtual::ApiWebService),
+    ),
+    (
         2_000_000_140,
         "Event Subscription",
         Provider::Virtual(Virtual::EventSubscription),
@@ -269,9 +278,14 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     (2_000_000_288, "Code Coverage Test Lookup", Provider::Stored),
     (2_000_000_289, "Code Coverage Tests Run", Provider::Stored),
     (2_000_000_184, "Tenant Media", Provider::Virtual(Virtual::TenantMedia)),
+    (
+        2_000_000_183,
+        "Tenant Media Set",
+        Provider::Virtual(Virtual::TenantMediaSet),
+    ),
     (2_000_000_181, "Media", Provider::Virtual(Virtual::Media)),
     // An ordinary table: rows inserted, read by code (also lower case), duplicate Insert false, Count and DeleteAll
-    // (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob QX_MediaResources_ImportStreamAndBlob). The rows a tenant
+    // (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob). The rows a tenant
     // holds before any AL runs (corpus:"LT PT Cloud Tables"/QX_MediaResources_FreshTenantCodes) and the Tenant Media row of its media (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob) are refused elsewhere.
     (2_000_000_182, "Media Resources", Provider::Stored),
     (2_000_000_121, "User Property", Provider::Stored),
@@ -323,7 +337,7 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     // Empty on the corpus containers, and ordinary stored tables (corpus master metadata/platform-tables/
     // corpus:"LT Y35 Webhook Tables" and corpus:"LT Y35 MCP Tool Table", onprem): Webhook Subscription and Webhook Notification take Insert, a duplicate Insert (false),
     // filters, Delete(true) and DeleteAll, and keep the rows as written, except that the platform fills a blank
-    // "Application ID" of a subscription with 'NAV' (al-vm records.rs `webhook_application_id`). MCP Configuration Tool
+    // "Application ID" of a subscription with the application identifier (al-vm records/platform_rows.rs `webhook_application_id`). MCP Configuration Tool
     // takes Insert, Get, GetBySystemId, Modify, ModifyAll and Delete without a parent or object check; a Delete of an MCP
     // Configuration with tools differs by major and is refused (al-vm records.rs `stored_platform_check`).
     // Privacy Notice Approval (Cloud, main suite:
@@ -381,7 +395,7 @@ pub const LATER_MAJORS: &[(u32, &str, Provider)] = &[
 
 /// The registered tables of scope OnPrem whose `RecordRef.Open` depends on the target of the app that opens them
 /// (`al-vm` refs/open_target.rs): an OnPrem app opens them; from a Cloud app Document Service Scenario fails from BC 28 on
-/// and opens on BC 27 (al-language-onprem corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip, corpus:"LT PT Cloud Runner OnPrem"/CloudRunner_RefusesOnPremTables CloudRunner_RefusesOnPremTables),
+/// and opens on BC 27 (al-language-onprem corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip, corpus:"LT PT Cloud Runner OnPrem"/CloudRunner_RefusesOnPremTables),
 /// and the others are not pinned and refuse. A new provider of an OnPrem-scope table is added here with its registry row.
 pub const ONPREM_OPEN_BY_TARGET: &[u32] = &[
     2_000_000_112,
@@ -399,6 +413,284 @@ pub fn provider(id: u32) -> Option<Provider> {
         .chain(LATER_MAJORS)
         .find(|(i, _, _)| *i == id)
         .map(|(_, _, p)| *p)
+}
+
+/// What a changed object must differ in for a platform table to differ (`--affected`, ADR-050 decision 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    /// Anything of the object.
+    Object,
+    /// Its row of AllObj (`al-vm` `listed_facts`): type, id, name and what else that row serves.
+    Listed,
+    /// Its row of AllObjWithCaption, and for an extension the row of the object it extends.
+    Captioned,
+    /// Its row of CodeUnit Metadata (a codeunit) or of Table Metadata (a table) (`al-vm` `metadata_fact`).
+    Metadata,
+}
+
+/// Which objects a platform table shows: what its rows are made from, or what a write to it checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rows {
+    /// The objects of every kind.
+    Every(Shown),
+    /// The objects of these kinds, as `ObjKind::label` names them. An empty list: no object.
+    Kinds(&'static [(&'static str, Shown)]),
+}
+
+/// No object: the rows are host facts, apps, constants of a fresh tenant, or what AL code wrote.
+const NO_OBJECT: Rows = Rows::Kinds(&[]);
+/// All Profile: the profiles, their extensions (kind `object`) and the page a RoleCenter names (`al-vm`
+/// `platform/profiles.rs`, `profile_seeds`). Tenant Profile Setting: its seed rows and each write are linked to the
+/// All Profile row (`platform/profile_settings.rs`, `tenant_profile_setting_check`). Tenant Profile and Tenant Profile
+/// Page Metadata: their writes are checked against the profile rows (`platform/profiles.rs`).
+const PROFILES: Rows = Rows::Kinds(&[
+    ("profile", Shown::Object),
+    ("object", Shown::Object),
+    ("page", Shown::Object),
+]);
+/// Tenant Report Layout and Tenant Report Layout Cfg: an Insert reads whether the report exists, its ProcessingOnly
+/// and the layouts of the report and of its extensions (`al-vm` `tenant_layouts.rs`, `tenant_layout_cfg.rs` `cfg_part`).
+const REPORTS: Rows = Rows::Kinds(&[("report", Shown::Object), ("reportextension", Shown::Object)]);
+
+/// Per registered platform table, stored or virtual, which objects it shows: a change of another object leaves every
+/// row and every write check of the table as it was (`--affected`, ADR-050 decision 4). The one owner of that answer.
+/// Each entry is what the table's provider, seed and write checks in `al-vm` read. A registered table without an
+/// entry can show an object of any kind (`tests::the_tables_without_row_kinds`); a table the registry does not hold
+/// shows none ([`row_kinds`]).
+pub const ROW_KINDS: &[(u32, Rows)] = &[
+    (2_000_000_038, Rows::Every(Shown::Listed)),
+    (2_000_000_058, Rows::Every(Shown::Captioned)),
+    // CodeUnit Metadata: one row per codeunit; TableNo is the id of the table it names (`platform/objects.rs`).
+    (
+        2_000_000_137,
+        Rows::Kinds(&[("codeunit", Shown::Metadata), ("table", Shown::Listed)]),
+    ),
+    // Table Metadata: one row per table; LookupPageId and DrillDownPageId are the id of the page they name, and
+    // DataCaptionFields names fields a table extension can add.
+    (
+        2_000_000_136,
+        Rows::Kinds(&[
+            ("table", Shown::Metadata),
+            ("tableextension", Shown::Object),
+            ("page", Shown::Listed),
+        ]),
+    ),
+    // Field: the fields of tables and table extensions and, for OptionString, the members of enums and their
+    // extensions (`platform/fields.rs`). Key: the keys of tables and table extensions.
+    (
+        2_000_000_041,
+        Rows::Kinds(&[
+            ("table", Shown::Object),
+            ("tableextension", Shown::Object),
+            ("enum", Shown::Object),
+            ("enumextension", Shown::Object),
+        ]),
+    ),
+    (
+        2_000_000_063,
+        Rows::Kinds(&[("table", Shown::Object), ("tableextension", Shown::Object)]),
+    ),
+    (2_000_000_178, PROFILES),
+    (2_000_000_083, PROFILES),
+    (2_000_000_177, PROFILES),
+    (2_000_000_187, PROFILES),
+    (2_000_000_232, REPORTS),
+    (2_000_000_249, REPORTS),
+    // Device: an Insert asks whether a subscriber of its insert events exists, before any event is raised (`al-vm`
+    // `records.rs`, `device_write`). Only codeunits hold subscribers.
+    (2_000_000_130, Rows::Kinds(&[("codeunit", Shown::Object)])),
+    // Api Web Service: the API pages and API queries (`platform/api_web_service.rs`).
+    (
+        2_000_000_193,
+        Rows::Kinds(&[("page", Shown::Object), ("query", Shown::Object)]),
+    ),
+    // Host facts and generated rows (`platform/host_tables.rs`, `identity.rs`, `integer.rs`, `date.rs`): Integer,
+    // Date, Session, Active Session, Feature Key, Printer, Table Synch. Setup, Server Instance, Time Zone, Windows
+    // Language, Language Selection.
+    (2_000_000_026, NO_OBJECT),
+    (2_000_000_007, NO_OBJECT),
+    (2_000_000_009, NO_OBJECT),
+    (2_000_000_110, NO_OBJECT),
+    (2_000_000_211, NO_OBJECT),
+    (2_000_000_039, NO_OBJECT),
+    (2_000_000_135, NO_OBJECT),
+    (2_000_000_112, NO_OBJECT),
+    (2_000_000_164, NO_OBJECT),
+    (2_000_000_045, NO_OBJECT),
+    (2_000_000_050, NO_OBJECT),
+    // The apps of the program, not their objects (`platform/apps.rs`): NAV App Installed App, NAV App Extra,
+    // Installed Application, Published Application.
+    (2_000_000_153, NO_OBJECT),
+    (2_000_000_157, NO_OBJECT),
+    (2_000_000_212, NO_OBJECT),
+    (2_000_000_206, NO_OBJECT),
+    // The stored tables that hold only constants of a fresh tenant (`platform/seed.rs`) and what AL code or a step of
+    // the runtime wrote, and whose write checks read no object (`records/platform_rows.rs`, `table_op_checks`): the
+    // code that writes a row selects by the other rules.
+    (2_000_000_196, NO_OBJECT),
+    (2_000_000_237, NO_OBJECT),
+    (2_000_000_078, NO_OBJECT),
+    (2_000_000_189, NO_OBJECT),
+    (2_000_000_006, NO_OBJECT),
+    (2_000_000_120, NO_OBJECT),
+    (2_000_000_053, NO_OBJECT),
+    (2_000_000_068, NO_OBJECT),
+    (2_000_000_095, NO_OBJECT),
+    (2000000159, NO_OBJECT),
+    (2000000073, NO_OBJECT),
+    (2_000_000_165, NO_OBJECT),
+    (2_000_000_166, NO_OBJECT),
+    (2_000_000_253, NO_OBJECT),
+    (2_000_000_182, NO_OBJECT),
+    (2_000_000_121, NO_OBJECT),
+    (2_000_000_175, NO_OBJECT),
+    (2_000_000_096, NO_OBJECT),
+    (2_000_000_098, NO_OBJECT),
+    (2_000_000_076, NO_OBJECT),
+    (2_000_000_168, NO_OBJECT),
+    (2_000_000_132, NO_OBJECT),
+    (2_000_000_205, NO_OBJECT),
+    (2_000_000_201, NO_OBJECT),
+    (2_000_000_146, NO_OBJECT),
+    (2_000_000_233, NO_OBJECT),
+    (2_000_000_179, NO_OBJECT),
+    (2_000_000_255, NO_OBJECT),
+    (2_000_000_114, NO_OBJECT),
+    (2_000_000_170, NO_OBJECT),
+    (2_000_000_115, NO_OBJECT),
+    (2_000_000_228, NO_OBJECT),
+    (2_000_000_199, NO_OBJECT),
+    (2_000_000_194, NO_OBJECT),
+    (2_000_000_293, NO_OBJECT),
+    (2_000_000_238, NO_OBJECT),
+    (2_000_000_144, NO_OBJECT),
+    (2_000_000_080, NO_OBJECT),
+    (2_000_000_145, NO_OBJECT),
+    (2_000_000_297, NO_OBJECT),
+    (2_000_000_292, NO_OBJECT),
+    (2_000_000_248, NO_OBJECT),
+];
+
+/// Which objects platform table `id` shows ([`ROW_KINDS`]). `None`: a registered table without an entry, which can
+/// show any object. A table the registry does not hold shows none: `al-vm` refuses every read of a platform table
+/// without a provider (`Virtual::Unprovided`), and a table of an app holds only what AL code wrote.
+pub fn row_kinds(id: u32) -> Option<Rows> {
+    match provider(id) {
+        None => Some(NO_OBJECT),
+        Some(_) => ROW_KINDS.iter().find(|(t, _)| *t == id).map(|(_, rows)| *rows),
+    }
+}
+
+impl Virtual {
+    /// Whether BC computes the rows of this table too: `Query.Open` over it raises (al-vm `query_opening.rs`). The
+    /// others are tables of the database in BC, and a query opens over them.
+    const fn computed_by_bc(self) -> bool {
+        match self {
+            Virtual::Integer
+            | Virtual::Date
+            | Virtual::Session
+            | Virtual::AllObj
+            | Virtual::AllObjWithCaption
+            | Virtual::CodeunitMetadata
+            | Virtual::TableMetadata
+            | Virtual::Field
+            | Virtual::FeatureKey
+            | Virtual::Key
+            | Virtual::PageMetadata
+            | Virtual::PageControlField
+            | Virtual::Printer
+            | Virtual::TableSynchSetup
+            | Virtual::TimeZone
+            | Virtual::WindowsLanguage
+            | Virtual::LanguageSelection
+            | Virtual::LicensePermission
+            | Virtual::NavAppExtra
+            | Virtual::ApiWebhookEntity
+            | Virtual::ApiWebService
+            | Virtual::MetadataPermissionSet
+            | Virtual::PermissionSet
+            | Virtual::AggregatePermissionSet
+            | Virtual::MetadataPermissionSetRel
+            | Virtual::MetadataPermission
+            | Virtual::ExpandedPermission
+            | Virtual::Permission
+            | Virtual::ReportLayoutList
+            | Virtual::ReportMetadata
+            | Virtual::ReportDataItems
+            | Virtual::XmlPortMetadata
+            | Virtual::QueryMetadata
+            | Virtual::EventSubscription
+            | Virtual::PageAction
+            | Virtual::TableRelations => true,
+            Virtual::ActiveSession
+            | Virtual::ServerInstance
+            | Virtual::NavAppInstalledApp
+            | Virtual::InstalledApplication
+            | Virtual::PublishedApplication
+            | Virtual::ApplicationObjectMetadata
+            | Virtual::TenantMedia
+            | Virtual::TenantMediaSet
+            | Virtual::Media => false,
+            // Not a table, and a table [`COMPUTED_BY_BC`] answers for.
+            Virtual::PermissionSetAssignable | Virtual::Unprovided => false,
+        }
+    }
+}
+
+/// The tables BC computes that have no computed-table provider above: the ones the runtime stores, then the ones it does
+/// not provide.
+const COMPUTED_BY_BC: &[u32] = &[
+    2_000_000_049,
+    2_000_000_178,
+    2_000_000_288,
+    2_000_000_289,
+    2_000_000_020,
+    2_000_000_022,
+    2_000_000_028,
+    2_000_000_029,
+    2_000_000_040,
+    2_000_000_044,
+    2_000_000_048,
+    2_000_000_055,
+    2_000_000_085,
+    2_000_000_103,
+    2_000_000_154,
+    2_000_000_171,
+    2_000_000_172,
+    2_000_000_202,
+    2_000_000_204,
+    2_000_000_223,
+    2_000_000_225,
+    2_000_000_227,
+    2_000_000_229,
+    2_000_000_235,
+    2_000_000_236,
+    2_000_000_243,
+    2_000_000_244,
+    2_000_000_246,
+    2_000_000_247,
+    2_000_000_260,
+    2_000_000_261,
+    2_000_000_262,
+    2_000_000_263,
+    2_000_000_264,
+    2_000_000_274,
+    2_000_000_275,
+    2_000_000_276,
+    2_000_000_277,
+    2_000_000_278,
+    2_000_000_282,
+    2_000_000_299,
+    2_000_000_300,
+];
+
+/// Whether platform table `id` is a virtual table of BC, measured by `Query.Open` over it (assumption
+/// `query-over-virtual-table`). A table that was not measured is not one.
+pub fn computed_by_bc(id: u32) -> bool {
+    match provider(id) {
+        Some(Provider::Virtual(v)) => v.computed_by_bc(),
+        Some(Provider::Stored) | None => COMPUTED_BY_BC.contains(&id),
+    }
 }
 
 /// The computed-table provider of platform table `id`, if it is one.
@@ -462,6 +754,18 @@ pub const PINNED_TABLES: &[u32] = &[
 /// gives, as file:line under `corpus/tests/`). Where the provider answers only some rows (a declared property
 /// that no test pins), the other rows hold `Value::Unknown`, and the comment says so.
 pub const PINNED_ELSEWHERE: &[(u32, &str, &str)] = &[
+    // AllObj and AllObjWithCaption. Name, a column of BC 29 that the corpus names only under `BC29PLUS` (the list is generated
+    // with the symbols of BC 27); unknown for the object types no test measures (al-vm objects.rs `name_value`).
+    (
+        2_000_000_038,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:302",
+    ),
+    (
+        2_000_000_058,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:304",
+    ),
     // Application Object Metadata. Metadata of a query: present, and what QueryMetadataReader.FromStream reads from it
     // (System Application through Base Application's ODataUtility.GetTenantWebServiceMetadata). Its bytes stay opaque.
     (
@@ -753,7 +1057,18 @@ pub const PINNED_ELSEWHERE: &[(u32, &str, &str)] = &[
 /// before its pin lands, docs/agents/brief.md): they read as pinned ones, and a read lowered from AL code marks the
 /// assumption (`assumption_of_column`). When the bump lands, each moves to `PINNED_ELSEWHERE` (or the generated list) and
 /// its assumption is deleted. As (table id, field id, assumption).
-pub const AWAITING_COLUMNS: &[(u32, u32, crate::assumptions::Assumption)] = &[];
+pub const AWAITING_COLUMNS: &[(u32, u32, crate::assumptions::Assumption)] = &[
+    (
+        2000000063,
+        6,
+        crate::assumptions::Assumption::KeyTableDeclaredKeyProperties,
+    ),
+    (
+        2000000063,
+        8,
+        crate::assumptions::Assumption::KeyTableDeclaredKeyProperties,
+    ),
+];
 
 /// The assumption a read of column `field` of platform table `table` rests on (`AWAITING_COLUMNS`).
 pub fn assumption_of_column(table: u32, field: u32) -> Option<crate::assumptions::Assumption> {
@@ -803,6 +1118,56 @@ pub const SYSTEM_OBJECT_BASE: u32 = 2_000_000_000;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The registered tables without an entry in `ROW_KINDS`: a reader of one runs on any change (`--affected`). A new
+    /// registered table shows up here until its entry says which objects it shows. The three coverage tables hold a
+    /// row per code line of every object; the others are computed from objects and not read through yet.
+    #[test]
+    fn the_tables_without_row_kinds() {
+        let mut without: Vec<&str> = REGISTRY
+            .iter()
+            .chain(LATER_MAJORS)
+            .filter(|(id, _, _)| row_kinds(*id).is_none())
+            .map(|(_, name, _)| *name)
+            .collect();
+        without.sort();
+        assert_eq!(
+            without,
+            [
+                "API Webhook Entity",
+                "Aggregate Permission Set",
+                "Application Object Metadata",
+                "Code Coverage",
+                "Code Coverage Test Lookup",
+                "Code Coverage Tests Run",
+                "Event Subscription",
+                "Expanded Permission",
+                "License Permission",
+                "Media",
+                "Metadata Permission",
+                "Metadata Permission Set",
+                "Metadata Permission Set Rel.",
+                "Page Action",
+                "Page Control Field",
+                "Page Metadata",
+                "Permission",
+                "Permission Set",
+                "Query Metadata",
+                "Report Data Items",
+                "Report Layout List",
+                "Report Metadata",
+                "Table Relations Metadata",
+                "Tenant Media",
+                "Tenant Media Set",
+                "XmlPort Metadata",
+            ]
+        );
+        // Every entry names a registered table, once.
+        for (i, (id, _)) in ROW_KINDS.iter().enumerate() {
+            assert!(provider(*id).is_some(), "{id} is not registered");
+            assert!(ROW_KINDS[..i].iter().all(|(other, _)| other != id), "{id} twice");
+        }
+    }
 
     #[test]
     fn ids_are_unique_system_ids() {

@@ -16,8 +16,8 @@ use super::*;
 fn unread(v: &Value) -> Option<String> {
     match v {
         Value::Unknown(why) => Some(why.to_string()),
-        Value::PlaceholderSize(m, _) => Some(al_builtins::placeholder_output::size_refusal_text(
-            m,
+        Value::PlaceholderSize(n) => Some(al_builtins::placeholder_output::size_refusal_text(
+            &n.mark,
             "a record filter or sort on a field holding the value",
         )),
         _ => None,

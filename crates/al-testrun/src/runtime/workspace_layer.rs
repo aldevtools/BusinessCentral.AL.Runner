@@ -171,7 +171,10 @@ impl Layer {
                 i.n_cached
             ),
             granted: {
-                let mut ids = super::internals_grant::granted_app_ids(i.apps, i.manifests);
+                let mut ids: Vec<String> = super::internals_grant::internals_grants(i.apps, i.manifests)
+                    .into_iter()
+                    .map(|(from, to)| format!("{from}>{to}"))
+                    .collect();
                 ids.sort();
                 ids
             },
@@ -329,7 +332,7 @@ impl Layer {
             }
         };
         std::mem::take(kinds);
-        ws.set_user_name_fields_for(catalog.bc_major());
+        ws.set_bc_major(catalog.bc_major());
         lowered.timings.load = started.elapsed();
         if let (Some(r), Some(l)) = (report.as_mut(), layers.as_ref()) {
             r.objects = l.len();

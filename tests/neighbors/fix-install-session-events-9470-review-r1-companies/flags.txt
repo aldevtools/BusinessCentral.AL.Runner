@@ -1,3 +1,0 @@
-# Two declared companies, no backup data: the dependency apps' Company Triggers subscribers run only in the session company.
---companies
-CRONUS International Ltd.,IS R1 Other Co
