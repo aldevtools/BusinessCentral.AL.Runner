@@ -1,6 +1,5 @@
 //! Lowering of calls.
 use super::*;
-use crate::own_named_page_methods::selection_beside_own;
 use al_syntax::ast::NodeText;
 
 /// Whether `r` is the bare name `CurrPage`.
@@ -21,15 +20,29 @@ impl Lowerer<'_> {
             self.coverage_test_id_call(id, receiver, args)?;
             self.moved_stub_method(id, receiver, args.len())?;
             let currpage = receiver.is_some_and(is_currpage_name);
-            // A variable receiver runs the own procedure, so only `CurrPage` and bare names are asked.
-            if (currpage || receiver.is_none())
-                && let Some(a) = crate::own_named_page_methods::beside_own_gate(self.ws, self.oi, id, currpage, node)?
-            {
+            let beside_own = match receiver {
+                Some(r) if !currpage => self.page_variable_selection_beside_own(id, r),
+                _ => crate::own_named_page_methods::beside_own_gate(self.ws, self.oi, id, currpage, node)?,
+            };
+            if let Some(a) = beside_own {
                 self.assume(a);
             }
         }
         self.own_named_caption(node, receiver, resolution.as_ref())?;
         Ok(resolution)
+    }
+
+    /// The assumption of the platform `SetSelectionFilter` on the page variable `receiver` whose page declares an own one.
+    fn page_variable_selection_beside_own(&self, id: &str, receiver: &SyntaxNode) -> Option<Assumption> {
+        if id != "Page.SetSelectionFilter#1" || receiver.kind() != SyntaxKind::NameRef {
+            return None;
+        }
+        let Ty::Object(ObjKind::Page, name) = self.ty_ref(receiver) else {
+            return None;
+        };
+        let page = self.resolve_obj(ObjKind::Page, name).ok()?;
+        crate::own_named_page_methods::declares_selection(self.ws, page)
+            .then_some(Assumption::OwnProcedureBesidePageMethod)
     }
 
     /// `own_named_caption` for `target`, the target of an assignment.
@@ -1183,8 +1196,6 @@ impl Lowerer<'_> {
                     out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Text(places))));
                     out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(mode))));
                 }
-                let currpage = receiver_node.as_ref().is_some_and(is_currpage_name);
-                out.extend(selection_beside_own(self.ws, self.oi, &id, currpage, node)?);
                 let lowered = ir::Expr::Builtin {
                     id: builtin_id(&emit_id)?,
                     receiver,

@@ -3434,19 +3434,17 @@ codeunit 50997 T {{
     (outcome, marks)
 }
 
-/// al-runner issue 12339: the table mismatch error is measured beside an own `SetSelectionFilter` only.
+/// al-runner issue 12339: the table mismatch error does not depend on an own `SetSelectionFilter` (corpus PR 3022, cell
+/// Mis_MSN_Empty:600).
 #[test]
-fn selection_into_another_table_without_an_own_declaration_is_refused() {
+fn selection_into_another_table_without_an_own_declaration_raises() {
     let (outcome, marks) = own_method_outcome(
         "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetSelectionFilter(R); end;",
         "",
-        "asserterror P.Check.Invoke();",
+        "asserterror P.Check.Invoke(); if GetLastErrorText() <> 'The table IDs do not match.' then Error(GetLastErrorText()); if GetLastErrorCode() <> 'TestWrapped:TableIdMismatch' then Error(GetLastErrorCode());",
     );
-    assert!(
-        matches!(&outcome, Outcome::NotRun(why) if why.contains("another table (not pinned)")),
-        "{outcome:?}"
-    );
-    assert!(marks.is_empty(), "{marks:?}");
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert_eq!(marks.len(), 1, "{marks:?}");
 }
 
 /// al-runner issue 12339: a call the own procedure cannot take reached the platform method before, mark-free.
@@ -3461,29 +3459,30 @@ fn selection_beside_an_own_parameterless_procedure_carries_no_mark() {
     assert!(marks.is_empty(), "{marks:?}");
 }
 
-/// al-runner issue 12339: `SetRecord` is measured with records of the page's table only; another record table keeps
-/// the own procedure.
+/// al-runner issue 12339: extension code runs the platform `SetRecord`, also beside an own one for another table that the
+/// call would fit (corpus PR 3022, cell E2_Set:222).
 #[test]
-fn extension_set_record_of_another_table_keeps_the_own_procedure() {
+fn extension_set_record_of_another_table_runs_the_platform_method() {
     let (outcome, marks) = own_method_outcome(
         "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetRecord(R); end;",
         "local procedure SetRecord(var R: Record \"Own Other\") begin Error('the own procedure ran'); end;",
-        "asserterror P.Check.Invoke(); if GetLastErrorText() <> 'the own procedure ran' then Error(GetLastErrorText());",
+        "P.Check.Invoke();",
     );
     assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
-    assert!(marks.is_empty(), "{marks:?}");
+    assert_eq!(marks.len(), 1, "{marks:?}");
 }
 
-/// al-runner issue 12339: the runner does not run the platform `Activate()`, so an extension's own one keeps running.
+/// al-runner issue 12339: extension code runs the platform `Activate()` beside its own public one, and on a Card the test
+/// opened that is an unhandled page (corpus PR 3022, cell Access_XPu:500).
 #[test]
-fn extension_public_activate_still_runs_the_own_procedure() {
+fn extension_public_activate_runs_the_platform_method() {
     let (outcome, marks) = own_method_outcome(
         "trigger OnAction() begin CurrPage.Activate(); end;",
         "procedure Activate() begin Error('the own procedure ran'); end;",
-        "asserterror P.Check.Invoke(); if GetLastErrorText() <> 'the own procedure ran' then Error(GetLastErrorText());",
+        "asserterror P.Check.Invoke(); if not GetLastErrorText().StartsWith('Unhandled UI: Page ') then Error(GetLastErrorText()); if GetLastErrorCode() <> 'TestWrapped:MissingUIHandler' then Error(GetLastErrorCode());",
     );
     assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
-    assert!(marks.is_empty(), "{marks:?}");
+    assert_eq!(marks.len(), 1, "{marks:?}");
 }
 
 #[test]

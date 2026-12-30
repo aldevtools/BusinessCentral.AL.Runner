@@ -100,6 +100,28 @@ impl Session {
         host.is_some_and(|h| h.borrow().hidden_parts.iter().any(|(_, c)| Rc::ptr_eq(c, st)))
     }
 
+    /// The platform `CurrPage.Activate` on a page that is shown (corpus PR 3022): a Card or List the test opened, and a Card
+    /// under Page.RunModal, is an unhandled page; a hosted ListPart and a Card under Page.Run activate. `Activate(true)`
+    /// was not measured on a page AL code ran.
+    pub(in crate::pages) fn activate_shown(&self, st: &St, refresh: bool) -> Result<(), Signal> {
+        use al_builtins::assumptions::{Assumption, assume};
+        use al_ir::PageType::{Card, List, Other};
+        let s = st.borrow();
+        let page_type = self.engine.object_facts[s.object as usize].page_type.as_ref();
+        let by_test = s.opened_by_test && s.host.is_none() && matches!(page_type, Some(Card | List));
+        let run_card = s.modal && !refresh && page_type == Some(&Card);
+        let part = s.host.is_some() && matches!(page_type, Some(Other(t)) if t == "listpart");
+        if !(by_test || run_card || part) {
+            return unsupported("Page.Activate on a page the test client shows (not pinned)");
+        }
+        assume(Assumption::OwnProcedureBesidePageMethod);
+        if part || (run_card && s.page_run.is_some()) {
+            return Ok(());
+        }
+        let id = self.engine.program.objects[s.object as usize].id.unwrap_or_default();
+        Err(error_code(format!("Unhandled UI: Page {id}"), "MissingUIHandler"))
+    }
+
     /// A Page variable the test client does not show: it never ran, or its page closed. Not a part, not a typed handler's page.
     pub(in crate::pages) fn page_var_not_shown(&self, st: &St) -> bool {
         let s = st.borrow();

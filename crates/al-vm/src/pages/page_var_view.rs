@@ -9,12 +9,36 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
+    /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022, cell
+    /// E5_View:122). Every other page keeps the view it is handed.
+    fn view_of_another_table(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
+        let object = st.borrow().object as usize;
+        let shown = st.borrow().open && st.borrow().opened_by_test && st.borrow().host.is_none();
+        let card = self.engine.object_facts[object].page_type == Some(al_ir::PageType::Card);
+        if !(shown && card && self.has_source(st)) {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        if rec.borrow().table == r.borrow().table {
+            return Ok(());
+        }
+        let (page, other) = (self.table(&rec)?.name.clone(), self.table(r)?.name.clone());
+        assume(Assumption::OwnProcedureBesidePageMethod);
+        Err(error_code(
+            format!(
+                "Copying all filters at once can only be done between records that belong to the same table.\\\\Table: {page} <-- {other}\\\\Copy the necessary filters individually."
+            ),
+            "CSide",
+        ))
+    }
+
     /// `P.SetTableView(Rec)` hands the page variable the view of Rec (filters and sorting) but not its position, so the page opens
     /// on its first row (corpus:"Test Modal New Row Line": ReEditable_LookupModeTrue_HasNoNewRowLine,
     /// Plain_LookupModeFalse_HasTheNewRowLine). The marks and MarkedOnly go with the view: the page shows only the marked rows, also
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
+        self.view_of_another_table(st, r)?;
         self.build_next_form(st)?;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));

@@ -1131,12 +1131,8 @@ impl Session {
                 let Value::Record(src) = inst.borrow().globals[slot].clone() else {
                     return unsupported("Page.SetSelectionFilter: the page's Rec is no record");
                 };
-                let beside_own = args.len() == 2;
                 if src.borrow().table != dst.borrow().table {
-                    if !(beside_own && self.selection_table_mismatch_measured(st, &src, dst)) {
-                        return unsupported("Page.SetSelectionFilter into a record of another table (not pinned)");
-                    }
-                    // Measured beside an own `SetSelectionFilter`, where BC runs this method (corpus PR 3022).
+                    // On `CurrPage` and on a page variable, on a row and on none (corpus PR 3022).
                     assume(Assumption::OwnProcedureBesidePageMethod);
                     return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
                 }
@@ -1399,7 +1395,7 @@ impl Session {
             //   Activate_LiteralInvisible_OpenEdit, corpus:"LT HP Activate Tests"/Activate_ExprInvisible_OpenEdit);
             // - the page of a typed ModalPageHandler (`var P: Page`), with and without Refresh
             //   (corpus:"LT P94 Page Modal"/Activate_InsideModalHandler, corpus:"LT P94 Page Modal"/Activate_InsideModalHandlerRefresh ..Refresh).
-            // A page the test client shows, and a Refresh of an open page whose row triggers would run again, are not pinned.
+            // A shown page: `activate_shown`. A Refresh of an open page whose row triggers would run again is not pinned.
             PageMethod::Activate if method.recv() == PageRecv::Page => {
                 let refresh = matches!(args.first(), Some(Value::Boolean(true)));
                 let (open, typed) = {
@@ -1410,7 +1406,7 @@ impl Session {
                     return Ok(Value::Boolean(true));
                 }
                 if !(typed || self.is_hidden_part(st)) {
-                    return unsupported("Page.Activate on a page the test client shows (not pinned)");
+                    self.activate_shown(st, refresh)?;
                 }
                 if refresh
                     && [
@@ -1516,19 +1512,6 @@ impl Session {
     }
 
     /// Whether the open page `st` hands its selection to a record `dst` without filters whose table holds no row.
-    fn selection_table_mismatch_measured(&mut self, st: &St, src: &Rec, dst: &Rec) -> bool {
-        // The measured page state (corpus PR 3022, codeunit "OPM2 Own Method Tests"): a Card opened for view, its
-        // source table and the other table empty, a record without filters.
-        let object = st.borrow().object as usize;
-        self.engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
-            && st.borrow().host.is_none()
-            && st.borrow().mode == super::state::PageMode::View
-            && st.borrow().cursor != Cursor::Row
-            && !src.borrow().temporary
-            && self.selection_into_empty_table(st, src)
-            && self.selection_into_empty_table(st, dst)
-    }
-
     fn selection_into_empty_table(&mut self, st: &St, dst: &Rec) -> bool {
         st.borrow().open
             && dst.borrow().filters.is_empty()

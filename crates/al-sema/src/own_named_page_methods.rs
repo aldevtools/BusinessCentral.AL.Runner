@@ -13,9 +13,11 @@ use crate::workspace::{ObjKind, Workspace};
 //
 // A procedure named like a platform method does not hide it from `CurrPage` in the code of the page or of a page
 // extension, whatever its access modifier, attributes, return value or the number of procedures of the name. In page
-// code `Close`, `SetTableView`, `SetRecord` and `GetRecord` run the own procedure. Bare calls and page variables run
-// the procedure (bare `Update(false)` apart). The cells are those of assumption own-procedure-beside-page-method; the
-// page type never changed an answer. `Activate` keeps the procedure lookup: the runner does not run the platform form.
+// code `Close`, `SetTableView`, `SetRecord` and `GetRecord` run the own procedure, whatever record the call passes, and
+// `Activate` runs it where [`page_code_activate_names_platform`] says no. Bare calls run the procedure (bare
+// `Update(false)` apart). So do page variables, apart from `SetSelectionFilter`
+// ([`page_variable_selection`]). The cells are those of assumption own-procedure-beside-page-method; the page type never
+// changed an answer.
 
 /// The methods `CurrPage` runs beside an own procedure of the name, each with the fewest and most arguments the
 /// platform method takes.
@@ -29,7 +31,8 @@ const PLATFORM_IN_ALL_CODE: [(&str, usize, usize); 6] = [
 ];
 
 /// Those `CurrPage` runs so in page extension code only; page code runs the own procedure.
-const PLATFORM_IN_EXTENSION_CODE: [(&str, usize, usize); 4] = [
+const PLATFORM_IN_EXTENSION_CODE: [(&str, usize, usize); 5] = [
+    ("activate", 0, 1),
     ("close", 0, 0),
     ("settableview", 1, 1),
     ("setrecord", 1, 1),
@@ -87,7 +90,11 @@ fn measured_beside_own(
     // Every bare call of a page asks: a name no cell measured skips the routine scan.
     let &(name, fewest, most) = PLATFORM_IN_ALL_CODE
         .iter()
-        .chain(PLATFORM_IN_EXTENSION_CODE.iter().filter(|_| extension))
+        .chain(
+            PLATFORM_IN_EXTENSION_CODE
+                .iter()
+                .filter(|(m, ..)| extension || *m == "activate"),
+        )
         .find(|(m, ..)| member.eq_ignore_ascii_case(m))?;
     // The procedures of the name the code sees.
     let own: Vec<(usize, ast::Routine)> = std::iter::once(code_obj)
@@ -102,10 +109,9 @@ fn measured_beside_own(
         })
         .collect();
     // Where no own procedure takes a count the platform method takes, the platform forms are already candidates
-    // (`Checker`'s member lookup), and a call with no argument does so without an own parameterless procedure: main's
-    // answer, no mark. No own procedure at all is the same case.
+    // (`Checker`'s member lookup): main's answer, no mark. No own procedure at all is the same case.
     let takes = |least: usize, most: usize| own.iter().any(|(_, r)| (least..=most).contains(&r.params().count()));
-    if !takes(fewest, most) || (args.unwrap_or(0) == 0 && !takes(0, 0)) {
+    if !takes(fewest, most) {
         return None;
     }
     let one_param: Vec<&(usize, ast::Routine)> = own.iter().filter(|(_, r)| r.params().count() == 1).collect();
@@ -115,6 +121,18 @@ fn measured_beside_own(
             .and_then(|p| p.type_ref())
             .map(|t| t.text().to_string())
     };
+    let all_boolean = one_param.iter().all(|(_, r)| {
+        r.params().all(|p| !p.is_var()) && param_type(r).is_some_and(|t| t.eq_ignore_ascii_case("Boolean"))
+    });
+    // `Update()` and `Activate()` beside own procedures of the name that all take one Boolean (corpus PR 3022).
+    if args.unwrap_or(0) == 0 && !takes(0, 0) {
+        let measured = currpage && args == Some(0) && matches!(name, "update" | "activate") && all_boolean;
+        return measured.then_some(BesideOwn::Platform);
+    }
+    if name == "activate" {
+        let platform = extension || page_code_activate_names_platform(args.unwrap_or(0), takes(0, 0));
+        return (currpage && all_boolean && platform).then_some(BesideOwn::Platform);
+    }
     if name == "update" && args == Some(1) {
         if !currpage {
             // Bare `Update(false)`: one own `local` `Update()` of the page, nothing else of the name.
@@ -127,8 +145,8 @@ fn measured_beside_own(
                 && r.attributes().next().is_none();
             return (!extension && r.is_local() && plain).then_some(BesideOwn::Platform);
         }
-        // Only the platform method takes one argument.
-        if one_param.is_empty() {
+        // Only the platform method takes one argument, or every own one takes the Boolean it takes: the platform method.
+        if all_boolean {
             return Some(BesideOwn::Platform);
         }
         // The argument's type picks between `Update(Boolean)` and an own `Update(Integer)` or `Update(Text)`.
@@ -149,53 +167,37 @@ fn measured_beside_own(
         // Without parentheses: the argumentless methods a cell writes that way.
         None => fewest == 0,
     };
-    // An own one-parameter procedure of another type than `var Record` was not measured.
+    // Measured with own parameters of record type only: `var` or by value, the page's table or another, temporary or not.
     let records = fewest == 0
-        || one_param.iter().all(|(_, r)| {
-            r.params().all(|p| p.is_var())
-                && param_type(r).is_some_and(|t| t.to_ascii_lowercase().starts_with("record "))
-        });
-    // `SetTableView`, `SetRecord` and `GetRecord` were measured with the page's table only, not temporary, in the own
-    // declaration and in the argument.
-    let page_records =
-        !matches!(name, "settableview" | "setrecord" | "getrecord") || of_page_table(ws, page, node, &one_param);
-    (currpage && platform_form && records && page_records).then_some(BesideOwn::Platform)
+        || one_param
+            .iter()
+            .all(|(_, r)| param_type(r).is_some_and(|t| t.to_ascii_lowercase().starts_with("record ")));
+    (currpage && platform_form && records).then_some(BesideOwn::Platform)
 }
 
-/// Whether every own one-parameter procedure in `own` takes, and the one argument of the call at `node` is, a record
-/// of page `page`'s source table that is not temporary. The argument is a local variable.
-fn of_page_table(ws: &Workspace, page: usize, node: &SyntaxNode, own: &[&(usize, ast::Routine)]) -> bool {
-    let Some(source) = ws
-        .object_ast(page)
-        .properties()
-        .find(|p| p.name().eq_ignore_ascii_case("SourceTable"))
-        .map(|p| crate::types::property_object_name(p.value_text().trim()))
-    else {
-        return false;
-    };
-    let of_source = |t: ast::TypeRef| {
-        t.type_name().eq_ignore_ascii_case("Record")
-            && !t.is_temporary()
-            && t.object_name_parts()
-                .join(crate::types::QUAL_SEP)
-                .eq_ignore_ascii_case(&source)
-    };
-    let argument = call_of(node)
-        .and_then(|call| call.children().find(|n| n.kind() == SyntaxKind::ArgList))
-        .and_then(|list| list.first_child())
-        .filter(|a| a.kind() == SyntaxKind::NameRef)
-        .map(|a| a.text().to_string().trim().trim_matches('"').to_string());
-    let local = argument.and_then(|name| {
-        node.ancestors()
-            .find_map(ast::Routine::cast)?
-            .local_var_decls()
-            .find(|d| d.names().iter().any(|n| n.eq_ignore_ascii_case(&name)))?
-            .type_ref()
-    });
-    local.is_some_and(of_source)
-        && own
-            .iter()
-            .all(|(_, r)| r.params().next().and_then(|p| p.type_ref()).is_some_and(of_source))
+/// Whether `CurrPage.Activate` with `args` arguments in page code runs the platform method; `parameterless` says that an
+/// own `Activate()` exists, and every other own one takes a Boolean. An own procedure runs where its parameters match the
+/// call, but beside an own `Activate()` the call `Activate(true)` is the platform method, also when an own
+/// `Activate(Boolean)` exists.
+fn page_code_activate_names_platform(args: usize, parameterless: bool) -> bool {
+    (args == 1) == parameterless
+}
+
+/// Whether `P.member(R)` on a page variable picks between the page's own procedures and the platform method by the type of
+/// the argument: `SetSelectionFilter` only, the one method measured through a variable.
+pub(crate) fn page_variable_selection(member: &str, node: &SyntaxNode) -> bool {
+    member.eq_ignore_ascii_case("SetSelectionFilter") && call_args(node) == Some(1)
+}
+
+/// Whether page `page` or one of its extensions declares a `SetSelectionFilter` with one parameter.
+pub(crate) fn declares_selection(ws: &Workspace, page: usize) -> bool {
+    std::iter::once(page)
+        .chain(ws.extensions_of(page).iter().copied())
+        .any(|o| {
+            ws.object_ast(o).routines().any(|r| {
+                !r.is_trigger() && r.name().eq_ignore_ascii_case("SetSelectionFilter") && r.params().count() == 1
+            })
+        })
 }
 
 // ---- Caption ----
@@ -309,20 +311,6 @@ pub(crate) fn beside_own_gate(
         None | Some(BesideOwn::Pinned) => None,
         Some(BesideOwn::Platform | BesideOwn::Overload) => Some(Assumption::OwnProcedureBesidePageMethod),
     })
-}
-
-/// The second argument of builtin `id` where it is `CurrPage.SetSelectionFilter` beside an own one: it says so to the
-/// VM, whose answer for a record of another table is measured there only (al-vm `selection_table_mismatch_measured`).
-pub(crate) fn selection_beside_own(
-    ws: &Workspace,
-    code_obj: usize,
-    id: &str,
-    currpage: bool,
-    node: &SyntaxNode,
-) -> Result<Option<al_ir::Arg>, String> {
-    let beside =
-        id == "Page.SetSelectionFilter#1" && currpage && beside_own_gate(ws, code_obj, id, true, node)?.is_some();
-    Ok(beside.then_some(al_ir::Arg::Value(al_ir::Expr::Const(al_ir::Const::Boolean(true)))))
 }
 
 /// Whether page `page` declares an `internal` parameterless `SaveRecord`.
