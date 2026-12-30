@@ -17,7 +17,10 @@ HFN Tests::Back_41Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter
 HFN Tests::SaveRecordFirst	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
 HFN Tests::UpdateTrue	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
 HFN Tests::OpenedForView	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
-HFN Tests::GoToKeyFirst	ASSUMED go-to-key-then-variable-set-value,list-filter-refresh-opened-row (corpus PR 3099)
-HFN Tests::Back_30Rows_Main	REFUSED CurrPage.Update on a page that shows no row
 HFN Tests::Back_OtherView_Main	REFUSED CurrPage.Update on a page that shows no row
 HFN Tests::SecondFilterAfterMove_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::Back_30Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::Back_40Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::ReadOnlyPage	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::InsertNotAllowed	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::ModalSheet	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)

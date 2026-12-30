@@ -10,7 +10,8 @@ rows in the view	3	corpus-pr3099:"LT ORF Tests"/Base03_Empty
 rows in the view	21	corpus-pr3099:"LT ORF Tests"/Base21_Empty
 rows in the view	41	corpus-pr3099:"LT ORF Tests"/Base41_Empty
 rows in the view	55	corpus-pr3099:"LT ORF Tests"/Saved55_Empty
-rows in the view	22..40 back from the empty view	NOT MEASURED the probes hold no such row count; the gate refuses it
+rows in the view	30	local BC probe of the 28 series: H_30
+rows in the view	40	local BC probe of the 28 series: H_40
 same value set first	no	corpus-pr3099:"LT ORF Tests"/Base03_Next
 same value set first	yes	corpus-pr3099:"LT ORF Tests"/Base03S_Next
 SaveValues	no	corpus-pr3099:"LT ORF Tests"/Base03_Next
@@ -37,13 +38,16 @@ page type	List	corpus-pr3099:"LT ORF Tests"/Base03_Next
 page type	Worksheet	corpus-pr3099:"LT ORF Tests"/SheetOpen03_Next
 filter value	single value	corpus-pr3099:"LT ORF Tests"/Base03_Next
 filter value	alternatives	corpus-pr3099:"LT ORF Tests"/Base03_Kept
+filtered field	only key field	local BC probe of the 28 series: I_first_3
 filtered field	outside the primary key	corpus-pr3099:"LT ORF Tests"/Base03_Next
 filter group	0	corpus-pr3099:"LT ORF Tests"/Base03_Next
 key order	ascending primary key	corpus-pr3099:"LT ORF Tests"/Base03_Next
 SourceTableView	none	corpus-pr3099:"LT ORF Tests"/Base03_Next
 AutoSplitKey	false	corpus-pr3099:"LT ORF Tests"/Base03_Next
+InsertAllowed	false	local BC probe of the 28 series: D_noins
 InsertAllowed	true	corpus-pr3099:"LT ORF Tests"/Base03_Next
 part	no	corpus-pr3099:"LT ORF Tests"/Base03_Next
+modal	yes	local BC probe of the 28 series: I_first_3
 modal	no	corpus-pr3099:"LT ORF Tests"/Base03_Next
 OnFindRecord and OnNextRecord	none	corpus-pr3099:"LT ORF Tests"/Base03_Next
 row triggers of others	none	corpus-pr3099:"LT ORF Tests"/Base03_Next
@@ -53,3 +57,6 @@ filtered field	primary key field	NOT MEASURED no cell
 filter group	another	NOT MEASURED no cell
 key order	descending or another key	NOT MEASURED no cell
 move after the filter	test moves	NOT MEASURED no cell
+Editable	true	corpus-pr3099:"LT ORF Tests"/Base03_Next
+Editable	false	local BC probe of the 28 series: D_noedit
+Editable	CurrPage.Editable(false)	NOT MEASURED no cell; the gate refuses it

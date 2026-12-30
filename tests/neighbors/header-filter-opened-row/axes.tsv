@@ -1,27 +1,27 @@
 # gate: al-vm/src/pages/filter_new_line/opened_row.rs, opened_row_filter and opened_row_served
-# rows in the view: the gate refuses the way back from the empty view with 22 to 40 rows and reads no other row count.
 move	rule
-rows in the view	cells	1|3|21|41|55
+rows in the view	cells	1|3|21|30|40|41|55
 same value set first	rule
 SaveValues	rule
 DelayedInsert	rule
 row triggers	cells	OnNewRecord+OnAfterGetRecord|OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord|OnNewRecord+OnAfterGetCurrRecord|OnAfterGetRecord
 save calls	cells	Update(false)|Update(true)|SaveRecord+Update(false)
 open mode	cells	edit|view
-opened on	rule
+opened on	cells	first|middle|last
 source	rule
 page type	cells	List|Worksheet
 filter value	cells	single value|alternatives
-filtered field	cells	outside the primary key
+filtered field	cells	outside the primary key|only key field
 filter group	cells	0
 key order	cells	ascending primary key
 SourceTableView	cells	none
 AutoSplitKey	cells	false
-InsertAllowed	cells	true
+InsertAllowed	cells	true|false
 part	cells	no
-modal	cells	no
+modal	cells	no|yes
 OnFindRecord and OnNextRecord	cells	none
 row triggers of others	cells	none
 row trigger reads xRec	cells	no
 OnValidate writes the page table	cells	no
+Editable	cells	true|false
 move after the filter	no-shape	the gate decides at the filter; a later move by the test keeps the rules of the line it stands on

@@ -286,7 +286,12 @@ impl Session {
                     && crate::records::same_filters(&start.filters, &rec.borrow().filters)
             }
         };
-        if !line.opened || !kept || !self.editable_has_cell(st) || !start.saves.is_empty() || self.view_row_count(st)? > 0 {
+        if !line.opened
+            || !kept
+            || !self.editable_has_cell(st)
+            || !start.saves.is_empty()
+            || self.view_row_count(st)? > 0
+        {
             return Ok(false);
         }
         assume(Assumption::ListFilterRefreshOpenedRow);
