@@ -270,6 +270,8 @@ impl Session {
                 })
                 && self.plain_part(host, other.index, other_part)
                 && self.rebuild_part_measured(host, other.index, other_part)
+                // The OnValidate left it on that row.
+                && Self::same_key(&self.row_key(&self.page_rec(other_part))?, &other.standing)
             {
                 self.reread_rebuilt_part(other_part, false)?;
                 // No cell moves in a further part before the close.
