@@ -1,7 +1,9 @@
 //! The arguments of `Report.Execute` and `Report.SaveAs`: the parameters string and the RecordRef.
 
 use super::*;
+use crate::platform::mat::single_value_of;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FieldFilter;
 
 /// What the request page variables of a run without its page start from, when an earlier run stored other values.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -236,16 +238,35 @@ impl Session {
         if items[i].view.is_none() {
             return Ok(());
         }
-        assume(Assumption::ReportRecordRefViewOverParameters);
         let item = ItemRef::Base(i);
-        self.apply_item_view(run, item, true)?;
         let rec = self.report_item_record(run, item)?;
+        // What the RecordRef's view alone leaves, the run's view before this rule.
+        let alone = {
+            let r = rec.borrow();
+            let order = (r.key, r.adhoc.clone(), r.ascending, r.field_descending.clone());
+            (order, r.filters.clone())
+        };
+        self.apply_item_view(run, item, true)?;
         let mut r = rec.borrow_mut();
         let own: Vec<usize> = (r.filters.iter())
             .filter(|f| f.group == ITEM_VIEW_GROUP)
             .map(|f| f.field)
             .collect();
         r.filters.retain(|f| f.group != 2 || !own.contains(&f.field));
+        let order = (r.key, r.adhoc.clone(), r.ascending, r.field_descending.clone());
+        // The run is flagged only when the item's view changes the order, takes a filter away or narrows the rows. A filter
+        // of the item's view that the RecordRef's view already has changes none of these.
+        // `where(F = const(A))` is what `SetRange(F, A)` sets.
+        let same = |a: &FieldFilter, b: &FieldFilter| {
+            a.field == b.field
+                && (a.expr.identical(&b.expr)
+                    || matches!((single_value_of(&a.expr), single_value_of(&b.expr)), (Some(x), Some(y)) if x.identical(&y)))
+        };
+        let kept = (alone.1.iter()).all(|a| r.filters.iter().any(|b| a.group == b.group && same(a, b)));
+        let narrowed = (r.filters.iter()).any(|b| !alone.1.iter().any(|a| same(a, b)));
+        if order != alone.0 || !kept || narrowed {
+            assume(Assumption::ReportRecordRefViewOverParameters);
+        }
         Ok(())
     }
 }
