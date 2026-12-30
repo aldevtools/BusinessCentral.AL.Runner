@@ -1,9 +1,9 @@
 //! The page of `filter_new_line.rs` on the row where a refresh left it because the view has more rows after that row than its
 //! loads reach, 40 or more (`FilterLine::long_view`). `Visible()`, `Enabled()` and `Editable()` answer there without a trigger
 //! or a move, and an action runs with Rec on that row; after it the page reads the view again and stays on the row. A second
-//! SetValue may filter to a view without rows: the page goes to its line (`filter_line_refresh`), or to another long view
+//! SetValue may filter to a view without rows: the page goes to its line (`filter_line_refresh`), or to a view with rows
 //! (`long_view_steps.rs`, which also has errors and RunObject) (assumption `list-filter-refresh-long-view-calls`). A move
-//! ends the state, but a SetValue may follow Next. Entry points:
+//! ends the state, except Next and a Previous after it: a SetValue or an action may follow those. Entry points:
 //! `on_long_view`, `long_view_call_ruled` and `long_view_server_to_row` (by `filter_line_call_begins`), `on_long_view_call`
 //! (by `empty_page_shape` and `filter_line_refresh`), `long_view_before_action` and `long_view_after_action` (by `action.rs`).
 
@@ -83,7 +83,8 @@ impl Session {
 
     /// Whether an action (`invokes`) or a SetValue there has a rule. An action has one in every ascending view: the primary key,
     /// a secondary key, MarkedOnly, and with row triggers that read xRec. The cells of a SetValue read a view in the ascending
-    /// primary key, without MarkedOnly, on a page whose row triggers do not read xRec; it may follow Next.
+    /// primary key, without MarkedOnly, on a page whose row triggers do not read xRec. Either call may follow Next
+    /// (`long_view_goes_to_moved_row`).
     pub(super) fn long_view_call_ruled(&self, st: &St, line: &FilterLine, invokes: bool) -> Result<bool, Signal> {
         let view = match invokes {
             true => line.long_view && self.in_ascending_view(st),

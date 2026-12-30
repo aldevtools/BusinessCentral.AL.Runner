@@ -35,6 +35,21 @@ page 77407 "CFR Key"
                 begin
                 end;
             }
+            action(InsFive)
+            {
+                trigger OnAction()
+                var
+                    Row: Record "CFR Row";
+                    I: Integer;
+                begin
+                    for I := 1 to 5 do begin
+                        Row."No." := -I;
+                        Row.Batch := BatchFilter;
+                        Row.Note := '0';
+                        Row.Insert();
+                    end;
+                end;
+            }
         }
     }
 

@@ -5,6 +5,7 @@ table 77400 "CFR Row"
         field(1; "No."; Integer) { }
         field(2; Batch; Integer) { }
         field(3; Note; Text[30]) { }
+        field(4; Flag; Integer) { }
     }
     keys
     {
@@ -28,10 +29,18 @@ page 77400 "CFR Measured"
             {
                 trigger OnValidate()
                 begin
-                    if BatchFilter = 4 then
-                        Rec.SetRange(Batch, 1, 2)
-                    else
-                        Rec.SetRange(Batch, BatchFilter);
+                    case BatchFilter of
+                        4:
+                            Rec.SetRange(Batch, 1, 2);
+                        7:
+                            begin
+                                // Another field of the same filter group.
+                                Rec.SetRange(Batch);
+                                Rec.SetRange(Flag, 7);
+                            end;
+                        else
+                            Rec.SetRange(Batch, BatchFilter);
+                    end;
                     CurrPage.Update(false);
                 end;
             }
@@ -47,6 +56,60 @@ page 77400 "CFR Measured"
     {
         area(Processing)
         {
+            action(InsFive)
+            {
+                trigger OnAction()
+                begin
+                    InsFirst(5);
+                end;
+            }
+            action(InsSix)
+            {
+                trigger OnAction()
+                begin
+                    InsFirst(6);
+                end;
+            }
+            action(InsFour)
+            {
+                trigger OnAction()
+                begin
+                    InsFirst(4);
+                end;
+            }
+            action(InsTen)
+            {
+                trigger OnAction()
+                begin
+                    InsFirst(10);
+                end;
+            }
+            action(InsForty)
+            {
+                trigger OnAction()
+                begin
+                    InsFirst(40);
+                end;
+            }
+            action(DelThree)
+            {
+                trigger OnAction()
+                begin
+                    DelFirst(3);
+                end;
+            }
+            action(DelThirty)
+            {
+                trigger OnAction()
+                begin
+                    DelFirst(30);
+                end;
+            }
+            action(RunCardOnRec)
+            {
+                RunObject = page "CFR Card";
+                RunPageOnRec = true;
+            }
             action(Nothing)
             {
                 trigger OnAction()
@@ -225,6 +288,25 @@ page 77400 "CFR Measured"
         Row.Insert();
     end;
 
+    local procedure InsFirst(Count: Integer)
+    var
+        I: Integer;
+    begin
+        for I := 1 to Count do
+            Add(-I);
+    end;
+
+    local procedure DelFirst(Count: Integer)
+    var
+        Row: Record "CFR Row";
+        I: Integer;
+    begin
+        for I := 1 to Count do begin
+            Row.Get(I);
+            Row.Delete();
+        end;
+    end;
+
     var
         BatchFilter: Integer;
 }
@@ -272,6 +354,45 @@ page 77401 "CFR Current"
                     No: Integer;
                 begin
                     for No := 1 to 3 do begin
+                        Row.Get(No);
+                        Row.Delete();
+                    end;
+                end;
+            }
+            action(RemoveSix)
+            {
+                trigger OnAction()
+                var
+                    Row: Record "CFR Row";
+                begin
+                    Row.SetRange("No.", 1, 6);
+                    Row.FindSet();
+                    repeat
+                        Row.Delete();
+                    until Row.Next() = 0;
+                end;
+            }
+            action(RemoveTwentyNine)
+            {
+                trigger OnAction()
+                var
+                    Row: Record "CFR Row";
+                    No: Integer;
+                begin
+                    for No := 1 to 29 do begin
+                        Row.Get(No);
+                        Row.Delete();
+                    end;
+                end;
+            }
+            action(RemoveThirty)
+            {
+                trigger OnAction()
+                var
+                    Row: Record "CFR Row";
+                    No: Integer;
+                begin
+                    for No := 1 to 30 do begin
                         Row.Get(No);
                         Row.Delete();
                     end;
