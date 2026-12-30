@@ -37,7 +37,7 @@ pub(crate) mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
-mod empty_find_origin;
+pub(crate) mod empty_find_origin;
 mod enum_filter_error;
 pub(crate) mod field_direction;
 mod filter_error;

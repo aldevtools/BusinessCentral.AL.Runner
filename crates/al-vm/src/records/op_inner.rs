@@ -994,6 +994,7 @@ impl Session {
                         ..Default::default()
                     })));
                 }
+                self.formula_less_find_error(rec, &t, method, &which)?;
                 let mut found = match which.as_str() {
                     "-" => self.as_find_first(method, rec, |s| s.scan(rec, &t, asc, None))?,
                     "+" => self.scan(rec, &t, !asc, None)?,
@@ -1093,6 +1094,8 @@ impl Session {
                         // too), FindSet corpus:"LT ErT Trigger Errors"/ModifyAllWithTriggerError and corpus:"LT P68 Empty Finds"/Empty_Composite_Table_Unused_Result.
                         // Find('-') and Find('+') of an empty, unfiltered table say so as well
                         // (corpus:"LT FE Find"/Find_EmptyTable `unused_first`, `unused_last`).
+                        // Under a lone MarkedOnly the list is empty too, though the table may hold rows (assumption
+                        // `filter-list-class-order`).
                         if filters.is_empty()
                             && (matches!(method, RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet)
                                 || (method == RecordOp::Find && matches!(which.as_str(), "-" | "+")))

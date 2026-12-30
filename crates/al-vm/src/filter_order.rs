@@ -11,6 +11,7 @@ use al_ir as ir;
 
 use crate::hostvalues::{SYSTEM_ID, SYSTEM_MODIFIED_BY, SYSTEM_ROW_VERSION};
 use al_builtins::filter::FieldFilter;
+use al_builtins::record_op::RecordOp;
 
 fn rank(f: &ir::Field, system_fields_after_stored: impl FnOnce() -> bool) -> u8 {
     match f.id {
@@ -40,16 +41,31 @@ pub(crate) fn listed(
     filters
 }
 
-/// Whether a filter is on a FlowField that declares no CalcFormula. BC raises another error for a Find with such a filter
-/// and shows no filter list, so a Find error keeps field order there, without the assumption.
+/// A FlowField that declares no CalcFormula.
+fn formula_less(f: &ir::Field) -> bool {
+    !f.stored && !f.flow_filter && f.calc.is_none() && f.calc_refusal.is_none() && ir::user_name_field_no(f.id).is_none()
+}
+
+/// Whether a filter is on a FlowField that declares no CalcFormula.
 pub(crate) fn formula_less_flowfield(filters: &[FieldFilter], fields: &[ir::Field]) -> bool {
-    filters.iter().map(|f| &fields[f.field]).any(|f| {
-        !f.stored
-            && !f.flow_filter
-            && f.calc.is_none()
-            && f.calc_refusal.is_none()
-            && ir::user_name_field_no(f.id).is_none()
-    })
+    filters.iter().any(|f| formula_less(&fields[f.field]))
+}
+
+/// Whether the filters are those BC's Find errors were measured on: one on a FlowField without a CalcFormula, and every
+/// other on such a field, a FlowFilter or a FlowField with a CalcFormula (corpus PR 3097).
+pub(crate) fn formula_less_find_filters(filters: &[FieldFilter], fields: &[ir::Field]) -> bool {
+    formula_less_flowfield(filters, fields)
+        && filters.iter().map(|f| &fields[f.field]).all(|f| formula_less(f) || f.flow_filter || f.calc.is_some())
+}
+
+/// The Find forms that both corpus cases hold for such a filter: the error for the table with the ID 0, and under
+/// MarkedOnly the list in class order (corpus PR 3097, "GFS Bare FlowField Tests").
+pub(crate) fn formula_less_find_form(method: RecordOp, which: &str) -> bool {
+    match method {
+        RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet => true,
+        RecordOp::Find => which == "-",
+        _ => false,
+    }
 }
 
 /// The name and field number a listing writes for the field `id` in place of its own: SystemRowVersion is `timestamp`,

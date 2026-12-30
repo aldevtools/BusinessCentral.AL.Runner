@@ -354,14 +354,153 @@ fn a_user_name_system_field_lists_with_the_system_fields() {
     assert!(order.is_sorted(), "{out}");
 }
 
-/// BC raises another error for a FindFirst with a filter on a FlowField without a CalcFormula and shows no filter list, so
-/// the runner's list keeps field order and no assumption.
+/// A stored field filter next to the FlowField without a formula was not measured: the Find error keeps field order, no
+/// assumption.
 #[test]
-fn a_find_error_with_a_formula_less_flowfield_keeps_field_order() {
+fn a_find_error_with_a_formula_less_flowfield_and_a_stored_filter_keeps_field_order() {
     assumptions::clear_hits();
     match run_in(SYSTEM_AND_BARE, "U", "BareInAFindError") {
         Err(Signal::Error(e)) => assert!(e.message.ends_with("Filters: Bare: 0, Name: a"), "{}", e.message),
         other => panic!("{other:?}"),
     }
     assert!(assumptions::take_hits().is_empty());
+}
+
+const BARE: &str = r#"
+table 50351 BareLine
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Amt; Decimal) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50352 BareRow
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Bare; Decimal) { FieldClass = FlowField; }
+        field(3; Total; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum(BareLine.Amt where(Id = field(Id)));
+        }
+        field(4; "Day Filter"; Integer) { FieldClass = FlowFilter; }
+    }
+    keys { key(PK; Id) { } }
+}
+
+codeunit 50353 B
+{
+    local procedure Filters(var Row: Record BareRow; Pair: Boolean)
+    begin
+        Row.SetRange(Bare, 0);
+        if Pair then begin
+            Row.SetRange(Total, 0);
+            Row.SetRange("Day Filter", 1);
+        end;
+    end;
+
+    procedure First() var Row: Record BareRow; begin Filters(Row, false); Row.FindFirst(); end;
+    procedure PairFirst() var Row: Record BareRow; begin Filters(Row, true); Row.FindFirst(); end;
+    procedure PairLast() var Row: Record BareRow; begin Filters(Row, true); Row.FindLast(); end;
+    procedure PairSet() var Row: Record BareRow; begin Filters(Row, true); Row.FindSet(); end;
+    procedure PairMinus() var Row: Record BareRow; begin Filters(Row, true); Row.Find('-'); end;
+    procedure PairGreater() var Row: Record BareRow; begin Filters(Row, true); Row.Find('>'); end;
+    procedure WithARow() var Row: Record BareRow; begin Row.Id := 1; Row.Insert(); Filters(Row, false); Row.FindFirst(); end;
+    procedure PairEquals() var Row: Record BareRow; begin Filters(Row, true); Row.Find('='); end;
+    procedure UsedResult(): Text var Row: Record BareRow; begin Filters(Row, false); exit(Format(Row.FindFirst())); end;
+
+    procedure Marked()
+    var
+        Row: Record BareRow;
+    begin
+        Row.SetRange(Bare, 0);
+        Row.SetRange("Day Filter", 1);
+        Row.MarkedOnly(true);
+        Row.FindFirst();
+    end;
+
+    procedure MarkedPair()
+    var
+        Row: Record BareRow;
+    begin
+        Filters(Row, true);
+        Row.MarkedOnly(true);
+        Row.FindSet();
+    end;
+
+    procedure TemporaryPair()
+    var
+        Row: Record BareRow temporary;
+    begin
+        Filters(Row, true);
+        Row.FindFirst();
+    end;
+}
+"#;
+
+fn bare(routine: &str) -> Result<al_builtins::value::Value, Signal> {
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("29.0").unwrap());
+    let apps = vec![al_testkit::app(BARE)];
+    let (ws, l) = al_sema::lower::compile_for(apps, &Default::default(), &target);
+    assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+    let mut built = al_testkit::Built::with(l, |e| {
+        e.target = Some(target);
+        e.emit_version = al_vm::emit_version::EmitVersion::known(29022);
+    });
+    assumptions::clear_hits();
+    built.run_in("B", routine)
+}
+
+fn error(routine: &str) -> (String, String) {
+    match bare(routine) {
+        Err(Signal::Error(e)) => (e.code, e.message),
+        other => panic!("{routine}: {other:?}"),
+    }
+}
+
+/// corpus PR 3097, "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain; `>` measured on a local BC alone.
+#[test]
+fn a_find_with_a_formula_less_flowfield_filter_names_the_table_with_the_id_0() {
+    for routine in ["First", "PairFirst", "PairLast", "PairSet", "PairMinus", "PairGreater", "WithARow"] {
+        let (code, message) = error(routine);
+        assert_eq!(code, "AL:MetadataNotFound", "{routine}: {message}");
+        assert_eq!(
+            message,
+            "You tried to invoke the Table object with the ID 0 from the object B. An object with that ID does not exist \
+             in the current application compiled with emit version 29022.",
+            "{routine}"
+        );
+        assert!(!assumptions::take_hits().is_empty(), "{routine}");
+    }
+}
+
+#[test]
+fn the_find_forms_and_results_no_cell_measures_keep_their_answer() {
+    assert_eq!(error("PairEquals").0, "DB:RecordNotFound");
+    assert_eq!(text(bare("UsedResult")), "No");
+}
+
+/// corpus PR 3097, "GFS Bare FlowField Tests"/BareFlowField_FindMethods_MarkedOnly: the list is in class order.
+#[test]
+fn under_marked_only_the_find_error_lists_by_class() {
+    for (routine, list) in [("Marked", "Day Filter: 1, Bare: 0"), ("MarkedPair", "Day Filter: 1, Bare: 0, Total: 0")] {
+        let (code, message) = error(routine);
+        assert_eq!(code, "DB:NothingInsideFilter", "{routine}");
+        assert!(message.ends_with(&format!("Filters: {list}")), "{routine}: {message}");
+        assert!(!assumptions::take_hits().is_empty(), "{routine}");
+    }
+}
+
+/// A temporary record was not measured, and no list was for the pair: refused, as before.
+#[test]
+fn a_temporary_record_with_the_pair_is_refused() {
+    match bare("TemporaryPair") {
+        Err(Signal::Unsupported(..)) => {}
+        other => panic!("{other:?}"),
+    }
 }
