@@ -40,6 +40,7 @@ pub mod stream_resource_copy;
 pub mod stream_self_copy;
 mod stream_unicode_switch;
 mod stream_write_len;
+mod temp_table;
 pub mod testcontexts;
 pub mod text;
 pub mod textfns;

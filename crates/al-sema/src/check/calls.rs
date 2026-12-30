@@ -304,11 +304,8 @@ impl<'a> Checker<'a> {
     pub(crate) fn lookup_callable(&mut self, sc: &mut Scope, node: &SyntaxNode, n: &str) -> Option<Vec<Cand>> {
         // The record of a `with` statement first (corpus:"LT WithAmb":
         // P195_With_ProcedureSameNameAsTableProcedure, P195_With_BuiltInMethodSameNameAsCodeunitProcedure).
-        for (t, w) in sc.withs.clone().iter().rev() {
-            if let Some(E::Callable(mut cs)) = self.member(sc, t, n) {
-                cs.iter_mut().for_each(|c| c.with_off = Some(*w));
-                return Some(cs);
-            }
+        if let Some(E::Callable(cs)) = self.with_name(sc, node, n, true) {
+            return Some(cs);
         }
         // A procedure declared in the request page of the report or report extension whose request page code calls it (al-runner
         // issue 6651: a report extension's request page calls its own local procedure named as a local one of the base report;
@@ -740,14 +737,7 @@ impl<'a> Checker<'a> {
         // One copy of the name for the common case (a variable); the spelling as written only when it is not one.
         if !sc.withs.is_empty() {
             let n = name_of(node);
-            for (t, w) in sc.withs.clone().iter().rev() {
-                let Some(mut e) = self.member(sc, t, &n) else { continue };
-                if let Some(r) = self.field_res(sc, t, &n) {
-                    self.record_with(sc, node, r, Some(*w));
-                }
-                if let E::Callable(cs) = &mut e {
-                    cs.iter_mut().for_each(|c| c.with_off = Some(*w));
-                }
+            if let Some(e) = self.with_name(sc, node, &n, false) {
                 return Some(e);
             }
         }
