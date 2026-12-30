@@ -23,6 +23,49 @@ struct HandleMarks {
     /// The record's reads and writes of the rows are refused (al-vm `Session::store_for`): what they hold is not measured.
     refused: bool,
     content: VariantContent,
+    /// The holder of the table this handle belongs to ([`TempId::share_own`]): 0 the record, another number a Variant.
+    holder: u32,
+}
+
+/// A table that `V := Rec` of an object's own record left with several holders, V on an assumption (al-vm `variant_copy.rs`):
+/// whether an answer rests on it depends on who wrote the rows.
+#[derive(Default)]
+struct OwnShare {
+    /// The Variants that took the table.
+    variants: Cell<u32>,
+    /// The store's change counter at the last use of the rows, and the holder that used them. A counter that went on by the
+    /// next use tells that this holder wrote.
+    last_use: Cell<Option<(u64, u32)>>,
+    writers: Cell<Writers>,
+}
+
+/// The holders of an [`OwnShare`] that wrote to the table.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Writers {
+    #[default]
+    Nobody,
+    One(u32),
+    Several,
+}
+
+impl OwnShare {
+    fn wrote(&self, holder: u32) {
+        self.writers.set(match self.writers.get() {
+            Writers::Nobody => Writers::One(holder),
+            Writers::One(w) if w == holder => Writers::One(w),
+            _ => Writers::Several,
+        });
+    }
+}
+
+/// A use of the rows of a temporary table, as far as it decides whether the answer shows who holds the table.
+#[derive(Clone, Copy, PartialEq)]
+pub enum RowUse {
+    /// Any answer may show it.
+    Any,
+    /// A read that finds one row or none, or an Insert: only a row found, or a key that exists, shows it
+    /// ([`TempId::rows_of_others`]).
+    ByAnswer,
 }
 
 /// How a temporary record came into the Variant that holds it, as far as it decides which table the next Variant gets (al-vm
@@ -54,6 +97,7 @@ struct TempToken {
     /// The store's change counter at the last use of the rows through a flagged handle. A counter that went on by the next use
     /// of the rows tells that this one wrote ([`TempId::use_rows`]).
     flagged_use: Cell<Option<u64>>,
+    own: OwnShare,
     release: Rc<RefCell<Vec<u64>>>,
     /// The table was made for a record handed by value (al-vm `record_by_value`): the record it was copied from. The copy's Blob
     /// fields may still share their buffers with that record and its rows.
@@ -108,6 +152,7 @@ impl TempId {
             id,
             assumed: Rc::default(),
             flagged_use: Cell::new(None),
+            own: OwnShare::default(),
             release,
             by_value_of,
             empty_blob_insert_key: RefCell::new(None),
@@ -153,21 +198,56 @@ impl TempId {
 
     /// Whether a use of the rows is refused ([`TempId::rows_refused`]), or [`TempId::use_rows`] has something to answer or to note.
     pub fn rows_watched(&self) -> bool {
-        self.rows_refused() || self.rows_flagged() || self.0.flagged_use.get().is_some()
+        self.rows_refused()
+            || self.rows_flagged()
+            || self.0.flagged_use.get().is_some()
+            || self.0.own.variants.get() > 0
     }
 
-    /// A use of the rows through this handle while the table's store counts `changes`: whether it rests on an assumption.
-    pub fn use_rows(&self, changes: u64) -> bool {
+    /// A use of the rows through this handle while the table's store counts `changes`: whether it rests on an assumption. Of a
+    /// use [`RowUse::ByAnswer`], the caller also asks [`TempId::rows_of_others`] once it has the answer.
+    pub fn use_rows(&self, changes: u64, how: RowUse) -> bool {
         let TempToken {
-            assumed, flagged_use, ..
+            assumed,
+            flagged_use,
+            own,
+            ..
         } = &*self.0;
         if flagged_use.take().is_some_and(|at| at != changes) {
             assumed.written.set(true);
         }
-        if self.1.rows {
+        if let Some((_, holder)) = own.last_use.take().filter(|(at, _)| *at != changes) {
+            own.wrote(holder);
+        }
+        if own.variants.get() > 0 {
+            own.last_use.set(Some((changes, self.1.holder)));
+        }
+        let shows_others = how == RowUse::Any && self.rows_of_others();
+        if self.1.rows || shows_others {
             flagged_use.set(Some(changes));
         }
-        self.rows_flagged()
+        self.rows_flagged() || shows_others
+    }
+
+    /// `V := Rec` of an object's own record made this new handle, V's, of the table of `Rec`. `written`: the table was
+    /// written to before. Until V's handle and that of `Rec` are used, nothing shows that they have one table.
+    pub fn share_own(&mut self, written: bool) {
+        let own = &self.0.own;
+        if written && own.writers.get() == Writers::Nobody {
+            own.wrote(self.1.holder);
+        }
+        own.variants.set(own.variants.get() + 1);
+        self.1.holder = own.variants.get();
+    }
+
+    /// Whether a row of the table may be there only because another holder shares it ([`TempId::share_own`]). Were the
+    /// tables separate, this holder's would have a subset of the rows: an answer without a row is the same.
+    pub fn rows_of_others(&self) -> bool {
+        match self.0.own.writers.get() {
+            Writers::Nobody => false,
+            Writers::One(holder) => holder != self.1.holder,
+            Writers::Several => true,
+        }
     }
 
     /// Notes at this handle how its record came into the Variant that holds it.
@@ -302,6 +382,7 @@ impl TempId {
             // No image is taken of a record whose rows are watched ([`TempId::rows_watched`]).
             assumed: _,
             flagged_use: _,
+            own: _,
             // The session's release queue: the thaw makes the table in the thawn session, with that session's queue.
             release: _,
             by_value_of,

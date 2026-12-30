@@ -16,7 +16,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::stream::{AssignedWrite, Replaced};
-use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::value::{Instance, RecordState, RowUse, RtType, Value};
 use al_builtins::xport_view;
 use al_data::{InsertOutcome, RenameOutcome, Scan, Store, TableDef, WriteOutcome, memory::MemStore, position};
 use delete_all_order::RowPlace;
@@ -562,15 +562,16 @@ impl Session {
     /// uses rows on an assumption notes it here (`TempId::use_rows`, see `variant_copy.rs`). It is
     /// refused for a record whose rows no cell measured (`TempId::rows_refused`).
     pub(crate) fn store_for(&mut self, rec: &Rec) -> Result<&mut MemStore, crate::variant_copy::RowsUnmeasured> {
+        self.store_used(rec, RowUse::Any)
+    }
+
+    /// [`Self::store_for`] for the use `how`: after a `RowUse::ByAnswer` the caller notes an answer that shows a row
+    /// (`variant_copy::note_row_shown`).
+    fn store_used(&mut self, rec: &Rec, how: RowUse) -> Result<&mut MemStore, crate::variant_copy::RowsUnmeasured> {
         self.mark_key_order(rec.borrow().table, false);
         let (store, watched) = self.store_of(rec);
         if watched && let Some(t) = &rec.borrow().temp_id {
-            if t.rows_refused() {
-                return Err(crate::variant_copy::RowsUnmeasured);
-            }
-            if t.use_rows(store.change_counter()) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VariantMoveKeepsTable);
-            }
+            crate::variant_copy::note_use(t, store.change_counter(), how)?;
         }
         Ok(store)
     }
@@ -1777,7 +1778,7 @@ impl Session {
         let cx = self.cx_for(rec, t)?;
         let mut after = after;
         loop {
-            let store = self.store_for(rec)?;
+            let store = self.store_used(rec, RowUse::ByAnswer)?;
             let row = store
                 .next(
                     &cx,
@@ -1790,6 +1791,9 @@ impl Session {
                     },
                 )
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
+            if temporary && row.is_some() {
+                crate::variant_copy::note_row_shown(rec);
+            }
             match row {
                 // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
                 Some(row) if !Self::mark_passes(rec, t, &row)? => after = Some(position(t, key, &row)),

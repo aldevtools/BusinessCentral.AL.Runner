@@ -32,13 +32,17 @@
 //! (`TempId::flag_rows`, `TempId::flag_inserts_with`), and a use of the rows through it notes the assumption
 //! (`Session::store_for`, [`note_insert`]). The move alone notes nothing. Once such a use wrote a row, every later use of the
 //! table notes it, through whichever record and in a later test too (`TempId::use_rows`).
+//!
+//! `V := Rec` of an own record is flagged by the answer (`TempId::share_own`): the table knows which holder wrote, and a use
+//! notes the assumption only when its answer may show a row of another holder. A Find that finds nothing and an Insert of a new
+//! key have the same answer with a table each, as in Microsoft's codeunit "Period Form Lines Mgt.".
 
 use crate::var_option::Store;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
-use al_builtins::value::{RecordState, RtType, TempId, Value, VariantContent};
+use al_builtins::value::{RecordState, RowUse, RtType, TempId, Value, VariantContent};
 use al_ir as ir;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -241,6 +245,8 @@ impl Session {
             ir::Place::Local(_) if self.call_stack.last().is_some_and(|c| c.subscriber) => Some(OwnRecord::Unmeasured),
             ir::Place::Local(j) => f.own_records.iter().find(|(i, _)| i == j).map(|(_, own)| *own),
             ir::Place::Global(g) if [o.rec_slot, o.xrec_slot].contains(&Some(*g)) => Some(match o.kind {
+                // The page's `xRec` and `Rec` have one table on Business Central and two here (cells T11): main's answer.
+                K::Page if o.xrec_slot == Some(*g) => OwnRecord::Unmeasured,
                 K::Table | K::TableExtension | K::Page | K::Codeunit => OwnRecord::Shares,
                 _ => OwnRecord::Unmeasured,
             }),
@@ -317,13 +323,13 @@ impl Session {
         let mut taken = rc.borrow().copy_as_unmeasured_variable();
         if let Some(t) = &mut taken.temp_id {
             t.set_variant_content(VariantContent::Shared);
-            self.flag_difference(rc, t);
+            t.share_own(self.store_changes(rc) > 0);
         }
         Value::Record(Rc::new(RefCell::new(taken)))
     }
 
-    /// Flags what shows whether the new record of the handle `t` has the table of `rc` or an empty one: its rows when the table of
-    /// `rc` was written to, else the Inserts through both.
+    /// Flags what shows whether the new, empty table of the handle `t` is that of `rc`: its rows when the table of `rc` was written
+    /// to, else the Inserts through both.
     fn flag_difference(&mut self, rc: &Rc<RefCell<RecordState>>, t: &mut TempId) {
         let written = self.store_changes(rc) > 0;
         if let Some(source) = &rc.borrow().temp_id {
@@ -466,6 +472,26 @@ impl From<RowsUnmeasured> for Signal {
 /// Whether `rec` is the only record over its temporary table.
 fn sole_holder(rec: &RecordState) -> bool {
     rec.temp_id.as_ref().is_some_and(|t| t.sharers() == 1)
+}
+
+/// The use `how` of the rows through the handle `t` while its store counts `changes`: refused, or noted when it rests on the
+/// assumption.
+pub(crate) fn note_use(t: &TempId, changes: u64, how: RowUse) -> Result<(), RowsUnmeasured> {
+    if t.rows_refused() {
+        return Err(RowsUnmeasured);
+    }
+    if t.use_rows(changes, how) {
+        assume(Assumption::VariantMoveKeepsTable);
+    }
+    Ok(())
+}
+
+/// A use [`RowUse::ByAnswer`] of the rows of `rec` met a row. Noted when that row may be another holder's
+/// ([`Session::own_into_variant`]).
+pub(crate) fn note_row_shown(rec: &Rc<RefCell<RecordState>>) {
+    if rec.borrow().temp_id.as_ref().is_some_and(|t| t.rows_of_others()) {
+        assume(Assumption::VariantMoveKeepsTable);
+    }
 }
 
 /// An Insert through `rec`: from here on it shows whether an "assigned" Variant and the target of its move have a table each
