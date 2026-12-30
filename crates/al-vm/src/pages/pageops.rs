@@ -1408,10 +1408,9 @@ impl Session {
                 if !open && !typed {
                     return Ok(Value::Boolean(true));
                 }
-                if !(typed || self.is_hidden_part(st)) {
-                    self.activate_shown(st, refresh)?;
-                }
+                let no_triggers = !(typed || self.is_hidden_part(st)) && self.activate_shown(st, refresh)?;
                 if refresh
+                    && !no_triggers
                     && [
                         "onaftergetrecord",
                         "onaftergetcurrrecord",

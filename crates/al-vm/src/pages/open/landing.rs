@@ -102,8 +102,10 @@ impl Session {
 
     /// The platform `CurrPage.Activate` on a page that is shown (corpus PR 3022): a Card or List the test opened, and a Card
     /// under Page.RunModal, is an unhandled page; a hosted ListPart and a Card under Page.Run activate. `Activate(true)`
-    /// was not measured on a page AL code ran.
-    pub(in crate::pages) fn activate_shown(&self, st: &St, refresh: bool) -> Result<(), Signal> {
+    /// was not measured on a page AL code ran. In OnOpenPage (test open, and a Card under Page.Run) the page is not shown
+    /// yet and nothing happens. Returns whether a Refresh is measured to run no row trigger again: there, and on a
+    /// ListPart whose host the test opened or Page.Run ran.
+    pub(in crate::pages) fn activate_shown(&self, st: &St, refresh: bool) -> Result<bool, Signal> {
         use al_builtins::assumptions::{Assumption, assume};
         use al_ir::PageType::{Card, List, Other};
         let s = st.borrow();
@@ -111,12 +113,27 @@ impl Session {
         let by_test = s.opened_by_test && s.host.is_none() && matches!(page_type, Some(Card | List));
         let run_card = (s.modal || s.page_run.is_some()) && !refresh && page_type == Some(&Card);
         let part = s.host.is_some() && matches!(page_type, Some(Other(t)) if t == "listpart");
-        if !(by_test || run_card || part) {
+        // OnInit and OnOpenPage of a page under Page.RunModal keep the refusal: no cell.
+        let not_shown_yet =
+            s.in_on_open_page && !s.modal && (by_test || (s.page_run.is_some() && page_type == Some(&Card)));
+        let served = part || not_shown_yet || (!s.opening && (by_test || run_card));
+        if !served {
             return unsupported("Page.Activate on a page the test client shows (not pinned)");
         }
         assume(Assumption::OwnProcedureBesidePageMethod);
-        if part || (run_card && s.page_run.is_some()) {
-            return Ok(());
+        if not_shown_yet {
+            return Ok(true);
+        }
+        if part {
+            let host = s.host.as_ref().and_then(|(h, _)| h.upgrade());
+            let measured_host = host.is_some_and(|h| {
+                let h = h.borrow();
+                !h.modal && (h.opened_by_test || h.page_run.is_some())
+            });
+            return Ok(measured_host && !s.opening);
+        }
+        if run_card && s.page_run.is_some() {
+            return Ok(false);
         }
         let id = self.engine.program.objects[s.object as usize].id.unwrap_or_default();
         Err(error_code(format!("Unhandled UI: Page {id}"), "MissingUIHandler"))

@@ -3492,6 +3492,43 @@ codeunit 50997 T {
     );
 }
 
+/// al-runner issue 12339: `Activate` in OnOpenPage raises nothing, with and without Refresh and beside row triggers
+/// (corpus PR 3022, cells OoOpenP, OoOpenT, OlOpenT).
+#[test]
+fn activate_in_on_open_page_raises_nothing() {
+    for (page_type, call) in [
+        ("Card", "CurrPage.Activate();"),
+        ("Card", "CurrPage.Activate(true);"),
+        ("List", "CurrPage.Activate(true);"),
+    ] {
+        let source = format!(
+            r#"
+table 50995 "Own Src" {{ fields {{ field(1; PK; Integer) {{ }} }} keys {{ key(PK; PK) {{ }} }} }}
+page 50996 "Own Beside Page" {{
+    PageType = {page_type};
+    SourceTable = "Own Src";
+    layout {{ area(Content) {{ repeater(R) {{ field(PK; Rec.PK) {{ }} }} }} }}
+    trigger OnOpenPage() begin {call} end;
+    trigger OnAfterGetRecord() begin end;
+}}
+codeunit 50997 T {{
+    Subtype = Test;
+    [Test] procedure Open() var P: TestPage "Own Beside Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+}}
+"#
+        );
+        let outcomes = al_testkit::outcomes_and_marks_alone_in(&source, "T");
+        let [(_, Outcome::Pass, marks)] = outcomes.as_slice() else {
+            panic!("{page_type} {call}: {outcomes:?}");
+        };
+        assert!(marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod));
+    }
+}
+
 /// al-runner issue 12339: extension code runs the platform `SetRecord`, also beside an own one for another table that the
 /// call would fit (corpus PR 3022, cell E2_Set:222).
 #[test]

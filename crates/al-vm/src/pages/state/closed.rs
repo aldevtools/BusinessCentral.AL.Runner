@@ -319,6 +319,7 @@ closed_check! {
     blank_line_update_true: !*blank_line_update_true,
     update_kept_line: !*update_kept_line,
     opening: !*opening,
+    in_on_open_page: !*in_on_open_page,
     editable_off: !*editable_off,
     editable_off_in_open: !*editable_off_in_open,
     editable_set_later: editable_set_later.is_none(),
