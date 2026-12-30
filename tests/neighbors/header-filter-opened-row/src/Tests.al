@@ -7,7 +7,22 @@ codeunit 77431 "HFN Tests"
     var
         Log: Codeunit "HFN Log";
 
-    // First: no refused test before it on main.
+    // First, these three: main answers them, so no refused test may run before them.
+    // The OnValidate adds the first filter on the key: main's answer.
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure ModalSheet_Add_Main()
+    begin
+        Sheet('');
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure ModalSheet_Remove_Main()
+    begin
+        Sheet('remove');
+    end;
+
     [Test]
     procedure Move_Kept()
     begin
@@ -162,27 +177,6 @@ codeunit 77431 "HFN Tests"
     end;
 
     [Test]
-    procedure OpenedOnMiddleRow()
-    begin
-        Base('mid', 3, 3);
-    end;
-
-    [Test]
-    procedure WorksheetTemporary()
-    var
-        P: TestPage "HFN Sheet";
-    begin
-        Log.Start(3, '');
-        P.OpenEdit();
-        Note(P.NoCtl.Value());
-        P.SelCtl.SetValue(3);
-        Note(P.NoCtl.Value());
-        P.Act.Invoke();
-        Note(P.NoCtl.Value());
-        Done();
-    end;
-
-    [Test]
     procedure ReadOnlyPage()
     var
         P: TestPage "HFN ReadOnly";
@@ -205,15 +199,6 @@ codeunit 77431 "HFN Tests"
         Note(P.NoCtl.Value());
         P.SelCtl.SetValue(3);
         Note(P.NoCtl.Value());
-        Done();
-    end;
-
-    [Test]
-    [HandlerFunctions('SheetHandler')]
-    procedure ModalSheet()
-    begin
-        Log.Start(3, '');
-        Page.RunModal(Page::"HFN ModalSheet");
         Done();
     end;
 
@@ -276,6 +261,28 @@ codeunit 77431 "HFN Tests"
     end;
 
     // From here on: shapes that keep main's answer, after the served ones so none runs after a refused test.
+    [Test]
+    procedure OpenedOnMiddleRow_Main()
+    begin
+        Base('mid', 3, 3);
+    end;
+
+    // The Worksheet opens on its last row.
+    [Test]
+    procedure WorksheetTemporary_Main()
+    var
+        P: TestPage "HFN Sheet";
+    begin
+        Log.Start(3, '');
+        P.OpenEdit();
+        Note(P.NoCtl.Value());
+        P.SelCtl.SetValue(3);
+        Note(P.NoCtl.Value());
+        P.Act.Invoke();
+        Note(P.NoCtl.Value());
+        Done();
+    end;
+
     [Test]
     procedure Back_OtherView_Main()
     begin
@@ -383,13 +390,6 @@ codeunit 77431 "HFN Tests"
     procedure ModalSheet_GroupChange_Main()
     begin
         Sheet('group');
-    end;
-
-    [Test]
-    [HandlerFunctions('SheetHandler')]
-    procedure ModalSheet_Remove_Main()
-    begin
-        Sheet('remove');
     end;
 
     [Test]
