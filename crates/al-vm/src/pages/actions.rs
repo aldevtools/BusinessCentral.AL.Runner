@@ -897,6 +897,24 @@ impl Session {
         }
     }
 
+    /// Saves the edit before an action and refreshes the page.
+    fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
+        // On a Document page this save runs the host's CaptionClass expressions and not the part's
+        // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
+        let doc = st.borrow().host.is_none()
+            && st.borrow().field_captions_opened
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
+        if doc {
+            st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
+        }
+        self.save_edit_before_action_read(st)?;
+        let r = self.run_refresh(st);
+        if doc {
+            st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
+        }
+        r
+    }
+
     pub(super) fn action_invoke_body(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         // An actionref invokes the action it stands for.
         let idx = match page_of(&self.engine(), st).controls[idx].action_ref.clone() {
@@ -985,20 +1003,7 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && !dirty_reread_only
         {
-            // On a Document page this save runs the host's CaptionClass expressions and not the part's
-            // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
-            let doc = st.borrow().host.is_none()
-                && st.borrow().field_captions_opened
-                && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
-            if doc {
-                st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
-            }
-            self.save_edit_before_action_read(st)?;
-            let r = self.run_refresh(st);
-            if doc {
-                st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
-            }
-            r?;
+            self.save_edit_and_refresh(st)?;
             st.borrow_mut().refresh.cancel();
         }
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
