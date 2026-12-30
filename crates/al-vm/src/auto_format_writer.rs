@@ -59,6 +59,26 @@ impl Session {
     /// Why a format of AutoFormatType `kind` is refused for a subscriber that can write its result, or `None` (see the module).
     /// `measured`: the caller proved one of the two measured cells of tier 2.
     pub(crate) fn auto_format_writer_refusal(&self, kind: &str, measured: bool) -> Option<String> {
+        // Tiers 2 to 4 of the module header.
+        self.auto_format_writer(kind, |u| {
+            if self.test_declares(u) {
+                !measured
+            } else {
+                u.witnesses.len() == 1 || (!measured && self.unraised_seen(u))
+            }
+        })
+    }
+
+    /// Whether a parent-field report column over a field of AutoFormatType `kind` takes no format from that field: for a
+    /// writer the test codeunit names or one with no SingleInstance log. A writer that counts only because it is bound
+    /// keeps the field, so the column is refused.
+    pub(crate) fn drops_parent_field_format(&self, kind: &str) -> bool {
+        self.auto_format_writer(kind, |u| self.test_declares(u) || u.witnesses.len() == 1)
+            .is_some()
+    }
+
+    /// The refusal text for the first active writer of AutoFormatType `kind` for which `counts` holds.
+    fn auto_format_writer(&self, kind: &str, counts: impl Fn(&Unraised) -> bool) -> Option<String> {
         if !al_builtins::pagefmt::resolved_auto_format_type(kind) {
             return None;
         }
@@ -67,13 +87,7 @@ impl Session {
                 continue;
             };
             for u in subs.iter().filter(|u| self.active_foreign_writer(u)) {
-                // Tiers 2 to 4 of the module header.
-                let refused = if self.test_declares(u) {
-                    !measured
-                } else {
-                    u.witnesses.len() == 1 || (!measured && self.unraised_seen(u))
-                };
-                if refused {
+                if counts(u) {
                     return Some(format!(
                         "AutoFormatType {} while {} subscribes to {name} and can set its result (BC resolves the format through that event, which the runtime does not raise)",
                         kind.trim(),
