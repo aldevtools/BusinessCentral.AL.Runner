@@ -36,6 +36,19 @@ codeunit 78900 "NB Culture Log"
 // Steps, split at blanks: L<id> language, R<name> region, G region read back, Dec, Long, Month, Bool, F (false), Nine
 // (a date in format 9), Nested. S and C are a format string on a Decimal without and with `<Comma,.>`, I the string of S on
 // an Integer, N a grouped Integer. E reads the short date back, E<text> reads that text as a Date.
+table 78904 "NB Culture Buf"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Amount; Decimal) { }
+    }
+    keys
+    {
+        key(PK; "No.") { }
+    }
+}
+
 report 78901 "NB Culture Run"
 {
     UsageCategory = None;
@@ -54,6 +67,7 @@ report 78901 "NB Culture Run"
         Ok: Boolean;
         DT: DateTime;
         Number: Decimal;
+        Buf: Record "NB Culture Buf";
     begin
         D := DMY2Date(5, 3, 2024);
         Dec := 1234.5;
@@ -98,6 +112,22 @@ report 78901 "NB Culture Run"
                     begin
                         Ok := Evaluate(Number, Step.Substring(2));
                         Log.Add(Format(Ok, 0, 9) + '|' + Format(Number, 0, 9));
+                    end;
+                // The statement form, without a format number (Z) and with 9 (Q).
+                Step.StartsWith('Z'):
+                    Evaluate(Number, Step.Substring(2));
+                Step.StartsWith('Q'):
+                    Evaluate(Number, Step.Substring(2), 9);
+                Step.StartsWith('P'):
+                    begin
+                        Ok := Evaluate(Number, Step.Substring(2), 9);
+                        Log.Add(Format(Ok, 0, 9) + '|' + Format(Number, 0, 9));
+                    end;
+                // A record field as the target.
+                Step.StartsWith('H'):
+                    begin
+                        Ok := Evaluate(Buf.Amount, Step.Substring(2));
+                        Log.Add(Format(Ok, 0, 9) + '|' + Format(Buf.Amount, 0, 9));
                     end;
                 Step = 'Nested':
                     begin
@@ -356,6 +386,30 @@ codeunit 78903 "NB Culture Tests"
     procedure Evaluate_DateTime_deDE_NoLanguage()
     begin
         Show('Rde-DE W');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Statement_Rejected()
+    begin
+        Show('L2055 Rde-CH Z1’234.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Format9_Used()
+    begin
+        Show('L2067 Rnl-BE P1234.5 P1234,5 P1’234.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Format9_Statement()
+    begin
+        Show('L2067 Rnl-BE Q1234,5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Field()
+    begin
+        Show('L2055 Rde-CH H1’234.5 H1234,5');
     end;
 
     local procedure Show(Script: Text)
