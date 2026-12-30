@@ -34,6 +34,6 @@ NB12339 Open Tests::ActivateInOnOpenPage	ASSUMED own-procedure-beside-page-metho
 NB12339 Open Tests::ActivateRefreshOnAHostedPartWithRowTriggers	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
 NB12339 Open Tests::SetTableViewMismatchCaughtInTheAction	ASSUMED own-procedure-beside-page-method
 # Review round 5 (cells MkO, A4N). The code after a RunObject codeunit is not measured: main refused the call, head the read.
-NB12339 Round 5 Tests::SelectionMismatchAfterAMarkedOnlyLookupOk	ASSUMED own-procedure-beside-page-method
+NB12339 Marked Mismatch Tests::SelectionMismatchAfterAMarkedOnlyLookupOk	ASSUMED own-procedure-beside-page-method
 NB12339 Round 5 Tests::ExtensionActivateWithoutParentheses	ASSUMED own-procedure-beside-page-method
 NB12339 Round 5 Tests::RunObjectSelectionMismatchCode	REFUSED GetLastErrorCode

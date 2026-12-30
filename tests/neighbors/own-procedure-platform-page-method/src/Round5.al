@@ -155,30 +155,6 @@ codeunit 50140 "NB12339 Round 5 Tests"
 
     [Test]
     [HandlerFunctions('ChooseOk')]
-    procedure SelectionMismatchAfterAMarkedOnlyLookupOk()
-    var
-        Other: Record "NB12339 Open Other";
-        List: Page "NB12339 Marked List";
-    begin
-        RunMarked(List);
-        asserterror List.SetSelectionFilter(Other);
-        Error('%1 # %2', GetLastErrorText(), GetLastErrorCode());
-    end;
-
-    [Test]
-    [HandlerFunctions('ChooseCancel')]
-    procedure SelectionMismatchAfterAMarkedOnlyLookupCancel()
-    var
-        Other: Record "NB12339 Open Other";
-        List: Page "NB12339 Marked List";
-    begin
-        RunMarked(List);
-        asserterror List.SetSelectionFilter(Other);
-        Error('%1 # %2', GetLastErrorText(), GetLastErrorCode());
-    end;
-
-    [Test]
-    [HandlerFunctions('ChooseOk')]
     procedure SelectionOfTheSameTableAfterAMarkedOnlyLookupOk()
     var
         Row: Record "NB12339 Open Row";
@@ -283,6 +259,59 @@ codeunit 50140 "NB12339 Round 5 Tests"
         asserterror Card.Go.Invoke();
         if GetLastErrorCode() <> 'TestWrapped:MissingUIHandler' then
             Error(GetLastErrorText());
+    end;
+
+    [ModalPageHandler]
+    procedure ChooseOk(var List: TestPage "NB12339 Marked List")
+    begin
+        List.OK().Invoke();
+    end;
+}
+
+// A codeunit of its own with the highest id: main refuses the first test, and every test run
+// after a refused one carries the flag ran-after-refused-step.
+codeunit 50143 "NB12339 Marked Mismatch Tests"
+{
+    Subtype = Test;
+
+    local procedure RunMarked(var List: Page "NB12339 Marked List")
+    var
+        Row: Record "NB12339 Open Row";
+    begin
+        Row.DeleteAll();
+        Row.PK := 1;
+        Row.Insert();
+        Commit();
+        Row.Get(1);
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        List.SetTableView(Row);
+        List.LookupMode(true);
+        if List.RunModal() = Action::OK then;
+    end;
+
+    [Test]
+    [HandlerFunctions('ChooseOk')]
+    procedure SelectionMismatchAfterAMarkedOnlyLookupOk()
+    var
+        Other: Record "NB12339 Open Other";
+        List: Page "NB12339 Marked List";
+    begin
+        RunMarked(List);
+        asserterror List.SetSelectionFilter(Other);
+        Error('%1 # %2', GetLastErrorText(), GetLastErrorCode());
+    end;
+
+    [Test]
+    [HandlerFunctions('ChooseCancel')]
+    procedure SelectionMismatchAfterAMarkedOnlyLookupCancel()
+    var
+        Other: Record "NB12339 Open Other";
+        List: Page "NB12339 Marked List";
+    begin
+        RunMarked(List);
+        asserterror List.SetSelectionFilter(Other);
+        Error('%1 # %2', GetLastErrorText(), GetLastErrorCode());
     end;
 
     [ModalPageHandler]
