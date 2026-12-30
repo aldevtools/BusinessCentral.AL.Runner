@@ -121,11 +121,17 @@ impl Session {
         if st.borrow().lookup || !self.is_list(st) {
             return Ok(Forward::No);
         }
+        // The temporary list of `temp_list_opens_from_rec` is asked `=>` also with Rec on the first row (the probe's
+        // `FindOpen_*_RecOnRow1` cells, assumption `temp-list-opens-from-rec`).
+        let temp_list = st.borrow().before_first_open_row && self.note_temp_list_open(st)?;
         Ok(if self.onopenpage_left_rec_past_the_first_row(st)? {
             Forward::PastTheFirstRow
         } else if let Some(forward) = self.onopenpage_left_rec_on_the_first_row(st)? {
             forward
-        } else if self.temp_list_left_on_a_row(st)? || self.load_lines_first_read_forward(st)? {
+        } else if temp_list {
+            assume(Assumption::TempListOpensFromRec);
+            Forward::PastTheFirstRow
+        } else if self.load_lines_first_read_forward(st)? {
             Forward::PastTheFirstRow
         } else if self.open_cell_first_read_forward(st)? {
             // A measured part cell asks a plain `=>`, as a row past the first one does (`part_open_pins.rs`).
@@ -133,16 +139,6 @@ impl Session {
         } else {
             Forward::No
         })
-    }
-
-    /// The temporary list of `temp_list_opens_from_rec` is asked `=>` also with Rec on the first row (the probe's
-    /// `FindOpen_*_RecOnRow1` cells, assumption `temp-list-opens-from-rec`).
-    fn temp_list_left_on_a_row(&mut self, st: &St) -> Result<bool, Signal> {
-        let left = self.temp_list_opens_from_rec(st) && self.rec_on_a_stored_row(st)?;
-        if left {
-            assume(Assumption::TempListOpensFromRec);
-        }
-        Ok(left)
     }
 
     /// The client puts the first row of an open back into Rec to read it again: `stored`, without the count the first-row

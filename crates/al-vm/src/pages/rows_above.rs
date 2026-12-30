@@ -2,6 +2,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -91,7 +92,6 @@ impl Session {
     /// are read (assumption `temp-list-opens-from-rec`, al-runner issue 12438). Only the measured page shape: `Editable =
     /// false`, no SourceTableView, tree repeater, part, page extension or event subscriber, OpenView, OnAfterGetRecord that
     /// sets neither Rec nor a header value, neither OnNextRecord nor OnAfterGetCurrRecord, primary key order and no filter.
-    /// The row was left there by OnOpenPage, and a page with OnFindRecord answered it as it was.
     pub(super) fn temp_list_opens_from_rec(&mut self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let page = {
@@ -113,6 +113,72 @@ impl Session {
         let rec = self.page_rec(st);
         let r = rec.borrow();
         page && r.temporary && r.filters.is_empty() && Self::primary_key_view(&r)
+    }
+
+    /// At the open of a page of `temp_list_opens_from_rec` whose OnOpenPage left Rec on a stored row: note that row, for
+    /// the open read. No later refill notes one.
+    pub(super) fn note_temp_list_open(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.temp_list_opens_from_rec(st) || !self.rec_on_a_stored_row(st)? {
+            return Ok(false);
+        }
+        let key = self.row_key(&self.page_rec(st))?;
+        st.borrow_mut().temp_list_open_row = Some(key);
+        Ok(true)
+    }
+
+    /// Whether the open read on the row `start` is the noted one: OnFindRecord, if any, kept Rec there.
+    pub(super) fn temp_list_open_read(&mut self, st: &St, start: &[Value]) -> bool {
+        let noted = st.borrow_mut().temp_list_open_row.take();
+        noted.is_some_and(|k| Self::same_key(&k, start)) && self.temp_list_opens_from_rec(st)
+    }
+
+    /// Whether the move `how` of an `OnFindRecord` list filled by `fill_temp_list_from_rec` leaves the measured moves: Next
+    /// or Previous off the rows held, or First or Last over more than a block of unread rows. Such a move runs as on a list
+    /// without the held rows.
+    pub(super) fn temp_list_move_leaves_the_held_rows(
+        &mut self,
+        st: &St,
+        how: PageMethod,
+        edges: UnreadEdges,
+    ) -> Result<bool, Signal> {
+        if !edges.stood_first || !self.declares(st, "onfindrecord") {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let (up, unread) = match how {
+            PageMethod::First | PageMethod::Previous => (true, edges.above),
+            PageMethod::Last | PageMethod::Next => (false, edges.below),
+            _ => return Ok(false),
+        };
+        let edge = {
+            let s = st.borrow();
+            let row = if up { s.window.first() } else { s.window.last() };
+            row.map(|w| (w.key.clone(), w.stored.clone()))
+        };
+        let Some((edge_key, stored)) = edge.filter(|_| unread) else {
+            return Ok(false);
+        };
+        if matches!(how, PageMethod::Next | PageMethod::Previous) {
+            return Ok(Self::same_key(&edge_key, &key));
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().fields = stored.into();
+        let mut rows = 0;
+        while !is_a_load(rows) {
+            self.ret_used = true;
+            let mut steps = [Value::Integer(if up { -1 } else { 1 })];
+            if matches!(self.record_op(RecordOp::Next, &probe, &mut steps)?, Value::Integer(0)) {
+                return Ok(false);
+            }
+            rows += 1;
+        }
+        self.ret_used = true;
+        let mut steps = [Value::Integer(if up { -1 } else { 1 })];
+        Ok(!matches!(
+            self.record_op(RecordOp::Next, &probe, &mut steps)?,
+            Value::Integer(0)
+        ))
     }
 
     /// The open read of `temp_list_opens_from_rec`: the row is read again when rows followed it, then up to a window of
