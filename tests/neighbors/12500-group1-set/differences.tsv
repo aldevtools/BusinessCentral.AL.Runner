@@ -48,9 +48,8 @@ NB G1 Tests::Truncate_CountSet_Error	ASSUMED group-one-filter-forms-other-variab
 NB G1 Export Tests::Export_ViewSetRewritten	ASSUMED group-one-filter-forms-other-variable,group-one-set-every-call (corpus PR 3100)
 NB G1 Export Tests::Export_ViewSetTakenBack	ASSUMED group-one-filter-forms-other-variable,group-one-set-every-call (local BC only, no corpus case)
 NB G1 Export Tests::Export_ViewSetMadeByTrigger	ASSUMED group-one-set-every-call (local BC only, no corpus case)
-NB G1 Review Four Tests::Export_ViewSetRewritten_BigInteger	ASSUMED group-one-filter-forms-other-variable,group-one-set-every-call,ran-after-refused-step (not measured with a BigInteger field)
-NB G1 Review Four Tests::Export_ViewSetRewritten_Code	REFUSED A report or XmlPort reading its next row on a record of a table with a filter in filter group 1
-NB G1 Review Four Tests::OwnTableLookup_KeepsItsOwnFormula	ASSUMED ran-after-refused-step (same result as main)
-NB G1 Review Four Tests::Truncate_FlowFilterAndStoredView_Fresh	REFUSED Truncate on a record of a table with a filter in filter group 1
-NB G1 Review Four Tests::Truncate_FlowFilterView_Fresh	REFUSED Truncate on a record of a table with a filter in filter group 1
-NB G1 Review Four Tests::Truncate_FlowFilterView_Holder	REFUSED Truncate on a record of a table with a filter in filter group 1
+NB G1 Review Four Keep Tests::SetView_UnservedOverSetRange_OtherVariable	REFUSED SetView on a record of a table with a filter in filter group 1
+NB G1 Review Four Tests::Export_ViewSetRewritten_BigInteger	ASSUMED group-one-filter-forms-other-variable,group-one-set-every-call (not measured with a BigInteger field)
+NB G1 Review Four Tests::Export_ViewSetRewritten_Code	ASSUMED group-one-filter-forms-other-variable,group-one-set-every-call (corpus PR 3071)
+NB G1 Review Four Tests::Truncate_FlowFilterAndStoredView_Fresh	ASSUMED group-one-set-every-call (corpus PR 3071)
+NB G1 Review Four Tests::Truncate_FlowFilterView_Fresh	ASSUMED group-one-set-every-call (corpus PR 3071)

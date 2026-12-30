@@ -62,6 +62,30 @@ codeunit 79871 "NB G1 Review Four Keep Tests"
         if A.Count() <> 2 then
             Error('count %1', A.Count());
     end;
+
+    // The same write by a variable that does not hold the set.
+    [Test]
+    procedure SetView_UnservedOverSetRange_OtherVariable()
+    var
+        A: Record "NB G1 Range Lookup";
+        B: Record "NB G1 Range Lookup";
+        I: Integer;
+    begin
+        for I := 1 to 3 do begin
+            A.Id := I;
+            A.Tag := I div 2;
+            A.Grp := 7;
+            A.Insert();
+        end;
+        A.FilterGroup(1);
+        A.SetRange(Tag, 1);
+        A.FilterGroup(0);
+        B.FilterGroup(1);
+        B.SetView('WHERE(Field4=FILTER(1))');
+        B.FilterGroup(0);
+        if A.Count() <> 2 then
+            Error('count %1', A.Count());
+    end;
 }
 
 table 79877 "NB G1 Range Lookup"

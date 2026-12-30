@@ -39,9 +39,10 @@ set of views rewritten during an XmlPort pass	SetRange	corpus-pr3100:"REC G1D Wr
 set of views rewritten during an XmlPort pass	taken back	NOT MEASURED measured on a local BC container only (2026-12-30), no corpus test yet
 set of views rewritten during an XmlPort pass	made by the trigger with no set before	NOT MEASURED measured on a local BC container only (2026-12-30), no corpus test yet
 set of views rewritten during an XmlPort pass	a BigInteger field added	NOT MEASURED not measured; served as the Decimal field is
-set of views rewritten during an XmlPort pass	a field of another type added	NOT MEASURED not measured; refused where the pass read under a set, else its rows stay
+set of views rewritten during an XmlPort pass	a field of another type added	NOT MEASURED not measured; reads on without the set where the pass read under a set, else its rows stay
 set of views rewritten during an XmlPort pass	temporary element	NOT MEASURED not measured; the rows stay
 set a Truncate reads	FlowFilter field	NOT MEASURED measured on a local BC container only (cells X_FlowFilter_A and X_FlowFilter_B, a CLR exception), refused
+set a Truncate reads	FlowFilter field in a set of views	NOT MEASURED not measured; runs as without the set
 set a Truncate reads	stored field	corpus-pr3100:"REC G1D Writers Set"/Truncate_ViewSet_BigInteger
 set a Truncate reads	Count FlowField	corpus-pr3100:"REC G1D Writers Set"/Truncate_ViewSet_CountFlowField
 set a Truncate reads	Max FlowField	corpus-pr3100:"REC G1D Writers Set"/Truncate_ViewSet_MaxFlowField
