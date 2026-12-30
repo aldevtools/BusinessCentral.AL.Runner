@@ -392,7 +392,6 @@ fn unsupported_rows(t: &mut Vec<Cell>) {
         layout: Is(Layout::Rdlc),
         ..base
     };
-    t.push(refuse_statement(rdlc_html));
     for (selection, answer, evidence) in [
         (
             Selection::None,
@@ -413,19 +412,17 @@ fn unsupported_rows(t: &mut Vec<Cell>) {
         };
         t.push(cell(key, answer, Events::NotChecked, evidence));
     }
-    // The statement form raises the same error after OnInitReport; `html_init` keeps refusing the calls not measured, and
-    // marks `report-html-save-init` for the ones it serves (a refused call carries no mark).
+    // The statement form raises the same error after OnInitReport. One row, so that no two rows that answer before the
+    // run overlap: `save_before_run` refuses it under a layout selection, `html_init` for the other unmeasured calls.
     t.push(cell(
         Key {
             answer: Is(AnswerForm::Statement),
             declares: Is(Declares::Other),
-            file: Is(LayoutFile::Present),
-            selection: Is(Selection::None),
             ..rdlc_html
         },
         Answer::FalseAfterInit(ErrorId::UnsupportedFormat),
         Events::NotRaised(UNSUPPORTED_EVENTS),
-        Evidence::Kept(RDLC_HTML),
+        Evidence::Awaiting(Assumption::ReportHtmlSaveInit, RDLC_HTML),
     ));
 }
 

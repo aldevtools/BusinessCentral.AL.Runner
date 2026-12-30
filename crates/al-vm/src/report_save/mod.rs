@@ -251,6 +251,15 @@ impl Session {
                 self.check_events(schema, &facts, row.events, plan.at)?;
                 mark(row);
                 match row.answer {
+                    Answer::FalseAfterInit(_)
+                        if facts.answer == AnswerForm::Statement && facts.selection != Selection::None =>
+                    {
+                        Err(Signal::unsupported(format!(
+                            "{}, {}",
+                            what(&facts, schema),
+                            cells::STATEMENT_UNSUPPORTED
+                        )))
+                    }
                     Answer::False(e) | Answer::FalseAfterInit(e) => Ok(BeforeRun::False(
                         Box::new(errors::error_of(e, self.object_id_of(schema.object as u32)?, format)),
                         matches!(row.answer, Answer::FalseAfterInit(_)),
