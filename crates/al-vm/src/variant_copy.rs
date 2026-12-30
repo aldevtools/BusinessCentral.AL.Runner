@@ -9,7 +9,7 @@
 //!
 //! | from | taken by | table | cells |
 //! |---|---|---|---|
-//! | the object's own `Rec` or `xRec` ([`OwnRecord`]), also through a `var` parameter bound to `Rec` | `V := Rec` | the same; not "assigned" | S13-S15, S17, S18, S21, S22 |
+//! | the object's own `Rec`, or `xRec` outside a page ([`OwnRecord`]), also through a `var` parameter bound to `Rec` | `V := Rec` | the same; not "assigned" | S13-S15, S17, S18, S21, S22 |
 //! | any other record variable, a record result | `V := X` | a new empty one; the Variant is "assigned" | S01-S08, S11, S12, S16, E01, corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable |
 //! | record variable | Variant parameter (procedure, event), Variant result | the same; not "assigned" | F02, F06, E08-E12, corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue |
 //! | record result | Variant parameter of a procedure ([`Session::hand_records`]) | a new empty one | S07, S08, S19 |
@@ -23,7 +23,7 @@
 //! at the record's handle of its table (`TempId::set_variant_content`), so it lives and moves with the Variant's content.
 //! Anything that is not a temporary record keeps the plain store.
 //!
-//! Not measured ([`OwnRecord::Unmeasured`]): `Rec` of a page extension, `xRec` handed on by `var`, a `var` Record parameter of an
+//! Not measured ([`OwnRecord::Unmeasured`]): `Rec` of a page extension, `xRec` of a page, `xRec` handed on by `var`, a `var` Record parameter of an
 //! event subscriber, a report extension, an XmlPort trigger, a ternary with an own record. V then gets a table of its own, and
 //! the rows of a Variant that takes V are refused ([`RowsUnmeasured`]).
 //!
