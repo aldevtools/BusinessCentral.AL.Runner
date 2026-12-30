@@ -642,7 +642,9 @@ impl Session {
                     && method.recv() == PageRecv::Page
                     && !matches!(name, PageMethod::Run | PageMethod::RunModal) =>
             {
-                if matches!(name, PageMethod::Update | PageMethod::SaveRecord) && self.closed_after_modal_ok(st) {
+                if matches!(name, PageMethod::Update | PageMethod::SaveRecord)
+                    && (self.closed_after_modal_ok(st) || Self::closed_after_store(st))
+                {
                     return Ok(Value::Null);
                 }
                 return unsupported(format!(
@@ -743,6 +745,7 @@ impl Session {
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
         self.refuse_update_after_row_trigger_ask(st)?;
+        self.refuse_host_ask_beside_hidden_part(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
         self.note_saved_scan_update(st, save);
@@ -762,6 +765,7 @@ impl Session {
     fn save_from_update(&mut self, method: PageOp, st: &St) -> Result<Value, Signal> {
         self.save_blank_line_update_true(st, method);
         if method == PageOp::PageSaveRecord {
+            self.refuse_host_ask_beside_hidden_part(st)?;
             st.borrow_mut().save_record_called = true;
             st.borrow_mut().saves_asked += 1;
             self.save_record_on_code_inserted_line(st)?;
@@ -908,7 +912,7 @@ impl Session {
             | PageMethod::Print) => {
                 self.require_open(st)?;
                 if matches!(m, PageMethod::Preview | PageMethod::Print) {
-                    self.request_preview_print_pinned(st, m.name())?;
+                    self.request_preview_print_pinned(st, m.name(), false)?;
                 }
                 if !self.modal_builtin_found(st, m.name())? {
                     // Code TestActionNotFound (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_List `af100`; a list lookup that shows no
@@ -1091,6 +1095,7 @@ impl Session {
                         return unsupported("LookupMode set on a variable control's lookup page (not pinned)");
                     }
                     s.lookup_set_in_open |= s.opening;
+                    s.editable_left.lookup_set_in_init |= s.editable_left.in_oninit;
                     s.set_lookup_mode(on);
                     drop(s);
                     Ok(Value::Null)
@@ -1303,7 +1308,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
-                self.new_action(st)
+                self.filter_line_new(st)
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;
@@ -1369,6 +1374,10 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
+                // A hidden part's Update records and saves nothing (`hidden_part_update.rs`).
+                if method != PageOp::PageSaveRecord && self.hidden_part_update_does_nothing(st)? {
+                    return Ok(Value::Null);
+                }
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);
@@ -1440,6 +1449,10 @@ impl Session {
 
     /// CurrPage.SaveRecord / Update(true): write the page's row now.
     fn save_record_now(&mut self, st: &St, method: PageOp) -> Result<(), Signal> {
+        if self.filter_line_store(st)? {
+            return Ok(());
+        }
+        self.filter_line_before_save(st)?;
         {
             // Page code changed Rec: SaveRecord writes it whether or not the client typed anything
             // (corpus:"Test Page Trigger Events", ModifyRecordEvent_PageDrivenSave_*).

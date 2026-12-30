@@ -1,4 +1,0 @@
-# key	entry
-Neighbors Checklist Tests::LocalTourIsAvailable	ASSUMED run-on-client-tour-is-available (corpus PR 3036)
-Neighbors Checklist Tests::PageWithTourTriggerOpens	ASSUMED run-on-client-tour-is-available (corpus PR 3036)
-Neighbors Checklist Tests::HostOfChecklistBannerOpens	ASSUMED run-on-client-tour-is-available (corpus PR 3036)

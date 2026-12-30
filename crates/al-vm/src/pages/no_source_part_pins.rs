@@ -555,18 +555,7 @@ impl Session {
         host: &St,
         save: bool,
     ) -> Result<(), Signal> {
-        let route = Self::no_source_part_route(host);
-        let asked = self.no_source_part_asked(host);
-        let cell = match (route, &asked, self.no_source_part_cell(part, host)) {
-            (Some(route), Some(asked), Some(runs)) => runs.iter().any(|&(r, ask)| r == route && ask.is(asked)),
-            _ => false,
-        };
-        let shape = matches!(asked, Some(Asked::Action(_)))
-            && !cell
-            && route.is_some_and(|route| {
-                self.measured_shape(part, host, route) || self.row_trigger_shape(part, host, route, save)
-            });
-        if !cell && !shape {
+        if !self.no_source_part_measured(part, host) && !self.row_trigger_served(part, host, save) {
             return unsupported(format!(
                 "CurrPage.Update of a part without a source table, asked from its host, in a shape no cell of {PROBE} or \
                  the reporter's repro measures (al-runner issue 10372)"
@@ -574,6 +563,26 @@ impl Session {
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartOwnUpdate);
         Ok(())
+    }
+
+    /// Whether an action's ask is served beside row triggers (`no_source_part_row_triggers.rs`). Apart from
+    /// `no_source_part_measured`: the hidden part rule asks that first, and this one marks the part it serves.
+    fn row_trigger_served(&mut self, part: &St, host: &St, save: bool) -> bool {
+        matches!(self.no_source_part_asked(host), Some(Asked::Action(_)))
+            && Self::no_source_part_route(host).is_some_and(|route| self.row_trigger_shape(part, host, route, save))
+    }
+
+    /// Whether a measured cell or shape serves `part`'s ask on `host`.
+    pub(super) fn no_source_part_measured(&mut self, part: &St, host: &St) -> bool {
+        let route = Self::no_source_part_route(host);
+        let asked = self.no_source_part_asked(host);
+        let cell = match (route, &asked, self.no_source_part_cell(part, host)) {
+            (Some(route), Some(asked), Some(runs)) => runs.iter().any(|&(r, ask)| r == route && ask.is(asked)),
+            _ => false,
+        };
+        let shape = matches!(asked, Some(Asked::Action(_)))
+            && route.is_some_and(|route| self.measured_shape(part, host, route));
+        cell || shape
     }
 
     /// Whether an action's ask of `part` on `host`, opened on `route`, is in the shape the cells agree on, whatever the
@@ -663,7 +672,7 @@ impl Session {
     }
 
     /// The route `host` opened on, when a cell measures it.
-    fn no_source_part_route(host: &St) -> Option<Route> {
+    pub(super) fn no_source_part_route(host: &St) -> Option<Route> {
         let h = host.borrow();
         if !h.still_as_opened() {
             return None;

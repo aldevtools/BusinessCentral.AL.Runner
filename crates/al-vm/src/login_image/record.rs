@@ -64,6 +64,8 @@ pub(crate) struct RecordNode {
     /// The node of its table globals set (`None`: unset).
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
+    get_table_lookup_key: bool,
+    key_walk: al_builtins::key_walk::Stand,
     view_assumptions: std::collections::BTreeSet<al_builtins::assumptions::Assumption>,
     buffer_assumption: Option<al_builtins::value::BufferAssumption>,
     innermost_xrec_assumed: bool,
@@ -263,6 +265,8 @@ impl Walker<'_> {
             by_value_ref_source,
             globals,
             unpinned_buffer,
+            get_table_lookup_key,
+            key_walk,
             view_assumptions,
             buffer_assumption,
             innermost_xrec_assumed,
@@ -311,7 +315,9 @@ impl Walker<'_> {
         }
         let temp = match temp_id.as_ref().map(|t| (t, t.image_parts())) {
             Some((_, p)) if p.by_value_copy => return Err(refuse("temporary Record of a by-value copy's table")),
-            Some((_, p)) if p.rows_unmeasured => return Err(refuse("temporary Record whose rows are not measured")),
+            Some((t, _)) if t.rows_watched() => {
+                return Err(refuse("temporary Record whose rows rest on an assumption"));
+            }
             Some((t, _)) => Some(self.handle(Holder::TempTable(t.clone()), 1, format!("{path} temporary table"))),
             None => None,
         };
@@ -395,6 +401,11 @@ impl Walker<'_> {
             by_value_ref_source: by_value_ref_source.0,
             globals,
             unpinned_buffer: *unpinned_buffer,
+            get_table_lookup_key: *get_table_lookup_key,
+            key_walk: match key_walk.stand.read == fields.read_id() {
+                true => key_walk.stand.clone(),
+                false => Default::default(),
+            },
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: buffer_assumption.clone(),
             innermost_xrec_assumed: *innermost_xrec_assumed,
@@ -596,6 +607,8 @@ impl Maker<'_> {
             by_value_ref_source,
             globals,
             unpinned_buffer,
+            get_table_lookup_key,
+            key_walk,
             view_assumptions,
             buffer_assumption,
             innermost_xrec_assumed,
@@ -615,7 +628,11 @@ impl Maker<'_> {
             crm: false,
             crm_opened: Default::default(),
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
-            fields: self.field_values(fields).into(),
+            fields: {
+                let mut fields = al_builtins::record_fields::Fields::from(self.field_values(fields));
+                fields.set_read_id(key_walk.read);
+                fields
+            },
             filters: filters.iter().map(PlainFilter::filter).collect(),
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
             filter_generation: *filter_generation,
@@ -670,6 +687,8 @@ impl Maker<'_> {
             by_value_ref_source: ByValueRefSource(*by_value_ref_source),
             globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g)),
             unpinned_buffer: *unpinned_buffer,
+            get_table_lookup_key: *get_table_lookup_key,
+            key_walk: key_walk.clone().into(),
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: buffer_assumption.clone(),
             innermost_xrec_assumed: *innermost_xrec_assumed,

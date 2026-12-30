@@ -17,6 +17,7 @@
 //! reset in place in the cells of corpus PRs 2018 (merged, pin pending) and 2345 (open; `tableno_temp_store.rs`).
 
 mod self_tree;
+mod shared_instance;
 mod tableno_temp_store;
 mod temp_rows;
 mod uncalled_tree;
@@ -30,6 +31,12 @@ use crate::var_option::ArrayOf;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::LibraryValue;
 use std::rc::Weak;
+
+/// Whether codeunit `object` lists an interface after `implements` ([`al_ir::IMPLEMENTS_INTERFACE`]).
+pub(crate) fn lists_interface(program: &al_ir::Program, object: usize) -> bool {
+    let properties = &program.objects.heads()[object].properties;
+    properties.iter().any(|(k, _)| k == al_ir::IMPLEMENTS_INTERFACE)
+}
 
 impl Session {
     /// Whether object `object` is a codeunit that is not SingleInstance: a variable of it holds an instance of its own,
@@ -48,14 +55,9 @@ impl Session {
     /// [`measured`] names. Any other shared instance refuses: main's fresh instance would detach it. Any other with rows now
     /// refuses: main's fresh instance would lose them. So does an unshared one whose table a record outside shares. A global array of "CLB Store"
     /// instances in a plain codeunit resets each element in place ([`Session::clear_all_store_array`]). Any other global
-    /// nothing else holds keeps main's answer.
-    ///
-    /// Where none of these cells answers, the walk over the instances the global reaches decides
-    /// ([`Session::clear_all_walk_in_place`], `walk.rs`); where it does not serve either, the answer above stands.
-    ///
-    /// Only a global declared as a codeunit or an interface takes this path. One declared as an interface that the walk
-    /// does not serve refuses when another holder shares its instance; any other (an interface nothing else holds, a
-    /// Variant) keeps main's answer.
+    /// nothing else holds keeps main's answer. Where none of these cells answers, the walk decides (`walk.rs`), then
+    /// the one rule for every owner and sharer (`shared_instance.rs`); where neither serves, the answer above stands.
+    /// Only a global declared as a codeunit or an interface takes this path; a Variant keeps main's answer.
     ///
     /// `ClearAll` takes a copy of the globals, so the instance of a global nothing shares has two holders; an element of an
     /// array of codeunits has one, the array.
@@ -78,11 +80,12 @@ impl Session {
                     match self.engine.program.objects[owner].globals.get(i).map(|g| &g.ty) {
                         Some(RtType::Codeunit(_)) => {}
                         // BC resets the instance in place and keeps the binding (corpus PR 1564
-                        // ClearSharedCodeunitStoreShapes.al Whse_InterfaceHolder_HolderClearAll :2001; the walk,
-                        // `walk.rs`). Where the walk does not serve, a shared one refuses and an unshared one keeps main's
-                        // answer (the interface cleared).
+                        // ClearSharedCodeunitStoreShapes.al Whse_InterfaceHolder_HolderClearAll :2001; `walk.rs`,
+                        // `shared_instance.rs`). Where neither serves, main's answer: the interface cleared.
                         Some(RtType::Interface(_)) => {
-                            if self.clear_all_walk_in_place(site, i, rc, true)? {
+                            if self.clear_all_walk_in_place(site, i, rc, true)?
+                                || self.clear_all_shared_instance(owner, i, v)?
+                            {
                                 kept.push(i);
                                 continue;
                             } else if !shared {
@@ -103,6 +106,10 @@ impl Session {
                         && holders - self.back_links(rc) <= 2
                         && self.store_kind_in(owner, rc.borrow().object as usize) != Some(Store::SelfTree)
                     {
+                        if self.clear_all_shared_instance(owner, i, v)? {
+                            kept.push(i);
+                            continue;
+                        }
                         return Err(Signal::unsupported(
                             "ClearAll of a global codeunit variable that only a codeunit nested in it shares, in a \
                              shape the corpus does not pin",
@@ -132,16 +139,18 @@ impl Session {
                         self.reset_keeping_rows(rc)?;
                         kept.push(i);
                         continue;
-                    } else if self.wrapped_store_shared(rc) {
-                        return Err(Signal::unsupported(
-                            "ClearAll of a global codeunit variable whose inner store another variable shares, in a \
-                             shape the corpus does not pin",
-                        ));
                     } else {
                         // Main's fresh instance, unless a reference outside the walk holds an instance the global reaches
                         // (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :160: the local reads 0).
-                        if self.clear_all_walk_in_place(site, i, rc, false)? {
+                        if self.clear_all_walk_in_place(site, i, rc, false)?
+                            || self.holds_shared_link(owner, i, v) && self.clear_all_shared_instance(owner, i, v)?
+                        {
                             kept.push(i);
+                        } else if self.wrapped_store_shared(rc) {
+                            return Err(Signal::unsupported(
+                                "ClearAll of a global codeunit variable whose inner store another variable shares, in a \
+                                 shape the corpus does not pin",
+                            ));
                         }
                         continue;
                     };
@@ -166,6 +175,7 @@ impl Session {
                             && self.owner_kind(owner) == Some(Owner::SingleInstance);
                         if (holding == Holding::Shared || unwritten_session)
                             && self.clear_all_walk_in_place(site, i, rc, false)?
+                            || self.clear_all_shared_instance(owner, i, v)?
                         {
                             kept.push(i);
                             continue;
@@ -208,6 +218,9 @@ impl Session {
                     self.clear_all_store_array(owner, i, items)?;
                     kept.push(i);
                 }
+                _ if self.holds_shared_link(owner, i, v) && self.clear_all_shared_instance(owner, i, v)? => {
+                    kept.push(i);
+                }
                 _ => {}
             }
         }
@@ -237,6 +250,9 @@ impl Session {
             && (items.borrow().iter().zip(&holds)).all(|(e, h)| !self.shared_element(e) || *h == TempHold::Rows)
             && (items.borrow().iter()).all(|e| !self.holds_bound_codeunit(e) && !self.store_runs(e));
         if !measured {
+            if self.clear_all_shared_instance(owner, slot, &Value::Array(items.clone()))? {
+                return Ok(());
+            }
             return Err(if hold == TempHold::Rows {
                 let why = "an array of codeunits is measured as one dimension of \"CLB Store\" in a plain codeunit, \
                            each shared element holding rows, none bound and no routine of it running";
@@ -982,12 +998,6 @@ impl Session {
             && (holding != Holding::Written || self.wrapped_store_shared(rc))
     }
 
-    /// Whether codeunit `object` lists no interface after `implements` ([`al_ir::IMPLEMENTS_INTERFACE`]).
-    fn implements_no_interface(&self, object: usize) -> bool {
-        let o = &self.engine.program.objects[object];
-        o.properties.iter().all(|(k, _)| k != al_ir::IMPLEMENTS_INTERFACE)
-    }
-
     /// Whether a global of instance `rc`, or of an instance a codeunit global of it holds, holds a scalar other than its
     /// declared value by its fingerprint (`single_track::fp`): what every shared cell of the wrapper, the 2-D store, the
     /// register and the price store wrote before the ClearAll. For a `kinds` store a global counts only by what
@@ -1114,66 +1124,6 @@ impl Session {
             self.store_kind(rc.borrow().object as usize),
             Some(Store::Kinds | Store::TableNoKinds | Store::TableNoSingle | Store::TableNoWhse)
         )
-    }
-
-    /// Resets instance `rc` in place, as `ClearAll()` in a measured owner does to a store global: its globals go back to
-    /// their declared values, a temporary record keeping its table (`keep_temp_table`), so its rows stay
-    /// (ClearSharedCodeunitSIOwner.al A3_Step3_ClearAllInOwner :447, rows=1 ref11=0 int1=0), and the record loses its
-    /// filters, marks, current key, sort order and field values (open corpus PR 1800 ClearAllTempRowsRun.al
-    /// TempMarksKeyAuto_ClearAll :438, a fresh record state on the same table; assumption clear-all-unshared-temp-store); the store a
-    /// [`Store::Wrapper`] holds is reset in place the same way and kept, so its alias sees the reset
-    /// (ClearSharedCodeunitOwnerKinds.al Deep_StoreAliasWroteBefore :723). An instance nothing made yet stays as it is. The
-    /// caller marks assumption clear-shared-codeunit.
-    fn reset_keeping_rows(&mut self, rc: &Rc<RefCell<Instance>>) -> Result<(), Signal> {
-        self.reset_once(rc, &mut Vec::new())
-    }
-
-    /// [`Session::reset_keeping_rows`], each instance reset once (`seen`): a codeunit global that holds an instance being
-    /// reset already keeps it as it is, so the back link of a cycle stays (ClearSharedCodeunitTableNoRegister.al
-    /// CycReg_Primed_OwnerRun :829-832, 'cyc=0/1': the nested Integer reset, the caller reads the register through the link;
-    /// assumption clear-all-tableno-register).
-    fn reset_once(
-        &mut self,
-        rc: &Rc<RefCell<Instance>>,
-        seen: &mut Vec<*const RefCell<Instance>>,
-    ) -> Result<(), Signal> {
-        // A SingleInstance codeunit keeps its state and stays the session's one instance
-        // (ClearSharedCodeunitNestedSingleInstance.al D1_Written_OwnerClearAll :2025, D3_Written_OwnerClearAll :2209,
-        // Chain_Written_OwnerClearAll :2270; assumption clear-all-register-single-instance).
-        if !rc.borrow().initialized
-            || seen.contains(&Rc::as_ptr(rc))
-            || !self.plain_codeunit(rc.borrow().object as usize)
-        {
-            return Ok(());
-        }
-        self.reset_unwatched(rc)?;
-        seen.push(Rc::as_ptr(rc));
-        let engine = self.engine.clone();
-        let object = rc.borrow().object as usize;
-        let slots = &engine.program.objects[object].globals;
-        let mut fresh = self.slot_defaults(slots);
-        let old = rc.borrow().globals.clone();
-        for ((old, new), slot) in old.iter().zip(fresh.iter_mut()).zip(slots) {
-            match (old, &slot.ty) {
-                (Value::Codeunit(inner), RtType::Codeunit(_) | RtType::Interface(_)) => {
-                    self.reset_once(inner, seen)?;
-                    *new = old.clone();
-                }
-                // Each element of an array of codeunits is reset in place and the variable that shares it sees the reset
-                // (ClearSharedCodeunitGlobalKinds.al ClearAll_SetterVar_Codeunits :801-802 'arr1' 'arr2' 0, :809 'ha' 0).
-                (Value::Array(items), RtType::Array(_, e)) if matches!(**e, RtType::Codeunit(_)) => {
-                    for e in items.borrow().iter() {
-                        if let Value::Codeunit(inner) = e {
-                            self.reset_once(inner, seen)?;
-                        }
-                    }
-                    *new = old.clone();
-                }
-                _ => crate::interp::keep_temp_table(old, new),
-            }
-        }
-        rc.borrow_mut().globals = fresh;
-        Ok(())
     }
 
     /// Whether `object` is a store the login check counts at its declared value when the SingleInstance codeunit holds it
