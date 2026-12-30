@@ -530,7 +530,8 @@ impl Session {
                     && matches!(&result, Err(e) if !matches!(e, Signal::Unsupported(_)))
                 {
                     return Err(Signal::Unsupported(
-                        "a Marker action that fails on a deleted row the TestPage part still shows (issue 12604)".into(),
+                        "a Marker action that fails on a deleted row the TestPage part still shows (issue 12604)"
+                            .into(),
                     ));
                 }
                 if result.is_err() {
