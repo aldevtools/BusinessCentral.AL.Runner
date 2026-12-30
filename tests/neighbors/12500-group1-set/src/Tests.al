@@ -302,6 +302,17 @@ codeunit 79852 "NB G1 Tests"
     end;
 
     [Test]
+    procedure Truncate_LookupSet_Error()
+    var
+        R: Record "NB G1 Row";
+    begin
+        LookupSet();
+        asserterror R.Truncate();
+        Check(GetLastErrorText(), 'Truncate does not support filters on FlowFields.');
+        TakeBack();
+    end;
+
+    [Test]
     procedure Truncate_Refused()
     var
         H: Record "NB G1 Row";
@@ -313,17 +324,6 @@ codeunit 79852 "NB G1 Tests"
         H.SetRange("Parent Count", 1);
         H.FilterGroup(0);
         R.Truncate();
-    end;
-
-    [Test]
-    procedure Truncate_LookupSet_Error()
-    var
-        R: Record "NB G1 Row";
-    begin
-        LookupSet();
-        asserterror R.Truncate();
-        Check(GetLastErrorText(), 'Truncate does not support filters on FlowFields.');
-        TakeBack();
     end;
 
     local procedure CountOf(X: Record "NB G1 Row"): Text
