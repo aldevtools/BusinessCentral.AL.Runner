@@ -189,14 +189,33 @@ pub(crate) fn page_variable_selection(member: &str, node: &SyntaxNode) -> bool {
     member.eq_ignore_ascii_case("SetSelectionFilter") && call_args(node) == Some(1)
 }
 
+/// Whether code of `code_obj` can reach a procedure object `declared_in` declares: a `local` one only its own object's.
+pub(crate) fn reachable(code_obj: usize, declared_in: usize, local: bool) -> bool {
+    declared_in == code_obj || !local
+}
+
 /// Whether page `page` or one of its extensions declares a `SetSelectionFilter` with one parameter.
 pub(crate) fn declares_selection(ws: &Workspace, page: usize) -> bool {
+    selections(ws, page).next().is_some()
+}
+
+/// Whether code of `code_obj` can reach one of them, so that the argument type picks ([`page_variable_selection`]).
+pub(crate) fn reaches_selection(ws: &Workspace, page: usize, code_obj: usize) -> bool {
+    selections(ws, page).any(|(o, local)| reachable(code_obj, o, local))
+}
+
+/// The declaring object and `local`-ness of each one-parameter `SetSelectionFilter` of `page` and its extensions.
+fn selections(ws: &Workspace, page: usize) -> impl Iterator<Item = (usize, bool)> {
     std::iter::once(page)
         .chain(ws.extensions_of(page).iter().copied())
-        .any(|o| {
-            ws.object_ast(o).routines().any(|r| {
-                !r.is_trigger() && r.name().eq_ignore_ascii_case("SetSelectionFilter") && r.params().count() == 1
-            })
+        .flat_map(move |o| {
+            ws.object_ast(o)
+                .routines()
+                .filter(|r| {
+                    !r.is_trigger() && r.name().eq_ignore_ascii_case("SetSelectionFilter") && r.params().count() == 1
+                })
+                .map(move |r| (o, r.is_local()))
+                .collect::<Vec<_>>()
         })
 }
 

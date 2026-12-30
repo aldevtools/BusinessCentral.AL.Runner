@@ -5,7 +5,7 @@
 use super::*;
 use crate::own_named_page_methods::{
     BesideOwn, CaptionReceiver, call_args, caption_names_platform, declares_selection, own_captions,
-    page_variable_selection, platform_beside_own,
+    page_variable_selection, platform_beside_own, reachable,
 };
 
 impl<'a> Checker<'a> {
@@ -74,11 +74,11 @@ impl<'a> Checker<'a> {
             let Res::Proc { object, offset } = o.target else {
                 return false;
             };
-            object == sc.oi
-                || !self.members[object]
-                    .procedures_named(mname)
-                    .iter()
-                    .any(|p| p.offset == offset && p.local)
+            let local = self.members[object]
+                .procedures_named(mname)
+                .iter()
+                .any(|p| p.offset == offset && p.local);
+            reachable(sc.oi, object, local)
         }));
         Some(E::Callable(c))
     }

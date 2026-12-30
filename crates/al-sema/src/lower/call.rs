@@ -33,7 +33,8 @@ impl Lowerer<'_> {
         Ok(resolution)
     }
 
-    /// The assumption of the platform `SetSelectionFilter` on the page variable `receiver` whose page declares an own one.
+    /// The assumption of the platform `SetSelectionFilter` on the page variable `receiver` whose page declares an own one
+    /// this code can reach (a `local` one of another object takes no part: the call stays main's, unmarked).
     fn page_variable_selection_beside_own(&self, id: &str, receiver: &SyntaxNode) -> Option<Assumption> {
         if id != "Page.SetSelectionFilter#1" || receiver.kind() != SyntaxKind::NameRef {
             return None;
@@ -42,7 +43,7 @@ impl Lowerer<'_> {
             return None;
         };
         let page = self.resolve_obj(ObjKind::Page, name).ok()?;
-        crate::own_named_page_methods::declares_selection(self.ws, page)
+        crate::own_named_page_methods::reaches_selection(self.ws, page, self.oi)
             .then_some(Assumption::OwnProcedureBesidePageMethod)
     }
 

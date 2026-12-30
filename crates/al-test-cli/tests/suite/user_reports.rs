@@ -3459,6 +3459,39 @@ fn selection_beside_an_own_parameterless_procedure_carries_no_mark() {
     assert!(marks.is_empty(), "{marks:?}");
 }
 
+/// al-runner issue 12339: a `local` own procedure of the page takes no part in another object's call, which stays
+/// mark-free.
+#[test]
+fn selection_beside_a_local_own_procedure_of_another_object_carries_no_mark() {
+    let source = r#"
+table 50995 "Own Src" { fields { field(1; PK; Integer) { } } keys { key(PK; PK) { } } }
+page 50996 "Own Beside Page" {
+    PageType = List;
+    SourceTable = "Own Src";
+    layout { area(Content) { field(PK; Rec.PK) { } } }
+    local procedure SetSelectionFilter(var R: Record "Own Src") begin Error('the own procedure ran'); end;
+}
+codeunit 50997 T {
+    Subtype = Test;
+    [Test] procedure PageVariableCall() var Src: Record "Own Src"; P: Page "Own Beside Page";
+    begin
+        Src.PK := 1;
+        Src.Insert();
+        Commit();
+        P.SetSelectionFilter(Src);
+    end;
+}
+"#;
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(source, "T");
+    let [(_, outcome, marks)] = outcomes.as_slice() else {
+        panic!("{outcomes:?}");
+    };
+    assert!(
+        !marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod),
+        "{outcome:?} {marks:?}"
+    );
+}
+
 /// al-runner issue 12339: extension code runs the platform `SetRecord`, also beside an own one for another table that the
 /// call would fit (corpus PR 3022, cell E2_Set:222).
 #[test]
