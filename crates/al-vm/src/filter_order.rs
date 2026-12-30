@@ -10,7 +10,8 @@ use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_ir as ir;
 
 use crate::hostvalues::{SYSTEM_ID, SYSTEM_MODIFIED_BY, SYSTEM_ROW_VERSION};
-use al_builtins::filter::FieldFilter;
+use crate::platform::mat::single_value;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
 fn rank(f: &ir::Field, system_fields_after_stored: impl FnOnce() -> bool) -> u8 {
@@ -55,23 +56,66 @@ pub(crate) fn formula_less_flowfield(filters: &[FieldFilter], fields: &[ir::Fiel
     filters.iter().any(|f| formula_less(&fields[f.field]))
 }
 
-/// Whether the filters are those BC's Find errors were measured on: one on a FlowField without a CalcFormula, and every
-/// other on such a field, a FlowFilter or a FlowField with a CalcFormula (corpus PR 3097).
-pub(crate) fn formula_less_find_filters(filters: &[FieldFilter], fields: &[ir::Field]) -> bool {
-    formula_less_flowfield(filters, fields)
-        && filters
-            .iter()
-            .map(|f| &fields[f.field])
-            .all(|f| formula_less(f) || f.flow_filter || f.calc.is_some())
+/// BC's error for a Find that meets no row, with a filter on a FlowField without a CalcFormula.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BareFind {
+    /// AL:MetadataNotFound for the Table object with the ID 0, whatever rows the table holds.
+    IdZero,
+    /// DB:RecordNotFound, the record's key.
+    KeyText,
+    /// DB:RecordNotFound, the search string and the record's key.
+    DirectionText,
+    /// DB:NothingInsideFilter, the filters listed by class.
+    ClassList,
 }
 
-/// The Find forms that both corpus cases hold for such a filter: the error for the table with the ID 0, and under
-/// MarkedOnly the list in class order (corpus PR 3097, "GFS Bare FlowField Tests").
-pub(crate) fn formula_less_find_form(method: RecordOp, which: &str) -> bool {
-    match method {
-        RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet => true,
-        RecordOp::Find => which == "-",
-        _ => false,
+/// Whether the filters fix a single record: one value on every field of the primary key `key`, or on SystemId. `None`
+/// where a filter is of a kind no cell holds: a cell holds `SetRange(F, A)` on any field, a range and `<>` on a primary
+/// key field, and `<>` on SystemId (corpus PR 3097, "GFS Bare Find Form Tests"/BareFind_ObjectZero_OtherFilters and
+/// BareFind_SingleRecordFilter).
+fn fixes_one_record(filters: &[FieldFilter], fields: &[ir::Field], key: &[usize]) -> Option<bool> {
+    let (mut key_values, mut system_id) = (0, false);
+    for f in filters {
+        let primary = key.contains(&f.field);
+        let id = fields[f.field].id == SYSTEM_ID;
+        match &f.expr {
+            FilterExpr::Range(Some(_), Some(_)) if f.equal_ends.is_none() && single_value(&f.expr) => {
+                key_values += usize::from(primary);
+                system_id |= id;
+            }
+            FilterExpr::Range(Some(_), Some(_)) if f.equal_ends.is_none() && primary => {}
+            FilterExpr::Ne(_) if primary || id => {}
+            _ => return None,
+        }
+    }
+    Some(system_id || key_values == key.len())
+}
+
+/// The one rule for such a Find: its form, and whether the record is MarkedOnly or its filters fix a single record
+/// ([`fixes_one_record`]). `None` where no cell holds the form or a filter. Corpus PR 3097, "GFS Bare Find Form Tests":
+/// BareFind_ObjectZero, BareFind_ObjectZero_OtherFilters, BareFind_SingleRecordFilter, BareFind_MarkedOnly,
+/// ExtendedTable_BareFlowField; FindLast and FindSet with "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain.
+pub(crate) fn bare_find(
+    method: RecordOp,
+    which: &str,
+    filters: &[FieldFilter],
+    fields: &[ir::Field],
+    key: &[usize],
+    marked_only: bool,
+) -> Option<BareFind> {
+    if !formula_less_flowfield(filters, fields) {
+        return None;
+    }
+    let one = fixes_one_record(filters, fields, key)? || marked_only;
+    let unless_one = |answer| if one { answer } else { BareFind::IdZero };
+    match (method, which) {
+        (RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet, _) | (RecordOp::Find, "-" | "+") => {
+            Some(unless_one(BareFind::ClassList))
+        }
+        (RecordOp::Find, "=") => Some(BareFind::KeyText),
+        (RecordOp::Find, ">=" | "<=") => Some(unless_one(BareFind::KeyText)),
+        (RecordOp::Find, ">" | "<" | "=>" | "=<" | "=><") => Some(unless_one(BareFind::DirectionText)),
+        _ => None,
     }
 }
 

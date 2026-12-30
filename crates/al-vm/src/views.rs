@@ -10,9 +10,10 @@
 //! the one reader of a view's parts (`view_parts`, `view_clauses`: which of SORTING, ORDER, WHERE a
 //! view has). Entry points: `parse_filter_text`, `filter_text`, `get_filters`, `property_view`,
 //! `view_clauses`. `get_filters_order`: the order of GetFilters, RecordRef.GetFilters and a Find error text
-//! (`filter_order.rs`). `formula_less_find_error`: BC's error for a Find with a filter on a FlowField without a formula.
+//! (`filter_order.rs`). `formula_less_find`: BC's error for a Find with a filter on a FlowField without a formula.
 
 use crate::Session;
+use crate::filter_order::BareFind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
@@ -56,26 +57,18 @@ pub(crate) enum FiltersOf {
     RecordRef,
     /// The text of a Find error. `hides_lone_mark`: the Find form is one whose error was measured on a record with
     /// MarkedOnly and no field filter (FindFirst, FindLast, FindSet, `Find` with `=`, `-` or `+`).
-    /// `formula_less_form`: see [`crate::filter_order::formula_less_find_form`]. `shows_list`: the error text holds the
-    /// list (every form but `Find` with `=`, `>` or `<`).
+    /// `bare`: see [`Session::formula_less_find`].
     FindError {
         hides_lone_mark: bool,
-        formula_less_form: bool,
-        shows_list: bool,
+        bare: Option<BareFind>,
     },
 }
 
 impl FiltersOf {
     /// The reader of the error of `method`, a Find form with the search string `which`.
-    pub(crate) fn find_error(method: RecordOp, which: &str) -> Self {
+    pub(crate) fn find_error(method: RecordOp, which: &str, bare: Option<BareFind>) -> Self {
         let hides_lone_mark = method != RecordOp::Find || matches!(which, "=" | "-" | "+");
-        let formula_less_form = crate::filter_order::formula_less_find_form(method, which);
-        let shows_list = method != RecordOp::Find || matches!(which, "-" | "+");
-        Self::FindError {
-            hides_lone_mark,
-            formula_less_form,
-            shows_list,
-        }
+        Self::FindError { hides_lone_mark, bare }
     }
 }
 
@@ -91,31 +84,36 @@ impl Session {
                 == crate::records::empty_find_origin::FindVia::Record
     }
 
-    /// A Find that does not use its result, with a filter on a FlowField without a CalcFormula and no MarkedOnly: BC raises
-    /// the error for the table with the ID 0, whatever rows the table holds (corpus PR 3097,
-    /// "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain). `>` as well, measured on a local BC alone (assumption
-    /// `filter-list-class-order`).
-    pub(crate) fn formula_less_find_error(
+    /// Before a Find that does not use its result: what it answers if it meets no row and a filter is on a FlowField
+    /// without a CalcFormula ([`crate::filter_order::bare_find`]); `None` outside the measured states. Raises the error for
+    /// the table with the ID 0 here, before any row is read.
+    pub(crate) fn formula_less_find(
         &self,
         rec: &Rec,
         t: &TableDef,
         method: RecordOp,
         which: &str,
-    ) -> Result<(), Signal> {
-        let form =
-            crate::filter_order::formula_less_find_form(method, which) || (method == RecordOp::Find && which == ">");
-        if self.ret_used || !form || rec.borrow().marked_only || !self.formula_less_find_state(rec) {
-            return Ok(());
+    ) -> Result<Option<BareFind>, Signal> {
+        if self.ret_used || !self.formula_less_find_state(rec) {
+            return Ok(None);
         }
         let schema = self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
             .expect("table");
-        if !crate::filter_order::formula_less_find_filters(&Self::filters_in_field_order(rec), &schema.fields) {
-            return Ok(());
+        let answer = crate::filter_order::bare_find(
+            method,
+            which,
+            &Self::filters_in_field_order(rec),
+            &schema.fields,
+            schema.keys.first().map_or(&[][..], Vec::as_slice),
+            rec.borrow().marked_only,
+        );
+        if answer == Some(BareFind::IdZero) {
+            crate::filter_order::mark();
+            return Err(self.missing_object("Table", 0));
         }
-        crate::filter_order::mark();
-        Err(self.missing_object("Table", 0))
+        Ok(answer)
     }
 
     /// `enum_filter_members` of an enum id in the session language, for `filter::parse_filter_with`.
@@ -717,24 +715,21 @@ impl Session {
                     .iter()
                     .any(|b| flow_filter(b) && (a.field < b.field || number(a) < number(b)))
         });
-        // A Find error with a filter on a FlowField without a CalcFormula lists by class under MarkedOnly, in the measured
-        // forms and states. Every other keeps field order, and with a FlowField and FlowFilter pair no list was measured.
-        if let FiltersOf::FindError {
-            formula_less_form,
-            shows_list,
-            ..
-        } = reader
+        // A Find error with a filter on a FlowField without a CalcFormula lists by class where `bare_find` says so. Its
+        // other answers show no list; a state it does not know keeps field order, and refuses the pair.
+        if let FiltersOf::FindError { bare, .. } = reader
+            && bare != Some(BareFind::ClassList)
             && crate::filter_order::formula_less_flowfield(&filters, &schema.fields)
-            && !(formula_less_form
-                && rec.borrow().marked_only
-                && self.formula_less_find_state(rec)
-                && crate::filter_order::formula_less_find_filters(&filters, &schema.fields))
         {
-            if pair && shows_list {
-                return unsupported(
-                    "the filter list of a Find error with a filter on a FlowField without a CalcFormula, next to a FlowField and \
-                     FlowFilter pair, is not measured",
-                );
+            match bare {
+                None if pair => {
+                    return unsupported(
+                        "a Find error with a filter on a FlowField without a CalcFormula, next to a FlowField and FlowFilter \
+                         pair, is not measured in this state",
+                    );
+                }
+                Some(_) if pair => crate::filter_order::mark(),
+                _ => {}
             }
             return Ok(filters);
         }

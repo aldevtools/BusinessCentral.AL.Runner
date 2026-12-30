@@ -354,16 +354,105 @@ fn a_user_name_system_field_lists_with_the_system_fields() {
     assert!(order.is_sorted(), "{out}");
 }
 
-/// A stored field filter next to the FlowField without a formula was not measured: the Find error keeps field order, no
-/// assumption.
+/// corpus PR 3097, "GFS Bare Find Form Tests"/BareFind_ObjectZero_OtherFilters: a stored field filter does not stop the
+/// error for the table with the ID 0.
 #[test]
-fn a_find_error_with_a_formula_less_flowfield_and_a_stored_filter_keeps_field_order() {
-    assumptions::clear_hits();
+fn a_stored_filter_does_not_stop_the_id_0_error() {
     match run_in(SYSTEM_AND_BARE, "U", "BareInAFindError") {
-        Err(Signal::Error(e)) => assert!(e.message.ends_with("Filters: Bare: 0, Name: a"), "{}", e.message),
+        Err(Signal::Error(e)) => assert_eq!(e.code, "AL:MetadataNotFound", "{}", e.message),
         other => panic!("{other:?}"),
     }
-    assert!(assumptions::take_hits().is_empty());
+}
+
+/// `filters`, then a Find with `form` that meets no row, on `BareKeyed`: the error's code and text.
+fn bare_find(filters: &str, form: &str) -> (String, String) {
+    let call = match form {
+        "First" => "Row.FindFirst();".to_string(),
+        _ => format!("Row.Find('{form}');"),
+    };
+    let source = format!(
+        r#"
+table 50361 BareKeyed
+{{
+    fields
+    {{
+        field(1; Id; Integer) {{ }}
+        field(2; Bare; Integer) {{ FieldClass = FlowField; }}
+        field(3; "Day Filter"; Integer) {{ FieldClass = FlowFilter; }}
+        field(4; "Stored Code"; Code[10]) {{ }}
+    }}
+    keys {{ key(PK; Id) {{ }} }}
+}}
+
+codeunit 50362 K
+{{
+    procedure Run() var Row: Record BareKeyed; G: Guid; begin Row.SetRange(Bare, 7); {filters} {call} end;
+}}
+"#
+    );
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("29.0").unwrap());
+    let (ws, l) = al_sema::lower::compile_for(vec![al_testkit::app(&source)], &Default::default(), &target);
+    assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+    let mut built = al_testkit::Built::with(l, |e| {
+        e.target = Some(target);
+        e.emit_version = al_vm::emit_version::EmitVersion::known(29022);
+    });
+    match built.run_in("K", "Run") {
+        Err(Signal::Error(e)) => (e.code, e.message),
+        Err(Signal::Unsupported(why)) => ("refused".into(), format!("{why:?}")),
+        other => panic!("{filters} {form}: {other:?}"),
+    }
+}
+
+/// corpus PR 3097, "GFS Bare Find Form Tests": BareFind_ObjectZero, _ObjectZero_OtherFilters, _SingleRecordFilter and
+/// _MarkedOnly, one row per Find form and filter state.
+#[test]
+fn the_find_forms_answer_by_whether_one_record_is_fixed() {
+    let forms = [">", "<", "=", "=>", ">=", "<=", "=<", "=><", "+", "-", "First"];
+    let guid = "'{7E57C0DE-0000-4000-8000-00000000A0A0}'";
+    let open = [
+        String::new(),
+        "Row.SetRange(\"Stored Code\", 'S');".into(),
+        "Row.SetRange(Id, 1, 100);".into(),
+        "Row.SetFilter(Id, '<>%1', 55);".into(),
+        "Row.SetFilter(SystemId, '<>%1', G);".into(),
+    ];
+    let single = [
+        "Row.SetRange(Id, 55);".to_string(),
+        format!("Row.SetRange(SystemId, {guid});"),
+        "Row.MarkedOnly(true);".into(),
+    ];
+    let mut wrong = Vec::new();
+    for (filters, fixed) in open.iter().map(|f| (f, false)).chain(single.iter().map(|f| (f, true))) {
+        for form in forms {
+            let (code, message) = bare_find(filters, form);
+            let plain = "The BareKeyed does not exist. Identification fields and values: Id='0'";
+            let directed =
+                format!("The BareKeyed does not exist. {form}\\\\Identification fields and values:\\\\Id='0'");
+            let ok = match (form, fixed) {
+                ("=", _) | (">=" | "<=", true) => code == "DB:RecordNotFound" && message == plain,
+                (_, false) => code == "AL:MetadataNotFound",
+                ("+" | "-" | "First", true) => code == "DB:NothingInsideFilter",
+                (_, true) => code == "DB:RecordNotFound" && message == directed,
+            };
+            if !ok {
+                wrong.push(format!("{filters} {form}: {code} {message}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A filter of a kind no cell holds, on the key or on another field: no ID 0 error.
+#[test]
+fn a_filter_no_cell_holds_keeps_the_answer() {
+    for filters in [
+        "Row.SetFilter(Id, '55');",
+        "Row.SetFilter(Id, '>%1', 5);",
+        "Row.SetRange(\"Stored Code\", 'A', 'B');",
+    ] {
+        assert_eq!(bare_find(filters, "First").0, "DB:NothingInsideFilter", "{filters}");
+    }
 }
 
 const BARE: &str = r#"
@@ -487,9 +576,12 @@ fn a_find_with_a_formula_less_flowfield_filter_names_the_table_with_the_id_0() {
     }
 }
 
+/// corpus PR 3097, "GFS Bare Find Form Tests"/BareFind_ObjectZero: `=` answers with the key, also next to the pair,
+/// which main refused. A used result keeps its answer.
 #[test]
-fn the_find_forms_and_results_no_cell_measures_keep_their_answer() {
+fn find_equals_next_to_the_pair_answers_with_the_key_as_a_flagged_pass() {
     assert_eq!(error("PairEquals").0, "DB:RecordNotFound");
+    assert!(!assumptions::take_hits().is_empty());
     assert_eq!(text(bare("UsedResult")), "No");
 }
 
