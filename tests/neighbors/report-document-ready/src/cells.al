@@ -154,7 +154,6 @@ codeunit 50112 "P Ready Tests"
     [Test] procedure R_Rdlc_Xml() begin Check(50111, ReportFormat::Xml, 5, true, 1, '*'); end;
     [Test] procedure R_Word_Xml() begin Check(50112, ReportFormat::Xml, 5, true, 1, '*'); end;
     [Test] procedure R_Excel_Xml() begin Check(50113, ReportFormat::Xml, 5, true, 1, '*'); end;
-    [Test] procedure R_Processing_Xml() begin Check(50114, ReportFormat::Xml, 0, false, 0, ''); end;
 
     [Test]
     procedure R_NoLayout_Var_Xml()
@@ -183,14 +182,10 @@ codeunit 50112 "P Ready Tests"
     [Test] procedure R_Rdlc_Pdf() begin Check(50111, ReportFormat::Pdf, 0, true, 1, '*'); end;
     [Test] procedure R_Rdlc_Word() begin Check(50111, ReportFormat::Word, 0, true, 1, '*'); end;
     [Test] procedure R_Rdlc_Excel() begin Check(50111, ReportFormat::Excel, 0, true, 1, '*'); end;
-    [Test] procedure R_Rdlc_Html() begin Check(50111, ReportFormat::Html, 0, false, 0, ''); end;
     [Test] procedure R_Word_Pdf() begin Check(50112, ReportFormat::Pdf, 0, true, 1, '*'); end;
     [Test] procedure R_Word_Word() begin Check(50112, ReportFormat::Word, 0, true, 1, '*'); end;
     [Test] procedure R_Word_Html() begin Check(50112, ReportFormat::Html, 0, true, 1, '*'); end;
     [Test] procedure R_Excel_Excel() begin Check(50113, ReportFormat::Excel, 0, true, 1, '*'); end;
-    [Test] procedure R_Excel_Pdf() begin Check(50113, ReportFormat::Pdf, 0, false, 0, ''); end;
-    [Test] procedure R_NoLayout_Pdf() begin Check(50110, ReportFormat::Pdf, 0, false, 0, ''); end;
-    [Test] procedure R_NoLayout_Word() begin Check(50110, ReportFormat::Word, 0, false, 0, ''); end;
     [Test] procedure R_Rdlc_Run() begin CheckRun(0, 1); end;
     [Test] procedure R_Rdlc_RunModal() begin CheckRun(0, 2); end;
     [Test] procedure R_Rdlc_Execute() begin CheckRun(0, 3); end;

@@ -1,0 +1,32 @@
+# test	status
+P Ready Tests::R_Excel_Excel	ASSUMED report-document-ready-event,report-excel-placeholder
+P Ready Tests::R_Excel_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_NoLayout_Var_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_NoLayout_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_Rdlc_Excel	ASSUMED report-document-ready-event,report-excel-placeholder
+P Ready Tests::R_Rdlc_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Tests::R_Rdlc_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::R_Rdlc_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Tests::R_Rdlc_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Tests::R_Rdlc_Var_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_Rdlc_Word	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Tests::R_Rdlc_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_Word_Html	ASSUMED report-document-ready-event,report-html-placeholder
+P Ready Tests::R_Word_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::R_Word_Word	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Tests::R_Word_Xml	ASSUMED report-document-ready-event
+P Ready Tests::Refused_Rdlc_Pdf_Read	REFUSED a read of the content of a placeholder Pdf
+P Ready Tests::W1_NoLayout_Write	ASSUMED report-document-ready-event
+P Ready Tests::W1_Rdlc_PdfWrite	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::W1_Rdlc_Write	ASSUMED report-document-ready-event
+P Ready Tests::W2_NoLayout_Success	ASSUMED report-document-ready-event
+P Ready Tests::W2_Rdlc_PdfSuccess	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::W2_Rdlc_RunSuccess	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Tests::W2_Rdlc_Success	ASSUMED report-document-ready-event
+P Ready Tests::W3_Excel_Excel	ASSUMED report-document-ready-event,report-excel-placeholder
+P Ready Tests::W3_NoLayout_WriteSuccess	ASSUMED report-document-ready-event
+P Ready Tests::W3_Rdlc_PdfWriteSuccess	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::W3_Rdlc_WordWriteSuccess	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Tests::W3_Rdlc_WriteSuccess	ASSUMED report-document-ready-event
+P Ready Tests::W3_Word_Word	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Tests::W4_NoLayout_WriteFalse	ASSUMED report-document-ready-event

@@ -1,0 +1,10 @@
+# gate: al-vm/src/report_save/document_ready.rs, document_for_subscriber and raise_run_document
+format and layout	cells	Xml none|Xml rdlc|Xml word|Xml excel|Pdf rdlc|Word rdlc|Excel rdlc|Pdf word|Word word|Html word|Excel excel
+processing only	cells	false
+call form	rule
+save inputs	cells	none
+save target	cells	stream
+run method	rule
+run layout	cells	rdlc
+request page on a run	cells	false
+subscriber reply	rule

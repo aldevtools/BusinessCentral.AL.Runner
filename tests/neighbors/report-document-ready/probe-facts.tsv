@@ -1,0 +1,38 @@
+# axis	value	cell
+format and layout	Xml none	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_NoLayout_RaisedOnce
+format and layout	Xml rdlc	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
+format and layout	Xml word	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_WordLayout_RaisedOnce
+format and layout	Xml excel	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_ExcelLayout_RaisedOnce
+format and layout	Pdf rdlc	corpus-pr3091:"Test Report Document Ready"/SaveAs_Pdf_RdlcLayout_RaisedOnce
+format and layout	Word rdlc	corpus-pr3091:"Test Report Document Ready"/SaveAs_Word_RdlcLayout_RaisedOnce
+format and layout	Excel rdlc	corpus-pr3091:"Test Report Document Ready"/SaveAs_Excel_RdlcLayout_RaisedOnce
+format and layout	Html rdlc	corpus-pr3091:"Test Report Document Ready"/SaveAs_Html_RdlcLayout_NotRaised
+format and layout	Pdf word	corpus-pr3091:"Test Report Document Ready"/SaveAs_Pdf_WordLayout_RaisedOnce
+format and layout	Word word	corpus-pr3091:"Test Report Document Ready"/SaveAs_Word_WordLayout_RaisedOnce
+format and layout	Html word	corpus-pr3091:"Test Report Document Ready"/SaveAs_Html_WordLayout_RaisedOnce
+format and layout	Excel excel	corpus-pr3091:"Test Report Document Ready"/SaveAs_Excel_ExcelLayout_RaisedOnce
+format and layout	Pdf excel	corpus-pr3091:"Test Report Document Ready"/SaveAs_Pdf_ExcelLayout_NotRaised
+format and layout	Pdf none	corpus-pr3091:"Test Report Document Ready"/SaveAs_Pdf_NoLayout_NotRaised
+format and layout	Word none	corpus-pr3091:"Test Report Document Ready"/SaveAs_Word_NoLayout_NotRaised
+processing only	false	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_NoLayout_RaisedOnce
+processing only	true	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_ProcessingOnly_NotRaised
+call form	static	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
+call form	variable	corpus-pr3091:"Test Report Document Ready"/SaveAs_ReportVariableRdlc_RaisedOnce
+save inputs	none	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
+save inputs	parameters	NOT MEASURED the probe saves without parameters
+save inputs	record	NOT MEASURED the probe saves without a record
+save target	stream	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
+save target	file	NOT MEASURED the probe saves to a stream
+run method	Run	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
+run method	RunModal	corpus-pr3091:"Test Report Document Ready"/RunModal_RdlcLayout_RaisedOnceWithPdf
+run method	Execute	corpus-pr3091:"Test Report Document Ready"/Execute_RdlcLayout_RaisedOnceWithPdf
+run layout	rdlc	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
+run layout	none	corpus-pr3091:"Test Report Document Ready"/Run_NoLayout_ErrorsAndNotRaised
+run layout	word	NOT MEASURED no probe run of a Word layout report
+request page on a run	false	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
+request page on a run	true	NOT MEASURED the probe reports have UseRequestPage false
+subscriber reply	write only	corpus-pr3091:"Test Report Document Ready"/Write_Xml_Rdlc_WriteOnly_KeepsReportOutput
+subscriber reply	success only	corpus-pr3091:"Test Report Document Ready"/Write_Xml_Rdlc_SuccessOnly_EmptiesOutput
+subscriber reply	write and success	corpus-pr3091:"Test Report Document Ready"/Write_Xml_Rdlc_WriteAndSuccess_ReplacesOutput
+subscriber reply	write and success false	corpus-pr3091:"Test Report Document Ready"/Write_Xml_NoLayout_WriteAndSuccessFalse_KeepsReportOutput
+subscriber reply	nothing	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce

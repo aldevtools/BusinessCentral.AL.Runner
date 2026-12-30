@@ -15,6 +15,27 @@ codeunit 50113 "P Ready Neighbors"
         Log.Reset(0);
     end;
 
+    // Saves that produce no document: no event and no output. First in this codeunit, before any refused test.
+    local procedure NotRaised(Rep: Integer; Fmt: ReportFormat)
+    var
+        TempBlob: Codeunit "Temp Blob";
+        Log: Codeunit "P Ready Log";
+        O: OutStream;
+    begin
+        Start();
+        TempBlob.CreateOutStream(O);
+        if Report.SaveAs(Rep, '', Fmt, O) then
+            Error('answered true');
+        if (Log.GetCalls() <> 0) or TempBlob.HasValue() then
+            Error('calls %1', Log.GetCalls());
+    end;
+
+    [Test] procedure N_Processing_Xml() begin NotRaised(50114, ReportFormat::Xml); end;
+    [Test] procedure N_Rdlc_Html() begin NotRaised(50111, ReportFormat::Html); end;
+    [Test] procedure N_Excel_Pdf() begin NotRaised(50113, ReportFormat::Pdf); end;
+    [Test] procedure N_NoLayout_Pdf() begin NotRaised(50110, ReportFormat::Pdf); end;
+    [Test] procedure N_NoLayout_Word() begin NotRaised(50110, ReportFormat::Word); end;
+
     // The refusal of a rendered save with parameters comes after the run now: asserterror must not catch it.
     [Test]
     procedure N_Rdlc_Pdf_Parameters_AssertError()
