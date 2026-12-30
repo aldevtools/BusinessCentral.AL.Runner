@@ -123,6 +123,15 @@ impl Session {
         Ok(None)
     }
 
+    /// A refused `Truncate` whose result is used starts no write transaction (assumption
+    /// truncate-refusal-answers-false). A virtual table keeps the write start: nobody measured it.
+    pub(crate) fn truncate_answers_without_write(&mut self, t: &TableDef, rec: &Rec) -> Result<bool, Signal> {
+        Ok(self.ret_used
+            && self
+                .truncate_refusal(t, rec)?
+                .is_some_and(|r| r.reason != Reason::VirtualTable))
+    }
+
     /// What AL sees of a refused `Truncate`: nothing is written.
     pub(crate) fn refuse_truncate(&mut self, refusal: Refusal) -> Result<Value, Signal> {
         let pinned_when_used = matches!(refusal.reason, Reason::Temporary | Reason::VirtualTable);

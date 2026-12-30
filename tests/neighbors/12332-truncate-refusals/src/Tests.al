@@ -505,6 +505,65 @@ codeunit 50150 "TR Tests"
         Used(Ok, 0, false, TryTxt, 0);
     end;
 
+    // The other reasons of C33, taken the same: a refused used Truncate starts no write transaction.
+    [Test]
+    procedure C36_Media_RunAfterRefused()
+    var
+        R: Record "TR Media";
+        Ok, Ran : Boolean;
+    begin
+        Commit();
+        Ok := R.Truncate();
+        Ran := Codeunit.Run(Codeunit::"TR Noop");
+        Check(Format(Ok, 0, 9) + ',' + Format(Ran, 0, 9), 'false,true');
+    end;
+
+    [Test]
+    procedure C37_FlowFilter_RunAfterRefused()
+    var
+        R: Record "TR Flow";
+        Ok, Ran : Boolean;
+    begin
+        Commit();
+        R.SetRange(Total, 5);
+        Ok := R.Truncate();
+        Ran := Codeunit.Run(Codeunit::"TR Noop");
+        Check(Format(Ok, 0, 9) + ',' + Format(Ran, 0, 9), 'false,true');
+    end;
+
+    // A Truncate that runs starts the write transaction.
+    [Test]
+    procedure Control_Plain_RunAfter()
+    var
+        R: Record "TR Plain";
+        Ok: Boolean;
+    begin
+        Commit();
+        Ok := R.Truncate();
+        asserterror RunNoop();
+        Check(Format(Ok, 0, 9) + ',' + GetLastErrorCode(), 'true,DB:Ok');
+    end;
+
+    local procedure RunNoop()
+    var
+        Ran: Boolean;
+    begin
+        Ran := Codeunit.Run(Codeunit::"TR Noop");
+    end;
+
+    // Not measured: the write start of a refused Truncate of a virtual table keeps main's answer.
+    [Test]
+    procedure Unmeasured_Virtual_RunAfterRefused()
+    var
+        R: Record Integer;
+        Ok: Boolean;
+    begin
+        Commit();
+        Ok := R.Truncate();
+        asserterror RunNoop();
+        Check(Format(Ok, 0, 9) + ',' + GetLastErrorCode(), 'false,DB:Ok');
+    end;
+
     // Controls: what runs on main runs the same.
     [Test]
     procedure Control_Plain_Used()

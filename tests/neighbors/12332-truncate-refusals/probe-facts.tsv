@@ -1,0 +1,31 @@
+# axis	value	cell
+result used	yes	corpus-pr0:"LT Truncate Refusals"/C07_StaticBefore_Used
+result used	no	corpus-pr0:"LT Truncate Refusals"/C29_Static_Stmt
+temporary	yes	corpus-pr0:"LT Truncate Refusals"/C08_ManualAfter_Temporary_Used
+temporary	no	corpus-pr0:"LT Truncate Refusals"/C07_StaticBefore_Used
+delete subscriber	static	corpus-pr0:"LT Truncate Refusals"/C07_StaticBefore_Used
+delete subscriber	manual	corpus-pr0:"LT Truncate Refusals"/C03_ManualAfter_Unbound_Used
+delete subscriber	none	corpus-pr0:"LT Truncate Refusals"/C27_FlowNoFilter_Used
+subscriber bound	yes	corpus-pr0:"LT Truncate Refusals"/C05_ManualBefore_Bound_Used
+subscriber bound	no	corpus-pr0:"LT Truncate Refusals"/C01_ManualBefore_Unbound_Used
+delete event	OnBefore	corpus-pr0:"LT Truncate Refusals"/C01_ManualBefore_Unbound_Used
+delete event	OnAfter	corpus-pr0:"LT Truncate Refusals"/C03_ManualAfter_Unbound_Used
+media field	none	corpus-pr0:"LT Truncate Refusals"/C27_FlowNoFilter_Used
+media field	Media	corpus-pr0:"LT Truncate Refusals"/C17_Media_Used
+media field	MediaSet	corpus-pr0:"LT Truncate Refusals"/C15_MediaSet_Used
+FlowField filter	none	corpus-pr0:"LT Truncate Refusals"/C27_FlowNoFilter_Used
+FlowField filter	group0	corpus-pr0:"LT Truncate Refusals"/C19_FlowFilter_Used
+FlowField filter	group2	corpus-pr0:"LT Truncate Refusals"/C21_FlowFilterGroup2_Used
+inside a used TryFunction	yes	corpus-pr0:"LT Truncate Refusals"/C10_ManualAfter_TryFunction_Used
+inside a used TryFunction	no	corpus-pr0:"LT Truncate Refusals"/C01_ManualBefore_Unbound_Used
+call route	Record	corpus-pr0:"LT Truncate Refusals"/C01_ManualBefore_Unbound_Used
+call route	RecordRef	corpus-pr0:"LT Truncate Refusals"/C13_ManualAfter_RecordRef_Used
+rows stored	none	corpus-pr0:"LT Truncate Refusals"/C28_ManualAfter_Empty_Used
+rows stored	one	corpus-pr0:"LT Truncate Refusals"/C01_ManualBefore_Unbound_Used
+write start after	refused-subscriber	corpus-pr0:"LT Truncate Refusals"/C33_RunAfterRefused_NoEarlierWrite
+write start after	refused-media	corpus-pr0:"LT Truncate Refusals"/C36_Media_RunAfterRefused
+write start after	refused-flowfilter	corpus-pr0:"LT Truncate Refusals"/C37_FlowFilter_RunAfterRefused
+OnDatabaseDelete event enabled	no	corpus-pr0:"LT Truncate Refusals"/C19_FlowFilter_Used
+OnDatabaseDelete event enabled	yes	NOT MEASURED a FlowField filter with the event enabled
+table kind	application	corpus-pr0:"LT Truncate Refusals"/C01_ManualBefore_Unbound_Used
+table kind	virtual	NOT MEASURED a virtual table inside a TryFunction or before a Codeunit.Run
