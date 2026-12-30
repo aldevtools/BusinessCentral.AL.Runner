@@ -36,3 +36,10 @@ subscriber reply	success only	corpus-pr3091:"Test Report Document Ready"/Write_X
 subscriber reply	write and success	corpus-pr3091:"Test Report Document Ready"/Write_Xml_Rdlc_WriteAndSuccess_ReplacesOutput
 subscriber reply	write and success false	corpus-pr3091:"Test Report Document Ready"/Write_Xml_NoLayout_WriteAndSuccessFalse_KeepsReportOutput
 subscriber reply	nothing	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
+subscriber reply	error	corpus-pr3091:"Test Report Document Ready"/SubscriberError_SaveAs_Xml_Used
+dataset rows	some	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
+dataset rows	none on a run	corpus-pr3091:"Test Report Document Ready"/Rows0_Run_RaisesEmpty
+dataset rows	none rdlc save	corpus-pr3091:"Test Report Document Ready"/Rows0_SaveAs_Pdf_Rdlc_NotRaised
+dataset rows	none excel save	corpus-pr3091:"Test Report Document Ready"/Rows0_SaveAs_Excel_ExcelLayout_Raised
+OnPostReport error	none	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
+OnPostReport error	literal	corpus-pr3091:"Test Report Document Ready"/PostError_Xml_NoReply

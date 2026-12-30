@@ -75,6 +75,8 @@ codeunit 50111 "P Ready Sub"
             Success := true;
         if Log.GetMode() = 4 then
             Success := false;
+        if Log.GetMode() = 6 then
+            Error('SUBERR');
     end;
 }
 

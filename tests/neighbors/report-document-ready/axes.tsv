@@ -1,4 +1,6 @@
-# gate: al-vm/src/report_save/document_ready.rs, document_for_subscriber and raise_run_document
+# gate: al-vm/src/report_save/document_ready.rs, save_goes_to_subscriber, save_to_subscriber and raise_run_document
+dataset rows	cells	some|none on a run|none rdlc save|none excel save
+OnPostReport error	cells	none|literal
 format and layout	cells	Xml none|Xml rdlc|Xml word|Xml excel|Pdf rdlc|Word rdlc|Excel rdlc|Pdf word|Word word|Html word|Excel excel
 processing only	cells	false
 call form	rule
