@@ -79,3 +79,10 @@ RLN Mix Tests::Mix_WordWord_VariableRunModal	REFUSED the Preview action on the r
 RLN Mix Tests::Mix_Quiet_VariableRunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
 RLN Mix Tests::Mix_RdlcRdlc_RunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
 RLN Mix Tests::Mix_RdlcWord_RunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
+RLN Preview Cell Tests::ExcelExcel_VariableRunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::RdlcWord_RunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::WordRdlc_VariableRun	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::OtherAppRendRdlc_Run	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::RendRdlc_VariableRun	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::RendRdlc_VariableRunModal	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::RendWord_VariableRunModal	ASSUMED report-extension-layout-properties
