@@ -331,7 +331,9 @@ fn by_name(mut files: Vec<File>) -> Option<Vec<File>> {
             }
         }
     }
-    files.sort_by(|a, b| collation::compare_total(&a.name, &b.name));
+    // The order of text, not of keys, which puts `_` behind `-` and `.`
+    // (corpus-pr3107:"PAT Pdf Attachment Tests"/PdfDocument_GetAttachmentNames_ManyFiles_AreOrderedByName).
+    files.sort_by(|a, b| collation::compare(&a.name, &b.name).expect("every pair was compared above"));
     Some(files)
 }
 
@@ -477,7 +479,8 @@ impl Attachments {
         }
         pdf.extend_from_slice(
             // Ten digits: a filler moves the table and must not change the length of this line.
-            format!("trailer\n<< /Size {next} /Root 1 0 R /Prev {previous} >>\nstartxref\n{xref:010}\n%%EOF\n").as_bytes(),
+            format!("trailer\n<< /Size {next} /Root 1 0 R /Prev {previous} >>\nstartxref\n{xref:010}\n%%EOF\n")
+                .as_bytes(),
         );
         let line = length_line(pdf.len());
         pdf[start..start + line.len()].copy_from_slice(line.as_bytes());
@@ -531,7 +534,10 @@ fn is_ours(pdf: &[u8]) -> bool {
     else {
         return false;
     };
-    let previous = format!("/Root 1 0 R /Prev {} >>\nstartxref\n{xref:010}\n%%EOF\n", xref_of(&plain));
+    let previous = format!(
+        "/Root 1 0 R /Prev {} >>\nstartxref\n{xref:010}\n%%EOF\n",
+        xref_of(&plain)
+    );
     update.starts_with(length_line(pdf.len()).as_bytes())
         && xref >= plain.len()
         && pdf.get(xref..).is_some_and(|t| t.starts_with(b"xref\n"))

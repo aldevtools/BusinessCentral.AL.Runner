@@ -149,7 +149,11 @@ fn saved_over(old: &[u8], list: Option<&Attachments>) -> Vec<u8> {
 fn a_save_over_an_earlier_pdf_has_its_own_attachments() {
     let none = Attachments::default();
     let ours = |list: &Attachments| saved_over(b"", Some(list));
-    for old in [ours(&none), ours(&one(None)), saved_over(&ours(&one(None)), Some(&none))] {
+    for old in [
+        ours(&none),
+        ours(&one(None)),
+        saved_over(&ours(&one(None)), Some(&none)),
+    ] {
         for list in [&none, &one(None)] {
             let new = saved_over(&old, Some(list));
             assert!(is_ours(&new));
