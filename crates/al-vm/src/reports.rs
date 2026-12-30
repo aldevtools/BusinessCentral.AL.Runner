@@ -1436,6 +1436,7 @@ impl Session {
             exts,
             dataset,
             rows: Default::default(),
+            wrote_row: Default::default(),
         }
     }
 
@@ -1486,6 +1487,7 @@ impl Session {
             exts,
             dataset: false,
             rows: Default::default(),
+            wrote_row: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1888,6 +1890,7 @@ impl Session {
                 inside.push((r, rec.clone()));
                 // A record with columns that no child row carries counts as one row (`dataset_limit.rs`): before the
                 // OnPostDataItem of its last child when that has columns, else after its children.
+                run.wrote_row.set(run.wrote_row.get() || !item.print_only_if_detail);
                 let carries = !item.columns.is_empty() && !item.print_only_if_detail;
                 let before = run.rows.get();
                 let children = run.children(r);
@@ -1961,6 +1964,8 @@ pub(crate) struct Run {
     pub(crate) dataset: bool,
     /// The dataset rows counted against `MaximumDatasetSize` (`dataset_limit.rs`).
     rows: std::cell::Cell<u64>,
+    /// Whether the run gave a dataset row: a record of an item that does not wait for detail rows (`Dataset::end_row`).
+    pub(crate) wrote_row: std::cell::Cell<bool>,
 }
 
 impl Run {
@@ -2520,13 +2525,8 @@ impl Session {
                 }
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
                 if let SaveTarget::Stream(blob) = &target {
-                    if let Some(doc) = self.document_for_subscriber(&schema, (&target, &output), plain_call, bound)? {
-                        let how = output.delivery();
-                        let made = SaveTarget::Stream(doc.clone());
-                        let saved = self.write_save_output(made, output, &schema, &bytes, rows, render)?;
-                        if saved {
-                            self.deliver_document(&schema, &doc, blob, how)?;
-                        }
+                    if self.save_goes_to_subscriber(&schema, (&target, &output), plain_call, bound)? {
+                        let saved = self.save_to_subscriber(&schema, blob, output, (&bytes, rows, render), false)?;
                         return Ok(Value::Boolean(saved));
                     }
                     if document_ready && let Some(document) = self.raise_document_ready(&schema, None)? {
@@ -2540,8 +2540,7 @@ impl Session {
             Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
                 let failed = failed.after((&output, layout), changes);
-                let standard =
-                    custom.is_none() && !((document_ready || format != "Xml") && self.document_ready_is_seen(bound));
+                let standard = custom.is_none().then_some((document_ready || format != "Xml", bound));
                 if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
                     return self.false_or_raise(e, result_used);
                 }
@@ -2683,17 +2682,17 @@ impl Session {
     /// the dataset (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second). ObjectId is the report that ran (corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport) and Success is false on entry
     /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
     /// without Success.
-    /// `made`: the document and `documenttype` of a save that `report_save::document_ready` serves. Then DocumentStream,
-    /// a TargetStream written without Success and `documenttype` of ObjectPayload are answered.
+    /// `made`: a document `report_save::document_ready` serves. Then DocumentStream, `documenttype` of ObjectPayload and,
+    /// except after an error, a TargetStream written without Success are answered.
     pub(crate) fn raise_document_ready(
         &mut self,
         schema: &Schema,
-        made: Option<(&al_builtins::stream::BlobRef, &str)>,
+        made: Option<crate::report_save::Document<'_>>,
     ) -> Result<Option<Vec<u8>>, Signal> {
         use al_builtins::stream::{Encoding, InState};
         use al_builtins::value::LibraryValue;
         let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
-        let document = made.map(|(made, _)| made.clone()).unwrap_or_else(|| {
+        let document = made.map(|d| d.blob.clone()).unwrap_or_else(|| {
             let unread = al_builtins::stream::new_blob();
             unread.borrow_mut().put_mark(schema.name().into());
             unread
@@ -2707,7 +2706,7 @@ impl Session {
         let target = LibraryValue::report_event_stream(output.clone());
         let mut args = vec![
             Value::Integer(self.object_id_of(schema.object as u32)? as i32),
-            crate::report_save::object_payload(made.map(|(_, documenttype)| documenttype)),
+            crate::report_save::object_payload(made.map(|d| d.documenttype)),
             stream("InStream", source),
             stream("OutStream", target),
             Value::Boolean(false),
@@ -2724,7 +2723,7 @@ impl Session {
         let written = output.borrow().written;
         match args[4] {
             Value::Boolean(true) => Ok(Some(output.borrow().bytes.clone())),
-            Value::Boolean(false) if !written || made.is_some() => Ok(None),
+            Value::Boolean(false) if !written || made.is_some_and(|d| !d.after_error) => Ok(None),
             _ => unsupported(format!(
                 "OnDocumentReady of report \"{}\": a subscriber wrote TargetStream without setting Success (not pinned)",
                 schema.name()

@@ -704,26 +704,33 @@ impl Session {
     /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
     /// output of the save before the error is answered (assumption `saveas-init-and-post-report-error`: the rows of the Xml, and
     /// that the other formats are not empty). An error
-    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no subscriber to
-    /// OnDocumentReady the test can see. Answers whether the output was written: then the error is answered as those cells
-    /// measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file, nothing
-    /// is written and the error keeps main's answer.
+    /// in an earlier trigger or in a column leaves the stream alone. `standard`: `None` for a Custom layout, else whether a
+    /// subscriber to OnDocumentReady keeps the output away, and the bindings when the run started. A subscriber to
+    /// OnAfterDocumentReady gets the document before the error is answered (`report_save::document_ready`), also the Pdf of an
+    /// RDLC layout after an `Error('literal')`. Answers whether the output was written: then the error is answered as those
+    /// cells measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file,
+    /// nothing is written and the error keeps main's answer.
     pub(super) fn save_output_of_post_error(
         &mut self,
         e: &AlError,
         schema: &Schema,
         call: &FailedSave<'_>,
-        (target, standard): (SaveTarget, bool),
+        (target, standard): (SaveTarget, Option<(bool, crate::dispatch::BoundAt)>),
         written: Option<Dataset>,
     ) -> Result<bool, Signal> {
-        let Some(dataset) = written.filter(|d| d.items_done) else {
+        let Some((dataset, (kept_away, at))) = written.filter(|d| d.items_done).zip(standard) else {
             return Ok(false);
         };
-        let measured = standard
-            && call.plain_stream
-            && measured_output(e, schema, call.format)
-            && (is_cancel(&e.code) || literal_error(e));
-        if !measured {
+        let to_subscriber = self.save_goes_to_subscriber(schema, (&target, call.output), call.plain_stream, at)?;
+        let own_error = is_cancel(&e.code) || literal_error(e);
+        let measured = call.plain_stream && own_error && measured_output(e, schema, call.format);
+        if to_subscriber {
+            let report = schema.report();
+            let rdlc_pdf = call.format == "Pdf" && report.default_layout_kind == "rdlc" && report.extensions.is_empty();
+            if !measured && !(own_error && rdlc_pdf) {
+                return self.unmeasured_post_error_document(schema, call.output);
+            }
+        } else if !measured || (kept_away && self.document_ready_is_seen(at)) {
             return Ok(false);
         }
         let output = self
@@ -732,8 +739,15 @@ impl Session {
         let Ok((bytes, rows, _)) = output else {
             return Ok(false);
         };
-        assumptions::assume(Assumption::SaveasInitAndPostReportError);
-        self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?;
+        if measured {
+            assumptions::assume(Assumption::SaveasInitAndPostReportError);
+        }
+        match target {
+            SaveTarget::Stream(blob) if to_subscriber => {
+                self.save_to_subscriber(schema, &blob, call.output.clone(), (&bytes, rows, None), true)?
+            }
+            target => self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?,
+        };
         Ok(true)
     }
 

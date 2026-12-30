@@ -105,7 +105,7 @@ impl Session {
         if !run.dataset && !schema.report().output.is_empty() {
             self.refuse_rebound_run_events(schema, at)?;
             if done {
-                self.raise_run_document(schema, at)?;
+                self.raise_run_document(schema, run.wrote_row.get(), at)?;
             }
         }
         Ok(done)

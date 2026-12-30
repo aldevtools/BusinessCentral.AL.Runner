@@ -45,6 +45,13 @@ fn note_read(node: &Handle) {
     }
 }
 
+/// The content of `node` is read: the assumption it rests on (`JsonCell::assumed`) is recorded.
+fn note_assumed(node: &Handle) {
+    if let LibraryValue::Json(JsonCell { assumed: Some(a), .. }) = &*node.borrow() {
+        assume(*a);
+    }
+}
+
 /// A new variable object of `kind` on `node`.
 pub(super) fn object_on(kind: impl Into<LibraryKind>, node: Handle) -> Value {
     Value::Library(kind.into(), Rc::new(RefCell::new(LibraryValue::JsonVar(node))))
@@ -70,6 +77,7 @@ fn first_use(kind: &LibraryKind) -> Result<LibraryValue, Signal> {
         node,
         parent: None,
         unpinned: None,
+        assumed: None,
         unassigned_null: unassigned_null::on_first_use(kind),
         added_scalar: false,
         left_behind: false,
@@ -86,15 +94,15 @@ pub fn unpinned_object(why: &'static str) -> Value {
     partial_object(why, &[])
 }
 
-/// An [`unpinned_object`] of which the Text members `known` are measured: `Get` of one of those keys
-/// answers ([`handle_reading`]), and everything else stays refused.
-pub fn partial_object(why: &'static str, known: &[(&str, &str)]) -> Value {
-    let members = known.iter().map(|(key, text)| {
-        let value = Value::Text((*text).into());
-        (
-            (*key).to_string(),
-            super::new_handle(JsonNode::Scalar(Scalar::Val(value))),
-        )
+/// An [`unpinned_object`] of which the Text members `known` are measured, each under its assumption: `Get` of one of
+/// those keys answers ([`handle_reading`]), and everything else stays refused.
+pub fn partial_object(why: &'static str, known: &[(&str, &str, Assumption)]) -> Value {
+    let members = known.iter().map(|(key, text, assumed)| {
+        let member = super::new_handle(JsonNode::Scalar(Scalar::Val(Value::Text((*text).into()))));
+        if let LibraryValue::Json(c) = &mut *member.borrow_mut() {
+            c.assumed = Some(*assumed);
+        }
+        ((*key).to_string(), member)
     });
     let h = super::new_handle(JsonNode::Object(members.collect()));
     super::adopt_children(&h);
@@ -135,14 +143,19 @@ pub(super) fn handle_reading(v: &Value, member: Option<&str>) -> Result<Handle, 
         None => return unsupported(format!("{kind} handle holding {}", cell.borrow().describe())),
     };
     note_read(&node);
-    let holds = |n: &JsonNode| matches!(n, JsonNode::Object(kids) if kids.iter().any(|(k, _)| Some(&**k) == member));
     match &*node.borrow() {
         LibraryValue::Json(JsonCell {
-            node,
+            node: JsonNode::Object(kids),
             unpinned: Some(why),
             ..
-        }) if !holds(node) => return unsupported(*why),
-        LibraryValue::Json(_) => {}
+        }) => match kids.iter().find(|(k, _)| Some(&**k) == member) {
+            Some((_, known)) => note_assumed(known),
+            None => return unsupported(*why),
+        },
+        LibraryValue::Json(JsonCell {
+            unpinned: Some(why), ..
+        }) => return unsupported(*why),
+        LibraryValue::Json(_) => note_assumed(&node),
         other => return unsupported(format!("{kind} handle holding {}", other.describe())),
     }
     Ok(node)

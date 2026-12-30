@@ -55,6 +55,9 @@ pub struct JsonCell {
     pub parent: Option<Weak<RefCell<LibraryValue>>>,
     /// A value whose content is not pinned: any use of it is refused with this text.
     pub unpinned: Option<&'static str>,
+    /// The assumption the content of this node rests on (a member of `var::partial_object`): every read records it, also
+    /// in a later test that kept the object or a token of it.
+    pub assumed: Option<crate::assumptions::Assumption>,
     /// A null this runtime wrote, not an AL assignment; `search_eq` refuses it. Set, kept and cleared only by
     /// `unassigned_null`, which documents its lifecycle.
     pub unassigned_null: bool,
@@ -142,6 +145,7 @@ fn new_handle(node: JsonNode) -> Handle {
         node,
         parent: None,
         unpinned: None,
+        assumed: None,
         unassigned_null: false,
         added_scalar: false,
         left_behind: false,
@@ -180,6 +184,9 @@ fn deep_clone(h: &Handle) -> Handle {
     });
     let out = new_handle(node);
     unassigned_null::copied(h, &out);
+    if let (LibraryValue::Json(from), LibraryValue::Json(to)) = (&*h.borrow(), &mut *out.borrow_mut()) {
+        to.assumed = from.assumed;
+    }
     adopt_children(&out);
     out
 }
@@ -2315,11 +2322,17 @@ mod tests {
     #[test]
     fn a_partial_object_answers_get_of_a_known_key_only() {
         let c = &mut crate::native::tests::TestCtx::default();
-        let mut o = partial_object("not pinned", &[("documenttype", "text/xml")]);
+        let id = crate::assumptions::Assumption::ReportDocumentReadyEvent;
+        let mut o = partial_object("not pinned", &[("documenttype", "text/xml", id)]);
         let key = |k: &str| Value::Text(k.into());
         let mut a = [key("documenttype"), Value::Boolean(false)];
+        // Each read records the assumption, also of an object or a token an earlier test kept.
+        crate::assumptions::clear_hits();
         assert!(matches!(object_get(c, Some(&mut o), &mut a), Ok(Value::Boolean(true))));
+        assert!(crate::assumptions::take_hits().contains(&id));
         assert!(matches!(a[1], Value::Library(..)));
+        assert!(handle_of(&a[1]).is_ok());
+        assert!(crate::assumptions::take_hits().contains(&id));
         let refused = |r: Result<Value, Signal>| matches!(&r, Err(Signal::Unsupported(w)) if w == "not pinned");
         assert!(refused(object_get(
             c,
