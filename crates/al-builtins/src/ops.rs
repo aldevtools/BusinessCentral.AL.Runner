@@ -505,7 +505,7 @@ pub fn upper_code_checked(s: &str) -> Result<String, Signal> {
     Ok(upper_code_plain(s))
 }
 
-pub(crate) fn upper_code_plain(s: &str) -> String {
+fn upper_code_plain(s: &str) -> String {
     s.chars()
         .flat_map(|c| {
             let mut u = c.to_uppercase();

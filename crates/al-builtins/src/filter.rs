@@ -421,9 +421,13 @@ fn filter_upper(s: &str) -> Result<String, String> {
     if crate::ops::turkic_code() && s.contains('i') {
         return Err("a Code filter value with `i` under Turkish or Azerbaijani (not pinned)".into());
     }
-    // As a Code holds it: `ß` stays `ß` in a bound (corpus PR 3114, "Filter Collation Letters" CodeExpansionRanges, assumption
-    // `latin-accent-order`).
-    Ok(crate::ops::upper_code_plain(s))
+    // A bound or a value keeps `ß`, as a Code holds it (corpus PR 3114, "Filter Collation Letters" CodeExpansionRanges,
+    // assumption `latin-accent-order`). A wildcard pattern with `ß` is not measured: it upper-cases to `SS`.
+    if s.contains('ß') && !s.contains(['*', '?']) {
+        crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
+        return Ok(s.split('ß').map(str::to_uppercase).collect::<Vec<_>>().join("ß"));
+    }
+    Ok(s.to_uppercase())
 }
 
 /// A Duration filter value (al-runner issue 7388; corpus:"Test FieldRef Filter" FieldRef_SetFilter_Zero_Duration,
