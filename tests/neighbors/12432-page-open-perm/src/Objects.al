@@ -228,6 +228,21 @@ codeunit 50103 "NP Nest"
     procedure Open() var P: TestPage "NP In Open"; begin P.OpenView(); end;
     procedure Row() var P: TestPage "NP In Row"; begin P.OpenView(); end;
 }
+page 50126 "NP Expr"
+{
+    PageType = List; SourceTable = "NP Row"; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(CodeCtl; Upper()) { ApplicationArea = All; } } } }
+    trigger OnAfterGetRecord()
+    var Extra: Record "NP Extra";
+    begin
+        if Extra.Get(Rec.Code) then;
+    end;
+
+    local procedure Upper(): Text
+    begin
+        exit(UpperCase(Rec.Code));
+    end;
+}
 pageextension 50100 "NP Ext Ext" extends "NP Ext" { }
 codeunit 50101 "NP Subscriber"
 {
@@ -247,5 +262,5 @@ permissionset 50100 "NP DENY"
 {
     Assignable = true;
     Permissions = tabledata "NP Row" = RIMD, page "NP List" = X, page "NP Ext" = X, page "NP Sub" = X, page "NP Sheet" = X,
-        page "NP Temp" = X, page "NP CaptionML" = X, page "NP Card" = X, page "NP Later" = X, page "NP Outer" = X, page "NP In Init" = X, page "NP In Open" = X, page "NP In Row" = X, page "NP Outer Init" = X, page "NP Outer Open" = X, page "NP Outer Row" = X, page "NP With Part" = X, page "NP Part" = X, page "NP With OnOpen" = X, page "NP With Find" = X, page "NP Sorted" = X, page "NP ReadOnly" = X;
+        page "NP Temp" = X, page "NP CaptionML" = X, page "NP Card" = X, page "NP Later" = X, page "NP Outer" = X, page "NP In Init" = X, page "NP In Open" = X, page "NP In Row" = X, page "NP Outer Init" = X, page "NP Outer Open" = X, page "NP Outer Row" = X, page "NP With Part" = X, page "NP Part" = X, page "NP With OnOpen" = X, page "NP With Find" = X, page "NP Sorted" = X, page "NP ReadOnly" = X, page "NP Expr" = X;
 }

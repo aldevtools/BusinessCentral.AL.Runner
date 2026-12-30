@@ -92,15 +92,19 @@ impl Session {
             && !self.is_request_page(st)
             && self.declares(st, "onaftergetrecord")
             && self.unextended_unsubscribed(st)
-            && self.declares_only_probed(object)
+            && self.declares_only_probed(object, self.page_rec(st).borrow().table as usize)
     }
 
     /// The page states nothing the probe pages do not: no other property or trigger, and no control but a repeater and
-    /// fields that set only ApplicationArea and run no trigger.
-    fn declares_only_probed(&self, object: usize) -> bool {
+    /// fields of a stored field of Rec that set only ApplicationArea and run no trigger.
+    fn declares_only_probed(&self, object: usize, table: usize) -> bool {
         let object = &self.engine.program.objects[object];
         let Some(page) = &object.page else {
             return false;
+        };
+        let stored = |f: usize| {
+            let table = self.engine.tables.get(table).and_then(Option::as_ref);
+            table.and_then(|t| t.fields.get(f)).is_some_and(|d| d.stored)
         };
         let among = |name: &str, list: &[&str]| list.iter().any(|l| name.eq_ignore_ascii_case(l));
         object
@@ -113,9 +117,12 @@ impl Session {
                 .all(|(n, _)| among(n, &["onaftergetrecord", "onqueryclosepage", "onclosepage"]))
             && page.dropped_parts == 0
             && page.controls.iter().all(|c| {
-                matches!(c.kind, al_ir::ControlKind::Repeater | al_ir::ControlKind::Field)
-                    && c.triggers.is_empty()
-                    && c.props.iter().all(|(n, _)| among(n, &["applicationarea"]))
+                let shown = match c.kind {
+                    al_ir::ControlKind::Repeater => true,
+                    al_ir::ControlKind::Field => matches!(c.binding, al_ir::Binding::Field(f) if stored(f)),
+                    _ => false,
+                };
+                shown && c.triggers.is_empty() && c.props.iter().all(|(n, _)| among(n, &["applicationarea"]))
             })
     }
 

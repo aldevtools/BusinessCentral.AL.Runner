@@ -490,4 +490,18 @@ codeunit 50100 "NP Tests"
     begin
         P.OpenEdit();
     end;
+
+    [Test]
+    procedure PageWithExpressionField()
+    var P: TestPage "NP Expr";
+    begin
+        Arrange();
+        asserterror ViewExpr(P);
+        Denied();
+    end;
+
+    local procedure ViewExpr(var P: TestPage "NP Expr")
+    begin
+        P.OpenView();
+    end;
 }

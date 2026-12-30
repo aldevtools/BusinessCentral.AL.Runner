@@ -47,3 +47,5 @@ nested open in the load	no	corpus-pr3037:"PERM PageOpen Read Denial"/CodeunitRea
 nested open in the load	yes	NOT MEASURED no probe trigger opens a page
 opening frame route	variable Run	corpus-pr3037:"PERM PageOpen Read Denial"/SameFrameVarRunReadsTheDenial
 opening frame route	OpenEdit	corpus-pr3037:"PERM PageOpen Read Denial"/SameFrameOpenEditReadsTheDenial
+field binding	a stored field of Rec	corpus-pr3037:"PERM PageOpen Read Denial"/TwoRowsClosesThePage
+field binding	another	NOT MEASURED every probe field is Rec.Code
