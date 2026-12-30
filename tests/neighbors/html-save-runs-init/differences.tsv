@@ -1,23 +1,25 @@
 # key	entry
-HSI Tests::T01_Rdlc_StaticStream_Used	ASSUMED report-html-save-init (corpus PR 2970)
-HSI Tests::T02_Rdlc_StaticStream_Statement	ASSUMED report-html-save-init (corpus PR 2970)
-HSI Tests::T03_Rdlc_StaticStream_RecordRef	ASSUMED report-html-save-init (corpus PR 2970)
-HSI Tests::T04_Rdlc_SaveAsHtmlFile	ASSUMED report-html-save-init (corpus PR 2970)
-HSI Tests::T05_Rdlc_SaveAsHtmlFile_Record	ASSUMED report-html-save-init (corpus PR 2970)
+HSI Tests::T01_Rdlc_StaticStream_Used	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T02_Rdlc_StaticStream_Statement	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T03_Rdlc_StaticStream_RecordRef	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T04_Rdlc_SaveAsHtmlFile	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T05_Rdlc_SaveAsHtmlFile_Record	ASSUMED report-html-save-init (corpus PR 3119)
 HSI Tests::T06_Rdlc_Variable_Used	PINNED corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused
 HSI Tests::T07_Rdlc_Variable_SaveAsHtmlFile	PINNED corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused
-HSI Tests::T08_Legacy_StaticStream_Used	ASSUMED report-html-save-init (corpus PR 2970)
-HSI Tests::T09_Legacy_StaticStream_Statement	ASSUMED report-html-save-init (corpus PR 2970)
-HSI Tests::T10_RdlcWord_Statement	ASSUMED report-html-save-init (corpus PR 2970)
+HSI Tests::T08_Legacy_StaticStream_Used	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T09_Legacy_StaticStream_Statement	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T10_RdlcWord_Statement	ASSUMED report-html-save-init (corpus PR 3119)
 HSI Tests::T11_RdlcWord_Used	PINNED corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused
-HSI Tests::T12_RdlcWordWithInit_Used_AsMain	PINNED corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused
-HSI Tests::T14_InitRaises_Used_AsMain	ASSUMED report-html-save-init (corpus PR 2970)
-HSI Tests::T15_InitRaises_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI Raises", as a statement
-HSI Tests::T16_InitQuits_Used_AsMain	ASSUMED report-html-save-init (corpus PR 2970)
-HSI Tests::T17_InitQuits_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI Quits", as a statement
-HSI Tests::T27_SaveAsPdfFile_TargetFormat	ASSUMED ran-after-refused-step,report-pdf-placeholder,report-target-format (corpus PR 2970)
-HSI Tests::T31_RdlcWord_SaveAsPdfFile	ASSUMED ran-after-refused-step,report-pdf-placeholder,report-target-format (corpus PR 2970)
-HSI Tests::T13_RdlcWordWithInit_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI RdlcWord Init", as a statement
+HSI Tests::T12_RdlcWordWithInit_Used_AsMain	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T13_RdlcWordWithInit_Statement_AsMain	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T14_InitRaises_Used_AsMain	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T15_InitRaises_Statement_AsMain	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T16_InitQuits_Used_AsMain	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T17_InitQuits_Statement_AsMain	ASSUMED report-html-save-init (corpus PR 3119)
+HSI Tests::T18_Parameters_Used_AsMain	PINNED corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused
 HSI Tests::T19_Parameters_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI Rdlc", as a statement
-HSI Tests::T23_Variable_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI Rdlc", as a statement
-HSI Tests::T24_SaveAsHtmlFile_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI Rdlc", as a statement
+HSI Tests::T20_Extended_Used_AsMain	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T23_Variable_Statement_AsMain	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T24_SaveAsHtmlFile_Statement_AsMain	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T27_SaveAsPdfFile_TargetFormat	ASSUMED ran-after-refused-step,report-pdf-placeholder,report-target-format (corpus PR 3119)
+HSI Tests::T31_RdlcWord_SaveAsPdfFile	ASSUMED ran-after-refused-step,report-pdf-placeholder,report-target-format (corpus PR 3119)

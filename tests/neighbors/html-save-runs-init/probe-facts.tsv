@@ -1,7 +1,7 @@
 # axis	value	cell
-layouts	rdlc only	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsHtml
-answer form	statement	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsHtml
+layouts	rdlc only	corpus-pr3119:"H8 Html Save Tests"/Rdlc_Statement_Html
+answer form	statement	corpus-pr3119:"H8 Html Save Tests"/Rdlc_Statement_Html
 answer form	used	corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused
-report target	stream	corpus-pr2970:"TF8 TargetFormat Tests"/Rdlc_SaveAsHtml
-OnInitReport	declared	NOT MEASURED in a corpus case; reporter's table only (al-runner issue 8074)
-report variable	yes	NOT MEASURED in a corpus case; reporter's table only (al-runner issue 8074)
+report target	stream	corpus-pr3119:"H8 Html Save Tests"/Rdlc_Statement_Html
+OnInitReport	declared	corpus-pr3119:"H8 Html Save Tests"/Rdlc_Stream_Html
+report variable	yes	corpus-pr3119:"H8 Html Save Tests"/Rdlc_Variable_Html
