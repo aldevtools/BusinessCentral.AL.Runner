@@ -1,13 +1,13 @@
 //! `CurrPage.Update` of a part without a source table that is hidden when it asks does nothing a test can see: it runs no
-//! trigger and changes no value, whether the part was shown before or not (26 cells on a local Business Central container,
-//! corpus test pending; the OpenView/OpenEdit/trapped base cells are the Hidden_* cells of corpus PR 3086; al-runner issue
-//! 10372). Served under assumption `hidden-part-update`.
+//! trigger, changes no value and leaves nothing a later step reads, whether the part was shown before or not (cells on a
+//! local Business Central container, corpus test pending; the OpenView/OpenEdit/trapped base cells are the Hidden_* cells
+//! of corpus PR 3086; al-runner issue 10372). Served under assumption `hidden-part-update`.
 //!
 //! The rule applies to an ask that no measured cell or shape of `no_source_part_pins.rs` serves, on a direct part of the
 //! top-level host, from an action (a host row trigger rerun after it included), on a host the test opened with OpenView or
 //! OpenEdit or trapped from a `Page.Run` with a record. These keep the refusal: a part visible at the ask, a `Visible`
 //! expression that calls a procedure (not measured), a host `CurrPage.Update` or `SaveRecord` beside the ask, RunModal,
-//! OpenNew, a page with a Provider link. Entry points: `hidden_part_ask`, `hidden_ask_action_starts`,
+//! OpenNew, a page with a Provider link. Entry points: `hidden_part_update_does_nothing`, `hidden_ask_action_starts`,
 //! `refuse_host_ask_beside_hidden_part`.
 
 use super::gotokey_find::calls_a_procedure;
@@ -61,16 +61,44 @@ impl Session {
         })
     }
 
-    /// Whether `part`'s ask is the measured one: a direct part of `host` that is hidden now, asked from an action of a host
-    /// on a measured route with no Update or SaveRecord of its own. Serves it: nothing happens.
-    pub(super) fn hidden_part_ask(&mut self, part: &St, host: &St) -> Result<bool, Signal> {
+    /// Whether the `CurrPage.Update` that `part` asks for does nothing, decided before the ask records anything: a later
+    /// step of the same action sees no refresh, save or kept view of it (`Update(true)` and the host's Next or Previous
+    /// after it run the triggers they run without it). The measured cells and shapes of `no_source_part_pins.rs` go first.
+    pub(super) fn hidden_part_update_does_nothing(&mut self, part: &St) -> Result<bool, Signal> {
+        if self.host_move_running.is_some() || self.part_open_running || self.has_source(part) {
+            return Ok(false);
+        }
+        let (host, _) = Self::tree_root(part);
+        if Rc::ptr_eq(&host, part) || !host.borrow().open || self.no_source_part_measured(part, &host) {
+            return Ok(false);
+        }
+        self.hidden_part_ask(part, &host)
+    }
+
+    /// The `Visible` of control `idx` of `st` now, read without handing the page's view back to the client: the trigger
+    /// that runs keeps its per-field `SetAscending` (corpus:"SPR Tests"/Action_SetAscending_ReadInTheSameTrigger_IsDescending).
+    fn visible_keeping_view(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let records = self.page_records(st);
+        let bits: Vec<_> = records.iter().map(|r| r.borrow().field_descending).collect();
+        let visible = self.control_visible(st, idx);
+        for (record, bits) in records.iter().zip(bits) {
+            record.borrow_mut().field_descending = bits;
+        }
+        visible
+    }
+
+    /// Whether `part`'s ask is the measured one: a direct part of `host` whose `Visible` is false now, asked from an action
+    /// of a host on a measured route with no Update or SaveRecord of its own. Serves it: nothing happens.
+    fn hidden_part_ask(&mut self, part: &St, host: &St) -> Result<bool, Signal> {
         let route = matches!(
             Self::no_source_part_route(host),
             Some(Route::View | Route::Edit | Route::Trapped(PageRunCall::StaticWithRecord))
         );
+        // Shown or hidden when the host opened: the live `Visible` below decides.
+        let listed = Self::open_parts_with_hidden(host);
         let found = {
             let h = host.borrow();
-            h.hidden_parts
+            listed
                 .iter()
                 .find(|(_, c)| Rc::ptr_eq(c, part))
                 .map(|(idx, _)| *idx)
@@ -80,7 +108,7 @@ impl Session {
         let Some(idx) = found.filter(|_| route && !self.page_has_provider_link(host)) else {
             return Ok(false);
         };
-        if self.visible_calls_procedure(host, idx) || self.control_visible(host, idx)? {
+        if self.visible_calls_procedure(host, idx) || self.visible_keeping_view(host, idx)? {
             return Ok(false);
         }
         host.borrow_mut().hidden_ask.served = true;

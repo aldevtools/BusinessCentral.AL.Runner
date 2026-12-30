@@ -1373,6 +1373,10 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
+                // A hidden part's Update records and saves nothing (`hidden_part_update.rs`).
+                if method != PageOp::PageSaveRecord && self.hidden_part_update_does_nothing(st)? {
+                    return Ok(Value::Null);
+                }
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);
