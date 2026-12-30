@@ -168,21 +168,6 @@ codeunit 77431 "HFN Tests"
     end;
 
     [Test]
-    procedure GoToKeyFirst()
-    var
-        P: TestPage "HFN Base";
-    begin
-        Log.Start(3, '');
-        P.OpenEdit();
-        Note(P.NoCtl.Value());
-        P.GoToKey('K002');
-        Note(P.NoCtl.Value());
-        P.SelCtl.SetValue(3);
-        Note(P.NoCtl.Value());
-        Done();
-    end;
-
-    [Test]
     procedure WorksheetTemporary()
     var
         P: TestPage "HFN Sheet";
@@ -197,13 +182,62 @@ codeunit 77431 "HFN Tests"
         Done();
     end;
 
-    // From here on: shapes that keep main's answer, after the served ones so none runs after a refused test.
     [Test]
-    procedure Back_30Rows_Main()
+    procedure ReadOnlyPage()
+    var
+        P: TestPage "HFN ReadOnly";
+    begin
+        Log.Start(3, '');
+        P.OpenEdit();
+        Note(P.NoCtl.Value());
+        P.SelCtl.SetValue(3);
+        Note(P.NoCtl.Value());
+        Done();
+    end;
+
+    [Test]
+    procedure InsertNotAllowed()
+    var
+        P: TestPage "HFN NoInsert";
+    begin
+        Log.Start(3, '');
+        P.OpenEdit();
+        Note(P.NoCtl.Value());
+        P.SelCtl.SetValue(3);
+        Note(P.NoCtl.Value());
+        Done();
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure ModalSheet()
+    begin
+        Log.Start(3, '');
+        Page.RunModal(Page::"HFN ModalSheet");
+        Done();
+    end;
+
+    [ModalPageHandler]
+    procedure SheetHandler(var P: TestPage "HFN ModalSheet")
+    begin
+        Note(P.NoCtl.Value());
+        P.SelCtl.SetValue(3);
+        Note(P.NoCtl.Value());
+    end;
+
+    [Test]
+    procedure Back_30Rows()
     begin
         Back('', 30, 1);
     end;
 
+    [Test]
+    procedure Back_40Rows()
+    begin
+        Back('', 40, 1);
+    end;
+
+    // From here on: shapes that keep main's answer, after the served ones so none runs after a refused test.
     [Test]
     procedure Back_OtherView_Main()
     begin
@@ -226,12 +260,27 @@ codeunit 77431 "HFN Tests"
     end;
 
     [Test]
-    procedure InsertNotAllowed_Main()
+    procedure CurrPageReadOnly_Main()
     var
-        P: TestPage "HFN NoInsert";
+        P: TestPage "HFN ReadOnlyRun";
     begin
         Log.Start(3, '');
         P.OpenEdit();
+        Note(P.NoCtl.Value());
+        P.SelCtl.SetValue(3);
+        Note(P.NoCtl.Value());
+        Done();
+    end;
+
+    [Test]
+    procedure GoToKeyFirst_Main()
+    var
+        P: TestPage "HFN Base";
+    begin
+        Log.Start(3, '');
+        P.OpenEdit();
+        Note(P.NoCtl.Value());
+        P.GoToKey('K002');
         Note(P.NoCtl.Value());
         P.SelCtl.SetValue(3);
         Note(P.NoCtl.Value());

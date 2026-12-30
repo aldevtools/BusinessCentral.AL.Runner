@@ -10,6 +10,7 @@ table 50120 "OF Row"
     {
         field(1; "No."; Integer) { }
         field(2; Batch; Integer) { }
+        field(3; Note; Integer) { }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -30,6 +31,8 @@ page 50121 "OF Rows"
                     case Sel of
                         1:
                             Rec.SetRange(Batch, 1);
+                        2:
+                            Rec.SetFilter(Batch, '1|3');
                         3:
                             Rec.SetRange(Batch, 3);
                         4:
@@ -43,6 +46,29 @@ page 50121 "OF Rows"
             repeater(Lines)
             {
                 field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ModRow)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 1;
+                    Rec.Modify();
+                end;
+            }
+            action(Refilter)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Batch, 1);
+                    CurrPage.Update(false);
+                end;
             }
         }
     }
@@ -69,11 +95,16 @@ codeunit 50122 "OF Tests"
     Subtype = Test;
 
     local procedure Open(var P: TestPage "OF Rows")
+    begin
+        OpenWith(P, 4);
+    end;
+
+    local procedure OpenWith(var P: TestPage "OF Rows"; Count: Integer)
     var
         Row: Record "OF Row";
         I: Integer;
     begin
-        for I := 1 to 4 do begin
+        for I := 1 to Count do begin
             Row."No." := I;
             Row.Batch := 1;
             if I > 2 then
@@ -84,6 +115,44 @@ codeunit 50122 "OF Tests"
         P.OpenEdit();
         if P.NoCtl.Value() <> '1' then
             Error('opened on %1', P.NoCtl.Value());
+    end;
+
+    local procedure KeptThenAction(Count: Integer; Modify: Boolean)
+    var
+        P: TestPage "OF Rows";
+    begin
+        OpenWith(P, Count);
+        P.SelCtl.SetValue(2);
+        Stands(P, '1');
+        if Modify then
+            P.ModRow.Invoke()
+        else
+            P.Refilter.Invoke();
+        Stands(P, '1');
+    end;
+
+    [Test]
+    procedure ModifyAfterKept3()
+    begin
+        KeptThenAction(3, true);
+    end;
+
+    [Test]
+    procedure ModifyAfterKept41()
+    begin
+        KeptThenAction(41, true);
+    end;
+
+    [Test]
+    procedure RefilterAfterKept3()
+    begin
+        KeptThenAction(3, false);
+    end;
+
+    [Test]
+    procedure RefilterAfterKept41()
+    begin
+        KeptThenAction(41, false);
     end;
 
     local procedure Stands(var P: TestPage "OF Rows"; No: Text)
@@ -166,4 +235,29 @@ fn unmeasured_filters_keep_the_answer_without_the_rule() {
             ("SecondFilterAfterAMove", REFUSED, true),
         ],
     );
+}
+
+/// An action on the row the filter kept answers (corpus-pr3099:"LT ORF Tests"): an earlier head of the rule refused it.
+#[test]
+fn an_action_on_the_kept_row_answers() {
+    check(
+        &run(SOURCE, "OF Tests"),
+        &[
+            ("ModifyAfterKept3", PASS, true),
+            ("ModifyAfterKept41", PASS, true),
+            ("RefilterAfterKept3", PASS, true),
+            ("RefilterAfterKept41", PASS, true),
+        ],
+    );
+}
+
+/// `CurrPage.Editable(false)` has no cell: the dropped row keeps the answer without the rule.
+#[test]
+fn a_page_made_read_only_at_run_time_keeps_the_answer_without_the_rule() {
+    let changed = SOURCE.replace(
+        "        Rec.SetRange(Batch, 1);\n    end;\n\n    trigger OnNewRecord",
+        "        Rec.SetRange(Batch, 1);\n        CurrPage.Editable(false);\n    end;\n\n    trigger OnNewRecord",
+    );
+    assert_ne!(SOURCE, changed);
+    check(&run(&changed, "OF Tests"), &[("RowDropped", REFUSED, false)]);
 }

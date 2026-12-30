@@ -1,12 +1,14 @@
-//! A header control's filter with `CurrPage.Update` while the page stands on the row it opened on, or on the row a GoToKey
-//! went to (`FilterLine::opened`). The page takes the rules of a filter from the row of a long view
-//! (`long_view_filtered_again`): it stays on the row, else goes to the next one, else to the one before. A view without rows
-//! shows the new-row line, or no row where the page offers none, and the opening view then fills from the row the page
-//! stood on (`client_refresh`, `client_after_save`). Assumption `list-filter-refresh-opened-row`. Entry points:
-//! `opened_row_refresh` (by `filter_refresh_from_new_line`), `opened_line_after_action` (by `action.rs`).
+//! A header control's filter with `CurrPage.Update` while the page stands on the row it opened on (`FilterLine::opened`). A
+//! row the test went to with GoToKey keeps main's answer: the Close after it read one row more than BC. The page takes the
+//! rules of a filter from the row of a long view (`long_view_filtered_again`): it stays on the row, else goes to the next
+//! one, else to the one before. A view without rows shows the new-row line (a page that can insert), else no row
+//! (`EmptyView`), and the opening view then fills from the row the page stood on (`client_refresh`, `client_after_save`).
+//! Assumption `list-filter-refresh-opened-row`. Entry points: `opened_row_refresh` (by `filter_refresh_from_new_line`),
+//! `opened_line_after_action` (by `action.rs`).
 
 use super::*;
-use crate::pages::state::PageMode;
+use crate::pages::lookup_editable::LookupLock;
+use crate::pages::state::{OpenEditable, PageMode};
 
 /// What a page shows for a view without rows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -35,6 +37,25 @@ impl Session {
         } else {
             EmptyView::Line
         }
+    }
+
+    /// The cells' pages: `Editable` absent or a literal, and no `CurrPage.Editable`, page variable preset or lookup lock.
+    fn editable_has_cell(&self, st: &St) -> bool {
+        let property = !self.engine().program.objects[st.borrow().object as usize]
+            .properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("Editable"))
+            || ["true", "false"]
+                .iter()
+                .any(|v| self.page_property_is(st, "Editable", v));
+        let s = st.borrow();
+        let untouched = !s.editable_off
+            && s.open_editable == OpenEditable::Unset
+            && !s.editable_set_after_open
+            && s.editable_set_later.is_none()
+            && s.editable_preset.is_none();
+        drop(s);
+        property && untouched && matches!(self.lookup_lock(st), Some(LookupLock::Nothing) | None)
     }
 
     /// The refresh of a page of `FilterLine::opened`, or of one that becomes one here. `false`, before anything ran: no rule.
@@ -135,8 +156,8 @@ impl Session {
         Ok(true)
     }
 
-    /// The page and the OnValidate of the cells: the filters of Rec changed in their values alone, on fields outside the
-    /// primary key, or stayed as they were.
+    /// The page and the OnValidate of the cells: the filters of Rec changed in their values alone, on normal fields outside
+    /// the primary key, or stayed as they were; or the modal temporary Worksheet with its one filter on the key.
     fn opened_row_filter(&self, st: &St, start: &ValidateStart) -> bool {
         use CurrPageSave::{SaveRecord, Update};
         let Some(ran) = start.ran.as_ref() else {
@@ -187,6 +208,7 @@ impl Session {
                 .iter()
                 .all(|a| start.filters.iter().any(|b| a.group == b.group && a.field == b.field));
         page_ok
+            && self.editable_has_cell(st)
             && matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet))
             && self.has_source(st)
             && !engine.object_facts[object].has_source_table_view
@@ -206,11 +228,11 @@ impl Session {
             && Self::same_values(&start.fields, &r.fields)
     }
 
-    /// The test read values since the page opened, or went to a row with GoToKey, and now sets the control.
+    /// The test read values since the page opened, and now sets the control.
     fn stands_where_opened(&self, st: &St) -> bool {
         st.borrow().cursor == Cursor::Row
             && !st.borrow().draft
-            && self.var_control_written_after(st, false, MoreCalls::GoToKey)
+            && self.var_control_written_after(st, false, MoreCalls::OtherTableDeleted)
     }
 
     fn opened_line(&self, st: &St, start: &ValidateStart) -> Result<FilterLine, Signal> {
@@ -264,7 +286,7 @@ impl Session {
                     && crate::records::same_filters(&start.filters, &rec.borrow().filters)
             }
         };
-        if !line.opened || !kept || !start.saves.is_empty() || self.view_row_count(st)? > 0 {
+        if !line.opened || !kept || !self.editable_has_cell(st) || !start.saves.is_empty() || self.view_row_count(st)? > 0 {
             return Ok(false);
         }
         assume(Assumption::ListFilterRefreshOpenedRow);

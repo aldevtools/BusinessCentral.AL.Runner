@@ -451,7 +451,7 @@ page 77436 "HFN Sheet"
     end;
 }
 
-// Keeps main's answer: InsertAllowed = false.
+// Served: InsertAllowed = false.
 page 77437 "HFN NoInsert"
 {
     PageType = List;
@@ -535,6 +535,160 @@ page 77438 "HFN Viewed"
     begin
         Sel := 1;
         Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+// Keeps main's answer: CurrPage.Editable(false).
+page 77439 "HFN ReadOnlyRun"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+    
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Apply(Rec, Sel);
+        CurrPage.Editable(false);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+// Served: Editable = false shows no new-row line.
+page 77440 "HFN ReadOnly"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+    Editable = false;
+    
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+// Served: the modal temporary Worksheet that cannot insert, its filter on the only key field.
+page 77441 "HFN ModalSheet"
+{
+    PageType = Worksheet;
+    SourceTable = "HFN Row";
+    InsertAllowed = false;
+    SourceTableTemporary = true;
+    
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Rec.SetFilter("No.", '>K001');
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Fill(Rec, Log.Rows());
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
     end;
 
     trigger OnAfterGetRecord()
