@@ -41,7 +41,7 @@ impl Session {
             Some(watch) => Self::nothing_written(watch),
             None => self.other_table_writes_since(line.writes, table).is_some(),
         };
-        Ok(line.long_view && line.on_row() && self.has_long_view_row_triggers(st) && untouched)
+        Ok(line.long_view && line.on_row() && (line.opened || self.has_long_view_row_triggers(st)) && untouched)
     }
 
     /// A move leaves `FilterLine::cursor` alone: before a SetValue or an action the rules take the row the page moved to.
@@ -212,6 +212,10 @@ impl Session {
     /// (`off_the_line`). A page that stood on the first row it held needs 5 rows above and ends with the first load; any other
     /// page needs 6. After Next every load runs (corpus PR 3080, the inserts before the first row and the second filters).
     pub(super) fn loads_end_above(st: &St, line: &FilterLine, view: &ClientView) -> Option<EndsAbove> {
+        if line.opened && line.on_row() {
+            let more_after = view.at + load_size() < view.rows.len();
+            return more_after.then_some(EndsAbove::FirstLoad);
+        }
         let first = st.borrow().window.first().map(|w| w.key.clone());
         let on_first_held = matches!((&line.cursor, &first), (Some(c), Some(f)) if Self::same_key(c, f));
         let (least, ends) = match on_first_held {

@@ -43,6 +43,8 @@ pub(super) enum MoreCalls {
     /// Gaps of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`): the QV_Edit_* cells of
     /// `filter_new_line.rs`.
     OtherTableDeleted,
+    /// Those gaps, and a GoToKey that found its row (`filter_new_line/opened_row.rs`).
+    GoToKey,
 }
 
 /// The page call that saves the row page code moved Rec onto from the new-row line (`save_found_row_from_new_line`).
@@ -559,10 +561,11 @@ impl Session {
         let Some((running, earlier)) = s.tree_calls.split_last() else {
             return false;
         };
-        let reads = earlier
-            .iter()
-            .filter(|c| !c.failed)
-            .all(|c| c.call == TestCall::Read && !c.no);
+        let reads = earlier.iter().filter(|c| !c.failed).all(|c| {
+            let goes =
+                more == MoreCalls::GoToKey && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey);
+            (c.call == TestCall::Read || goes) && !c.no
+        });
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
             .enumerate()

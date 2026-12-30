@@ -41,6 +41,7 @@ mod left_rows;
 mod long_view;
 mod long_view_steps;
 mod moves;
+mod opened_row;
 
 use client_list::ClientList;
 use left_rows::StoredAt;
@@ -53,6 +54,8 @@ type Key = Vec<Value>;
 /// showed for them, are `PageState::window`.
 #[derive(Clone, Debug)]
 pub struct FilterLine {
+    /// The first header filter came on the row the page opened on, not on a new-row line (`opened_row.rs`).
+    opened: bool,
     /// The row the page stands on.
     cursor: Option<Key>,
     /// The row the server read last.
@@ -137,6 +140,29 @@ impl RowStand {
 }
 
 impl FilterLine {
+    /// The state before the first refresh, on the line of a view without rows.
+    fn on_empty_view(writes: WriteLogMark) -> Self {
+        Self {
+            opened: false,
+            cursor: None,
+            server: None,
+            bookmark: None,
+            load_above: false,
+            list: None,
+            long_view: false,
+            moved_next: false,
+            after_error: None,
+            ran_object: false,
+            stored_at: None,
+            stood: Stood::Line,
+            main_refuses: false,
+            running: false,
+            owes_id: false,
+            writes,
+            at_call: None,
+        }
+    }
+
     /// Before these rules the page did not stand on the line here: it stood on a row, or it had refused.
     fn below_rows(&self) -> bool {
         matches!(self.stood, Stood::Row(_) | Stood::Refused)
@@ -613,7 +639,7 @@ impl Session {
         start: &ValidateStart,
         without_curr: bool,
     ) -> Result<bool, Signal> {
-        if self.filter_line_refresh(st, start, without_curr)? {
+        if self.opened_row_refresh(st, start, without_curr)? || self.filter_line_refresh(st, start, without_curr)? {
             return Ok(true);
         }
         self.leave_filter_line(st)?;
@@ -716,24 +742,9 @@ impl Session {
         }
         let earlier = st.borrow_mut().filter_line.take();
         let held = !st.borrow().window.is_empty();
-        let mut line = earlier.clone().unwrap_or(FilterLine {
-            cursor: None,
-            server: None,
-            bookmark: None,
-            load_above: false,
-            list: None,
-            long_view: false,
-            moved_next: false,
-            after_error: None,
-            ran_object: false,
-            stored_at: None,
-            stood: Stood::Line,
-            main_refuses: false,
-            running: false,
-            owes_id: false,
-            writes: self.tx.write_log_mark(),
-            at_call: None,
-        });
+        let mut line = earlier
+            .clone()
+            .unwrap_or_else(|| FilterLine::on_empty_view(self.tx.write_log_mark()));
         let served = if stays {
             self.client_refresh(st, &mut line, false)
         } else {
@@ -1212,7 +1223,7 @@ impl Session {
         }
         let mut view = self.client_view(marked.as_ref().unwrap_or(&nearest))?;
         // In another key an insert above has no cell: the page fills as before this rule.
-        if after_action && self.has_long_view_row_triggers(st) && self.in_plain_primary_key(st) {
+        if (after_action && self.has_long_view_row_triggers(st) && self.in_plain_primary_key(st)) || line.opened {
             view.ends = Self::loads_end_above(st, line, &view);
         }
         let at = view.at;
@@ -1349,7 +1360,11 @@ impl Session {
 
     /// Whether the page still stands untouched on the line of `filter_line`.
     pub(super) fn on_filter_line(&self, st: &St) -> bool {
-        st.borrow().filter_line.as_ref().is_some_and(|l| l.cursor.is_none()) && Self::on_untyped_new_line(st)
+        // A page opened for view shows no line (`opened_row.rs`).
+        let no_line = |l: &FilterLine| l.opened && st.borrow().cursor == Cursor::None;
+        let s = st.borrow();
+        let line = s.filter_line.as_ref().filter(|l| l.cursor.is_none());
+        line.is_some_and(|l| no_line(l) || Self::on_untyped_new_line(st))
     }
 
     /// Whether the page stands on a new-row line that holds no typed value.

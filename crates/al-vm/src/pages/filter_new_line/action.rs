@@ -98,6 +98,13 @@ impl Session {
             no_rule(&line)?;
             return Ok(AfterFilterLine::OnLine);
         };
+        let shown = self.opened_line_after_action(st, &mut line, &start);
+        if self.torn_down_on_error(st, shown)? {
+            line.running = false;
+            line.writes = self.tx.write_log_mark();
+            st.borrow_mut().filter_line = Some(line);
+            return Ok(AfterFilterLine::Served);
+        }
         let rec = self.page_rec(st);
         let as_before = self.line_as_before_call(st, &start)?;
         let held = !st.borrow().window.is_empty();
