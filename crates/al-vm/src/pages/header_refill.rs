@@ -94,10 +94,13 @@ impl Session {
     }
 
     /// The rows to read after the OnValidate, Rec left on the first of them, up to a load: every held row replaced by new
-    /// keys (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows), or held rows
-    /// written back under their keys (G_Fld_Edit_AGR_H2_S2_Touched_First_UpdF_Shows20Of2Rows: modified in place): two with the client on the second (G_Fld_Edit_AGR_H2_S2_Kept_First_NoUpd_Shows20Of2Rows,
-    /// G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT_Shows20Of2Rows), and with `Update(false)` also two with the client on the first or three with
-    /// the client on the second (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
+    /// keys (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows), or every held
+    /// row written back under its key, inserted again or modified in place
+    /// (G_Fld_Edit_AGR_H2_S2_Touched_First_UpdF_Shows20Of2Rows):
+    /// two rows with the client on the second after any `CurrPage.Update` or none
+    /// (G_Fld_Edit_AGR_H2_S2_Kept_First_UpdF_Shows20Of2Rows, G_Fld_Edit_AGR_H2_S2_Kept_First_NoUpd_Shows20Of2Rows,
+    /// G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT_Shows20Of2Rows), and with `Update(false)` also two with the client on the first
+    /// or three with the client on the second (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
     /// G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows). A trigger that runs `CurrPage.SaveRecord` is read as before.
     fn header_refilled_rows(&mut self, st: &St, start: &HeaderRefill) -> Result<Option<RefilledRows>, Signal> {
         if start.saves != st.borrow().saves_asked || !self.is_plain_refill_worksheet(st)? {
@@ -145,6 +148,8 @@ impl Session {
         };
         start.dropped_update = Some(!st.borrow().refresh.asked_by_update_false());
         if self.header_refilled_rows(st, &start)?.is_none() {
+            // The refresh runs: nothing is read a second time after it.
+            st.borrow_mut().header_refill = None;
             return Ok(false);
         }
         let mut s = st.borrow_mut();
