@@ -19,6 +19,8 @@ use al_syntax::ast;
 /// depends on (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", their TableSubscriber tests, measure a manual subscriber, an event the table declares with `[IntegrationEvent]`, and an empty element).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Subscription<'a> {
+    /// The word before `::` in the publisher argument (`Codeunit`, `Database`, ...); empty for a bare id.
+    pub word: &'a str,
     /// The event name as written (an identifier or a quoted text).
     pub event: &'a str,
     /// The element argument as written.
@@ -39,7 +41,45 @@ enum AccessPick {
     NoAnswer,
 }
 
+/// The kind the word of a publisher constant names, for the pairs of `ObjectType` and another kind's word that corpus PR 3005
+/// measures ("EVT KWD Tests", assumption `event-subscriber-word-constant`); `None` for the kind's own word and every other pair.
+fn other_kind_word(kind: ObjKind, word: &str) -> Option<ObjKind> {
+    let named = match word.to_ascii_lowercase().as_str() {
+        "codeunit" => ObjKind::Codeunit,
+        "database" => ObjKind::Table,
+        "page" => ObjKind::Page,
+        "report" => ObjKind::Report,
+        _ => return None,
+    };
+    matches!(
+        (kind, named),
+        (ObjKind::Codeunit, ObjKind::Report | ObjKind::Page | ObjKind::Table)
+            | (ObjKind::Report, ObjKind::Codeunit | ObjKind::Page)
+            | (ObjKind::Table, ObjKind::Codeunit | ObjKind::Report)
+            | (ObjKind::Page, ObjKind::Codeunit)
+    )
+    .then_some(named)
+}
+
 impl Workspace {
+    /// The publisher of a subscriber whose constant uses the word of another kind than its `ObjectType` ([`other_kind_word`]): the
+    /// constant is only an id, so the one visible object of `kind` with the id of the one visible object the constant names.
+    /// `None`: another pair of kinds, a number after the word, or not exactly one object of either.
+    fn publisher_by_constant(&self, file: usize, kind: ObjKind, parts: &[String], word: &str) -> Option<PublisherRef> {
+        let named_kind = other_kind_word(kind, word)?;
+        if parts.last()?.parse::<u32>().is_ok() {
+            return None;
+        }
+        let &[named] = self.publisher_candidates(file, named_kind, parts).as_slice() else {
+            return None;
+        };
+        let id = self.objects[named].id?.to_string();
+        let &[publisher] = self.publisher_candidates(file, kind, &[id]).as_slice() else {
+            return None;
+        };
+        Some(PublisherRef::ByConstant(publisher as u32))
+    }
+
     /// What the publisher name `parts` (namespace segments and name, or one numeric id) of kind `kind` names from `file`, as indexes
     /// into `objects` (the indexes of the program the compile makes).
     ///
@@ -57,6 +97,9 @@ impl Workspace {
         parts: &[String],
         sub: &Subscription,
     ) -> PublisherRef {
+        if let Some(publisher) = self.publisher_by_constant(file, kind, parts, sub.word) {
+            return publisher;
+        }
         if parts.len() > 1 && self.unsourced_object_id(file, kind, parts).is_some() {
             return PublisherRef::NotVisible;
         }
@@ -405,6 +448,7 @@ mod tests {
 
     /// The pinned table subscription: manual, the `[IntegrationEvent]` both twins declare, an empty element.
     const PING: Subscription = Subscription {
+        word: "",
         event: "'OnX'",
         element: "''",
         manual: true,

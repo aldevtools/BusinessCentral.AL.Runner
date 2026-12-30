@@ -104,8 +104,8 @@ pub struct Registry {
     /// told apart from another object of the same name). Raising such an event is refused.
     pub missing: HashMap<(usize, String), Vec<Missing>>,
     /// (publisher object, lower-case event name) of the events a subscriber written with a bare publisher id is bound to
-    /// ([`by_id_measured`]) with the entries of the shapes of those subscribers ([`ByIdPin::Assumed`]): asking for their
-    /// subscribers marks each of them.
+    /// ([`by_id_measured`]) with the entries of the shapes of those subscribers ([`ByIdPin::Assumed`]), or one written with the
+    /// word of another kind ([`ir::PublisherRef::ByConstant`]): asking for their subscribers marks each of them.
     by_id_assumed: HashMap<(usize, String), std::collections::BTreeSet<Assumption>>,
     /// (twin, lower-case event name) of the events of every twin of a subscriber bound by a pick beyond the pin
     /// ([`ir::PublisherRef::PickedAssumed`]): asking for their subscribers marks the assumption `subscriber-publisher-table-twins`.
@@ -1320,6 +1320,13 @@ impl Registry {
         let (targets, why): (Vec<usize>, MissingWhy) = match &a.publisher {
             ir::PublisherRef::NotSubscriber | ir::PublisherRef::NotVisible => return Some(None),
             ir::PublisherRef::Only(t) => return Some(compiled(*t)),
+            ir::PublisherRef::ByConstant(t) => {
+                self.by_id_assumed
+                    .entry((*t as usize, event.to_string()))
+                    .or_default()
+                    .insert(Assumption::EventSubscriberWordConstant);
+                return Some(compiled(*t));
+            }
             // corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests": codeunit twins and, in the
             // TableSubscriber tests of the first two, table twins with an IntegrationEvent the twin declares.
             ir::PublisherRef::Picked { object, .. } => return Some(compiled(*object)),

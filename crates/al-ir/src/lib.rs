@@ -2300,6 +2300,9 @@ pub enum PublisherRef {
     NotVisible,
     /// The one object visible from the subscriber's app that has the kind and name (or id).
     Only(u32),
+    /// The publisher constant uses the word of another kind (`ObjectType::Codeunit, Report::"R"`): the one visible object of the
+    /// `ObjectType` that has the id of the named object. Bound through the assumption `event-subscriber-word-constant`.
+    ByConstant(u32),
     /// Several visible objects have the kind and name (`twins`, `object` among them); the subscriber's file names `object`
     /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests"); for table twins the TableSubscriber
     /// tests of the first two.

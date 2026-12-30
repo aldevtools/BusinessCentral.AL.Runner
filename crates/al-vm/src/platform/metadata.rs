@@ -12,6 +12,7 @@ use super::objects::{
 use super::{Providers, blank, option};
 use crate::platform::cell;
 use crate::platform::{columns, set};
+use al_builtins::assumptions::Assumption;
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::{Object, ObjectHead, ObjectInfo};
@@ -206,15 +207,25 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
             set!(key, t, 1, Value::Integer(id as i32));
             set!(key, t, 2, Value::Text(truncate(&r.name, 250).into()));
             let mut row = key.clone();
+            // Which object a constant with another kind's word names decides every column that describes the publisher or its event.
+            let by_constant = matches!(a.publisher, al_ir::PublisherRef::ByConstant(_));
+            let mark = |entry: Entry| {
+                if by_constant {
+                    let word = Assumption::EventSubscriberWordConstant;
+                    entry.assuming(word).and_in(word, columns(t, &[3, 5, 6, 7, 9]))
+                } else {
+                    entry
+                }
+            };
             match subscription_row(&c, o, &r.name, a, t, &mut row) {
-                Ok(None) => out.push(Entry::ok(row)),
+                Ok(None) => out.push(mark(Entry::ok(row))),
                 Ok(Some((a, cols, also))) => {
                     let entry = Entry::ok(row).assuming_in(a, columns(t, cols));
-                    out.push(match also {
+                    out.push(mark(match also {
                         // The second one too: on every read of the row, and on a scan that filters its columns.
                         Some((b, cols)) => entry.assuming(b).and_in(b, columns(t, cols)),
                         None => entry,
-                    });
+                    }));
                 }
                 // The columns worked out before the refusal are real: a filter on the publisher's
                 // object type rules the row out without reading the part that is not pinned.
@@ -228,7 +239,7 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
                         let ids = loaded.entry(kind).or_insert_with(|| c.loaded_ids(kind));
                         entry = entry.with_none_of(col, ids.clone());
                     }
-                    out.push(entry);
+                    out.push(mark(entry));
                 }
             }
         }
@@ -303,7 +314,14 @@ fn subscription_row(
     let listed = matches!(a.publisher, al_ir::PublisherRef::NotVisible)
         .then(|| c.unsourced_id(o.app, kind, &parts))
         .flatten();
-    let publisher_id = match listed.map_or_else(|| c.id_of_from(kind, &target, Some(o.app)), Ok) {
+    let by_constant = match a.publisher {
+        al_ir::PublisherRef::ByConstant(p) => c.objects.get(p as usize).and_then(|p| p.id),
+        _ => None,
+    };
+    let publisher_id = match listed
+        .or(by_constant)
+        .map_or_else(|| c.id_of_from(kind, &target, Some(o.app)), Ok)
+    {
         Ok(id) => id,
         Err(e) => {
             let mut unworked = Unworked::new(format!("{}: publisher {e}", what()), known);
