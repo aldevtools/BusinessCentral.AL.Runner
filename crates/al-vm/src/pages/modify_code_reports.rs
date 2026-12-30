@@ -3,8 +3,9 @@
 //!
 //! The walk follows direct procedure calls and lets through only what `Engine::read_code` lists: assignments, value functions,
 //! record reads, row writes of a table with no trigger and no subscriber, a dialog no handler answers, and with no handler bound the
-//! static `Report.RunModal(Id)` and `Report.RunRequestPage(Id)` with a constant id in the modify trigger or a procedure it calls
-//! (cells RunModalStateCleared, RR_N_O_nowrite). Everything else (an event with a subscriber, Validate or `Insert(true)` that runs
+//! static `Report.RunModal(Id)` and `Report.RunRequestPage(Id)` with a constant id in the modify trigger or a procedure it calls,
+//! of a report that is `ProcessingOnly` with an empty request page and nothing else (cells RunModalStateCleared,
+//! RR_N_O_nowrite). Everything else (an event with a subscriber, Validate or `Insert(true)` that runs
 //! a trigger, Codeunit.Run, an interface, a TryFunction, a RecordRef, a report while a subscriber can substitute it, a dialog
 //! with a handler bound, any other report run) is not read: nothing is saved before the action, and the edit waits for its next save as in a runner that saves nothing beside the action.
 
@@ -28,28 +29,19 @@ pub(crate) struct ModifyCode {
 }
 
 impl crate::Engine {
-    /// The code routine `root` (object, routine) reaches, a report it runs included. Worked out once per routine.
+    /// The code routine `root` (object, routine) reaches. Worked out once per routine.
     fn modify_code(&self, root: (usize, usize)) -> ModifyCode {
         if let Some(known) = self.modify_code.lock().expect("modify code lock").get(&root) {
             return *known;
         }
-        let mut reports = Vec::new();
-        let own = self.read_code(vec![root], &mut reports);
-        let of_reports =
-            (reports.iter()).flat_map(|&o| (0..self.program.objects[o].routines.len()).map(move |r| (o, r)));
-        let mut nested = Vec::new();
-        let inside = self.read_code(of_reports.collect(), &mut nested);
-        let found = ModifyCode {
-            read: own.read && inside.read && nested.is_empty(),
-            dialog: own.dialog || inside.dialog,
-            report: !reports.is_empty(),
-        };
+        let found = self.read_code(root);
         self.modify_code.lock().expect("modify code lock").insert(root, found);
         found
     }
 
-    /// Reads the routines `next` and those they call. The reports they run go to `reports`.
-    fn read_code(&self, mut next: Vec<(usize, usize)>, reports: &mut Vec<usize>) -> ModifyCode {
+    /// Reads routine `root` and those it calls.
+    fn read_code(&self, root: (usize, usize)) -> ModifyCode {
+        let mut next = vec![root];
         let mut found = ModifyCode {
             read: true,
             dialog: false,
@@ -95,10 +87,8 @@ impl crate::Engine {
                 }
                 ir::Expr::Builtin { id, receiver, args, .. } => match (*id, &args[..]) {
                     (ids::REPORT_RUNMODAL_3 | ids::REPORT_RUNREQUESTPAGE_2, [ir::Arg::Value(id)]) => {
-                        match self.plain_report(id) {
-                            Some(report) => reports.push(report),
-                            None => found.read = false,
-                        }
+                        found.report = true;
+                        found.read &= self.plain_report(id);
                     }
                     _ => match class_method(*id) {
                         ("Dialog", "Message" | "Confirm" | "StrMenu") => found.dialog = true,
@@ -123,18 +113,23 @@ impl crate::Engine {
         })
     }
 
-    /// The report with the constant id `id`, when no reportextension changes it and it declares no TransactionType (the cells' reports).
-    fn plain_report(&self, id: &ir::Expr) -> Option<usize> {
+    /// Whether `id` is the constant id of the cells' report (cells RunModalStateCleared, RR_N_O_nowrite): `ProcessingOnly`
+    /// with an empty request page and no other member, and no reportextension. Such a report has no code of its own to read.
+    /// Any other report, one without a request page among them, can do something at its start that no cell shows.
+    fn plain_report(&self, id: &ir::Expr) -> bool {
         let id = match id {
-            ir::Expr::Const(ir::Const::Integer(id)) => u32::try_from(*id).ok()?,
+            ir::Expr::Const(ir::Const::Integer(id)) => u32::try_from(*id).ok(),
             ir::Expr::Convert(_, inner) => return self.plain_report(inner),
-            _ => return None,
+            _ => None,
+        };
+        let Some(id) = id else {
+            return false;
         };
         let objects = &self.program.objects;
-        let report = (objects.heads().iter()).position(|h| h.kind == ir::ObjKind::Report && h.id == Some(id))?;
-        let own = objects[report].report.as_ref()?;
-        (own.transaction_type.is_none() && objects.extensions(ir::ObjKind::Report, Some(id)).is_empty())
-            .then_some(report)
+        let report = (objects.heads().iter()).position(|h| h.kind == ir::ObjKind::Report && h.id == Some(id));
+        let own = report.and_then(|r| objects[r].report.as_ref());
+        own.is_some_and(|r| r.empty_request_page_only)
+            && objects.extensions(ir::ObjKind::Report, Some(id)).is_empty()
     }
 
     /// Whether the record method `id` runs no AL code: a read, or a row write of a table that has none for it.

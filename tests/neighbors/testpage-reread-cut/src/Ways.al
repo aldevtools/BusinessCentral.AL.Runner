@@ -246,10 +246,11 @@ codeunit 50141 "Cut Way Tests"
     end;
 }
 
+// The cells' report shape, so that only the substitution keeps the modify code from being read.
 report 50150 "Cut W Plain"
 {
     ProcessingOnly = true;
-    UseRequestPage = false;
+    requestpage { layout { area(Content) { } } }
 }
 
 report 50151 "Cut W Substituting"
