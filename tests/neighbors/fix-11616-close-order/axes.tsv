@@ -33,3 +33,5 @@ declared PageType omitted	no-shape	a page that declares no PageType is a Card, t
 app of a part or subscriber	no-shape	the gate does not read the app (CLAUDE.md rule 3)
 repeater of the page at GetRecord after a part error or veto	cells	no
 what ended the OK, at GetRecord	cells	trigger false, no error or veto shown
+handler changed a value before the OK, at GetRecord	cells	no|yes
+lookup mode of the run, at GetRecord	cells	yes|no

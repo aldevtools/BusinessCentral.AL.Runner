@@ -206,7 +206,7 @@ codeunit 78751 "NPC End Tests"
             Error('row %1', Row.Id);
     end;
 
-    // A page without a repeater keeps the row it is on. Main does not run it; no cell measures the handler's changed value.
+    // A page without a repeater keeps the row it is on. Main does not run it.
     [Test]
     [HandlerFunctions('PickCard')]
     procedure GetRecord_CardAfterRaise()
