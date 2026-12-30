@@ -399,15 +399,17 @@ enum Target {
 /// Streams passed in one call, kept so the reply's effects can be applied.
 #[derive(Default)]
 struct StreamBook {
-    /// The InStream arguments: argument position, the stream, and where the bytes sent start in it (what .NET reports as
-    /// consumed counts from there).
-    ins: Vec<(usize, Rc<RefCell<LibraryValue>>, usize)>,
+    /// The InStream arguments: argument position, the stream, and the length of its bytes where [`StreamBook::pdf`] replaced
+    /// them (asking the stream would count as a look at the placeholder).
+    ins: Vec<(usize, Rc<RefCell<LibraryValue>>, Option<usize>)>,
     outs: Vec<BookOut>,
     /// The call may seed a bridge from a fresh `CreateOutStream` (`zip_blob_writes::fresh_update_ctor`), and the arguments it did.
     fresh_ok: bool,
     fresh: Vec<usize>,
     /// The call is `ZipArchive(OutStream, Update, false, Encoding.UTF8)` (`fresh_ok` with four arguments).
     update4_utf8: bool,
+    /// What the InStream argument sends in place of its rest (`pdf_attachments::manager_bytes`).
+    pdf: Option<Vec<u8>>,
 }
 
 /// An OutStream argument of a call: its position, its Blob, whether the stream was opened on a temporary record, its stamp
@@ -421,12 +423,20 @@ struct BookOut {
 }
 
 impl StreamBook {
+    /// Marks what this call made when it was built on a report's own PDF (`pdf_attachments::manager_bytes`).
+    fn mark_report_manager(&self, made: &Value) {
+        if self.ins.iter().any(|(.., own)| own.is_some()) {
+            crate::reports::pdf_attachments::mark_manager(made);
+        }
+    }
+
     /// The empty book of one call, with `fresh_ok` and `update4_utf8` read from the call (`zip_blob_writes::fresh_update_ctor`).
     fn for_call(clr_type: &str, construct: bool, values: &[Value]) -> Self {
         let fresh_ok = zip_blob_writes::fresh_update_ctor(clr_type, construct, values);
         StreamBook {
             fresh_ok,
             update4_utf8: fresh_ok && values.len() == 4,
+            pdf: crate::reports::pdf_attachments::manager_bytes(clr_type, construct, values),
             ..StreamBook::default()
         }
     }
@@ -834,6 +844,7 @@ impl Session {
                 one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
                 gzip_read::note_stream_reader(&clr_type, &member, &recv, &values, &v);
+                book.mark_report_manager(&v);
                 let v = self.datetime_reply_text(&target, kind, &member, &values, v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
@@ -856,7 +867,7 @@ impl Session {
                     &e,
                 )?;
                 let streams = book.ins.len() + book.outs.len();
-                if let Some(error) = invoke_exception::signal(kind, &target, &clr_type, &member, streams, &e) {
+                if let Some(error) = invoke_exception::signal(kind, &target, &clr_type, &member, streams, &recv, &e) {
                     return Err(error);
                 }
                 let inner: String = e.inner.iter().map(|(t, m)| format!(" <- {t}: {m}")).collect();
@@ -1686,11 +1697,19 @@ impl Session {
         }
         // Streams first: the bytes .NET read, the new bridges, the bytes written into any bridge.
         for (idx, n) in &reply.streams.consumed {
-            if let Some((_, h, base)) = book.ins.iter().find(|(i, _, _)| i == idx) {
+            if let Some((_, h, len)) = book.ins.iter().find(|(i, _, _)| i == idx) {
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
-                    let at = (base + n).min(st.len());
-                    al_builtins::stream_borrowed::move_to(st, at);
+                    let end = len.unwrap_or_else(|| st.len());
+                    al_builtins::stream_borrowed::move_to(st, (*n).min(end));
                 }
+            }
+        }
+        // After the moves: a move clears the mark.
+        for (_, h, len) in &book.ins {
+            if len.is_some()
+                && let LibraryValue::InStream(st) = &mut *h.borrow_mut()
+            {
+                st.pos.read_as_own_pdf();
             }
         }
         for (idx, id) in &reply.streams.bridges {
@@ -1802,12 +1821,13 @@ impl Session {
                 // A stream at its start sends its bytes; one that stands further on sends all its bytes and its position, since
                 // .NET may seek back before it (DotNetValue::InStreamAt, al-runner issue 7134).
                 LibraryValue::InStream(st) if st.pos.get() == 0 => {
-                    book.ins.push((arg, h.clone(), 0));
-                    DotNetValue::InStream(st.rest())
+                    let pdf = book.pdf.take();
+                    book.ins.push((arg, h.clone(), pdf.as_ref().map(Vec::len)));
+                    DotNetValue::InStream(pdf.unwrap_or_else(|| st.rest()))
                 }
                 LibraryValue::InStream(st) => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstreamDotnetSeekBack);
-                    book.ins.push((arg, h.clone(), 0));
+                    book.ins.push((arg, h.clone(), None));
                     DotNetValue::InStreamAt {
                         bytes: st.with_data(<[u8]>::to_vec),
                         at: st.pos.get().min(st.len()),

@@ -1,0 +1,25 @@
+# axis	value	cell
+format	Pdf	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+target	stream	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+layout kind	rdlc	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+selection	none	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+custom	false	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+processing_only	false	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+blob before	empty	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+blob before	own longer PDF	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OverALongerBlob_KeepsTheEarlierBytesAfterTheNewFile
+trigger	own	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+trigger	extension	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_ExtensionTriggerOneFile_ReadsBack
+trigger	both	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_BothTriggersOneFileEach_KeepsBoth
+call form	static	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerThreeFiles_ListsThemAndReturnsThePrimary
+call form	variable	corpus-pr3107:"PAT Pdf Attachment Tests"/ReportInstance_SaveAsPdf_OwnTriggerThreeFiles_SameResult
+file count	0	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerNoFile_HasNoAttachment
+file count	1	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+file count	5	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_FiveRelationships_AreWrittenToTheFileSpecifications
+relationship	-1	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_RelationshipMinusOne_WritesUnspecified
+relationship	4	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_RelationshipFour_WritesUnspecified
+relationship	9	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_RelationshipNine_WritesUnspecified
+run	saving run	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+mimetype	empty	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_EmptyMimeType_IsNotAnInvoice
+mimetype	empty	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_PrimaryDocumentWithEmptyMimeType_IsRefused
+description	absent	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_NoDescription_WritesAnEmptyOne
+mimetype	text/xml	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack

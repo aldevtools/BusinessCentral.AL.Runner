@@ -1407,3 +1407,42 @@ Al-runner issue 11854. This uses the unknown size of the amendment of 2026-12-24
   `Compressed = false` on BC 27, 28 and 29: the `U-` observations of the same codeunit, for example
   corpus:"LT BSS Probe"/StoredSize_SmallText_Result#'U-text5'.
 - The rule of BC 29 (assumption `blob-stored-size-rule`): 4 bytes plus the length of the content as a raw deflate stream.
+
+## Amendment 2026-12-30: the placeholder PDF holds the files that AL attached (Proposed)
+
+Status: Proposed. Text accepted by the supervisor on 2026-12-30; becomes Accepted when the conditions are met: only payload shapes
+with a named cell in corpus pull request 3107 are read, that pull request is green on the 27, 28 and 29 series before the merge, every
+pass carries `report-pdf-attachments` until a bump pins it, tests show the refusals below, and the finish run shows no lost pass.
+
+**The PDF bytes are not Business Central's. They never count as proof of a rendered PDF or of its bytes.**
+
+### The problem
+
+A report can attach files to its PDF: its `OnPreRendering` trigger fills the `RenderingPayload`. Codeunit `PDF Document` reads them back
+with the server's .NET class `PdfAttachmentManager` (al-runner issue 12551, an electronic invoice). The placeholder PDF held no files, so
+every such read was refused.
+
+### Decision
+
+1. The attached files are AL data, not rendering. A `SaveAs(Pdf)` to a stream writes them into the placeholder PDF as an incremental update
+   behind its unchanged bytes. Every byte copy keeps them.
+2. Only the construction of `PdfAttachmentManager` on a stream at the start of that PDF receives these bytes. Every other read of the
+   content stays refused, as before.
+3. A payload that the server refuses raises the measured error in the statement form of `SaveAs`. With the answer of `SaveAs` used, the
+   save goes on as before: that form was not measured.
+4. A save over an earlier PDF with known files shows its own files only, and the Blob keeps the longer length.
+5. A PDF whose files are not known holds no update, and its read stays refused.
+
+Everything runs under the assumption `report-pdf-attachments` until corpus pull request 3107 is pinned.
+
+### What stays refused
+
+- Reads of the raw PDF bytes: file specifications, relationships, XMP metadata, PDF/A entries.
+- `InStream.Position`, `InStream.EOS`, `CopyStream` and `ImportStream` on a stream that `PdfAttachmentManager` read: where Business
+  Central's stream stands then was not measured, and the length of its PDF is not known.
+
+### Risk
+
+`PdfAttachmentManager` reads a PDF that the runtime wrote, not Business Central's. A difference in the structure of the two files could show
+in a result that no test measured. The assumption therefore lists the payload shapes that are read, and every other shape keeps the result
+it had.

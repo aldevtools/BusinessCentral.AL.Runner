@@ -1890,6 +1890,11 @@ fn in_eos_plain(r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     {
         return Err(crate::xml::uninitialized("InStream"));
     }
+    if let Some(Value::Library(_, h)) = r.as_deref()
+        && let LibraryValue::InStream(s) = &*h.borrow()
+    {
+        s.pos.refuse_past_own_pdf("InStream.EOS")?;
+    }
     if let Some(answer) =
         crate::placeholder_output::pdf_in(r.as_deref(), &mut [], crate::placeholder_output::PdfRead::Eos)
     {
@@ -1990,6 +1995,7 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
             return unsupported("InStream.Position after Read(Text, 0) at a UTF-8 byte order mark (not pinned)");
         }
         crate::stream_call_stack::refuse_position(s, "Position")?;
+        s.pos.refuse_past_own_pdf("InStream.Position")?;
         Ok(Value::BigInteger(s.pos.get() as i64 + 1))
     })
 }

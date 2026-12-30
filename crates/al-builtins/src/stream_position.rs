@@ -6,6 +6,9 @@ pub struct Position {
     at: usize,
     /// An `ImportStream` left bytes ahead of the position, so a later use can show that the import did not move the stream.
     kept_by_media_import: bool,
+    /// .NET read the runtime's own PDF in place of Business Central's, so `at` is not where Business Central's stream stands.
+    /// Setting the position clears it.
+    past_own_pdf: bool,
 }
 
 impl Position {
@@ -24,6 +27,23 @@ impl Position {
     /// Moves to `at` without a read of where the stream stood.
     pub fn set(&mut self, at: usize) {
         self.at = at;
+        self.past_own_pdf = false;
+    }
+
+    /// .NET was handed the runtime's own PDF on this stream. Refused from here on, wherever .NET left the stream: where Business
+    /// Central's stream stands after `PdfAttachmentManager` read its PDF was not measured.
+    pub fn read_as_own_pdf(&mut self) {
+        self.past_own_pdf = true;
+    }
+
+    /// Refuses `what`, which would show where the stream stands in the runtime's own PDF.
+    pub(crate) fn refuse_past_own_pdf(&self, what: &str) -> Result<(), crate::native::Signal> {
+        if self.past_own_pdf {
+            return Err(crate::native::Signal::unsupported(format!(
+                "{what} after .NET read the PDF of a report (the length of Business Central's PDF is not known)"
+            )));
+        }
+        Ok(())
     }
 
     /// Flags the run when an import kept this position. For a use that answers without the offset (`Length`).

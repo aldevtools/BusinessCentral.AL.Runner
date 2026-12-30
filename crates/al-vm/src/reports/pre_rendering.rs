@@ -14,6 +14,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::json::{Handle, JsonNode, Scalar, node_handle};
 use al_builtins::value::{LibraryValue, Value};
 
+use super::pdf_attachments::{self, Reading};
 use super::{Flow, Run, Session, Signal, TrigKind, unsupported};
 use crate::reports::Inst;
 
@@ -29,7 +30,7 @@ const MEMBERS: [&str; 6] = [
 
 /// The names of Business Central's `saveformat` and attachment `relationship` enums (System Application enums 3109 and 3110).
 const SAVE_FORMATS: [&str; 3] = ["default", "pdfa3b", "einvoice"];
-const RELATIONSHIPS: [&str; 5] = ["data", "source", "alternative", "supplement", "unspecified"];
+pub(super) const RELATIONSHIPS: [&str; 5] = ["data", "source", "alternative", "supplement", "unspecified"];
 
 /// What Business Central does with a payload a trigger left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,7 +75,28 @@ impl Session {
         if by_extensions > 1 {
             assume(Assumption::ReportRenderingPayload);
         }
-        match verdict(&payload) {
+        let verdict = verdict(&payload);
+        // Only the run that saves has files. A `Run` or `RunModal` inside it sees the same `Dataset`, and its payload says
+        // nothing about that PDF.
+        let saves = self
+            .report
+            .dataset
+            .as_ref()
+            .is_some_and(|d| run.dataset && d.attachments_measured);
+        if saves && !matches!(verdict, Verdict::Rejected | Verdict::Crashes) {
+            let known = match pdf_attachments::read(self, &payload) {
+                Reading::Known(list) => Some(list),
+                Reading::Refused(text) if !self.report.dataset.as_ref().is_some_and(|d| d.answer_used) => {
+                    return pdf_attachments::refuse(text);
+                }
+                // What a save with its answer used does with a refused payload was not measured: the save goes on, as before.
+                Reading::Refused(_) | Reading::Unmeasured => None,
+            };
+            if let Some(d) = self.report.dataset.as_mut() {
+                d.attachments = known;
+            }
+        }
+        match verdict {
             Verdict::Empty => {}
             Verdict::Crashes => {
                 return unsupported(
@@ -92,8 +114,13 @@ impl Session {
             // this rule (no flag, no refusal).
             Verdict::Accepted | Verdict::Unmeasured if by_extensions == 0 => {}
             Verdict::Accepted => {
-                let pdf = self.report.dataset.as_ref().is_some_and(|d| d.pdf);
-                if pdf && attaches_an_object(&payload) {
+                let save = self.report.dataset.as_ref();
+                if save.is_some_and(|d| d.pdf) && attaches_an_object(&payload) {
+                    if save.is_some_and(|d| run.dataset && d.attachments.is_some()) {
+                        assume(Assumption::ReportPdfAttachments);
+                        assume(Assumption::ReportRenderingPayload);
+                        return Ok(false);
+                    }
                     return unsupported(
                         "an attachment object in the RenderingPayload of a PDF (Business Central raises an error naming a \
                          path on its server)",
@@ -176,7 +203,7 @@ impl Session {
     }
 }
 
-fn members(payload: &Value) -> Option<Vec<(String, Handle)>> {
+pub(super) fn members(payload: &Value) -> Option<Vec<(String, Handle)>> {
     let Value::Library(_, h) = payload else {
         return None;
     };
@@ -226,7 +253,7 @@ fn combine(each: impl Iterator<Item = Verdict>) -> Verdict {
 }
 
 /// The JSON type of a value, as far as the payload's rules tell them apart.
-enum Kind {
+pub(super) enum Kind {
     Text(String),
     Integer(i64),
     /// A Decimal, whole or not.
@@ -250,7 +277,7 @@ impl Kind {
     }
 }
 
-fn kind(value: &Handle) -> Kind {
+pub(super) fn kind(value: &Handle) -> Kind {
     let LibraryValue::Json(c) = &*value.borrow() else {
         return Kind::Other;
     };
