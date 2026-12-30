@@ -828,6 +828,7 @@ pub enum DatabaseHookEffect {
     Unmeasured,
     Unchanged,
     OneReadOrFilter,
+    FilteredStockReads,
 }
 
 /// The shared version source and the facts that belong to this particular copy.
@@ -891,6 +892,8 @@ pub enum VersionHow {
     FindSetNextAfterModify,
     /// `GetBySystemId`.
     GetBySystemId,
+    /// A forward FindSet over an equality-filtered primary-key prefix in the batch-copy probe.
+    FilteredBatchFindSet,
     /// Another read: one through a RecordRef, any other load.
     OtherRead,
     /// The variable's own Insert, Modify or Rename (a plain Rename that rewrote no related row).
