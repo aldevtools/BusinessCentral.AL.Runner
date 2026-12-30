@@ -68,11 +68,13 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         // A source that shows nothing (drained, never loaded, cleared) gives nothing, and the target is no output and takes
         // no mark: a marked empty buffer would say its size is greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
         // a copy takes the bytes from the source's position; corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty).
-        let (nothing, bytes) = match &mut *in_state(Some(&mut a[1]))? {
-            LibraryValue::InStream(s) => {
-                s.pos.refuse_past_own_pdf("CopyStream")?;
-                (s.nothing_left(), s.drain_placeholder())
-            }
+        let mut source = in_state(Some(&mut a[1]))?;
+        if let LibraryValue::InStream(s) = &*source {
+            s.pos.refuse_past_own_pdf("CopyStream")?;
+        }
+        let (nothing, bytes) = match &mut *source {
+            LibraryValue::InStream(s) if s.nothing_left() => (true, Vec::new()),
+            LibraryValue::InStream(s) => (false, s.drain_placeholder()),
             _ => unreachable!("of_in found an InStream"),
         };
         let appended = write_bytes_at(&out, &bytes);
