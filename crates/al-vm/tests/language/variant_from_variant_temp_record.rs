@@ -924,6 +924,171 @@ fn a_record_parameter_over_an_assigned_variant_shares_its_table() {
     assert_eq!(last(&["AssignAfterInsert", "RecordParameterAsResult"]).0, "1");
 }
 
+/// `V := Rec` of a temporary record's own `Rec`, V used through a RecordRef. Each routine ends with the rows V or Rec saw.
+const OWN: &str = r#"
+table 69895 "VVT Own"
+{
+    fields { field(1; "Entry No."; Integer) { } }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+
+    local procedure InsertThrough(var R: RecordRef; No: Integer): Boolean
+    var
+        F: FieldRef;
+    begin
+        F := R.Field(1);
+        F.Value := No;
+        exit(R.Insert());
+    end;
+
+    procedure FindAndInsertThroughV()
+    var
+        V: Variant;
+        R: RecordRef;
+        F: FieldRef;
+    begin
+        V := Rec;
+        "Entry No." := 5;
+        Insert();
+        R.GetTable(V);
+        F := R.Field(1);
+        F.SetRange(9);
+        if R.FindFirst() then;
+        InsertThrough(R, 9);
+    end;
+
+    procedure ThenFindThroughRec()
+    var
+        V: Variant;
+        R: RecordRef;
+    begin
+        V := Rec;
+        R.GetTable(V);
+        InsertThrough(R, 1);
+        if FindFirst() then;
+    end;
+
+    procedure InsertExistingKeyThroughV()
+    var
+        V: Variant;
+        R: RecordRef;
+    begin
+        V := Rec;
+        "Entry No." := 1;
+        Insert();
+        R.GetTable(V);
+        if InsertThrough(R, 1) then;
+    end;
+
+    procedure DeleteThroughRecThenFind()
+    var
+        V: Variant;
+        R: RecordRef;
+    begin
+        V := Rec;
+        R.GetTable(V);
+        InsertThrough(R, 1);
+        "Entry No." := 1;
+        if Delete() then;
+        if FindFirst() then;
+    end;
+}
+page 69896 "VVT Own Page"
+{
+    SourceTable = "VVT Own";
+    SourceTableTemporary = true;
+
+    trigger OnOpenPage()
+    var
+        V: Variant;
+        R: RecordRef;
+    begin
+        xRec."Entry No." := 1;
+        xRec.Insert();
+        V := xRec;
+        R.GetTable(V);
+        Error(Format(R.Count()));
+    end;
+}
+codeunit 69897 Own
+{
+    procedure FindAndInsert() Rows: Integer
+    var
+        T: Record "VVT Own" temporary;
+    begin
+        T.FindAndInsertThroughV();
+    end;
+
+    procedure ThenFind() Rows: Integer
+    var
+        T: Record "VVT Own" temporary;
+    begin
+        T.ThenFindThroughRec();
+    end;
+
+    procedure ExistingKey() Rows: Integer
+    var
+        T: Record "VVT Own" temporary;
+    begin
+        T.InsertExistingKeyThroughV();
+    end;
+
+    procedure DeleteThenFind() Rows: Integer
+    var
+        T: Record "VVT Own" temporary;
+    begin
+        T.DeleteThroughRecThenFind();
+    end;
+
+    procedure PageXRec()
+    var
+        P: TestPage "VVT Own Page";
+    begin
+        P.OpenView();
+    end;
+}
+"#;
+
+/// Whether routine `routine` of `OWN` runs and marks an assumption.
+fn own(routine: &str) -> bool {
+    al_builtins::assumptions::clear_hits();
+    al_testkit::run_in(OWN, "Own", routine).unwrap_or_else(|e| panic!("{routine}: {e:?}"));
+    marked()
+}
+
+/// A `FindFirst` without a hit and an `Insert` of a new key answer the same with one table or two: clean.
+#[test]
+fn a_find_without_a_row_and_a_new_key_through_the_own_records_variant_are_clean() {
+    assert!(!own("FindAndInsert"));
+}
+
+/// A row V wrote, found through `Rec`, is there only because the two share a table.
+#[test]
+fn a_row_of_the_other_holder_found_by_a_single_row_read_is_flagged() {
+    assert!(own("ThenFind"));
+}
+
+/// An `Insert` through V of a key `Rec` wrote fails only because the two share a table.
+#[test]
+fn an_insert_of_a_key_the_other_holder_wrote_is_flagged() {
+    assert!(own("ExistingKey"));
+}
+
+/// A `Delete` through `Rec` of V's row is flagged, also when the reads after it find nothing.
+#[test]
+fn a_delete_of_the_other_holders_row_is_flagged() {
+    assert!(own("DeleteThenFind"));
+}
+
+/// The page's `xRec` has a table of its own in the runner: `V := xRec` keeps main's answer, an empty table, unflagged.
+#[test]
+fn a_pages_xrec_into_a_variant_keeps_mains_result() {
+    al_builtins::assumptions::clear_hits();
+    match al_testkit::run_in(OWN, "Own", "PageXRec") {
+        Err(al_builtins::native::Signal::Error(e)) => assert_eq!((e.message.as_str(), marked()), ("0", false)),
+        other => panic!("PageXRec: {other:?}"),
+    }
+}
+
 /// `src/BaseGlobals.al` of the neighbor app: each of its tests ends in `Error` with the rows it saw.
 const BASE_GLOBALS: &str = include_str!("../../../../tests/neighbors/variant-temp-record-moves/src/BaseGlobals.al");
 
