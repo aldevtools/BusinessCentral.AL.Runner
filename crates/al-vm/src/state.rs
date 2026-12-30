@@ -976,7 +976,10 @@ pub(crate) struct VariableCulture {
     pub(crate) inst: std::rc::Weak<std::cell::RefCell<al_builtins::value::Instance>>,
     pub(crate) language: Option<i32>,
     pub(crate) region: Option<String>,
+    /// A run of the variable used them.
     pub(crate) spent: bool,
+    /// That run was a Run or an Execute: no later run or save of the variable is measured.
+    pub(crate) ran: bool,
 }
 
 /// The report being run: language, trigger flow, dataset.

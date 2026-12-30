@@ -90,23 +90,25 @@ impl Session {
 
     /// The run of `inst` starts: `CurrReport.Language` is not set in it yet, except a language that its OnInitReport set
     /// (`Session::language_kept_from_init`): that one stays in the run and leaves with it (corpus PR 2444
-    /// "LT RLN Tests" RLN_AloneSaveAs_OnInitReport_*). The report variable's own Language keeps the earlier answer.
+    /// "LT RLN Tests" RLN_AloneSaveAs_OnInitReport_*). A report variable's own Language wins over it from here on
+    /// (`Session::variable_language_wins`). In both cases the caller gets the language before OnInitReport back.
     pub(crate) fn begin_report_language(&mut self, inst: &Rc<RefCell<Instance>>) -> OuterReportLanguage {
         let noted = self
             .report
             .init_language
             .take_if(|(i, _)| i.as_ptr() == Rc::as_ptr(inst));
-        let kept = noted.filter(|_| {
-            self.report
-                .curr_report_language
-                .is_some_and(|n| self.language_kept_from_init(n))
-                && !matches!(self.variable_culture_of(inst), Some((_, Some(_), _)))
+        let variable = self.variable_culture_of(inst).and_then(|(_, language, _)| language);
+        let leaves = noted.filter(|_| {
+            self.report.curr_report_language.is_some_and(|n| match variable {
+                None => self.language_kept_from_init(n),
+                Some(own) => self.variable_language_wins(own) && (n == 1033 || self.language_kept_from_init(n)),
+            })
         });
         let set = self.report.curr_report_language.take();
-        let report = match kept {
+        let report = match leaves {
             Some((_, before)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
-                self.report.curr_report_language = set;
+                self.report.curr_report_language = set.filter(|_| variable.is_none());
                 before
             }
             None => set,

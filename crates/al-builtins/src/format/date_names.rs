@@ -237,9 +237,9 @@ pub(super) fn standard_month(standard: i32, m: u32, length: i32, ctx: &dyn Forma
         (3082, 7) => &MONTHS_ES_SHORT,
         (1043 | 2067, 4) => &MONTHS_NL,
         (1043 | 2067, 7) => &MONTHS_NL_SHORT,
-        // The long date of 25 December in a report (corpus PR 2444 "LT RLN Tests" RLN_Alone*, `d4=`).
+        // The long date of 25 December (corpus PR 2444 "LT RLN Tests" RLN_Alone*, `d4=`) and of 25 March in a report.
         (lang @ (2057 | 3079), 4)
-            if m == 12
+            if matches!(m, 3 | 12)
                 && length == 0
                 && ctx.measured_report_language() == Some(lang)
                 && region_in_force(ctx).is_none()

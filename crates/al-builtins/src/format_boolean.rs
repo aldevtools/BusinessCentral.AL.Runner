@@ -4,19 +4,12 @@ use crate::assumptions::{Assumption, assume};
 use crate::format::{FormatCtx, FormatFail, region_in_force};
 
 /// [`boolean_text`] in the session of `ctx`: after `CurrReport.Language := 3079` alone, true in standard format 0 is `Ja` (corpus
-/// PR 2444 "LT RLN Tests" RLN_AloneRun_*_Language3079, `b=Ja`). False and standard format 1 are not measured: refused, but a
-/// report started by Run keeps the English word it had before.
+/// PR 2444 "LT RLN Tests" RLN_AloneRun_*_Language3079, `b=Ja`; false and format 1: corpus PR 3103 "Test Report Language Start").
+/// The words are those of 1031.
 pub(crate) fn boolean_text_in(b: bool, standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
     if ctx.measured_report_language() == Some(3079) && region_in_force(ctx).is_none() && !matches!(standard, 2 | 9) {
-        if b && standard == 0 {
-            assume(Assumption::ReportLanguageEveryStart);
-            return Ok("Ja".into());
-        }
-        if !ctx.report_by_run() {
-            return Err(FormatFail::Unsupported(format!(
-                "Format of {b} with standard format {standard} after CurrReport.Language := 3079 (only true in format 0 is measured)"
-            )));
-        }
+        assume(Assumption::ReportLanguageEveryStart);
+        return boolean_text(b, standard, 1031);
     }
     boolean_text(b, standard, ctx.language())
 }
@@ -89,12 +82,10 @@ pub(crate) fn document_word(b: bool, language: i32) -> Option<&'static str> {
 mod tests {
     use super::{boolean_text, boolean_text_in};
 
-    // corpus PR 2444 "LT RLN Tests" RLN_AloneRun_*_Language3079 measures true in format 0 only.
+    // corpus PR 3103 "Test Report Language Start" SaveAsXml_PreReport3079_NoRegion, Run_PreReport3079_NoRegion.
     #[test]
-    fn true_after_report_language_3079_is_ja_and_false_is_refused_except_under_run() {
-        struct Report {
-            by_run: bool,
-        }
+    fn booleans_after_report_language_3079_are_ja_and_nein() {
+        struct Report;
         impl crate::format::FormatCtx for Report {
             fn enum_name(&self, _: u32, _: i32) -> String {
                 unreachable!()
@@ -105,17 +96,12 @@ mod tests {
             fn measured_report_language(&self) -> Option<i32> {
                 Some(3079)
             }
-            fn report_by_run(&self) -> bool {
-                self.by_run
-            }
         }
-        for by_run in [false, true] {
-            let ctx = Report { by_run };
-            assert_eq!(boolean_text_in(true, 0, &ctx).unwrap(), "Ja");
-            assert_eq!(boolean_text_in(false, 9, &ctx).unwrap(), "false");
-            assert_eq!(boolean_text_in(false, 0, &ctx).is_ok(), by_run);
-            assert_eq!(boolean_text_in(true, 1, &ctx).is_ok(), by_run);
+        for standard in [0, 1] {
+            assert_eq!(boolean_text_in(true, standard, &Report).unwrap(), "Ja");
+            assert_eq!(boolean_text_in(false, standard, &Report).unwrap(), "Nein");
         }
+        assert_eq!(boolean_text_in(false, 9, &Report).unwrap(), "false");
     }
 
     // The shared text keeps refusing a false: only the callers the corpus measures ask for `own_word`.

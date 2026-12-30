@@ -1135,6 +1135,7 @@ impl Session {
             f.initialized = true;
             f.rerun = true;
         }
+        self.variable_culture_ran(old, &fresh);
         fresh
     }
 
@@ -1324,14 +1325,8 @@ impl Session {
         record_ref: Option<Value>,
     ) -> Result<(), Signal> {
         self.report.print_only_if_detail = false;
-        // Only a SaveAs of a variable with a language or region is pinned (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE).
-        if let Some((_, language, region)) = self.variable_culture_of(inst) {
-            if language.is_some() || region.is_some() {
-                return unsupported(
-                    "Run or Execute of a report variable whose Language or FormatRegion was set (only its SaveAs is pinned)",
-                );
-            }
-        }
+        let other_start = entry == Entry::Print || (entry == Entry::Run && window);
+        let variable_language = self.run_variable_language(inst, other_start)?;
         let shows_page = self.note_report_start(entry == Entry::Run, window);
         self.report.report_preview_pinned.push(match entry {
             Entry::Run => crate::state::ReportStart::Run,
@@ -1343,6 +1338,8 @@ impl Session {
         let outer_region = self.report.format_region.take();
         let outer_property = std::mem::take(&mut self.report.region_property);
         let outer_language = self.begin_report_language(inst);
+        let outer_run_language = self.report.run_language;
+        self.report.run_language = variable_language.or(outer_run_language);
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
         // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
         // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
@@ -1378,6 +1375,7 @@ impl Session {
         self.report.report_running.pop();
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
+        self.report.run_language = outer_run_language;
         self.end_report_language(outer_language);
         self.report.report_preview_pinned.pop();
         self.pop_format();
@@ -2421,6 +2419,11 @@ impl Session {
         // region changes both. Every other combination is refused.
         let (variable_language, variable_region) = match self.variable_culture_of(&inst) {
             Some((i, language, region)) => {
+                if self.report.variable_culture[i].ran {
+                    return unsupported(
+                        "SaveAs of a report variable whose Language a Run or Execute used (not measured)",
+                    );
+                }
                 if language.is_some() || region.is_some() {
                     self.report.variable_culture[i].spent = true;
                 }
@@ -2429,7 +2432,8 @@ impl Session {
             None => (None, None),
         };
         let language = variable_language.unwrap_or(self.global_language());
-        self.save_culture_refusals(&schema, &format, variable_language, variable_region.as_deref())?;
+        let saved = (format.as_str(), custom.is_some());
+        self.save_culture_refusals(&schema, saved, variable_language, variable_region.as_deref())?;
         // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
         // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
         // any other region is refused. What a region writes on a version that did not measure it is refused where the text is

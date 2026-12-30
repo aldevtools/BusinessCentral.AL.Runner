@@ -33,6 +33,7 @@ impl Session {
             language: None,
             region: None,
             spent: false,
+            ran: false,
         });
         Ok(self.report.variable_culture.len() - 1)
     }
@@ -233,7 +234,8 @@ impl Session {
                 .then(|| format!("CurrReport.Language := {n} after the dataset's first data item was written"))
         } else {
             ds.language = target.map(str::to_string);
-            ds.language_alone = alone;
+            // What a Word, Excel or Html document holds in such a language is not measured.
+            ds.language_alone = alone && (ds.xml || ds.pdf);
             ds.language_wants_region = (n != 1031 && n != 2067 && target.is_some()).then(|| {
                 format!("the SaveAs dataset after CurrReport.Language := {n} without a FormatRegion set after it (not pinned)")
             });
@@ -276,16 +278,60 @@ impl Session {
         self.global_language() == 1033 && matches!(n, 1031 | 2057 | 3079) && !self.report_language_replaced(n)
     }
 
-    /// Whether `CurrReport.Language := n` with no FormatRegion is served here: [`Session::language_alone`] in a SaveAs Xml or
-    /// Pdf, under Run, in OnInitReport, or in an Execute (composed with the 2067 Execute cell).
+    /// Whether `CurrReport.Language := n` with no FormatRegion is served here: [`Session::language_alone`] in a SaveAs, under
+    /// Run, in OnInitReport, or in an Execute (composed with the 2067 Execute cell).
     pub(crate) fn language_alone_served(&self, n: i32) -> bool {
         let start = match self.report.report_preview_pinned.last() {
-            Some(ReportStart::SaveAs) => self.report.dataset.as_ref().is_some_and(|d| d.xml || d.pdf),
             Some(ReportStart::Execute) => !self.report_columns_left_out(),
-            Some(ReportStart::Init | ReportStart::Run) => true,
+            Some(ReportStart::SaveAs | ReportStart::Init | ReportStart::Run) => true,
             _ => false,
         };
         start && self.language_alone(n)
+    }
+
+    /// Whether the own `Language` of a report variable is the language of its run from OnPreReport on, also after OnInitReport
+    /// set another one: 1031 in session 1033, in a SaveAs, a Run and an Execute (corpus PR 3103 "Test Report Language Start").
+    pub(crate) fn variable_language_wins(&self, own: i32) -> bool {
+        own == 1031 && self.global_language() == 1033
+    }
+
+    /// The language a report variable gives its Run or Execute (`other_start`: a Print, or a Run that opens the request page).
+    /// Only [`Session::variable_language_wins`] is served, in an outermost run and in the first run of the variable.
+    pub(super) fn run_variable_language(&mut self, inst: &Inst, other_start: bool) -> Result<Option<i32>, Signal> {
+        let Some((i, language, region)) = self.variable_culture_of(inst) else {
+            return Ok(None);
+        };
+        if language.is_none() && region.is_none() {
+            return Ok(None);
+        }
+        let first_outermost =
+            self.report.report_preview_pinned.is_empty() && !self.report.variable_culture[i].spent && !other_start;
+        if !(first_outermost && region.is_none() && language.is_some_and(|own| self.variable_language_wins(own))) {
+            return unsupported(
+                "Run or Execute of a report variable whose Language or FormatRegion was set (only Language 1031 in session \
+                 1033 is measured, in the first run of the variable, without a request page)",
+            );
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        let culture = &mut self.report.variable_culture[i];
+        (culture.spent, culture.ran) = (true, true);
+        Ok(language)
+    }
+
+    /// After its Run the variable holds `fresh` instead of `old`. What its Language is then is not measured, so `fresh` counts
+    /// as run too.
+    pub(super) fn variable_culture_ran(&mut self, old: &Inst, fresh: &Inst) {
+        if let Some((i, language, region)) = self.variable_culture_of(old)
+            && self.report.variable_culture[i].ran
+        {
+            self.report.variable_culture.push(crate::state::VariableCulture {
+                inst: Rc::downgrade(fresh),
+                language,
+                region,
+                spent: true,
+                ran: true,
+            });
+        }
     }
 
     /// Whether the language `n` that OnInitReport set stays in the run, for every start: a language set alone, or 1033 in

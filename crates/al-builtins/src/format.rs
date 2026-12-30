@@ -34,10 +34,6 @@ pub trait FormatCtx {
     fn measured_report_language(&self) -> Option<i32> {
         None
     }
-    /// Whether Run or RunModal started the innermost report.
-    fn report_by_run(&self) -> bool {
-        false
-    }
     /// Whether the innermost report has columns BC evaluates and the runner does not (a Run or an Execute).
     fn report_columns_left_out(&self) -> bool {
         false
@@ -140,9 +136,6 @@ impl FormatCtx for WithoutRegion<'_> {
     }
     fn measured_report_language(&self) -> Option<i32> {
         self.0.measured_report_language()
-    }
-    fn report_by_run(&self) -> bool {
-        self.0.report_by_run()
     }
     fn report_columns_left_out(&self) -> bool {
         self.0.report_columns_left_out()
