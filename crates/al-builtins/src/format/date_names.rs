@@ -304,7 +304,7 @@ pub(crate) fn code_name(
     };
     if document && let Some(tuesday) = tuesday {
         assume(Assumption::ReportDocumentCulturePairs);
-        return match (is_month, long_month(language, month)) {
+        return match (is_month, long_month(language, month, true)) {
             (true, Some(name)) => Ok(name),
             (true, None) => refuse("the name is not pinned"),
             (false, _) => Ok(tuesday),

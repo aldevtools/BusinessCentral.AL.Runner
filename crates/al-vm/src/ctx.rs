@@ -44,8 +44,11 @@ impl al_builtins::format::FormatCtx for Session {
     }
     /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
     /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
-    fn trigger_language(&self) -> Option<i32> {
-        self.report.curr_report_language
+    fn document_language(&self) -> Option<i32> {
+        let region = self.report.format_region.as_deref()?;
+        self.report
+            .curr_report_language
+            .filter(|l| self.report.region_after_language && al_builtins::format::document_pair(*l, region))
     }
     fn dutch_report_language(&self) -> bool {
         self.report.curr_report_language == Some(2067)
@@ -1197,6 +1200,7 @@ impl Session {
     /// Whether the report's region was set after `CurrReport.Language := n` as one of the pairs corpus:"BD Region Tests" measures.
     fn region_language_pinned_for(&self, n: i32) -> bool {
         n == 1033
+            || al_builtins::format::FormatCtx::document_language(self) == Some(n)
             || self
                 .report
                 .format_region

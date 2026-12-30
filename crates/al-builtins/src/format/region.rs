@@ -219,7 +219,7 @@ impl Region {
 /// 52-132: the names do not depend on the region). The others for March only, the month BdRegionTests.al formats (Y89_Lang_*
 /// :1712-1912, BdSetterLanguage_* :1082, :1346-1480); another month in those languages is refused (January in de-AT may be
 /// `Jänner`).
-pub(super) fn long_month(language: i32, m: u32) -> Option<&'static str> {
+pub(super) fn long_month(language: i32, m: u32, document: bool) -> Option<&'static str> {
     let i = m.checked_sub(1)? as usize;
     Some(match (language, m) {
         (1033, _) => date_names::MONTHS.get(i)?,
@@ -231,10 +231,10 @@ pub(super) fn long_month(language: i32, m: u32) -> Option<&'static str> {
         (1043, 3) => "maart",
         (1034, 3) => "marzo",
         (1044 | 1053, 3) => "mars",
-        // The languages of a `document_pair` (corpus PR 3087).
-        (2067, 3) => "maart",
-        (2060 | 4108, 3) => "mars",
-        (2055, 3) => "M\u{E4}rz",
+        // The languages of a `document_pair`, under one only (corpus PR 3087).
+        (2067, 3) if document => "maart",
+        (2060 | 4108, 3) if document => "mars",
+        (2055, 3) if document => "M\u{E4}rz",
         _ => return None,
     })
 }

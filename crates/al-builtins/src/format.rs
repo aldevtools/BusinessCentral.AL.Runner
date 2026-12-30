@@ -47,9 +47,9 @@ pub trait FormatCtx {
     fn region_language_pinned(&self) -> bool {
         true
     }
-    /// The language a report trigger set with `CurrReport.Language` (None: none did). With the region it makes a
-    /// [`document_pair`].
-    fn trigger_language(&self) -> Option<i32> {
+    /// The `CurrReport.Language` of a report document: a trigger set the region after a language, and the two are a
+    /// [`document_pair`] now. None otherwise.
+    fn document_language(&self) -> Option<i32> {
         None
     }
     /// Why the culture of `Format` is not known here (a report trigger whose region is not pinned), else None. A value whose text
@@ -183,7 +183,7 @@ fn format_in_region(
         Value::Integer(_) | Value::BigInteger(_) if standard == 0 => return format_value(v, length, standard, &plain),
         _ => {}
     }
-    let r = Region::in_document(ctx.trigger_language(), region).ok_or_else(refuse)?;
+    let r = Region::in_document(ctx.document_language(), region).ok_or_else(refuse)?;
     let document = in_document(region, ctx);
     let text = match v {
         // `Ja`, `Oui`, `Invoice nlb`: the language's texts (corpus PR 3087).
@@ -208,7 +208,7 @@ fn format_in_region(
             if plain.language() != 1033 && !ctx.region_language_pinned() {
                 return Err(refuse());
             }
-            let month = region::long_month(plain.language(), m).ok_or_else(refuse)?;
+            let month = region::long_month(plain.language(), m, document).ok_or_else(refuse)?;
             match r {
                 Region::ZzZZ | Region::EnUS if plain.language() == 1033 => format_value(v, 0, standard, &plain)?,
                 Region::ZzZZ | Region::EnUS => return Err(refuse()),
@@ -527,7 +527,7 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
 
 /// Whether `region` and the language a trigger set are a [`document_pair`]; a text that goes by it is marked.
 pub fn in_document(region: &str, ctx: &dyn FormatCtx) -> bool {
-    let measured = ctx.trigger_language().is_some_and(|l| document_pair(l, region));
+    let measured = ctx.document_language().is_some_and(|l| document_pair(l, region));
     if measured {
         crate::assumptions::assume(crate::assumptions::Assumption::ReportDocumentCulturePairs);
     }
@@ -541,7 +541,7 @@ pub(crate) fn region_separators(decimal_type: bool, ctx: &dyn FormatCtx) -> (cha
         .filter(|_| ctx.region_unpinned().is_none())
         .and_then(|name| {
             in_document(&name, ctx);
-            Region::string_separators(&name, decimal_type, ctx.trigger_language())
+            Region::string_separators(&name, decimal_type, ctx.document_language())
         })
         .unwrap_or((',', '.'))
 }

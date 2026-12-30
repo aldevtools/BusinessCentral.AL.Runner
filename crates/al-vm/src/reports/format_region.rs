@@ -72,6 +72,9 @@ impl Session {
                 if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run) =>
             {
                 let t = t.to_string();
+                // Only a region set after a language makes a document (corpus PR 3087); one set before keeps main's answers.
+                let language_first = self.report.curr_report_language.is_some();
+                let was_after_language = std::mem::replace(&mut self.report.region_after_language, language_first);
                 match self.report.curr_report_language {
                     None if t == "en-US" => self.report.format_region = None,
                     None => self.report.format_region = Some(t),
@@ -80,8 +83,8 @@ impl Session {
                     // `after=... language=N region=[]`).
                     Some(1031 | 1036 | 1033) if t == "en-US" => {
                         // After the region of a document it reads back `en-US` (corpus PR 3087); `region()` formats as none.
-                        let after_document =
-                            matches!(self.report.format_region.as_deref(), Some("nl-BE" | "fr-BE" | "fr-CH"));
+                        let after_document = was_after_language
+                            && matches!(self.report.format_region.as_deref(), Some("nl-BE" | "fr-BE" | "fr-CH"));
                         if after_document {
                             al_builtins::assumptions::assume(
                                 al_builtins::assumptions::Assumption::ReportDocumentCulturePairs,
@@ -90,10 +93,10 @@ impl Session {
                         self.report.format_region = after_document.then_some(t);
                     }
                     // `de-DE` after `CurrReport.Language := 1031` (corpus:report:"LT PnC Rpt Lang"/OnPreReport `region1:de-DE`), and the pairs of
-                    // `language_region_pinned`: the region is kept and reads back.
-                    Some(l) if language_region_pinned(l, &t) => {
+                    // `language_region_pinned` and of `document_pair`: the region is kept and reads back.
+                    Some(l) if language_region_pinned(l, &t) || al_builtins::format::document_pair(l, &t) => {
+                        self.report.format_region = Some(t.clone());
                         al_builtins::format::in_document(&t, self);
-                        self.report.format_region = Some(t);
                     }
                     Some(l) => {
                         return unsupported(format!(
@@ -275,5 +278,5 @@ pub(crate) fn language_region_pinned(language: i32, region: &str) -> bool {
             | (1053, "sv-SE")
             | (1044, "nb-NO")
             | (3079, "de-AT")
-    ) || al_builtins::format::document_pair(language, region)
+    )
 }

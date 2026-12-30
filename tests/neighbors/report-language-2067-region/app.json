@@ -1,0 +1,16 @@
+{
+  "id": "5c0e2f41-9a3b-4d7e-8b12-2067be0c5e01",
+  "name": "Neighbors: report culture per document",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78900,
+      "to": 78909
+    }
+  ],
+  "dependencies": []
+}
