@@ -49,3 +49,5 @@ opening frame route	variable Run	corpus-pr3037:"PERM PageOpen Read Denial"/SameF
 opening frame route	OpenEdit	corpus-pr3037:"PERM PageOpen Read Denial"/SameFrameOpenEditReadsTheDenial
 field binding	a stored field of Rec	corpus-pr3037:"PERM PageOpen Read Denial"/TwoRowsClosesThePage
 field binding	another	NOT MEASURED every probe field is Rec.Code
+page procedure before Run	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+page procedure before Run	yes	NOT MEASURED no probe calls one

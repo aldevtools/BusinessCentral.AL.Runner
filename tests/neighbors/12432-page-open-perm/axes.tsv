@@ -21,3 +21,4 @@ controls	cells	repeater and fields
 nested open in the load	cells	no
 opening frame route	rule
 field binding	cells	a stored field of Rec
+page procedure before Run	cells	no
