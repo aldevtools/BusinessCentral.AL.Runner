@@ -97,3 +97,5 @@ preview: declaration with another app's layout property	rendering default RDLC	c
 preview: declaration with another app's layout property	rendering default Word	corpus-pr3053:"XLPX Preview Tests"/RenderingWord_OtherAppLayoutProperty
 preview: declaration with another app's layout property	rendering default Excel	corpus-pr3053:"XLPX Preview Tests"/RenderingExcel_OtherAppLayoutProperty
 preview: declaration with another app's layout property	other mix of kinds	NOT MEASURED keeps the refusal
+preview: extension properties of the report's app beside another app's	none	corpus-pr3053:"XLPX Preview Tests"/RenderingWord_OtherAppLayoutProperty
+preview: extension properties of the report's app beside another app's	any	NOT MEASURED keeps the refusal

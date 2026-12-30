@@ -182,6 +182,25 @@ report 50427 "RLN DR OwnWord"
     dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
 }
 
+// A layout property of another kind from an extension in the report's own app, beside one of another app: no cell.
+report 50428 "RLN RW SameRdlc"
+{
+    DefaultRenderingLayout = W1;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(W1) { Type = Word; LayoutFile = './l/b428.docx'; } }
+}
+
+reportextension 50430 "s RLN RW SameRdlc" extends "RLN RW SameRdlc" { RDLCLayout = './l/s428.rdlc'; }
+
+report 50429 "RLN RR SameWord"
+{
+    DefaultRenderingLayout = R1;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(R1) { Type = RDLC; LayoutFile = './l/b429.rdlc'; } }
+}
+
+reportextension 50431 "s RLN RR SameWord" extends "RLN RR SameWord" { WordLayout = './l/s429.docx'; }
+
 // The base report of another app, as the document reports of the Base Application: a request page with SaveValues, a rendering
 // section with several layouts, a Word default.
 report 50400 "RLN Other App"

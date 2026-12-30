@@ -160,4 +160,36 @@ codeunit 50280 "RLN Preview R7 Tests"
 
     [RequestPageHandler]
     procedure H427(var P: TestRequestPage "RLN DR OwnWord") begin See(P.Preview().Visible(), P.Preview().Enabled()); P.Cancel().Invoke(); end;
+
+    // Review round 8: a property of another kind from the report's own app, beside another app's. No cell.
+    [Test]
+    [HandlerFunctions('H428')]
+    procedure UnmeasuredWordDefaultSameAppRdlc_ExtPropertyWord()
+    var
+        Rep: Report "RLN RW SameRdlc";
+    begin
+        Start();
+        Rep.Run();
+        R.Same('No,Yes;', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('H429')]
+    procedure UnmeasuredRdlcDefaultSameAppWord_ExtPropertyRdlc()
+    var
+        Rep: Report "RLN RR SameWord";
+    begin
+        Start();
+        Rep.Run();
+        R.Same('Yes,Yes;', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure H428(var P: TestRequestPage "RLN RW SameRdlc") begin See(P.Preview().Visible(), P.Preview().Enabled()); P.Cancel().Invoke(); end;
+
+    [RequestPageHandler]
+    procedure H429(var P: TestRequestPage "RLN RR SameWord") begin See(P.Preview().Visible(), P.Preview().Enabled()); P.Cancel().Invoke(); end;
 }
+
+reportextension 50288 "x RLN RW SameRdlc" extends "RLN RW SameRdlc" { WordLayout = './l/e288.docx'; }
+reportextension 50289 "x RLN RR SameWord" extends "RLN RR SameWord" { RDLCLayout = './l/e289.rdlc'; }

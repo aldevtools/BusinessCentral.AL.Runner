@@ -7,7 +7,8 @@ use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
 use al_ir::ReportLayout;
 use al_ir::report_layouts::{
-    ExtendedLayout, OwnLayouts, distinct_files, extended_layout, layout_property_files, preview_visible,
+    ExtendedLayout, ExtensionProperties, OwnLayouts, distinct_files, extended_layout, layout_property_files,
+    preview_visible,
 };
 use al_syntax::ast;
 
@@ -29,13 +30,18 @@ pub(super) fn apply(
     let mut rendering: Vec<String> = Vec::new();
     let mut changes_a_run = false;
     let mut rendering_in_report_app = true;
-    let mut property_of_another_app = false;
+    let (mut same_app_properties, mut other_app_properties) = (Vec::new(), Vec::new());
     for &e in ws.extensions_of(oi).iter().filter(|&&e| usable(e)) {
         let ext = ws.object_ast(e);
         let other_app = ws.objects[e].app != ws.objects[oi].app;
         let own = layout_property_files(|n| object_property(&ext, n));
         changes_a_run |= !own.is_empty() && changing.contains(&e);
-        property_of_another_app |= other_app && !own.is_empty();
+        let of_app = if other_app {
+            &mut other_app_properties
+        } else {
+            &mut same_app_properties
+        };
+        of_app.extend(own.iter().map(|(kind, _)| *kind));
         files.extend(own);
         // A layout of an extension's rendering section counts like a property, next to an extension with one.
         let added = rendering_layouts(&ext);
@@ -64,9 +70,12 @@ pub(super) fn apply(
         l.preview_visible = preview_visible(
             &declared,
             &own_rendering,
-            &ext_properties,
+            ExtensionProperties {
+                same_app: &same_app_properties,
+                other_app: &other_app_properties,
+            },
             &ext_rendering,
-            rendering_in_report_app && !property_of_another_app,
+            rendering_in_report_app,
         );
     }
     if served {

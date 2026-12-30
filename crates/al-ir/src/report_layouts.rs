@@ -77,31 +77,41 @@ pub struct PreviewVisible {
     pub by_variable: bool,
 }
 
+/// The kinds of the layout properties of a report's extensions, by the app of the extension.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ExtensionProperties<'a> {
+    /// Of extensions in the report's app.
+    pub same_app: &'a [&'static str],
+    /// Of extensions in another app.
+    pub other_app: &'a [&'static str],
+}
+
 /// `Visible` of the Preview action on a request page that offers it (assumption
 /// `report-extension-layout-properties`; the rule is [`preview_shown`]'s). `rendering` and
-/// `ext_rendering` are the kinds in the rendering sections of the report and of its extensions, and `in_report_app` says
-/// that every extension with such a section or a layout property is in the report's app. `None`: a declaration without
-/// a cell.
+/// `ext_rendering` are the kinds in the rendering sections of the report and of its extensions, and
+/// `rendering_in_report_app` says that every extension with such a section is in the report's app. `None`: a declaration
+/// without a cell.
 pub fn preview_visible(
     own: &OwnLayouts,
     rendering: &[&str],
-    extensions: &[&'static str],
+    extensions: ExtensionProperties,
     ext_rendering: &[&str],
-    in_report_app: bool,
+    rendering_in_report_app: bool,
 ) -> Option<PreviewVisible> {
+    let has_property = !extensions.same_app.is_empty() || !extensions.other_app.is_empty();
     // No cell has a layout property of an extension next to a rendering layout of an extension, of the same one or of
     // another, under any way to run.
-    if !extensions.is_empty() && !ext_rendering.is_empty() {
+    if has_property && !ext_rendering.is_empty() {
         return None;
     }
-    let without_property = extensions.is_empty() && !ext_rendering.is_empty();
+    let without_property = !has_property && !ext_rendering.is_empty();
     let declares_none = own.default_rendering.is_none()
         && own.default_layout.is_none()
         && own.properties.is_empty()
         && rendering.is_empty();
     let by_variable =
-        !without_property || in_report_app || (declares_none && ext_rendering.iter().all(|k| *k == "excel"));
-    let visible = preview_shown(own, rendering, extensions, ext_rendering, in_report_app)?;
+        !without_property || rendering_in_report_app || (declares_none && ext_rendering.iter().all(|k| *k == "excel"));
+    let visible = preview_shown(own, rendering, extensions, ext_rendering, rendering_in_report_app)?;
     Some(PreviewVisible { visible, by_variable })
 }
 
@@ -110,16 +120,19 @@ pub fn preview_visible(
 fn preview_shown(
     own: &OwnLayouts,
     rendering: &[&str],
-    extensions: &[&'static str],
+    ExtensionProperties { same_app, other_app }: ExtensionProperties,
     ext_rendering: &[&str],
-    in_report_app: bool,
+    rendering_in_report_app: bool,
 ) -> Option<bool> {
-    let all: Vec<&str> = [own.properties, rendering, extensions, ext_rendering].concat();
+    let all: Vec<&str> = [own.properties, rendering, same_app, other_app, ext_rendering].concat();
+    let in_report_app = rendering_in_report_app && other_app.is_empty();
+    // The cells of another app's property: only that app adds one, and of one kind.
+    let added_alone = same_app.is_empty() && other_app.first().is_some_and(|f| other_app.iter().all(|k| k == f));
     if let Some(default) = own.default_rendering {
         // Next to a Word or RDLC default rendering layout, the only cells with a layout of another kind are a layout
         // property of an extension in another app (corpus pull request 3053, codeunit 60703).
         let report_has_default_kind_only = own.properties.is_empty() && rendering.iter().all(|k| *k == default);
-        let property_of_another_app = !in_report_app && !extensions.is_empty() && report_has_default_kind_only;
+        let property_of_another_app = added_alone && report_has_default_kind_only;
         let measured = default == "excel"
             || (matches!(default, "rdlc" | "word") && (property_of_another_app || all.iter().all(|k| *k == default)));
         return measured.then_some(default == "rdlc");
@@ -133,31 +146,32 @@ fn preview_shown(
         Some(_) => return None,
     };
     let measured = in_report_app
-        || if extensions.is_empty() {
+        || if same_app.is_empty() && other_app.is_empty() {
             cell_of_another_app_rendering(own, &all, ext_rendering)
         } else {
-            cell_of_another_app_property(own, &all)
+            cell_of_another_app_property(own, &all, added_alone)
         };
     measured.then_some(rdlc_default && all.contains(&"rdlc"))
 }
 
 /// Whether the declaration is answered where an extension of another app than the report adds a layout property: it has
-/// a cell (corpus pull request 3053, codeunit 60703), or every layout property of the report and of the extensions is of
-/// one kind, which main answered before that matrix.
-fn cell_of_another_app_property(own: &OwnLayouts, all: &[&str]) -> bool {
+/// a cell (corpus pull request 3053, codeunit 60703, where only that app adds one, of one kind: `added_alone`), or every
+/// layout property of the report and of the extensions is of one kind, which main answered before that matrix.
+fn cell_of_another_app_property(own: &OwnLayouts, all: &[&str], added_alone: bool) -> bool {
     let only = |kind| all.iter().all(|k| *k == kind);
     let one_kind = own.default_layout != Some("excel")
         && (only("word") || only("excel") || (only("rdlc") && own.default_layout != Some("word")));
     one_kind
-        || matches!(
-            (own.default_layout, own.properties),
-            (None | Some("rdlc" | "word"), [] | ["rdlc", "word"])
-                | (None | Some("rdlc"), ["rdlc"])
-                | (None, ["word"] | ["excel"])
-                | (Some("word"), ["word"])
-                | (Some("excel"), ["excel"])
-                | (None | Some("rdlc" | "word" | "excel"), ["rdlc" | "word", "excel"])
-        )
+        || added_alone
+            && matches!(
+                (own.default_layout, own.properties),
+                (None | Some("rdlc" | "word"), [] | ["rdlc", "word"])
+                    | (None | Some("rdlc"), ["rdlc"])
+                    | (None, ["word"] | ["excel"])
+                    | (Some("word"), ["word"])
+                    | (Some("excel"), ["excel"])
+                    | (None | Some("rdlc" | "word" | "excel"), ["rdlc" | "word", "excel"])
+            )
 }
 
 /// Whether a cell has the declaration where an extension of another app than the report adds the rendering layouts
@@ -232,8 +246,16 @@ mod tests {
         assert_eq!(layout(no_default, &["rdlc"]), None);
     }
 
+    fn same_app<'a>(same_app: &'a [&'static str]) -> ExtensionProperties<'a> {
+        ExtensionProperties {
+            same_app,
+            other_app: &[],
+        }
+    }
+
+    /// Extension properties of the report's app; an extension rendering layout is of another app.
     fn visible(own: &OwnLayouts, rendering: &[&str], ext: &[&'static str], ext_rendering: &[&str]) -> Option<bool> {
-        preview_visible(own, rendering, ext, ext_rendering, ext_rendering.is_empty()).map(|p| p.visible)
+        preview_visible(own, rendering, same_app(ext), ext_rendering, ext_rendering.is_empty()).map(|p| p.visible)
     }
 
     /// The declarations of one app where the kind or the layout comes from two places (BC 28.5, pull request 12486).
@@ -245,7 +267,7 @@ mod tests {
             ..Default::default()
         };
         let in_app = |own: &OwnLayouts, ext: &[&'static str], ext_rendering: &[&str]| {
-            preview_visible(own, &[], ext, ext_rendering, true).map(|p| (p.visible, p.by_variable))
+            preview_visible(own, &[], same_app(ext), ext_rendering, true).map(|p| (p.visible, p.by_variable))
         };
         let (yes, no) = (Some((true, true)), Some((false, true)));
         let none = declared(None, &[]);
@@ -307,7 +329,7 @@ mod tests {
         let rdlc = declared(Some("rdlc"), &["rdlc"]);
         let word = declared(Some("word"), &["word"]);
         let excel = declared(Some("excel"), &["excel"]);
-        let of = |own: &OwnLayouts, kinds: &[&str], in_app| preview_visible(own, &[], &[], kinds, in_app);
+        let of = |own: &OwnLayouts, kinds: &[&str], in_app| preview_visible(own, &[], same_app(&[]), kinds, in_app);
         // In the report's app a run on a report variable answers as the static one.
         assert_eq!(
             of(&none, &["rdlc"], true).map(|p| (p.visible, p.by_variable)),
@@ -342,7 +364,11 @@ mod tests {
     #[test]
     fn preview_with_a_layout_property_of_another_app_needs_a_cell_or_one_kind() {
         let other_app = |own: &OwnLayouts, rendering: &[&str], ext: &[&'static str]| {
-            preview_visible(own, rendering, ext, &[], false).map(|p| p.visible)
+            let ext = ExtensionProperties {
+                same_app: &[],
+                other_app: ext,
+            };
+            preview_visible(own, rendering, ext, &[], true).map(|p| p.visible)
         };
         for (default, yes) in [("rdlc", true), ("word", false)] {
             let own = OwnLayouts {
@@ -367,6 +393,107 @@ mod tests {
             other_app(&declared(Some("word"), &["rdlc", "word"]), &[], &["rdlc"]),
             Some(false)
         );
+    }
+
+    /// Codeunit 60703 "XLPX Preview Tests" of corpus pull request 3053: the default kind, the report's own layout
+    /// properties, and `Visible` where the extension of another app adds an RDLC, Word or Excel layout property.
+    const OTHER_APP_CELLS: &[(&str, &str, &str)] = &[
+        ("", "", "YNN"),
+        ("rdlc", "", "YNN"),
+        ("word", "", "NNN"),
+        ("", "r", "YYY"),
+        ("rdlc", "r", "YYY"),
+        ("word", "w", "NNN"),
+        ("excel", "x", "NNN"),
+        ("rendering rdlc", "", "YYY"),
+        ("rendering word", "", "NNN"),
+        ("rendering excel", "", "NNN"),
+        ("", "w", "YNN"),
+        ("", "x", "YNN"),
+        ("", "rw", "YYY"),
+        ("rdlc", "rw", "YYY"),
+        ("word", "rw", "NNN"),
+        ("", "rx", "YYY"),
+        ("rdlc", "rx", "YYY"),
+        ("word", "rx", "NNN"),
+        ("excel", "rx", "NNN"),
+        ("", "wx", "YNN"),
+        ("rdlc", "wx", "YNN"),
+        ("word", "wx", "NNN"),
+        ("excel", "wx", "NNN"),
+    ];
+
+    /// Every default, every set of the report's own properties, of properties its app adds and of properties another app
+    /// adds. Answered: a cell of codeunit 60703, one app, or a shape main answers (an Excel rendering default, one kind
+    /// everywhere). Everything else is refused.
+    #[test]
+    fn preview_answers_only_measured_mixes_of_layout_properties() {
+        const KINDS: [&str; 3] = ["rdlc", "word", "excel"];
+        let set =
+            |bits: usize| -> Vec<&'static str> { (0..3).filter(|i| bits & (1 << i) != 0).map(|i| KINDS[i]).collect() };
+        let letters = |kinds: &[&str]| -> String {
+            kinds
+                .iter()
+                .map(|k| {
+                    if *k == "rdlc" {
+                        "r"
+                    } else if *k == "word" {
+                        "w"
+                    } else {
+                        "x"
+                    }
+                })
+                .collect()
+        };
+        let defaults = [
+            "",
+            "rdlc",
+            "word",
+            "excel",
+            "rendering rdlc",
+            "rendering word",
+            "rendering excel",
+        ];
+        for default in defaults {
+            for (own_bits, same_bits, other_bits) in (0..512).map(|n| (n & 7, n >> 3 & 7, n >> 6 & 7)) {
+                let (own_props, same, other) = (set(own_bits), set(same_bits), set(other_bits));
+                let rendering_default = default.strip_prefix("rendering ");
+                let own = OwnLayouts {
+                    default_rendering: rendering_default,
+                    default_layout: (rendering_default.is_none() && !default.is_empty()).then_some(default),
+                    rendering: rendering_default.is_some(),
+                    properties: &own_props,
+                };
+                let rendering: Vec<&str> = rendering_default.into_iter().collect();
+                let all = [&own_props[..], &rendering, &same, &other].concat();
+                let only = |kind| all.iter().all(|k| *k == kind);
+                let kind = rendering_default.unwrap_or(if default.is_empty() { "rdlc" } else { default });
+                let rule = kind == "rdlc" && all.contains(&"rdlc");
+                let cell = OTHER_APP_CELLS
+                    .iter()
+                    .find(|(d, o, _)| *d == default && *o == letters(&own_props))
+                    .filter(|_| same.is_empty() && other.len() == 1)
+                    .map(|(.., values)| values.as_bytes()[KINDS.iter().position(|k| *k == other[0]).unwrap()] == b'Y');
+                let one_kind =
+                    default != "excel" && (only("word") || only("excel") || (only("rdlc") && default != "word"));
+                let expected = match rendering_default {
+                    Some("excel") => Some(false),
+                    Some(d) if only(d) => Some(rule),
+                    Some(_) => cell,
+                    None if other.is_empty() || one_kind => Some(rule),
+                    None => cell,
+                };
+                let ext = ExtensionProperties {
+                    same_app: &same,
+                    other_app: &other,
+                };
+                let got = preview_visible(&own, &rendering, ext, &[], true).map(|p| p.visible);
+                assert_eq!(
+                    got, expected,
+                    "default {default:?}, own {own_props:?}, same app {same:?}, other app {other:?}"
+                );
+            }
+        }
     }
 
     #[test]
