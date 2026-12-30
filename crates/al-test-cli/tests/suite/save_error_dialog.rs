@@ -44,6 +44,8 @@ table 51530 "SD Row"
             WriteOther();
         if Log.Is(4) or Log.Is(5) then
             if Report.RunRequestPage(Report::"SD Rep") = '' then;
+        if Log.Is(7) then
+            Report.RunModal(Report::"SD Rep");
         if Log.Is(6) then
             Error('plain');
     end;
@@ -72,6 +74,21 @@ codeunit 51531 "SD Subs"
         if Log.Fire(3) then
             Rec.TestField(Must);
     end;
+
+    [EventSubscriber(ObjectType::Page, Page::"SD Sub Card", 'OnModifyRecordEvent', '', false, false)]
+    local procedure PageModify(var Rec: Record "SD Row")
+    var
+        Log: Codeunit "SD Log";
+    begin
+        Log.Add('sub');
+        Rec.TestField(Must);
+    end;
+}
+page 51533 "SD Sub Card"
+{
+    PageType = Card;
+    SourceTable = "SD Row";
+    layout { area(Content) { field(IdF; Rec.Id) { } field(TxtF; Rec.Txt) { } } }
 }
 page 51530 "SD Card"
 {
@@ -224,11 +241,98 @@ codeunit 51533 "SD Tests"
     begin
         O.OpenEdit();
         Edit(P, 4);
-        asserterror O.Ping.Invoke();
-        Log.Check('modify;');
-        if P.ValidationErrorCount() <> 0 then
+        O.Ping.Invoke();
+        Log.Check('modify;action;');
+        if P.ValidationErrorCount() <> 1 then
             Error('count: %1', P.ValidationErrorCount());
+        P.Close();
+        Log.Check('modify;action;');
+        CheckStored();
+    end;
+
+    local procedure CheckStoppedRun(Kind: Integer)
+    var
+        P: TestPage "SD Card";
+        O: TestPage "SD Other Card";
+        Log: Codeunit "SD Log";
+    begin
+        O.OpenEdit();
+        Edit(P, Kind);
+        O.Ping.Invoke();
+        O.Ping.Invoke();
+        Log.Check('modify;action;action;');
+        asserterror P.Close();
+        if StrPos(GetLastErrorText(), 'An error occurred and the transaction is stopped.') <> 1 then
+            Error('close: %1', GetLastErrorText());
+        Log.Check('modify;action;action;');
+        CheckStored();
+    end;
+
+    [Test]
+    procedure ReportRunModalOtherPage()
+    begin
+        CheckStoppedRun(7);
+    end;
+
+    [Test]
+    [HandlerFunctions('RepHandler')]
+    procedure RequestPageWithHandlerOtherPage()
+    begin
+        CheckStoppedRun(4);
+        Commit();
+        if Report.RunRequestPage(Report::"SD Rep") = '' then;
+    end;
+
+    [RequestPageHandler]
+    procedure RepHandler(var R: TestRequestPage "SD Rep")
+    begin
+        R.Cancel().Invoke();
+    end;
+
+    [Test]
+    procedure StoppedRunThenAnotherValue()
+    var
+        P: TestPage "SD Card";
+        O: TestPage "SD Other Card";
+        Log: Codeunit "SD Log";
+        Row: Record "SD Row";
+    begin
+        O.OpenEdit();
+        Edit(P, 7);
+        O.Ping.Invoke();
         Log.Arm(0);
+        P.TxtF.SetValue('again');
+        P.Close();
+        Log.Check('modify;after;');
+        Row.Get(1);
+        Row.TestField(Txt, 'again');
+    end;
+
+    [Test]
+    procedure PageSubscriberTestFieldOtherPage()
+    var
+        P: TestPage "SD Sub Card";
+        O: TestPage "SD Other Card";
+        Row: Record "SD Row";
+        Log: Codeunit "SD Log";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Txt := 'a';
+        Row.Insert();
+        Commit();
+        O.OpenEdit();
+        P.OpenEdit();
+        P.GoToKey(1);
+        P.TxtF.SetValue('typed');
+        Log.Arm(0);
+        O.Ping.Invoke();
+        Log.Check('sub;action;');
+        if P.ValidationErrorCount() <> 1 then
+            Error('count: %1', P.ValidationErrorCount());
+        P.Close();
+        Log.Check('sub;action;sub;');
+        CheckStored();
     end;
 
     [Test]
@@ -342,10 +446,32 @@ fn the_transaction_error_of_a_request_page_after_a_write_is_held() {
 #[test]
 fn the_error_of_a_request_page_before_any_write_is_not_held() {
     let all = al_testkit::outcomes_and_marks_alone_in(SRC, "SD Tests");
-    for name in ["RequestPageBeforeAWriteSamePage", "RequestPageBeforeAWriteOtherPage"] {
-        let (_, outcome, _) = all.iter().find(|(n, ..)| n == name).expect("the test ran");
-        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
-    }
+    let name = "RequestPageBeforeAWriteSamePage";
+    let (_, outcome, _) = all.iter().find(|(n, ..)| n == name).expect("the test ran");
+    assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+}
+
+/// Cell RR_N_O_nowrite: BC shows the request page in the save before an action of another page, and nobody handles it.
+#[test]
+fn a_request_page_nobody_handles_is_held_before_another_pages_action() {
+    check(&["RequestPageBeforeAWriteOtherPage"]);
+}
+
+/// Not Business Central's answer: the runner cannot run the report there. The action runs, the modify code runs once, and the next
+/// save of that edit raises the error; another SetValue is a new edit.
+#[test]
+fn a_stopped_report_run_beside_an_action_raises_at_the_close_without_a_second_modify() {
+    check(&[
+        "ReportRunModalOtherPage",
+        "RequestPageWithHandlerOtherPage",
+        "StoppedRunThenAnotherValue",
+    ]);
+}
+
+/// Cells M02CardTestField and M05ListTestField.
+#[test]
+fn the_close_drops_the_second_test_field_error_of_a_page_subscriber() {
+    check(&["PageSubscriberTestFieldOtherPage"]);
 }
 
 #[test]

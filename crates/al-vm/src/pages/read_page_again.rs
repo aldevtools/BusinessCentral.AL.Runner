@@ -436,7 +436,7 @@ impl Session {
             if !page.borrow().dirty
                 || page.borrow().save_failed
                 || page.borrow().save_failed_beside_action
-                || page.borrow().save_stopped_beside_action
+                || page.borrow().save_stopped_beside_action.is_some()
                 || !self.has_source(&page)
                 || self.page_rec(&page).borrow().temporary
             {
@@ -485,7 +485,7 @@ impl Session {
             {
                 let mut s = page.borrow_mut();
                 s.dirty = true;
-                s.save_stopped_beside_action = true;
+                s.save_stopped_beside_action = Some(e);
             }
             self.clear_trigger_origin();
             return Ok(());
@@ -501,6 +501,16 @@ impl Session {
             }
         }
         self.hold_error(*e)
+    }
+
+    /// The error of a report the runner stopped in the save beside an action (`save_beside_action`): the next save of that edit
+    /// raises it once. The modify code ran then and does not run a second time.
+    pub(super) fn raise_stopped_save(&mut self, st: &St) -> Result<(), Signal> {
+        let Some(e) = st.borrow_mut().save_stopped_beside_action.take() else {
+            return Ok(());
+        };
+        self.pages.stopped_before_any_write = true;
+        Err(Signal::Error(e))
     }
 
     /// The current row of `st`, read again: OnFindRecord(`=`), OnAfterGetRecord, OnAfterGetCurrRecord. A read nobody can see (no
