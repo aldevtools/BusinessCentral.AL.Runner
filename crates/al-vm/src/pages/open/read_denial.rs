@@ -29,8 +29,10 @@ impl Session {
             Err(Signal::Error(e)) if e.code == "DB:ClientReadDenied" => e,
             other => return Ok(other),
         };
-        // Opened inside a page trigger, the denial would leave through that trigger too: not measured.
-        let own = self.pages.trigger_kinds.is_empty()
+        // Measured openers are codeunit code only: no page, table or control trigger between the open and the catch.
+        let objects = &self.engine.program.objects;
+        let codeunits_only = self.frames.iter().all(|&o| objects[o].kind == al_ir::ObjKind::Codeunit);
+        let own = codeunits_only
             && e.page_open_denial.is_none()
             && origin == Some("onaftergetrecord")
             && first_row

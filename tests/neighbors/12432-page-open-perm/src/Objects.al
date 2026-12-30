@@ -94,6 +94,11 @@ page 50108 "NP Outer"
     begin
         Page.Run(Page::"NP List");
     end;
+
+    procedure OpenList()
+    begin
+        Page.Run(Page::"NP List");
+    end;
 }
 pageextension 50100 "NP Ext Ext" extends "NP Ext" { }
 codeunit 50101 "NP Subscriber"

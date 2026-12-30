@@ -334,4 +334,20 @@ codeunit 50100 "NP Tests"
         P.Trap();
         Outer.OpenView();
     end;
+
+    [Test]
+    procedure OpenFromAPageProcedure()
+    var P: TestPage "NP List";
+    begin
+        Arrange();
+        asserterror PageProcedure(P);
+        Denied();
+    end;
+
+    local procedure PageProcedure(var P: TestPage "NP List")
+    var Outer: Page "NP Outer";
+    begin
+        P.Trap();
+        Outer.OpenList();
+    end;
 }
