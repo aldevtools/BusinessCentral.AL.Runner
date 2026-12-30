@@ -153,6 +153,12 @@ impl Session {
                     && !r.marked_only
                     && !r.filters.is_empty();
                 if call != RefCall::StaticExecute && !filter_shape {
+                    // Not measured next to parameters: ChangeCompany and SetAutoCalcFields.
+                    if r.company.is_some() || !r.auto_calc.is_empty() {
+                        return not_pinned(
+                            "with a view other than a filter on the primary key in ascending order, outside a static Execute,",
+                        );
+                    }
                     assume(Assumption::ReportRecordRefViewOverParameters);
                 }
                 r.table
@@ -248,6 +254,10 @@ impl Session {
         };
         self.apply_item_view(run, item, true)?;
         let mut r = rec.borrow_mut();
+        // A view that sorts by another key drops the RecordRef's SetAscending; the same key keeps it.
+        if (r.key, &r.adhoc) != ((alone.0).0, &(alone.0).1) {
+            r.field_descending = 0;
+        }
         let own: Vec<usize> = (r.filters.iter())
             .filter(|f| f.group == ITEM_VIEW_GROUP)
             .map(|f| f.field)
