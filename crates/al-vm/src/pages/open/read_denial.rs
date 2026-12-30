@@ -6,12 +6,14 @@
 //! CodeunitOnRunRunClosesThePage). The open marks the denial ([`Session::page_open_read_denial`]), the `asserterror`
 //! decides ([`Session::close_page_of_read_denial`]). Every other catcher, route and page keeps the denial.
 
+use super::super::page_run_close::PageRunCall;
 use super::*;
 use al_builtins::native::{AlError, PageOpenDenial};
 
 impl Session {
     /// The first row's load of an opening page. A measured denial leaves as an error here, marked with the frame that opened
-    /// the page, and past `open_row_error`, which knows no text for it. Anything else is returned for that.
+    /// the page, and past `open_row_error`. Anything else is returned for that. A denial that passes a second open is not
+    /// that page's own, so the outer open withdraws the mark (depth 0).
     pub(super) fn page_open_read_denial(
         &mut self,
         st: &St,
@@ -23,47 +25,64 @@ impl Session {
     ) -> Result<Result<(), Signal>, Signal> {
         // Set until the open's first OnAfterGetRecord returns: a denial on a later row is not measured.
         let first_row = std::mem::take(&mut st.borrow_mut().before_first_open_row);
-        match loaded {
-            Err(Signal::Error(mut e))
-                if e.code == "DB:ClientReadDenied"
-                    && origin == Some("onaftergetrecord")
-                    && first_row
-                    && !record_handed
-                    && !handler_bound
-                    && self.measured_denied_open(st, mode, test_open) =>
-            {
-                e.page_open_denial = Some(PageOpenDenial {
-                    depth: self.call_stack.len(),
-                    page: st.borrow().object as usize,
-                });
-                Err(Signal::Error(e))
-            }
-            other => Ok(other),
+        let mut e = match loaded {
+            Err(Signal::Error(e)) if e.code == "DB:ClientReadDenied" => e,
+            other => return Ok(other),
+        };
+        let own = e.page_open_denial.is_none()
+            && origin == Some("onaftergetrecord")
+            && first_row
+            && !record_handed
+            && !handler_bound
+            && self.measured_denied_open(st, mode, test_open);
+        let mut denial = PageOpenDenial {
+            depth: 0,
+            page: st.borrow().object as usize,
+            withheld: None,
+        };
+        if !own {
+            e.page_open_denial = Some(denial);
+            return Ok(Err(Signal::Error(e)));
         }
+        denial.depth = self.call_stack.len();
+        // `open_row_error` refuses an OpenEdit, and every other catcher still gets that.
+        if test_open && mode == PageMode::Edit {
+            let refusal = al_builtins::native::unpinned_error();
+            let code = std::mem::replace(&mut e.code, refusal.code);
+            let message = std::mem::replace(&mut e.message, refusal.message);
+            denial.withheld = Some(Box::new((message, code)));
+        }
+        e.page_open_denial = Some(denial);
+        Err(Signal::Error(e))
     }
 
-    /// A List or Card over a stored table, with a trigger of its own and nothing that extends or observes it, opened by a
-    /// test's OpenView or OpenEdit or by a page run a Trap() takes.
+    /// A List over a stored table, or such a Card, with a trigger of its own and nothing that extends or observes it,
+    /// opened by a test's OpenView or OpenEdit or by a plain page run a Trap() takes. A Card is measured only for a page
+    /// variable's Run.
     fn measured_denied_open(&mut self, st: &St, mode: PageMode, test_open: bool) -> bool {
-        let route = {
+        let (route, variable_run) = {
             let s = st.borrow();
-            matches!(mode, PageMode::View | PageMode::Edit)
+            let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly);
+            let run = s.caught_by_trap && (variable_run || s.trapped_run == Some(PageRunCall::StaticWithoutRecord));
+            let route = matches!(mode, PageMode::View | PageMode::Edit)
                 && !s.modal
                 && s.host.is_none()
                 && !s.test_opened_new
-                && (test_open || s.caught_by_trap)
+                && (test_open || run);
+            (route, !test_open && variable_run)
         };
         let object = st.borrow().object as usize;
-        let list_or_card = matches!(
-            self.engine.object_facts[object].page_type,
-            Some(al_ir::PageType::List | al_ir::PageType::Card)
-        );
+        let measured_type = match self.engine.object_facts[object].page_type {
+            Some(al_ir::PageType::List) => true,
+            Some(al_ir::PageType::Card) => variable_run,
+            _ => false,
+        };
         // The text of a page with a CaptionML and no Caption is not pinned (`page_close_for_permission`).
         let props = &self.engine.program.objects[object].properties;
         let has = |name: &str| props.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
         let shown = has("Caption") || !has("CaptionML");
         route
-            && list_or_card
+            && measured_type
             && shown
             && self.has_source(st)
             && !self.page_rec(st).borrow().temporary
@@ -77,7 +96,13 @@ impl Session {
         let Some(denial) = e.page_open_denial.take() else {
             return;
         };
+        if denial.depth == 0 {
+            return;
+        }
         if denial.depth <= self.call_stack.len() {
+            if let Some(withheld) = denial.withheld {
+                (e.message, e.code) = *withheld;
+            }
             return;
         }
         if let Signal::Error(close) = self.page_close_for_permission(denial.page) {

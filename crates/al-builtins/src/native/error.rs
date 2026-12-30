@@ -66,10 +66,13 @@ pub struct AlError {
 }
 
 /// [`AlError::page_open_denial`]: the AL call depth of the frame that opened the page, and the page object.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageOpenDenial {
     pub depth: usize,
     pub page: usize,
+    /// The denial's text and code where the error carries the refusal of an OpenEdit instead: only the `asserterror` of the
+    /// opening frame reads them.
+    pub withheld: Option<Box<(String, String)>>,
 }
 
 /// Where an error was raised ([`AlError::raised_by`]), each part noted by the innermost call while the error has no frame:

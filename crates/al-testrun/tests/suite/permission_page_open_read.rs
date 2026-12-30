@@ -81,9 +81,11 @@ codeunit 51551 "PO Tests"
         Page.Run(Page::"PO List");
     end;
 
-    local procedure ViewCard(var P: TestPage "PO Card")
+    local procedure RunCard(var P: TestPage "PO Card")
+    var Opening: Page "PO Card";
     begin
-        P.OpenView();
+        P.Trap();
+        Opening.Run();
     end;
 
     local procedure EditList(var P: TestPage "PO List")
@@ -101,11 +103,11 @@ codeunit 51551 "PO Tests"
     end;
 
     [Test]
-    procedure ProcedureOpenViewShowsTheCaption()
+    procedure ProcedureCardRunShowsTheCaption()
     var P: TestPage "PO Card";
     begin
         Arrange();
-        asserterror ViewCard(P);
+        asserterror RunCard(P);
         Expect('Page PO Shown has to close.', 'FormAbort:Permission');
     end;
 
@@ -189,8 +191,8 @@ fn a_page_run_from_a_procedure_closes() {
     passes("ProcedureRunCloses");
 }
 #[test]
-fn an_open_view_from_a_procedure_shows_the_caption() {
-    passes("ProcedureOpenViewShowsTheCaption");
+fn a_card_run_from_a_procedure_shows_the_caption() {
+    passes("ProcedureCardRunShowsTheCaption");
 }
 #[test]
 fn an_open_edit_from_a_procedure_closes() {

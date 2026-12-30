@@ -256,4 +256,67 @@ codeunit 50100 "NP Tests"
         P.OpenView();
         P.Next();
     end;
+
+    [Test]
+    procedure CardVariableRunFromProcedure()
+    var P: TestPage "NP Card";
+    begin
+        Arrange();
+        asserterror CardRun(P);
+        Denied();
+    end;
+
+    local procedure CardRun(var P: TestPage "NP Card")
+    var Opening: Page "NP Card";
+    begin
+        P.Trap();
+        Opening.Run();
+    end;
+
+    [Test]
+    procedure SetRecordRunFromProcedure()
+    var P: TestPage "NP List";
+    begin
+        Arrange();
+        asserterror SetRecordRun(P);
+        Denied();
+    end;
+
+    local procedure SetRecordRun(var P: TestPage "NP List")
+    var Opening: Page "NP List"; Row: Record "NP Row";
+    begin
+        P.Trap();
+        Opening.SetRecord(Row);
+        Opening.Run();
+    end;
+
+    [Test]
+    procedure OpenEditFromProcedure()
+    var P: TestPage "NP List";
+    begin
+        Arrange();
+        asserterror Edit(P);
+        Denied();
+    end;
+
+    local procedure Edit(var P: TestPage "NP List")
+    begin
+        P.OpenEdit();
+    end;
+
+    [Test]
+    procedure TryFunctionCatchesOpenEdit()
+    var P: TestPage "NP List";
+    begin
+        Arrange();
+        if TryEdit(P) then
+            Error('opened');
+        Denied();
+    end;
+
+    [TryFunction]
+    local procedure TryEdit(var P: TestPage "NP List")
+    begin
+        P.OpenEdit();
+    end;
 }
