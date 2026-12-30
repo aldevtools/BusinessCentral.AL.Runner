@@ -48,7 +48,7 @@ impl Session {
     /// 2830, RecNew_Edit_FromNewLine_ThreeRows_Nothing `R:;A:;a:;...`). `false` for a page that holds none:
     /// `empty_page_before_action` has that line. On a row: `long_view_before_action`.
     pub(in crate::pages) fn filter_line_before_action(&mut self, st: &St) -> Result<bool, Signal> {
-        if Self::on_long_view_action(st) {
+        if Self::on_long_view_call(st) {
             self.long_view_before_action(st)?;
             return Ok(true);
         }

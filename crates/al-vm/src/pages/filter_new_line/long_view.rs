@@ -1,9 +1,10 @@
 //! The page of `filter_new_line.rs` on the row where a refresh left it because the view has more rows after that row than its
 //! loads reach, 40 or more (`FilterLine::long_view`). `Visible()`, `Enabled()` and `Editable()` answer there without a trigger
-//! or a move, and an action runs with Rec on that row; after it the page reads the view again and stays on the row
+//! or a move, and an action runs with Rec on that row; after it the page reads the view again and stays on the row. A second
+//! SetValue may filter to a view without rows: the page goes to its line (`filter_line_refresh`)
 //! (assumption `list-filter-refresh-long-view-calls`). A move ends the state: the calls after it have no cell. Entry points:
-//! `on_long_view` and `long_view_action_ruled` (by `filter_line_call_begins`), `on_long_view_action` (by `empty_page_shape`),
-//! `long_view_before_action` and `long_view_after_action` (by `action.rs`).
+//! `on_long_view`, `long_view_call_ruled` and `long_view_server_to_row` (by `filter_line_call_begins`), `on_long_view_call`
+//! (by `empty_page_shape` and `filter_line_refresh`), `long_view_before_action` and `long_view_after_action` (by `action.rs`).
 
 use super::*;
 
@@ -29,9 +30,9 @@ impl Session {
             && !self.others_run_row_triggers(st)
     }
 
-    /// Whether an action there has a rule. The cells read a view in the ascending primary key, without marks, and their row
-    /// triggers do not read xRec.
-    pub(super) fn long_view_action_ruled(&self, st: &St, line: &FilterLine) -> Result<bool, Signal> {
+    /// Whether an action or a SetValue there has a rule. The cells read a view in the ascending primary key, without marks, and
+    /// their row triggers do not read xRec.
+    pub(super) fn long_view_call_ruled(&self, st: &St, line: &FilterLine) -> Result<bool, Signal> {
         Ok(self.on_long_view(st, line)? && self.in_plain_primary_key(st) && !self.row_triggers_read_xrec(st))
     }
 
@@ -41,8 +42,8 @@ impl Session {
         r.key == 0 && r.ascending && r.field_descending == 0 && !r.marked_only
     }
 
-    /// An action with a rule there is running.
-    pub(in crate::pages) fn on_long_view_action(st: &St) -> bool {
+    /// An action or a SetValue with a rule there is running.
+    pub(in crate::pages) fn on_long_view_call(st: &St) -> bool {
         st.borrow()
             .filter_line
             .as_ref()
@@ -53,6 +54,24 @@ impl Session {
     /// read is the one before every action on a row (`read_row_before_action`) (corpus-pr3052:"HLV Action Tests": RecNew_40_ReadRec_OnFirstRow `R1;R1;A1/1`, Both_40_ReadRec_OnFirstRow
     /// `R1;A1/1`).
     pub(super) fn long_view_before_action(&mut self, st: &St) -> Result<(), Signal> {
+        self.long_view_server_to_row(st)?;
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?.object;
+        let start = CallStart {
+            watch: Some(self.watch_table(table, &rec)),
+            first: self.find_row(&rec, "<")?.is_none(),
+            ..CallStart::of(&rec)
+        };
+        if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.at_call = Some(start);
+        }
+        Ok(())
+    }
+
+    /// The server goes to the row the page stands on and reads it when it stands on another one, also before the OnValidate of
+    /// a second SetValue (corpus-pr3052:"HLV Property Tests": the ThenNoRow cells of 40 rows and more, RecNew `R1;V;v;W;W;`,
+    /// Both `V;v;W;C_;W;C_;`).
+    pub(super) fn long_view_server_to_row(&mut self, st: &St) -> Result<(), Signal> {
         let Some(mut line) = st.borrow().filter_line.clone() else {
             return Ok(());
         };
@@ -67,12 +86,6 @@ impl Session {
         if !line.server_on_cursor() {
             self.client_read(st, &mut line, &row)?;
         }
-        let table = self.table(&rec)?.object;
-        line.at_call = Some(CallStart {
-            watch: Some(self.watch_table(table, &rec)),
-            first: self.find_row(&rec, "<")?.is_none(),
-            ..CallStart::of(&rec)
-        });
         st.borrow_mut().filter_line = Some(line);
         Ok(())
     }

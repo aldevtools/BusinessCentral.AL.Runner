@@ -324,7 +324,7 @@ impl Session {
                     || ROW_TRIGGERS.map(|t| self.declares(st, t)) == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t))
             }
             TestCall::Write(_) if matches!(line.stood, Stood::Started(_)) => false,
-            TestCall::Other(Invoke) if !on_line => on_control && self.long_view_action_ruled(st, &line)?,
+            _ if change && !on_line => on_control && !types_field && self.long_view_call_ruled(st, &line)?,
             _ => on_line && change && !types_field && !own_list && on_control,
         };
         // The id New() owes: every step takes it, one that leaves the line as well, and a typed value where code can see it.
@@ -369,6 +369,9 @@ impl Session {
         }
         if !on_line && change {
             assume(Assumption::ListFilterRefreshLongViewCalls);
+            if matches!(call, TestCall::Write(_)) {
+                self.long_view_server_to_row(st)?;
+            }
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
             line.long_view &= change;
@@ -595,13 +598,12 @@ impl Session {
 
     fn filter_line_refresh(&mut self, st: &St, start: &ValidateStart, without_curr: bool) -> Result<bool, Signal> {
         use CurrPageSave::{SaveRecord, Update};
+        let on_row = Self::on_long_view_call(st);
         let on_line = {
             let s = st.borrow();
             s.open
                 && s.test_open_edit()
-                && s.cursor == Cursor::NewLine
-                && s.placeholder_line
-                && s.new_line
+                && (on_row || (s.cursor == Cursor::NewLine && s.placeholder_line && s.new_line))
                 && !s.dirty
                 && (s.window.is_empty() || s.filter_line.is_some())
                 && s.parts.is_empty()
@@ -624,8 +626,8 @@ impl Session {
             ([SaveRecord, Update(false)] | [Update(true)], (false, true, true)) => false,
             _ => return Ok(false),
         };
-        // On the line of an earlier such refresh the state is the history of the calls.
-        let again = self.on_filter_line(st);
+        // On the line of an earlier such refresh, or the row it left the page on, the state is the history of the calls.
+        let again = on_row || self.on_filter_line(st);
         if !page_ok
             || find
             || next
@@ -669,8 +671,9 @@ impl Session {
             return Ok(false);
         }
         let rows = self.view_row_count(st)?;
-        // Not measured: a view without rows after SaveRecord or `Update(true)`. The page keeps its refresh.
-        if rows == 0 && !stays {
+        // Not measured: a view without rows after SaveRecord or `Update(true)`, and one with rows from the row of a long view.
+        // The page keeps its refresh.
+        if (rows == 0 && !stays) || (rows > 0 && on_row) {
             return Ok(false);
         }
         let earlier = st.borrow_mut().filter_line.take();
@@ -731,6 +734,7 @@ impl Session {
                 && now.iter().all(single)
                 && !self.engine().object_facts[object].has_source_table_view
         };
+        line.long_view &= rows > 0;
         line.main_refuses |= rows > 0 && !(own[0] && own[1]);
         if !(unchanged || (rows > 0 && !again && pinned_set && pinned_view)) {
             self.id_or_owed(st, &mut line);
