@@ -140,3 +140,30 @@ fn clear_all_of_a_bound_instance_with_a_codeunit_global_is_served() {
     );
     assert_eq!(got, "C");
 }
+
+/// The shared rule takes a global by its declared type: a Variant, or an array of Variant, that holds a bound instance
+/// is not measured and keeps the refusal.
+#[test]
+fn clear_all_of_a_variant_global_that_holds_a_bound_instance_is_refused() {
+    for (global, assign, why) in [
+        ("V: Variant", "V := S;", "has a global that is not Text"),
+        (
+            "V: array[2] of Variant",
+            "V[2] := S;",
+            "is bound by BindSubscription (not pinned)",
+        ),
+    ] {
+        let src = format!(
+            "{OBJECTS} codeunit 50740 SubV {{ EventSubscriberInstance = Manual; var N: Integer;
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'OnPing', '', false, false)]
+                local procedure OnPing(var Hits: Text) begin Hits += Format(N); end; }}
+            codeunit 50741 Holder {{ var {global}; P: Codeunit Pub;
+                procedure F(): Text var S: Codeunit SubV;
+                begin {assign} BindSubscription(S); ClearAll(); exit(P.Ping()); end; }}"
+        );
+        match al_testkit::run_in(&src, "Holder", "F") {
+            Err(Signal::Unsupported(m)) => assert!(m.contains(why), "{global}: {m}"),
+            other => panic!("{global}: expected a refusal, got {other:?}"),
+        }
+    }
+}

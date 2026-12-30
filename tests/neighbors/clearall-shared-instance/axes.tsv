@@ -1,4 +1,5 @@
-# gate: al-vm/src/clear_shared_codeunit/shared_instance.rs, shared_instance_owner, reset_measured and holds_shared_link
+# gate: al-vm/src/clear_shared_codeunit/shared_instance.rs, clear_all_shared_instance, shared_instance_owner, reset_measured and holds_shared_link
+variant global	cells	false
 owner kind	rule
 holder	rule
 bound instance	rule

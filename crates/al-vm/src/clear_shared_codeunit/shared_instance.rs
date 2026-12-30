@@ -117,14 +117,13 @@ impl Session {
     }
 
     /// Resets the instances `v`, the value of global `slot` of `owner`, holds in place, when the rule covers all of them, and
-    /// says whether it did. An array has one dimension and is reset element by element, every element covered, shared or not
-    /// (cells A06 and E4).
+    /// says whether it did. The global is declared a codeunit or an Interface, or an array of them: a Variant holds the same
+    /// instance but is not measured as the global `ClearAll()` clears. An array has one dimension and is reset element by
+    /// element, every element covered, shared or not (cells A06 and E4).
     pub(crate) fn clear_all_shared_instance(&mut self, owner: usize, slot: usize, v: &Value) -> Result<bool, Signal> {
-        let one_dimension = match &self.engine.program.objects[owner].globals[slot].ty {
-            RtType::Array(dims, _) => dims.len() == 1,
-            _ => true,
-        };
-        if !one_dimension || !self.shared_instance_owner(owner) {
+        let ty = &self.engine.program.objects[owner].globals[slot].ty;
+        let measured_type = holds_instances(ty) && !matches!(ty, RtType::Array(dims, _) if dims.len() != 1);
+        if !measured_type || !self.shared_instance_owner(owner) {
             return Ok(false);
         }
         let reach = self.reach(v);

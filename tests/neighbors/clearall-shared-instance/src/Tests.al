@@ -169,3 +169,94 @@ codeunit 79912 "CSN Extension Tests"
         Obs(Format(X.Get()));
     end;
 }
+
+// A Variant global that holds a bound instance is refused: each test has its own codeunit.
+codeunit 79913 "CSN Variant Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Variant_HoldsBound()
+    var
+        Owner: Codeunit "CSN Variant Owner";
+        X: Codeunit "CSN Bound Value";
+    begin
+        Owner.Keep(X);
+        Owner.Wipe();
+        Error('OBS[%1]', Owner.Assigned());
+    end;
+}
+
+codeunit 79914 "CSN Variant Array Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure VariantElement_HoldsBound()
+    var
+        Owner: Codeunit "CSN Variant Owner";
+        X: Codeunit "CSN Bound Value";
+    begin
+        Owner.KeepElement(X);
+        Owner.Wipe();
+        Error('OBS[%1]', Owner.ElementAssigned());
+    end;
+}
+
+codeunit 79930 "CSN Variant Bound"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        N: Integer;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CSN Publisher", 'OnPing', '', false, false)]
+    local procedure OnPing()
+    begin
+        N += 1;
+    end;
+}
+
+codeunit 79932 "CSN Bound Value"
+{
+    var
+        Sub: Codeunit "CSN Variant Bound";
+
+    procedure Bind(): Codeunit "CSN Variant Bound"
+    begin
+        BindSubscription(Sub);
+        exit(Sub);
+    end;
+}
+
+codeunit 79931 "CSN Variant Owner"
+{
+    var
+        V: Variant;
+        A: array[2] of Variant;
+
+    procedure Keep(var X: Codeunit "CSN Bound Value")
+    begin
+        V := X.Bind();
+    end;
+
+    procedure KeepElement(var X: Codeunit "CSN Bound Value")
+    begin
+        A[2] := X.Bind();
+    end;
+
+    procedure Wipe()
+    begin
+        ClearAll();
+    end;
+
+    procedure Assigned(): Boolean
+    begin
+        exit(V.IsCodeunit);
+    end;
+
+    procedure ElementAssigned(): Boolean
+    begin
+        exit(A[2].IsCodeunit);
+    end;
+}
