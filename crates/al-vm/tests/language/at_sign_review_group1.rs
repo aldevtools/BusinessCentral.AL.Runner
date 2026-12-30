@@ -183,8 +183,9 @@ fn the_main_temporary_integer_primary_key_sequence_keeps_running() {
     assert!(al_testkit::run_in(SRC, "At Sign Review Group1", "MainIntegerPrimaryKeySequence").is_ok());
 }
 
-// BC 28 cell `PrimaryKeyCopy` (12500-group1-cells-3.md, "cells 4"): these statements on BC give 1|2|2|2, so the
-// database set on the Integer key narrows another variable and the temporary take-back removes it for every variable.
+// Cell `PrimaryKeyCopy`, measured on a local BC for al-runner issue 12500 (assumption `group-one-set-every-call`; no
+// corpus case yet): these statements give 1|2|2|2, so the database set on the Integer key narrows another variable and
+// the temporary take-back removes it for every variable.
 #[test]
 fn a_temporary_take_back_after_a_copy_removes_the_database_set() {
     let r = al_testkit::run_in(SRC, "At Sign Review Group1", "DatabaseIntegerPrimaryKeyCopy");
@@ -196,8 +197,8 @@ fn the_exact_temporary_sequence_still_runs() {
     assert!(al_testkit::run_in(SRC, "At Sign Review Group1", "ExactSequence").is_ok());
 }
 
-// BC 28 cells `Setter` and `SetterCounts` (12500-group1-cells-3.md, "cells 4"): the database set '<>@' applies to the
-// temporary reader, so its FindSet finds no row and errors; the counts are 0|No|0|0 on BC.
+// Cells `Setter` and `SetterCounts` of the same measurement (assumption `group-one-set-every-call`): the database set
+// '<>@' applies to the temporary reader, so its FindSet finds no row and errors; the counts are 0|No|0|0 on BC.
 #[test]
 fn a_temporary_reader_sees_the_set_of_a_database_setter() {
     let r = al_testkit::run_in(SRC, "At Sign Review Group1", "DatabaseSetter");

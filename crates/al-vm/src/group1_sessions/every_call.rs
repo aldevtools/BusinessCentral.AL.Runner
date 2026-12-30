@@ -142,7 +142,8 @@ impl Session {
 
     /// What the call `op` reads where SetView, SetRecFilter or CopyFilter made the set `e` ([`MadeIn::View`]): the set where a
     /// rule serves the call, else the variable's own filters. It refuses nothing, and a call the set cannot change is not
-    /// marked. DeleteAll and ModifyAll are always filtered, also where the write raises a global database trigger.
+    /// marked. DeleteAll and ModifyAll are always filtered, also where the write raises a global database trigger; on a table
+    /// with no row they have nothing to filter and are not marked (every test of one codeunit starts with them).
     pub(super) fn view_set_use(&self, rec: &Rec, (table, e): (u32, &Entry), op: Group1Op, args: &[Value]) -> Group1Use {
         let own = group1_signature(&rec.borrow());
         let writes = matches!(
@@ -151,7 +152,11 @@ impl Session {
                 | Group1Op::RecordRef("SetView" | "SetRecFilter")
         );
         let blind = keyed(op) || reads_no_set(op) || no_row_no_filter_read(op);
-        if own == e.signature || writes || blind {
+        let every_row = matches!(
+            op,
+            Group1Op::Record(RecordOp::DeleteAll | RecordOp::ModifyAll) | Group1Op::RecordRef("DeleteAll")
+        );
+        if own == e.signature || writes || blind || every_row && self.database_table_is_empty(rec) {
             return Group1Use::Own;
         }
         if e.taken_back() {
@@ -169,6 +174,15 @@ impl Session {
             step: LoopStep::Other,
             asks: None,
         }
+    }
+
+    /// `rec` is a database record, and its table has no row.
+    pub(super) fn database_table_is_empty(&self, rec: &Rec) -> bool {
+        let Ok(t) = self.table(rec) else {
+            return false;
+        };
+        let cx = self.cx_for(rec, &t);
+        !rec.borrow().temporary && cx.is_ok_and(|cx| self.store.count(&cx, &t, &[]).ok() == Some(0))
     }
 
     /// The one condition that keeps `op` refused; `None`: it is served.

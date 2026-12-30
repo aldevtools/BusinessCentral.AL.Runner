@@ -966,6 +966,13 @@ codeunit 50192 G
         for I := 1 to 4 do if B.Get(I) then N := N * 10 + I;
     end;
 
+    procedure NoRows()
+    var A: Record "LT G1 Triggered"; B: Record "LT G1 Triggered";
+    begin
+        A.FilterGroup(1); A.SetView('where(Id=filter(2..3))'); A.FilterGroup(0);
+        B.DeleteAll(); B.ModifyAll(Tag, 1);
+    end;
+
     procedure Modifies() N: Integer
     var B: Record "LT G1 Triggered"; I: Integer;
     begin
@@ -985,6 +992,14 @@ fn delete_all_and_modify_all_read_a_set_of_views_with_the_database_trigger_on() 
         assert_eq!(int(b.run_in("G", p)), want, "{p}");
         assert!(!al_builtins::assumptions::take_hits().is_empty(), "{p}");
     }
+}
+
+// A table with no row has nothing for the set to filter: the delete and the modify are not marked.
+#[test]
+fn delete_all_under_a_set_of_views_on_a_table_with_no_row_is_not_marked() {
+    al_builtins::assumptions::clear_hits();
+    Built::from_source(TRIGGERED_VIEW).run_in("G", "NoRows");
+    assert!(al_builtins::assumptions::take_hits().is_empty());
 }
 
 // Issue 12500, cell C9RefRecordId.

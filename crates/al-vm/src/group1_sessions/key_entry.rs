@@ -88,19 +88,7 @@ impl Session {
             }
             None => false,
         };
-        if !holds_entry || rec.borrow().temporary {
-            return false;
-        }
-        let Ok(t) = self.table(rec) else {
-            return false;
-        };
-        let Ok(cx) = self.cx_for(rec, &t) else {
-            return false;
-        };
-        let Ok(store) = self.store_for(rec) else {
-            return false;
-        };
-        store.count(&cx, &t, &[]).ok() == Some(0)
+        holds_entry && self.database_table_is_empty(rec)
     }
 }
 
