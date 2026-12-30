@@ -3,8 +3,9 @@
 //! not refused (corpus: FieldNoGlobalFilter.al, PR 1751, FieldNoGlobalFilterForms.al, and the matrix of PR 2363). The
 //! calls that already ran before stay clean passes; only the call that needs the exception carries the assumption mark.
 //! Tables with a subscriber, triggers of their own or table extensions (any number), keys of any length, and filters on a Guid, Code,
-//! Date or table extension field are measured by `FieldNoGlobalFilterMatrixKeys.al` (PR 2363) and run through the assumption. The
-//! shapes no cell measures (a Duration filter, several table extensions with a trigger or a subscriber) keep the refusal.
+//! Date or table extension field are measured by `FieldNoGlobalFilterMatrixKeys.al` (PR 2363) and run through the assumption.
+//! `FieldNo` under a Duration set answers the field number on a local BC (standalone app, 2026-12-30), through the entry
+//! `group-one-set-every-call`.
 
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
@@ -230,7 +231,7 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_DurationFilter_StaysRefused()
+    procedure Fresh_DurationFilter_ReturnsFieldNumber()
     var R: Record "FN Row Duration"; Fresh: Record "FN Row Duration";
     begin
         R.FilterGroup(1);
@@ -259,17 +260,17 @@ fn field_no_on_a_table_with_an_integer_global_filter_runs_and_marks_only_the_exc
     for (name, outcome, marks) in &o {
         let (want_pass, want_marks) = match name.as_str() {
             "Setter_Group0AndGroup1" | "Fresh_AfterFilterTakenBack" => (true, vec![]),
-            n if n.ends_with("_StaysRefused") => (false, vec![]),
+            "Fresh_DurationFilter_ReturnsFieldNumber" => (
+                true,
+                vec![
+                    Assumption::GroupOneFilterFormsOtherVariable,
+                    Assumption::GroupOneSetEveryCall,
+                ],
+            ),
             _ => (true, marked.clone()),
         };
         assert_eq!(*outcome == Outcome::Pass, want_pass, "{name}: {o:?}");
-        // A test that runs after the refused Duration test carries the runner's own `ran-after-refused-step` mark.
-        let own: Vec<_> = marks
-            .iter()
-            .filter(|m| **m != Assumption::RanAfterRefusedStep)
-            .cloned()
-            .collect();
-        assert_eq!(own, want_marks, "{name}: {o:?}");
+        assert_eq!(*marks, want_marks, "{name}: {o:?}");
     }
 }
 
