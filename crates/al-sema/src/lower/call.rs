@@ -1,5 +1,6 @@
 //! Lowering of calls.
 use super::*;
+use al_builtins::assumptions::Assumption;
 use al_syntax::ast::NodeText;
 
 /// Whether `r` is the bare name `CurrPage`.
@@ -1236,7 +1237,7 @@ impl Lowerer<'_> {
     fn enum_receiver(&mut self, r: &SyntaxNode, id: &str) -> L<Box<ir::Arg>> {
         let object = if let Some(Res::NamespacedEnumReceiver(ei)) = self.res(r) {
             let ei = *ei;
-            self.assume(al_builtins::assumptions::Assumption::NamespacedEnumReceiver);
+            self.assume(Assumption::NamespacedEnumReceiver);
             ei
         } else {
             let Ty::Enum(name) = self.ty_of(r) else {
