@@ -39,7 +39,7 @@ pub struct AlError {
     pub text_hits: crate::assumptions::HitBits,
     /// The read denial that ended a page open (al-vm `pages/open/read_denial.rs`): an `asserterror` in a shallower frame
     /// turns the error into the page's close error.
-    pub page_open_denial: Option<PageOpenDenial>,
+    pub page_open_denial: Option<Box<PageOpenDenial>>,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
     /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
     /// `commit_builtin`, assumption `autorollback-commit-error-code`).

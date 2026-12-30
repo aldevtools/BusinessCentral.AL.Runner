@@ -44,7 +44,7 @@ impl Session {
             withheld: None,
         };
         if !own {
-            e.page_open_denial = Some(denial);
+            e.page_open_denial = Some(Box::new(denial));
             return Ok(Err(Signal::Error(e)));
         }
         denial.depth = self.call_stack.len();
@@ -55,7 +55,7 @@ impl Session {
             let message = std::mem::replace(&mut e.message, refusal.message);
             denial.withheld = Some(Box::new((message, code)));
         }
-        e.page_open_denial = Some(denial);
+        e.page_open_denial = Some(Box::new(denial));
         Err(Signal::Error(e))
     }
 
@@ -127,6 +127,8 @@ impl Session {
     }
 
     /// An `asserterror` caught `e`: a page open's read denial from a deeper frame is the page's close error.
+    // Out of line: the caller is the statement executor, whose frame every AL call pays for.
+    #[inline(never)]
     pub(crate) fn close_page_of_read_denial(&mut self, e: &mut AlError) {
         let Some(denial) = e.page_open_denial.take() else {
             return;
