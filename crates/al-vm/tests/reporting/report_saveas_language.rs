@@ -20,6 +20,9 @@ codeunit 50991 "SL Log"
     procedure SetMode(M: Text; L: Integer) begin Mode := M; Lang := L; end;
     procedure GetMode(): Text begin exit(Mode); end;
     procedure GetLang(): Integer begin exit(Lang); end;
+    var Stored: Report "SL Fmt";
+    procedure StoreGerman() begin Stored.Language := 1031; end;
+    procedure RunStored() begin Stored.UseRequestPage(false); Stored.Run(); end;
 }
 
 report 50992 "SL Report"
@@ -44,6 +47,8 @@ report 50992 "SL Report"
 
 report 50994 "SL Fmt"
 {
+    DefaultLayout = RDLC;
+    RDLCLayout = './sl.rdl';
     dataset
     {
         dataitem(T; "SL Row")
@@ -312,6 +317,101 @@ codeunit 50993 "SL Tests"
         Save();
         exit(L.Take());
     end;
+
+    local procedure RunGerman(var Rpt: Report "SL Fmt")
+    begin
+        Rpt.Language := 1031;
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+    end;
+
+    procedure FirstRun(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        RunGerman(Rpt);
+        exit('ran');
+    end;
+
+    procedure SecondRun(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        RunGerman(Rpt);
+        Rpt.Run();
+    end;
+
+    procedure ExecuteAfterRun(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        RunGerman(Rpt);
+        Rpt.Execute('');
+    end;
+
+    procedure SaveAfterRun(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        RunGerman(Rpt);
+        exit(SaveFmt(Rpt));
+    end;
+
+    procedure RunWithRequestPage(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        Rpt.Language := 1031;
+        Rpt.UseRequestPage(true);
+        Rpt.Run();
+    end;
+
+    procedure PrintGerman(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        Rpt.Language := 1031;
+        Rpt.Print('');
+    end;
+
+    procedure RunInsideReport(): Text
+    var
+        Outer: Report "SL Outer";
+        L: Codeunit "SL Log";
+    begin
+        L.StoreGerman();
+        Outer.UseRequestPage(false);
+        Outer.Run();
+    end;
+
+    procedure CallerAfterInitLanguage(): Text
+    var
+        Rpt: Report "SL Init";
+    begin
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+        exit(Format(true));
+    end;
+}
+
+report 50997 "SL Outer"
+{
+    ProcessingOnly = true;
+    trigger OnPreReport()
+    var
+        L: Codeunit "SL Log";
+    begin
+        L.RunStored();
+    end;
+}
+
+report 50998 "SL Init"
+{
+    ProcessingOnly = true;
+    trigger OnInitReport()
+    begin
+        CurrReport.Language := 1031;
+    end;
 }
 "#;
 
@@ -406,6 +506,31 @@ fn unpinned_variable_cultures_are_refused() {
     assert_refused("VariableRegionOther", "fr-FR");
     assert_refused("VariableLanguageAndRegion", "de-DE");
     assert_refused("GlobalLanguageLabels", "Labels");
+}
+
+/// The variable's own Language is served in its first outermost Run without a request page (corpus PR 3103 "Test Report
+/// Language Start"/RunVariable1031_InitNone_NoRegion). Every later or other start of that variable is not measured.
+#[test]
+fn only_the_first_run_of_a_variable_with_a_language_is_served() {
+    assert_eq!(text(al_testkit::run_in(FIXTURE, "SL Tests", "FirstRun")), "ran");
+    let other_start = "only Language 1031 in session";
+    assert_refused("SecondRun", other_start);
+    assert_refused("ExecuteAfterRun", other_start);
+    assert_refused("RunWithRequestPage", other_start);
+    // A Print of this report is refused before its language is looked at.
+    assert_refused("PrintGerman", "Report.Print");
+    assert_refused("RunInsideReport", other_start);
+    assert_refused("SaveAfterRun", "a Run or Execute used");
+}
+
+/// The language OnInitReport set leaves with the run (corpus PR 2444 "LT RLN Tests" RLN_AloneSaveAs_OnInitReport_*): the
+/// caller formats in its own language again.
+#[test]
+fn a_language_set_in_oninitreport_leaves_with_the_run() {
+    assert_eq!(
+        text(al_testkit::run_in(FIXTURE, "SL Tests", "CallerAfterInitLanguage")),
+        "Yes"
+    );
 }
 
 /// corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns Language_Set1031_FormatAndColumns and corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS: `CurrReport.Language := 1031`
