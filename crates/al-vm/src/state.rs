@@ -990,6 +990,8 @@ pub(crate) struct ReportState {
     pub(crate) curr_report_language: Option<i32>,
     /// `CurrReport.FormatRegion` of the report started by `Run` or `RunModal` (empty text until a trigger sets it).
     pub(crate) format_region: Option<String>,
+    /// A trigger of this run set `format_region` after `CurrReport.Language`.
+    pub(crate) region_after_language: bool,
     /// `Language` and `FormatRegion` set on a report variable outside a run, by variable (`reports.rs` `variable_culture`):
     /// the language, the region, and whether a SaveAs already used them.
     pub(crate) variable_culture: Vec<VariableCulture>,
