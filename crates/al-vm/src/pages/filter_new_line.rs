@@ -495,7 +495,7 @@ impl Session {
             s.control_onvalidate.is_some()
                 && s.filter_line
                     .as_ref()
-                    .is_some_and(|l| l.running && !l.main_refuses && l.below_rows())
+                    .is_some_and(|l| l.running && !l.opened && !l.main_refuses && l.below_rows())
         };
         if leaves { self.leave_filter_line(st) } else { Ok(()) }
     }
