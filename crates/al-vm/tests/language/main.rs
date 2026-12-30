@@ -146,6 +146,7 @@ mod format_auto_format_field;
 mod format_auto_format_procedure;
 mod format_comma_thousand_undefined;
 mod format_datetime_year_width;
+mod format_decimal_field_regions;
 mod format_decimal_field_strings;
 mod format_empty_json_array;
 mod format_fieldref_standard;

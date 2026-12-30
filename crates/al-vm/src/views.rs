@@ -1033,6 +1033,7 @@ impl Session {
         }
         if key.is_some() || !keep_unnamed {
             r.key = key.unwrap_or(0);
+            r.get_table_lookup_key = false;
         }
         // A view that names no ORDER keeps the direction
         // (corpus:"Probe Record View Copy Mark"/SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage, SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage).
