@@ -7,3 +7,5 @@ rows of the table	rule
 record state	rule
 temporary by	rule
 object that runs the move	rule
+argument of a by-value Variant parameter	cells	procedure result|codeunit method result|interface method result|ternary of record results
+named return value used directly	cells	with and without exit

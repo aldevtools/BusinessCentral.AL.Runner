@@ -104,3 +104,12 @@ VBG Tests::T02_TernaryRecordArmNotTaken	ASSUMED variant-move-keeps-table (corpus
 VBG Tests::T03_TernaryRecordArmTaken	ASSUMED variant-move-keeps-table (corpus PR 3030)
 VBG Tests::T04_TernaryConstantArmFromAssigned	ASSUMED variant-move-keeps-table (corpus PR 3030)
 VBG Tests::T05_TernaryOfTwoRecords	PINNED corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable the same value as main, whose flag comes from the refused test before it
+P Res Tests::CodeunitCallee_ProcResult_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Res Tests::CodeunitResult_Param_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Res Tests::GetFind_OwnRec	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Res Tests::IfaceParam_Empty	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Res Tests::IfaceParam_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Res Tests::NamedFromVariant_GetTable_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Res Tests::NamedVar_ByValueParam_NoExit_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Res Tests::TernaryResults_Param_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Res Tests::GetFind_Variable	PINNED corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable the same value as main, whose flag comes from the refused test before it

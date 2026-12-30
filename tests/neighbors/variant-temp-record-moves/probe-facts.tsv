@@ -45,3 +45,9 @@ object that runs the move	page	corpus-pr3030:"LT VTM Move Tests"/HolderPageProce
 object that runs the move	report	corpus-pr3030:"LT VTM Move Tests"/HolderReportProcedure
 object that runs the move	report trigger	corpus-pr3030:"LT VTM Move Tests"/HolderReportTrigger
 object that runs the move	table trigger	corpus-pr3030:"LT VTM Move Tests"/HolderTableTrigger
+argument of a by-value Variant parameter	procedure result	corpus-pr3030:"LT VTM Src Tests"/ProcResult_Param_Filled
+argument of a by-value Variant parameter	codeunit method result	corpus-pr3030:"LT VTM Src Tests"/CodeunitResult_Param_Filled
+argument of a by-value Variant parameter	interface method result	corpus-pr3030:"LT VTM Src Tests"/IfaceParam_Filled
+argument of a by-value Variant parameter	ternary of record results	corpus-pr3030:"LT VTM Src Tests"/TernaryResults_Param_Filled
+argument of a by-value Variant parameter	ternary of record variables	corpus-pr3030:"LT VTM Src Tests"/TernaryRecords_Param_Filled
+named return value used directly	with and without exit	corpus-pr3030:"LT VTM Src Tests"/NamedVar_GetTable_NoExit_Filled
