@@ -1397,6 +1397,11 @@ impl Session {
                 "a page control over a FlowField the session cannot read: BC leaves the control off the page",
             ))),
             // A license cap on the same read is unmeasured: it keeps the denial.
+            // A walk by a lookup key reads its lookups unchecked (`Session::lookup_walk_asked`).
+            Verdict::Deny { .. } if self.lookup_walk_reads(access, table, stack) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FlowfieldLookupKeyOrder);
+                Ok(())
+            }
             Verdict::Deny { .. }
                 if self.temporary_holder_reads(id, table, stack)
                     && (!self.engine.license_caps()

@@ -45,6 +45,29 @@ fn fitted(s: &str, length: i32) -> String {
     super::pad(cut, length)
 }
 
+/// fr-CH is measured on a Decimal only (corpus PR 3028): an Integer and a BigInteger keep the text without a region.
+#[test]
+fn whole_numbers_keep_their_text_under_fr_ch() {
+    for template in [
+        "<Integer Thousand>",
+        "<Sign><Integer Thousand,12>",
+        "<1000Character,.><Integer>",
+        "<Precision,1:1><Standard Format,0><Comma,;>",
+    ] {
+        for v in [Value::Integer(-1234567), Value::BigInteger(-1234567)] {
+            take_hits();
+            let got = text(&v, 0, template, Some("fr-CH"));
+            assert!(take_hits().is_empty(), "{template} is marked");
+            assert_eq!(got, text(&v, 0, template, None), "{template}");
+        }
+    }
+    let decimal = Value::Decimal(Decimal::from(-1234567));
+    assert_eq!(
+        text(&decimal, 0, "<Integer Thousand>", Some("fr-CH")),
+        "1\u{a0}234\u{a0}567"
+    );
+}
+
 #[test]
 fn region_separators_of_format_strings() {
     let mut wrong = Vec::new();
