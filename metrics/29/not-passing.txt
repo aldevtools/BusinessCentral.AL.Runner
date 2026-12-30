@@ -3742,7 +3742,6 @@
 79255 WordLayout_SaveAsHtml
 79255 WordLayout_SaveAsPdf
 79255 WordLayout_SaveAsWord
-79257 QD_TextRdlc_SaveAsHtml_EmptyParameters_RequestPageXml
 79257 QD_TextRdlc_SaveAsHtml_RequestPageXml
 79257 QD_TextRdlc_SaveAsXml_RequestPageXml
 79257 TextRdlc_SaveAsExcel
