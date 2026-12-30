@@ -121,11 +121,18 @@ pub(crate) struct EffectLog {
     open: u32,
     /// Entries were dropped since the list was last empty (`MAX_ENTRIES`).
     overflowed: bool,
+    /// How many DeleteAll and Truncate calls the session made on stored tables.
+    set_deletes: u64,
 }
 
 impl EffectLog {
     pub(crate) fn counts(&self) -> Counts {
         self.counts
+    }
+
+    /// The number of DeleteAll and Truncate calls on stored tables so far, also those that matched no row.
+    pub(crate) fn set_deletes(&self) -> u64 {
+        self.set_deletes
     }
 
     /// Whether a mark is open: the one branch a dispatch point pays when none is.
@@ -221,6 +228,9 @@ impl EffectLog {
     #[inline]
     pub(crate) fn write(&mut self, table: u32, kind: TxWriteKind, before: u64, after: u64) {
         self.counts.writes += 1;
+        if matches!(kind, TxWriteKind::DeleteAll | TxWriteKind::Truncate) {
+            self.set_deletes += 1;
+        }
         self.push(Entry::Write {
             table,
             kind,

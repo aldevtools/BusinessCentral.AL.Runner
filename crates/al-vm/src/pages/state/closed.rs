@@ -326,6 +326,7 @@ closed_check! {
     running_action: running_action.is_none(),
     set_controls: set_controls.is_empty(),
     assist_writes: assist_writes.is_none(),
+    assist_set_deletes: *assist_set_deletes == 0,
     inserted_assist_key: inserted_assist_key.is_none(),
     assist_position: untouched(assist_position),
     agr_row: agr_row.is_none(),

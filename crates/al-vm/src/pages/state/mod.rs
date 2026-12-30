@@ -1273,6 +1273,8 @@ pub struct PageState {
     pub set_controls: Vec<usize>,
     /// The two successful host writes measured before a linked CardPart key AssistEdit.
     pub assist_writes: Option<crate::pages::part_assist_edit::AssistWrites>,
+    /// `EffectLog::set_deletes` at the first of these writes.
+    pub assist_set_deletes: u64,
     /// The linked key inserted by the part's AssistEdit, independent of the displayed fields.
     pub inserted_assist_key: Option<(usize, Value)>,
     /// A linked Marker update or an empty First leaves the replacement blank until repositioned (corpus PRs 2428 and 3065).

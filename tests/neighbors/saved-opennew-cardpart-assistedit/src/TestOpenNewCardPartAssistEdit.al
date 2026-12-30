@@ -1816,26 +1816,381 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         CheckUnlinkedKey(Host);
     end;
 
+    // The cells of corpus PR 3104 without a DeleteAll after the page opened (its build D, and N without the sibling
+    // row), removal by Delete. The corpus tests AssistCell_<State>_<Step> also hold the DeleteAll cells, which are not
+    // served. Expected values: "<result> <part> <stored DETAIL-A><stored DETAIL-B>", the letters of that file.
+
     [Test]
-    procedure MoveOnShownRowWithPartFilterSetDropsLink()
-    // CLAIM: Runner only: First on a shown replacement row while a part test filter is set forgets the
-    // special link, also after the filter is removed. A kept link would show the stored row after the next
-    // Delete and key action, or keep the row at the First after it. BC is not measured here.
+    procedure CellD_Shown_NoStep()
+    begin
+        CellD(false, 0, true, '- L as', 'ok L as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_PartFirst()
+    begin
+        CellD(false, 1, true, 'Y L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_PartNext()
+    begin
+        CellD(false, 2, true, 'N E ls', 'ok E as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_PartLast()
+    begin
+        CellD(false, 3, true, 'N L as', 'ok L as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_PartPrevious()
+    begin
+        CellD(false, 4, true, 'N E ls', 'ok E as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_PartGoToKeySame()
+    begin
+        CellD(false, 5, true, 'Y L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_PartGoToKeyOther()
+    begin
+        CellD(false, 6, true, 'N L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_HostFirst()
+    begin
+        CellD(false, 7, true, 'Y L as', 'ok L as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_HostNext()
+    begin
+        CellD(false, 8, true, 'Y Bs ls', 'dup Bs ns');
+    end;
+
+    [Test]
+    procedure CellD_Shown_HostNext_NoSibling()
+    begin
+        CellD(false, 8, false, 'Y E l-', 'ok E nk');
+    end;
+
+    [Test]
+    procedure CellD_Shown_HostGoToKeySame()
+    begin
+        CellD(false, 9, true, 'Y L as', 'ok L as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_HostGoToKeyOther()
+    begin
+        CellD(false, 10, true, 'Y Bs ls', 'dup Bs ns');
+    end;
+
+    [Test]
+    procedure CellD_Shown_HostGoToKeyOther_NoSibling()
+    begin
+        CellD(false, 10, false, 'Y E l-', 'ok E nk');
+    end;
+
+    [Test]
+    procedure CellD_Shown_PartFilterSet()
+    begin
+        CellD(false, 11, true, '- L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_PartFilterSetRemoved()
+    begin
+        CellD(false, 12, true, '- L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Shown_FailedMarker()
+    begin
+        CellD(false, 13, true, 'M L ns', '');
+    end;
+
+    [Test]
+    procedure CellD_Shown_HostClose()
+    begin
+        CellD(false, 14, true, '- X ls', 'closed X ns');
+    end;
+
+    [Test]
+    procedure CellD_Saved_NoStep()
+    begin
+        CellD(true, 0, true, '- L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_PartFirst()
+    begin
+        CellD(true, 1, true, 'Y L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_PartNext()
+    begin
+        CellD(true, 2, true, 'N L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_PartLast()
+    begin
+        CellD(true, 3, true, 'N L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_PartPrevious()
+    begin
+        CellD(true, 4, true, 'N L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_PartGoToKeySame()
+    begin
+        CellD(true, 5, true, 'Y L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_PartGoToKeyOther()
+    begin
+        CellD(true, 6, true, 'N L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_HostFirst()
+    begin
+        CellD(true, 7, true, 'Y L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_HostNext()
+    begin
+        CellD(true, 8, true, 'Y Bs ls', 'dup Bs ns');
+    end;
+
+    [Test]
+    procedure CellD_Saved_HostNext_NoSibling()
+    begin
+        CellD(true, 8, false, 'Y E l-', 'ok E nk');
+    end;
+
+    [Test]
+    procedure CellD_Saved_HostGoToKeySame()
+    begin
+        CellD(true, 9, true, 'Y L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_HostGoToKeyOther()
+    begin
+        CellD(true, 10, true, 'Y Bs ls', 'dup Bs ns');
+    end;
+
+    [Test]
+    procedure CellD_Saved_HostGoToKeyOther_NoSibling()
+    begin
+        CellD(true, 10, false, 'Y E l-', 'ok E nk');
+    end;
+
+    [Test]
+    procedure CellD_Saved_PartFilterSet()
+    begin
+        CellD(true, 11, true, '- L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_PartFilterSetRemoved()
+    begin
+        CellD(true, 12, true, '- L ls', 'ok A as');
+    end;
+
+    [Test]
+    procedure CellD_Saved_FailedMarker()
+    begin
+        CellD(true, 13, true, 'M E ns', '');
+    end;
+
+    [Test]
+    procedure CellD_Saved_HostClose()
+    begin
+        CellD(true, 14, true, '- X ls', 'closed X ns');
+    end;
+
+    local procedure CellD(Saved: Boolean; Step: Integer; WithSibling: Boolean; AfterStep: Text; AfterKey: Text)
     var
+        Header: Record "PAG ON Assist Header";
+        Detail: Record "PAG ON Assist Detail Row";
         Host: TestPage "PAG ON Assist Document";
+        Actual: Text;
     begin
         Initialize();
-        ShowReplacement(Host, false, false);
-        Host.Detail.Filter.SetFilter(Code, 'DETAIL-A');
-        Host.Detail.First();
-        Host.Detail.Filter.SetFilter(Code, '');
-        RemoveAnyDetail();
+        Header.Id := 2;
+        Header."Detail Code" := 'DETAIL-B';
+        Header.Insert();
+        if WithSibling then begin
+            Detail.Code := 'DETAIL-B';
+            Detail."Before Assist" := 'SIB';
+            Detail.Marker := 7;
+            Detail.Insert();
+        end;
+        InsertLinkedDetail(Host);
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        RemoveDetailA();
         Host.Detail.Code.AssistEdit();
-        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
-        RemoveAnyDetail();
-        if Host.Detail.First() then
-            Error('First kept the deleted row.');
+        if Saved then
+            if not Host.Detail.First() then
+                Error('First did not find the shown row.');
+
+        if Step = 13 then
+            RemoveDetailA();
+        ClearLastError();
+        if not TryCellStep(Host, Step, Actual) then
+            Actual := CellError();
+        Actual += ' ' + CellSnapshot(Host);
+        if Actual <> AfterStep then
+            Error('After the step: %1 instead of %2.', Actual, AfterStep);
+
+        if AfterKey <> '' then begin
+            RemoveDetailA();
+            ClearLastError();
+            Actual := 'ok';
+            if not TryRepeatKey(Host) then
+                Actual := CellError();
+            Actual += ' ' + CellSnapshot(Host);
+            if Actual <> AfterKey then
+                Error('After the key action: %1 instead of %2.', Actual, AfterKey);
+        end;
+        if TryCloseCellHost(Host) then;
+    end;
+
+    local procedure RemoveDetailA()
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        if Detail.Get('DETAIL-A') then
+            Detail.Delete();
+    end;
+
+    [TryFunction]
+    local procedure TryCellStep(var Host: TestPage "PAG ON Assist Document"; Step: Integer; var Result: Text)
+    begin
+        Result := '-';
+        case Step of
+            1:
+                Result := CellYesNo(Host.Detail.First());
+            2:
+                Result := CellYesNo(Host.Detail.Next());
+            3:
+                Result := CellYesNo(Host.Detail.Last());
+            4:
+                Result := CellYesNo(Host.Detail.Previous());
+            5:
+                Result := CellYesNo(Host.Detail.GoToKey('DETAIL-A'));
+            6:
+                Result := CellYesNo(Host.Detail.GoToKey('DETAIL-B'));
+            7:
+                Result := CellYesNo(Host.First());
+            8:
+                Result := CellYesNo(Host.Next());
+            9:
+                Result := CellYesNo(Host.GoToKey(1));
+            10:
+                Result := CellYesNo(Host.GoToKey(2));
+            11:
+                Host.Detail.Filter.SetFilter(Code, 'DETAIL-A');
+            12:
+                begin
+                    Host.Detail.Filter.SetFilter(Code, 'DETAIL-A');
+                    Host.Detail.Filter.SetFilter(Code, '');
+                end;
+            13:
+                TryMarker(Host);
+            14:
+                Host.Close();
+        end;
+    end;
+
+    [TryFunction]
+    local procedure TryCloseCellHost(var Host: TestPage "PAG ON Assist Document")
+    begin
         Host.Close();
+    end;
+
+    local procedure CellYesNo(Value: Boolean): Text
+    begin
+        if Value then
+            exit('Y');
+        exit('N');
+    end;
+
+    local procedure CellError(): Text
+    begin
+        case GetLastErrorText() of
+            'The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''DETAIL-A''':
+                exit('M');
+            'The record in table PAG ON Assist Detail Row already exists. Identification fields and values: Code=''DETAIL-B''':
+                exit('dup');
+            'The TestPage is not open.':
+                exit('closed');
+        end;
+        exit('[' + GetLastErrorText() + ']');
+    end;
+
+    local procedure CellSnapshot(var Host: TestPage "PAG ON Assist Document"): Text
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+        Part: Text;
+        Original: Text;
+        Sibling: Text;
+    begin
+        if not TryReadCellPart(Host, Part) then
+            Part := 'X';
+        case Part of
+            'DETAIL-A,1,LOCAL':
+                Part := 'L';
+            'DETAIL-A,1,DETAIL-A':
+                Part := 'A';
+            ',,':
+                Part := 'E';
+            'DETAIL-B,7,SIB':
+                Part := 'Bs';
+        end;
+        Original := 'n';
+        if Detail.Get('DETAIL-A') then
+            case Detail."Before Assist" + Format(Detail.Marker) of
+                'DETAIL-A1':
+                    Original := 'a';
+                'LOCAL1':
+                    Original := 'l';
+                else
+                    Original := '?';
+            end;
+        Sibling := '-';
+        if Detail.Get('DETAIL-B') then
+            case Detail."Before Assist" + Format(Detail.Marker) of
+                'SIB7':
+                    Sibling := 's';
+                'DETAIL-B1':
+                    Sibling := 'k';
+                else
+                    Sibling := '?';
+            end;
+        exit(Part + ' ' + Original + Sibling);
+    end;
+
+    [TryFunction]
+    local procedure TryReadCellPart(var Host: TestPage "PAG ON Assist Document"; var Part: Text)
+    begin
+        Part := Host.Detail.Code.Value() + ',' + Host.Detail.Marker.Value() + ',' + Host.Detail.AssistInput.Value();
     end;
 
     local procedure ShowReplacement(var Host: TestPage "PAG ON Assist Document"; UseMarker: Boolean; AllRows: Boolean)
