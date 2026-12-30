@@ -85,7 +85,7 @@ RLN Preview Cell Tests::OtherAppRendRdlc_Run	ASSUMED report-extension-layout-pro
 RLN Preview Cell Tests::RendRdlc_VariableRun	ASSUMED report-extension-layout-properties
 RLN Preview Cell Tests::RendRdlc_VariableRunModal	ASSUMED report-extension-layout-properties
 RLN Preview Cell Tests::RendWord_VariableRunModal	ASSUMED report-extension-layout-properties
-RLN Preview Cell Tests::RdlcWord_VariableRun	ASSUMED report-extension-layout-properties
-RLN Preview Cell Tests::WordRdlc_VariableRunModal	ASSUMED report-extension-layout-properties
-RLN Preview Cell Tests::DrRdlcRdlc_VariableRun	ASSUMED report-extension-layout-properties
-RLN Preview Cell Tests::DrExcelRdlc_VariableRunModal	ASSUMED report-extension-layout-properties
+RLN Preview Cell Tests::RdlcWord_VariableRun	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::WordRdlc_VariableRunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::DrRdlcRdlc_VariableRun	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::DrExcelRdlc_VariableRunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
