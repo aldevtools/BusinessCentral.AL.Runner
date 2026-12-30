@@ -81,9 +81,37 @@ pub(super) fn never_used(v: &Value) -> bool {
     matches!(v, Value::Library(_, cell) if matches!(&*node_handle(cell).borrow(), LibraryValue::Empty))
 }
 
+/// A JsonObject whose content is not pinned: every method on it, and its `Format`, is refused with `why`.
+pub fn unpinned_object(why: &'static str) -> Value {
+    partial_object(why, &[])
+}
+
+/// An [`unpinned_object`] of which the Text members `known` are measured: `Get` and `Contains` of one of those keys
+/// answer ([`handle_reading`]), and everything else stays refused.
+pub fn partial_object(why: &'static str, known: &[(&str, &str)]) -> Value {
+    let members = known.iter().map(|(key, text)| {
+        let value = Value::Text((*text).into());
+        (
+            (*key).to_string(),
+            super::new_handle(JsonNode::Scalar(Scalar::Val(value))),
+        )
+    });
+    let h = super::new_handle(JsonNode::Object(members.collect()));
+    super::adopt_children(&h);
+    if let LibraryValue::Json(c) = &mut *h.borrow_mut() {
+        c.unpinned = Some(why);
+    }
+    object_on("JsonObject", h)
+}
+
 /// The node of the Json variable `v`, giving a never-used JsonObject / JsonArray / JsonValue / JsonToken variable its
 /// empty content on first use.
 pub(super) fn handle_of(v: &Value) -> Result<Handle, Signal> {
+    handle_reading(v, None)
+}
+
+/// [`handle_of`] for a `Get` or `Contains` of `member`, which a [`partial_object`] that holds that key answers.
+pub(super) fn handle_reading(v: &Value, member: Option<&str>) -> Result<Handle, Signal> {
     let Value::Library(kind, cell) = v else {
         return unsupported(format!("{} used as a JSON handle", v.describe()));
     };
@@ -107,10 +135,13 @@ pub(super) fn handle_of(v: &Value) -> Result<Handle, Signal> {
         None => return unsupported(format!("{kind} handle holding {}", cell.borrow().describe())),
     };
     note_read(&node);
+    let holds = |n: &JsonNode| matches!(n, JsonNode::Object(kids) if kids.iter().any(|(k, _)| Some(&**k) == member));
     match &*node.borrow() {
         LibraryValue::Json(JsonCell {
-            unpinned: Some(why), ..
-        }) => return unsupported(*why),
+            node,
+            unpinned: Some(why),
+            ..
+        }) if !holds(node) => return unsupported(*why),
         LibraryValue::Json(_) => {}
         other => return unsupported(format!("{kind} handle holding {}", other.describe())),
     }

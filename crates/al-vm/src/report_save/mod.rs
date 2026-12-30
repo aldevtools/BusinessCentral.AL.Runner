@@ -32,6 +32,7 @@ mod cells_items;
 mod cells_platform_first;
 mod cells_rgba_trees;
 mod document_ready;
+pub(crate) use document_ready::object_payload;
 mod errors;
 mod events;
 mod fact_report;

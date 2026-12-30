@@ -2521,11 +2521,11 @@ impl Session {
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
                 if let SaveTarget::Stream(blob) = &target {
                     if let Some(doc) = self.document_for_subscriber(&schema, (&target, &output), plain_call, bound)? {
-                        let route = output.document_route();
+                        let how = output.delivery();
                         let made = SaveTarget::Stream(doc.clone());
                         let saved = self.write_save_output(made, output, &schema, &bytes, rows, render)?;
                         if saved {
-                            self.deliver_document(&schema, &doc, blob, route)?;
+                            self.deliver_document(&schema, &doc, blob, how)?;
                         }
                         return Ok(Value::Boolean(saved));
                     }
@@ -2683,16 +2683,16 @@ impl Session {
     /// the dataset (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second). ObjectId is the report that ran (corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport) and Success is false on entry
     /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
     /// without Success.
-    /// `made`: the document of a save that `report_save::document_ready` serves; both are answered then.
+    /// `made`: the document and `documenttype` of a save that `report_save::document_ready` serves; the last three are answered then.
     pub(crate) fn raise_document_ready(
         &mut self,
         schema: &Schema,
-        made: Option<&al_builtins::stream::BlobRef>,
+        made: Option<(&al_builtins::stream::BlobRef, &str)>,
     ) -> Result<Option<Vec<u8>>, Signal> {
         use al_builtins::stream::{Encoding, InState};
         use al_builtins::value::LibraryValue;
         let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
-        let document = made.cloned().unwrap_or_else(|| {
+        let document = made.map(|(made, _)| made.clone()).unwrap_or_else(|| {
             let unread = al_builtins::stream::new_blob();
             unread.borrow_mut().put_mark(schema.name().into());
             unread
@@ -2706,7 +2706,7 @@ impl Session {
         let target = LibraryValue::report_event_stream(output.clone());
         let mut args = vec![
             Value::Integer(self.object_id_of(schema.object as u32)? as i32),
-            al_builtins::json::unpinned_object("the ObjectPayload of OnDocumentReady is not pinned"),
+            crate::report_save::object_payload(made.map(|(_, documenttype)| documenttype)),
             stream("InStream", source),
             stream("OutStream", target),
             Value::Boolean(false),
@@ -2905,12 +2905,8 @@ impl Session {
             Ok(v) => v,
             Err(why) => return Ok(al_builtins::json::unpinned_object(why)),
         };
-        let document_type = match format {
-            "Pdf" => "application/pdf",
-            "Word" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "Excel" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "Html" => "text/html",
-            other => return unsupported(format!("the ObjectPayload of a custom layout merger for {other}")),
+        let Some(document_type) = crate::report_placeholder::Format::from_name(format).map(|f| f.content_type()) else {
+            return unsupported(format!("the ObjectPayload of a custom layout merger for {format}"));
         };
         if layout.mime_type.is_empty() {
             return Ok(al_builtins::json::unpinned_object(

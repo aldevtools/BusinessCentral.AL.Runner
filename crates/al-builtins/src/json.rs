@@ -40,8 +40,8 @@ use scalars::*;
 mod text_number;
 mod used_return;
 mod var;
-pub use var::{array_element_copy, node_handle};
-use var::{handle_of, object_on};
+pub use var::{array_element_copy, node_handle, partial_object, unpinned_object};
+use var::{handle_of, handle_reading, object_on};
 mod walk;
 mod yaml;
 use yaml::{read_from_yaml, write_to_yaml};
@@ -136,19 +136,6 @@ fn conversion(from: &str, to: &str) -> Signal {
 }
 
 const NAV_JSON_VALUE: &str = "Microsoft.Dynamics.Nav.Runtime.NavJsonValue";
-
-/// A JsonObject whose content is not pinned: every method on it, and its `Format`, is refused with `why`.
-pub fn unpinned_object(why: &'static str) -> Value {
-    let h = Rc::new(RefCell::new(LibraryValue::Json(JsonCell {
-        node: JsonNode::Object(Vec::new()),
-        parent: None,
-        unpinned: Some(why),
-        unassigned_null: false,
-        added_scalar: false,
-        left_behind: false,
-    })));
-    object_on("JsonObject", h)
-}
 
 fn new_handle(node: JsonNode) -> Handle {
     Rc::new(RefCell::new(LibraryValue::Json(JsonCell {
@@ -648,13 +635,21 @@ fn array_remove_at(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> R
     }
 }
 
+/// The receiver of a read of the one member `key` ([`handle_reading`]).
+fn recv_member(r: Option<&mut Value>, key: &Value) -> Result<Handle, Signal> {
+    match r {
+        Some(v) => handle_reading(v, crate::native::text_of(key).as_deref()),
+        None => unsupported("JSON method without a receiver"),
+    }
+}
+
 fn object_contains(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let h = recv(r)?;
+    let h = recv_member(r, &a[0])?;
     Ok(Value::Boolean(object_get_child(&h, &a[0])?.is_some()))
 }
 
 fn object_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let h = recv(r)?;
+    let h = recv_member(r, &a[0])?;
     match object_get_child(&h, &a[0])? {
         Some(child) => {
             a[1] = object_on("JsonToken", child);

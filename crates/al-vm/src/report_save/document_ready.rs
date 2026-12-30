@@ -13,6 +13,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::unsupported;
 use al_builtins::stream::BlobRef;
 use al_builtins::stream_borrowed::{Route, write_routed};
+use al_builtins::value::Value;
 
 /// The event of ReportManagement this module serves, as `events` spells it.
 pub(super) const SERVED: &str = "onafterdocumentready";
@@ -29,13 +30,25 @@ pub(super) fn renders_a_document(facts: &Facts) -> bool {
 }
 
 impl SaveOutput {
-    /// How `Session::write_save_output` writes this output to a stream.
-    pub(crate) fn document_route(&self) -> Route {
+    /// How `Session::write_save_output` writes this output to a stream, and the `documenttype` of its document
+    /// (`Discard` makes none).
+    pub(crate) fn delivery(&self) -> (Route, &'static str) {
         match self {
-            SaveOutput::Dataset => Route::Stays,
-            SaveOutput::Rendered(_) | SaveOutput::Discard => Route::Unmeasured,
+            SaveOutput::Dataset => (Route::Stays, XML_CONTENT_TYPE),
+            SaveOutput::Rendered(plan) => (Route::Unmeasured, plan.facts.format.content_type()),
+            SaveOutput::Discard => (Route::Unmeasured, ""),
         }
     }
+}
+
+/// The `documenttype` of an Xml save (corpus-pr3091:"Test Report Document Ready").
+const XML_CONTENT_TYPE: &str = "text/xml";
+
+/// The ObjectPayload of `OnDocumentReady`, which `ReportManagement` passes on: of a document this module serves, its
+/// `documenttype` (corpus-pr3091:"Test Report Document Ready"); every other key is refused.
+pub(crate) fn object_payload(documenttype: Option<&str>) -> Value {
+    let known = documenttype.map(|t| ("documenttype", t));
+    al_builtins::json::partial_object("the ObjectPayload of OnDocumentReady is not pinned", known.as_slice())
 }
 
 impl Session {
@@ -73,13 +86,13 @@ impl Session {
     }
 
     /// Raises the event for `document` and writes to `target` what the save then gives: the subscriber's text when it set
-    /// Success, else the document with its placeholder mark. `route`: how the save writes its own output.
+    /// Success, else the document with its placeholder mark. `(route, documenttype)`: [`SaveOutput::delivery`].
     pub(crate) fn deliver_document(
         &mut self,
         schema: &Schema,
         document: &BlobRef,
         target: &BlobRef,
-        route: Route,
+        (route, documenttype): (Route, &str),
     ) -> Result<(), Signal> {
         if document.borrow().bytes.is_empty() {
             return unsupported(format!(
@@ -89,7 +102,7 @@ impl Session {
             ));
         }
         assume(Assumption::ReportDocumentReadyEvent);
-        if let Some(replaced) = self.raise_document_ready(schema, Some(document))? {
+        if let Some(replaced) = self.raise_document_ready(schema, Some((document, documenttype)))? {
             write_routed(target, &replaced, Route::Unmeasured);
             return Ok(());
         }
@@ -115,7 +128,8 @@ impl Session {
         document.borrow_mut().put_mark(mark.clone());
         document.borrow_mut().saved_output = Some(mark);
         assume(Assumption::ReportDocumentReadyEvent);
-        self.raise_document_ready(schema, Some(&document)).map(|_| ())
+        self.raise_document_ready(schema, Some((&document, Format::Pdf.content_type())))
+            .map(|_| ())
     }
 
     /// Whether a subscriber the test can see listens to the event (`at`: the bindings when the run started).
