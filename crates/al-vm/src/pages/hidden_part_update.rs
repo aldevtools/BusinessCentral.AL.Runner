@@ -1,7 +1,8 @@
 //! `CurrPage.Update` of a part without a source table that is hidden when it asks does nothing a test can see: it runs no
-//! trigger, changes no value and leaves nothing a later step reads, whether the part was shown before or not (cells on a
-//! local Business Central container, corpus test pending; the OpenView/OpenEdit/trapped base cells are the Hidden_* cells
-//! of corpus PR 3086; al-runner issue 10372). Served under assumption `hidden-part-update`.
+//! trigger, changes no value and leaves nothing a later step reads, whether the part was shown before or not (al-runner
+//! issue 10372). The OpenView/OpenEdit/trapped base cells are the Hidden_* cells of corpus PR 3086; the other measured
+//! cells are corpus PR 3098, "USP Source-less Part Tests" and "USPM Host Move Tests". Neither is pinned yet. Served under
+//! assumption `hidden-part-update`.
 //!
 //! The rule applies to an ask that no measured cell or shape of `no_source_part_pins.rs` serves, on a direct part of the
 //! top-level host, from an action (a host row trigger rerun after it included), on a host the test opened with OpenView or

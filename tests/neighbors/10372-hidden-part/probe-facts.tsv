@@ -31,5 +31,14 @@ parts that ask	one	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromA
 parts that ask	two	corpus-pr3098:"USP Source-less Part Tests"/TwoHiddenPartsInOneAction_UpdateFalse_AddsNothing and corpus-pr3098:"USP Source-less Part Tests"/TwoHiddenPartsInOneAction_UpdateTrue_AddsNothing
 part triggers	some	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
 part triggers	none	corpus-pr3098:"USP Source-less Part Tests"/PartWithoutTriggers_AddsNothing
-shown before the ask	at open, hidden by the asking action	corpus:pending local cells C301, C302, C304 and C505 to C507 (corpus test still to be written)
-asked from	page event subscriber, page extension action	corpus:pending local cells C403 and C404 (corpus test still to be written)
+shown before the ask	at open, hidden by the asking action	corpus-pr3098:"USPM Host Move Tests"/CardPartShownAtOpenThenHidden_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/ListPartShownAtOpenThenHidden_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/ActionHidesPartShownAtOpen_ThenAsks_AddsNothing
+asked from	page event subscriber, page extension action	corpus-pr3098:"USPM Host Move Tests"/AskFromPageEventSubscriber_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/AskFromPageExtensionAction_AddsNothing
+later host move	Next, Previous, GoToKey	corpus-pr3098:"USPM Host Move Tests"/AskThenHostNextAndPrevious_UpdateFalse_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/AskThenHostNextAndPrevious_UpdateTrue_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/AskThenHostGoToKey_AddsNothing
+sort direction	set by the asking action	corpus-pr3098:"USPM Host Move Tests"/ActionSortsAscendingHostDescending_ThenAsks_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/ActionSortsDescendingHostDescending_ThenAsks_AddsNothing and corpus-pr3098:"USPM Host Move Tests"/ActionSortsDescendingHostAscending_ThenAsks_AddsNothing
+host source table	no	corpus-pr3098:"USP Source-less Part Tests"/CardHostWithoutSourceTable_SetValueShowHide_AddsNothing
+host page type	Document without a source table	corpus-pr3098:"USP Source-less Part Tests"/DocumentHostWithoutSourceTable_AddsNothing
+host row triggers	none	corpus-pr3098:"USP Source-less Part Tests"/CardHostWithoutRowTriggers_AddsNothing
+later host move	none	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+sort direction	as the page declares it	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+host source table	yes	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+host row triggers	some	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
