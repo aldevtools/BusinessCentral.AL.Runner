@@ -27,13 +27,12 @@ const REFUSES: &str = "if Session.GetExecutionContext() = ExecutionContext::Norm
 
 /// [`login_code`] that [`REFUSES`], and a SingleInstance codeunit of the same app.
 fn sys(isolated: bool) -> String {
-    format!(
-        "{}
-        codeunit 152 \"Sys Cache\" {{ SingleInstance = true; var N: Integer; procedure Set() begin N := 1; end;
-            procedure Bump() begin N += 1; end; procedure Get(): Integer begin exit(N); end; }}",
-        login_code(isolated, REFUSES)
-    )
+    format!("{}{SYS_CACHE}", login_code(isolated, REFUSES))
 }
+
+const SYS_CACHE: &str =
+    "codeunit 152 \"Sys Cache\" { SingleInstance = true; var N: Integer; procedure Set() begin N := 1; end;
+        procedure Bump() begin N += 1; end; procedure Get(): Integer begin exit(N); end; }";
 
 /// A partner dependency app (`dep2`): table `Other`, a SingleInstance `Cache` of the measured shape (two Integers, a list of
 /// Text and a Text, corpus:"LT PL XA Singles"), SingleInstance codeunits of other shapes: `Counter` (one Integer), `Wider`
@@ -179,6 +178,18 @@ fn only_the_test_refused_on_a_partner_holder_comes_from_the_second_run() {
         );
         assert_eq!(marks(&hits, "Nothing"), nothing, "{hits:?}");
     }
+}
+
+// A holder of Microsoft's app that the partner login subscriber changed asks for no second run, although Microsoft's login
+// code runs to its end here (`partner_login::filled_by_its_own_app`): the first refusal stands.
+#[test]
+fn a_holder_of_microsofts_app_asks_for_no_second_run() {
+    let sys = format!("{}{SYS_CACHE}", login_code(false, ""));
+    let login = partner("var S: Codeunit \"Sys Cache\"; begin S.Set(); end;");
+    let reads = "[Test] procedure Reads() var S: Codeunit \"Sys Cache\"; begin if S.Get() = 1 then; end;";
+    let (o, hits) = run_apps(&sys, &login, &lazy_tests(reads));
+    assert!(not_run_for(&o[0].1, "changed it before the first test"), "{o:?}");
+    assert!(hits.is_empty(), "{hits:?}");
 }
 
 // Microsoft's login code does not run to its end: the first run's report stands, with one row a test.

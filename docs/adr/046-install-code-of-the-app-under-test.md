@@ -1446,18 +1446,27 @@ the event to the partner subscribers alone, and refuses a test that reads such a
 
 **Rule.**
 1. Every test codeunit runs first as before this amendment.
-2. When that run refused at least one test because it read a SingleInstance codeunit a partner login subscriber changed
-   (`partner_login::refuse_reads`), the codeunit runs once more in a new session, with the login raised through
-   Microsoft's code.
+2. When that run refused at least one test because it read a SingleInstance codeunit of a partner dependency app that
+   only that app's own subscribers changed during the login (`partner_login::filled_by_its_own_app`), the codeunit runs once more in
+   a new session, with the login raised through Microsoft's code. A read of a SingleInstance codeunit of Microsoft, of
+   an app under test, or one that a subscriber of another app changed too, stays refused and asks for no second run.
 3. Only the tests refused for that reason take their result from the second run. Every one of them carries the assumption
    `partner-login-through-microsoft`, whatever it read.
 4. Every other test keeps its result and its assumption ids from the first run. What a later codeunit starts from is also
    the first run's.
 5. When the second run does not open, or refuses the test again, the first run's report stands.
+6. The first run's result also comes back for a test that read, in the second run, what an earlier codeunit with
+   `RequiredTestIsolation = Disabled` or BcContainerHelper's discovery pass left.
+7. With `--strict-order` the first run's result stays when no second run opens or it refuses the test. A codeunit that took
+   over single instances from an earlier one gets no second run, because that run would start without them.
 
 **Consequences.**
 - The report of one codeunit can come from two runs. Each reported result comes from one whole run of the codeunit.
 - A codeunit with such a refusal costs one more run. Other codeunits cost nothing more.
+- Accepted limit: live test events and the observer show the first run's refusal of a taken test. The final report shows
+  the second run's result.
+- Accepted limit: coverage of a taken test is partial. It holds only the lines the first run reached before the refusal.
+- Accepted limit: a taken test that fails does not stop the run when the run stops after the first failure.
 - Known gap: before the login a new BC database asks for 16 tables, the runner for 11. A holder that keeps the first table
   id or the number of asks, or that fills only for a table the runner does not ask, can have another value than on BC.
 - End state: corpus tests pin the order and the list of tables asked before a dependency app's login subscriber. The login

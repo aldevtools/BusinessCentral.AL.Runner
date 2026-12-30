@@ -95,6 +95,8 @@ struct Change {
     outside_only: bool,
     /// [`kept`] judged it a setup-ask cache fill (`login_ask_cache::changed_in_own_ask`).
     in_ask: bool,
+    /// Only code of the codeunit's own app changed it ([`By::own_app_only`]).
+    own_app: bool,
 }
 
 /// One partner login subscriber's change of a SingleInstance codeunit, as [`kept`] judges it.
@@ -127,6 +129,18 @@ fn routines(notes: Option<&BTreeMap<usize, BTreeSet<(usize, usize)>>>, g: usize)
 }
 
 impl By<'_> {
+    /// Whether the subscriber, and every setup-ask and insert-event subscriber that changed SingleInstance codeunit `memo`
+    /// while it ran, is of the codeunit's own app.
+    fn own_app_only(&self, lowered: &Lowered, memo: usize) -> bool {
+        let app_of = |o: usize| lowered.program.objects[o].app;
+        let raised = [self.askers, self.inserters].into_iter().flatten();
+        self.app == app_of(memo)
+            && raised
+                .flat_map(BTreeMap::values)
+                .flatten()
+                .all(|r| app_of(r.0) == self.app)
+    }
+
     /// Where global `g` changed; empty for a codeunit or global the watch did not stamp.
     pub fn raised(&self, g: usize) -> Vec<&str> {
         (self.raises.and_then(|r| r.get(&g)).into_iter().flatten())
@@ -393,6 +407,7 @@ pub(crate) fn raise(
                 globals: globals.clone(),
                 outside_only: by.outside_raises_only(),
                 in_ask: verdict == Kept::Assumed(Assumption::PartnerLoginSetupAskCache),
+                own_app: by.own_app_only(lowered, *o),
             });
             match verdict {
                 Kept::Pinned => {}
@@ -400,7 +415,10 @@ pub(crate) fn raise(
                 Kept::Assumed(a) => session.mark_single_assumed(*o, a),
                 // The first subscriber's change was kept through the 3702/3703 arm; the pair's entry covers both.
                 Kept::Again(a) => session.replace_single_assumed(*o, Assumption::PartnerLoginMemoKept, a),
-                Kept::Refused(what) => refuse_reads(lowered, session, *o, &what),
+                Kept::Refused(what) => {
+                    let own = filled_by_its_own_app(lowered, *o, earlier);
+                    refuse_reads(lowered, session, *o, &what, own);
+                }
             }
         }
     }
@@ -411,16 +429,26 @@ pub(crate) fn raise(
 }
 
 /// Marks SingleInstance codeunit `memo`, which a partner login subscriber changed, so that every read of one of its
-/// globals refuses, for `what`, the fact no probe measured. The key makes the codeunit run a second time
-/// (`runtime/second_login.rs`).
-fn refuse_reads(lowered: &Lowered, session: &mut Session, memo: usize, what: &str) {
-    let why = al_builtins::refuse!(
-        al_builtins::refusal::keys::CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN,
+/// globals refuses, for `what`, the fact no probe measured. `own` ([`filled_by_its_own_app`]) gives the refusal the key
+/// that makes the codeunit run a second time (`runtime/second_login.rs`).
+fn refuse_reads(lowered: &Lowered, session: &mut Session, memo: usize, what: &str, own: bool) {
+    let why = format!(
         "a read of a global of SingleInstance codeunit {}: OnAfterLogin raised to the login subscribers of the partner dependency apps changed it before the first test, and {what}: what BC leaves there is not pinned",
-        lowered.program.objects[memo].name,
-        what = what
+        lowered.program.objects[memo].name
     );
+    let key = al_builtins::refusal::keys::CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN;
+    let why = match own {
+        true => al_builtins::refusal::Refusal::keyed(key, why),
+        false => why.into(),
+    };
     session.mark_single_unmeasured(memo, why);
+}
+
+/// Whether SingleInstance codeunit `memo` is one of a partner dependency app and only subscribers of that same app are in
+/// `changes`: the holder ADR-046 amendment 11 covers. A codeunit of Microsoft, of an app under test, or one that a
+/// subscriber of another app changed, is not.
+fn filled_by_its_own_app(lowered: &Lowered, memo: usize, changes: &[Change]) -> bool {
+    lowered.dependency[memo] && changes.iter().all(|c| c.own_app)
 }
 
 /// After a login step of the apps under test's own subscribers (`install::own_login`) that changed `singles` (codeunit ->
@@ -445,10 +473,11 @@ pub(crate) fn own_step(
             globals,
             outside_only: false,
             in_ask: false,
+            own_app: false,
         });
         if partner_before {
             let what = "a subscriber of an app under test changed it after a partner subscriber did";
-            refuse_reads(lowered, session, o, what);
+            refuse_reads(lowered, session, o, what, false);
         } else if memo_alone && crate::login_memo::microsoft_login_memo(lowered, o) {
             session.mark_single_assumed(o, Assumption::LoginOwnMemoAlone);
         }
