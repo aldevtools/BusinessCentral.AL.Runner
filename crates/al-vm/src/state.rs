@@ -763,8 +763,8 @@ pub(crate) struct PageClients {
     /// How many page opens have started: an open that sees it move during its first-row load opened another page there
     /// (`pages/open/read_denial.rs`).
     pub(crate) opens_started: u64,
-    /// The read denials of page opens, by [`al_builtins::native::AlError::page_open_denial`] minus one.
-    pub(crate) read_denials: Vec<crate::pages::PageOpenDenial>,
+    /// The page open's read denial that is on its way out, if any (`pages/open/read_denial.rs`).
+    pub(crate) read_denial: Option<crate::pages::PageOpenDenial>,
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open
     /// (`PageState::opened_in_test_method`).
     pub(crate) test_methods_started: u32,

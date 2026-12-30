@@ -9,22 +9,23 @@
 use super::super::page_run_close::PageRunCall;
 use super::*;
 use al_builtins::native::AlError;
-use std::num::NonZeroU16;
 
-/// What [`AlError::page_open_denial`] names: the AL call depth of the frame that opened the page, and the page object.
+/// A measured read denial on its way out of a page open: the AL call depth of the frame that opened the page, the page
+/// object, and the error's text and code as it leaves. Kept on the session, not on `AlError`, whose size every frame of a
+/// deep AL call chain pays for. Every catch drops it, so it names only the error in flight.
 pub(crate) struct PageOpenDenial {
     depth: usize,
     page: usize,
+    error: (String, String),
     /// The denial's text and code where the error carries the refusal of an OpenEdit instead: only the `asserterror` of the
     /// opening frame reads them.
     withheld: Option<(String, String)>,
 }
 
 impl Session {
-    /// The first row's load of an opening page. A measured denial leaves as an error here, marked with the frame that opened
+    /// The first row's load of an opening page. A measured denial leaves as an error here, noted with the frame that opened
     /// the page, and past `open_row_error`. Anything else is returned for that. `fed`: the open got a record or a handler, or
-    /// another page open started during this load, which may have raised the denial. A mark is withdrawn (depth 0) rather
-    /// than left out, so that no outer open claims the error.
+    /// another page open started during this load, which may have raised the denial.
     pub(super) fn page_open_read_denial(
         &mut self,
         st: &St,
@@ -42,38 +43,31 @@ impl Session {
         // Measured openers are codeunit code only: no page, table or control trigger between the open and the catch.
         let objects = &self.engine.program.objects;
         let codeunits_only = self.frames.iter().all(|&o| objects[o].kind == al_ir::ObjKind::Codeunit);
+        // A denial an inner open noted is not this page's own.
+        self.pages.read_denial = None;
         let own = codeunits_only
-            && e.page_open_denial.is_none()
             && origin == Some("onaftergetrecord")
             && first_row
             && !fed
             && self.measured_denied_open(st, mode, test_open);
-        let mut denial = PageOpenDenial {
-            depth: 0,
-            page: st.borrow().object as usize,
-            withheld: None,
-        };
         if !own {
-            e.page_open_denial = self.note_read_denial(denial);
             return Ok(Err(Signal::Error(e)));
         }
-        denial.depth = self.call_stack.len();
+        let mut withheld = None;
         // `open_row_error` refuses an OpenEdit, and every other catcher still gets that.
         if test_open && mode == PageMode::Edit {
             let refusal = al_builtins::native::unpinned_error();
             let code = std::mem::replace(&mut e.code, refusal.code);
             let message = std::mem::replace(&mut e.message, refusal.message);
-            denial.withheld = Some((message, code));
+            withheld = Some((message, code));
         }
-        e.page_open_denial = self.note_read_denial(denial);
+        self.pages.read_denial = Some(PageOpenDenial {
+            depth: self.call_stack.len(),
+            page: st.borrow().object as usize,
+            error: (e.message.clone(), e.code.clone()),
+            withheld,
+        });
         Err(Signal::Error(e))
-    }
-
-    fn note_read_denial(&mut self, denial: PageOpenDenial) -> Option<NonZeroU16> {
-        self.pages.read_denials.push(denial);
-        u16::try_from(self.pages.read_denials.len())
-            .ok()
-            .and_then(NonZeroU16::new)
     }
 
     /// A List over a stored table, or such a Card, with a trigger of its own and nothing that extends or observes it,
@@ -147,25 +141,21 @@ impl Session {
     // Out of line: the caller is the statement executor, whose frame every AL call pays for.
     #[inline(never)]
     pub(crate) fn close_page_of_read_denial(&mut self, e: &mut AlError) {
-        let Some(handle) = e.page_open_denial.take() else {
+        let Some(denial) = self.pages.read_denial.take() else {
             return;
         };
-        let Some(denial) = self.pages.read_denials.get(usize::from(handle.get()) - 1) else {
-            return;
-        };
-        let (depth, page) = (denial.depth, denial.page);
-        if depth == 0 {
+        if denial.error.0 != e.message || denial.error.1 != e.code {
             return;
         }
-        if depth <= self.call_stack.len() {
-            if let Some(withheld) = denial.withheld.clone() {
+        if denial.depth <= self.call_stack.len() {
+            if let Some(withheld) = denial.withheld {
                 // Main refuses an OpenEdit here: the answer rests on the probe.
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageOpenReadDenialCloses);
                 (e.message, e.code) = withheld;
             }
             return;
         }
-        if let Signal::Error(close) = self.page_close_for_permission(page) {
+        if let Signal::Error(close) = self.page_close_for_permission(denial.page) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageOpenReadDenialCloses);
             e.message = close.message;
             e.code = close.code;

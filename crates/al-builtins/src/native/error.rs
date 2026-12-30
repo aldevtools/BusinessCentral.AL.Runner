@@ -37,10 +37,6 @@ pub struct AlError {
     /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`
     /// `status_refusal`).
     pub text_hits: crate::assumptions::HitBits,
-    /// The handle of the read denial that ended a page open, for an `asserterror` in a shallower frame (al-vm
-    /// `pages/open/read_denial.rs`, which holds what it names). Two bytes so that `AlError` does not grow: the deepest AL
-    /// call chains have no stack to spare for it.
-    pub page_open_denial: Option<std::num::NonZeroU16>,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
     /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
     /// `commit_builtin`, assumption `autorollback-commit-error-code`).
