@@ -1001,6 +1001,17 @@ fn is_identity_scalar(t: &RtType) -> bool {
     )
 }
 
+/// A `DotNet` result on its way into a by-value parameter or a table field with a length says so
+/// (`ir::OperandUse::StoreChecked`); every other expression is left as it is.
+pub(super) fn checked_store(value: ir::Expr) -> ir::Expr {
+    match value {
+        ir::Expr::DotNetCoerce(t @ (RtType::Text(Some(_)) | RtType::Code(Some(_))), x) => {
+            ir::Expr::DotNetCoerce(t, Box::new(ir::Expr::DotNetOperand(x, ir::OperandUse::StoreChecked)))
+        }
+        value => value,
+    }
+}
+
 /// Whether `e` is a call of the builtin `id`.
 pub(super) fn is_builtin(e: &ir::Expr, id: &str) -> bool {
     matches!(e, ir::Expr::Builtin { id: b, .. } if super::call::builtin_id(id).is_ok_and(|i| i == *b))
