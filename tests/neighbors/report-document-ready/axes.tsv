@@ -1,4 +1,4 @@
-# gate: al-vm/src/report_save/document_ready.rs, hand_over_save, raise_run_document and refuse_unmeasured_post_error
+# gate: al-vm/src/report_save/document_ready.rs, hand_over_save and raise_run_document; al-vm/src/reports/end_of_run.rs
 dataset rows	cells	some|none on a run|none rdlc save|none excel save
 OnPostReport error	cells	none|literal
 format and layout	cells	Xml none|Xml rdlc|Xml word|Xml excel|Pdf rdlc|Word rdlc|Excel rdlc|Pdf word|Word word|Html word|Excel excel
@@ -7,10 +7,9 @@ call form	rule
 save inputs	cells	none
 save target	cells	stream
 run method	rule
-run layout	cells	rdlc
+run layout	cells	rdlc|word
 request page on a run	cells	false
 subscriber reply	rule
-report extension on a failed report	cells	false
-output of a failed save	cells	Xml|Pdf rdlc|Pdf word|Word word|Html word
-run event bound in a trigger of a failed run	cells	false
 event against OnPostReport	cells	before
+subscriber bound	cells	before the items end
+output of a failed save	cells	Xml|Pdf rdlc|Word rdlc|Pdf word|Word word|Html word
