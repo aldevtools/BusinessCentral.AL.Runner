@@ -1,0 +1,25 @@
+# axis	value	cell
+owner kind	codeunit	corpus-pr3068:"CAS Shared Iface Tests"/C01_Plain_NeverCalled
+owner kind	page	corpus-pr3068:"CAS Shared Iface Tests"/C03_Page_NeverCalled
+owner kind	report	corpus-pr3068:"CAS Shared Iface Tests"/C04_Report_NeverCalled
+owner kind	table	corpus-pr3068:"CAS Shared Iface Tests"/C05_Table_NeverCalled
+holder	singleinstance	corpus-pr3068:"CAS Shared Iface Tests"/C02_C07_C14_SingleInstanceHolder
+holder	plain	corpus-pr3068:"CAS Shared Iface Tests"/C01_Plain_NeverCalled
+bound instance	false	corpus-pr3068:"CAS Shared Iface Tests"/C01_Plain_NeverCalled
+bound instance	true	corpus-pr3072:"CAB ClearAll Bound Tests"/ClearAll_BoundGlobalShared_ResetsKeepsRowsAndBinding
+variant global	false	corpus-pr3072:"CAB ClearAll Bound Tests"/ClearAll_BoundGlobalShared_ResetsKeepsRowsAndBinding
+variant global	true	NOT MEASURED no cell
+temp table shared by record outside	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
+temp table shared by record outside	true	NOT MEASURED no cell
+array holder	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
+array holder	true	corpus-pr3072:"CAK Stays Assigned Tests"/ClearAll_ArrayOfInterface_ElementsStayAssigned
+link seen outside the global	true	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
+link seen outside the global	false	NOT MEASURED no cell reads it
+running report with data items	false	corpus-pr3072:"CAK Rec Dataitem Tests"/ClearAll_Report_ClearsDataItemRecordAndRequestGlobal
+running report with data items	true	NOT MEASURED cut out of this pull request
+extension global holds codeunits	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
+extension global holds codeunits	true	NOT MEASURED no cell
+bound singleinstance	false	corpus:"EVT BindSub ClearAll Tests"/ClearAll_HolderWithBoundGlobal_Binding
+bound singleinstance	true	NOT MEASURED no cell
+# Also in corpus PR 3072, "CAB ClearAll Bound Tests", with no condition of their own: an Interface global holding a
+# SingleInstance codeunit keeps its state and stays assigned (I01 to I06); self links (SL01 to SL03).
