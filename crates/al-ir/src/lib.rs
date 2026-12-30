@@ -1353,6 +1353,10 @@ pub struct QueryColumn {
     /// calculated per row.
     #[serde(default)]
     pub flow_below_join: bool,
+    /// A column over a FlowField of a dataitem its DataItemTableFilter makes an inner join, in the shape of the assumption
+    /// `query-flowfield-of-table-filtered-item`: reading the query assumes it.
+    #[serde(default)]
+    pub flow_table_filtered: bool,
     /// The names of the properties the element sets, lower case, as written.
     #[serde(default)]
     pub properties: Vec<String>,
@@ -1597,6 +1601,9 @@ pub struct Control {
     /// a property it adds leaves no trace in `ext_replaced`.
     #[serde(default)]
     pub ext_modifies: Vec<usize>,
+    /// A page extension's `move...` moved this control. Only a move inside the compiling unit is recorded.
+    #[serde(default)]
+    pub moved: bool,
     /// For actions: what `RunObject` runs (ADR-012 follow-up).
     #[serde(default)]
     pub run_object: Option<RunObject>,
@@ -1607,6 +1614,10 @@ pub struct Control {
     /// form the corpus pins: (lower-case property name, text). An expression property without an entry reports nothing.
     #[serde(default)]
     pub prop_texts: Vec<(String, String)>,
+    /// BC's message for a `visible`, `enabled` or `editable` written with `xor` in a form the corpus pins, by the
+    /// lower-case property name (al-sema `xor_client_error`).
+    #[serde(default)]
+    pub client_xor: Vec<(String, String)>,
     /// For a control whose source is a field of a record variable of the page (`Settings."Avail. Filter"`): the table's
     /// object index and the field's position in it.
     #[serde(default)]

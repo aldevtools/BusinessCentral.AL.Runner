@@ -518,7 +518,10 @@ impl Session {
                             .map(|(v, _)| *v)
                     });
                 if let Some(v) = blank {
-                    if !pinned_card && !pinned_list_not_blank {
+                    if !pinned_card
+                        && !pinned_list_not_blank
+                        && !self.request_variable_takes_spaces(st, idx, (*id, v), from_variant)
+                    {
                         return unsupported(
                             "SetValue of a blank text on an Enum control with a blank caption on a list or a page without a row (not pinned)",
                         );
@@ -1086,7 +1089,8 @@ impl Session {
             self.run_ext_validate(st, &ext_before, &from_validation)?;
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
-                    let start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
+                    let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
+                    start.saves_asked = st.borrow().saves_asked;
                     st.borrow_mut().filters_before_validate = Some(start);
                 }
                 self.note_saved_scan_validating(st);
@@ -1934,7 +1938,7 @@ impl Session {
         from_validation: &std::cell::Cell<bool>,
     ) -> Result<(), Signal> {
         for (e, r) in triggers {
-            self.owner_routine(st, Some(*e), *r)
+            self.noting_validation(st, |s| s.owner_routine(st, Some(*e), *r))
                 .inspect_err(|_| from_validation.set(true))?;
         }
         Ok(())

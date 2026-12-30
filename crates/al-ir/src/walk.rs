@@ -956,6 +956,8 @@ fn walk_control<V: RefVisitor>(
         run_object,
         action_ref: _,
         prop_texts: _,
+        client_xor: _,
+        moved: _,
         var_field,
         var_slot: _,
         array_element_field,
@@ -1093,6 +1095,7 @@ fn walk_query<V: RefVisitor>(q: &mut Query, v: &mut V) {
             ty,
             static_filter,
             flow_below_join: _,
+            flow_table_filtered: _,
             properties: _,
         } = c;
         field_opt(v, field, TableOf::object(tables.get(*item).copied().flatten()));

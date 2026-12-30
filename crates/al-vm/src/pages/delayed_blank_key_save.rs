@@ -51,7 +51,7 @@ impl Session {
     /// OnAfterInsertEvent, or the database insert trigger (`Global Triggers` OnDatabaseInsert) on for the table. The database
     /// trigger setup is asked last, only when nothing else can run: the insert asks it then anyway, after the page code and
     /// events above, which are all in the list.
-    fn key_can_be_filled_on_insert(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+    pub(in crate::pages) fn key_can_be_filled_on_insert(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         let engine = self.engine();
         let t = self.table(rec)?;
         let page = page_of(&engine, st);

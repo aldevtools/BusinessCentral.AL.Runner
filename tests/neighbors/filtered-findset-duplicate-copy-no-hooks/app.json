@@ -1,0 +1,14 @@
+{
+  "id": "4c5b10a8-9194-47f0-b277-3f2a13f12fc6",
+  "name": "Filtered FindSet without hooks",
+  "publisher": "Neutral Fixtures",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 59480,
+      "to": 59484
+    }
+  ]
+}
