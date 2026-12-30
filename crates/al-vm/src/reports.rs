@@ -1897,7 +1897,8 @@ impl Session {
                 inside.push((r, rec.clone()));
                 // A record with columns that no child row carries counts as one row (`dataset_limit.rs`): before the
                 // OnPostDataItem of its last child when that has columns, else after its children.
-                run.wrote_row.set(run.wrote_row.get() || crate::dataset::row_counts(item.print_only_if_detail, false));
+                run.wrote_row
+                    .set(run.wrote_row.get() || crate::dataset::row_counts(item.print_only_if_detail, false));
                 let carries = !item.columns.is_empty() && !item.print_only_if_detail;
                 let before = run.rows.get();
                 let children = run.children(r);
