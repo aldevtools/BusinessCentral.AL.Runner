@@ -452,6 +452,9 @@ impl Session {
         }
         if method.recv() == PageRecv::TestPart {
             self.first_part_access(st, name, None, false, &[])?;
+            if self.assist_first_keeps_row(st, name)? {
+                return Ok(Value::Boolean(true));
+            }
         } else if st.borrow().new_host_part_rows
             && st.borrow().host.is_none()
             && (!matches!(

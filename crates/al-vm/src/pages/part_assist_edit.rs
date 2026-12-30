@@ -245,6 +245,8 @@ pub(crate) enum AssistPosition {
     Marker(i32),
     Positioned(i32),
     Away(i32),
+    /// A key action showed its replacement row (corpus PR 3104).
+    Shown,
 }
 
 impl AssistPosition {
@@ -254,7 +256,7 @@ impl AssistPosition {
     fn blank_after(self, otherwise: Self) -> Self {
         match self {
             Self::Marker(id) | Self::Positioned(id) => Self::Marker(id),
-            Self::Away(_) => self,
+            Self::Away(_) | Self::Shown => self,
             Self::Initial | Self::EmptyFirst => otherwise,
         }
     }
@@ -262,13 +264,40 @@ impl AssistPosition {
     fn after_marker(self) -> bool {
         !matches!(self, Self::Initial | Self::EmptyFirst)
     }
+
+    /// What a move on the part leaves of the special link; `None` forgets it, which
+    /// is main's answer for the next key action. Only measured pairs keep it: corpus
+    /// PRs 2428, 3065 and 3104. A shown replacement keeps it only across the First
+    /// on a deleted row, which never gets here (`assist_first_keeps_row`).
+    fn after_part_move(self, method: PageMethod, found: bool) -> Option<Self> {
+        use PageMethod::{First, GoToKey};
+        match (self, method, found) {
+            (Self::Marker(id) | Self::Positioned(id), First | GoToKey, true) => Some(Self::Positioned(id)),
+            (Self::Initial, First | GoToKey, true) => Some(Self::Initial),
+            (Self::Initial | Self::EmptyFirst | Self::Marker(_) | Self::Positioned(_), First, false) => {
+                Some(self.blank_after(Self::EmptyFirst))
+            }
+            _ => None,
+        }
+    }
+
+    /// The same for a move of the host that goes to header `to`.
+    fn after_host_move(self, method: PageMethod, found: bool, to: Option<i32>) -> Option<Self> {
+        use PageMethod::{First, GoToKey, Next, Previous};
+        match (self, method, found) {
+            (Self::Initial, First | Next | Previous | GoToKey, true) | (Self::Initial, Next, false) => Some(self),
+            (Self::Marker(id) | Self::Positioned(id), GoToKey, true) if to.is_some_and(|to| to != id) => {
+                Some(Self::Away(id))
+            }
+            (Self::Away(id), GoToKey, true) if to == Some(id) => Some(Self::Positioned(id)),
+            _ => None,
+        }
+    }
 }
 
 impl Session {
-    /// Corpus PR 3065 measures only part First and GoToKey and one host GoToKey
-    /// round trip after Marker. Forget the special link on every other route.
+    /// Every move of a page holding the special link, or of a host of such a part.
     pub(super) fn assist_after_move(&self, st: &St, method: PageMethod, found: bool) {
-        use AssistPosition::*;
         if !matches!(
             method,
             PageMethod::First
@@ -284,19 +313,14 @@ impl Session {
         ) {
             return;
         }
+        let apply = |page: &mut PageState, next: Option<AssistPosition>| match next {
+            Some(next) => page.assist_position = next,
+            None => page.inserted_assist_key = None,
+        };
         let mut part = st.borrow_mut();
         if part.inserted_assist_key.is_some() {
-            match (part.assist_position, method, found) {
-                (Away(_), _, _) => part.inserted_assist_key = None,
-                (Marker(id) | Positioned(id), PageMethod::First | PageMethod::GoToKey, true) => {
-                    part.assist_position = Positioned(id);
-                }
-                (_, PageMethod::First | PageMethod::GoToKey, true) => part.assist_position = Initial,
-                // PR 2428 also measures an empty First after Marker and deletion.
-                (_, PageMethod::First, false) => part.assist_position = part.assist_position.blank_after(EmptyFirst),
-                (Marker(_) | Positioned(_), _, _) => part.inserted_assist_key = None,
-                _ => {}
-            }
+            let next = part.assist_position.after_part_move(method, found);
+            apply(&mut part, next);
         }
         drop(part);
         for (_, child) in &st.borrow().parts {
@@ -304,22 +328,34 @@ impl Session {
             if child.inserted_assist_key.is_none() {
                 continue;
             }
-            let position = child.assist_position;
-            if !position.after_marker() {
-                continue;
-            }
-            let rec = self.page_rec(st);
-            let row = rec.borrow();
-            match (method, found, position, row.fields.first()) {
-                (PageMethod::GoToKey, true, Marker(id) | Positioned(id), Some(Value::Integer(to))) if *to != id => {
-                    child.assist_position = Away(id)
-                }
-                (PageMethod::GoToKey, true, Away(id), Some(Value::Integer(to))) if *to == id => {
-                    child.assist_position = Positioned(id)
-                }
-                _ => child.inserted_assist_key = None,
-            }
+            let to = match self.page_rec(st).borrow().fields.first() {
+                Some(Value::Integer(id)) => Some(*id),
+                _ => None,
+            };
+            let next = child.assist_position.after_host_move(method, found, to);
+            apply(&mut child, next);
         }
+    }
+
+    /// Corpus PR 3104: First on a part whose shown replacement row was deleted
+    /// answers true and keeps the row's values on the page.
+    pub(super) fn assist_first_keeps_row(&mut self, st: &St, method: PageMethod) -> Result<bool, Signal> {
+        Ok(method == PageMethod::First
+            && st.borrow().assist_position == AssistPosition::Shown
+            && st.borrow().cursor == Cursor::Row
+            && self.linked_assist_key(st).is_some()
+            && self.view_row_count(st)? == 0)
+    }
+
+    /// The linked field and key of a part that still holds the special link.
+    fn linked_assist_key(&self, st: &St) -> Option<(usize, Value)> {
+        let state = st.borrow();
+        let (field, key) = state.inserted_assist_key.clone()?;
+        if !state.open || state.draft || state.dirty || !state.test_filters.is_empty() {
+            return None;
+        }
+        let part_key = Self::part_link_key(&self.page_rec(st), field)?;
+        Self::same_key(&[part_key], std::slice::from_ref(&key)).then_some((field, key))
     }
 
     /// The first key AssistEdit consumes the host writes.
@@ -353,17 +389,10 @@ impl Session {
         if method != PageMethod::AssistEdit {
             return None;
         }
-        let state = st.borrow();
-        let (field, key) = state.inserted_assist_key.clone()?;
-        if !state.open || state.draft || state.dirty {
-            return None;
-        }
+        let (field, key) = self.linked_assist_key(st)?;
         let rec = self.page_rec(st);
-        if !Self::same_key(&[Self::part_link_key(&rec, field)?], std::slice::from_ref(&key)) {
-            return None;
-        }
         let row = rec.borrow();
-        match state.cursor {
+        match st.borrow().cursor {
             Cursor::None if matches!(&row.fields[field], Value::Code(code) if code.is_empty()) => {}
             Cursor::Row if Self::same_key(&row.fields[field..=field], std::slice::from_ref(&key)) => {}
             _ => return None,
@@ -392,13 +421,14 @@ impl Session {
         let Some(row) = self.view_rows(&rec, 1)?.pop() else {
             // Corpus PR 2428: a missing row clears the stale buffer, even when
             // an empty First already moved the cursor off it. Only a key retry
-            // after positioning or a duplicate displays the replacement.
+            // after positioning, a duplicate or a shown row displays the replacement.
+            let position = st.borrow().assist_position;
             let show_returned = repeat_key
-                && st.borrow().cursor == Cursor::Row
-                && matches!(
-                    st.borrow().assist_position,
-                    AssistPosition::Initial | AssistPosition::Positioned(_)
-                );
+                && match position {
+                    AssistPosition::Shown => true,
+                    AssistPosition::Initial | AssistPosition::Positioned(_) => st.borrow().cursor == Cursor::Row,
+                    _ => false,
+                };
             let empty = self.initial_fields(self.table(&rec)?.object as usize);
             st.borrow_mut().cursor = Cursor::None;
             rec.borrow_mut().fields = empty.clone();
@@ -417,6 +447,7 @@ impl Session {
                 && self.linked_assist_returned_row(&rec, &stored)?
             {
                 st.borrow_mut().cursor = Cursor::Row;
+                st.borrow_mut().assist_position = AssistPosition::Shown;
                 self.set_xrec_fields(st, stored);
             } else {
                 if result.is_err() {
@@ -424,10 +455,13 @@ impl Session {
                 } else {
                     self.finish_empty_card_part_assist_edit(st, Some(seed), true)?;
                 }
-                // Only a blank replacement changes the position: corpus PR 3104
-                // measures that a shown one is shown again after another delete.
                 let mut state = st.borrow_mut();
                 state.assist_position = state.assist_position.blank_after(AssistPosition::Initial);
+                // After a shown row, a failed Marker answers differently with Delete
+                // and DeleteAll (corpus PR 3104): no one rule, so forget the link.
+                if result.is_err() && position == AssistPosition::Shown {
+                    state.inserted_assist_key = None;
+                }
             }
             return result.map(|_| Value::Null);
         };

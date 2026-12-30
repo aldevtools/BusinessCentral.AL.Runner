@@ -83,3 +83,16 @@ PAG OpenNew Assist Tests::AssistEdit_MarkerThenFirstThenTwoReplacements	ASSUMED 
 PAG OpenNew Assist Tests::AssistEdit_MarkerThenGoToKeyThenTwoReplacementsDeleteAll	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_MarkerThenHostRoundTripThenTwoReplacements	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_MarkerThenTwoReplacements_StaysBlank	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_HostFirstThenDeleteThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_HostNextPreviousThenDeleteThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartFilterRemovedThenDeleteThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartFirstThenDeleteThenKeyTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartGoToKeyThenDeleteThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_ShownReplacementThenDeleteThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_TwoShownReplacementsThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_ShownReplacementThenFailedMarkerThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); the failed Marker forgets the link
+PAG OpenNew Assist Tests::HostNewDropsLink	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); host New forgets the link
+PAG OpenNew Assist Tests::PartFilterStillHidingDropsLink	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); a part filter still set forgets the link
+PAG OpenNew Assist Tests::PartNextDropsLink	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); part Next forgets the link
+PAG OpenNew Assist Tests::PartLastThenDeleteThenKeyReinserts	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); part Last keeps the link
+PAG OpenNew Assist Tests::SameVariableOpenedTwiceServesBothTimes	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); each open starts without writes

@@ -1541,6 +1541,228 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         CheckKeyAfterRemoval(Host, false);
     end;
 
+    [Test]
+    procedure AssistEdit_ShownReplacementThenDeleteThenFirst()
+    // CLAIM: After a shown replacement and Delete, part First returns true and keeps the deleted row's values.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        ShownRowThenFirst(Host, false, 1);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_TwoShownReplacementsThenDeleteAllThenFirst()
+    // CLAIM: The same after two shown replacements with DeleteAll.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        ShownRowThenFirst(Host, true, 2);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_ShownReplacementThenFailedMarkerThenKey()
+    // CLAIM: Runner only: a Marker action that fails on a deleted shown row forgets the special link.
+    // BC 28 answers differently with Delete and DeleteAll, so the runner keeps main's answer.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        if not Host.Detail.First() then
+            Error('Expected the inserted row.');
+        ReplaceShownRow(Host, false, 2);
+        RemovePositionedDetail(false, 1);
+        if TryMarker(Host) then
+            Error('Marker unexpectedly succeeded after deletion.');
+        CheckUnlinkedKey(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostNextPreviousThenDeleteThenKey()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        InsertWithSecondHeader(Host);
+        if not Host.Next() then
+            Error('Expected the second header.');
+        if not Host.Previous() then
+            Error('Expected the first header.');
+        CheckShownAfterMove(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostFirstThenDeleteThenKey()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        InsertWithSecondHeader(Host);
+        if not Host.First() then
+            Error('Expected the first header.');
+        CheckShownAfterMove(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartFirstThenDeleteThenKeyTwice()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.First() then
+            Error('Expected the inserted row.');
+        CheckShownAfterMove(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartGoToKeyThenDeleteThenKey()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.GoToKey('DETAIL-A') then
+            Error('Expected the inserted row.');
+        CheckShownAfterMove(Host);
+    end;
+
+    [Test]
+    procedure PartNextDropsLink()
+    // BC 28 shows the replacement here, but the runner's part shows no row after Next: main's answer.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Next();
+        RemoveAnyDetail();
+        CheckUnlinkedKey(Host);
+    end;
+
+    [Test]
+    procedure PartLastThenDeleteThenKeyReinserts()
+    // BC 28 answers false for Last here, the runner answers true (as main). Both reinsert.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Last();
+        RemoveAnyDetail();
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_PartFilterRemovedThenDeleteThenKey()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Filter.SetFilter(Code, 'ZZZ');
+        CheckPart(Host, '', '', '');
+        Host.Detail.Filter.SetFilter(Code, '');
+        CheckShownAfterMove(Host);
+    end;
+
+    [Test]
+    procedure SameVariableOpenedTwiceServesBothTimes()
+    // CLAIM: The second OpenNew on one TestPage variable behaves as the first.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Round: Integer;
+    begin
+        for Round := 1 to 2 do begin
+            Initialize();
+            InsertLinkedDetail(Host);
+            CheckOriginalDetail();
+            Host.Detail.Marker.AssistEdit();
+            if not Host.Detail.First() then
+                Error('Expected the inserted row.');
+            ReplaceShownRow(Host, false, 2);
+            Host.Close();
+        end;
+    end;
+
+    [Test]
+    procedure HostNewDropsLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.New();
+        Host.Previous();
+        RemoveAnyDetail();
+        CheckUnlinkedKey(Host);
+    end;
+
+    [Test]
+    procedure PartFilterStillHidingDropsLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Filter.SetFilter(Code, 'ZZZ');
+        RemoveAnyDetail();
+        CheckUnlinkedKey(Host);
+    end;
+
+    local procedure ShownRowThenFirst(var Host: TestPage "PAG ON Assist Document"; AllRows: Boolean; Replacements: Integer)
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+        Round: Integer;
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        if not Host.Detail.First() then
+            Error('Expected the inserted row.');
+        ReplaceShownRow(Host, AllRows, 2);
+        for Round := 2 to Replacements do
+            ReplaceShownRow(Host, AllRows, 1);
+        RemovePositionedDetail(AllRows, 1);
+        if not Host.Detail.First() then
+            Error('First answered false.');
+        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
+        if not Detail.IsEmpty() then
+            Error('First recreated the detail.');
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
+    end;
+
+    local procedure InsertWithSecondHeader(var Host: TestPage "PAG ON Assist Document")
+    var
+        Header: Record "PAG ON Assist Header";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Header.Id := 2;
+        Header."Detail Code" := 'DETAIL-B';
+        Header.Insert();
+    end;
+
+    local procedure CheckShownAfterMove(var Host: TestPage "PAG ON Assist Document")
+    begin
+        CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+        ReplaceShownRow(Host, false, 1);
+        ReplaceShownRow(Host, false, 1);
+        Host.Close();
+    end;
+
+    local procedure RemoveAnyDetail()
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Detail.DeleteAll();
+    end;
+
     local procedure ReplaceShownRow(var Host: TestPage "PAG ON Assist Document"; AllRows: Boolean; ExpectedMarker: Integer)
     begin
         RemovePositionedDetail(AllRows, ExpectedMarker);
