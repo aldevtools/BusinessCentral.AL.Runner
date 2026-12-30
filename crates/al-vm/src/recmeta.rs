@@ -1070,7 +1070,8 @@ impl Session {
         if Rc::ptr_eq(src, rec) {
             return Ok(Value::Null);
         }
-        if crate::records::media_key_marked(src) {
+        let lookup_key_mark = self.lookup_key_copy_mark(src)?;
+        if lookup_key_mark.is_none() && crate::records::media_key_marked(src) {
             return unsupported(format!("Copy of a record {}", crate::records::MEDIA_KEY));
         }
         let (s, holder) = {
@@ -1120,6 +1121,11 @@ impl Session {
         d.filter_group = s.filter_group;
         d.key = s.key;
         d.adhoc = s.adhoc;
+        d.get_table_lookup_key = false;
+        d.key_walk = s.key_walk;
+        if lookup_key_mark.is_some() {
+            d.unpinned_buffer = lookup_key_mark;
+        }
         d.ascending = s.ascending;
         d.field_descending = s.field_descending;
         d.position = s.position;
