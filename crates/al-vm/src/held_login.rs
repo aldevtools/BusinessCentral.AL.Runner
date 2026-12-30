@@ -96,7 +96,7 @@ impl Session {
     }
 
     /// The lines of [`Session::single_states`] for one instance.
-    pub(crate) fn single_state(
+    fn single_state(
         &self,
         inst: std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
     ) -> Result<Vec<String>, String> {

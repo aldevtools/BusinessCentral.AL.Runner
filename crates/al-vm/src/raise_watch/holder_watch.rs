@@ -11,7 +11,7 @@
 
 use crate::Session;
 use crate::raise_watch::RaiseWatch;
-use crate::state_stamp::{FreshGlobals, Single, singles_changed};
+use crate::state_render::held::Declared;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Whose code changed a codeunit.
@@ -25,16 +25,19 @@ pub enum Changer {
     Other,
 }
 
+/// All that a codeunit's globals hold (`state_render/held.rs`). `None`: something they hold has no comparable form, so the
+/// codeunit never counts as unchanged.
+type Form = Option<Vec<String>>;
+
 #[derive(Default)]
 pub(crate) struct HolderWatch {
-    /// The codeunits (object index) it stamps, with all their globals (index).
-    holders: BTreeMap<usize, BTreeSet<usize>>,
+    /// The codeunits (object index) it stamps.
+    holders: BTreeSet<usize>,
     /// The apps whose code is told apart.
     apps: BTreeSet<u32>,
-    last: BTreeMap<usize, Single>,
-    /// [`Session::held_whole`] at the last stamp.
-    whole: BTreeMap<usize, Option<Vec<String>>>,
-    fresh: FreshGlobals,
+    /// What each codeunit held at the last stamp; no entry for one that had no instance.
+    last: BTreeMap<usize, Form>,
+    declared: Declared,
     /// The stretches open now, outermost first: the app, and what its code is to a codeunit of another app.
     open: Vec<(u32, Changer)>,
 }
@@ -42,17 +45,20 @@ pub(crate) struct HolderWatch {
 impl Session {
     /// Tells the running watch ([`Session::watch_global_trigger_changes`]) to note whose code changes the SingleInstance
     /// codeunits `holders` ([`crate::WatchNotes::changers`]); `apps`: the apps whose code is told apart.
-    pub fn watch_holders(&mut self, holders: BTreeMap<usize, BTreeSet<usize>>, apps: BTreeSet<u32>) {
-        let mut fresh = FreshGlobals::new();
-        let last = self.singles_of(Some(&holders), &mut fresh);
-        let whole = self.held_whole(&holders);
+    pub fn watch_holders(&mut self, holders: BTreeSet<usize>, apps: BTreeSet<u32>) {
+        let mut declared = Declared::new();
+        let used: Vec<usize> = (holders.iter().copied())
+            .filter(|o| self.singletons.contains_key(o))
+            .collect();
+        let last = (used.into_iter())
+            .map(|o| (o, self.holder_form(o, &mut declared)))
+            .collect();
         if let Some(w) = self.events.raise_watch.as_mut() {
             w.holders = HolderWatch {
-                whole,
                 holders,
                 apps,
                 last,
-                fresh,
+                declared,
                 open: Vec::new(),
             };
         }
@@ -108,41 +114,43 @@ impl Session {
     /// Notes what changed since the last stamp under the code that ran since then.
     pub(crate) fn note_holders(&mut self, w: &mut RaiseWatch) {
         let watch = &mut w.holders;
-        let now = self.singles_of(Some(&watch.holders), &mut watch.fresh);
-        let whole = self.held_whole(&watch.holders);
-        let mut changed: BTreeSet<usize> = singles_changed(&watch.last, &now, Some(&watch.holders))
-            .into_keys()
-            .collect();
-        // An instance the last stamp did not have is the fingerprints' to judge (a fresh one is no change).
-        let differs = |(o, now): (&usize, &Option<Vec<String>>)| {
-            let before = watch.whole.get(o)?;
-            (now.is_none() || before != now).then_some(*o)
-        };
-        changed.extend(whole.iter().filter_map(differs));
-        watch.whole = whole;
-        for o in changed {
+        for &o in &watch.holders {
+            // No instance now and none before: nobody used it, so nobody changed it.
+            if !self.singletons.contains_key(&o) && !watch.last.contains_key(&o) {
+                continue;
+            }
+            let now = self.holder_form(o, &mut watch.declared);
+            let before = match watch.last.insert(o, now.clone()) {
+                Some(before) => before,
+                None => self.declared_form(o, &mut watch.declared),
+            };
+            if now.is_some() && before == now {
+                continue;
+            }
             let own = self.engine.program.objects[o].app;
             let other = watch.open.iter().find(|&&(app, _)| app != own);
             let who = other.map_or(Changer::Own, |&(_, changer)| changer);
             w.noted.changers.entry(o).or_default().insert(who);
         }
-        watch.last = now;
     }
 
-    /// All that each of `holders` holds (`single_states`' form), for those with a global whose fingerprint leaves content
-    /// out (`single_track::fp_omits`): another app can change a filter, key, sort order or mark and keep the fingerprint.
-    /// None: it holds something with no comparable form, so it never counts as unchanged.
-    fn held_whole(&self, holders: &BTreeMap<usize, BTreeSet<usize>>) -> BTreeMap<usize, Option<Vec<String>>> {
-        (holders.keys())
-            .filter_map(|&o| {
-                let inst = self.singletons.get(&o)?;
-                let omits = inst
-                    .borrow()
-                    .globals
-                    .iter()
-                    .any(|v| crate::single_track::fp_omits(v, 0));
-                omits.then(|| (o, self.single_state(inst.clone()).ok()))
-            })
-            .collect()
+    /// What holder `o` holds now: its instance's globals, or its declared values without an instance.
+    fn holder_form(&mut self, o: usize, declared: &mut Declared) -> Form {
+        match self.singletons.get(&o).cloned() {
+            Some(inst) => {
+                let inst = inst.try_borrow().ok()?;
+                self.held_form(&inst.globals, declared)
+            }
+            None => self.declared_form(o, declared),
+        }
+    }
+
+    /// What a new instance of `o` holds. The values leave `declared` while it is read, because it can gain others.
+    fn declared_form(&mut self, o: usize, declared: &mut Declared) -> Form {
+        self.declare(o, declared);
+        let globals = declared.remove(&o)?;
+        let form = self.held_form(&globals, declared);
+        declared.insert(o, globals);
+        form
     }
 }

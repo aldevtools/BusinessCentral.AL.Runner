@@ -37,6 +37,8 @@ use std::rc::Rc;
 /// How deep values may nest in one another (instances, arrays, lists, dictionaries, records, nodes).
 const DEEPEST: u8 = 8;
 
+pub(crate) mod held;
+
 type Out = Result<String, String>;
 type Handle = Rc<RefCell<LibraryValue>>;
 
@@ -78,6 +80,8 @@ pub(crate) struct Render<'a> {
     /// Per temporary table seen (by number) and stored SystemRowVersion of a row in it, the row's place in the table
     /// (`version_of`).
     rows_by_version: std::collections::HashMap<(usize, i64), usize>,
+    /// Set in the mode that compares two moments of one session (`held.rs`).
+    held: Option<held::Held<'a>>,
 }
 
 impl<'a> Render<'a> {
@@ -89,6 +93,7 @@ impl<'a> Render<'a> {
             handles: Vec::new(),
             lines: Vec::new(),
             rows_by_version: Default::default(),
+            held: None,
         }
     }
 
@@ -107,6 +112,13 @@ impl<'a> Render<'a> {
             }),
             Value::Query(q) => self.shared(Rc::as_ptr(q) as usize, Rc::strong_count(q), |s| s.query(q, depth)),
             Value::TextConst(..) | Value::CaptionedOption(_) => Ok(content(v)),
+            // The session's own notes of a start value are the only other handles of a page nobody opened.
+            Value::TestPage(page)
+                if self.held.is_some()
+                    && crate::pages::state::never_opened_with(page, 1, self.session.start_notes(v)).is_some() =>
+            {
+                Ok("page never opened".into())
+            }
             Value::TestPage(_) => Err("TestPage (a page the test client drives: it lives in its own session)".into()),
             Value::TestControl(_) => Err("TestControl (a control of a page the test client drives)".into()),
             Value::SqlCount(_) => Err("SQL counter value (its number counts the reads of its own session)".into()),
@@ -154,6 +166,9 @@ impl<'a> Render<'a> {
     /// A handle at `address` with `owners` strong owners: written in place by `render` when it has one owner; else
     /// `shared <n>`, and once `shared <n> <content>`.
     fn shared(&mut self, address: usize, owners: usize, render: impl FnOnce(&mut Self) -> Out) -> Out {
+        if self.held.is_some() {
+            return self.held_handle(address, render);
+        }
         if owners <= 1 {
             return render(self);
         }
@@ -210,7 +225,10 @@ impl<'a> Render<'a> {
             return Err(format!("{what}: nested more than {DEEPEST} deep"));
         }
         let items = self.runs(&l, &what, depth)?;
-        Ok(format!("{items} version {} read-only {}", l.version, l.read_only))
+        Ok(match self.held.is_some() {
+            true => format!("{items} read-only {}", l.read_only),
+            false => format!("{items} version {} read-only {}", l.version, l.read_only),
+        })
     }
 
     /// A Dictionary: its entries in the order they are stored (removed entries included: they decide where the next
@@ -252,6 +270,13 @@ impl<'a> Render<'a> {
             return Err(format!(
                 "instance of {kind} {id}: nested more than {DEEPEST} instances deep"
             ));
+        }
+        if self.held.is_some() {
+            use al_ir::ObjKind::{Codeunit, Table, TableExtension};
+            self.outside_unused(address)?;
+            if matches!(object.kind, Codeunit | Table | TableExtension) {
+                return self.held_instance(&inst, address, depth);
+            }
         }
         self.instances.push(address);
         let n = self.instances.len() - 1;
@@ -320,6 +345,7 @@ impl<'a> Render<'a> {
         let mut temp = None;
         let table = match (&r.temp_id, r.temporary) {
             (Some(t), true) if !t.rows_watched() => {
+                self.temp_outside_unused(t.id())?;
                 let n = self.temp_table(t.id());
                 temp = Some(n);
                 match t.variant_content() {
@@ -344,15 +370,17 @@ impl<'a> Render<'a> {
         view.version_entry = Default::default();
         // The IsDirty base is the record's own; a clone blanks it (`DirtyBase`'s `Clone`).
         view.is_dirty_base = r.is_dirty_base.copy();
-        let origin = r.row_origin.as_ref().map(|o| self.origin(o, temp));
-        let mut text = format!(
-            "{table}: {} origin version {} held version {} own read {} probed {}",
-            content(&view),
-            origin.unwrap_or_else(|| "none".into()),
-            self.held_version(&r, temp),
-            self.own_read(&r, temp),
-            crate::blob_transfer::probed_reading(&r, self.session.commits)
-        );
+        let mut text = format!("{table}: {}", content(&view));
+        if self.held.is_none() {
+            let origin = r.row_origin.as_ref().map(|o| self.origin(o, temp));
+            text.push_str(&format!(
+                " origin version {} held version {} own read {} probed {}",
+                origin.unwrap_or_else(|| "none".into()),
+                self.held_version(&r, temp),
+                self.own_read(&r, temp),
+                crate::blob_transfer::probed_reading(&r, self.session.commits)
+            ));
+        }
         text.push_str(&self.table_globals(&r.globals, depth)?);
         Ok(text)
     }
@@ -370,7 +398,13 @@ impl<'a> Render<'a> {
             let mut held = Vec::with_capacity(set.len());
             for (object, inst) in &set {
                 let id = self.session.engine.program.objects[*object as usize].id.unwrap_or(0);
-                held.push(format!("{id}: {}", self.instance(inst, depth + 1)?));
+                let instance = self.instance(inst, depth + 1)?;
+                if instance != held::UNUSED {
+                    held.push(format!("{id}: {instance}"));
+                }
+            }
+            if held.is_empty() {
+                continue;
             }
             text.push_str(&format!(" {what} [{}]", held.join(", ")));
         }

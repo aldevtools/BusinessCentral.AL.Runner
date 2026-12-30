@@ -153,8 +153,8 @@ pub(crate) fn watched_login(
             && al_ir::ObjectFacts::of_properties(&o.properties).single_instance
             && is_holder(lowered, i)
     };
-    let holders: Singles = (objects.heads().iter().enumerate().filter(single))
-        .map(|(i, _)| (i, (0..objects[i].globals.len()).collect()))
+    let holders = (objects.heads().iter().enumerate().filter(single))
+        .map(|(i, _)| i)
         .collect();
     let apps = (0..objects.len())
         .filter(|&i| crate::install_orders::of_tested_or_partner_app(lowered, i))
