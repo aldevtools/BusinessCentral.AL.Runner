@@ -111,8 +111,8 @@ impl Session {
         Ok(())
     }
 
-    /// A page, report or xmlport path ended a trigger's error itself and keeps `e` as the last error, without AL code catching
-    /// it (the count stays). The record of a failed Rename is refused there as in [`Self::catch_error`].
+    /// A page, report or xmlport path ended a trigger's error itself, or a bind or unbind answered false: `e` is the last
+    /// error without AL code catching it (the count stays). The record of a failed Rename is refused there as in [`Self::catch_error`].
     pub(crate) fn hold_error(&mut self, e: AlError) -> Result<(), Signal> {
         self.refuse_live_failed_rename()?;
         self.clear_trigger_origin();
