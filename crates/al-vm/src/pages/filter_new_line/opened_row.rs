@@ -73,7 +73,7 @@ impl Session {
     }
 
     /// The cells' pages: `Editable` absent or a literal, nothing at run time that makes the page read-only, and no lookup lock.
-    fn editable_has_cell(&self, st: &St) -> bool {
+    fn editable_has_cell(&self, st: &St, row_rule: bool) -> bool {
         let property = !self.engine().program.objects[st.borrow().object as usize]
             .properties
             .iter()
@@ -82,13 +82,15 @@ impl Session {
                 .iter()
                 .any(|v| self.page_property_is(st, "Editable", v));
         let s = st.borrow();
-        let untouched = (!s.editable_off || s.open_editable == OpenEditable::InOpenPage(false))
-            // `CurrPage.Editable := ` a value in OnOpenPage, and `P.Editable(true)` before RunModal, change nothing (corpus PR 3115,
-            // "LT ORW Tests": the cells ending in _m1, _m2, _m3 and _p). A view without rows has no cell with false.
-            && matches!(s.open_editable, OpenEditable::Unset | OpenEditable::InOpenPage(_))
+        // `CurrPage.Editable := ` a value in OnOpenPage, and `P.Editable(true)` before RunModal, change nothing on the pages of
+        // `row_rule` (corpus PR 3115, "LT ORW Tests": the cells ending in _m1, _m2, _m3 and _p). No other page set has a cell,
+        // and a view without rows has none with false.
+        let untouched = (!s.editable_off || row_rule && s.open_editable == OpenEditable::InOpenPage(false))
+            && (s.open_editable == OpenEditable::Unset
+                || row_rule && matches!(s.open_editable, OpenEditable::InOpenPage(_)))
             && !s.editable_set_after_open
             && s.editable_set_later.is_none()
-            && (s.editable_preset.is_none() || s.modal && s.editable_preset == Some(true));
+            && (s.editable_preset.is_none() || row_rule && s.modal && s.editable_preset == Some(true));
         drop(s);
         property && untouched && matches!(self.lookup_lock(st), Some(LookupLock::Nothing) | None)
     }
@@ -277,7 +279,7 @@ impl Session {
             && r.filters.iter().all(|f| measured(f) && group_kept(f))
             && start.filters.iter().all(measured);
         let served = page_ok
-            && self.editable_has_cell(st)
+            && self.editable_has_cell(st, row_rule)
             && matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet))
             && self.has_source(st)
             && !engine.object_facts[object].has_source_table_view
@@ -439,7 +441,7 @@ impl Session {
         };
         if !line.opened
             || !kept
-            || !self.editable_has_cell(st)
+            || !self.editable_has_cell(st, false)
             || !start.saves.is_empty()
             || self.view_row_count(st)? > 0
         {

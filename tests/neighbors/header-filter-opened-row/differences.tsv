@@ -10,4 +10,3 @@ HFN Row Rule Tests::Sheet_DateThenDocument	ASSUMED list-filter-refresh-long-view
 HFN Row Rule Tests::Sheet_FilterRemoved_Main	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
 HFN Row Rule Tests::Sheet_NoRow	ASSUMED list-filter-refresh-opened-row (corpus PR 3115)
 HFN Row Rule Tests::Sheet_SecondDocument	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
-HFN Tests::CurrPageReadOnly	ASSUMED list-filter-refresh-opened-row,ran-after-refused-step (corpus PR 3115)
