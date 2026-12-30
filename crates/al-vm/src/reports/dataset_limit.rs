@@ -26,8 +26,7 @@ pub(crate) struct CancelLeft {
 const REFUSED: &str = "report property maximumdatasetsize is not supported yet";
 
 /// The refusal of what follows a cancel and was not measured.
-const AFTER_CANCEL: &str =
-    "the first report run or save after a MaximumDatasetSize cancel under a subscriber to ReportManagement's \
+const AFTER_CANCEL: &str = "the first report run or save after a MaximumDatasetSize cancel under a subscriber to ReportManagement's \
      onafterdocumentready, other than a SaveAs as Xml of another report with its result read (not pinned)";
 
 impl Session {
@@ -121,9 +120,7 @@ impl Session {
     pub(super) fn save_after_cancel(&mut self, number: Option<&Value>, xml: bool) -> Option<Result<Value, Signal>> {
         let left = self.report.cancel_left.get_mut().take()?;
         let report = match number {
-            Some(Value::Integer(n)) if xml && self.ret_used => {
-                super::report_numbered(&self.engine.program.objects, *n)
-            }
+            Some(Value::Integer(n)) if xml && self.ret_used => super::report_numbered(&self.engine.program.objects, *n),
             _ => None,
         };
         let measured = report.is_some_and(|report| {
