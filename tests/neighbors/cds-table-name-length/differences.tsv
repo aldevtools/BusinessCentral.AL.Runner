@@ -1,0 +1,3 @@
+# key	entry
+Cds Name Neighbors::ShortCdsTableMetadataIsServed	ASSUMED cds-long-table-name (corpus PR 3121)
+Cds Name Neighbors::ShortCdsOtherColumnRefused	REFUSED the value of field 'DataPerCompany' of platform table 'Table Metadata' for a CDS table
