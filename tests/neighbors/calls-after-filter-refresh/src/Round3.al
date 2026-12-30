@@ -234,6 +234,7 @@ codeunit 77404 "CFR Log"
         From: Integer;
         Upto: Integer;
         Ins: Integer;
+        High: Integer;
 
     procedure Plan(NewDel: Integer; NewFrom: Integer; NewUpto: Integer; NewIns: Integer)
     begin
@@ -251,6 +252,18 @@ codeunit 77404 "CFR Log"
     procedure Clean()
     begin
         Lines := '';
+        High := 0;
+    end;
+
+    procedure Seen(No: Integer)
+    begin
+        if No > High then
+            High := No;
+    end;
+
+    procedure Highest(): Integer
+    begin
+        exit(High);
     end;
 
     procedure Read(): Text
@@ -337,6 +350,7 @@ page 77410 "CFR Work"
 
     trigger OnAfterGetRecord()
     begin
+        Log.Seen(Rec."No.");
     end;
 
     trigger OnAfterGetCurrRecord()
