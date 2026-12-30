@@ -384,14 +384,7 @@ fn the_other_group_1_setters_run_when_a_cell_measured_them() {
     assert_eq!(o.len(), 8, "{o:?}");
     for (name, outcome, marks) in &o {
         let (want_pass, want_marks) = match name.as_str() {
-            // SetView in group 1 makes the table's set (corpus-pr3071:"REC G1T Stored Set"/RecordRef_SetViewInGroup1_NoSetYet_CreatesSet_StoredRun).
-            "RecordRefSetView" | "TemporaryRecordRefSetView" => (
-                true,
-                vec![
-                    Assumption::GroupOneSetEveryCall,
-                    Assumption::TableDefinitionIgnoresGlobalFilterGroupOne,
-                ],
-            ),
+            "RecordRefSetView" => (true, vec![]),
             // A temporary Record and a RecordRef write the table's set (assumption `group-one-filter-forms-other-variable`).
             "TemporaryRangeOfThree" | "TemporaryRecordRefSetRange" => (
                 true,
@@ -400,6 +393,8 @@ fn the_other_group_1_setters_run_when_a_cell_measured_them() {
                     Assumption::TableDefinitionIgnoresGlobalFilterGroupOne,
                 ],
             ),
+            // Main's result, the FieldNo exception is not reached: no entry records this setter.
+            "TemporaryRecordRefSetView" => (true, vec![]),
             _ => (true, vec![Assumption::TableDefinitionIgnoresGlobalFilterGroupOne]),
         };
         assert_eq!(*outcome == Outcome::Pass, want_pass, "{name}: {o:?}");
