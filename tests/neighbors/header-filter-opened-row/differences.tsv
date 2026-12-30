@@ -32,3 +32,8 @@ HFN Tests::MovedThenPrevious_Main	REFUSED CurrPage.Update on a page that shows n
 HFN Tests::MovedThenFirst_Main	REFUSED CurrPage.Update on a page that shows no row
 HFN Tests::EmptyThenNext_Main	REFUSED CurrPage.Update on a page that shows no row
 HFN Tests::EmptyThenFirst_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::MovedThenNew_Next_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::MovedThenNew_Previous_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::EmptyThenNew_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::MovedThenType_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::KeptThenNew_Main	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)

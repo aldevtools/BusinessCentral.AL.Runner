@@ -25,5 +25,5 @@ row triggers of others	cells	none
 row trigger reads xRec	cells	no
 OnValidate writes the page table	cells	no
 Editable	cells	true|false
-move after the filter	no-shape	on a kept row main answers it; after the page left its row First, Last, Next and Previous are refused
+move after the filter	no-shape	on a kept row main answers it; after the page left its row only a value read, a control property, an action, Close and a SetValue on the view without rows are answered
 page handle	rule

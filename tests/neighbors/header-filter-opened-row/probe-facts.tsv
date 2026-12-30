@@ -71,3 +71,4 @@ source	List over a temporary table	corpus-pr3099:"LT ORT Tests"/TempList03_AllMo
 Editable	true	corpus-pr3099:"LT ORF Tests"/Base03_Next
 Editable	false	corpus-pr3099:"LT ORP Tests"/NoEdit03_Empty
 Editable	CurrPage.Editable(false)	NOT MEASURED no cell; the gate refuses it
+move after the filter	New() after the page left its row	NOT MEASURED no cell; the gate refuses it

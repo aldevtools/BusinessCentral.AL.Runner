@@ -337,9 +337,6 @@ impl Session {
         if call == TestCall::Page(OK) {
             return Ok(());
         }
-        if line.opened_row_left() && matches!(call, TestCall::Page(First | Last | Next | Previous)) {
-            return self.leave_filter_line(st);
-        }
         let on_line = line.cursor.is_none();
         let types_field = matches!(call, TestCall::Write(i)
             if matches!(page_of(&self.engine(), st).controls[i].binding, ir::Binding::Field(_)));
@@ -347,6 +344,9 @@ impl Session {
         let property_read = on_control && matches!(call, TestCall::Other(Editable | Enabled | Visible));
         let invokes = on_control && call == TestCall::Other(Invoke);
         let closes = call == TestCall::Page(Close);
+        if line.opened_row_left() && !line.answered_off_row(call, invokes, property_read) {
+            return self.leave_filter_line(st);
+        }
         let after_error_unruled =
             line.after_error.is_some() && !self.call_after_error_ruled(&line, property_read || invokes || closes);
         let after_object_unruled = line.ran_object && !property_read && !invokes && !closes;

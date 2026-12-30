@@ -22,6 +22,7 @@ page 77430 "HFN Base"
                         Log.Add('v');
                     end;
                 }
+                field(NoteCtl; Note) { }
             }
             repeater(Rows)
             {
@@ -46,6 +47,7 @@ page 77430 "HFN Base"
     var
         Log: Codeunit "HFN Log";
         Sel: Integer;
+        Note: Text;
 
     trigger OnOpenPage()
     begin

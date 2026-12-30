@@ -34,9 +34,21 @@ impl FilterLine {
         self.opened && self.on_row() && !self.main_refuses
     }
 
-    /// A served filter took the page off the row it opened on: a move by the test from there has no cited cell.
+    /// A served filter took the page off the row it opened on. Test calls go on from there only if `answered_off_row`
+    /// lists them; every other one is refused.
     pub(super) fn opened_row_left(&self) -> bool {
         self.opened && self.main_refuses
+    }
+
+    /// The test calls with a cell after the page left that row: a value read, a control's property (`property_read`), an
+    /// action (`invokes`) and Close (corpus PR 3099, "LT ORF Tests": Base03_Next), and on the empty view a SetValue back to
+    /// the opening view (the same codeunit, Base03_Empty). No cell moves the page, starts a row or types on a row from there.
+    pub(super) fn answered_off_row(&self, call: TestCall, invokes: bool, property_read: bool) -> bool {
+        call == TestCall::Page(PageMethod::Close)
+            || invokes
+            || property_read
+            || Session::call_reads_row(call)
+            || (self.cursor.is_none() && matches!(call, TestCall::Write(_)))
     }
 }
 

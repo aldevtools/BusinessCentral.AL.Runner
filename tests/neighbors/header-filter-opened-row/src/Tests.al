@@ -436,6 +436,36 @@ codeunit 77431 "HFN Tests"
         ThenMove(9, 'first');
     end;
 
+    [Test]
+    procedure KeptThenNew_Main()
+    begin
+        ThenMove(2, 'new');
+    end;
+
+    [Test]
+    procedure MovedThenNew_Next_Main()
+    begin
+        ThenMove(3, 'new');
+    end;
+
+    [Test]
+    procedure MovedThenNew_Previous_Main()
+    begin
+        ThenMove(4, 'new');
+    end;
+
+    [Test]
+    procedure EmptyThenNew_Main()
+    begin
+        ThenMove(9, 'new');
+    end;
+
+    [Test]
+    procedure MovedThenType_Main()
+    begin
+        ThenMove(3, 'type');
+    end;
+
     local procedure Sheet(Mode: Text)
     begin
         Log.Start(3, Mode);
@@ -459,6 +489,10 @@ codeunit 77431 "HFN Tests"
                 Moved := P.Previous();
             'first':
                 Moved := P.First();
+            'new':
+                P.New();
+            'type':
+                P.NoteCtl.SetValue('typed');
         end;
         Note(Format(Moved, 0, 9));
         Note(P.NoCtl.Value());
