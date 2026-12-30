@@ -129,13 +129,7 @@ impl Session {
         } else {
             &["applicationarea"]
         };
-        // A control in a repeater is measured on a list with a source table only.
-        let in_repeater = std::iter::successors(ctl.parent, |&p| page_of(&engine, st).controls[p].parent)
-            .any(|p| page_of(&engine, st).controls[p].kind == ir::ControlKind::Repeater);
-        let repeater_measured =
-            request || !in_repeater || (self.page_type(st) == Some(&al_ir::PageType::List) && self.has_source(st));
         let serves = plain_variable_control(ctl, props)
-            && repeater_measured
             && object.enum_captions.iter().any(|(v, c)| *v == member && c == " ")
             && object.enum_values.iter().filter(|(v, n)| shows(*v, n)).count() == 1;
         if serves {
