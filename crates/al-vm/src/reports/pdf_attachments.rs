@@ -371,14 +371,16 @@ fn length_line(length: usize) -> String {
     format!("%{length:010}\n")
 }
 
-/// The bytes a save writes over a buffer that holds `old` bytes: `plain` with the files of `list`. A write leaves the old bytes
-/// behind its end, and how long Business Central's own PDF is is not known: over old content the attachments are not known, and
-/// one more byte breaks the [`length_line`] of an old update that would stay behind `plain`.
-pub(crate) fn saved_bytes(list: Option<&Attachments>, mut plain: Vec<u8>, old: usize) -> Vec<u8> {
+/// The bytes a save writes over a buffer that holds `old`: `plain` with the files of `list`. A write leaves the old bytes behind
+/// its end. Over an earlier PDF with known attachments Business Central reads the files of the new one, and the buffer keeps its
+/// length (corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OverALongerBlob_KeepsTheEarlierBytesAfterTheNewFile): the
+/// new PDF is filled up to that length, so none of the old one stays behind it. The attachments of a save over any other
+/// content are not known; one more byte then breaks the [`length_line`] of an old update that would stay behind `plain`.
+pub(crate) fn saved_bytes(list: Option<&Attachments>, mut plain: Vec<u8>, old: &[u8]) -> Vec<u8> {
     match list {
-        Some(list) if old == 0 => list.append_to(plain),
+        Some(list) if old.is_empty() || is_ours(old) => list.filled(plain, old.len()),
         _ => {
-            if old > plain.len() && plain == placeholder_pdf() {
+            if old.len() > plain.len() && plain == placeholder_pdf() {
                 plain.push(b'\n');
             }
             plain
@@ -387,13 +389,32 @@ pub(crate) fn saved_bytes(list: Option<&Attachments>, mut plain: Vec<u8>, old: u
 }
 
 impl Attachments {
+    /// [`Attachments::append_to`], filled up to `length` bytes when it is shorter.
+    fn filled(&self, plain: Vec<u8>, length: usize) -> Vec<u8> {
+        let pdf = self.append_to(plain.clone());
+        match length.checked_sub(pdf.len()) {
+            None | Some(0) => pdf,
+            Some(missing) => self.update(plain, missing),
+        }
+    }
+
     /// The placeholder PDF with these files, as an incremental update behind its unchanged bytes. The entries only a read of the
     /// PDF's own bytes would show (the PDF/A ones, the catalog's `/AF`) are left out: that read is refused.
-    pub(crate) fn append_to(&self, mut pdf: Vec<u8>) -> Vec<u8> {
+    fn append_to(&self, pdf: Vec<u8>) -> Vec<u8> {
+        self.update(pdf, 0)
+    }
+
+    /// [`Attachments::append_to`] with `filler` more bytes.
+    fn update(&self, mut pdf: Vec<u8>, filler: usize) -> Vec<u8> {
         const FIRST_FREE: usize = 4;
         let previous = xref_of(&pdf);
         let start = pdf.len();
         pdf.extend_from_slice(length_line(0).as_bytes());
+        // A comment line; white space alone would need no `%`, but one byte is all there may be.
+        if filler > 0 {
+            pdf.extend((1..filler).map(|i| if i == 1 { b'%' } else { b' ' }));
+            pdf.push(b'\n');
+        }
         let mut offsets: Vec<(usize, usize)> = Vec::new();
         let mut object = |pdf: &mut Vec<u8>, number: usize, head: &str, stream: Option<&[u8]>| {
             offsets.push((number, pdf.len()));
@@ -455,7 +476,8 @@ impl Attachments {
             pdf.extend_from_slice(format!("{number} 1\n{at:010} 00000 n \n").as_bytes());
         }
         pdf.extend_from_slice(
-            format!("trailer\n<< /Size {next} /Root 1 0 R /Prev {previous} >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+            // Ten digits: a filler moves the table and must not change the length of this line.
+            format!("trailer\n<< /Size {next} /Root 1 0 R /Prev {previous} >>\nstartxref\n{xref:010}\n%%EOF\n").as_bytes(),
         );
         let line = length_line(pdf.len());
         pdf[start..start + line.len()].copy_from_slice(line.as_bytes());
@@ -509,7 +531,7 @@ fn is_ours(pdf: &[u8]) -> bool {
     else {
         return false;
     };
-    let previous = format!("/Root 1 0 R /Prev {} >>\nstartxref\n{xref}\n%%EOF\n", xref_of(&plain));
+    let previous = format!("/Root 1 0 R /Prev {} >>\nstartxref\n{xref:010}\n%%EOF\n", xref_of(&plain));
     update.starts_with(length_line(pdf.len()).as_bytes())
         && xref >= plain.len()
         && pdf.get(xref..).is_some_and(|t| t.starts_with(b"xref\n"))

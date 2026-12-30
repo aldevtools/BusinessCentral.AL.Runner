@@ -1990,6 +1990,7 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
             return unsupported("InStream.Position after Read(Text, 0) at a UTF-8 byte order mark (not pinned)");
         }
         crate::stream_call_stack::refuse_position(s, "Position")?;
+        s.pos.refuse_past_own_pdf("InStream.Position")?;
         Ok(Value::BigInteger(s.pos.get() as i64 + 1))
     })
 }

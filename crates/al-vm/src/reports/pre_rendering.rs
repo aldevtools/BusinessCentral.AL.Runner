@@ -81,8 +81,11 @@ impl Session {
         {
             let known = match pdf_attachments::read(self, &payload) {
                 Reading::Known(list) => Some(list),
-                Reading::Refused(text) => return pdf_attachments::refuse(text),
-                Reading::Unmeasured => None,
+                Reading::Refused(text) if !self.report.dataset.as_ref().is_some_and(|d| d.answer_used) => {
+                    return pdf_attachments::refuse(text);
+                }
+                // What a save with its answer used does with a refused payload was not measured: the save goes on, as before.
+                Reading::Refused(_) | Reading::Unmeasured => None,
             };
             if let Some(d) = self.report.dataset.as_mut() {
                 d.attachments = known;

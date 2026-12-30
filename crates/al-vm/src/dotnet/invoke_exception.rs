@@ -26,8 +26,11 @@ use super::Target;
 use super::last_error::{get_type, member, message};
 use super::registry::{MemberKind, Pin, RegistryType};
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::dotnet_sigs::{DOTNET_INVOKE_INNER_EXCEPTION, NCL_DOTNET_INVOKE_EXCEPTION, RUNTIME_TYPE};
-use al_builtins::native::{AlError, EXC_CODE, EXC_MESSAGE, ExceptionKind, Signal, unpinned_error_for, unsupported};
+use al_builtins::native::{
+    AlError, EXC_CODE, EXC_MESSAGE, ExceptionKind, Signal, UNPINNED_ERROR, unpinned_error_for, unsupported,
+};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
 use al_host::dotnet::{Accessor, DotNetException};
 use std::cell::RefCell;
@@ -121,6 +124,27 @@ const MEASURED_CALLS: [(&str, &str, Shape, &str); 6] = [
     ),
 ];
 
+/// The method that raises the measured errors of [`ATTACHMENT_ERRORS`].
+const INVOICE_ATTACHMENT: (&str, &str) = (
+    "Microsoft.BusinessCentral.DocumentProcessor.PdfAttachmentManager",
+    "GetInvoiceAttachment",
+);
+
+/// The errors of [`INVOICE_ATTACHMENT`], an instance method without arguments: (exception class, .NET message). The tests read
+/// the error text, not the code, so the code is served only where [`MEASURED`] has one for the class.
+const ATTACHMENT_ERRORS: [(&str, &str); 2] = [
+    // corpus-pr3107:"PAT Pdf Attachment Tests"/PdfDocument_GetAttachmentNames_ManyFiles_AreOrderedByName.
+    (
+        "System.InvalidOperationException",
+        "Multiple selectable attachments found in the PDF file.",
+    ),
+    // corpus-pr3107:"PAT Pdf Attachment Tests"/PdfDocument_GetDocumentAttachmentStream_NoMimeType_Throws.
+    (
+        "System.NullReferenceException",
+        "Object reference not set to an instance of an object.",
+    ),
+];
+
 /// The constructor whose ArgumentException is an AL error with a text that is not pinned (corpus:"LT Y58 Azure Key Vault"/KeyVault_Certificates).
 const CERTIFICATE_CONSTRUCTOR: (&str, &str) = (
     "System.Security.Cryptography.X509Certificates.X509Certificate2",
@@ -146,11 +170,19 @@ pub(super) fn signal(
         && MEASURED_CALLS.iter().any(|&(ty, m, s, class)| {
             ty == clr_type && s == shape && class == e.clr_type && (shape == Shape::Constructor || m == member)
         });
-    if pinned_call {
+    let attachment_error = !e.folded
+        && e.inner.is_empty()
+        && shape == Shape::InstanceMethod
+        && (clr_type, member) == INVOICE_ATTACHMENT
+        && ATTACHMENT_ERRORS.contains(&(e.clr_type.as_str(), e.message.as_str()));
+    if attachment_error {
+        assume(Assumption::ReportPdfAttachments);
+    }
+    if pinned_call || attachment_error {
         let code = MEASURED
             .iter()
             .find(|(class, _)| *class == e.clr_type)
-            .map(|(_, code)| *code)?;
+            .map_or(UNPINNED_ERROR, |(_, code)| *code);
         let called = if shape == Shape::Constructor {
             clr_type.to_string()
         } else {

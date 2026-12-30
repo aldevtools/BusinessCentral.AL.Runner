@@ -519,6 +519,8 @@ pub(crate) struct Dataset {
     pub pdf: bool,
     /// The save is one whose attachments a test measured (`reports::pdf_attachments::measured`).
     pub attachments_measured: bool,
+    /// The AL code uses the answer of the `SaveAs`.
+    pub answer_used: bool,
     /// The files the payload of `OnPreRendering` embeds; `None`: not known.
     pub attachments: Option<crate::reports::pdf_attachments::Attachments>,
     /// The report's `FormatRegion` property: the `formatRegion` of the top data items and the culture of the columns

@@ -2461,7 +2461,7 @@ impl Session {
         let mut fresh = Dataset::for_report_save(kind, &format, region.clone(), language);
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
-        fresh.attachments_measured = pdf_attachments::measured(&output);
+        (fresh.attachments_measured, fresh.answer_used) = (pdf_attachments::measured(&output), result_used);
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;

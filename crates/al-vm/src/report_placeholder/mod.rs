@@ -109,8 +109,8 @@ impl Session {
                     SaveTarget::Stream(blob) => {
                         // A layout of another kind that a selection made during the run renders was not measured.
                         let list = plan.attachments.as_ref().filter(|_| layout_kind == "rdlc");
-                        let old = blob.borrow().bytes.len();
-                        let bytes = crate::reports::pdf_attachments::saved_bytes(list, format.bytes(), old);
+                        let bytes =
+                            crate::reports::pdf_attachments::saved_bytes(list, format.bytes(), &blob.borrow().bytes);
                         write_routed(&blob, &bytes, Route::Unmeasured);
                         let mut buf = blob.borrow_mut();
                         buf.put_mark(mark.clone());

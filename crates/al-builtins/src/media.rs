@@ -387,7 +387,10 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         // InsertAttachment, ADR-040 amendment 2026-11-11); a read of the content stays refused.
         Some(mark) if crate::placeholder_output::is_placeholder(mark) => match a.first() {
             Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
-                LibraryValue::InStream(s) => keep_position(s, s.placeholder_rest()),
+                LibraryValue::InStream(s) => {
+                    s.pos.refuse_past_own_pdf("ImportStream")?;
+                    keep_position(s, s.placeholder_rest())
+                }
                 _ => Vec::new(),
             },
             _ => Vec::new(),

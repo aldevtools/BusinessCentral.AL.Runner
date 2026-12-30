@@ -135,18 +135,50 @@ fn the_members_every_document_writes_are_read() {
     assert_eq!(with(passwords(""), Kind::Array(vec![text("a")])), Reading::Unmeasured);
 }
 
-/// A write keeps the old bytes behind its end: no save over old content may show the attachments of an earlier one.
+/// What a buffer that holds `old` holds after a save of `list` into it: a write leaves the bytes behind its end.
+fn saved_over(old: &[u8], list: Option<&Attachments>) -> Vec<u8> {
+    let mut buffer = old.to_vec();
+    let new = saved_bytes(list, placeholder_pdf(), old);
+    buffer.splice(..new.len().min(old.len()), new);
+    buffer
+}
+
+/// A save over an earlier PDF shows its own files, and the buffer keeps the longer length
+/// (corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OverALongerBlob_KeepsTheEarlierBytesAfterTheNewFile).
 #[test]
-fn a_save_over_old_content_has_no_known_attachments() {
-    let old = one(None).append_to(placeholder_pdf());
-    for list in [None, Some(Attachments::default()), Some(one(None))] {
-        let new = saved_bytes(list.as_ref(), placeholder_pdf(), old.len());
-        let mut buffer = old.clone();
-        buffer[..new.len()].copy_from_slice(&new);
-        assert!(!is_ours(&buffer));
+fn a_save_over_an_earlier_pdf_has_its_own_attachments() {
+    let none = Attachments::default();
+    let ours = |list: &Attachments| saved_over(b"", Some(list));
+    for old in [ours(&none), ours(&one(None)), saved_over(&ours(&one(None)), Some(&none))] {
+        for list in [&none, &one(None)] {
+            let new = saved_over(&old, Some(list));
+            assert!(is_ours(&new));
+            assert_eq!(new.len(), old.len().max(ours(list).len()));
+            assert_eq!(holds(&new, "/EmbeddedFiles"), !list.files.is_empty());
+        }
     }
-    assert!(is_ours(&saved_bytes(Some(&one(None)), placeholder_pdf(), 0)));
-    assert!(!is_ours(&[old.as_slice(), old.as_slice()].concat()));
+}
+
+/// Every difference of the lengths is filled, down to one byte.
+#[test]
+fn the_filler_has_every_length() {
+    let short = Attachments::default().append_to(placeholder_pdf());
+    for more in 0..1200 {
+        let padded = Attachments::default().filled(placeholder_pdf(), short.len() + more);
+        assert_eq!(padded.len(), short.len() + more);
+        assert!(is_ours(&padded));
+    }
+}
+
+/// Not measured: a save whose own files are not known, and one over content that is no PDF with known attachments.
+#[test]
+fn other_saves_over_old_content_have_no_known_attachments() {
+    let ours = one(None).append_to(placeholder_pdf());
+    assert!(!is_ours(&saved_over(&ours, None)));
+    for old in [placeholder_pdf(), b"text".to_vec(), [ours.as_slice(), b"x"].concat()] {
+        assert!(!is_ours(&saved_over(&old, Some(&one(None)))));
+    }
+    assert!(!is_ours(&[ours.as_slice(), ours.as_slice()].concat()));
 }
 
 #[test]

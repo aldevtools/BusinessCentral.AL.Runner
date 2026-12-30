@@ -1691,8 +1691,13 @@ impl Session {
         for (idx, n) in &reply.streams.consumed {
             if let Some((_, h, len)) = book.ins.iter().find(|(i, _, _)| i == idx) {
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
-                    let at = (*n).min(len.unwrap_or_else(|| st.len()));
-                    al_builtins::stream_borrowed::move_to(st, at);
+                    match len {
+                        Some(len) => {
+                            st.pos.set_past_own_pdf((*n).min(*len));
+                            al_builtins::stream_borrowed::left_in(st);
+                        }
+                        None => al_builtins::stream_borrowed::move_to(st, (*n).min(st.len())),
+                    }
                 }
             }
         }
