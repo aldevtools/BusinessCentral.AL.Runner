@@ -130,7 +130,7 @@ impl Session {
     /// outside the measured shape (`measured_auto_calc`), and ascending, or with no filter Ascending(false) as well
     /// (`S_NF_AscLevel`). Any declared key, field sorted descending by SetAscending, mark, MarkedOnly or ReadIsolation. BC
     /// gives the parameter [`fresh_copy`] (assumption `by-value-session-company`). `holder`: the caller's stored record, whose
-    /// group 1 filter may also be on a Lookup FlowField ([`Session::holds_lookup_filter`]).
+    /// group 1 filter may also be on a FlowField ([`Session::holds_flow_filter`]).
     pub(super) fn session_caller_fresh(
         &self,
         callee: usize,
@@ -148,7 +148,7 @@ impl Session {
                 .is_some_and(|&o| objects[o].kind == ObjKind::Codeunit)
             && s.filters.iter().all(|f| {
                 matches!(f.group, 0 | 1 | 2 | 10)
-                    && (normal_field(table, f.field) || holder.is_some_and(|h| self.holds_lookup_filter(h, f)))
+                    && (normal_field(table, f.field) || holder.is_some_and(|h| self.holds_flow_filter(h, f)))
             })
             && matches!(s.filter_group, 0 | 2 | 10)
             && s.adhoc.is_none()

@@ -200,15 +200,16 @@ impl Session {
         rec.borrow().row_id.is_some() && self.carries_group1_set(rec)
     }
 
-    /// `rec` holds the set of its table and `f` is the set's filter on a Lookup FlowField: a by-value copy of `rec` keeps it
-    /// like one on a stored field (cells C8* under the lookup set; no cell hands over the holder of another FlowField set).
-    pub(crate) fn holds_lookup_filter(&self, rec: &Rec, f: &FieldFilter) -> bool {
+    /// `rec` holds the set of its table and `f` is the set's filter on a FlowField [`Self::set_field_rest`] serves: a
+    /// by-value copy of `rec` keeps it like one on a stored field (cells C8* under the lookup set, W_* `val` under the Sum,
+    /// Count and Exist sets).
+    pub(crate) fn holds_flow_filter(&self, rec: &Rec, f: &FieldFilter) -> bool {
         let r = rec.borrow();
         let schema = self.engine.program.objects[r.table as usize].table.as_ref();
         let calc = schema.and_then(|s| s.fields.get(f.field)).and_then(|d| d.calc.as_ref());
         let entry = self.global_group1.filters.by_table.get(&r.table);
         f.group == 1
-            && calc.is_some_and(|c| c.method == CalcMethod::Lookup)
+            && calc.is_some()
             && entry.is_some_and(|e| e.temporary_not_at_clears.is_none() && e.signature == group1_signature(&r))
             && self.set_field_rest(rec, f.field, Some(&f.expr)).is_none()
     }
@@ -257,16 +258,16 @@ impl Session {
         }
     }
 
-    /// The filter a SetRange or SetFilter with `args` puts on field `field`; `None`: a SetFilter with values of its own, or a
-    /// text that is no filter.
+    /// The filter a SetRange or SetFilter with `args` puts on field `field`; `None`: a text that is no filter.
     fn filter_of(&self, rec: &Rec, method: RecordOp, field: usize, args: &[Value]) -> Option<FilterExpr> {
         match (method, args) {
             (RecordOp::SetRange, [_, v]) => Some(FilterExpr::Eq(v.clone())),
             (RecordOp::SetRange, [_, a, b]) => Some(FilterExpr::Range(Some(a.clone()), Some(b.clone()))),
-            (RecordOp::SetFilter, [_, text]) => {
+            (RecordOp::SetFilter, [_, text, values @ ..]) => {
                 let t = self.table(rec).ok()?;
                 let text = al_builtins::native::text_of(text)?;
-                self.parse_filter_text(&text, &t.fields.get(field)?.ty).ok()
+                let ty = &t.fields.get(field)?.ty;
+                al_builtins::filter::parse_filter_with(&text, values, ty, &self.enum_members_fn()).ok()
             }
             _ => None,
         }

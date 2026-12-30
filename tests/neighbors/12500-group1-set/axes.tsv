@@ -1,4 +1,4 @@
-# gate: al-vm/src/group1_sessions/every_call.rs, every_call, group1_write, holds_lookup_filter
+# gate: al-vm/src/group1_sessions/every_call.rs, every_call, group1_write, holds_flow_filter
 kind of field in the set	cells	stored field|FlowFilter|Lookup FlowField|Exist FlowField
 caller of a read	rule
 variable that writes	rule
