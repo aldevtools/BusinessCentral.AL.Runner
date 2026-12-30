@@ -1,8 +1,8 @@
 //! GetFilters of a filter on a FlowField and a filter on a FlowFilter field (al-runner issue 8296). In the one shape the
 //! corpus pins (corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit, corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure: the FlowFilter, field 6, set first, then the
-//! FlowField, field 5, both declared by the table in number order) BC lists the FlowFilter first. Every other shape where
-//! the FlowField comes first by declaration position or by field number refuses: fields declared out of number order, a FlowFilter of a table extension, MarkedOnly,
-//! RecordRef.GetFilters and the filter list of a Find error. Without that pair GetFilters keeps declaration order.
+//! FlowField, field 5, both declared by the table in number order) BC lists the FlowFilter first. Every other shape
+//! lists by field class too, under assumption `filter-list-class-order` (corpus PR 3085): fields declared out of number
+//! order, a FlowFilter of a table extension, MarkedOnly, RecordRef.GetFilters and the filter list of a Find error.
 
 use al_builtins::assumptions;
 use al_builtins::native::Signal;
@@ -256,29 +256,39 @@ fn the_pinned_shape_lists_the_flowfilter_first() {
     assert_eq!(run("Measured"), ("Day Filter: 1, Total: 0".to_string(), false));
 }
 
+/// The values are those of corpus PR 3085, "GFO Filter Order Tests" (assumption `filter-list-class-order`).
 #[test]
-fn other_shapes_with_a_flowfield_filter_before_a_flowfilter_filter_refuse() {
-    let mut wrong = Vec::new();
+fn other_shapes_with_a_flowfield_filter_and_a_flowfilter_filter_list_by_class() {
     for routine in [
         "FlowFieldSetFirst",
-        "WithANormalField",
         "InGroup2",
         "ThroughRecordRef",
         "OutOfNumberOrderFlowFilterSetFirst",
         "FlowFieldDeclaredLaterSetFirst",
         "FlowFieldDeclaredLaterFlowFilterSetFirst",
         "FlowFieldDeclaredLaterThroughRecordRef",
-        "FlowFieldDeclaredLaterInAFindError",
         "FlowFilterOfATableExtension",
-        "MeasuredOnMarkedOnly",
-        "MeasuredInAFindError",
     ] {
+        assert_eq!(run(routine), ("Day Filter: 1, Total: 0".to_string(), true), "{routine}");
+    }
+    assert_eq!(
+        run("WithANormalField"),
+        ("Name: a, Day Filter: 1, Total: 0".to_string(), true)
+    );
+    assert_eq!(
+        run("MeasuredOnMarkedOnly"),
+        ("Marked: Yes, Day Filter: 1, Total: 0".to_string(), true)
+    );
+    for routine in ["FlowFieldDeclaredLaterInAFindError", "MeasuredInAFindError"] {
         match run_in(SRC, "C", routine) {
-            Err(Signal::Unsupported(why)) if why.contains("order over field classes") => {}
-            other => wrong.push(format!("{routine}: {other:?}")),
+            Err(Signal::Error(e)) => assert!(
+                e.message.ends_with("Filters: Day Filter: 1, Total: 0"),
+                "{routine}: {}",
+                e.message
+            ),
+            other => panic!("{routine}: {other:?}"),
         }
     }
-    assert!(wrong.is_empty(), "expected a refusal:\n{}", wrong.join("\n"));
 }
 
 #[test]
