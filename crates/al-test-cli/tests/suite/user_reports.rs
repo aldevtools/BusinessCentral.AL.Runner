@@ -3567,9 +3567,11 @@ fn set_table_view_of_another_table_on_a_new_row_carries_no_mark() {
 /// Card switched to View mode keeps the view it is handed and marks nothing (BC raises there too, issue 12566).
 #[test]
 fn set_table_view_of_another_table_after_a_mode_switch_carries_no_mark() {
-    for open in
-        ["P.OpenEdit(); P.View().Invoke();", "P.OpenView(); P.Edit().Invoke(); P.View().Invoke();", "P.OpenNew(); P.View().Invoke();"]
-    {
+    for open in [
+        "P.OpenEdit(); P.View().Invoke();",
+        "P.OpenView(); P.Edit().Invoke(); P.View().Invoke();",
+        "P.OpenNew(); P.View().Invoke();",
+    ] {
         let (outcome, marks) = own_method_outcome(
             "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetTableView(R); end;",
             "",
