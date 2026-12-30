@@ -3,7 +3,7 @@
 //! or a move, and an action runs with Rec on that row; after it the page reads the view again and stays on the row. A second
 //! SetValue may filter to a view without rows: the page goes to its line (`filter_line_refresh`), or to a view with rows
 //! (`long_view_steps.rs`, which also has errors and RunObject) (assumption `list-filter-refresh-long-view-calls`). A move
-//! ends the state, except Next and a Previous after it: a SetValue or an action may follow those. Entry points:
+//! ends the state, except Next and a Previous after it: a SetValue may follow those, an action may not. Entry points:
 //! `on_long_view`, `long_view_call_ruled` and `long_view_server_to_row` (by `filter_line_call_begins`), `on_long_view_call`
 //! (by `empty_page_shape` and `filter_line_refresh`), `long_view_before_action` and `long_view_after_action` (by `action.rs`).
 
