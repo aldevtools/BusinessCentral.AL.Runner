@@ -9,6 +9,28 @@
 
 use super::*;
 
+/// Where a fill ends that has rows above its row and more rows after its first load than that load read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EndsAbove {
+    /// With the first load above.
+    FirstLoad,
+    /// With a second load above, of up to two loads of rows.
+    SecondLoad,
+}
+
+impl FilterLine {
+    /// The state at the start of a call: a SetValue, an action, Next, and Previous after Next keep it, any other move ends it
+    /// (corpus PR 3080, the calls after Next).
+    pub(super) fn long_view_at_call(&mut self, call: TestCall) {
+        let moves = |how| call == TestCall::Page(how);
+        let change = matches!(call, TestCall::Write(_) | TestCall::Other(PageMethod::Invoke));
+        let next = self.long_view && moves(PageMethod::Next);
+        let back = self.long_view && self.moved_next && moves(PageMethod::Previous);
+        self.moved_next = next || back || (change && self.moved_next);
+        self.long_view = next || back || (change && self.long_view);
+    }
+}
+
 impl Session {
     /// Whether the page stands on that row, has the row triggers of the cells, and nothing wrote to its table since the last
     /// call ended.
@@ -19,7 +41,33 @@ impl Session {
             Some(watch) => Self::nothing_written(watch),
             None => self.other_table_writes_since(line.writes, table).is_some(),
         };
-        Ok((line.long_view || line.moved_next) && line.on_row() && self.has_long_view_row_triggers(st) && untouched)
+        Ok(line.long_view && line.on_row() && self.has_long_view_row_triggers(st) && untouched)
+    }
+
+    /// A move leaves `FilterLine::cursor` alone: before a SetValue or an action the rules take the row the page moved to.
+    /// `false`: the page shows no stored row.
+    pub(super) fn long_view_goes_to_moved_row(&self, st: &St, line: &mut FilterLine) -> Result<bool, Signal> {
+        if st.borrow().cursor != Cursor::Row {
+            return Ok(false);
+        }
+        line.cursor = Some(self.row_key(&self.page_rec(st))?);
+        if let Some(l) = &mut st.borrow_mut().filter_line {
+            l.cursor.clone_from(&line.cursor);
+        }
+        Ok(true)
+    }
+
+    /// The row to stand on when the page reads its view again from the row Rec holds, whose key is `key`: that row (`true`),
+    /// else the next one of the view, else the one before it. `None`: the view has no row.
+    pub(super) fn row_to_stand_on(&mut self, rec: &Rec, key: &Key) -> Result<Option<(Rec, bool)>, Signal> {
+        if let Some(row) = self.row_in_view(rec, key)? {
+            return Ok(Some((row, true)));
+        }
+        let near = match self.find_row(rec, ">")? {
+            Some(row) => Some(row),
+            None => self.find_row(rec, "<")?,
+        };
+        Ok(near.map(|row| (row, false)))
     }
 
     /// The row triggers of the pages in the cells: the page itself declares OnNewRecord and OnAfterGetRecord, with or without
@@ -116,11 +164,14 @@ impl Session {
         if let (Some(start), Some(key)) = (line.at_call.take(), &line.cursor)
             && self.long_view_action_kept(st, &start)?
         {
-            row = self.row_in_view(&rec, key)?;
-            if row.is_none() && start.first && self.row_by_key(&rec, key)?.is_none() {
-                deleted = true;
-                row = self.find_row(&rec, ">")?;
-            }
+            let first_gone = start.first && self.row_by_key(&rec, key)?.is_none();
+            row = self
+                .row_to_stand_on(&rec, key)?
+                .filter(|(_, kept)| *kept || first_gone)
+                .map(|(row, kept)| {
+                    deleted = !kept;
+                    row
+                });
         }
         let Some(row) = row else {
             return unsupported(UPDATE_ON_NO_ROW);
@@ -156,6 +207,20 @@ impl Session {
             && self.same_stored_fields(&rec, &r.fields, &start.fields)?)
     }
 
+    /// Whether a fill from the row the page returns to ends above it. Read it before the page leaves its rows
+    /// (`off_the_line`). A page that stood on the first row it held needs 5 rows above and ends with the first load; any other
+    /// page needs 6. After Next every load runs (corpus PR 3080, the inserts before the first row and the second filters).
+    pub(super) fn loads_end_above(st: &St, line: &FilterLine, view: &ClientView) -> Option<EndsAbove> {
+        let first = st.borrow().window.first().map(|w| w.key.clone());
+        let on_first_held = matches!((&line.cursor, &first), (Some(c), Some(f)) if Self::same_key(c, f));
+        let (least, ends) = match on_first_held {
+            true => (5, EndsAbove::FirstLoad),
+            false => (6, EndsAbove::SecondLoad),
+        };
+        let more_after = view.at + load_size() < view.rows.len();
+        (more_after && !line.moved_next && view.at >= least).then_some(ends)
+    }
+
     /// `deleted`: the page stood on the first row, the action deleted it, and `row` is the one after it. The page goes to that
     /// row, which must be the first now, before it fills. `false`: no rule. When the loads now reach the end of
     /// the view the page stays on the row too, but the calls after that have no cell (corpus-pr3080:"HLC Commit Tests", the
@@ -168,7 +233,7 @@ impl Session {
         deleted: bool,
     ) -> Result<bool, Signal> {
         let mut view = self.client_view(row)?;
-        view.again = true;
+        view.ends = Self::loads_end_above(st, line, &view);
         let at = view.at;
         if deleted && at > 0 {
             return Ok(false);

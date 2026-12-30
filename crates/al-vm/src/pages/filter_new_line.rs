@@ -44,6 +44,7 @@ mod moves;
 
 use client_list::ClientList;
 use left_rows::StoredAt;
+use long_view::EndsAbove;
 
 type Key = Vec<Value>;
 
@@ -62,10 +63,9 @@ pub struct FilterLine {
     load_above: bool,
     /// `CurrPage.SaveRecord` stored the line and the page has not read its list since: the list it moves in.
     list: Option<ClientList>,
-    /// The last refresh left the page on a row, and no move went since (`long_view.rs`).
+    /// The last refresh left the page on a row, and no move went since but Next, or Previous after it (`long_view.rs`).
     long_view: bool,
-    /// Only Next went since the last refresh left the page on a row: a second header filter still has a rule
-    /// (`long_view_steps.rs`).
+    /// Next went since a header filter on the line left the page on that row; later refreshes keep it (`long_view.rs`).
     moved_next: bool,
     /// An action raised an error and the page has not read itself again since; watches its table.
     after_error: Option<Rc<crate::table_watch::TableWatch>>,
@@ -172,10 +172,8 @@ struct ClientView {
     at: usize,
     /// `rows` begins with the first row of the view.
     from_start: bool,
-    /// The fill reads the rows of a page again that held them: with 10 rows or more above its row, up to the first one of the
-    /// view, it does not load a second time after it (assumption `list-filter-refresh-long-view-calls`: measured with 1, 2,
-    /// 8, 10, 19 and 20 rows above; 3 to 7 and 9 rows load on as they did before this rule).
-    again: bool,
+    /// The fill ends with the rows above its row (`loads_end_above`).
+    ends: Option<EndsAbove>,
 }
 
 /// Rec's fields and filters when a call began, and what page code asked of `CurrPage` in it since, in order.
@@ -228,9 +226,6 @@ impl CallStart {
 /// `CurrPage.Update` on a page that shows no stored row, and every step `filter_new_line.rs` does not serve from there.
 pub(super) const UPDATE_ON_NO_ROW: &str = "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)";
 
-/// Rows above the row a fill begins with that end it (`ClientView::again`).
-const ROWS_ABOVE_END_FILL: usize = 10;
-
 /// The methods of `CurrPage` that hand its row to the code.
 const ROW_OF_PAGE: [al_builtins::builtin_id::BuiltinId; 2] = [
     al_builtins::builtin_id::BuiltinId::must("Page.GetRecord#1"),
@@ -281,7 +276,7 @@ impl Session {
         if !st.borrow().open {
             st.borrow_mut().filter_line = None;
         }
-        let Some(line) = st.borrow().filter_line.clone() else {
+        let Some(mut line) = st.borrow().filter_line.clone() else {
             return Ok(());
         };
         let call = match (call, control) {
@@ -328,6 +323,9 @@ impl Session {
         }
         let own_list = line.list.is_some() && line.stored_own_key();
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
+        if change && line.moved_next && !self.long_view_goes_to_moved_row(st, &mut line)? {
+            return self.leave_filter_line(st);
+        }
         let ruled = match call {
             TestCall::Page(Close) => true,
             TestCall::Page(New) if on_line => matches!(line.stood, Stood::Row(_)),
@@ -399,10 +397,7 @@ impl Session {
             }
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
-            // Next leaves the row; the second filter it may still have goes from the row it reached.
-            let nexts = line.long_view || line.moved_next;
-            line.moved_next = nexts && (call == TestCall::Page(Next) || (change && line.moved_next));
-            line.long_view = change && nexts;
+            line.long_view_at_call(call);
             line.running = change;
             line.at_call = matches!(call, TestCall::Write(_)).then(|| CallStart::of(&rec));
         }
@@ -684,14 +679,19 @@ impl Session {
         let bounded = |f: &FieldFilter| matches!(f.expr, FilterExpr::Range(Some(_), Some(_)));
         // The Clear cells of `list-header-filter-new-line`.
         let filled = st.borrow().filter_line.as_ref().is_some_and(|l| l.bookmark.is_some());
-        let same_places = (!now.is_empty() || (again && filled))
-            && (now.is_empty() || now.len() == start.filters.len())
-            && now
-                .iter()
-                .all(|a| start.filters.iter().any(|b| (a.field, a.group) == (b.field, b.group)));
+        // From the row of a long view, to a view with rows, the filter may also go to another field of its group (corpus PR 3080,
+        // the second filters).
+        let same_places = |any_field: bool| {
+            (!now.is_empty() || (again && filled))
+                && (now.is_empty() || now.len() == start.filters.len())
+                && now.iter().all(|a| {
+                    let mut before = start.filters.iter();
+                    before.any(|b| a.group == b.group && (any_field || a.field == b.field))
+                })
+        };
         if rec.borrow().temporary
             || ran.positioned.is_some()
-            || !same_places
+            || !same_places(on_row)
             || !only_logged
             || !Self::same_values(&start.fields, &rec.borrow().fields)
             || !now
@@ -705,11 +705,12 @@ impl Session {
         // Not measured: a view without rows after SaveRecord or `Update(true)`, and one with rows from the row of a long view.
         // The page keeps its refresh.
         if rows > 0 && on_row && stays {
-            let served = self.long_view_filtered_again(st, rows);
+            let served = self.long_view_filtered_again(st);
             return self.torn_down_on_error(st, served);
         }
         let after_next = st.borrow().filter_line.as_ref().is_some_and(|l| l.moved_next);
-        if (rows == 0 && !stays) || (rows > 0 && on_row) || (on_row && after_next) || !now.iter().all(measured) {
+        let measured_view = same_places(false) && now.iter().all(measured);
+        if (rows == 0 && !stays) || (rows > 0 && on_row) || (on_row && after_next) || !measured_view {
             return Ok(false);
         }
         let earlier = st.borrow_mut().filter_line.take();
@@ -958,20 +959,20 @@ impl Session {
         Ok(())
     }
 
-    /// One load: the server stands on row `from`, then reads up to a load of rows after it (`step` 1) or before it (-1).
+    /// One load: the server stands on row `from`, then reads up to `rows` rows after it (`step` 1) or before it (-1).
     /// Gives the last row it reached. A load without a row leaves the server where it stood.
     fn client_load(
         &mut self,
         st: &St,
         line: &mut FilterLine,
         view: &mut ClientView,
-        from: usize,
-        step: isize,
+        (from, step): (usize, isize),
+        rows: usize,
     ) -> Result<usize, Signal> {
         let stood = line.server.clone();
         self.client_stand(st, line, view, from)?;
         let mut last = from;
-        for _ in 0..load_size() {
+        for _ in 0..rows {
             let Some(i) = last.checked_add_signed(step).filter(|&i| i < view.rows.len()) else {
                 break;
             };
@@ -987,8 +988,9 @@ impl Session {
     /// The client fills its rows from row `view.at` (corpus pull request 2914, the F, L, A, N and M cells): a load that begins
     /// with that row; a load before it; when the view has more rows before these, from that row a second load before them; when
     /// it has more rows after the first load, from that row a second load after them. A second load before that is full leaves
-    /// a third one: `after_action` it runs here, else `FilterLine::load_above` holds it. `ClientView::again` can leave out the
-    /// second load after. `false`: that load was full too, or left out, so the client does not know the end of the view.
+    /// a third one: `after_action` it runs here (not after Next), else `FilterLine::load_above` holds it. `ClientView::ends`
+    /// ends the fill earlier. `false`: the second load after was full too, or left out, so the client does not know the end of
+    /// the view.
     fn client_fill(
         &mut self,
         st: &St,
@@ -1002,28 +1004,29 @@ impl Session {
             view.held[i] = Some(self.client_read(st, line, &view.rows[i])?);
         }
         self.client_stand(st, line, view, at)?;
-        let mut top = self.client_load(st, line, view, at, -1)?;
+        let mut top = self.client_load(st, line, view, (at, -1), load_size())?;
         line.load_above = false;
-        if top > 0 {
+        if top > 0 && view.ends != Some(EndsAbove::FirstLoad) {
             self.client_stand(st, line, view, at)?;
             let first = top;
-            top = self.client_load(st, line, view, first, -1)?;
-            let full = first - top == load_size();
-            if full && after_action {
+            let rows = view.ends.map_or(1, |_| 2) * load_size();
+            top = self.client_load(st, line, view, (first, -1), rows)?;
+            let full = view.ends.is_none() && first - top == load_size();
+            if full && after_action && !line.moved_next {
                 self.client_stand(st, line, view, at)?;
-                top = self.client_load(st, line, view, top, -1)?;
+                top = self.client_load(st, line, view, (top, -1), load_size())?;
             } else {
-                line.load_above = full;
+                line.load_above = full && !after_action;
             }
         }
         let mut to_end = true;
-        if last + 1 < view.rows.len() && view.again && top == 0 && at >= ROWS_ABOVE_END_FILL {
+        if view.ends.is_some() {
             assume(Assumption::ListFilterRefreshLongViewCalls);
             to_end = false;
         } else if last + 1 < view.rows.len() {
             self.client_stand(st, line, view, at)?;
             let first = last;
-            last = self.client_load(st, line, view, first, 1)?;
+            last = self.client_load(st, line, view, (first, 1), load_size())?;
             to_end = last - first < load_size();
         }
         line.bookmark = Some(view.keys[at].clone());
@@ -1051,7 +1054,7 @@ impl Session {
         let at = view.at;
         let copy = rec.borrow().clone();
         let (kept, xrec) = (rec.replace(copy), self.page_xrec_fields(st));
-        let first = self.client_load(st, line, &mut view, at, -1);
+        let first = self.client_load(st, line, &mut view, (at, -1), load_size());
         rec.replace(kept);
         self.set_xrec_fields(st, xrec);
         let first = first?;
@@ -1141,7 +1144,7 @@ impl Session {
             rows,
             at,
             from_start,
-            again: false,
+            ends: None,
         })
     }
 
@@ -1207,7 +1210,10 @@ impl Session {
             return Ok(false);
         }
         let mut view = self.client_view(marked.as_ref().unwrap_or(&nearest))?;
-        view.again = after_action && self.has_long_view_row_triggers(st);
+        // In another key an insert above has no cell: the page fills as before this rule.
+        if after_action && self.has_long_view_row_triggers(st) && self.in_plain_primary_key(st) {
+            view.ends = Self::loads_end_above(st, line, &view);
+        }
         let at = view.at;
         let stood = self.stood_in(&rec, line, after_action)?;
         let read = &view.keys[at.saturating_sub(2 * load_size())..];

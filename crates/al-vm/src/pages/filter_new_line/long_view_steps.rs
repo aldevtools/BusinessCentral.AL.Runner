@@ -120,46 +120,35 @@ impl Session {
         self.run_object_ruled(st, ro) && st.borrow().filter_line.as_ref().is_some_and(|l| !l.on_row())
     }
 
-    /// A second header filter from that row, to a view of 40 rows or more: the page stays on its row when the view has it, else
-    /// it goes to the last row when every row of the view sorts before its own. It fills from there and does not go to the
-    /// line, also when its loads reach the end of the view. `false`, before anything ran: no rule.
-    pub(super) fn long_view_filtered_again(&mut self, st: &St, rows: i32) -> Result<bool, Signal> {
+    /// A second header filter from that row, to a view with rows: the page fills from the row of `row_to_stand_on` and does not
+    /// go to the line, also when its loads reach the end of the view. `false`, before anything ran: no rule.
+    pub(super) fn long_view_filtered_again(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let Some(mut line) = st.borrow().filter_line.clone() else {
             return Ok(false);
         };
-        let Some(key) = line
-            .cursor
-            .clone()
-            .filter(|_| rows >= 40 && self.in_plain_primary_key(st))
-        else {
+        let Some(key) = line.cursor.clone().filter(|_| self.in_plain_primary_key(st)) else {
             return Ok(false);
         };
-        let kept = self.row_in_view(&rec, &key)?;
-        let row = match &kept {
-            Some(row) => row.clone(),
-            None if self.find_row(&rec, ">")?.is_none() => match self.find_row(&rec, "<")? {
-                Some(row) => row,
-                None => return Ok(false),
-            },
-            None => return Ok(false),
+        let Some((row, kept)) = self.row_to_stand_on(&rec, &key)? else {
+            return Ok(false);
         };
         let mut view = self.client_view(&row)?;
         let at = view.at;
-        // More rows above than two loads leave a load for later, which no cell has here.
-        if at > 2 * load_size() {
+        view.ends = Self::loads_end_above(st, &line, &view);
+        // No cell: a page that held rows above its row, not after Next.
+        if view.ends == Some(EndsAbove::SecondLoad) {
             return Ok(false);
         }
         st.borrow_mut().filter_line = None;
         Self::off_the_line(st);
-        if kept.is_some() {
+        if kept {
             self.client_stand(st, &mut line, &mut view, at)?;
         }
         self.client_fill(st, &mut line, &mut view, false)?;
         self.client_current(st, &mut line, &view.rows[at])?;
         line.load_above = false;
         line.long_view = true;
-        line.moved_next = false;
         line.main_refuses = true;
         line.running = false;
         line.at_call = None;
