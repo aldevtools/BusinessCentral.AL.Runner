@@ -330,7 +330,9 @@ impl Session {
             && !self.others_run_row_triggers(st)
             && st.borrow().parts.is_empty()
             && self.in_plain_primary_key(st)
-            && self.fn_log_controls(st).is_empty();
+            && self.fn_log_controls(st).is_empty()
+            // The owner of the late read: without it the page would read one row too few.
+            && self.get_record_only_cell(st)?;
         let above = match shape {
             true => (self.view_row_count(st)? as usize).saturating_sub(walked + 1),
             false => 0,
