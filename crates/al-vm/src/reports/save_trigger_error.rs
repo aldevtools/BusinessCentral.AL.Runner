@@ -708,11 +708,12 @@ impl Session {
     /// subscriber to OnDocumentReady keeps the output away, and the bindings when the run started. A subscriber to
     /// OnAfterDocumentReady gets the document before the error is answered (`report_save::document_ready`), also the Pdf of an
     /// RDLC layout after an `Error('literal')`. Answers whether the output was written: then the error is answered as those
-    /// cells measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file,
+    /// cells measured it ([`Session::false_or_raise`]). An error of that subscriber takes the place of `e`
+    /// (assumption `report-document-ready-event`). Where the content has no cell, or cannot be written, and for a file,
     /// nothing is written and the error keeps main's answer.
     pub(super) fn save_output_of_post_error(
         &mut self,
-        e: &AlError,
+        e: &mut AlError,
         schema: &Schema,
         call: &FailedSave<'_>,
         (target, standard): (SaveTarget, Option<(bool, crate::dispatch::BoundAt)>),
@@ -744,9 +745,12 @@ impl Session {
         }
         match target {
             SaveTarget::Stream(blob) if to_subscriber => {
-                self.save_to_subscriber(schema, &blob, call.output.clone(), (&bytes, rows, None), true)?
+                match self.save_to_subscriber(schema, &blob, call.output.clone(), (&bytes, rows, None)) {
+                    Err(Signal::Error(subscribers)) => *e = *subscribers,
+                    saved => _ = saved?,
+                }
             }
-            target => self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?,
+            target => _ = self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?,
         };
         Ok(true)
     }

@@ -2526,7 +2526,7 @@ impl Session {
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
                 if let SaveTarget::Stream(blob) = &target {
                     if self.save_goes_to_subscriber(&schema, (&target, &output), plain_call, bound)? {
-                        let saved = self.save_to_subscriber(&schema, blob, output, (&bytes, rows, render), false)?;
+                        let saved = self.save_to_subscriber(&schema, blob, output, (&bytes, rows, render))?;
                         return Ok(Value::Boolean(saved));
                     }
                     if document_ready && let Some(document) = self.raise_document_ready(&schema, None)? {
@@ -2538,10 +2538,10 @@ impl Session {
                 Ok(Value::Boolean(saved))
             }
             Ok(false) => self.quit_during_save(&inst),
-            Err(Signal::Error(e)) => {
+            Err(Signal::Error(mut e)) => {
                 let failed = failed.after((&output, layout), changes);
                 let standard = custom.is_none().then_some((document_ready || format != "Xml", bound));
-                if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
+                if self.save_output_of_post_error(&mut e, &schema, &failed, (target, standard), written)? {
                     return self.false_or_raise(e, result_used);
                 }
                 self.save_trigger_error(e, &schema, failed)
@@ -2682,8 +2682,8 @@ impl Session {
     /// the dataset (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second). ObjectId is the report that ran (corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport) and Success is false on entry
     /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
     /// without Success.
-    /// `made`: a document `report_save::document_ready` serves. Then DocumentStream, `documenttype` of ObjectPayload and,
-    /// except after an error, a TargetStream written without Success are answered.
+    /// `made`: a document `report_save::document_ready` serves. Then DocumentStream, `documenttype` of ObjectPayload and a
+    /// TargetStream written without Success are answered.
     pub(crate) fn raise_document_ready(
         &mut self,
         schema: &Schema,
@@ -2723,7 +2723,7 @@ impl Session {
         let written = output.borrow().written;
         match args[4] {
             Value::Boolean(true) => Ok(Some(output.borrow().bytes.clone())),
-            Value::Boolean(false) if !written || made.is_some_and(|d| !d.after_error) => Ok(None),
+            Value::Boolean(false) if !written || made.is_some() => Ok(None),
             _ => unsupported(format!(
                 "OnDocumentReady of report \"{}\": a subscriber wrote TargetStream without setting Success (not pinned)",
                 schema.name()
