@@ -172,12 +172,7 @@ impl Lowerer<'_> {
         ) = e
         {
             if self.tys.len() == mark {
-                let ty = of_node(e, &[], || {
-                    self.checked
-                        .types
-                        .get(&key(self.file, n))
-                        .map_or(ExprTy::Unknown, of_ty)
-                });
+                let ty = of_node(e, &[], || self.raw_ty(n).map_or(ExprTy::Unknown, of_ty));
                 self.tys.push(TyRec {
                     ty,
                     kind: types::kind_of(e),
@@ -212,12 +207,7 @@ impl Lowerer<'_> {
             self.push_unknown(e);
             return;
         }
-        let ty = of_node(e, &ctys[..count], || {
-            self.checked
-                .types
-                .get(&key(self.file, n))
-                .map_or(ExprTy::Unknown, of_ty)
-        });
+        let ty = of_node(e, &ctys[..count], || self.raw_ty(n).map_or(ExprTy::Unknown, of_ty));
         let size = (self.tys.len() - mark + 1) as u32;
         self.tys.push(TyRec {
             ty,
