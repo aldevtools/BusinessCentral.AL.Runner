@@ -31,6 +31,7 @@ mod cells_decl;
 mod cells_items;
 mod cells_platform_first;
 mod cells_rgba_trees;
+mod document_ready;
 mod errors;
 mod events;
 mod fact_report;
@@ -261,7 +262,7 @@ impl Session {
             }
             lookup::Before::Run(all) => {
                 for row in &all {
-                    self.check_events(schema, &facts, row.events, plan.at)?;
+                    self.check_render_events(schema, &facts, row.events, plan.at)?;
                 }
                 plan.events = all.iter().map(|row| row.events).collect();
                 refuse_unmeasured_data_items_before_false(&all, &facts, schema, &self.engine.tables)?;
@@ -326,7 +327,7 @@ impl Session {
         // A subscriber bound inside a report trigger (the first check ran before the run) is seen where BC raises the events.
         if self.bound_at() != plan.at {
             for events in &plan.events {
-                self.check_events(schema, &plan.facts, *events, plan.at)?;
+                self.check_render_events(schema, &plan.facts, *events, plan.at)?;
             }
         }
         let facts = self.after_run_facts(plan, schema, dataset, rows)?;
@@ -368,6 +369,16 @@ impl Session {
         }
     }
 
+    /// [`Session::check_events`] for a save that goes on to its render: the event `document_ready` raises is no reason.
+    fn check_render_events(&self, schema: &Schema, facts: &Facts, events: Events, at: BoundAt) -> Result<(), Signal> {
+        match events {
+            Events::NotRaised([]) if document_ready::renders_a_document(facts) => {
+                self.check_events(schema, facts, Events::NotRaised(&[document_ready::SERVED]), at)
+            }
+            _ => self.check_events(schema, facts, events, at),
+        }
+    }
+
     fn check_events(&self, schema: &Schema, facts: &Facts, events: Events, at: BoundAt) -> Result<(), Signal> {
         match events {
             Events::NotRaised(except) => self.refuse_layout_event_subscribers(
@@ -404,7 +415,12 @@ impl Session {
     /// Refuses a Run, RunModal or Execute of a report that renders while a subscriber the test can see listens to a layout
     /// event other than SubstituteReport.
     pub(crate) fn refuse_run_layout_subscribers(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        self.refuse_layout_event_subscribers(schema, "a run", &["substitutereport"], None, at)
+        let except: &[&str] = if self.run_makes_a_document(schema) {
+            &["substitutereport", document_ready::SERVED]
+        } else {
+            &["substitutereport"]
+        };
+        self.refuse_layout_event_subscribers(schema, "a run", except, None, at)
     }
 
     /// [`Session::refuse_run_layout_subscribers`], and while a layout selection may pick another layout than an RDLC or Word

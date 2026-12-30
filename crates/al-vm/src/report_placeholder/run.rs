@@ -103,6 +103,9 @@ impl Session {
         let done = self.report_triggers_and_items(run, schema)?;
         if !run.dataset && !schema.report().output.is_empty() {
             self.refuse_rebound_run_events(schema, at)?;
+            if done {
+                self.raise_run_document(schema, at)?;
+            }
         }
         Ok(done)
     }

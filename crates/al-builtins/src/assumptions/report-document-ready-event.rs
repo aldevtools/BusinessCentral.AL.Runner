@@ -1,0 +1,6 @@
+ReportDocumentReadyEvent => {
+    id: "report-document-ready-event",
+    assumed: "With a subscriber to ReportManagement.OnAfterDocumentReady the test can see, a Report.SaveAs to a stream without parameters or a record raises OnDocumentReady once for the document it produces, and never when it answers false: as Xml for a report that is not processing-only, whatever its layout; as Pdf, Word or Excel for a report whose default layout is RDLC; as Pdf, Word or Html for a Word layout; as Excel for an Excel layout. DocumentStream holds the output of the save (the content of a placeholder output stays refused). Success true replaces the output with what the subscriber wrote to TargetStream, also when that is nothing; a write without Success is dropped. Report.Run, RunModal and Execute of a report with an RDLC layout and UseRequestPage = false raise it once with a PDF placeholder. Not covered, and main's answer: a save to a file, a save with parameters or a record, a run with a request page, a subscriber to OnDocumentReady only, and any read of ObjectPayload.",
+    tests: "TO FILL by the finish agent: the test names at the top of the cells file (section 12532).",
+    probe: "TO FILL by the finish agent: the open corpus pull request for ReportManagement.OnAfterDocumentReady.",
+}

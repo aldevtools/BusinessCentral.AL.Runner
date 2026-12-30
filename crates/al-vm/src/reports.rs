@@ -2518,23 +2518,35 @@ impl Session {
                     };
                     return self.render_custom_layout(&schema, &format, layout, bytes, &blob, filter_views);
                 }
-                if document_ready {
-                    let SaveTarget::Stream(blob) = &target else {
-                        unreachable!("only a stream target raises the events")
-                    };
-                    if let Some(document) = self.raise_document_ready(&schema)? {
+                let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
+                if let SaveTarget::Stream(blob) = &target {
+                    if let Some(document) =
+                        self.document_for_subscriber(&schema, (&target, &output), plain_call, bound)?
+                    {
+                        let route = match output {
+                            SaveOutput::Dataset => Route::Stays,
+                            _ => Route::Unmeasured,
+                        };
+                        let made = SaveTarget::Stream(document.clone());
+                        let saved = self.write_save_output(made, output, &schema, &bytes, rows, render)?;
+                        if saved {
+                            self.deliver_document(&schema, &document, blob, route)?;
+                        }
+                        return Ok(Value::Boolean(saved));
+                    }
+                    if document_ready && let Some(document) = self.raise_document_ready(&schema, None)? {
                         write_routed(blob, &document, Route::Unmeasured);
                         return Ok(Value::Boolean(true));
                     }
                 }
-                let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
                 let saved = self.write_save_output(target, output, &schema, &bytes, rows, render)?;
                 Ok(Value::Boolean(saved))
             }
             Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
                 let failed = failed.after((&output, layout), changes);
-                let standard = custom.is_none() && !(document_ready && self.document_ready_is_seen(bound));
+                let standard =
+                    custom.is_none() && !((document_ready || format != "Xml") && self.document_ready_is_seen(bound));
                 if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
                     return self.false_or_raise(e, result_used);
                 }
@@ -2676,12 +2688,20 @@ impl Session {
     /// the dataset (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second). ObjectId is the report that ran (corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport) and Success is false on entry
     /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
     /// without Success.
-    fn raise_document_ready(&mut self, schema: &Schema) -> Result<Option<Vec<u8>>, Signal> {
+    /// `made`: the document of a save that `report_save::document_ready` serves; both are answered then.
+    pub(crate) fn raise_document_ready(
+        &mut self,
+        schema: &Schema,
+        made: Option<&al_builtins::stream::BlobRef>,
+    ) -> Result<Option<Vec<u8>>, Signal> {
         use al_builtins::stream::{Encoding, InState};
         use al_builtins::value::LibraryValue;
         let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
-        let document = al_builtins::stream::new_blob();
-        document.borrow_mut().put_mark(schema.name().into());
+        let document = made.cloned().unwrap_or_else(|| {
+            let unread = al_builtins::stream::new_blob();
+            unread.borrow_mut().put_mark(schema.name().into());
+            unread
+        });
         let output = al_builtins::stream::new_blob();
         let names: Vec<String> = ["ObjectId", "ObjectPayload", "DocumentStream", "TargetStream", "Success"]
             .iter()
@@ -2708,7 +2728,7 @@ impl Session {
         let written = output.borrow().written;
         match args[4] {
             Value::Boolean(true) => Ok(Some(output.borrow().bytes.clone())),
-            Value::Boolean(false) if !written => Ok(None),
+            Value::Boolean(false) if !written || made.is_some() => Ok(None),
             _ => unsupported(format!(
                 "OnDocumentReady of report \"{}\": a subscriber wrote TargetStream without setting Success (not pinned)",
                 schema.name()
