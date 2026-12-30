@@ -60,9 +60,14 @@ report 50981 "DR Run"
                         Ok := Evaluate(DT, Format(CreateDateTime(DMY2Date(5, 3, 2024), 143000T)));
                         if Ok and (DT = CreateDateTime(DMY2Date(5, 3, 2024), 143000T)) then Log.Add('14:30') else Log.Add('other');
                     end;
-                Step = 'H': Read(Log, Format(Dec));
+                Step = 'H': Read(Log, Format(Dec), 0);
+                Step = 'J': Read(Log, Format(Dec), 9);
+                Step = 'A': Evaluate(Dec, Format(Dec));
                 Step = 'X': Log.Add(Format(Dec, 0, 9));
-                Step.StartsWith('K'): Read(Log, Step.Substring(2));
+                Step.StartsWith('K'): Read(Log, Step.Substring(2), 0);
+                Step.StartsWith('P'): Read(Log, Step.Substring(2), 9);
+                Step.StartsWith('Z'): Evaluate(Dec, Step.Substring(2));
+                Step.StartsWith('Q'): Evaluate(Dec, Step.Substring(2), 9);
                 Step = '9':
                     begin
                         Ok := Evaluate(D, '2024-03-05', 9);
@@ -95,11 +100,11 @@ report 50981 "DR Run"
             end;
     end;
 
-    local procedure Read(var Log: Codeunit "DR Log"; Source: Text)
+    local procedure Read(var Log: Codeunit "DR Log"; Source: Text; Number: Integer)
     var
         Back: Decimal;
     begin
-        if not Evaluate(Back, Source) then
+        if not Evaluate(Back, Source, Number) then
             Log.Add('false')
         else
             if Back = 12345 then
@@ -244,6 +249,40 @@ fn evaluate_of_a_decimal_in_a_document_reads_as_without_a_region() {
         ] {
             assert_eq!(text(show(&script)), "false;12345;false;1234.5;", "{script}");
         }
+        let script = format!("{document} K1,234.5 K1\u{2019}234.5");
+        assert_eq!(text(show(&script)), "1234.5;false;", "{script}");
+    }
+}
+
+/// A text that BC rejects raises in the statement form, the region's own text and `1’234.5` alike (BC standalone app).
+#[test]
+fn a_rejected_decimal_text_raises_in_the_statement_form() {
+    for (document, group, decimal) in DOCUMENTS {
+        // de-CH writes `1’234.5`; every document rejects that text too.
+        let own = format!("1{group}234{decimal}5");
+        for (script, rejected) in [
+            (format!("{document} A"), own.as_str()),
+            (format!("{document} Z1\u{2019}234.5"), "1\u{2019}234.5"),
+            (format!("{document} Q1\u{2019}234.5"), "1\u{2019}234.5"),
+            (format!("{document} Q1234,5"), "1234,5"),
+            (format!("{document} Q1,234.5"), "1,234.5"),
+        ] {
+            let message = format!("The value \"{rejected}\" can't be evaluated into type Decimal.");
+            match show(&script) {
+                Err(Signal::Error(e)) => assert_eq!(e.message.to_string(), message, "{script}"),
+                other => panic!("{script}: expected the Evaluate error, got {other:?}"),
+            }
+        }
+        let accepted = format!("{document} Z1234.5 Z1234,5 Z1,234.5 Q1234.5 G");
+        show(&accepted).unwrap_or_else(|e| panic!("{accepted}: {e:?}"));
+    }
+}
+
+#[test]
+fn evaluate_of_a_decimal_with_format_9_in_a_document() {
+    for (document, _, _) in DOCUMENTS {
+        let script = format!("{document} J P1234.5 P1234,5 P1,234.5 P1\u{2019}234.5");
+        assert_eq!(text(show(&script)), "false;1234.5;false;false;false;", "{script}");
     }
 }
 

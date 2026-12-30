@@ -2328,7 +2328,7 @@ fn evaluate_with_max(
         Value::Integer(_) => filter_text::or_rejected(c, place, &text, integer(&text, number))?,
         Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
         Value::Decimal(_) => {
-            let read = decimal(&text, number).map(|read| inside_range(read, &text));
+            let read = document_date::decimal(c, &text, number);
             filter_text::or_rejected(c, place, &text, read)?
         }
         Value::Duration(_) => duration(&text, number, c.language())?,

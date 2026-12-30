@@ -1,11 +1,12 @@
 //! `Evaluate` while a report's `FormatRegion` that a trigger set is in force (assumption `report-document-culture-pairs`,
-//! corpus PR 3103 and BC 28.5 standalone apps), without a format number or with 0, into a variable.
-//! - A region set after the language (`FormatCtx::region_of_document`): the short date that `Format` writes there, day before
-//!   month, reads back into a Date; every other Date or DateTime text is refused. A Decimal reads as without a region.
+//! corpus PR 3103 and standalone apps on the 28 series).
+//! - A region set after the language (`FormatCtx::region_of_document`): without a format number or with 0, the short date that
+//!   `Format` writes there, day before month, reads back into a Date variable; every other Date or DateTime text is refused.
+//!   A Decimal, variable or field, reads as without a region, with 0 and 9.
 //! - A region set before any language (`FormatCtx::region_set_first`): the text that `Format` writes for a Date or a DateTime
-//!   reads back; every other text and target keeps `evaluate`'s answer.
+//!   reads back into a variable; every other text and target keeps `evaluate`'s answer.
 //!
-//! Format 9 does not go by the region. Entry point: `read` (by `evaluate_with_max`).
+//! Format 9 of a Date or DateTime does not go by the region. Entry points: `read` and `decimal` (by `evaluate_with_max`).
 
 use super::{Parsed, Place, date, datetime};
 use crate::assumptions::{Assumption, assume};
@@ -29,7 +30,6 @@ pub(super) fn read(
     let measured = match target {
         Value::Date(..) => plain,
         Value::DateTime(_) => plain && !after,
-        Value::Decimal(_) if after => return decimal(c, text, number == 0),
         _ => return None,
     };
     match measured.then(|| day_first(c, target, text)).flatten() {
@@ -46,16 +46,17 @@ pub(super) fn read(
     }
 }
 
-/// A Decimal in a report document: BC reads it as without a region, so the region's own text of 1234.5 is false and `1234,5`
-/// is 12345. The de-CH group separator U+2019 is false there too, a text that `evaluate` refuses elsewhere.
-fn decimal(c: &dyn Ctx, text: &str, unformatted: bool) -> Option<Result<Value, Signal>> {
-    if !unformatted {
-        return Some(unsupported(
-            "Evaluate into a Decimal with a format number in a report document with CurrReport.FormatRegion (not measured)",
-        ));
+/// A Decimal in a report document: BC reads it as without a region, with format number 0 and 9, so the region's own text of
+/// 1234.5 is rejected and `1234,5` is 12345 with 0. `1’234.5` (U+2019, the de-CH group separator) is rejected in every document,
+/// a text that `evaluate` refuses elsewhere. A rejected text is false when the result is used and raises when it is not.
+pub(super) fn decimal(c: &dyn Ctx, text: &str, number: i64) -> Result<Parsed, Signal> {
+    if c.region_of_document() {
+        assume(Assumption::ReportDocumentCulturePairs);
+        if text == "1\u{2019}234.5" && matches!(c.region().as_deref(), Some("nl-BE" | "fr-BE" | "de-CH" | "fr-CH")) {
+            return Ok(Parsed::Rejected);
+        }
     }
-    assume(Assumption::ReportDocumentCulturePairs);
-    (text.contains('\u{2019}') && c.region().as_deref() == Some("de-CH")).then_some(Ok(Value::Boolean(false)))
+    super::decimal(text, number).map(|read| super::inside_range(read, text))
 }
 
 /// The Date or DateTime, as `target` is, whose text in the region in force is exactly `text`.
