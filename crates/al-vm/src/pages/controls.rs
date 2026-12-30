@@ -1488,6 +1488,9 @@ impl Session {
                 return self.test_filter_op(m, st, args);
             }
             ControlTarget::BuiltIn(name) if m == PageMethod::Invoke => {
+                if name == "Preview" && self.is_request_page(st) {
+                    self.request_preview_print_pinned(st, name, true)?;
+                }
                 self.reread_after_goto(st, name)?;
                 self.sync_marked_row(st)?;
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open

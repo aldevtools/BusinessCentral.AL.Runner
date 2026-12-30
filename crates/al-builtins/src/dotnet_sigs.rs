@@ -79,6 +79,8 @@ pub const AL_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavALExc
 pub const TEST_FIELD_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.NavTestFieldException";
 pub const NCL_EVALUATE_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEvaluateException";
 pub const DIVIDE_BY_ZERO_EXCEPTION: &str = "System.DivideByZeroException";
+/// The exception of a failed `BindSubscription` or `UnbindSubscription` (`ExceptionKind::EventBinding`).
+pub const NCL_EVENT_BINDING_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException";
 /// The exception `GetLastErrorObject` answers after a .NET exception of a DotNet call, and its inner exception, the .NET
 /// exception (al-vm `dotnet/invoke_exception.rs`; corpus PR 1365, onprem-dotnet corpus:"DnExc Outcome").
 /// The inner one is no real CLR type name: a registry type of the .NET exception's own name would take the members of the host's
@@ -384,6 +386,12 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (TEST_FIELD_EXCEPTION, "Equals", Ret::Boolean),
     (NCL_EVALUATE_EXCEPTION, "GetBaseException", Ret::Object),
     (NCL_EVALUATE_EXCEPTION, "Equals", Ret::Boolean),
+    (NCL_EVENT_BINDING_EXCEPTION, "Message", Ret::Text),
+    (NCL_EVENT_BINDING_EXCEPTION, "GetType", Ret::Object),
+    (NCL_EVENT_BINDING_EXCEPTION, "InnerException", Ret::Object),
+    (NCL_EVENT_BINDING_EXCEPTION, "ToString", Ret::Text),
+    (NCL_EVENT_BINDING_EXCEPTION, "GetBaseException", Ret::Object),
+    (NCL_EVENT_BINDING_EXCEPTION, "Equals", Ret::Boolean),
     (RUNTIME_TYPE, "Equals", Ret::Boolean),
     (RUNTIME_TYPE, "FullName", Ret::Text),
     (CAMERA_PROVIDER, "IsAvailable", Ret::Boolean),

@@ -1602,6 +1602,11 @@ impl Session {
                 closed @ (RequestClosed::Preview | RequestClosed::Print) => {
                     match (self.no_valid_layout(schema)?, closed) {
                         (Some(e), RequestClosed::Preview) => return Err(Signal::Error(Box::new(e))),
+                        // An Excel rendering default fails as a run does (`run_without_output`, its "excel" arm).
+                        (None, _) if schema.report().excel_rendering_default() => {
+                            let why = schema.report().output.first().cloned().unwrap_or_default();
+                            self.run_without_output(schema, &why)?;
+                        }
                         // The runtime renders no output, and what these actions print or show is not pinned.
                         (None, _) if !schema.report().output.is_empty() => {
                             return unsupported(format!(
@@ -2470,8 +2475,13 @@ impl Session {
         };
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
-        let plain_call = parameters.is_empty() && record_ref.is_none();
-        let mut fresh = Dataset::for_report_save(id, &format, &target, plain_call, region.clone(), language);
+        let mut kind = dataset::SaveKind::of(schema.report(), id, &format, &target, &parameters, record_ref.is_some());
+        if matches!(kind, dataset::SaveKind::WordPdfRecordRef)
+            && !self.word_pdf_input(schema.object, schema.report(), record_ref)
+        {
+            kind = dataset::SaveKind::Other;
+        }
+        let mut fresh = Dataset::for_report_save(kind, &format, region.clone(), language);
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
         let outer = self.report.dataset.replace(fresh);
@@ -3435,7 +3445,6 @@ impl Session {
         let mut schema_type = None;
         let mut data = dataset::DataFileText::Same;
         let region = self.report.dataset.as_ref().and_then(|d| d.region.clone());
-        // A column of the report itself, not one a reportextension adds (`blob_column.rs`, `media_field`).
         let own = self.engine.program.objects[object].report.is_some();
         let (regional, media) = (region.is_some(), self.media_field(&t, c, own));
         // In German the values of a Decimal, Date, Time, DateTime, Integer, Boolean and text column read as in en-US
@@ -3480,7 +3489,14 @@ impl Session {
             Value::Text(s) | Value::TextConst(s, _) | Value::Code(s) => {
                 schema_type = Some("xs:string");
                 let own_field = c.field.filter(|_| own).and_then(|f| t.as_ref()?.fields.get(f));
-                Dataset::escape_column_text(self.report.dataset.as_ref(), s, &value, own_field)?
+                let own_source = (own && s.contains("\r\n"))
+                    .then(|| {
+                        let report = &self.engine.program.objects[object];
+                        let source = report.routines[routine].body.stmts().as_slice();
+                        dataset::word_global::measured(report, source).then_some(source)
+                    })
+                    .flatten();
+                Dataset::escape_column_text(self.report.dataset.as_ref(), s, &value, own_field, own_source)?
             }
             // A SaveAsXml data file writes a Boolean as `xs:boolean`, `true` or `false`, and a Date as `xs:dateTime` at midnight
             // UTC, leaving out a blank one (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).
