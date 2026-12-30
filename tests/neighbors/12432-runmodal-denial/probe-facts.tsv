@@ -1,0 +1,11 @@
+# axis	value	cell
+catcher frame	above the opening frame	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
+catcher frame	the opening frame	corpus-pr3037:"PERM PageOpen Read Denial"/SameFrameRunModalIsAPageAbort
+open route	page variable RunModal	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
+page type	List	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
+page handler	ModalPageHandler declared	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
+open route	Page.RunModal	NOT MEASURED the probe has no such cell
+page handler	none	NOT MEASURED the probe has no such cell
+catcher TryFunction	yes	NOT MEASURED the probe has no such cell
+page type	Card	NOT MEASURED the probe has no such cell
+call before RunModal	yes	NOT MEASURED the probe has no such cell
