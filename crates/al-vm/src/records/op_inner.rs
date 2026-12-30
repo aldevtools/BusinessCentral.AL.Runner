@@ -1132,10 +1132,7 @@ impl Session {
                     "=" => {
                         let fields = rec.borrow().fields.clone();
                         let pk = Self::exact_key(rec, &t, &fields, "Find('=')")?;
-                        let row = self
-                            .store_for(rec)?
-                            .get(&cx, &t, &pk)
-                            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+                        let row = self.one_row(rec, &cx, &t, &pk)?;
                         match row {
                             Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => Some(row),
                             _ => None,
@@ -1169,10 +1166,7 @@ impl Session {
                                 '=' => {
                                     let fields = rec.borrow().fields.clone();
                                     let pk = Self::exact_key(rec, &t, &fields, "Find")?;
-                                    let exact = self
-                                        .store_for(rec)?
-                                        .get(&cx, &t, &pk)
-                                        .map_err(|e| Signal::unsupported(format!("{e}")))?;
+                                    let exact = self.one_row(rec, &cx, &t, &pk)?;
                                     match exact {
                                         Some(row) if self.row_passes(rec, &t, &row)? => {
                                             if key == 0 || Self::same_key_values(&t, key, &row, &pos) {

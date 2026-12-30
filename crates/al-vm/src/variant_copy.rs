@@ -12,8 +12,9 @@
 //! | the object's own `Rec`, or `xRec` outside a page ([`OwnRecord`]), also through a `var` parameter bound to `Rec` | `V := Rec` | the same; not "assigned" | S13-S15, S17, S18, S21, S22 |
 //! | any other record variable, a record result | `V := X` | a new empty one; the Variant is "assigned" | S01-S08, S11, S12, S16, E01, corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable |
 //! | record variable | Variant parameter (procedure, event), Variant result | the same; not "assigned" | F02, F06, E08-E12, corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue |
-//! | record result | Variant parameter of a procedure ([`Session::hand_records`]) | a new empty one | S07, S08, S19 |
+//! | record result ([`is_record_result`]) | by-value Variant parameter of a procedure ([`Session::hand_records`]) | a new empty one | S07, S08, S19, IfaceParam_*, TernaryResults_Param_Filled |
 //! | "assigned" Variant | Variant result used directly ([`Session::returned`]) | a new empty one | S09, S10 |
+//! | "assigned" Variant in a named return value | Variant result used directly | the same | NamedVar_GetTable_*, NamedFromVariant_GetTable_Filled |
 //! | Variant, not "assigned" | `:=`, by-value parameter (procedure, event), result, array by value, CopyArray | the same | A01-A14, F01, F07, and every H, M, S, P, R cell |
 //! | "assigned" Variant | the same transfers | a new empty one; the target is "assigned" | A10, E01-E07, E13, E14, F03-F05, F08-F10 |
 //! | any Variant | `var` parameter and its hand-back ([`Session::handed_back`]) | the same content | E03, H04, M02 |
@@ -43,6 +44,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, RowUse, RtType, TempId, Value, VariantContent};
+use al_data::{AccessContext, Store as _, TableDef};
 use al_ir as ir;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -92,8 +94,6 @@ pub(crate) enum VariantSource {
     Ternary(Box<[Option<VariantSource>; 2]>),
     /// A call through an interface (its targets): a Variant source when the method returns a Variant.
     Interface(Vec<(usize, usize)>),
-    /// A platform method's result, such as `List.Get`: no Variant source and no record variable. No cell has it.
-    Builtin,
 }
 
 /// One assignment of a possible Variant: the place assigned and the form of the right-hand side.
@@ -148,7 +148,6 @@ pub(crate) fn source_of(inner: &ir::Expr, locals: &[RtType], params: usize, by_v
             (arms.iter().any(Option::is_some)).then(|| VariantSource::Ternary(Box::new(arms)))
         }
         ir::Expr::InterfaceCall { targets, .. } => Some(VariantSource::Interface(targets.clone())),
-        ir::Expr::Builtin { .. } => Some(VariantSource::Builtin),
         _ => None,
     }
 }
@@ -228,8 +227,6 @@ impl Session {
                     Store::Move {
                         pinned: shared && self.pinned_move(site, lone, &rc.borrow(), f),
                     }
-                } else if site.source == VariantSource::Builtin {
-                    Store::AssignResult
                 } else {
                     self.own_record_source(&site.source, f)
                         .map_or(Store::Assign, Store::AssignOwn)
@@ -368,7 +365,7 @@ impl Session {
             |(o, r): (usize, usize)| matches!(self.engine.program.objects[o].routines[r].ret, Some(RtType::Variant));
         match source {
             VariantSource::ByValueParam | VariantSource::VarParam | VariantSource::Local(_) => true,
-            VariantSource::RecordParam(_) | VariantSource::Builtin => false,
+            VariantSource::RecordParam(_) => false,
             VariantSource::Call { object, routine, .. } => returns_variant((*object, *routine)),
             VariantSource::Place(p) => matches!(self.place_type(p, f), RtType::Variant),
             VariantSource::Ternary(arms) => arms.iter().flatten().any(|a| self.is_variant_source(a, f)),
@@ -530,8 +527,6 @@ pub(crate) fn mark_assigned(how: Store, from: &RecordState, copy: &Value) {
         t.set_variant_content(match how {
             Store::Assign => VariantContent::Assigned,
             Store::AssignOwn(_) => VariantContent::Unmeasured,
-            // Not "assigned": a taker shares its table, as on main.
-            Store::AssignResult => VariantContent::Shared,
             _ => content(from),
         });
         if from.temp_id.as_ref().is_some_and(|t| t.rows_refused()) {
@@ -565,9 +560,28 @@ pub(crate) fn from_record_variable(v: Value) -> Value {
 }
 
 impl Session {
+    /// The row of `rec`'s table with primary key `pk`, for `Get` and `Find('=')`: a read of one row shows who holds the table
+    /// only when it finds one.
+    pub(crate) fn one_row(
+        &mut self,
+        rec: &Rc<RefCell<RecordState>>,
+        cx: &AccessContext,
+        t: &TableDef,
+        pk: &[Value],
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        let row = self
+            .store_used(rec, RowUse::ByAnswer)?
+            .get(cx, t, pk)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        if row.is_some() {
+            note_row_shown(rec);
+        }
+        Ok(row)
+    }
+
     /// The result `v` of routine `r`, which `locals` ran with, when it is an "assigned" Variant: a caller that uses it directly
     /// gets an empty table, as an assignment does. `exit(Rec)` of a `var` Record parameter hands on a record variable
-    /// ([`from_record_variable`]). A named return value stays as it is (no cell uses one directly).
+    /// ([`from_record_variable`]). A named return value keeps its table (cells NamedVar_*).
     pub(crate) fn returned(&mut self, v: Value, locals: &[Value], r: &ir::Routine) -> Value {
         let Value::Record(rc) = &v else { return v };
         if !matches!(r.ret, Some(RtType::Variant)) || content(&rc.borrow()) != VariantContent::Assigned {
@@ -586,13 +600,20 @@ impl Session {
     }
 
     /// What the by-value arguments [`record_params`] names are for `callee`, where its parameter is a Variant: a `var` Record
-    /// parameter goes in as a record variable ([`from_record_variable`]); the record a procedure returned gives the parameter
-    /// an empty table (not measured for an event, which keeps its own copy).
-    pub(crate) fn hand_records(&mut self, callee: (usize, usize), params: &[(u16, RecordArg)], values: &mut [Value]) {
+    /// parameter goes in as a record variable ([`from_record_variable`]); a record result ([`is_record_result`]) gives the
+    /// parameter an empty table. No cell calls an event or `through_interface` with one: both keep main's answer.
+    pub(crate) fn hand_records(
+        &mut self,
+        callee: (usize, usize),
+        through_interface: bool,
+        params: &[(u16, RecordArg)],
+        values: &mut [Value],
+    ) {
         if params.is_empty() {
             return;
         }
         let engine = self.engine.clone();
+        let measured_callee = !through_interface && !engine.events.publishers.contains_key(&callee);
         let r = &engine.program.objects[callee.0].routines[callee.1];
         for &(i, arg) in params {
             let i = usize::from(i);
@@ -602,9 +623,7 @@ impl Session {
             let v = std::mem::replace(&mut values[i], Value::Null);
             values[i] = match (&v, arg) {
                 (_, RecordArg::Parameter) => from_record_variable(v),
-                (Value::Record(rc), RecordArg::Result)
-                    if rc.borrow().temporary && !engine.events.publishers.contains_key(&callee) =>
-                {
+                (Value::Record(rc), RecordArg::Result) if measured_callee && rc.borrow().temporary => {
                     self.over_empty_table(rc, VariantContent::Unmeasured)
                 }
                 _ => v,
@@ -619,9 +638,32 @@ fn is_var_record_parameter(i: usize, params: usize, by_var: &[bool], ty: Option<
     i < params && by_var.get(i) == Some(&true) && matches!(ty, Some(RtType::Record(..)))
 }
 
-/// The by-value arguments of a call that are a `var` Record parameter of the calling routine or the result of a procedure that
-/// returns a Record, by argument index (`CallSite::record_params`): the static type of the argument, a record and not a Variant,
-/// decides what a Variant parameter gets ([`Session::hand_records`]).
+/// Whether the argument `e` is a record result: what a codeunit's procedure or an interface method returns as a Record, or a
+/// ternary of two such (cells S07, S08, S19 and IfaceParam_*, TernaryResults_Param_Filled). A table or page method's result
+/// and a ternary with a variable in an arm are not measured.
+fn is_record_result(program: &ir::Program, e: &ir::Expr) -> bool {
+    let returns_record = |(object, routine): (usize, usize)| {
+        let o = &program.objects[object];
+        o.kind == ir::ObjKind::Codeunit
+            && matches!(o.routines.get(routine).map(|r| &r.ret), Some(Some(RtType::Record(..))))
+    };
+    match e {
+        ir::Expr::Convert(RtType::Variant, inner) => is_record_result(program, inner),
+        ir::Expr::Call {
+            object,
+            routine,
+            try_call: false,
+            ..
+        } => returns_record((*object, *routine)),
+        ir::Expr::InterfaceCall { targets, .. } => !targets.is_empty() && targets.iter().all(|&t| returns_record(t)),
+        ir::Expr::Ternary(_, a, b) => is_record_result(program, a) && is_record_result(program, b),
+        _ => false,
+    }
+}
+
+/// The by-value arguments of a call that are a `var` Record parameter of the calling routine or a record result
+/// ([`is_record_result`]), by argument index (`CallSite::record_params`): the static type of the argument, a record and not a
+/// Variant, decides what a Variant parameter gets ([`Session::hand_records`]).
 pub(crate) fn record_params(
     program: &ir::Program,
     args: &[ir::Arg],
@@ -639,19 +681,7 @@ pub(crate) fn record_params(
             ir::Expr::Load(ir::Place::Local(j)) if is_var_record_parameter(*j, params, by_var, locals.get(*j)) => {
                 Some(RecordArg::Parameter)
             }
-            ir::Expr::Call {
-                object,
-                routine,
-                try_call: false,
-                ..
-            } if matches!(
-                program.objects[*object].routines.get(*routine).map(|r| &r.ret),
-                Some(Some(RtType::Record(..)))
-            ) =>
-            {
-                Some(RecordArg::Result)
-            }
-            _ => None,
+            e => is_record_result(program, e).then_some(RecordArg::Result),
         }
     };
     (args.iter().enumerate())

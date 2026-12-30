@@ -979,6 +979,20 @@ table 69895 "VVT Own"
         if InsertThrough(R, 1) then;
     end;
 
+    procedure MissThroughRec()
+    var
+        V: Variant;
+        R: RecordRef;
+    begin
+        V := Rec;
+        R.GetTable(V);
+        InsertThrough(R, 1);
+        if Get(9) then;
+        "Entry No." := 9;
+        if Find('=') then;
+        if Find('=>') then;
+    end;
+
     procedure DeleteThroughRecThenFind()
     var
         V: Variant;
@@ -1039,6 +1053,13 @@ codeunit 69897 Own
         T.DeleteThroughRecThenFind();
     end;
 
+    procedure Miss() Rows: Integer
+    var
+        T: Record "VVT Own" temporary;
+    begin
+        T.MissThroughRec();
+    end;
+
     procedure PageXRec()
     var
         P: TestPage "VVT Own Page";
@@ -1059,6 +1080,12 @@ fn own(routine: &str) -> bool {
 #[test]
 fn a_find_without_a_row_and_a_new_key_through_the_own_records_variant_are_clean() {
     assert!(!own("FindAndInsert"));
+}
+
+/// A `Get` or `Find('=')` that finds no row answers the same with one table or two: clean.
+#[test]
+fn a_get_and_a_find_equal_without_a_row_are_clean() {
+    assert!(!own("Miss"));
 }
 
 /// A row V wrote, found through `Rec`, is there only because the two share a table.
@@ -1089,62 +1116,115 @@ fn a_pages_xrec_into_a_variant_keeps_mains_result() {
     }
 }
 
-/// An element a `List` or `Dictionary` hands out is no record variable: what `V` took from it keeps main's result, its table
-/// going to a by-value parameter. No cell has this source.
-#[test]
-fn a_platform_methods_result_keeps_mains_result() {
-    const SRC: &str = r#"
-table 69898 "VVT Element" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
-codeunit 69899 Elements
-{
-    local procedure Add(V: Variant)
+/// Every taker answers with the rows it sees of a record that already holds one row.
+const RESULTS: &str = r#"
+table 69898 "VVT Result" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } }
+    procedure Own(var Out: Record "VVT Result" temporary) begin end;
+    procedure Buffer(): Record "VVT Result" temporary
     var
-        R: RecordRef;
-        F: FieldRef;
+        T: Record "VVT Result" temporary;
     begin
-        R.GetTable(V);
-        F := R.Field(1);
-        F.Value := 7;
-        R.Insert();
+        T.Id := 1;
+        T.Insert();
+        exit(T);
+    end;
+}
+interface "VVT Source" { procedure Buffer(): Record "VVT Result" temporary; }
+interface "VVT Taker" { procedure Take(V: Variant): Integer; }
+codeunit 69899 "VVT Impl" implements "VVT Source", "VVT Taker"
+{
+    procedure Buffer(): Record "VVT Result" temporary
+    var
+        T: Record "VVT Result" temporary;
+    begin
+        T.Id := 1;
+        T.Insert();
+        exit(T);
     end;
 
-    local procedure N(V: Variant): Integer
+    procedure Take(V: Variant): Integer
     var
         R: RecordRef;
     begin
         R.GetTable(V);
         exit(R.Count());
     end;
-
-    procedure ListElement(): Text
+}
+codeunit 69900 Results
+{
     var
-        Tmp: Record "VVT Element" temporary;
-        L: List of [Variant];
-        V: Variant;
+        Impl: Codeunit "VVT Impl";
+
+    procedure Interface_(): Integer
+    var
+        I: Interface "VVT Source";
     begin
-        L.Add(Tmp);
-        V := L.Get(1);
-        Add(V);
-        exit(Format(N(V)));
+        I := Impl;
+        exit(Impl.Take(I.Buffer()));
     end;
 
-    procedure DictionaryElement(): Text
+    procedure TernaryOfResults(): Integer
     var
-        Tmp: Record "VVT Element" temporary;
-        D: Dictionary of [Integer, Variant];
-        V: Variant;
+        B: Boolean;
     begin
-        D.Add(1, Tmp);
-        V := D.Get(1);
-        Add(V);
-        exit(Format(N(V)));
+        exit(Impl.Take(B ? Impl.Buffer() : Impl.Buffer()));
+    end;
+
+    procedure TernaryOfVariables(): Integer
+    var
+        T: Record "VVT Result" temporary;
+        B: Boolean;
+    begin
+        T.Id := 1;
+        T.Insert();
+        exit(Impl.Take(B ? T : T));
+    end;
+
+    procedure TernaryOfResultAndVariable(): Integer
+    var
+        T: Record "VVT Result" temporary;
+        B: Boolean;
+    begin
+        exit(Impl.Take(B ? T : Impl.Buffer()));
+    end;
+
+    procedure InterfaceCallee(): Integer
+    var
+        I: Interface "VVT Taker";
+    begin
+        I := Impl;
+        exit(I.Take(Impl.Buffer()));
+    end;
+
+    procedure TableMethodResult(): Integer
+    var
+        T: Record "VVT Result" temporary;
+    begin
+        exit(Impl.Take(T.Buffer()));
     end;
 }
 "#;
-    for routine in ["ListElement", "DictionaryElement"] {
-        al_builtins::assumptions::clear_hits();
-        let got = text(al_testkit::run_in(SRC, "Elements", routine));
-        assert_eq!((got.as_str(), marked()), ("1", false), "{routine}");
+
+fn rows_taken(routine: &str) -> String {
+    match al_testkit::run_in(RESULTS, "Results", routine) {
+        Ok(al_builtins::value::Value::Integer(n)) => n.to_string(),
+        other => panic!("{routine}: {other:?}"),
+    }
+}
+
+/// A record result handed straight to a by-value Variant parameter is an empty table, however the result was produced; a
+/// record variable keeps sharing, and the shapes no cell measured keep main's answer.
+#[test]
+fn a_record_result_gives_a_variant_parameter_an_empty_table() {
+    for (routine, rows) in [
+        ("Interface_", "0"),
+        ("TernaryOfResults", "0"),
+        ("TernaryOfVariables", "1"),
+        ("TernaryOfResultAndVariable", "1"),
+        ("InterfaceCallee", "1"),
+        ("TableMethodResult", "1"),
+    ] {
+        assert_eq!(rows_taken(routine), rows, "{routine}");
     }
 }
 

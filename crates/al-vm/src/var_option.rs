@@ -364,14 +364,12 @@ pub(crate) enum Store {
     MoveBack,
     /// `V := Rec` of a temporary record, `Rec` the running object's own (`variant_copy::OwnRecord`).
     AssignOwn(crate::variant_copy::OwnRecord),
-    /// `V := L.Get(1)` of a temporary record: a platform method's result, no record variable.
-    AssignResult,
 }
 
 impl Store {
     /// Whether the store is a plain `:=`, of whatever record variable.
     pub(crate) fn is_plain(self) -> bool {
-        matches!(self, Store::Assign | Store::AssignOwn(_) | Store::AssignResult)
+        matches!(self, Store::Assign | Store::AssignOwn(_))
     }
 
     /// Whether the store is an assignment: every store but a builtin's write-back.

@@ -567,7 +567,11 @@ impl Session {
 
     /// [`Self::store_for`] for the use `how`: after a `RowUse::ByAnswer` the caller notes an answer that shows a row
     /// (`variant_copy::note_row_shown`).
-    fn store_used(&mut self, rec: &Rec, how: RowUse) -> Result<&mut MemStore, crate::variant_copy::RowsUnmeasured> {
+    pub(crate) fn store_used(
+        &mut self,
+        rec: &Rec,
+        how: RowUse,
+    ) -> Result<&mut MemStore, crate::variant_copy::RowsUnmeasured> {
         self.mark_key_order(rec.borrow().table, false);
         let (store, watched) = self.store_of(rec);
         if watched && let Some(t) = &rec.borrow().temp_id {

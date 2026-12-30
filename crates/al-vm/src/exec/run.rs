@@ -812,7 +812,7 @@ impl Session {
         for &r in &site.arg_regs {
             values.push(take(f, r, nl));
         }
-        self.hand_records((object, routine), &site.record_params, &mut values);
+        self.hand_records((object, routine), true, &site.record_params, &mut values);
         self.next_call.own_records = self.own_record_args(&site.args, &values, f);
         // Taken by the callee's frame; cleared here too when the call ends before its frame (a refused or blocked call). The
         // frame's index stays noted in `iface_frames` while the call runs (records/running_call_xrec.rs reads it).
@@ -1109,7 +1109,7 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
-        self.hand_records((site.object, site.routine), &site.record_params, &mut values);
+        self.hand_records((site.object, site.routine), false, &site.record_params, &mut values);
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
         let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
         self.next_call = crate::records::NextCall {
