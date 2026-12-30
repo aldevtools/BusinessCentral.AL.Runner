@@ -143,7 +143,10 @@ fn classify_measured(t: &str, f: &ControlFormat) -> (Typed, bool) {
     let (Some((day, year_as_shown)), Some((clock, clock_as_shown))) = (day(date, f), clock) else {
         return match shown_form_with_other_blanks(date, rest, f) {
             Some(v) => (Typed::Value(v), true),
-            None => (with_evaluate_clock(date, time, f, super::other_datetime::outcome(t, f)), false),
+            None => (
+                with_evaluate_clock(date, time, f, super::other_datetime::outcome(t, f)),
+                false,
+            ),
         };
     };
     let typed = match (day, clock) {
