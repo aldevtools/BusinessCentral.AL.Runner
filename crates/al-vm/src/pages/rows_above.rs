@@ -2,7 +2,6 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -135,55 +134,6 @@ impl Session {
         noted.is_some_and(|k| Self::same_key(&k, start)) && self.temp_list_opens_from_rec(st)
     }
 
-    /// Whether the move `how` of an `OnFindRecord` list filled by `fill_temp_list_from_rec` leaves the measured moves: Next
-    /// or Previous off the rows held, or First or Last over more than a block of unread rows. Such a move runs as on a list
-    /// without the held rows.
-    pub(super) fn temp_list_move_leaves_the_held_rows(
-        &mut self,
-        st: &St,
-        how: PageMethod,
-        edges: UnreadEdges,
-    ) -> Result<bool, Signal> {
-        if !edges.stood_first || !self.declares(st, "onfindrecord") {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        let key = self.row_key(&rec)?;
-        let (up, unread) = match how {
-            PageMethod::First | PageMethod::Previous => (true, edges.above),
-            PageMethod::Last | PageMethod::Next => (false, edges.below),
-            _ => return Ok(false),
-        };
-        let edge = {
-            let s = st.borrow();
-            let row = if up { s.window.first() } else { s.window.last() };
-            row.map(|w| (w.key.clone(), w.stored.clone()))
-        };
-        let Some((edge_key, stored)) = edge.filter(|_| unread) else {
-            return Ok(false);
-        };
-        if matches!(how, PageMethod::Next | PageMethod::Previous) {
-            return Ok(Self::same_key(&edge_key, &key));
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().fields = stored.into();
-        let mut rows = 0;
-        while !is_a_load(rows) {
-            self.ret_used = true;
-            let mut steps = [Value::Integer(if up { -1 } else { 1 })];
-            if matches!(self.record_op(RecordOp::Next, &probe, &mut steps)?, Value::Integer(0)) {
-                return Ok(false);
-            }
-            rows += 1;
-        }
-        self.ret_used = true;
-        let mut steps = [Value::Integer(if up { -1 } else { 1 })];
-        Ok(!matches!(
-            self.record_op(RecordOp::Next, &probe, &mut steps)?,
-            Value::Integer(0)
-        ))
-    }
-
     /// The open read of `temp_list_opens_from_rec`: the row is read again when rows followed it, then up to a window of
     /// rows above it, and nothing after them; the client holds them all and stands on the row (the probe's `*Open_*` cells,
     /// 1 to 30 rows).
@@ -195,6 +145,16 @@ impl Session {
     ) -> Result<(), Signal> {
         assume(Assumption::TempListOpensFromRec);
         let rec = self.page_rec(st);
+        // A forward read that fills a block may still end on the last row of the view (the probe's
+        // `*_25Rows_RecOnRow6_LastThenPrevious`: Last() reads nothing).
+        let mut below = !end_reached;
+        if below && let Some(last) = forward.last() {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            probe.borrow_mut().fields = last.stored.clone().into();
+            self.ret_used = true;
+            let mut steps = [Value::Integer(1)];
+            below = !matches!(self.record_op(RecordOp::Next, &probe, &mut steps)?, Value::Integer(0));
+        }
         let mut start = self.table(&rec)?.primary_key(&forward[0].stored);
         self.ret_used = true;
         self.record_op(RecordOp::Get, &rec, &mut start)?;
@@ -226,7 +186,7 @@ impl Session {
         s.window.set_rows(above);
         s.moved_rec_open_partial = (s.window.holds_over_a_load()).then_some(UnreadEdges {
             above: top_unread,
-            below: !end_reached,
+            below,
             stood_first: true,
         });
         Ok(())

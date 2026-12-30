@@ -1531,10 +1531,7 @@ impl Session {
     pub(super) fn move_in_client_rows(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
         let partial = st.borrow().moved_rec_open_partial;
         if let Some(edges) = partial {
-            if !self.temp_list_move_leaves_the_held_rows(st, how, edges)? {
-                return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
-            }
-            st.borrow_mut().moved_rec_open_partial = None;
+            return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
         }
         let find_page = self.declares(st, "onfindrecord");
         if !(self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
