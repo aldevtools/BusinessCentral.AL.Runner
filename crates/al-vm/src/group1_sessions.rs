@@ -102,7 +102,8 @@ enum MadeIn {
     /// Elsewhere in an app's install session: it ends too, through the assumption.
     Install,
     /// By SetView, SetRecFilter or CopyFilter on a table with no set ([`Session::group1_written`]): a call no rule serves
-    /// reads its variable's own filters and is not refused. A SetRange or SetFilter of another variable merges into the set
+    /// reads its variable's own filters and is not refused, but for a Truncate under a FlowFilter
+    /// ([`Session::truncate_refused`]). A SetRange or SetFilter of another variable merges into the set
     /// ([`Session::field_written_over_views`]).
     View,
 }

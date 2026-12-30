@@ -12,7 +12,8 @@
 //! module is flagged. The bump that pins the cells of issue 12500 can delete those lists.
 //! Entry points: `every_call` (by `group1_use`), `field_set_by_any` (by `group1_set`), `group1_write` (by the two callers of
 //! `with_group1`), `group1_written` (by `with_group1`), `holds_row_outside_set` (by `partial.rs` `load_fields_row`), `group1_set_reads_other_tables` (by
-//! `records/delete_all_flow.rs`).
+//! `records/delete_all_flow.rs`), `set_over_views` and `field_written_over_views` (by `group1_set`), `truncate_refused` (by
+//! `group1_use`), `own_table_formula_set` (by `flowfields.rs`), `set_is_measured` (also by `running_export.rs`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
