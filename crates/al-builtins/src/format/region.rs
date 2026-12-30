@@ -6,17 +6,49 @@
 //! the same texts on BC 27 and 28 (corpus:"BD Region Tests"/Y89_Old_Property_Gb, corpus:"BD Region Tests"/Y89_Old_Property_Dk, corpus:"BD Region Tests"/Y89_Old_Property_Nl, corpus:"BD Region Tests"/Y89_Old_Property_Es, corpus:"BD Region Tests"/Y89_Old_Property_Se, corpus:"BD Region Tests"/Y89_Old_Property_No, corpus:"BD Region Tests"/Y89_Old_Setter_EnGB_D, corpus:"BD Region Tests"/Y89_Old_Setter_EnGB_R, corpus:"BD Region Tests"/Y89_Old_Setter_NlNL_D, corpus:"BD Region Tests"/Y89_Old_Setter_NlNL_R, corpus:"BD Region Tests"/Y89_Old_Setter_SvSE_D, corpus:"BD Region Tests"/Y89_Old_Setter_SvSE_R, corpus:"BD Region Tests"/Y89_Old_Setter_DaDK_D, corpus:"BD Region Tests"/Y89_Old_Setter_DaDK_R Y89_Old_Property_* and Y89_Old_Setter_*), so no text depends on the
 //! version. de-AT is pinned after `CurrReport.Language := 3079` (corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_DeAT_3079_*).
 
-use super::{Value, civil_from_day, date_names};
+use super::{FormatCtx, Value, civil_from_day, date_names};
+use crate::describe::Describe;
 
 /// Whether a report document with `CurrReport.Language := language` and then `CurrReport.FormatRegion := region` is measured
 /// (assumption report-document-culture-pairs, corpus PR 3087). The one list of those pairs: the setter, `Format`, the format
-/// strings and the SaveAs dataset ask here. fr-FR is left out: its group separator disagrees with an older corpus case.
+/// strings ask here. fr-FR is left out: its group separator disagrees with an older corpus case.
 pub fn document_pair(language: i32, region: &str) -> bool {
     matches!(
         (language, region),
         (1033 | 1043, "nl-BE") | (2060 | 2067, "nl-BE" | "fr-BE") | (1036, "fr-BE") | (2055, "de-CH") | (4108, "fr-CH")
     )
 }
+
+/// The region `name` of a [`document_pair`], whatever the language is.
+pub fn document_region(name: &str) -> Option<Region> {
+    Some(match name {
+        "nl-BE" => Region::NlBE,
+        "fr-BE" => Region::FrBE,
+        "de-CH" => Region::DeCH,
+        "fr-CH" => Region::FrCH,
+        _ => return None,
+    })
+}
+
+/// Why the format string `template` on the number `v` is not measured in a report document (`FormatCtx::region_of_document`), else
+/// None. Measured: a Decimal while the language is the document's, and after a trigger changed only the language to 1031.
+pub(crate) fn document_string_unmeasured(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<String> {
+    let whole = matches!(v, Value::Integer(_) | Value::BigInteger(_)) && template.contains("Thousand");
+    let decimal = matches!(v, Value::Decimal(_))
+        && ctx.document_language().is_none()
+        && ctx.language() != LANGUAGE_AFTER_DOCUMENT;
+    (ctx.region_of_document() && (whole || decimal)).then(|| {
+        format!(
+            "format string `{template}` on {} in a report document under language {} (not measured)",
+            v.describe(),
+            ctx.language()
+        )
+    })
+}
+
+/// The language a trigger changed a report document to, with the region kept, in the cells of [`document_string_unmeasured`]
+/// and of the format strings (assumption report-document-culture-pairs).
+pub(super) const LANGUAGE_AFTER_DOCUMENT: i32 = 1031;
 
 /// The format regions whose texts the corpus pins (exact spelling; any other region is refused).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,22 +117,21 @@ impl Region {
         if let Some(r) = Region::parse_setter(name) {
             return Some(r);
         }
-        if !document_pair(language?, name) {
-            return None;
-        }
-        Some(match name {
-            "nl-BE" => Region::NlBE,
-            "fr-BE" => Region::FrBE,
-            "fr-CH" => Region::FrCH,
-            _ => return None,
-        })
+        document_region(name).filter(|_| language.is_some_and(|l| document_pair(l, name)))
     }
 
     /// The separators of the region `name` for the number elements of a format string. Without a [`document_pair`], fr-CH is
-    /// measured there only, and only on a Decimal (corpus PR 3028, codeunit LT Decimal Field Fmt Region).
-    pub(super) fn string_separators(name: &str, decimal_type: bool, language: Option<i32>) -> Option<(char, char)> {
+    /// measured there only, and only on a Decimal (corpus PR 3028, codeunit LT Decimal Field Fmt Region). `kept`: a trigger
+    /// changed the language of a document to 1031, and the region stays (assumption report-document-culture-pairs).
+    pub(super) fn string_separators(
+        name: &str,
+        decimal_type: bool,
+        language: Option<i32>,
+        kept: bool,
+    ) -> Option<(char, char)> {
         match name {
             "fr-CH" if decimal_type => Some(('\u{A0}', ',')),
+            _ if kept => document_region(name).map(Region::separators),
             _ => Region::in_document(language, name).map(Region::separators),
         }
     }

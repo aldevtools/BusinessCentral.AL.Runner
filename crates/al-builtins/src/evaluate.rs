@@ -6,6 +6,7 @@
 
 mod date_forms;
 mod datetime_forms;
+mod document_date;
 mod duration;
 mod enum_text;
 mod filter_text;
@@ -2300,6 +2301,10 @@ fn evaluate_with_max(
             return unsupported("Evaluate into a JsonArray with a format number (not pinned)");
         }
         return crate::json::evaluate_array(c, &mut a[0], &text);
+    }
+    if let Some(read) = document_date::read(c, &a[0], &text, number, place) {
+        a[0] = read?;
+        return Ok(Value::Boolean(true));
     }
     if matches!(&a[0], Value::Date(..))
         && let Some(read) = closing_in_language(c, &text, (a.len() > 2).then_some(number))

@@ -13,7 +13,8 @@ pub(crate) mod decimal_range;
 pub(crate) mod length;
 mod recordid_number;
 mod region;
-pub use region::{Region, document_pair, region_column};
+pub(crate) use region::document_string_unmeasured;
+pub use region::{Region, document_pair, document_region, region_column};
 #[cfg(test)]
 mod region_tests;
 #[cfg(test)]
@@ -51,6 +52,11 @@ pub trait FormatCtx {
     /// in a measured order. None otherwise.
     fn document_language(&self) -> Option<i32> {
         None
+    }
+    /// Whether a trigger set the region in force after the language as a [`document_pair`]. It stays true when a later trigger
+    /// changes only the language ([`FormatCtx::document_language`] is then None unless the two are still a pair).
+    fn region_of_document(&self) -> bool {
+        false
     }
     /// Why the culture of `Format` is not known here (a report trigger whose region is not pinned), else None. A value whose text
     /// would depend on the culture is then refused.
@@ -187,11 +193,17 @@ fn format_in_region(
     let document = in_document(region, ctx);
     let text = match v {
         // `Ja`, `Oui`, `Invoice nlb`: the language's texts (corpus PR 3087).
-        Value::Boolean(_) | Value::Option(..) | Value::Enum(..) if standard == 0 && document => {
+        Value::Boolean(b) if standard == 0 && document => {
+            match crate::format_boolean::document_word(*b, plain.language()) {
+                Some(word) => word.to_string(),
+                None => format_value(v, 0, standard, &plain)?,
+            }
+        }
+        Value::Option(..) | Value::Enum(..) if standard == 0 && document => format_value(v, 0, standard, &plain)?,
+        // `Format(CurrReport.Language, 0, 9)`, and a Boolean and a Date in format 9 (corpus PR 3087).
+        Value::Integer(_) | Value::Boolean(_) | Value::Date(..) if standard == 9 && document => {
             format_value(v, 0, standard, &plain)?
         }
-        // `Format(CurrReport.Language, 0, 9)` (corpus PR 3087).
-        Value::Integer(_) if standard == 9 && document => format_value(v, 0, standard, &plain)?,
         // `bool=Yes` under de-DE, fr-FR and da-DK (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat).
         Value::Boolean(_) if standard == 0 && matches!(r, Region::DeDE | Region::FrFR | Region::DaDK) => {
             format_value(v, 0, standard, &plain)?
@@ -541,7 +553,11 @@ pub(crate) fn region_separators(decimal_type: bool, ctx: &dyn FormatCtx) -> (cha
         .filter(|_| ctx.region_unpinned().is_none())
         .and_then(|name| {
             in_document(&name, ctx);
-            Region::string_separators(&name, decimal_type, ctx.document_language())
+            let kept = ctx.region_of_document() && ctx.language() == region::LANGUAGE_AFTER_DOCUMENT;
+            if kept {
+                crate::assumptions::assume(crate::assumptions::Assumption::ReportDocumentCulturePairs);
+            }
+            Region::string_separators(&name, decimal_type, ctx.document_language(), kept)
         })
         .unwrap_or((',', '.'))
 }
