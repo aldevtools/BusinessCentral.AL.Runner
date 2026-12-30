@@ -1,0 +1,116 @@
+# Measured on the 28 series by corpus PR 3028 (codeunit "LT Dec Field Fmt Strings"). Main refused the codeunit's first test, so every
+# later test of main carries ran-after-refused-step. The head carries the same id after its own first refused test
+# (ExpressionFieldCommaString on the 27 series, SeparatorOtherCombination on the others): a head row then names it too.
+# PINNED row: the head result is clean and differs from main only by main's id. ASSUMED row: the head runs through the entry
+# (a string outside the older corpus cases, a FieldRef, or a Length); the ids are the head result's.
+# Expected failures: AmountLoneStandard and the older UnitAmount tests on the 27 series (the variable's text there) and
+# AmountSignIntegerDecimals on the others (the test expects the 27 series answer).
+DFFS Tests::AmountSignIntegerDecimals	PINNED corpus:"LT R6901 Dec Field Format"	27
+DFFS Tests::AmountSignIntegerDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::CommaMinPlaces	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::CommaMinPlaces	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::CommaNegativeZero	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::CommaNegativeZero	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::FieldRefKeepsEveryDigit	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::FieldRefPlainString	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::LengthAppliesToMinPlacesText	ASSUMED decimal-field-format-string,format-length-number-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::LengthPadsStars	ASSUMED decimal-field-format-string,format-length-number-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::Repro02NegativeHalfIsPadded	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Tests::Repro02RoundsToItsTwoPlaces	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Tests::Repro02SmallValue	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Tests::Repro05FourDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Tests::Repro05WholeNumberGetsTwoZeros	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Tests::Repro25FourDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Tests::Repro25ThreeDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Tests::ReproVariable	PINNED corpus:"LT R6901 Dec Field Format"
+DFFS Tests::SeparatorMinPlaces	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::SeparatorMinPlaces	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::SeparatorOnVariable	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::SeparatorOnVariable	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::SeparatorUnitAmount	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)	27
+DFFS Tests::SeparatorUnitAmount	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::StandardFourNegativeZero	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::StandardThreeMinPlaces	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::StandardZeroBetweenText	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::StandardZeroNegativeZero	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::TextCodeStillErrors	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Tests::UnitAmountFormatNumberKeepsEveryDigit	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+DFFS Tests::UnitAmountListedString	PINNED corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
+DFFS Tests::UnitAmountRoundsToFivePlaces	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs	27
+DFFS Tests::UnitAmountRoundsToFivePlaces	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::UnitAmountSignIntegerDecimals	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs	27
+DFFS Tests::UnitAmountSignIntegerDecimals	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::ExpressionFieldCommaString	ASSUMED decimal-field-format-string (corpus PR 3028)	29
+DFFS Tests::ExpressionFieldString	PINNED corpus:"LT R6901 Dec Field Format"	29
+DFFS Lone Tests::AmountLoneStandard	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+DFFS Lone Tests::ExpressionFieldLoneStandardInALength	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Lone Tests::ExpressionFieldOtherSpelling	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+DFFS Lone Tests::FieldRefUnitAmountKeepsEveryDigit	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Lone Tests::UnitAmountDotAsSeparatorStaysRejected	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+DFFS Lone Tests::UnitAmountLoneStandardInALength	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Lone Tests::UnitAmountLoneStandardInAShortLength	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Lone Tests::UnitAmountOtherSpelling	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Lone Tests::UnitAmountOtherSpellingCutToTheVariablesText	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+# Region.al: canonical, lower and mixed case of formats 0, 1 and 9 take the field's places and the region's separators (corpus PR 3028, codeunit "LT Decimal Field Fmt Region").
+DFFS Region Tests::C0En	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C0EnNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C0None	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C0NoneNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C0De	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C0DeNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C1De	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C1DeNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C1En	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C1EnNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C1None	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C1NoneNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C9De	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C9DeNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C9En	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C9EnNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C9None	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::C9NoneNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::CompositeOtherSpellingDe	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::ExpressionOtherSpellingCutToTheFormerText	PINNED corpus:"LT AT Precision Std Format 2"
+DFFS Region Tests::L0De	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L0DeNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L0En	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L0EnNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L0None	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L0NoneNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L1De	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L1DeNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L1En	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L1EnNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L1None	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L1NoneNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L9De	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L9DeNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L9En	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L9EnNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L9None	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::L9NoneNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M0De	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M0DeNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M0En	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M0EnNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M0None	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M0NoneNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M1De	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M1DeNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M1En	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M1EnNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M1None	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M1NoneNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M9De	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M9DeNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M9En	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M9EnNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M9None	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::M9NoneNeg	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
+DFFS Region Tests::PrecisionInAnotherCaseIsServed	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Region Tests::UnitAmountSeparatorStringEqualToTheVariable	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Tests::FieldRefPrecisionString	ASSUMED decimal-field-format-string,ran-after-refused-step (corpus PR 3028)
+DFFS Sign Tests::SignFormat0OnAVariableRaises	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Sign Tests::SignFormat2OnAFieldIsTheControlCharacter	ASSUMED decimal-field-format-string (corpus PR 3028)
+DFFS Sign Tests::SignOnAUnitAmountFieldKeepsMain	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
