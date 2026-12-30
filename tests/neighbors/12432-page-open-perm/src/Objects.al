@@ -86,6 +86,15 @@ page 50107 "NP Later"
             if Extra.Get(Rec.Code) then;
     end;
 }
+page 50108 "NP Outer"
+{
+    PageType = List; SourceTable = "NP Row"; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(CodeCtl; Rec.Code) { ApplicationArea = All; } } } }
+    trigger OnOpenPage()
+    begin
+        Page.Run(Page::"NP List");
+    end;
+}
 pageextension 50100 "NP Ext Ext" extends "NP Ext" { }
 codeunit 50101 "NP Subscriber"
 {
@@ -105,5 +114,5 @@ permissionset 50100 "NP DENY"
 {
     Assignable = true;
     Permissions = tabledata "NP Row" = RIMD, page "NP List" = X, page "NP Ext" = X, page "NP Sub" = X, page "NP Sheet" = X,
-        page "NP Temp" = X, page "NP CaptionML" = X, page "NP Card" = X, page "NP Later" = X;
+        page "NP Temp" = X, page "NP CaptionML" = X, page "NP Card" = X, page "NP Later" = X, page "NP Outer" = X;
 }

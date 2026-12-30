@@ -319,4 +319,19 @@ codeunit 50100 "NP Tests"
     begin
         P.OpenEdit();
     end;
+
+    [Test]
+    procedure NestedOpenFromOnOpenPage()
+    var Outer: TestPage "NP Outer"; P: TestPage "NP List";
+    begin
+        Arrange();
+        asserterror Nested(Outer, P);
+        Denied();
+    end;
+
+    local procedure Nested(var Outer: TestPage "NP Outer"; var P: TestPage "NP List")
+    begin
+        P.Trap();
+        Outer.OpenView();
+    end;
 }

@@ -29,7 +29,9 @@ impl Session {
             Err(Signal::Error(e)) if e.code == "DB:ClientReadDenied" => e,
             other => return Ok(other),
         };
-        let own = e.page_open_denial.is_none()
+        // Opened inside a page trigger, the denial would leave through that trigger too: not measured.
+        let own = self.pages.trigger_kinds.is_empty()
+            && e.page_open_denial.is_none()
             && origin == Some("onaftergetrecord")
             && first_row
             && !record_handed
