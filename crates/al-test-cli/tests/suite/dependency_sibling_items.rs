@@ -220,25 +220,10 @@ fn run_after_ok_runs_the_triggers_and_leaves_the_variable_empty() {
 
 const START: &str = "a report whose extension uses a data item of another extension starts only with";
 
-#[test]
-fn execute_of_a_variable_and_with_a_parameters_text_refuses() {
-    refused("", "Demand.Execute('');", START);
-    refused(
-        "",
-        "Report.Execute(Report::\"Get Demand\", '<ReportParameters />');",
-        START,
-    );
-}
-
 // corpus-pr3054:"RXI Tests"/S11_Execute.
 #[test]
 fn execute_by_id_with_empty_parameters_runs() {
     all_pass(run(&codeunit("", 5, "Report.Execute(Report::\"Get Demand\", '');")));
-}
-
-#[test]
-fn print_refuses() {
-    refused("", "Demand.Print('');", START);
 }
 
 // corpus-pr3054:"RXI Tests" S02 and S03.
@@ -258,34 +243,28 @@ fn static_run_and_run_modal_run() {
     }
 }
 
+// ADR-075, amendment of 2026-12-29: what is in none of its four groups stays refused.
 #[test]
-fn save_as_in_another_format_refuses() {
-    refused("", "Entries.SaveAs('', ReportFormat::Pdf, Output);", START);
-    refused(
-        "",
-        "Report.SaveAs(Report::\"Doc Entries\", '', ReportFormat::Excel, Output);",
-        START,
-    );
-}
-
-#[test]
-fn save_as_of_a_variable_with_parameters_refuses() {
-    refused(
-        "",
-        "Entries.SaveAs('<ReportParameters />', ReportFormat::Xml, Output);",
-        START,
-    );
-}
-
-#[test]
-fn run_request_page_and_word_xml_part_refuse() {
-    refused("Page.OK().Invoke();", "Xml := Demand.RunRequestPage();", START);
-    refused(
-        "Page.OK().Invoke();",
+fn every_entry_point_outside_the_four_groups_refuses() {
+    for body in [
+        "Demand.Execute('');",
+        "Report.Execute(Report::\"Get Demand\", '<ReportParameters />');",
+        "Demand.Print('');",
+        "Report.Print(Report::\"Get Demand\", '');",
+        "Xml := Demand.RunRequestPage();",
         "Xml := Report.RunRequestPage(Report::\"Get Demand\");",
-        START,
-    );
-    refused("", "Xml := Entries.WordXmlPart();", START);
+        "Xml := Entries.WordXmlPart();",
+        "Xml := Report.WordXmlPart(Report::\"Doc Entries\");",
+        "Entries.SaveAs('', ReportFormat::Pdf, Output);",
+        "Entries.SaveAs('', ReportFormat::Word, Output);",
+        "Entries.SaveAs('', ReportFormat::Excel, Output);",
+        "Entries.SaveAs('', ReportFormat::Html, Output);",
+        "Report.SaveAs(Report::\"Doc Entries\", '', ReportFormat::Pdf, Output);",
+        "Report.SaveAs(Report::\"Doc Entries\", '', ReportFormat::Excel, Output);",
+        "Entries.SaveAs('<ReportParameters />', ReportFormat::Xml, Output);",
+    ] {
+        refused("Page.OK().Invoke();", body, START);
+    }
 }
 
 /// A report whose extension in the depended-on app has the higher object id, saved to XML. The consumer modifies the item that
