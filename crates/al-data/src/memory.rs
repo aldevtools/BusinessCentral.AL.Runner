@@ -1656,15 +1656,18 @@ impl Store for MemStore {
             return Err(self.read_only(t, "Rename"));
         }
         let new_k = Key::of(t, t.primary_key(&row));
-        self.note_restored(cx, t, &Key::of(t, old.to_vec()), "Rename", None);
+        let old_k = Key::of(t, old.to_vec());
+        self.note_restored(cx, t, &old_k, "Rename", None);
         let table = self.table_mut(cx, t);
-        if !table.contains_key(&Key::of(t, old.to_vec())) {
+        if !table.contains_key(&old_k) {
             return Ok(RenameOutcome::NotFound);
         }
-        if table.contains_key(&new_k) {
+        // Another spelling of the row's own key is no other row: the row takes the new spelling
+        // (corpus-pr3114:"Filter Collation Pairs"/TextRenamePairs, corpus-pr3114:"Filter Collation Pairs"/TemporaryTextRenamePairs).
+        if new_k != old_k && table.contains_key(&new_k) {
             return Ok(RenameOutcome::AlreadyExists);
         }
-        table.remove(&Key::of(t, old.to_vec()));
+        table.remove(&old_k);
         table.insert(new_k, row_writes::Stored::marked(row, mark));
         self.touch_shape(cx, t);
         Ok(RenameOutcome::Renamed)

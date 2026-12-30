@@ -101,23 +101,34 @@ fn assume_column_filter_removal() {
 /// The order of two Text or Code values of a query, by the database collation, without their trailing spaces
 /// (assumption `query-text-trailing-blanks`).
 fn query_text_order(a: &str, b: &str) -> Result<Ordering, Signal> {
-    let compare = |a, b| {
-        collation::compare_query(a, b).map_err(|_| {
-            Signal::unsupported("sorting or grouping text with characters whose database collation order is not pinned")
-        })
-    };
     let (x, y) = (
         collation::without_trailing_blanks(a),
         collation::without_trailing_blanks(b),
     );
-    if (x, y) == (a, b) {
-        return compare(a, b);
-    }
-    let order = compare(x, y)?;
-    if compare(a, b)? != order {
-        assume(Assumption::QueryTextTrailingBlanks);
+    let order = collation::compare_query(x, y).map_err(|_| {
+        Signal::unsupported("sorting or grouping text with characters whose database collation order is not pinned")
+    })?;
+    // `compare` counts the blanks: the answer rests on the assumption where they change it, or where `compare` has none.
+    if (x, y) != (a, b) {
+        let counted = collation::compare(a, b);
+        if counted.is_err() || counted != collation::compare(x, y) {
+            assume(Assumption::QueryTextTrailingBlanks);
+        }
     }
     Ok(order)
+}
+
+/// Whether two rows with these group columns are one group. Two spellings of a letter (`Strasse`, `Straße`) tie in the order;
+/// whether a query groups them is not measured.
+fn same_group(a: &[Value], b: &[Value]) -> Result<bool, Signal> {
+    if key_cmp(a, b, &[])? != Ordering::Equal {
+        return Ok(false);
+    }
+    let text = |v: &Value| matches!(v, Value::Text(_) | Value::Code(_)).then(|| trimmed_text(v));
+    if a.iter().zip(b).any(|(x, y)| text(x) != text(y)) {
+        return unsupported("sorting or grouping text with characters whose database collation order is not pinned");
+    }
+    Ok(true)
 }
 
 /// Compares two sort keys: the first `dirs.len()` entries in the given directions, the rest
@@ -1983,7 +1994,7 @@ impl Session {
         let mut groups: Vec<(Vec<Value>, Vec<JoinedRow>)> = Vec::new();
         for (key, j) in keyed {
             match groups.last_mut() {
-                Some((k, rows)) if key_cmp(k, &key, &[])? == Ordering::Equal => rows.push(j),
+                Some((k, rows)) if same_group(k, &key)? => rows.push(j),
                 _ => groups.push((key, vec![j])),
             }
         }

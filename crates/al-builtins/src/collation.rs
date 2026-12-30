@@ -89,8 +89,9 @@ fn spelling(t: &str) -> impl Iterator<Item = char> + Clone + '_ {
 }
 
 /// Whether the database calls two texts equal: the same characters, or the same once [`spelled`]. `ß` is `ss` and not `SS`, so a
-/// Code, which holds `SS`, never has the tie of `ß` (corpus:"Filter Collation Nordic"/Equality_Database_Expansions; the Code side
-/// is assumption `latin-accent-order`).
+/// Code, which holds `SS`, never has the tie of `ß` (corpus:"Filter Collation Nordic"/Equality_Database_Expansions). The same on a
+/// Code and on a temporary record: corpus-pr3114:"Filter Collation Pairs"/CodePrimaryKeyPairs,
+/// corpus-pr3114:"Filter Collation Pairs"/TemporaryTextPrimaryKeyPairs, corpus-pr3114:"Filter Collation Pairs"/TemporaryCodeSecondaryKeyPairs.
 pub fn same_spelling(a: &str, b: &str) -> bool {
     a == b || (!(a.is_ascii() && b.is_ascii()) && spelling(a).eq(spelling(b)))
 }
@@ -189,9 +190,9 @@ fn assume_letters() {
     crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
 }
 
-/// The order of the rows of a query, which the database orders: the key order (assumption `latin-accent-order`, marked where
-/// [`compare`] gives another answer or none). A character without a weight is refused, and so are two texts that differ only in
-/// how a letter is [`spelled`]: whether a query groups them is not measured.
+/// The order of the rows of a query, which the database orders: the key order, of punctuation (`AB` before `A-B`), of accents and
+/// of two spellings, which tie (corpus-pr3114:"Filter Collation Pairs"/TextQueryPairs, corpus-pr3114:"Filter Collation Pairs"/TextMixedKeyAndQueryOrder;
+/// assumption `latin-accent-order`, marked where [`compare`] gives another answer or none). A character without a weight is refused.
 pub fn compare_query(a: &str, b: &str) -> Result<Ordering, String> {
     let main = compare(a, b);
     if a == b {
@@ -201,9 +202,6 @@ pub fn compare_query(a: &str, b: &str) -> Result<Ordering, String> {
         weight(c, Rule::Operator)?;
     }
     let order = text_key_order(a, b);
-    if order == Ordering::Equal && same_spelling(a, b) {
-        return Err(format!("grouping of {a} and {b} (not measured)"));
-    }
     if main != Ok(order) {
         assume_letters();
     }
@@ -529,6 +527,8 @@ mod tests {
             assert_eq!(compare_query(b, a), Ok(Greater), "{b} > {a}");
             assert!(compare(a, b).is_err(), "{a} {b}");
         }
+        assert_eq!(compare_query("AB", "A-B"), Ok(Less));
+        assert_eq!(compare_query("Strasse", "Straße"), Ok(std::cmp::Ordering::Equal));
         assert!(compare_query("a", "Ж").is_err());
     }
 
