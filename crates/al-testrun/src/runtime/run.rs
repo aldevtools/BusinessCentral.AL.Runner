@@ -685,8 +685,8 @@ fn run_codeunit_checked(
                 .map(|r| (r.name.clone(), Outcome::NotRun(why.clone())))
                 .collect()
         }
-        None => run_codeunit_inner(
-            engine, lowered, object, baseline, isolation, observe, stacks, times, hits, scratch, limit, execute,
+        None => super::second_login::run_codeunit(
+            engine, lowered, object, baseline, isolation, observe, stacks, times, hits, scratch, limit,
         ),
     }
 }
@@ -714,7 +714,7 @@ fn call_test_onrun(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_codeunit_inner(
+pub(super) fn run_codeunit_inner(
     engine: &Arc<Engine>,
     lowered: &Lowered,
     object: usize,
@@ -735,7 +735,7 @@ fn run_codeunit_inner(
     let own_session = own_session_id(held, scratch.hub_leg, isolation, execute, host.identity.session_id());
     let (mut session, moved) = new_session(engine, host, own_session, baseline, execute);
     set_up_session(&mut session, scratch, observe.is_some());
-    let covering = crate::coverage::enabled();
+    let covering = crate::coverage::enabled() && !scratch.is_second();
     let tests = test_routines(obj, scratch, execute);
     // `order.methods` of a stability run (ADR-058): the test methods in another order.
     let tests: Vec<usize> = perturb
@@ -1354,6 +1354,7 @@ fn run_codeunit_inner(
                             Err(Signal::Unsupported(r)) => {
                                 let part = Part::of_test(case.is_some());
                                 crate::stopped_state::roll_back_refused_test(session, carried, part);
+                                scratch.note_holder_refused(&name, &r);
                                 Outcome::NotRun(not_run_reason(r))
                             }
                             Err(other) => Outcome::Fail(format!("unexpected signal {}", other.describe())),
@@ -1532,7 +1533,7 @@ fn run_codeunit_inner(
             times.push((name.clone(), took));
             let cov = if covering { session.take_coverage() } else { Vec::new() };
             record_trace(session, lowered, scratch, &routine.name);
-            if crate::events::wants_events() {
+            if crate::events::wants_events() && !scratch.is_second() {
                 crate::events::report(crate::events::TestEvent {
                     codeunit: obj.id.unwrap_or(0),
                     codeunit_name: obj.name.clone(),
@@ -1590,8 +1591,9 @@ fn run_codeunit_inner(
     scratch.note_ended(ends.get());
     scratch.singles_out = ended(&mut session, lowered, object, times, execute, scratch);
     let out = match ran {
-        Ok(out) => out,
-        Err(early) => return early,
+        // Nothing a later codeunit starts from comes from the second run (`second_login.rs`).
+        Ok(out) if !scratch.is_second() => out,
+        Ok(early) | Err(early) => return early,
     };
     // RequiredTestIsolation = Disabled under the TestRunnerHub: everything persists into the next codeunit, the write
     // still open when a test ended included, as the boundary commits it (QuCommitIsolation.al:695-718 QU_D11_NextCodeunitSees).
@@ -1877,9 +1879,7 @@ fn session_from(
     baseline: Option<&al_vm::Baseline>,
     moved: Option<&al_vm::single_track::MovedSingles>,
 ) -> Session {
-    let mut session = session_on(engine, host, own, baseline, moved);
-    crate::profiling::begin(&mut session);
-    session
+    session_on(engine, host, own, baseline, moved)
 }
 
 /// [`session_from`] without a profile.
@@ -1908,8 +1908,12 @@ fn session_host(scratch: &Scratch) -> al_host::Host {
     host
 }
 
-/// The settings of the run on a new session: fault tracing when observed, the run's flags, coverage, impact trace.
+/// The settings of the run on a new session: its profile (not a second run's, `second_login.rs`), fault tracing when
+/// observed, the run's flags, coverage, impact trace.
 fn set_up_session(session: &mut Session, scratch: &Scratch, observed: bool) {
+    if !scratch.is_second() {
+        crate::profiling::begin(session);
+    }
     session.trace_faults(observed);
     scratch.flags.apply(session);
     if crate::coverage::enabled() {

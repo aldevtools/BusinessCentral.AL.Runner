@@ -335,7 +335,10 @@ pub(super) fn refuse_after_pass(
             super::corpus::refuse_all(&mut done.0, why);
             continue;
         }
-        if let Some(why) = unpinned_reach(report, (si, cu, oi), &done.5, engine, lowered) {
+        let why = |calls: &_, read: &_| unpinned_reach(report, (si, cu, oi), (calls, read), engine, lowered);
+        // A test taken from the second run that fails the check there keeps the first run's result.
+        super::second_login::keep_first(done, |own, second| why(&own.calls, &second.read_tables).is_some());
+        if let Some(why) = why(&done.5.calls, &done.5.read_tables) {
             super::corpus::refuse_all(&mut done.0, &why);
             continue;
         }
@@ -372,16 +375,16 @@ pub(super) fn refuse_after_pass(
 fn unpinned_reach(
     report: &super::ChainReport,
     (si, cu, oi): (usize, u32, usize),
-    run: &super::Scratch,
+    (calls, read): (&al_vm::StorageCalls, &BTreeSet<u32>),
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
 ) -> Option<String> {
-    let (objs, read) = (&lowered.program.objects, &run.read_tables);
+    let objs = &lowered.program.objects;
     let session: Vec<_> = report.discovery_wrote.iter().filter(|w| w.0 == si).collect();
     if session.is_empty() {
         return None;
     }
-    if let Some((_, id, _, _)) = session.iter().find(|w| run.calls.read(&w.3)) {
+    if let Some((_, id, _, _)) = session.iter().find(|w| calls.read(&w.3)) {
         return Some(format!(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"
         ));

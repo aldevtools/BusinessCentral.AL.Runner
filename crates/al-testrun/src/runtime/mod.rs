@@ -940,6 +940,10 @@ pub(crate) struct Scratch {
     pub(crate) refusal_sites: refusal_sites::RefusalSites,
     /// Which run of the codeunit this is (`login::decide`).
     login_run: crate::login::LoginRun,
+    /// The tests refused because they read a SingleInstance codeunit a partner login subscriber changed.
+    holder_refused: Vec<String>,
+    /// The codeunit's second run, when a test took its result from it (`second_login.rs`).
+    second: Option<Box<second_login::Second>>,
 }
 
 /// How the tests of a codeunit ended (`Scratch::note_ended`).
@@ -956,6 +960,8 @@ impl Scratch {
         Scratch {
             clock,
             login_run: Default::default(),
+            holder_refused: Default::default(),
+            second: None,
             capture: Default::default(),
             order: Default::default(),
             messages: Default::default(),
@@ -1459,6 +1465,7 @@ mod run_on_client_reach_tests;
 #[cfg(test)]
 mod runner_frames_tests;
 mod runner_reset;
+mod second_login;
 pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
