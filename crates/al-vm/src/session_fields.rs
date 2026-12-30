@@ -58,6 +58,8 @@
 //! - `crates/al-builtins/src/value.rs` `static NEXT` (`FilterGeneration::next`): run (an id counter: a write of a record's filters
 //!   takes the next value, and a value is only compared with the one a page reading recorded; the text of a record state
 //!   shows none).
+//! - `crates/al-builtins/src/key_walk.rs` `static NEXT` (`ReadId::fresh`): run (an id counter: the row buffer and the walk
+//!   mark of a record variable take the same id, and the two are only compared with each other).
 //! - `crates/al-builtins/src/instance_cycles.rs` `static MADE`, `static PRUNE_AT`, `static GUARDS`, `static LIVE`:
 //!   follows, an instance is made by `instance_cycles::shared`, and a thread frees its cycles at its end (`RunEnd`).
 //!   `static PAGE_INSTANCES`: run (a function registered once).
@@ -240,6 +242,8 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Reset at the start of each method on such a record and read at its end (`records/lookup_walk.rs`).
+                lookup_served,
                 // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
                 background_measured_at,
                 background_notes,
@@ -362,11 +366,15 @@ macro_rules! session_fields {
                 next_interface_call => |s: &Session| !s.next_interface_call,
                 // Set by `run_call` and taken by the callee's frame or cleared after the call: empty and false whenever no
                 // call runs.
-                next_call => |s: &Session| s.next_call.origins.is_empty() && !s.next_call.receiver,
+                next_call => |s: &Session| {
+                    s.next_call.origins.is_empty() && !s.next_call.receiver && s.next_call.own_records.is_empty()
+                },
                 xp_unlinked_passes => |s: &Session| s.xp_unlinked_passes.is_empty(),
                 xp_link_hidden => |s: &Session| s.xp_link_hidden.is_empty(),
                 call_stack => |s: &Session| s.call_stack.is_empty(),
                 runner_frames => |s: &Session| s.runner_frames.is_empty(),
+                // Set around one Validate or Modify (records/flowfield_key.rs): None whenever no call runs.
+                lookup_write => |s: &Session| s.lookup_write.is_none(),
                 // Diagnostics of a refusal (`--explain`, the reason text): AL code cannot read `fault_site`, `fault_site_lost` or
                 // `error_finals`. An install routine the runner stopped clears them ([`Session::forget_refusal`]).
                 fault_site => |s: &Session| s.fault_site.is_empty(),
@@ -431,7 +439,7 @@ macro_rules! session_fields {
                 get_load => |s: &Session| !s.get_load,
                 sysid_load => |s: &Session| !s.sysid_load,
                 find_load => |s: &Session| s.find_load.is_none(),
-                find_through_recordref => |s: &Session| !s.find_through_recordref,
+                find_through_recordref => |s: &Session| s.find_through_recordref.is_none(),
                 through_recordref => |s: &Session| !s.through_recordref,
             }
             own {

@@ -7,10 +7,10 @@
 //!   the set of the test before still stands, a served read changes no set, and a started session drops its sets while its
 //!   test goes on. A session image of the login carries it (`ImagedEntries`).
 //! - Fact B, `kept_rows`: the runtime read rows without the set of their table, or an export goes on after its set changed. What
-//!   it read can stay in a global, a single instance or a table, so it holds for the rest of the session, and in each later
-//!   session that takes over its single instances ([`MovedGroup1`]), its login image (`ImagedEntries`) or its stored rows
-//!   (`Baseline::group1_kept_rows`: what install code or a test codeunit left, also from the disk cache). It ends where a
-//!   session starts without all of these.
+//!   it read can stay in a global, a single instance or a table, so it holds for the rest of the test codeunit's session. A
+//!   login image carries it (`ImagedEntries`), and so do the rows install code stored (`Baseline::group1_kept_rows`, also from
+//!   the disk cache). What a test codeunit's session read ends with that codeunit: neither the rows it stored nor its single
+//!   instances and sets ([`MovedGroup1`]) hand it to the next one, whose calls have BC's answer for the data they find.
 //!
 //! Every site that reads rows says so here: a record method and a row scan with a record ([`Session::group1_record_reads`]: data
 //! items, table elements, pages, dataset header, DataTransfer), a read of a table without one ([`Session::group1_table_read`]:
@@ -50,6 +50,8 @@ pub(super) struct Facts {
 #[derive(Default)]
 pub(super) struct MainRows {
     facts: Cell<Facts>,
+    /// The stored rows the session started from came with fact B.
+    restored: Cell<bool>,
     /// The part that runs now.
     part: Cell<Part>,
 }
@@ -70,10 +72,12 @@ impl MainRows {
         self.facts.set(Facts { kept_rows, ..image });
     }
 
-    fn keep_rows(&self, kept: bool) {
+    fn keep_rows(&self) {
         let facts = self.facts();
-        let kept_rows = facts.kept_rows || kept;
-        self.facts.set(Facts { kept_rows, ..facts });
+        self.facts.set(Facts {
+            kept_rows: true,
+            ..facts
+        });
     }
 
     /// A call that is refused without the assumption runs in the part that runs now.
@@ -97,28 +101,45 @@ impl MainRows {
     }
 }
 
-/// What the next test codeunit's session takes over: the sets and fact B. Not fact A: without the assumption that codeunit
-/// runs too, after a login of its own.
-pub(crate) struct MovedGroup1(Filters, bool);
+/// What the next test codeunit's session takes over: the sets. Neither fact: without the assumption that codeunit runs too,
+/// after a login of its own, and fact B ends with the codeunit that read the rows.
+pub(crate) struct MovedGroup1(Filters);
 
 impl Group1Filters {
     pub(crate) fn move_on(&mut self) -> MovedGroup1 {
-        MovedGroup1(std::mem::take(&mut self.filters), self.kept_rows())
+        MovedGroup1(std::mem::take(&mut self.filters))
     }
 
-    pub(crate) fn continue_from(&mut self, MovedGroup1(filters, kept): MovedGroup1) {
+    pub(crate) fn continue_from(&mut self, MovedGroup1(filters): MovedGroup1) {
         self.filters.continue_from(filters);
-        self.main_rows.keep_rows(kept);
     }
 
-    /// Fact B, for the rows a baseline captures.
+    /// Fact B.
     pub(crate) fn kept_rows(&self) -> bool {
         self.main_rows.facts().kept_rows
     }
 
+    /// Fact B for the rows a baseline captures: in the session of a test codeunit, what the rows it started from came with.
+    pub(crate) fn stored_kept_rows(&self, in_test_codeunit: bool) -> bool {
+        if in_test_codeunit {
+            self.main_rows.restored.get()
+        } else {
+            self.kept_rows()
+        }
+    }
+
+    /// The session enters its test codeunit: fact B that holds now came with the rows the codeunit starts from, as it
+    /// is install code's where that ran in this session.
+    pub(crate) fn install_ended(&self) {
+        self.restored_rows(self.kept_rows());
+    }
+
     /// The session starts from stored rows that came with fact B, or without it.
     pub(crate) fn restored_rows(&self, kept: bool) {
-        self.main_rows.keep_rows(kept);
+        if kept {
+            self.main_rows.restored.set(true);
+            self.main_rows.keep_rows();
+        }
     }
 }
 
@@ -137,7 +158,7 @@ impl Session {
     /// assumption.
     pub(super) fn keep_main_rows(&self, op: Group1Op) -> Result<(), Signal> {
         let main_rows = &self.global_group1.main_rows;
-        main_rows.keep_rows(true);
+        main_rows.keep_rows();
         match main_rows.facts().refused_in {
             Some(_) => self.group1_refusal(false, op),
             None => Ok(()),
@@ -222,6 +243,19 @@ mod tests {
         for part in [Part::OnRun, Part::Method, Part::Case] {
             session.main_rows.begin(part);
             assert!(session.main_rows.facts().refused_in == Some(Part::Open));
+        }
+    }
+
+    /// What a test codeunit read does not go with its rows; what install code read does, through any test codeunit.
+    #[test]
+    fn a_test_codeunit_hands_on_only_what_its_rows_came_with() {
+        for installed in [true, false] {
+            let session = Group1Filters::default();
+            session.restored_rows(installed);
+            session.main_rows.keep_rows();
+            assert!(session.kept_rows());
+            assert_eq!(session.stored_kept_rows(true), installed);
+            assert!(session.stored_kept_rows(false), "install code");
         }
     }
 

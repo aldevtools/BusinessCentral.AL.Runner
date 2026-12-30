@@ -772,9 +772,21 @@ pub struct Report {
     /// the section name of any other layout section. Empty: no extension adds a layout.
     #[serde(default)]
     pub extension_layouts: Vec<String>,
+    /// `Visible` of Preview on the request page (`report_layouts::preview_visible`); `None`: not measured.
+    #[serde(default)]
+    pub preview_visible: Option<report_layouts::PreviewVisible>,
+    /// The report alone has no layout and no extension that changes its run brings one: `Visible` of Preview is No on
+    /// every request page (al-vm `pages/request.rs`).
+    #[serde(default)]
+    pub preview_hidden: bool,
 }
 
 impl Report {
+    /// The default layout is an Excel layout that `DefaultRenderingLayout` names.
+    pub fn excel_rendering_default(&self) -> bool {
+        self.default_layout_kind == "excel" && self.default_rendering_layout.is_some()
+    }
+
     /// Why a run of the report is refused: the first of `unsupported`, else `extension_order`. `None`: it can run.
     pub fn run_refusal(&self) -> Option<&String> {
         self.unsupported.first().or(self.extension_order.as_ref())
@@ -1302,8 +1314,9 @@ pub struct QueryItem {
     pub parent: Option<usize>,
     /// `SqlJoinType = LeftOuterJoin`, which is also the default of a nested dataitem.
     pub left_outer: bool,
-    /// A left outer join that a static ColumnFilter on this dataitem, and no table filter, makes an inner join
-    /// (`left_outer` is false): it is an outer join again once a run-time call removes the ColumnFilter.
+    /// A left outer join with a static ColumnFilter on this dataitem and no table filter, lowered as an inner join
+    /// (`left_outer` is false) until the VM reopens it: where the outer join is measured (al-vm `query_join`), or once a
+    /// run-time call removed the ColumnFilter.
     #[serde(default)]
     pub inner_by_column_filter: bool,
     /// `SqlJoinType = RightOuterJoin` or `FullOuterJoin`: the rows of this dataitem that no row above links to are kept too.
@@ -2391,6 +2404,11 @@ pub enum OperandUse {
     /// An operand of `<`, `<=`, `>`, `>=`: a .NET enum stays an enum (the
     /// comparison orders members of one enum by number), a text stays a text.
     Order,
+    /// A result on its way into a `Text[n]` or `Code[n]` that checks the length: a by-value parameter or a table field.
+    /// The value is left as it is; `dotnet_coerce` reads where it goes.
+    StoreChecked,
+    /// As `Strict`, for a `Code` key or value of a `Dictionary`: the run marks the assumption that covers it.
+    CodeKeyOrValue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

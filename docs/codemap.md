@@ -77,6 +77,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `format_json.rs`: `Format` of a JsonObject, JsonArray, JsonValue or JsonToken. Entry: `format_json`.
 - `formatstr.rs`: `Format(Value, Length, FormatString)`. Entry: `format_with_string`.
 - `formatstr/comma_point.rs`: `<Comma,x>` at the end of a string.
+- `formatstr/field_places.rs`: a Decimal field's places in `<Standard Format,N>`. Entry: `standard_format`.
+- `formatstr/region.rs`: the separators a report format region gives a format string on a Decimal. Entry: `measured`.
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
 - `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue: their methods on the node of a variable. Entry: `Handle`, `JsonCell`.
@@ -135,10 +137,12 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
 - `instance_cycles.rs`: Frees the object instances only a reference cycle…
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
+- `temp_table.rs`: The identity of a temporary record's table and the notes on it. Entry: `TempId`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088).
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
 - `load_write_mark.rs`: whether AL wrote to a record variable. Entry: `WriteMark`.
 - `value.rs`: Runtime values (ADR-010).
+- `value_version_entry_tests.rs`: Tests of `VersionEntry`. Entry: none.
 - `version.rs`: Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: The XML types. Entry: `native_for`. Also `search_eq.rs`
@@ -220,7 +224,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `effect_log.rs`: Effect log (ADR-087). Entry: `EffectLog`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable.
-- `clear_shared_codeunit/` (5 files): by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
+- `clear_shared_codeunit/` (6 files): by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`, `shared_instance.rs` (`ClearAll()` resets a held instance in place)
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
@@ -304,6 +308,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `queries.rs`: Query objects. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
+- `query_join.rs`: Joins of a query and the filters on the joined rows. Entry: `Session::joined_rows`.
 - `query_opening.rs`: OnBeforeOpen and the virtual-table error of Query.Open and the saves. Entry: `query_save_read`.
 - `query_reopen.rs`: Query.Open on an open query. Entry: `query_open_started`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.

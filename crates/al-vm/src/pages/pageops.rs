@@ -744,6 +744,7 @@ impl Session {
     /// corpus:"ALT Page Update Test": ValidateBegin;ValidateEnd;HostAGCR).
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
+        self.refuse_host_ask_beside_hidden_part(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
         self.note_saved_scan_update(st, save);
@@ -763,6 +764,7 @@ impl Session {
     fn save_from_update(&mut self, method: PageOp, st: &St) -> Result<Value, Signal> {
         self.save_blank_line_update_true(st, method);
         if method == PageOp::PageSaveRecord {
+            self.refuse_host_ask_beside_hidden_part(st)?;
             st.borrow_mut().save_record_called = true;
             st.borrow_mut().saves_asked += 1;
             self.save_record_on_code_inserted_line(st)?;
@@ -909,7 +911,7 @@ impl Session {
             | PageMethod::Print) => {
                 self.require_open(st)?;
                 if matches!(m, PageMethod::Preview | PageMethod::Print) {
-                    self.request_preview_print_pinned(st, m.name())?;
+                    self.request_preview_print_pinned(st, m.name(), false)?;
                 }
                 if !self.modal_builtin_found(st, m.name())? {
                     // Code TestActionNotFound (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_List `af100`; a list lookup that shows no
@@ -1371,6 +1373,10 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
+                // A hidden part's Update records and saves nothing (`hidden_part_update.rs`).
+                if method != PageOp::PageSaveRecord && self.hidden_part_update_does_nothing(st)? {
+                    return Ok(Value::Null);
+                }
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);

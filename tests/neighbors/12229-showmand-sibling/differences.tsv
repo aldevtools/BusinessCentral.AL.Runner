@@ -1,7 +1,0 @@
-# key	entry
-# Measured by corpus PR 2949 (two and five computed; three is the same rule), 2872 (one computed, a later plain control) and 3057 (no plain control, other page states); main refused.
-SN Served Tests::ServedOne	ASSUMED computed-show-mandatory (corpus PR 2872)
-SN Served Tests::ServedOneView	ASSUMED computed-show-mandatory (corpus PR 2872)
-SN Served Tests::ServedThree	ASSUMED computed-show-mandatory (corpus PR 2949)
-SN Served Tests::ServedTwo	ASSUMED computed-show-mandatory (corpus PR 2949)
-SN Served Tests::ServedNoPlain	ASSUMED computed-show-mandatory (corpus PR 3057)
