@@ -921,7 +921,11 @@ impl Session {
         }
         for (i, c) in parts {
             let hidden = st.borrow().hidden_parts.iter().any(|(_, h)| Rc::ptr_eq(h, c));
-            if !hidden || !(opening || c.borrow().open) || !self.runs_record_triggers(c) {
+            if !hidden || !(opening || c.borrow().open) {
+                continue;
+            }
+            self.note_sourceless_part_shown(st, *i, c)?;
+            if !self.runs_record_triggers(c) {
                 continue;
             }
             let visible = self.control_visible(st, *i)?;
