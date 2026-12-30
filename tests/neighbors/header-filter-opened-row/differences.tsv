@@ -1,6 +1,4 @@
 # key	entry
-HFN Tests::KeptThenNext_Main	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
-HFN Tests::KeptThenNew_Main	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
 HFN Row Rule Tests::Header_FirstRow	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row,ran-after-refused-step (corpus PR 3115)
 HFN Row Rule Tests::List_GoToKeyThenFilter	ASSUMED go-to-key-then-variable-set-value,list-filter-refresh-opened-row,ran-after-refused-step (corpus PR 3115)
 HFN Row Rule Tests::List_NoRow	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line,ran-after-refused-step (corpus PR 3115)
