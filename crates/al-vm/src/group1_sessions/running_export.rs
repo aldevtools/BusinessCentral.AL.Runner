@@ -108,18 +108,26 @@ impl Session {
     }
 
     /// The pass begun last dropped the rows it read ahead because its set was written: its record `rec` gets the set as it is
-    /// now. Refused where no cell has an export read on in such a set ([`SetUse::ExportReread`]): the rows of the old set
-    /// would be wrong.
-    pub(crate) fn group1_export_reread(&mut self, rec: &Rec) -> Result<(), Signal> {
+    /// now. `false`: the pass keeps the rows it read ahead, because no cell has an export read on in this set
+    /// ([`SetUse::ExportReread`]) and the pass never read under a set.
+    ///
+    /// # Errors
+    /// The same set where the pass read under a set: without the set it would return the rows the set excludes.
+    pub(crate) fn group1_export_reread(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let table = rec.borrow().table;
         let filters = &self.global_group1.filters;
         let entry = filters.by_table.get(&table).filter(|e| !e.taken_back());
-        let (Some(e), false) = (entry, filters.exports.last().is_some_and(|p| p.changed)) else {
-            return self.group1_export_view(rec);
+        let pass = filters.exports.last();
+        let (Some(e), false) = (entry, pass.is_some_and(|p| p.changed)) else {
+            self.group1_export_view(rec)?;
+            return Ok(true);
         };
-        let view = !rec.borrow().temporary && primary_order(&rec.borrow());
-        if !view || self.set_is_measured(rec, &e.filters, SetUse::ExportReread).is_err() {
-            return self.group1_refusal(false, Group1Op::RowRead);
+        let database = !rec.borrow().temporary && primary_order(&rec.borrow());
+        if !database || self.set_is_measured(rec, &e.filters, SetUse::ExportReread).is_err() {
+            if pass.is_some_and(|p| p.reads_set) {
+                self.group1_refusal(false, Group1Op::RowRead)?;
+            }
+            return Ok(false);
         }
         let mut r = rec.borrow_mut();
         r.filters.retain(|f| f.group != 1);
@@ -129,7 +137,7 @@ impl Session {
         if let Some(pass) = self.global_group1.filters.exports.last_mut() {
             pass.reads_set = true;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// `method` changed the set of `table`. Refused where a running pass got its rows from the set as it was: without the
