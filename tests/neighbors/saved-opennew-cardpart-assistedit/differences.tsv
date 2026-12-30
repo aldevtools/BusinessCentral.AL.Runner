@@ -83,16 +83,40 @@ PAG OpenNew Assist Tests::AssistEdit_MarkerThenFirstThenTwoReplacements	ASSUMED 
 PAG OpenNew Assist Tests::AssistEdit_MarkerThenGoToKeyThenTwoReplacementsDeleteAll	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_MarkerThenHostRoundTripThenTwoReplacements	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_MarkerThenTwoReplacements_StaysBlank	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_HostFirstThenDeleteThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_HostNextPreviousThenDeleteThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_PartFilterRemovedThenDeleteThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_PartFirstThenDeleteThenKeyTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_PartGoToKeyThenDeleteThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_ShownReplacementThenDeleteThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_TwoShownReplacementsThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_ShownReplacementThenFailedMarkerThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); the failed Marker forgets the link
 PAG OpenNew Assist Tests::HostNewDropsLink	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); host New forgets the link
 PAG OpenNew Assist Tests::PartFilterStillHidingDropsLink	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); a part filter still set forgets the link
-PAG OpenNew Assist Tests::PartNextDropsLink	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); part Next forgets the link
-PAG OpenNew Assist Tests::PartLastThenDeleteThenKeyReinserts	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); part Last forgets the link, the trigger of the page reinserts as BC does
 PAG OpenNew Assist Tests::SameVariableOpenedTwiceServesBothTimes	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); each open starts without writes
+PAG OpenNew Assist Tests::AssistEdit_FirstShownThenFirstThenDelete	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_FirstShownThenGoToKeyThenDelete	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_HostFirstSameRowThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_HostGoToKeyTripThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_HostGoToKeyTripThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_HostNextFirstThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_HostNextFirstThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_HostNextPreviousThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_HostNextPreviousThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenFirstThenDelete	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenFirstThenDeleteAll	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenGoToKeyThenDelete	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenGoToKeyThenDeleteAll	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerShownThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerShownThenDeleteAllThenMarkerThenKey	REFUSED a Marker action that fails on a deleted row the TestPage part still shows
+PAG OpenNew Assist Tests::AssistEdit_MarkerShownThenDeleteThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerShownThenDeleteThenMarkerThenKey	REFUSED a Marker action that fails on a deleted row the TestPage part still shows
+PAG OpenNew Assist Tests::AssistEdit_MarkerTwoShownThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerTwoShownThenDeleteThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartFilterSetRemovedThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartFilterSetRemovedThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartFirstThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartFirstThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartGoToKeyThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartGoToKeyThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartLastThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartLastThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartNextThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PartNextThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PlainShownThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PlainShownThenDeleteAllThenMarkerThenKey	REFUSED a Marker action that fails on a deleted row the TestPage part still shows
+PAG OpenNew Assist Tests::AssistEdit_PlainShownThenDeleteThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PlainShownThenDeleteThenMarkerThenKey	REFUSED a Marker action that fails on a deleted row the TestPage part still shows
+PAG OpenNew Assist Tests::MoveOnShownRowWithPartFilterSetDropsLink	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); runner only: a move with a part filter set on a shown row forgets the link

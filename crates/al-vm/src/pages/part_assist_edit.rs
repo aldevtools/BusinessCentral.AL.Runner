@@ -274,8 +274,8 @@ enum AssistMove {
 
 impl AssistPosition {
     /// After an empty First or a replacement that stays blank (corpus PRs 2428, 3065 and
-    /// 3104). Neither erases the preceding Marker. `None` forgets the link: the key action
-    /// after a failed Marker on a shown row answers differently with Delete and DeleteAll (issue 12604).
+    /// 3104). Neither erases the preceding Marker. `None` forgets the link: nothing measures these
+    /// after a shown or saved row (a failed Marker on a shown row is refused before this, issue 12604).
     fn blank_after(self, otherwise: Self) -> Option<Self> {
         match self {
             Self::Marker(id) | Self::Positioned(id) => Some(Self::Marker(id)),
@@ -522,6 +522,17 @@ impl Session {
                 }
                 self.set_xrec_fields(st, stored);
             } else {
+                // On a shown row BC keeps the shown values after the failed Marker (corpus PR 3104) and then
+                // answers the key action differently with Delete and DeleteAll, which the page cannot tell
+                // apart. The blank part main's answer would leave is a value BC never shows.
+                if !repeat_key
+                    && st.borrow().assist_position == AssistPosition::Shown
+                    && matches!(&result, Err(e) if !matches!(e, Signal::Unsupported(_)))
+                {
+                    return Err(Signal::Unsupported(
+                        "a Marker action that fails on a deleted row the TestPage part still shows (issue 12604)".into(),
+                    ));
+                }
                 if result.is_err() {
                     rec.borrow_mut().fields = empty;
                 } else {

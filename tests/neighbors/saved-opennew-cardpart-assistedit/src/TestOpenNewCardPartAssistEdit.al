@@ -1816,6 +1816,28 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         CheckUnlinkedKey(Host);
     end;
 
+    [Test]
+    procedure MoveOnShownRowWithPartFilterSetDropsLink()
+    // CLAIM: Runner only: First on a shown replacement row while a part test filter is set forgets the
+    // special link, also after the filter is removed. A kept link would show the stored row after the next
+    // Delete and key action, or keep the row at the First after it. BC is not measured here.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        ShowReplacement(Host, false, false);
+        Host.Detail.Filter.SetFilter(Code, 'DETAIL-A');
+        Host.Detail.First();
+        Host.Detail.Filter.SetFilter(Code, '');
+        RemoveAnyDetail();
+        Host.Detail.Code.AssistEdit();
+        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
+        RemoveAnyDetail();
+        if Host.Detail.First() then
+            Error('First kept the deleted row.');
+        Host.Close();
+    end;
+
     local procedure ShowReplacement(var Host: TestPage "PAG ON Assist Document"; UseMarker: Boolean; AllRows: Boolean)
     var
         Marker: Integer;
