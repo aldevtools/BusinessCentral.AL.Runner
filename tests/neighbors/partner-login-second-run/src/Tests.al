@@ -245,4 +245,49 @@ codeunit 60952 "PL Tests"
         if Holder.Get() <> 'A' then
             Error('from %1', Holder.Get());
     end;
+
+    [Test]
+    procedure HolderAnotherAppFirstSetsAKeyOf()
+    var
+        Holder: Codeunit "PL First By Key";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderAnotherAppFirstSetsASortOrderOf()
+    var
+        Holder: Codeunit "PL First By Order";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderAnotherAppFirstSetsATableGlobalOf()
+    var
+        Holder: Codeunit "PL First By Table Global";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderAnotherAppFirstReads()
+    var
+        Holder: Codeunit "PL First Read";
+    begin
+        if Holder.Get() <> 'A' then
+            Error('from %1', Holder.Get());
+    end;
+
+    [Test]
+    procedure HolderWithAGotRowWhileAnotherAppInsertsElsewhere()
+    var
+        Holder: Codeunit "PL Got";
+    begin
+        if Holder.Get() <> 'GOT' then
+            Error('from %1', Holder.Get());
+    end;
 }
