@@ -56,6 +56,8 @@ type Key = Vec<Value>;
 pub struct FilterLine {
     /// The first header filter came on the row the page opened on, not on a new-row line (`opened_row.rs`).
     opened: bool,
+    /// The filters of the view it opened with then.
+    opening_filters: Vec<FieldFilter>,
     /// The row the page stands on.
     cursor: Option<Key>,
     /// The row the server read last.
@@ -144,6 +146,7 @@ impl FilterLine {
     fn on_empty_view(writes: WriteLogMark) -> Self {
         Self {
             opened: false,
+            opening_filters: Vec::new(),
             cursor: None,
             server: None,
             bookmark: None,

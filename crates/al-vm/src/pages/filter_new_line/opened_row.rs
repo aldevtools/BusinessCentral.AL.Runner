@@ -25,8 +25,14 @@ impl Session {
             None if self.stands_where_opened(st) => self.opened_line(st, start)?,
             None => return Ok(false),
         };
-        let has_rows = self.view_row_count(st)? > 0;
-        if !has_rows {
+        let rows = self.view_row_count(st)?;
+        // The way back from a view without rows is measured to the opening view alone, with up to 21 rows and from 41 on.
+        let back =
+            line.on_row() || crate::records::same_filters(&line.opening_filters, &self.page_rec(st).borrow().filters);
+        if rows > 0 && !line.on_row() && (!back || (22..=40).contains(&rows)) {
+            return Ok(false);
+        }
+        if rows == 0 {
             assume(Assumption::ListFilterRefreshLongViewCalls);
             st.borrow_mut().filter_line = None;
             let shown = self.opened_row_gone(st);
@@ -100,7 +106,8 @@ impl Session {
             return false;
         };
         let one_of = |f: &FieldFilter| {
-            !key.contains(&f.field)
+            f.group == 0
+                && !key.contains(&f.field)
                 && matches!(
                     f.expr,
                     FilterExpr::Eq(_) | FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Or(..)
@@ -113,6 +120,7 @@ impl Session {
         page_ok
             && matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet))
             && self.has_source(st)
+            && !engine.object_facts[object].has_source_table_view
             && !self.page_property_true(st, "AutoSplitKey")
             && !self.page_property_is(st, "InsertAllowed", "false")
             // [OnAfterGetCurrRecord, OnAfterGetRecord, OnNewRecord]
@@ -146,6 +154,7 @@ impl Session {
             cursor: Some(key.clone()),
             server: Some(key.clone()),
             bookmark: Some(key),
+            opening_filters: start.filters.to_vec(),
             stood: Stood::Refused,
             long_view: true,
             ..FilterLine::on_empty_view(self.tx.write_log_mark())
