@@ -75,9 +75,16 @@ pub(crate) struct Plan {
     /// save was checked: a bind during the run is checked again where BC raises the events (`Session::save_after_run`).
     events: Vec<Events>,
     at: BoundAt,
+    /// The files the run's payload embeds into the PDF, once it ran (`SaveOutput::embed`).
+    pub(crate) attachments: Option<crate::reports::pdf_attachments::Attachments>,
 }
 
 impl Plan {
+    /// Whether a temporary selection named a layout.
+    pub(crate) fn names_layout(&self) -> bool {
+        self.selected.is_some()
+    }
+
     /// The fact vector of the save before the run.
     pub(crate) fn facts(&self) -> &Facts {
         &self.facts
@@ -228,6 +235,7 @@ impl Session {
             empty_tree: r.empty_tree,
             events: Vec::new(),
             at: self.bound_at(),
+            attachments: None,
         })
     }
 

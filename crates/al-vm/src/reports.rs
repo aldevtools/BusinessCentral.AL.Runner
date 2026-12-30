@@ -2430,30 +2430,7 @@ impl Session {
         };
         let language = variable_language.unwrap_or(self.global_language());
         self.save_culture_refusals(&schema, &format, variable_language, variable_region.as_deref())?;
-        // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
-        // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
-        // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
-        // made (`al_builtins::format::Region`).
-        let region = match schema.report().format_region.as_deref() {
-            None => None,
-            Some(r) if format == "Xml" && al_builtins::format::Region::parse(r).is_some() => {
-                Some((r.to_string(), al_builtins::format::Region::parse(r).expect("checked")))
-            }
-            Some(r) => {
-                return unsupported(format!(
-                    "Report.SaveAs of \"{}\" as {format} with FormatRegion = '{r}' (only the Xml dataset of de-DE, en-GB, fr-FR, ja-JP, zz-ZZ, da-DK, nl-NL, de-CH, it-IT, es-ES, es-ES_tradnl, sv-SE and nb-NO is pinned)",
-                    schema.name()
-                ));
-            }
-        };
-        let region = region.or_else(|| {
-            variable_region.as_deref().map(|r| {
-                (
-                    r.to_string(),
-                    al_builtins::format::Region::parse(r).expect("de-DE is a region"),
-                )
-            })
-        });
+        let region = Self::save_region(&schema, &format, variable_region.as_deref())?;
         let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         let quit = match at {
             0 => quit,
@@ -2484,7 +2461,8 @@ impl Session {
         let mut fresh = Dataset::for_report_save(kind, &format, region.clone(), language);
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
-        let outer = self.report.dataset.replace(fresh);
+        fresh.attachments_measured = pdf_attachments::measured(&output);
+        let outer =self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
             return Err(e);
@@ -2519,7 +2497,9 @@ impl Session {
         match ran {
             Ok(true) => {
                 let header = self.dataset_header(&schema)?;
-                let (bytes, rows, kinds) = written.expect("a SaveAs run has a dataset").finish_counted(&header)?;
+                let mut written = written.expect("a SaveAs run has a dataset");
+                output.embed(written.attachments.take());
+                let (bytes, rows, kinds) = written.finish_counted(&header)?;
                 if let Some(layout) = custom {
                     let SaveTarget::Stream(blob) = target else {
                         return unsupported(format!(
@@ -3635,6 +3615,7 @@ mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
 mod object_id;
+pub(crate) mod pdf_attachments;
 mod permission_gates;
 mod pre_rendering;
 mod property_gates;

@@ -30,6 +30,7 @@ mod run;
 pub use files::{Format, outside_format, placeholder_pdf};
 
 use crate::report_save::{AfterRun, Plan, Renders};
+use crate::reports::pdf_attachments::Attachments;
 use crate::reports::{SaveTarget, Schema};
 use crate::{Session, Signal};
 use al_builtins::stream_borrowed::{Route, write_routed};
@@ -43,6 +44,15 @@ pub(crate) enum SaveOutput {
     Discard,
     /// What the row of the save table answers after the run (`report_save`).
     Rendered(Box<Plan>),
+}
+
+impl SaveOutput {
+    /// Hands the output the files the run's payload embeds (`reports::pdf_attachments`).
+    pub(crate) fn embed(&mut self, attachments: Option<Attachments>) {
+        if let SaveOutput::Rendered(plan) = self {
+            plan.attachments = attachments;
+        }
+    }
 }
 
 impl Session {
@@ -97,7 +107,12 @@ impl Session {
                 self.placeholder_files.saved(&mark, layout_kind);
                 match target {
                     SaveTarget::Stream(blob) => {
-                        write_routed(&blob, &format.bytes(), Route::Unmeasured);
+                        // A layout of another kind that a selection made during the run renders was not measured.
+                        let bytes = match &plan.attachments {
+                            Some(list) if layout_kind == "rdlc" => list.append_to(format.bytes()),
+                            _ => format.bytes(),
+                        };
+                        write_routed(&blob, &bytes, Route::Unmeasured);
                         let mut buf = blob.borrow_mut();
                         buf.put_mark(mark.clone());
                         buf.saved_output = (!buf.file).then_some(mark);

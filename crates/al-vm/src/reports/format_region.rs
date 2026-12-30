@@ -49,6 +49,28 @@ impl Session {
             })
     }
 
+    /// The region of a `SaveAs`: the report's `FormatRegion` property, else the one set on the report variable. The property sets
+    /// the culture of the Xml dataset and of Format in the triggers that write it, for the regions
+    /// reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure; any other region is refused. What a
+    /// region writes on a version that did not measure it is refused where the text is made (`al_builtins::format::Region`).
+    pub(super) fn save_region(
+        schema: &Schema,
+        format: &str,
+        variable_region: Option<&str>,
+    ) -> Result<Option<(String, al_builtins::format::Region)>, Signal> {
+        use al_builtins::format::Region;
+        match schema.report().format_region.as_deref() {
+            None => Ok(variable_region.map(|r| (r.to_string(), Region::parse(r).expect("de-DE is a region")))),
+            Some(r) if format == "Xml" && Region::parse(r).is_some() => {
+                Ok(Some((r.to_string(), Region::parse(r).expect("checked"))))
+            }
+            Some(r) => unsupported(format!(
+                "Report.SaveAs of \"{}\" as {format} with FormatRegion = '{r}' (only the Xml dataset of de-DE, en-GB, fr-FR, ja-JP, zz-ZZ, da-DK, nl-NL, de-CH, it-IT, es-ES, es-ES_tradnl, sv-SE and nb-NO is pinned)",
+                schema.name()
+            )),
+        }
+    }
+
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
     pub(super) fn report_format_region(&mut self, args: &[Value]) -> Result<Value, Signal> {
         // A region the platform does not know raises at the assignment, in a report started by Run and in a SaveAs: the blank

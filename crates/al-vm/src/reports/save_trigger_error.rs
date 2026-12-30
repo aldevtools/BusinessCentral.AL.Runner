@@ -772,6 +772,13 @@ impl Session {
             self.clear_trigger_origin();
         }
         let report = schema.report();
+        // The refusal of this save's own payload: no trigger raised it. A nested save's comes through a trigger of this report.
+        if super::pdf_attachments::is_refusal(&e) && site.is_none() {
+            if call.result_used {
+                return unsupported("a SaveAs(Pdf) with its answer used whose RenderingPayload the server refuses (not measured)");
+            }
+            return Err(Signal::Error(e));
+        }
         if al_builtins::json::is_rendering_payload_unreadable(&e) {
             // Whatever the layout, the extensions and the report that raised it (a nested one's statement form passes it on):
             // the statement form raises it (corpus:"LT AB Tests"/RenderSaveAsPdf, RenderSaveAsWord, RenderSaveAsXml); with

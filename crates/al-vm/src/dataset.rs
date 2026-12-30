@@ -517,6 +517,10 @@ pub(crate) struct Dataset {
     root: bool,
     /// The save is `ReportFormat::Pdf`.
     pub pdf: bool,
+    /// The save is one whose attachments a test measured (`reports::pdf_attachments::measured`).
+    pub attachments_measured: bool,
+    /// The files the payload of `OnPreRendering` embeds; `None`: not known.
+    pub attachments: Option<crate::reports::pdf_attachments::Attachments>,
     /// The report's `FormatRegion` property: the `formatRegion` of the top data items and the culture of the columns
     /// (reports/runtime/YReportPropsTests.al:34-148). `None`: the session's en-US.
     pub region: Option<(String, al_builtins::format::Region)>,

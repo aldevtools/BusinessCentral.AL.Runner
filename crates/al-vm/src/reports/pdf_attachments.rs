@@ -14,12 +14,12 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::collation;
 use al_builtins::native::{Ctx, Signal, raise};
 use al_builtins::placeholder_output as po;
-use al_builtins::stream::InState;
 use al_builtins::value::{LibraryValue, Value};
 
 use super::pre_rendering::{Kind, RELATIONSHIPS, kind, members};
 use crate::Session;
-use crate::report_placeholder::placeholder_pdf;
+use crate::report_placeholder::{Format, SaveOutput, placeholder_pdf};
+use crate::report_save::{self, Selection, Target};
 
 const MANAGER: &str = "Microsoft.BusinessCentral.DocumentProcessor.PdfAttachmentManager";
 
@@ -38,7 +38,10 @@ const PDF_A: i64 = 1;
 const EINVOICE: i64 = 2;
 const UNKNOWN_FORMAT: i64 = 9;
 
-#[derive(Debug, PartialEq, Eq)]
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct File {
     name: String,
     description: String,
@@ -48,7 +51,7 @@ struct File {
 }
 
 /// The attachments of one saved PDF, in the order `GetAttachmentNames` lists them.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Attachments {
     files: Vec<File>,
     /// The invoice of a save as electronic invoice: an index into [`INVOICES`].
@@ -84,13 +87,30 @@ pub(super) fn is_refusal(e: &al_builtins::native::AlError) -> bool {
     e.code == SAVE_CODE
 }
 
+/// Whether the save `output` stands for is one the tests measured: a Pdf to a stream of a report whose default layout is RDLC,
+/// with no layout selection. Any other save keeps main's result.
+pub(super) fn measured(output: &SaveOutput) -> bool {
+    let SaveOutput::Rendered(plan) = output else {
+        return false;
+    };
+    let f = plan.facts();
+    f.format == Format::Pdf
+        && f.target == Target::Stream
+        && f.kind == report_save::Kind::Rdlc
+        && f.selection == Selection::None
+        && !plan.names_layout()
+        && !f.custom
+        && !f.processing_only
+}
+
 /// Reads the payload's attachments and the files they name.
-pub(super) fn read(session: &mut Session, payload: &Value) -> Result<Reading, Signal> {
+pub(super) fn read(session: &mut Session, payload: &Value) -> Reading {
     let Some(members) = members(payload) else {
-        return Ok(Reading::Unmeasured);
+        return Reading::Unmeasured;
     };
     let members: Vec<(String, Kind)> = members.iter().map(|(n, v)| (n.clone(), kind(v))).collect();
-    plan(&members, &mut |path| on_disk(session, path))
+    // A file whose content the runner does not know (another report's output) stops the reading, not the save.
+    plan(&members, &mut |path| on_disk(session, path)).unwrap_or(Reading::Unmeasured)
 }
 
 fn on_disk(session: &mut Session, path: &str) -> Result<OnDisk, Signal> {
@@ -405,10 +425,10 @@ fn xref_of(pdf: &[u8]) -> String {
     line.to_string()
 }
 
-/// For the construction of [`MANAGER`] on an InStream at the start of a placeholder PDF whose attachments are known: a stream
-/// over that PDF's bytes, for .NET alone. `None`: the argument goes as it is.
-pub(crate) fn manager_argument(clr_type: &str, constructs: bool, argument: &Value) -> Option<Value> {
-    let Value::Library(library, handle) = argument else {
+/// For the construction of [`MANAGER`] on an InStream at the start of a placeholder PDF whose attachments are known: that PDF's
+/// bytes, for .NET alone. `None`: the argument goes as it is.
+pub(crate) fn manager_bytes(clr_type: &str, constructs: bool, arguments: &[Value]) -> Option<Vec<u8>> {
+    let [Value::Library(_, handle)] = arguments else {
         return None;
     };
     if !constructs || clr_type != MANAGER {
@@ -418,18 +438,26 @@ pub(crate) fn manager_argument(clr_type: &str, constructs: bool, argument: &Valu
         LibraryValue::InStream(s) if s.pos.get() == 0 => {
             let blob = s.live_blob()?.borrow();
             po::of(&blob).filter(|mark| po::is_pdf(mark))?;
-            let plain = placeholder_pdf();
-            let known = blob.bytes.len() > plain.len() && blob.bytes.starts_with(&plain) && blob.bytes.ends_with(b"%%EOF\n");
-            known.then(|| blob.bytes.to_vec())?
+            is_ours(&blob.bytes).then(|| blob.bytes.to_vec())?
         }
         _ => return None,
     };
     assume(Assumption::ReportPdfAttachments);
-    Some(Value::Library(
-        library.clone(),
-        std::rc::Rc::new(std::cell::RefCell::new(LibraryValue::InStream(InState::snapshot(
-            bytes,
-            al_builtins::stream::Encoding::default(),
-        )))),
-    ))
+    Some(bytes)
+}
+
+/// Whether `pdf` is the placeholder with one whole update of [`Attachments::append_to`] behind it: the table its last lines name
+/// starts an `xref` that points back at the placeholder's own.
+fn is_ours(pdf: &[u8]) -> bool {
+    let plain = placeholder_pdf();
+    let Some(update) = pdf.strip_prefix(plain.as_slice()) else {
+        return false;
+    };
+    let Some(xref) = update.ends_with(b"\n%%EOF\n").then(|| xref_of(pdf).parse::<usize>().ok()).flatten() else {
+        return false;
+    };
+    let previous = format!("/Root 1 0 R /Prev {} >>\nstartxref\n{xref}\n%%EOF\n", xref_of(&plain));
+    xref >= plain.len()
+        && pdf.get(xref..).is_some_and(|t| t.starts_with(b"xref\n"))
+        && update.ends_with(previous.as_bytes())
 }

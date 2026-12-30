@@ -408,6 +408,8 @@ struct StreamBook {
     fresh: Vec<usize>,
     /// The call is `ZipArchive(OutStream, Update, false, Encoding.UTF8)` (`fresh_ok` with four arguments).
     update4_utf8: bool,
+    /// What the InStream argument sends in place of its rest (`pdf_attachments::manager_bytes`).
+    pdf: Option<Vec<u8>>,
 }
 
 /// An OutStream argument of a call: its position, its Blob, whether the stream was opened on a temporary record, its stamp
@@ -427,6 +429,7 @@ impl StreamBook {
         StreamBook {
             fresh_ok,
             update4_utf8: fresh_ok && values.len() == 4,
+            pdf: crate::reports::pdf_attachments::manager_bytes(clr_type, construct, values),
             ..StreamBook::default()
         }
     }
@@ -1803,7 +1806,7 @@ impl Session {
                 // .NET may seek back before it (DotNetValue::InStreamAt, al-runner issue 7134).
                 LibraryValue::InStream(st) if st.pos.get() == 0 => {
                     book.ins.push((arg, h.clone(), 0));
-                    DotNetValue::InStream(st.rest())
+                    DotNetValue::InStream(book.pdf.take().unwrap_or_else(|| st.rest()))
                 }
                 LibraryValue::InStream(st) => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstreamDotnetSeekBack);
