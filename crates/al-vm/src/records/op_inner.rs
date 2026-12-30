@@ -1098,19 +1098,16 @@ impl Session {
                             && (matches!(method, RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet)
                                 || (method == RecordOp::Find && matches!(which.as_str(), "-" | "+")))
                         {
-                            let origin = self.table_is_empty_origin(empty_find_origin::EmptyFind {
-                                via,
-                                method,
-                                which: &which,
-                                temporary: rec.borrow().temporary,
-                            });
-                            return Err(Signal::Error(Box::new(AlError {
-                                message: format!("The {} table is empty.", self.caption(&t)),
-                                code: "DB:TableIsEmpty".into(),
-                                call_stack: String::new(),
-                                origin,
-                                ..Default::default()
-                            })));
+                            let temporary = rec.borrow().temporary;
+                            return Err(self.table_is_empty_error(
+                                &t,
+                                empty_find_origin::EmptyFind {
+                                    via,
+                                    method,
+                                    which: &which,
+                                    temporary,
+                                },
+                            ));
                         }
                         // The search strings the corpus pins on an empty table: none or `=` (the key alone), `>`, `<` and `=><`
                         // (corpus:"LT FE Find"/Find_EmptyTable `unused_default` .. `unused_all_directions`). On a table that has rows

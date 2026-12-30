@@ -158,4 +158,16 @@ impl Session {
             ErrorOrigin::Unknown
         }
     }
+
+    /// The error of a find that lists no filter and reads as an empty table.
+    pub(super) fn table_is_empty_error(&self, t: &TableDef, f: EmptyFind) -> Signal {
+        let origin = self.table_is_empty_origin(f);
+        Signal::Error(Box::new(AlError {
+            message: format!("The {} table is empty.", self.caption(t)),
+            code: "DB:TableIsEmpty".into(),
+            call_stack: String::new(),
+            origin,
+            ..Default::default()
+        }))
+    }
 }
