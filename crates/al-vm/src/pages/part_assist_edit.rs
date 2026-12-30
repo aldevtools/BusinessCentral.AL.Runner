@@ -6,7 +6,7 @@
 //! that key; AssistEdit reads the filter's key in Rec before the row exists (:17-18). The part lands on the row
 //! the trigger inserted only when Rec equals that stored row.
 //!
-//! OpenNew (corpus PRs 2105 and 2374, pages/parts/TestOpenNewCardPartAssistEdit.al): the test
+//! OpenNew (corpus PRs 2105, 2374, 2428 and 3065, datatypes/testpage/opennew/TestOpenNewCardPartAssistEdit.al): the test
 //! writes a positive Integer key then an uppercase Code link and immediately invokes the
 //! empty part's key AssistEdit. Its row trigger and the extension's only copy fields to globals.
 //! The three controls still display blank after insert. A later action uses the linked detail behind the blank display.
@@ -237,7 +237,70 @@ pub(crate) enum AssistWrites {
     Other,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum AssistPosition {
+    #[default]
+    Initial,
+    EmptyFirst,
+    Marker(i32),
+    Away(i32),
+}
+
 impl Session {
+    /// Corpus PR 3065 measures only part First and GoToKey and one host GoToKey
+    /// round trip after Marker. Forget the special link on every other route.
+    pub(super) fn assist_after_move(&self, st: &St, method: PageMethod, found: bool) {
+        use AssistPosition::*;
+        if !matches!(
+            method,
+            PageMethod::First
+                | PageMethod::Last
+                | PageMethod::Next
+                | PageMethod::Previous
+                | PageMethod::GoToRecord
+                | PageMethod::GoToKey
+                | PageMethod::FindFirstField
+                | PageMethod::FindNextField
+                | PageMethod::FindPreviousField
+                | PageMethod::New
+        ) {
+            return;
+        }
+        let mut part = st.borrow_mut();
+        if part.inserted_assist_key.is_some() {
+            match (part.assist_position, method, found) {
+                (Away(_), _, _) => part.inserted_assist_key = None,
+                (_, PageMethod::First | PageMethod::GoToKey, true) => part.assist_position = Initial,
+                // PR 2428 also measures an empty First after Marker and deletion.
+                (_, PageMethod::First, false) => part.assist_position = EmptyFirst,
+                (Marker(_), _, _) => part.inserted_assist_key = None,
+                _ => {}
+            }
+        }
+        drop(part);
+        for (_, child) in &st.borrow().parts {
+            let mut child = child.borrow_mut();
+            if child.inserted_assist_key.is_none() {
+                continue;
+            }
+            let position = child.assist_position;
+            if !matches!(position, Marker(_) | Away(_)) {
+                continue;
+            }
+            let rec = self.page_rec(st);
+            let row = rec.borrow();
+            match (method, found, position, row.fields.first()) {
+                (PageMethod::GoToKey, true, Marker(id), Some(Value::Integer(to))) if *to != id => {
+                    child.assist_position = Away(id)
+                }
+                (PageMethod::GoToKey, true, Away(id), Some(Value::Integer(to))) if *to == id => {
+                    child.assist_position = Initial
+                }
+                _ => child.inserted_assist_key = None,
+            }
+        }
+    }
+
     /// The first key AssistEdit consumes the host writes.
     pub(super) fn end_assist_writes(
         &self,
@@ -309,8 +372,9 @@ impl Session {
             // Corpus PR 2428: a missing row clears the stale buffer, even when
             // an empty First already moved the cursor off it. Only a key retry
             // after positioning or a duplicate displays the replacement.
-            let show_returned =
-                repeat_key && st.borrow().cursor == Cursor::Row && !st.borrow().blank_on_assist_reinsert;
+            let show_returned = repeat_key
+                && st.borrow().cursor == Cursor::Row
+                && st.borrow().assist_position == AssistPosition::Initial;
             let empty = self.initial_fields(self.table(&rec)?.object as usize);
             st.borrow_mut().cursor = Cursor::None;
             rec.borrow_mut().fields = empty.clone();
@@ -335,18 +399,28 @@ impl Session {
             } else {
                 self.finish_empty_card_part_assist_edit(st, Some(seed), true)?;
             }
-            st.borrow_mut().blank_on_assist_reinsert = false;
+            st.borrow_mut().assist_position = AssistPosition::Initial;
             return result.map(|_| Value::Null);
         };
         rec.borrow_mut().fields = row.into();
         st.borrow_mut().cursor = Cursor::Row;
-        st.borrow_mut().blank_on_assist_reinsert = false;
+        let prior = st.borrow().assist_position;
+        st.borrow_mut().assist_position = AssistPosition::Initial;
         if !repeat_key {
             self.owner_routine(st, owner, routine)?;
-            st.borrow_mut().blank_on_assist_reinsert = true;
+            let (host, _) = Self::tree_root(st);
+            if let Some(Value::Integer(id)) = self.page_rec(&host).borrow().fields.first() {
+                st.borrow_mut().assist_position = AssistPosition::Marker(*id);
+            } else {
+                st.borrow_mut().inserted_assist_key = None;
+            }
             return Ok(Value::Null);
         }
 
+        // The duplicate itself is measured in PR 2374, a further replacement after Marker is not.
+        if matches!(prior, AssistPosition::Marker(_) | AssistPosition::Away(_)) {
+            st.borrow_mut().inserted_assist_key = None;
+        }
         // Only a key action on the stored row raises a duplicate inside the try call.
         let previous = std::mem::replace(&mut self.tx.immediate_errors, crate::state::ImmediateErrors::All);
         let result = self.owner_routine(st, owner, routine);
@@ -392,7 +466,7 @@ impl Session {
         });
     }
 
-    /// Corpus PR 2105, pages/parts/TestOpenNewCardPartAssistEdit.al:146,166. The test
+    /// Corpus PR 2105, datatypes/testpage/opennew/TestOpenNewCardPartAssistEdit.al:146,166. The test
     /// writes the host key then its non-key link. Only the part key has the measured insert body.
     fn saved_open_new_assist(&self, host: &St, st: &St, host_field: usize, control: usize) -> bool {
         use pinned_body::{Names, object_code_reads_as, page_is, page_lines_with_field, page_table, table_is};

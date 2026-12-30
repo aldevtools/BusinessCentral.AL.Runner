@@ -735,6 +735,7 @@ impl Session {
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }
+        self.assist_after_move(st, name, moved);
         self.refuse_missed_forward_move(st, name, &r)?;
         Self::end_host_move_refills(st);
         Ok(r)
@@ -857,20 +858,12 @@ impl Session {
                 self.require_open(st)?;
                 let before = st.borrow().triggers_run;
                 let r = self.page_move(st, m)?;
-                // Corpus PR 3065: an empty First hides the next replacement even after a duplicate.
-                if m == PageMethod::First && st.borrow().inserted_assist_key.is_some() {
-                    st.borrow_mut().blank_on_assist_reinsert = matches!(r, Value::Boolean(false));
-                }
                 Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
                 Ok(r)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                let found = self.page_go_to_key_captions(st, args)?;
-                if matches!(found, Value::Boolean(true)) && st.borrow().inserted_assist_key.is_some() {
-                    st.borrow_mut().blank_on_assist_reinsert = false;
-                }
-                Ok(found)
+                self.page_go_to_key_captions(st, args)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;

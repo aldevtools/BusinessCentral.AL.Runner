@@ -551,10 +551,6 @@ impl Session {
                     .part_link
                     .as_ref()
                     .is_some_and(|l| !l.entries.is_empty());
-                // A host GoToKey that changes rows repositions the linked part (corpus PR 3065).
-                if linked && child.borrow().inserted_assist_key.is_some() {
-                    child.borrow_mut().blank_on_assist_reinsert = false;
-                }
                 if linked || !Self::find_part_calls(&child, FindPartAt::HostGoToKey) || !self.find_list_part(&child)? {
                     read.push((i, child));
                 }
