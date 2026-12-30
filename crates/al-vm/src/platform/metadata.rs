@@ -208,7 +208,7 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
             set!(key, t, 2, Value::Text(truncate(&r.name, 250).into()));
             let mut row = key.clone();
             // Which object a constant with another kind's word names decides every column that describes the publisher or its event.
-            let by_constant = matches!(a.publisher, al_ir::PublisherRef::ByConstant(_));
+            let by_constant = matches!(a.publisher, al_ir::PublisherRef::ByConstant { .. });
             let mark = |entry: Entry| {
                 if by_constant {
                     let word = Assumption::EventSubscriberWordConstant;
@@ -315,7 +315,7 @@ fn subscription_row(
         .then(|| c.unsourced_id(o.app, kind, &parts))
         .flatten();
     let by_constant = match a.publisher {
-        al_ir::PublisherRef::ByConstant(p) => c.objects.get(p as usize).and_then(|p| p.id),
+        al_ir::PublisherRef::ByConstant { object, .. } => c.objects.get(object as usize).and_then(|p| p.id),
         _ => None,
     };
     let publisher_id = match listed

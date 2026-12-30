@@ -1320,12 +1320,14 @@ impl Registry {
         let (targets, why): (Vec<usize>, MissingWhy) = match &a.publisher {
             ir::PublisherRef::NotSubscriber | ir::PublisherRef::NotVisible => return Some(None),
             ir::PublisherRef::Only(t) => return Some(compiled(*t)),
-            ir::PublisherRef::ByConstant(t) => {
-                self.by_id_assumed
-                    .entry((*t as usize, event.to_string()))
-                    .or_default()
-                    .insert(Assumption::EventSubscriberWordConstant);
-                return Some(compiled(*t));
+            ir::PublisherRef::ByConstant { object, by_name } => {
+                for &t in by_name.iter().chain([object]) {
+                    self.by_id_assumed
+                        .entry((t as usize, event.to_string()))
+                        .or_default()
+                        .insert(Assumption::EventSubscriberWordConstant);
+                }
+                return Some(compiled(*object));
             }
             // corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests": codeunit twins and, in the
             // TableSubscriber tests of the first two, table twins with an IntegrationEvent the twin declares.

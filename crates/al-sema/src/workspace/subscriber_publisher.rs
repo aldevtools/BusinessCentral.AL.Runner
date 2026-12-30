@@ -64,7 +64,8 @@ fn other_kind_word(kind: ObjKind, word: &str) -> Option<ObjKind> {
 impl Workspace {
     /// The publisher of a subscriber whose constant uses the word of another kind than its `ObjectType` ([`other_kind_word`]): the
     /// constant is only an id, so the one visible object of `kind` with the id of the one visible object the constant names.
-    /// `None`: another pair of kinds, a number after the word, or not exactly one object of either.
+    /// `None`: another pair of kinds, a number after the word, not exactly one object of either, or the name and the id are one
+    /// object.
     fn publisher_by_constant(&self, file: usize, kind: ObjKind, parts: &[String], word: &str) -> Option<PublisherRef> {
         let named_kind = other_kind_word(kind, word)?;
         if parts.last()?.parse::<u32>().is_ok() {
@@ -77,7 +78,12 @@ impl Workspace {
         let &[publisher] = self.publisher_candidates(file, kind, &[id]).as_slice() else {
             return None;
         };
-        Some(PublisherRef::ByConstant(publisher as u32))
+        let by_name = self.publisher_candidates(file, kind, parts);
+        // Name and id are one object: both readings agree, so the lookup by name answers.
+        (by_name != [publisher]).then(|| PublisherRef::ByConstant {
+            object: publisher as u32,
+            by_name: by_name.iter().map(|&o| o as u32).collect(),
+        })
     }
 
     /// What the publisher name `parts` (namespace segments and name, or one numeric id) of kind `kind` names from `file`, as indexes
@@ -506,7 +512,7 @@ mod tests {
     #[test]
     fn a_constant_with_another_kinds_word_is_only_an_id() {
         let objects = "codeunit 10 Pub { }\ncodeunit 20 Rep { }\ncodeunit 30 Alone { }\nreport 10 Rep { }\n\
-                       report 40 Alone { }\nquery 10 Rep { }\n";
+                       report 40 Alone { }\nquery 10 Rep { }\ncodeunit 50 Same { }\nreport 50 Same { }\n";
         let ws = Workspace::load_apps(
             vec![app("s", &[], &[("s.al", objects)])],
             vec![AppKind::Workspace],
@@ -519,9 +525,15 @@ mod tests {
                 .position(|o| o.kind == ObjKind::Codeunit && o.id == Some(id));
             found.unwrap() as u32
         };
+        // The codeunit that has the report's name is the other reading: not called, and marked by the event load.
+        let by_constant = || PublisherRef::ByConstant {
+            object: codeunit(10),
+            by_name: vec![codeunit(20)],
+        };
         for (word, name, want) in [
-            ("Report", "Rep", PublisherRef::ByConstant(codeunit(10))),
-            ("report", "Rep", PublisherRef::ByConstant(codeunit(10))),
+            ("Report", "Rep", by_constant()),
+            ("report", "Rep", by_constant()),
+            ("Report", "Same", PublisherRef::Only(codeunit(50))),
             ("Codeunit", "Rep", PublisherRef::Only(codeunit(20))),
             ("Query", "Rep", PublisherRef::Only(codeunit(20))),
             ("Report", "10", PublisherRef::Only(codeunit(10))),

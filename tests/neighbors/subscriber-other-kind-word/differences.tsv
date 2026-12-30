@@ -7,6 +7,7 @@ NB KW Tests::Call_TableInsert	ASSUMED event-subscriber-word-constant (corpus PR 
 NB KW Tests::Call_TableValidate	ASSUMED event-subscriber-word-constant (corpus PR 3005)
 NB KW Tests::Call_PageOpen	ASSUMED event-subscriber-word-constant (corpus PR 3005)
 NB KW Tests::Call_Manual	ASSUMED event-subscriber-word-constant (corpus PR 3005)
+NB KW Tests::Row_CodeunitTypeOwnWord	PINNED corpus:"Test Event Subscription VT"/EventSubscription_Row_DescribesTheSubscription
 NB KW Tests::Row_CodeunitTypeReportWord	ASSUMED event-subscriber-word-constant (corpus PR 3005)
 NB KW Tests::Row_CodeunitTypePageWord	ASSUMED event-subscriber-word-constant (corpus PR 3005)
 NB KW Tests::Row_CodeunitTypeDatabaseWord	ASSUMED event-subscriber-word-constant (corpus PR 3005)
