@@ -46,3 +46,6 @@ P Ready Zero Tests::Z_Execute	ASSUMED report-document-ready-event,report-run-wit
 P Ready Zero Tests::Z_Rdlc_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
 P Ready Zero Tests::Z_Run	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Zero Tests::Z_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::E_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::E_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::E_RunModal	ASSUMED report-document-ready-event,report-run-without-output

@@ -10,3 +10,4 @@ run method	rule
 run layout	cells	rdlc
 request page on a run	cells	false
 subscriber reply	rule
+OnPostReport error on a run	cells	none|literal

@@ -43,3 +43,5 @@ dataset rows	none rdlc save	corpus-pr3091:"Test Report Document Ready"/Rows0_Sav
 dataset rows	none excel save	corpus-pr3091:"Test Report Document Ready"/Rows0_SaveAs_Excel_ExcelLayout_Raised
 OnPostReport error	none	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
 OnPostReport error	literal	corpus-pr3091:"Test Report Document Ready"/PostError_Xml_NoReply
+OnPostReport error on a run	none	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
+OnPostReport error on a run	literal	corpus PR 3091, the Run, RunModal and Execute cells with an Error in OnPostReport (to be added)
