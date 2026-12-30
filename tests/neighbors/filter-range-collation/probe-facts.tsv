@@ -1,0 +1,25 @@
+# axis	value	cell
+field type	Code	corpus-pr3114:"Filter Collation Letters"/CodeSecondaryKeyOrder
+field type	Text	corpus-pr3114:"Filter Collation Letters"/TextSecondaryKeyOrder
+key of the column	primary	corpus-pr3114:"Filter Collation Letters"/CodePrimaryKeyOrder
+key of the column	secondary	corpus-pr3114:"Filter Collation Letters"/CodeSecondaryKeyOrder
+record	stored	corpus-pr3114:"Filter Collation Letters"/CodeRange
+record	temporary	corpus-pr3114:"Filter Collation Letters"/CodeRange
+letters	the letters of ACCENTED	corpus-pr3114:"Filter Collation Letters"/TextSecondaryKeyOrder
+letters	thorn and dotless i	NOT MEASURED measured, kept on main answer by decision (al-runner issue 12598)
+filter form	range	corpus-pr3114:"Filter Collation Letters"/CodeRange
+filter form	up to	corpus-pr3114:"Filter Collation Letters"/CodeUpTo
+filter form	from	corpus-pr3114:"Filter Collation Letters"/CodeFrom
+filter form	comparison	corpus-pr3114:"Filter Collation Letters"/CodeLess
+filter form	SetRange	corpus-pr3114:"Filter Collation Paths"/SetRangeAndFilterGroup
+path	FlowField	corpus-pr3114:"Filter Collation Paths"/LookupFlowFieldFilter
+path	FlowFilter	corpus-pr3114:"Filter Collation Paths"/CalcFormulaFlowFilter
+path	query	corpus-pr3114:"Filter Collation Paths"/QueryFilter
+path	report view	corpus-pr3114:"Filter Collation Paths"/ReportTableView
+path	XmlPort view	corpus-pr3114:"Filter Collation Paths"/XmlPortTableView
+path	page filter	corpus-pr3114:"Filter Collation Paths"/PageFilter
+spelled pair	sharp s	corpus-pr3114:"Filter Collation Letters"/CodeExpansionRanges
+spelled pair	ae	corpus-pr3114:"Filter Collation Letters"/TextExpansionRanges
+spelled pair	oe	corpus:"Filter Collation Nordic"/Equality_Database_Expansions
+sharp s in a Code filter value	without wildcard	corpus-pr3114:"Filter Collation Letters"/CodeExpansionRanges
+sharp s in a Code filter value	with wildcard	NOT MEASURED no probe row

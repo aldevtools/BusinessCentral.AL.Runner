@@ -1,0 +1,9 @@
+# gate: al-builtins/src/collation.rs (text_key_order, code_filter_order), al-builtins/src/filter.rs (filter_upper)
+field type	rule
+key of the column	rule
+record	rule
+letters	cells	the letters of ACCENTED
+filter form	rule
+path	rule
+spelled pair	rule
+sharp s in a Code filter value	cells	without wildcard
