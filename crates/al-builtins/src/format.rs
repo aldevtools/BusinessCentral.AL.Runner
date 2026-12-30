@@ -552,6 +552,11 @@ pub(crate) fn region_separators(decimal_type: bool, ctx: &dyn FormatCtx) -> (cha
     region_in_force(ctx)
         .filter(|_| ctx.region_unpinned().is_none())
         .and_then(|name| {
+            // A region a trigger set before the language is measured on a Decimal only (corpus PR 3087,
+            // `Docs_RegionFirst_Run_AsLanguageFirst`); another number keeps en-US's.
+            if !decimal_type && !ctx.region_of_document() && ctx.document_language().is_some() {
+                return None;
+            }
             in_document(&name, ctx);
             let kept = ctx.region_of_document() && ctx.language() == region::LANGUAGE_AFTER_DOCUMENT;
             if kept {

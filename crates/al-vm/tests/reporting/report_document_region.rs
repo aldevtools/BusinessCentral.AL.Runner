@@ -157,6 +157,13 @@ fn a_format_string_in_a_language_or_type_that_is_not_measured_is_refused() {
 }
 
 #[test]
+fn a_grouped_integer_after_a_region_set_first_keeps_the_en_us_separators() {
+    // Nobody measured it: main's answer. The Decimal beside it is measured (corpus PR 3087,
+    // `Docs_RegionFirst_Run_AsLanguageFirst`).
+    assert_eq!(text(show("Rnl-BE L2067 N S")), "1,234,567;1.234,5;");
+}
+
+#[test]
 fn a_date_is_read_in_the_order_of_the_region() {
     for (document, _, _) in DOCUMENTS {
         let script = format!("{document} E 9");
