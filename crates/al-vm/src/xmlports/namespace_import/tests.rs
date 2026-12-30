@@ -1,0 +1,222 @@
+use super::*;
+
+/// A port from its entries (`ns1=urn:1`, `=urn:e` for the `""` entry), its used default namespace and its nodes: `depth kind
+/// prefix name`, kind `x` text, `t` table, `f` field, `a` attribute, prefix `-` for none.
+fn port(entries: &str, default: &str, nodes: &str) -> ir::XmlPort {
+    let mut above: Vec<usize> = Vec::new();
+    let nodes = nodes.split(';').enumerate().map(|(i, node)| {
+        let part: Vec<&str> = node.split(' ').collect();
+        above.truncate(part[0].parse().unwrap());
+        let parent = above.last().copied();
+        above.push(i);
+        let kind = match part[1] {
+            "x" => ir::XmlNodeKind::Text,
+            "t" => ir::XmlNodeKind::Table,
+            "f" => ir::XmlNodeKind::Field,
+            _ => ir::XmlNodeKind::TextAttr,
+        };
+        let prefix = (part[2] != "-").then(|| part[2].to_string());
+        node_of(kind, part[3], prefix, parent)
+    });
+    ir::XmlPort {
+        direction: ir::XmlDirection::Import,
+        format: ir::XmlFormat::Xml,
+        field_separator: None,
+        field_delimiter: None,
+        record_separator: None,
+        table_separator: None,
+        utf8: true,
+        xml_utf8: true,
+        inline_schema: false,
+        use_lax: false,
+        xml_v11: false,
+        namespaces: entries
+            .split_whitespace()
+            .filter_map(|e| e.split_once('='))
+            .map(|(p, u)| (p.to_string(), u.to_string()))
+            .collect(),
+        default_ns: (!default.is_empty()).then(|| default.to_string()),
+        default_ns_declared: false,
+        udn_root_prefix: false,
+        text_encoding_declared: false,
+        text_encoding: None,
+        format_evaluate_xml: false,
+        format_evaluate_declared: false,
+        no_default_fields_validation: false,
+        preserve_whitespace: false,
+        nodes: nodes.collect(),
+        source_slot: 0,
+        destination_slot: 0,
+        unsupported: Vec::new(),
+        run_unsupported: Vec::new(),
+        export_unsupported: Vec::new(),
+        import_unsupported: Vec::new(),
+        assumes: Vec::new(),
+        request_page: false,
+    }
+}
+
+fn node_of(kind: ir::XmlNodeKind, name: &str, ns_prefix: Option<String>, parent: Option<usize>) -> ir::XmlNode {
+    ir::XmlNode {
+        name: name.to_string(),
+        xml_name: name.to_string(),
+        kind,
+        parent,
+        slot: None,
+        table: None,
+        table_node: None,
+        field: None,
+        link_node: None,
+        link_fields: Vec::new(),
+        auto_save: true,
+        auto_update: false,
+        auto_replace: false,
+        use_temporary: false,
+        min_zero: false,
+        min_once: false,
+        max_unbounded: None,
+        width: None,
+        ns_prefix,
+        auto_calc: None,
+        unbound: false,
+        required: None,
+        field_validate: None,
+        big_text: false,
+        source_view: None,
+        calc_fields: Vec::new(),
+        after_assign_layout: false,
+        plain_import_layout: false,
+        text_attr_export: false,
+        triggers: Vec::new(),
+    }
+}
+
+/// `OK`, `main` for a document this rule leaves to main, or `code: message` of the error.
+fn answer(port: &ir::XmlPort, text: &str) -> String {
+    fn stop(e: &Elem) -> Option<Signal> {
+        stopped(e).or_else(|| elements_of(e).find_map(|(_, c)| stop(c)))
+    }
+    let error = match document(port, 0, text) {
+        Ok(None) => return "main".to_string(),
+        Ok(Some(root)) => stop(&root),
+        Err(e) => Some(e),
+    };
+    match error {
+        None => "OK".to_string(),
+        Some(Signal::Error(e)) => format!("{}: {}", e.code, e.message),
+        Some(_) => "another signal".to_string(),
+    }
+}
+
+/// One measured document per answer of the rule: entries, used default namespace, nodes, document, BC's answer.
+const CELLS: &[[&str; 5]] = &[
+    [
+        "=urn:ee v=urn:aa",
+        "",
+        "0 x - Root;1 x - Fox2;2 t v Fox3;1 t - Mike4;2 a - Alpha5",
+        r#"<Root xmlns:v="urn:aa"><Fox2><v:Fox3>t</v:Fox3></Fox2><Mike4 Alpha5="7">t</Mike4></Root>"#,
+        "OK",
+    ],
+    [
+        "Item=urn:dflt",
+        "urn:dflt",
+        "0 t Item Env;1 x - India2;2 a - Cargo3;2 x Item Alpha4;1 f Item Golf5",
+        r#"<Item:Env xmlns:Item="urn:dflt"><India2 Cargo3="7"><Item:Alpha4>t</Item:Alpha4></India2><Item:Golf5>7</Item:Golf5></Item:Env>"#,
+        "XmlPortNodeProcess: The prefix  is not defined in the Namespaces property of the XMLPort.",
+    ],
+    [
+        "=urn:own Hdr=urn:aa a=urn:bb",
+        "urn:own",
+        "0 t a Root;1 a - Cargo2;1 x - Root;2 a - Mike4;1 x a Bravo5;2 a - Cargo6",
+        r#"<a:Root xmlns="urn:bb" xmlns:Hdr="urn:aa" xmlns:a="urn:bb" Cargo2="7"><Root Mike4="7">t</Root><a:Bravo5 Cargo6="7">t</a:Bravo5></a:Root>"#,
+        "XmlPortImport:XmlSchema: The global element 'urn:own:Root' has already been declared.",
+    ],
+    [
+        "=urn:ee a=urn:aa",
+        "",
+        "0 x - Root;1 a - Alpha2;1 t - Fox3;2 a - Fox4;1 t - Delta5;2 x a Echo6;3 x - Delta7",
+        r#"<Root xmlns:a="urn:aa" Alpha2="7"><Fox3 Fox4="7">t</Fox3><Delta5><a:Echo6><Delta7>t</Delta7></a:Echo6></Delta5></Root>"#,
+        "XmlPortImport:XmlSchema: The 'urn:ee:Delta7' element is not declared.",
+    ],
+    [
+        "data=urn:bb Hdr=urn:bb a=urn:bb",
+        "urn:dflt",
+        "0 x a Root;1 x a India2",
+        r#"<a:Root xmlns="urn:dflt" xmlns:data="urn:bb" xmlns:Hdr="urn:bb" xmlns:a="urn:bb"><a:India2>t</a:India2></a:Root>"#,
+        "XmlPortInvalidXml: Imported XML cannot validate with the schema: The 'urn:bb:Root' element is not declared.",
+    ],
+    [
+        "",
+        "",
+        "0 t - Doc;1 f - Golf2;1 x - Kilo3",
+        r#"<Doc xmlns="urn:wrong"><Golf2>7</Golf2><Kilo3>t</Kilo3></Doc>"#,
+        "XmlPortElementNotFound: The element <Doc> cannot be found in the object description.",
+    ],
+    [
+        "=urn:ee pq=urn:aa",
+        "",
+        "0 t pq Root;1 f pq Echo2",
+        r#"<pq:Root xmlns:pq="urn:aa" xmlns="urn:wrong"><pq:Echo2>7</pq:Echo2></pq:Root>"#,
+        "XmlPortUnexpectedAttribute: The Attribute <xmlns> is unexpected.",
+    ],
+    [
+        "",
+        "",
+        "0 t - Root;1 x - Fox2;1 x - Bravo3;2 x - Alpha4",
+        r#"<Root><Fox2>t</Fox2><Bravo3 xmlns="urn:wrong"><Alpha4>t</Alpha4></Bravo3></Root>"#,
+        "XmlPortInvalidXml: Imported XML cannot validate with the schema: The element 'Root' has invalid child element 'Bravo3' in namespace 'urn:wrong'. List of possible elements expected: 'Fox2, Bravo3'.",
+    ],
+    [
+        "=urn:ee a=urn:aa",
+        "",
+        "0 t a Doc;1 x a Bravo2;1 f - Alpha3",
+        r#"<a:Doc xmlns:a="urn:aa"><a:Bravo2>t</a:Bravo2><Alpha3>7</Alpha3></a:Doc>"#,
+        "XmlPortInvalidXml: Imported XML cannot validate with the schema: The element 'Doc' in namespace 'urn:aa' has invalid child element 'Alpha3'. List of possible elements expected: 'Bravo2' in namespace 'urn:aa' as well as 'Alpha3' in namespace 'urn:ee'.",
+    ],
+    [
+        "z_1=urn:cc a=urn:aa xs2=urn:cc",
+        "",
+        "0 x - Env;1 t - Lima2;2 a - Lima3;2 a - Golf4",
+        r#"<Env xmlns:z_1="urn:cc" xmlns:a="urn:aa" xmlns:xs2="urn:cc"><Lima2 Lima3="7" Golf4="7">t</Lima2></Env>"#,
+        "XmlPortInvalidXml: Imported XML cannot validate with the schema: The element cannot contain text. Content model is empty.",
+    ],
+    [
+        "=urn:ee xs2=urn:ee",
+        "",
+        "0 t - Doc;1 f xs2 Cargo2",
+        r#"<Doc xmlns:xs2="urn:ee"><xs2:Cargo2 xmlns:xs2="urn:dflt">7</xs2:Cargo2></Doc>"#,
+        "XmlPortMetadata: The Element <Cargo2> is expected by Min Occurs value: Once. Element received: <Doc>.",
+    ],
+    [
+        "Item=urn:aa",
+        "",
+        "0 x Item Env;1 x Item Alpha2;2 x Item Golf3;3 x Item Kilo4;4 a - Kilo5;1 t Item Mike6",
+        r#"<Item:Env xmlns:Item="urn:aa"><Item:Alpha2><Item:Golf3><Item:Kilo4 Kilo5="q" />w</Item:Golf3></Item:Alpha2><Item:Mike6 /></Item:Env>"#,
+        "XmlPortMetadata: The Element <Mike6> is expected by Min Occurs value: Once. Element received: <Item:Alpha2>.",
+    ],
+];
+
+#[test]
+fn the_rule_answers_what_bc_answered() {
+    for [entries, default, nodes, text, want] in CELLS {
+        assert_eq!(answer(&port(entries, default, nodes), text), *want, "{nodes}");
+    }
+}
+
+#[test]
+fn a_document_of_another_shape_is_left_to_main() {
+    let plain = port("ns1=urn:1", "", "0 x ns1 Root;1 x ns1 A;1 x ns1 B");
+    let root = |inner: &str| format!(r#"<ns1:Root xmlns:ns1="urn:1">{inner}</ns1:Root>"#);
+    assert_eq!(answer(&plain, &root("<ns1:A>t</ns1:A><ns1:B>t</ns1:B>")), "OK");
+    for inner in [
+        "<ns1:A>t</ns1:A>",
+        "<ns1:B>t</ns1:B><ns1:A>t</ns1:A>",
+        "<ns1:A>t</ns1:A><ns1:A>t</ns1:A><ns1:B>t</ns1:B>",
+        "<ns1:A>t</ns1:A>text<ns1:B>t</ns1:B>",
+    ] {
+        assert_eq!(answer(&plain, &root(inner)), "main", "{inner}");
+    }
+    // A `""` entry after a named one.
+    let late = port("ns1=urn:1 =urn:e", "", "0 x ns1 Root;1 x ns1 A");
+    assert_eq!(answer(&late, &root("<ns1:A>t</ns1:A>")), "main");
+}

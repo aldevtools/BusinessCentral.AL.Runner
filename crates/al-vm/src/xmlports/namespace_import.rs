@@ -422,7 +422,7 @@ pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Optio
     }
     let schemas = Schemas::build(port, top)?;
     schemas.compile()?;
-    let parsed = match al_builtins::xmlport::parse(text) {
+    let parsed = match al_builtins::xmlport::parse_prefixed_root(text, "", "") {
         Err(ReadFailure::RootInNamespace { prefix, ns, .. }) => {
             al_builtins::xmlport::parse_prefixed_root(text, &prefix, &ns)
         }
@@ -454,15 +454,19 @@ pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Optio
         Err(Stop::Unmeasured) => return Ok(None),
         Err(Stop::Error(error)) => stop_at(&mut root, &path, error),
     }
-    undeclare(&mut root);
+    keep_what_is_read(&mut root);
     Ok(Some(root))
 }
 
-fn undeclare(e: &mut Elem) {
+/// Drops the namespace declarations and the text of an element with child elements: its variable stays empty.
+fn keep_what_is_read(e: &mut Elem) {
     e.attrs.retain(|(n, _)| !is_declaration(n));
+    if elements_of(e).next().is_some() {
+        e.children.retain(|c| matches!(c, Node::Elem(_)));
+    }
     for c in e.children.iter_mut() {
         if let Node::Elem(c) = c {
-            undeclare(c);
+            keep_what_is_read(c);
         }
     }
 }
@@ -492,3 +496,6 @@ pub(super) fn stopped(e: &Elem) -> Option<Signal> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;
