@@ -205,7 +205,9 @@ fn cell_of_another_app_property(own: &OwnLayouts, added: &str) -> Option<bool> {
     let column = ["rdlc", "word", "excel"].iter().position(|k| *k == added)?;
     let (.., visible) = OTHER_APP_PROPERTY_CELLS
         .iter()
-        .find(|(default_layout, properties, _)| *default_layout == own.default_layout && *properties == own.properties)?;
+        .find(|(default_layout, properties, _)| {
+            *default_layout == own.default_layout && *properties == own.properties
+        })?;
     Some(visible.as_bytes()[column] == b'Y')
 }
 
