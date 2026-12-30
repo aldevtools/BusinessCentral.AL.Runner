@@ -122,8 +122,8 @@ pub struct CloseOutcome {
     /// A part's error reached the ModalPageHandler at its OK and closed the page: a lookup takes no row.
     part_raise_closed: bool,
     /// A part's error or a subscriber's veto ended the last close, and that close was the ModalPageHandler's OK or the
-    /// platform's after it.
-    part_error_ended_ok: bool,
+    /// platform's after it. `true`: a part's trigger had answered false before the error.
+    part_error_ended_ok: Option<bool>,
     /// `lookup_ok_assigned.rs` changed the answer for OK and the earlier rules did not answer OK (they answered "no OK" or refused), also
     /// where the new answer is "no OK". A close then raises this refusal when no handler takes the message of an OnQueryClosePage error, or when a subscriber of OnQueryClosePageEvent raises: what Business Central does then
     /// (`TestWrapped:MissingUIHandler` out of the action) is not reproduced. Cleared at each open.
@@ -131,12 +131,13 @@ pub struct CloseOutcome {
 }
 
 impl CloseOutcome {
-    pub fn part_error_ends_ok(&mut self) {
-        self.part_error_ended_ok = true;
+    pub fn part_error_ends_ok(&mut self, after_refusal: bool) {
+        self.part_error_ended_ok = Some(after_refusal);
     }
 
-    /// Whether `part_error_ends_ok` was called for the last close. `Page.GetRecord` reads it (`pages/page_get_record.rs`).
-    pub fn part_error_ended_ok(&self) -> bool {
+    /// What `part_error_ends_ok` was told for the last close, `None` when it was not called. `Page.GetRecord` reads it
+    /// (`pages/page_get_record.rs`).
+    pub fn part_error_ended_ok(&self) -> Option<bool> {
         self.part_error_ended_ok
     }
 
@@ -168,7 +169,7 @@ impl CloseOutcome {
     pub fn close_started(&mut self) -> bool {
         let raise_shown = std::mem::take(&mut self.part_raise_shown);
         let after_refused_ok = std::mem::take(&mut self.measured_ok) && (self.refused() || raise_shown);
-        self.part_error_ended_ok = false;
+        self.part_error_ended_ok = None;
         self.vetoed = false;
         self.vetoed_by_subscriber = false;
         after_refused_ok
@@ -321,7 +322,7 @@ impl CloseOutcome {
         self.test_closed_in_handler = false;
         self.measured_ok = false;
         self.part_raise_closed = false;
-        self.part_error_ended_ok = false;
+        self.part_error_ended_ok = None;
     }
 
     /// Whether a `TestPage.Close()` in the handler was vetoed; reading it clears it.

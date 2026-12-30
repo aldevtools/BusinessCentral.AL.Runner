@@ -90,6 +90,12 @@ codeunit 50102 "GR Tests"
     [Test] [HandlerFunctions('HDocument')] procedure Document_Raise()
     var P: Page "GR Document"; R: Record "GR Row";
     begin Fill('raise'); P.LookupMode(true); P.RunModal(); P.GetRecord(R); end;
+    [Test] [HandlerFunctions('HDocument')] procedure Document_RefuseThenSubscriberRaises()
+    var P: Page "GR Document"; R: Record "GR Row";
+    begin
+        Fill('refuseraise'); P.LookupMode(true); P.RunModal(); P.GetRecord(R);
+        if R.Id <> 4 then Error('%1, expected 4', R.Id);
+    end;
     [ModalPageHandler] procedure HDocument(var P: TestPage "GR Document")
     begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
     [ModalPageHandler] procedure HList(var P: TestPage "GR List")
@@ -103,7 +109,7 @@ codeunit 50102 "GR Tests"
 #[test]
 fn get_record_after_a_part_error_or_veto_is_served_on_a_card_without_a_repeater_only() {
     let outcomes = outcomes_in(SRC, "GR Tests");
-    assert_eq!(outcomes.len(), 13);
+    assert_eq!(outcomes.len(), 14);
     let mut wrong = Vec::new();
     for (name, outcome) in outcomes {
         // A Card keeps the current row. On a List a trigger's false answer, alone or followed by what the handler never
@@ -111,7 +117,10 @@ fn get_record_after_a_part_error_or_veto_is_served_on_a_card_without_a_repeater_
         let refused = !name.starts_with("Card_")
             && !matches!(
                 name.as_str(),
-                "List_Refuse" | "List_RefuseThenSubscriberRaisesEmpty" | "List_RefuseThenSubscriberVetoes"
+                "List_Refuse"
+                    | "List_RefuseThenSubscriberRaisesEmpty"
+                    | "List_RefuseThenSubscriberVetoes"
+                    | "Document_RefuseThenSubscriberRaises"
             );
         let ok = if refused {
             matches!(&outcome, Outcome::NotRun(why) if format!("{why:?}").contains("GetRecord"))

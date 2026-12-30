@@ -296,6 +296,22 @@ codeunit 78751 "NPC End Tests"
         Doc.GetRecord(Row);
     end;
 
+    // Main's answer is kept: main does not run the subscriber after the trigger's false answer.
+    [Test]
+    [HandlerFunctions('PickDocument')]
+    procedure GetRecord_DocumentAfterRefusalThenSubscriberRaise()
+    var
+        Doc: Page "NPC End Document";
+        Row: Record "NPC End Row";
+    begin
+        Arm('refuseraise');
+        Doc.LookupMode(true);
+        Doc.RunModal();
+        Doc.GetRecord(Row);
+        if Row.Id <> 2 then
+            Error('row %1', Row.Id);
+    end;
+
     [ModalPageHandler]
     procedure PickDocument(var Doc: TestPage "NPC End Document")
     begin

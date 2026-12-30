@@ -54,4 +54,5 @@ NPC End Tests::GetRecord_AfterRaise	REFUSED Page.GetRecord after a part's error 
 NPC End Tests::GetRecord_CardAfterRaise	ASSUMED part-close-order-last-first,ran-after-refused-step (corpus PR 2985): "LT MXS Close Matrix"/PageLookup_TS_MH (host 1) gives the current row; a standalone probe measured the same with a value the handler changed
 NPC End Tests::GetRecord_AfterRefusalThenSubscriberRaise	REFUSED Page.GetRecord after a part's error or veto at the OK, of a page other than a Card without a repeater (not pinned)
 NPC End Tests::GetRecord_CardAfterRefusalThenSubscriberRaise	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/PageLookup_SR_MH (host 1): the current row
+NPC End Tests::GetRecord_DocumentAfterRefusalThenSubscriberRaise	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/PageLookup_SR_MH (hosts 9 to 12): the current row, which is main's answer and is kept
 NPC End Tests::GetRecord_DocumentAfterRaise	REFUSED Page.GetRecord after a part's error or veto at the OK, of a page other than a Card without a repeater (not pinned)

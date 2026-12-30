@@ -170,7 +170,7 @@ impl Session {
             }
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
                 Err(Signal::Error(e)) if self.part_raise_measured(route, asked, &e) => {
-                    st.borrow_mut().close.part_error_ends_ok();
+                    st.borrow_mut().close.part_error_ends_ok(false);
                     return self.part_close_raised(st, e, asked);
                 }
                 Err(Signal::Error(_)) => {
@@ -191,7 +191,7 @@ impl Session {
                     Err(Signal::Error(e)) if self.part_raise_measured(route, asked, &e) => {
                         // Error('') after a trigger's false answer shows nothing, so that answer is what ended the OK.
                         if !(refused && is_empty_error(&e)) {
-                            st.borrow_mut().close.part_error_ends_ok();
+                            st.borrow_mut().close.part_error_ends_ok(refused);
                         }
                         return self.part_close_raised(st, e, asked);
                     }
@@ -222,7 +222,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.close.vetoed_by_part();
             if route == Some(Route::ModalOk) && !refused {
-                s.close.part_error_ends_ok();
+                s.close.part_error_ends_ok(false);
             }
             return Ok(false);
         }

@@ -114,13 +114,14 @@ impl Session {
         }
         // Served on a Card without a repeater, which keeps the current row (corpus PR 2985, LT MXS Close Matrix: PageLookup_V,
         // _TS_MH, _SA_MH and _SR_MH, hosts 1 to 4, the Cards). Every other page is refused (runner issue 12511): with a
-        // repeater BC hands back another row. A trigger's false answer alone does not set the mark and keeps the current
-        // row, also with a repeater, where that is wrong.
-        if st.borrow().close.part_error_ended_ok() {
+        // repeater BC hands back another row. One answer of main is kept: where a trigger had answered false before a
+        // subscriber's error, a page without a repeater gives the current row. A trigger's false answer alone does not set
+        // the mark and keeps the current row, also with a repeater, where that is wrong.
+        let ended = st.borrow().close.part_error_ended_ok();
+        if let Some(after_refusal) = ended {
             // A page that declares no PageType is a Card.
             let card = matches!(self.page_type(st), None | Some(al_ir::PageType::Card));
-            let measured = card && !self.has_own_repeater(st);
-            if !measured {
+            if self.has_own_repeater(st) || !(card || after_refusal) {
                 return unsupported(
                     "Page.GetRecord after a part's error or veto at the OK, of a page other than a Card without a repeater (not pinned)",
                 );
