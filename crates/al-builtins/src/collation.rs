@@ -92,8 +92,16 @@ fn spelling(t: &str) -> impl Iterator<Item = char> + Clone + '_ {
 /// Code, which holds `SS`, never has the tie of `ß` (corpus:"Filter Collation Nordic"/Equality_Database_Expansions). The same on a
 /// Code and on a temporary record: corpus-pr3114:"Filter Collation Pairs"/CodePrimaryKeyPairs,
 /// corpus-pr3114:"Filter Collation Pairs"/TemporaryTextPrimaryKeyPairs, corpus-pr3114:"Filter Collation Pairs"/TemporaryCodeSecondaryKeyPairs.
+/// The caller does not know the record, so every tie of two spellings carries the mark of assumption `latin-accent-order`.
 pub fn same_spelling(a: &str, b: &str) -> bool {
-    a == b || (!(a.is_ascii() && b.is_ascii()) && spelling(a).eq(spelling(b)))
+    if a == b {
+        return true;
+    }
+    let tie = !(a.is_ascii() && b.is_ascii()) && spelling(a).eq(spelling(b));
+    if tie {
+        assume_letters();
+    }
+    tie
 }
 
 /// The order of two different accents on one letter; `None` when `rule` does not know it.
@@ -336,9 +344,11 @@ fn weights(t: &str, rule: Rule) -> impl Iterator<Item = Weight> + Clone + '_ {
 
 fn compare_general(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
     let order = compare_levels(a, b, rule)?;
-    // An answer the key order gave before assumption `latin-accent-order` does not rest on it.
-    if rule == Rule::Key && (holds_assumed(a) || holds_assumed(b)) && compare_levels(a, b, Rule::Unassumed) != Ok(order)
-    {
+    // An answer the key order gave before assumption `latin-accent-order` does not rest on it; a tie of two spellings does
+    // ([`same_spelling`]).
+    let tie = order == Ordering::Equal;
+    let assumed = || holds_assumed(a) || holds_assumed(b);
+    if rule == Rule::Key && (tie || (assumed() && compare_levels(a, b, Rule::Unassumed) != Ok(order))) {
         assume_letters();
     }
     Ok(order)

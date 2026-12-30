@@ -27,6 +27,10 @@ mod key;
 #[cfg(test)]
 mod key_value_tests;
 mod order_carry;
+mod ordered;
+use ordered::Ordered;
+#[cfg(test)]
+mod ordered_tests;
 mod replace;
 mod row_changes;
 mod row_marks;
@@ -137,7 +141,7 @@ struct OrderEntry {
     rows: usize,
     /// The fields of the key the order is of: an ad-hoc key can take the slot of an earlier one.
     fields: Vec<usize>,
-    order: std::rc::Rc<Vec<OrderKey>>,
+    order: std::rc::Rc<Ordered<OrderKey>>,
     /// A read used this order since it was cached, so a write carries it (`order_carry`).
     used: bool,
 }
@@ -1383,7 +1387,13 @@ impl MemStore {
     }
 
     /// The order of key `key` that `order_of` cached for the table as it is now, without sorting; `None` when none fits.
-    fn cached_order(&self, slot: &Slot, key: usize, t: &TableDef, table: &Table) -> Option<std::rc::Rc<Vec<OrderKey>>> {
+    fn cached_order(
+        &self,
+        slot: &Slot,
+        key: usize,
+        t: &TableDef,
+        table: &Table,
+    ) -> Option<std::rc::Rc<Ordered<OrderKey>>> {
         let shape = self.stamp_of(slot, &self.shapes);
         let ck = (slot.clone(), key);
         let moved = self.moves.get(&ck).copied().unwrap_or(0);
@@ -1399,7 +1409,7 @@ impl MemStore {
     }
 
     /// The primary keys of `table` in the order of key `key`, kept while the shape of the table stays.
-    fn order_of(&self, slot: &Slot, key: usize, t: &TableDef, table: &Table) -> std::rc::Rc<Vec<OrderKey>> {
+    fn order_of(&self, slot: &Slot, key: usize, t: &TableDef, table: &Table) -> std::rc::Rc<Ordered<OrderKey>> {
         if let Some(order) = self.cached_order(slot, key, t, table) {
             return order;
         }
@@ -1409,12 +1419,10 @@ impl MemStore {
         ORDER_BUILDS.with(|n| n.set(n.get() + 1));
         let mut rows: Vec<(&Key, &Row)> = table.keyed_rows().collect();
         let by = KeyOrder::sorting(t, key);
-        rows.sort_by(|a, b| by.cmp_rows(a.1, b.1));
-        let order = std::rc::Rc::new(
-            rows.into_iter()
-                .map(|(k, _)| std::rc::Rc::new(k.clone()))
-                .collect::<Vec<_>>(),
-        );
+        let order = std::rc::Rc::new(Ordered::built(|| {
+            rows.sort_by(|a, b| by.cmp_rows(a.1, b.1));
+            rows.into_iter().map(|(k, _)| std::rc::Rc::new(k.clone())).collect()
+        }));
         // The orders of each key used last: the snapshot's and those of the latest writes.
         let mut cache = self.order_cache.borrow_mut();
         let kept = cache.entry(ck).or_default();

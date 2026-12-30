@@ -3,7 +3,11 @@
 //! Layout: a sorted spine of `Arc`-shared chunks, each a sorted vector of at most [`MAX`] entries. A clone shares the
 //! spine; the first write on either side copies the spine (one pointer per chunk) and the one chunk it touches.
 //! Written for the shared test-data snapshot in `memory.rs` (tests fork from a baseline and change a few rows).
+//!
+//! The map keeps the assumption marks its order rests on ([`PMap::order_marks`]): those made while an entry was compared
+//! with its neighbors. When no two neighbors rest on a mark, no two entries do.
 
+use al_builtins::assumptions::{HitBits, add_hit_bits, with_marks_apart};
 use std::ops::Bound;
 use std::ops::RangeBounds;
 use std::sync::Arc;
@@ -21,6 +25,7 @@ type Chunk<K, V> = Vec<Arc<(K, V)>>;
 pub struct PMap<K, V> {
     spine: Arc<Vec<Arc<Chunk<K, V>>>>,
     len: usize,
+    marks: HitBits,
 }
 
 impl<K, V> Clone for PMap<K, V> {
@@ -28,6 +33,7 @@ impl<K, V> Clone for PMap<K, V> {
         PMap {
             spine: self.spine.clone(),
             len: self.len,
+            marks: self.marks,
         }
     }
 }
@@ -37,6 +43,7 @@ impl<K, V> Default for PMap<K, V> {
         PMap {
             spine: Arc::new(Vec::new()),
             len: 0,
+            marks: HitBits::EMPTY,
         }
     }
 }
@@ -52,6 +59,11 @@ impl<K, V> PMap<K, V> {
 
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+
+    /// The assumption marks the order of the entries rests on. They stay when an entry is removed, until the map is empty.
+    pub fn order_marks(&self) -> HitBits {
+        self.marks
     }
 
     /// Whether the two maps share their storage (a clone nobody has written to since).
@@ -163,8 +175,13 @@ impl<K: Ord + Clone, V: Clone> PMap<K, V> {
             self.len = 1;
             return None;
         }
-        let ci = self.chunk_of(&k);
-        let found = self.spine[ci].binary_search_by(|e| e.0.cmp(&k));
+        // The search meets both neighbors of the place it finds.
+        let ((ci, found), marks) = with_marks_apart(|| {
+            let ci = self.chunk_of(&k);
+            (ci, self.spine[ci].binary_search_by(|e| e.0.cmp(&k)))
+        });
+        self.marks = self.marks | marks;
+        add_hit_bits(marks);
         let spine = Arc::make_mut(&mut self.spine);
         let chunk = Arc::make_mut(&mut spine[ci]);
         match found {
@@ -188,6 +205,9 @@ impl<K: Ord + Clone, V: Clone> PMap<K, V> {
         let chunk = Arc::make_mut(&mut spine[ci]);
         let (_, v) = Arc::try_unwrap(chunk.remove(i)).unwrap_or_else(|a| (*a).clone());
         self.len -= 1;
+        if self.len == 0 {
+            self.marks = HitBits::EMPTY;
+        }
         let n = chunk.len();
         if n == 0 {
             spine.remove(ci);
@@ -226,14 +246,18 @@ impl<K: Ord + Clone, V: Clone> FromIterator<(K, V)> for PMap<K, V> {
     /// Later entries win over earlier ones with an equal key.
     fn from_iter<I: IntoIterator<Item = (K, V)>>(it: I) -> Self {
         let mut all: Vec<(K, V)> = it.into_iter().collect();
-        all.sort_by(|a, b| a.0.cmp(&b.0));
-        let mut sorted: Vec<(K, V)> = Vec::with_capacity(all.len());
-        for e in all {
-            match sorted.last_mut() {
-                Some(last) if last.0 == e.0 => *last = e,
-                _ => sorted.push(e),
+        // The caller reads no order here: the marks are the map's alone.
+        let (sorted, marks) = with_marks_apart(|| {
+            all.sort_by(|a, b| a.0.cmp(&b.0));
+            let mut sorted: Vec<(K, V)> = Vec::with_capacity(all.len());
+            for e in all {
+                match sorted.last_mut() {
+                    Some(last) if last.0 == e.0 => *last = e,
+                    _ => sorted.push(e),
+                }
             }
-        }
+            sorted
+        });
         let len = sorted.len();
         let mut spine = Vec::with_capacity(len / FILL + 1);
         let mut rest = sorted.into_iter();
@@ -247,6 +271,7 @@ impl<K: Ord + Clone, V: Clone> FromIterator<(K, V)> for PMap<K, V> {
         PMap {
             spine: Arc::new(spine),
             len,
+            marks,
         }
     }
 }

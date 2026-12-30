@@ -8,7 +8,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::value::RtType;
 
 /// A table with the Text key `Name` and the Code field `Tag`, keyed by `Name` (0) and by `Tag` (1).
-fn names() -> TableDef {
+pub(super) fn names() -> TableDef {
     let f = |id, name: &str, ty| FieldDef {
         id,
         name: name.into(),
@@ -29,7 +29,7 @@ fn names() -> TableDef {
 }
 
 /// A store holding a row per (name, tag); `database`: the store of normal records, else of a temporary one.
-fn store(rows: &[(&str, &str)], database: bool) -> MemStore {
+pub(super) fn store(rows: &[(&str, &str)], database: bool) -> MemStore {
     let mut s = if database {
         MemStore::default().as_database()
     } else {
@@ -46,7 +46,7 @@ fn store(rows: &[(&str, &str)], database: bool) -> MemStore {
     s
 }
 
-fn filter(field: usize, expr: FilterExpr) -> FieldFilter {
+pub(super) fn filter(field: usize, expr: FilterExpr) -> FieldFilter {
     FieldFilter {
         equal_ends: None,
         lang: al_builtins::filter::filter_language(),
@@ -56,7 +56,7 @@ fn filter(field: usize, expr: FilterExpr) -> FieldFilter {
     }
 }
 
-fn first(s: &MemStore, key: usize, filters: &[FieldFilter]) -> Result<Option<Row>, StoreError> {
+pub(super) fn first(s: &MemStore, key: usize, filters: &[FieldFilter]) -> Result<Option<Row>, StoreError> {
     s.next(
         &cx("C"),
         &names(),
@@ -69,7 +69,7 @@ fn first(s: &MemStore, key: usize, filters: &[FieldFilter]) -> Result<Option<Row
     )
 }
 
-fn text(t: &str) -> Value {
+pub(super) fn text(t: &str) -> Value {
     Value::Text(t.into())
 }
 
