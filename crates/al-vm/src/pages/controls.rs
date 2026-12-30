@@ -52,10 +52,9 @@ impl Session {
         self.start_header_refill(st, idx)?;
         let writes_before = self.write_mark().0;
         let no_row = self.get_record_only_no_row(st, idx)?;
-        let r = match (
-            self.control_set_value_now(st, idx, args),
-            self.pages.set_value_insert_error.take(),
-        ) {
+        let set = self.control_set_value_now(st, idx, args);
+        self.vetoed_insert_value_written(st, set.is_ok());
+        let r = match (set, self.pages.set_value_insert_error.take()) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
             (Ok(_), None) if no_row => Err(row_not_found()),
             (r, _) => r,
@@ -226,9 +225,13 @@ impl Session {
     }
 
     /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
-    /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
-    /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
+    /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), the
+    /// insert on a key that is stored already (`insert_on_stored_key.rs`), and two errors raised once the value is written: the insert on the row OnOpenPage inserted
+    /// (`set_value_insert_hits_onopenpage_row`) and a vetoed insert whose row the page keeps (`vetoed_insert.rs`).
     pub(super) fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        if let Some(refused) = self.set_value_after_refused_key(st, idx) {
+            return Err(refused);
+        }
         let writes = self.write_mark();
         let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
         let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
@@ -239,12 +242,16 @@ impl Session {
             return Err(self.insert_trigger_error(st, e, writes)?);
         }
         match activated {
+            Err(e) if Self::vetoed_insert_awaits_value(st) => {
+                self.pages.set_value_insert_error = Some(e);
+                Ok(())
+            }
             Err(Signal::Error(e)) => match self.set_value_insert_hits_onopenpage_row(st, &e)? {
                 Some(signal) => {
                     self.pages.set_value_insert_error = Some(signal);
                     Ok(())
                 }
-                None => Err(Signal::Error(e)),
+                None => Err(self.set_value_insert_on_stored_key(st, &e)?.unwrap_or(Signal::Error(e))),
             },
             other => other,
         }
@@ -1212,7 +1219,7 @@ impl Session {
                 // An error of the table's validation (its trigger, the length of the text) carries TestValidation
                 // (corpus:"LT P81 Page Validate"/TestPage_SetValue_NegativeQty_TableTriggerRaises,
                 // TestPage_SetValue_NameTooLong).
-                let refusal = refuse_bound(e.message.clone());
+                let refusal = self.onvalidate_refusal(st, idx, &e.message, suffix, frame);
                 if matches!(refusal, Signal::Error(_)) {
                     st.borrow_mut().trigger_errors.push((idx, e.message));
                 }
@@ -1402,7 +1409,7 @@ impl Session {
         let st = &c.page;
         let m = method.method();
         self.drop_client_place(st, m, !args.is_empty());
-        if let Some(v) = self.answer_after_swallowed_part_save(st, m, Some(&c.target), args)? {
+        if let Some(v) = self.answer_after_lost_row(st, m, Some(&c.target), args)? {
             return Ok(v);
         }
         let field_read = m == PageMethod::Value && args.is_empty();

@@ -224,7 +224,7 @@ impl Session {
         part.is_some() && st.borrow().host.as_ref().map(|&(_, i)| i) == part
     }
 
-    fn target_kind(&self, st: &St, target: Option<&ControlTarget>) -> Option<ir::ControlKind> {
+    pub(super) fn target_kind(&self, st: &St, target: Option<&ControlTarget>) -> Option<ir::ControlKind> {
         match target {
             Some(&ControlTarget::Control(idx)) => Some(page_of(&self.engine(), st).controls[idx].kind.clone()),
             _ => None,

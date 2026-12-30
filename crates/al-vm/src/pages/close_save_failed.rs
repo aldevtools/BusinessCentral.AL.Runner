@@ -110,6 +110,8 @@ const SOURCES: &[(&str, Source, &[Row])] = &[
     ("TestField", Source::TestField, &[Row::Changed, Row::New]),
     // GE_InsertDup_*_SecondClose; a changed row, corpus PR 2507 TC_List_N_C_EXISTS_NONE_E.
     ("DB:RecordExists", Source::Plain, &[Row::Changed, Row::New]),
+    // OnModifyRecord code wrote the row through another record variable (corpus PR 3020, draft.rs `written_by_trigger`).
+    ("DB:RecordChanged", Source::Plain, &[Row::Changed]),
 ];
 
 /// The kind of the failing save's error code, if it was measured on this row.
@@ -490,8 +492,8 @@ impl Session {
         self.pages.close_save_error = None;
         {
             let mut s = st.borrow_mut();
-            if s.close.save_failed_assumed() {
-                assume(Assumption::CloseSaveErrorPageTypes);
+            if let Some(by) = s.close.save_failed_assumption() {
+                assume(by);
             }
             s.close.save_failure_cleared();
             s.dirty = false;
@@ -503,6 +505,11 @@ impl Session {
     /// A page whose failed save at Close was on a page type only the probe measured forgets the failure: a later call the
     /// probe did not measure, and a new open, are as on a page that never failed. `true` when it did.
     pub(super) fn forget_assumed_failed_save(&self, st: &St) -> bool {
+        // The insert of a part's new row holds the host (`insert_on_stored_key.rs`): a call on the part ends that too.
+        let root = Self::tree_root(st).0;
+        if !Rc::ptr_eq(&root, st) && root.borrow().close.save_failed_at_set_value() {
+            return self.forget_assumed_failed_save(&root);
+        }
         let assumed = {
             let s = st.borrow();
             s.close.save_failed() && s.close.save_failed_assumed()
@@ -580,8 +587,8 @@ impl Session {
                     method.method()
                 ));
             }
-            if c.page.borrow().close.save_failed_assumed() {
-                assume(Assumption::CloseSaveErrorPageTypes);
+            if let Some(by) = c.page.borrow().close.save_failed_assumption() {
+                assume(by);
             }
         }
         self.refuse_after_list_edit_back_control(c, method.method())?;

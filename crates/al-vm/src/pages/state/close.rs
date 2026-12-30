@@ -5,6 +5,7 @@
 //! `CloseOutcome`, field `PageState::close`.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use al_builtins::assumptions::Assumption;
 use std::num::NonZeroU64;
 
 /// The last error a close that OnQueryClosePage refused with false leaves (`FormCloseNotAllowed`; texts and citations at the
@@ -96,8 +97,8 @@ pub struct CloseOutcome {
     save_failed: bool,
     /// The save failed at a SetValue instead (`insert_failed_at_set_value`): only a field read and Close are pinned after it.
     save_failed_at_set_value: bool,
-    /// The page that failed to save is of a type only the open probe measured (assumption `close-save-error-page-types`): the
-    /// steps after the failed Close, also in a later test method for a page that lives in the test codeunit, are flagged.
+    /// Only an open probe measured the failure (`save_failed_assumption`): the steps after it, also in a later test method for
+    /// a page that lives in the test codeunit, are flagged.
     save_failed_assumed: bool,
     /// The control the failed Close wrote last, and how many corrections of it the page accepted since: the probe measured one
     /// (`take_assumed_correction`).
@@ -288,6 +289,22 @@ impl CloseOutcome {
     pub fn insert_failed_at_set_value(&mut self) {
         self.save_failed = true;
         self.save_failed_at_set_value = true;
+    }
+
+    /// The insert at a SetValue failed on a row stored with its key (`insert_on_stored_key.rs`): Close runs no trigger and no
+    /// save, and any other call than a field read forgets the failure.
+    pub fn insert_on_stored_key(&mut self) {
+        self.insert_failed_at_set_value();
+        self.save_failed_assumed = true;
+    }
+
+    /// The assumption a call on the page with the failed save passes; `None` on a pinned one.
+    pub fn save_failed_assumption(&self) -> Option<Assumption> {
+        self.save_failed_assumed.then_some(if self.save_failed_at_set_value {
+            Assumption::PageTriggerAnswerStartsYes
+        } else {
+            Assumption::CloseSaveErrorPageTypes
+        })
     }
 
     /// The failed save no longer holds the page.

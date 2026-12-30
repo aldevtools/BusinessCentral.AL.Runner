@@ -453,7 +453,7 @@ impl Session {
                     let v = self.run_special(&chunk.specials[s as usize], f, nl)?;
                     set(&mut f.locals[d as usize], v);
                 }
-                Op::Assume { a } => al_builtins::assumptions::assume(a),
+                Op::Assume { a } => self.assume_in_body(a),
                 Op::Jump { t } => pc = t as usize,
                 Op::JumpIfNot { a, t } => {
                     let c = ops::truthy(&f.locals[a as usize])?;

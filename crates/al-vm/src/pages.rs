@@ -357,6 +357,7 @@ mod gotokey_find;
 pub(crate) mod handler_statements;
 mod held_page_part;
 mod host_follows;
+mod insert_on_stored_key;
 mod inserted_rows;
 mod leave_new_line;
 mod list_factbox_new_line;
@@ -377,6 +378,7 @@ mod lookup_start;
 mod lookup_trigger;
 mod marked_only_action;
 mod marked_refill_goto;
+mod measured_save;
 mod modal_after_action;
 mod modal_answer;
 mod modify_denied;
@@ -458,6 +460,7 @@ mod post_left_new_line;
 mod provider_hidden;
 mod read_page_again;
 mod record_trigger_answer;
+pub(crate) use record_trigger_answer::{preset_trigger_answer, starts_yes};
 mod refill;
 mod refresh_new_line;
 mod rows;
@@ -479,6 +482,8 @@ mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod validation_left;
+mod vetoed_edit;
+mod vetoed_insert;
 mod walk_parts;
 pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
@@ -777,10 +782,7 @@ impl Session {
                 if n == name && self.request_ext_trigger_runs(st, name) {
                     let inst = self.owner_instance(st, Some(*e));
                     match self.page_call(st, *e, *r, inst, args.clone()) {
-                        Ok((Value::Boolean(b), _)) if has_value_exit(&engine.program.objects[*e].routines[*r].body) => {
-                            self.pages.ext_answers.push(b)
-                        }
-                        Ok(_) => {}
+                        Ok((v, _)) => self.note_ext_trigger_answer(name, (*e, *r), v),
                         Err(err) => {
                             self.pages.failed_trigger = None;
                             result = Err(err);
@@ -1039,26 +1041,36 @@ impl Session {
             .map(|(_, r)| *r);
         self.pages.ext_vetoed = false;
         self.pages.own_exited = false;
-        self.pages.named_false_insert = false;
+        self.pages.ext_preset = false;
+        self.pages.stale_row = name == "onmodifyrecord" && self.unmeasured_stale_row(st)?;
+        // Measured before the trigger, so that a row the trigger stores itself does not count.
+        let measure = self.measure_save(st, name)?;
+        (self.pages.unmeasured_save, self.pages.unmeasured_answers) = measure;
+        self.pages.preset_ran = false;
         let v = self.page_trigger(st, name, args)?;
+        (self.pages.unmeasured_save, self.pages.unmeasured_answers) = measure; // The trigger's code can save another page.
         let own = self.own_record_trigger_answer(st, name, routine, v)?;
         // OnInsertRecord and OnModifyRecord of the page extensions: all of them run, the page's first, whatever the others
         // answered, and one false answer of an extension vetoes the insert or the modify (testpage/
         // corpus:"LT UE Trigger Tests" NewRow_FirstExtensionAnswersFalse, ModifyRow_SecondExtensionAnswersFalse; awaiting the corpus pin).
         let exts = std::mem::take(&mut self.pages.ext_answers);
-        if exts.is_empty() {
-            return Ok(own);
-        }
         // Pinned by corpus:"LT UE Trigger Tests" (was assumption `pageext-record-trigger-answers`).
-        if exts.contains(&false) {
-            self.pages.ext_vetoed = true;
-            return Ok(Some(false));
-        }
-        // The page's own false with every extension answering true is not pinned with extensions present.
-        if own == Some(false) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageExtRecordTriggerPageFalse);
-        }
-        Ok(Some(own.unwrap_or(true)))
+        self.pages.ext_vetoed = exts.contains(&false);
+        let answer = match exts.is_empty() {
+            true => own,
+            false if self.pages.ext_vetoed => Some(false),
+            false => {
+                // The page's own false with every extension answering true is not pinned with extensions present.
+                if own == Some(false) {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::PageExtRecordTriggerPageFalse,
+                    );
+                }
+                Some(own.unwrap_or(true))
+            }
+        };
+        self.mark_preset_save(st, name, answer);
+        Ok(answer)
     }
 
     /// `OnQueryClosePage` of a page and of the extensions that declare it: all of them run, the page's first
@@ -1090,19 +1102,19 @@ impl Session {
         for (obj, routine, owner) in calls {
             let r = &engine.program.objects[obj].routines[routine];
             // A named return value the page's own trigger assigned and did not `exit` with is its answer: `Result := false`
-            // and the end of the trigger refuse the close (corpus:page:"LT QCR Named FalseFall"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed; the lowering
-            // makes an unassigned one Yes). In a page extension's trigger that is not pinned.
-            let named = r.ret_local.is_some();
-            let states = has_value_exit(&r.body) || (named && owner.is_none());
+            // and the end of the trigger refuse the close (corpus:page:"LT QCR Named FalseFall"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed). In a page
+            // extension's trigger without an `exit(value)` that No is not pinned yet (corpus PR 3020).
+            let states = has_value_exit(&r.body) || owner.is_none();
             let inst = self.owner_instance(st, owner);
             match self.page_call(st, obj, routine, inst, args.clone()) {
-                Ok((Value::Boolean(false), _)) if named && !states => {
-                    failure = Some(Signal::Unsupported(
-                        "a page extension's OnQueryClosePage that ends with its named return value set to false (not pinned)".into(),
-                    ));
-                    break;
+                Ok((Value::Boolean(b), _)) if states || !b => {
+                    if !states {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::PageTriggerAnswerStartsYes,
+                        );
+                    }
+                    answers.push(b)
                 }
-                Ok((Value::Boolean(b), _)) if states => answers.push(b),
                 Ok(_) => {}
                 Err(e) => {
                     failure = Some(e);
@@ -1416,24 +1428,10 @@ impl Session {
 
 /// Whether any statement of `body` executes `exit(value)`.
 pub(super) fn has_value_exit(body: &[ir::Stmt]) -> bool {
-    any_exit(body, true)
+    ir::walk::any_exit(body, true)
 }
 
 /// Whether any statement of `body`, nested ones included, executes `exit`, with a value or without.
 pub(super) fn has_exit(body: &[ir::Stmt]) -> bool {
-    any_exit(body, false)
-}
-
-fn any_exit(body: &[ir::Stmt], with_value: bool) -> bool {
-    use ir::Stmt;
-    body.iter().any(|s| match s {
-        Stmt::Exit(v) => v.is_some() || !with_value,
-        Stmt::If(_, a, b) => any_exit(a, with_value) || any_exit(b, with_value),
-        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => any_exit(b, with_value),
-        Stmt::For { body, .. } | Stmt::Foreach { body, .. } => any_exit(body, with_value),
-        Stmt::Case {
-            branches, otherwise, ..
-        } => branches.iter().any(|(_, b)| any_exit(b, with_value)) || any_exit(otherwise, with_value),
-        _ => false,
-    })
+    ir::walk::any_exit(body, false)
 }

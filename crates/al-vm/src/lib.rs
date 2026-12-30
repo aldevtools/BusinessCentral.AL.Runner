@@ -2537,6 +2537,7 @@ impl Session {
                 locals.push(v);
             }
         }
+        pages::preset_trigger_answer(r, self.pages.unmeasured_save, &mut locals);
         let mut args = args;
         // The call whose by-value arguments `blob_transfer::Argument` measures.
         let measured_call =
@@ -2768,9 +2769,8 @@ impl Session {
         self.depth -= usize::from(is_try);
         self.tx.commit_behavior = saved_commit_behavior;
         self.end_trap_scope(&frame, r.params, &r.by_var);
-        if let Some(why) = self.end_unpinned_page_scope(&frame, r.params, &r.by_var) {
-            self.fault_site_lost = true;
-            outcome = Err(Signal::unsupported(why));
+        if let Some(e) = self.end_unpinned_page_scope(&frame, r.params, &r.by_var, &outcome) {
+            outcome = Err(e);
         }
         outcome =
             al_builtins::placeholder_output::refuse_unanswered(self.close_test_pages_at_test_end(&frame, r, outcome));
@@ -2799,6 +2799,7 @@ impl Session {
             // values (codeunits/procedures/P69ProcResultField.al:424-480 RN_BareExit_ReturnsRecord, RnNoExit; al-runner
             // issue 5757).
             (Some(t @ RtType::Record(..)), None, None) => self.default_value(t),
+            (Some(_), None, None) if pages::starts_yes(r) => Value::Boolean(true),
             (Some(t), None, None) => Value::default_for(t),
             (None, _, _) => Value::Null,
         };

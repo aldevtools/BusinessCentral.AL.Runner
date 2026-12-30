@@ -1,0 +1,126 @@
+# axis	value	cell
+preset: trigger	onqueryclosepage	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExit_Closes
+preset: trigger	oninsertrecord	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_BareExitBesideValueExit_Saves
+preset: trigger	onmodifyrecord	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_BareExitBesideValueExit_Saves
+preset: trigger	ondeleterecord	NOT MEASURED no TestPage call deletes a row
+preset: object of the trigger	page	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExit_Closes
+preset: object of the trigger	page extension	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_BareExitOnPageAndExtension_Saves
+preset: object of the trigger	request page	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExitOnRequestPage_RunsTheReport
+preset: form of a bare exit	last statement	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExit_Closes
+preset: form of a bare exit	inside if	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExitInIf_Closes
+preset: value exit in the body	present	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_BareExitBesideValueExit_Saves
+preset: value exit in the body	absent	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_OnlyABareExit_Saves
+preset: use of the named return value	read	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_NamedReadFirst_ReadsYes
+preset: use of the named return value	passed by var	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedPassedByVar_ReadsYes
+preset: use of the named return value	assigned in a branch not taken	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedAssignmentNotRun_Saves
+preset: use of the named return value	assigned itself	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedAssignedItself_Saves
+preset: use of the named return value	exit with itself	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_NamedExitWithItself_Saves
+exit not run: page type	Card	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyOnlyRowNext
+exit not run: page type	List	corpus-pr3020:"PTA Trigger Answer Tests"/CondListModifyNext
+exit not run: open mode	edit	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: open mode	new	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
+exit not run: open mode	view	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyOpenView
+exit not run: save by	Close	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: save by	Next	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyLastNext
+exit not run: save by	action	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyAction
+exit not run: GoToKey found no row	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: GoToKey found no row	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondGoToKeyMissClose
+exit not run: body writes a record	no	corpus-pr3020:"PTA Trigger Answer Tests"/CondModifyAction
+exit not run: body writes a record	changes Rec	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: body writes a record	another row	corpus-pr3020:"PTA Trigger Answer Tests"/CondTouchEdit
+exit not run: stored row changed by test code	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondEdit
+exit not run: stored row changed by test code	yes	corpus-pr3020:"PTA Trigger Answer Tests"/CondStoredRowChangedEdit
+exit not run: earlier call raised	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
+exit not run: earlier call raised	yes	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardUnnamedTrigger
+exit not run: insert trigger stored the row	no	corpus-pr3020:"PTA Trigger Answer Tests"/SideCondNew
+exit not run: insert trigger stored the row	yes	corpus-pr3020:"PTA Trigger Answer Tests"/InsSelfCondNew
+value left in the named return value	var argument set false	corpus-pr3020:"PTA Trigger Rule Tests"/ModifyVarSetFalseOnPage
+value left in the named return value	var argument negated	corpus-pr3020:"PTA Trigger Rule Tests"/ModifyVarNegateOnPage
+value left in the named return value	Clear(Ok)	corpus-pr3020:"PTA Trigger Rule Tests"/ModifyClearOnPage
+value left in the named return value	Ok := false then bare exit	corpus-pr3020:"PTA Trigger Rule Tests"/ModifySetFalseBareExitOnPage
+before the answer	own Rec.Modify	corpus-pr3020:"PTA Trigger Rule Tests"/OwnModifyThenNoKeepsItOnPage
+before the answer	own Rec.Insert	corpus-pr3020:"PTA Trigger Rule Tests"/OwnInsertThenYesAlreadyExistsOnPage
+before the answer	row changed by another variable	corpus-pr3020:"PTA Trigger Rule Tests"/ChangedRowThenYesNotUpToDateOnPage
+before the answer	caught TryFunction error	corpus-pr3020:"PTA Trigger Rule Tests"/CaughtErrorThenYesSavesOnPage
+page and extension answers	page No, extension silent	corpus-pr3020:"PTA Trigger Rule Tests"/PageNoSilentExtensionModify
+page and extension answers	page Yes, extension No	corpus-pr3020:"PTA Trigger Rule Tests"/PageYesExtensionNoModify
+page and extension answers	page Yes, extension Yes	corpus-pr3020:"PTA Trigger Rule Tests"/PageYesExtensionYesInsertSaves
+veto: page column	Card	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteCardClose
+veto: page column	List	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: page column	ListPart	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWritePartClose
+veto: how the page was opened	OpenNew	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: how the page was opened	OpenEdit then New	corpus-pr3020:"PTA Trigger Rule Tests"/OpenEditNewExtensionNoSecondClose
+veto: how the page was opened	modal by variable	corpus-pr3020:"PTA Trigger Rule Tests"/ModalListByVariableOwnNo
+veto: how the page was opened	lookup	corpus-pr3020:"PTA Trigger Rule Tests"/LookupListOwnNo
+veto: how the page was opened	Page.Run	corpus-pr3020:"PTA Trigger Rule Tests"/PageRunListOwnNo
+veto: source table	stored	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: source table	temporary	corpus-pr3020:"PTA Trigger Rule Tests"/TemporaryListOpenNewOwnNo
+veto: who says No	page exit(false)	corpus-pr3020:"PTA Trigger Rule Tests"/ModalListByVariableOwnNo
+veto: who says No	extension Ok := false	corpus-pr3020:"PTA Trigger Rule Tests"/ModalListByVariableExtensionNo
+veto: OnValidate on the written control	none	corpus-pr3020:"PTA Validate Veto Tests"/CardNoValidate
+veto: OnValidate on the written control	logs	corpus-pr3020:"PTA Validate Veto Tests"/CardCtlNameLog
+veto: OnValidate on the written control	writes another field	corpus-pr3020:"PTA Validate Veto Tests"/CardCtlNameOther
+veto: OnValidate on the written control	raises	corpus-pr3020:"PTA Validate Veto Tests"/CardCtlNameError
+veto: key type after a refused key	Integer	corpus-pr3020:"PTA Validate Veto Tests"/CardCtlIdError
+veto: next call	Close	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: next call	Action	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListAction
+veto: next call	New	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListNew
+veto: next call	GoToKey	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListGoToKey
+veto: next call	Next	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListNext
+veto: next call	Previous	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListPrevious
+veto: next call	OK	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListOK
+veto: scope end, page column	Card	corpus-pr3020:"PTA Trigger Rule Tests"/LocalTestPageCardOpenNewExtensionNo
+veto: scope end, page column	List	corpus-pr3020:"PTA Trigger Rule Tests"/LocalTestPageOpenNewOwnNo
+veto: scope end, page column	ListPart	NOT MEASURED refused
+veto: scope end, source table	stored	corpus-pr3020:"PTA Trigger Rule Tests"/LocalTestPageOpenNewOwnNo
+veto: scope end, source table	temporary	NOT MEASURED refused
+veto: handler after the error	ends with the error	corpus-pr3020:"PTA Trigger Rule Tests"/PageRunListOwnNo
+veto: handler after the error	catches it and ends	NOT MEASURED refused
+previous: page kind	List	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+previous: page kind	ListPart	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnListPart_PreviousShowsTheTypedRow
+previous: page kind	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnCard_PreviousShowsTheStoredRow
+previous: kind of No	named Ok := false	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+previous: kind of No	named exit(false)	corpus-pr3020:"PTA V4 Tests"/MoveBack_ListNamedTrigger_More
+previous: kind of No	unnamed exit(false)	NOT MEASURED on a list
+previous: kind of No	extension No	NOT MEASURED on a list
+previous: exit statement in the trigger	no	corpus-pr3020:"PTA Trigger Answer Tests"/Modify_VetoedOnList_PreviousShowsTheTypedRow
+previous: exit statement in the trigger	yes	NOT MEASURED refused
+stored key: page column	Card	corpus-pr3020:"PTA Trigger Rule Tests"/YesInsertOnExistingKeyFailsOnPage
+stored key: page column	List	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteExistingKeyList
+stored key: page column	ListPart	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteExistingKeyPart
+veto: temporary source, page column	List	corpus-pr3020:"PTA Trigger Rule Tests"/TemporaryListOpenNewOwnNo
+veto: temporary source, page column	Card	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_VetoedOnTemporaryCard_SetValueRaises
+veto: temporary source, page column	ListPart	NOT MEASURED refused or main
+veto: temporary Card, who says No	page named return value	corpus-pr3020:"PTA Trigger Answer Tests"/Insert_VetoedOnTemporaryCard_SetValueRaises
+veto: temporary Card, who says No	page exit(false)	NOT MEASURED main
+veto: temporary Card, who says No	extension	NOT MEASURED main
+veto: page type	Card	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: page type	List	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: page type	Document	NOT MEASURED main
+veto: page type	Worksheet	NOT MEASURED main
+veto: page type	request page	NOT MEASURED main
+veto: page type	AutoSplitKey	NOT MEASURED main
+veto: page type	subpage in a subpage	NOT MEASURED main
+veto: key of the new row	typed	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteListClose
+veto: key of the new row	blank	NOT MEASURED main
+unmeasured save: Card insert, open and key	OpenNew	corpus-pr3020:"PTA Trigger Rule Tests"/VetoedWriteCardClose
+unmeasured save: Card insert, open and key	OpenEdit then New, stored key	corpus-pr3020:"PTA Trigger Rule Tests"/YesInsertOnExistingKeyFailsOnPage
+unmeasured save: Card insert, open and key	OpenEdit then New, new key	NOT MEASURED in a corpus case; a standalone app on a local BC raises as after OpenNew, the gate keeps main there
+raise first: page column	Card	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardNamedTrigger
+raise first: page column	List	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_ListNamedTrigger
+raise first: who raised	an action	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardNamedTrigger
+raise first: who raised	OnValidate of the table field	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardNamedTrigger_More
+raise first: call right after a refused SetValue	action	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_CardNamedTrigger_More
+raise first: call right after a refused SetValue	Close, then a second Close	corpus-pr3020:"PTA V4 Tests"/RaiseFirst_ListNamedTrigger_More
+stored key, No: open	OpenNew	corpus-pr3020:"PTA V4 Tests"/KeyTaken_CardNamedTrigger
+stored key, No: open	modal by variable	corpus-pr3020:"PTA V4 Tests"/KeyTaken_CardNamedTriggerDelayedInsert_RunModal
+stored key, No: open	Page.Run	corpus-pr3020:"PTA V4 Tests"/KeyTaken_CardNamedTrigger_PageRun
+move back: page column	Card	corpus-pr3020:"PTA V4 Tests"/MoveBack_CardNamedTrigger
+move back: page column	List	corpus-pr3020:"PTA V4 Tests"/MoveBack_ListNamedTrigger
+move back: test wrote the records in between	no	corpus-pr3020:"PTA V4 Tests"/MoveBack_ListNamedTrigger
+move back: test wrote the records in between	yes	corpus-pr3020:"PTA V4 Tests"/MoveBack_ListNamedTrigger_More
+vetoed modify: page column	Card	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_CardNamedTrigger
+vetoed modify: page column	List	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_ListNamedTrigger
+vetoed modify: page column	ListPart	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_ListPartNamedTrigger
+vetoed modify: call on	the page	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_ListPartNamedTrigger
+vetoed modify: call on	the host page	corpus-pr3020:"PTA V4 Tests"/CallAfterVeto_ListPartNamedTrigger_HostCalls

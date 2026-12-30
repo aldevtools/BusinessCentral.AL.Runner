@@ -1189,6 +1189,12 @@ pub struct PageState {
     /// NewRow_FirstExtensionAnswersFalse).
     /// The primary key of that row.
     pub insert_vetoed_by_ext: Option<Vec<Value>>,
+    /// A No vetoed the insert of a SetValue in this tree; on the root (`pages/vetoed_insert.rs`).
+    pub vetoed_insert: Option<super::vetoed_insert::VetoedInsert>,
+    /// A No vetoed the modify of list rows that moves left (`pages/vetoed_edit.rs`).
+    pub vetoed_edit: Option<super::vetoed_edit::VetoedEdits>,
+    /// A save of the row ran the assumption (`pages/measured_save.rs`).
+    pub preset_save: Option<super::measured_save::PresetSave>,
     /// The new row of a card that its OnNewRecord inserted itself: the page still holds it as a new row
     /// (corpus:"LT CF Page Leads"/TryCloseNewCard, corpus:"LT CF Page Leads"/Card_OnNewRecordInserts_OpenNewSetClose, corpus:"LT CF Page Leads"/List_FlowFilterColumn_PageAndExtension Card_OnNewRecordInserts_OpenNewSetClose).
     pub new_row_inserted_by_trigger: bool,
@@ -1947,6 +1953,7 @@ impl PageState {
         self.tree_call_end = None;
         self.tree_call_running = false;
         self.tree_gap = Default::default();
+        self.preset_save = None;
         self.tree_call_set = TreeCallSet::default();
         self.tree_calls_eventful = false;
         self.calls_after_open = CallsAfterOpen::default();

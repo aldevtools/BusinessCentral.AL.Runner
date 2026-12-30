@@ -670,6 +670,13 @@ pub(crate) struct UiState {
     pub(crate) in_test_onrun: bool,
 }
 
+/// Which answers of the page trigger that is about to run are not measured: they stay main's.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct UnmeasuredAnswers {
+    pub(crate) yes: bool,
+    pub(crate) no: bool,
+}
+
 /// What the TestPage client keeps between calls.
 #[derive(Default)]
 pub(crate) struct PageClients {
@@ -750,9 +757,18 @@ pub(crate) struct PageClients {
     pub(crate) ext_vetoed: bool,
     /// The page's own trigger of the last `page_trigger` call ended by running `exit(value)`.
     pub(crate) own_exited: bool,
-    /// The last `page_trigger_answer` was the page's own OnInsertRecord vetoing by its named return value
-    /// (pages/record_trigger_answer.rs); taken by `insert_draft`.
-    pub(crate) named_false_insert: bool,
+    /// A page extension's trigger of the running page trigger answered with its preset Yes beside an `exit(value)`.
+    pub(crate) ext_preset: bool,
+    /// No cell measures the save the running page trigger belongs to (`pages/measured_save.rs`): its answer stays main's.
+    pub(crate) unmeasured_save: bool,
+    /// The answers of a measured save's trigger that no cell has (`Session::unmeasured_answers`).
+    pub(crate) unmeasured_answers: UnmeasuredAnswers,
+    /// The running page trigger read its preset Yes (`Op::Assume`).
+    pub(crate) preset_ran: bool,
+    /// The row went stale before the running page trigger in a way nobody measured (`Session::unmeasured_stale_row`).
+    pub(crate) stale_row: bool,
+    /// The insert `insert_draft` runs next is the one a write outside the key makes; taken by `insert_draft`.
+    pub(crate) insert_by_write: bool,
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,

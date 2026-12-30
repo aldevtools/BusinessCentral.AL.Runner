@@ -437,7 +437,7 @@ impl Session {
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
         self.drop_client_place(st, name, !args.is_empty());
-        if let Some(v) = self.answer_after_swallowed_part_save(st, name, None, args)? {
+        if let Some(v) = self.answer_after_lost_row(st, name, None, args)? {
             return Ok(v);
         }
         // The page's own calls (`CurrPage.Update`) come through here too and are not the client's.
@@ -860,11 +860,14 @@ impl Session {
                 let before = st.borrow().triggers_run;
                 let r = self.page_move(st, m)?;
                 Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
+                self.show_vetoed_edit(st, m)?;
                 Ok(r)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                self.page_go_to_key_captions(st, args)
+                let r = self.page_go_to_key_captions(st, args)?;
+                self.show_vetoed_edit(st, PageMethod::GoToKey)?;
+                Ok(r)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;

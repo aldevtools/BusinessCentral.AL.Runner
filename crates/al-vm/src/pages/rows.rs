@@ -2399,7 +2399,8 @@ impl Session {
         frame: &crate::Frame,
         params: usize,
         by_var: &[bool],
-    ) -> Option<String> {
+        outcome: &Result<(), Signal>,
+    ) -> Option<Signal> {
         if self.pages.scope_unpinned.is_empty() {
             return None;
         }
@@ -2434,6 +2435,10 @@ impl Session {
             };
             if Rc::strong_count(&page).saturating_sub(2 + local_holders + own) == 0 {
                 self.pages.scope_unpinned.retain(|p| !Rc::ptr_eq(p, &page));
+                if page.borrow().vetoed_insert.is_some() {
+                    return self.vetoed_insert_scope_end(&page, outcome);
+                }
+                self.fault_site_lost = true;
                 let why = page.borrow().unpinned_state.clone().unwrap_or_else(|| {
                     if page.borrow().marked_refill_in_key.is_some() {
                         "a list in a key other than the primary key after an OnDrillDown turned MarkedOnly on and called \
@@ -2443,7 +2448,9 @@ impl Session {
                         Self::held_above_close_scope_end(&page).unwrap_or_default().into()
                     }
                 });
-                return Some(format!("an open TestPage goes out of scope: {why}"));
+                return Some(Signal::unsupported(format!(
+                    "an open TestPage goes out of scope: {why}"
+                )));
             }
         }
         None
