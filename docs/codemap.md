@@ -141,6 +141,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
 - `load_write_mark.rs`: whether AL wrote to a record variable. Entry: `WriteMark`.
 - `value.rs`: Runtime values (ADR-010).
+- `value_version_entry_tests.rs`: Tests of `VersionEntry`. Entry: none.
 - `version.rs`: Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: The XML types. Entry: `native_for`. Also `search_eq.rs`
