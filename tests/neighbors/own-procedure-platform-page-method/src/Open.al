@@ -118,6 +118,17 @@ page 50135 "NB12339 Filter Code"
                         Error(GetLastErrorCode());
                 end;
             }
+            action(Plain)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Other: Record "NB12339 Open Other";
+                begin
+                    CurrPage.SetTableView(Other);
+                end;
+            }
         }
     }
 }
@@ -185,5 +196,62 @@ codeunit 50130 "NB12339 Open Tests"
         if Row.Insert() then;
         Card.OpenView();
         Card.Caught.Invoke();
+    end;
+
+    [Test]
+    procedure SetTableViewAfterOpenEditThenView()
+    var
+        Row: Record "NB12339 Open Row";
+        Card: TestPage "NB12339 Filter Code";
+    begin
+        Row.PK := 1;
+        if Row.Insert() then;
+        Card.OpenEdit();
+        Card.View().Invoke();
+        Card.Plain.Invoke();
+    end;
+
+    [Test]
+    procedure SetTableViewAfterOpenViewEditView()
+    var
+        Row: Record "NB12339 Open Row";
+        Card: TestPage "NB12339 Filter Code";
+    begin
+        Row.PK := 1;
+        if Row.Insert() then;
+        Card.OpenView();
+        Card.Edit().Invoke();
+        Card.View().Invoke();
+        Card.Plain.Invoke();
+    end;
+
+    [Test]
+    procedure SetTableViewAfterOpenNewThenView()
+    var
+        Row: Record "NB12339 Open Row";
+        Card: TestPage "NB12339 Filter Code";
+    begin
+        Row.PK := 1;
+        if Row.Insert() then;
+        Card.OpenNew();
+        Card.View().Invoke();
+        Card.Plain.Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('RunFilterCode')]
+    procedure SetTableViewInAnActionUnderPageRun()
+    var
+        Row: Record "NB12339 Open Row";
+    begin
+        Row.PK := 1;
+        if Row.Insert() then;
+        Page.Run(Page::"NB12339 Filter Code");
+    end;
+
+    [PageHandler]
+    procedure RunFilterCode(var Card: TestPage "NB12339 Filter Code")
+    begin
+        Card.Plain.Invoke();
     end;
 }

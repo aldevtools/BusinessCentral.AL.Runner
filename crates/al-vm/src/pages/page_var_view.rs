@@ -33,7 +33,8 @@ pub(super) fn mismatch_leaving_run_object(mut e: Box<al_builtins::native::AlErro
 impl Session {
     /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022): in OnOpenPage of
     /// each open mode (cells OpV, OpE, OpN), and in an action on a stored row after OpenView (cells E5_View:122, I2). Every
-    /// other route keeps the view it is handed, also a Card whose mode was switched since it opened.
+    /// other route keeps the view it is handed. BC raises there too after OpenEdit, on a new row, under Page.Run and after a
+    /// mode switch (al-runner issue 12566).
     fn view_of_another_table(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
         let measured = {
             let s = st.borrow();

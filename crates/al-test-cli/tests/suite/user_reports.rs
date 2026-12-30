@@ -3550,8 +3550,8 @@ fn set_table_view_of_another_table_has_the_code_of_where_it_is_caught() {
     }
 }
 
-/// al-runner issue 12339: no cell measured `SetTableView` with another table in an action on a new row, so the call keeps
-/// the view it is handed and marks nothing.
+/// al-runner issue 12339: `SetTableView` with another table in an action on a new row is not served (BC raises there, issue
+/// 12566), so the call keeps the view it is handed and marks nothing.
 #[test]
 fn set_table_view_of_another_table_on_a_new_row_carries_no_mark() {
     let (outcome, marks) = own_method_outcome(
@@ -3563,8 +3563,8 @@ fn set_table_view_of_another_table_on_a_new_row_carries_no_mark() {
     assert!(marks.is_empty(), "{marks:?}");
 }
 
-/// al-runner issue 12339: the raise in an action is measured on a Card still in the mode it opened in, so a Card switched
-/// to View mode keeps the view it is handed and marks nothing.
+/// al-runner issue 12339: the raise in an action is served on a Card still in the mode it opened in (corpus PR 3022), so a
+/// Card switched to View mode keeps the view it is handed and marks nothing (BC raises there too, issue 12566).
 #[test]
 fn set_table_view_of_another_table_after_a_mode_switch_carries_no_mark() {
     for open in

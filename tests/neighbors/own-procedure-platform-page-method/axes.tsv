@@ -31,3 +31,4 @@ trigger Activate on a shown page is called from	cells	OnAction|OnOpenPage
 route of the SetTableView mismatch	cells	OnOpenPage, OpenView|OnOpenPage, OpenEdit|OnOpenPage, OpenNew|action on a stored row, OpenView
 close of the MarkedOnly page before a mismatched SetSelectionFilter	cells	LookupOK
 Activate in extension code	cells	without parentheses|true
+mode switched since open, for the SetTableView mismatch	cells	no
