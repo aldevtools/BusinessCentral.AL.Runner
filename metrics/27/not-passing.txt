@@ -3022,11 +3022,7 @@
 77763 Return_VarParam_TempVar
 77801 AtFilter_Database_Accents
 77801 AtFilter_Temporary_Accents
-77801 Equality_Database_Expansions
 77801 Operators_Text_Compare
-77801 SetRange_Database_Ranges
-77801 SetRange_Temporary_Ranges
-77801 SortOrder_Database_TextAndCodeKey
 77803 SetFilter_DateTime_DigitTexts
 77803 SetFilter_DateTime_DigitTexts_GlobalLanguage1031
 77803 SetFilter_Date_DigitTexts

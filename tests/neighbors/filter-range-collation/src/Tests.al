@@ -248,14 +248,14 @@ codeunit 79700 "FRC Tests"
     end;
 
     [Test]
-    procedure Unmeasured_UmlautU_CodeKeepsMain()
+    procedure RangeUToV_CodeHoldsUmlautU()
     var
         R: Record "FRC Row";
     begin
-        // Not measured: a Code filter with a letter outside the measured set keeps the code point order.
+        // Measured key order of a Code: U Ú Ù Û Ü U1 Ú1 Ù1 Û1 Ü1 V.
         Seed('U|Ü1|V');
         R.SetFilter(C, 'U..V');
-        Same('count', Format(R.Count()), '2');
+        Same('count', Format(R.Count()), '3');
     end;
 
     [Test]
