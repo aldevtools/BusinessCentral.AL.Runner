@@ -193,7 +193,14 @@ impl Session {
         let Some(parts) = self.parts_beside_gone_row(st)? else {
             return Ok(None);
         };
-        Ok((self.row_beside_gone_row(st)?).map(|row| ListSwitchRow::Beside(row, parts)))
+        let Some(row) = self.row_beside_gone_row(st)? else {
+            return Ok(None);
+        };
+        // A followed row without part rows is measured on View only (V2MidTargetWithoutLines).
+        if !to_view && !self.parts_have_rows_at(st, &row)? {
+            return Ok(None);
+        }
+        Ok(Some(ListSwitchRow::Beside(row, parts)))
     }
 
     /// The View or Edit of a list whose read of the row can be seen.

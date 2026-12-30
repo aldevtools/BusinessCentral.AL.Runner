@@ -583,7 +583,7 @@ impl Session {
                 }
                 let run = |s: &mut Self| {
                     s.report_start_gate(&inst, &schema, permission_gates::StartKind::Run, id_alone)?;
-                    let enters = s.report_enter_world(&schema, window, ReportCall::of_static(modal))?;
+                    let enters = s.report_enter_world(&schema, window, ReportCall::of_static(modal, id_alone))?;
                     s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
                 };
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), id_alone, run)

@@ -1,14 +1,21 @@
-//! The report runs the modify code of a page can reach, for the save of a typed row before an action of another page
-//! (`read_page_again.rs` `measured_modify_code`). The cells of assumption `testpage-row-reread` measure `Report.RunModal(Id)` and
-//! `Report.RunRequestPage(Id)` with no handler bound for the page or the report. Code that can reach another report run with a request
-//! page is not saved there: the edit waits for its next save, so the modify code runs once. The answer comes from the code alone,
-//! before anything runs. Code the walk does not see (a `Codeunit.Run`, a global or database trigger subscriber) is decided as it
-//! runs: any report start is held there too, static or of a variable (cells RunInCuAlways, RunModalInCuAlways,
-//! VarRunInCuCleared, RunArgsInCuCleared, VarRunModalInCuCleared, VarRequestPageInCuCleared), and with a handler bound the handler is
-//! called and the save goes on (cells RunModalInCuRequestHandled, RunInCuRequestHandled, RunModalInCuReportHandled,
-//! RunInCuReportHandled).
+//! The report runs in the modify code of a page whose typed row is saved before an action of another page (`read_page_again.rs`
+//! `save_beside_action`, assumption `testpage-row-reread`). `report_held_beside_action` decides each report start from the frames
+//! that reached it, with no handler bound for the page or the report unless said:
+//! - in the modify trigger or a procedure it calls: static `Report.RunModal(Id)` and `Report.RunRequestPage(Id)` (cells
+//!   RunModalStateCleared, RR_N_O_nowrite);
+//! - behind a Codeunit.Run: any report run (cells RunInCuAlways, RunModalInCuAlways, VarRunInCuCleared, RunArgsInCuCleared,
+//!   VarRunModalInCuCleared, VarRequestPageInCuCleared);
+//! - behind a Codeunit.Run with a handler bound: static `Report.Run(Id)` and `Report.RunModal(Id)`, answered by a request page
+//!   handler that invokes Cancel or by a report handler (cells RunModalInCuRequestHandled, RunInCuRequestHandled,
+//!   RunModalInCuReportHandled, RunInCuReportHandled). Any other answer is refused: it is known only after the handler ran.
+//!
+//! Every other way (an event subscriber, another trigger such as Validate or `Insert(true)`, a database trigger, a handler) stops the
+//! save at the report, and the edit waits for its next save, as in a runner that saves nothing beside the action.
+//! `modify_code_reports_measured` answers from the code alone what it can see, so that such modify code runs once.
 
 use super::*;
+use crate::reports::transaction_world::ReportCall;
+use crate::ui::UiKind;
 use al_builtins::builtin_id::ids;
 use std::collections::HashSet;
 
@@ -19,6 +26,18 @@ pub(crate) struct ReportRuns {
     measured: bool,
     /// A static `Report.Run`, a run of a report variable, or a static RunModal or RunRequestPage with more arguments.
     other: bool,
+}
+
+/// The save before an action of another page that runs now.
+#[derive(Clone, Copy)]
+pub(crate) struct BesideAction {
+    /// The frames and the TryFunction depth when the save started: the modify code runs above them.
+    frames: usize,
+    try_depth: usize,
+    /// A report run with a handler bound was let through.
+    handled: bool,
+    /// Its handler did something no cell has: refused when the save returns.
+    pub(super) unmeasured_answer: bool,
 }
 
 impl crate::Engine {
@@ -84,6 +103,7 @@ impl Session {
             let routines = engine.program.objects[t].routines.iter().enumerate();
             roots.extend(routines.filter(|(_, r)| is_modify_trigger(r)).map(|(i, _)| (t, i)));
         }
+        let triggers = roots.len();
         for (publisher, event) in [
             (object, "onmodifyrecordevent"),
             (table, "onbeforemodifyevent"),
@@ -92,13 +112,74 @@ impl Session {
             let subscribers = engine.events.subscribers.get(&(publisher, event.to_string()));
             roots.extend(subscribers.into_iter().flatten().map(|s| (s.object, s.routine)));
         }
-        use crate::ui::UiKind::{Report, RequestPage};
         // The direct calls in the cells ran with no handler bound for the page or the report.
-        let no_handler = !self.has_ui_handler(RequestPage) && !self.has_ui_handler(Report);
-        roots.into_iter().all(|root| {
+        let no_handler = !self.has_ui_handler(UiKind::RequestPage) && !self.has_ui_handler(UiKind::Report);
+        roots.into_iter().enumerate().all(|(i, root)| {
             let runs = engine.report_runs(root);
-            !runs.other && (!runs.measured || no_handler)
+            // No cell runs a report in a subscriber.
+            !runs.other && (!runs.measured || no_handler && i < triggers)
         })
+    }
+
+    pub(super) fn beside_action(&self) -> BesideAction {
+        BesideAction {
+            frames: self.frames.len(),
+            try_depth: self.tx.try_depth,
+            handled: false,
+            unmeasured_answer: false,
+        }
+    }
+
+    /// Whether a report start in the save before an action goes on: the one rule of the module header. `object` is the report.
+    pub(crate) fn report_held_beside_action(&mut self, object: u32, call: ReportCall) -> bool {
+        let Some(beside) = self.pages.beside_action else {
+            return false;
+        };
+        if self.tx.try_depth != beside.try_depth {
+            return false;
+        }
+        let mut behind_run = false;
+        let running = self.frames.iter().zip(&self.call_stack).skip(beside.frames);
+        for (depth, (&at, frame)) in running.enumerate() {
+            if frame.event || frame.subscriber {
+                return false;
+            }
+            let r = &self.engine.program.objects[at].routines[frame.routine];
+            let named = |name: &str| r.name.eq_ignore_ascii_case(name);
+            if depth == 0 {
+                // The save's own trigger.
+                if !(r.is_trigger && (named("onmodifyrecord") || is_modify_trigger(r))) {
+                    return false;
+                }
+            } else if r.is_trigger {
+                if !named("onrun") {
+                    return false;
+                }
+                behind_run = true;
+            } else if r.attributes.iter().any(|a| UiKind::from_attribute(&a.name).is_some()) {
+                return false;
+            }
+        }
+        let handler = self.has_page_handler(UiKind::RequestPage, object) || self.has_page_handler(UiKind::Report, object);
+        let held = match (behind_run, handler) {
+            (true, false) => true,
+            (true, true) => matches!(call, ReportCall::StaticRun | ReportCall::StaticRunModal),
+            (false, false) => matches!(call, ReportCall::RequestPage | ReportCall::StaticRunModal),
+            (false, true) => false,
+        };
+        if held && handler {
+            self.pages.beside_action = Some(BesideAction { handled: true, ..beside });
+        }
+        held
+    }
+
+    /// The handler of a report run returned: `measured` for a request page closed by Cancel and for a report handler that ran
+    /// through. One that wrote a row is not measured either.
+    pub(crate) fn note_report_handler_answer(&mut self, measured: bool) {
+        let wrote = self.store.has_uncommitted();
+        if let Some(beside) = self.pages.beside_action.as_mut() {
+            beside.unmeasured_answer |= beside.handled && (!measured || wrote);
+        }
     }
 }
 

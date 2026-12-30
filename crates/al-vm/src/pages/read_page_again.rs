@@ -4,6 +4,7 @@
 //! the row is asked of the table: the stored row before the trigger against the one after the action. Cell names (C01, S10,
 //! ...) are the tests of the corpus pull request the assumption `testpage-row-reread` cites.
 
+use super::parts::LINK_GROUP;
 use super::state::RowGoneBy;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -174,6 +175,47 @@ impl Session {
         let mut parts: Vec<_> = s.parts.iter().filter(|(i, _)| !controls[*i].factbox).collect();
         parts.sort_by_key(|(i, _)| *i);
         parts.into_iter().map(|(_, p)| p.clone()).collect()
+    }
+
+    /// The only part kind the cells have beside a gone row: a ListPart on a stored source, with no `Provider` link.
+    fn measured_part(&self, host: &St, part: &St) -> bool {
+        let listpart = matches!(self.page_type(part), Some(PageType::Other(t)) if t == "listpart");
+        let engine = self.engine();
+        let provider = part.borrow().host.as_ref().is_some_and(|&(_, i)| {
+            let link = page_of(&engine, host).controls[i].part_link.as_ref();
+            link.is_some_and(|l| l.provider.is_some())
+        });
+        listpart && !provider && !self.page_rec(part).borrow().temporary
+    }
+
+    /// Whether every linked part of the list `st` finds a row under its link once the list stands on `row`.
+    pub(super) fn parts_have_rows_at(&mut self, st: &St, row: &[Value]) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let list = self.page_rec(st);
+        let parts = st.borrow().parts.clone();
+        let shown = std::mem::replace(&mut list.borrow_mut().fields, row.to_vec().into());
+        let mut all = Ok(true);
+        for (control, part) in parts {
+            let Some(link) = page_of(&engine, st).controls[control].part_link.as_ref() else {
+                continue;
+            };
+            let found = self.link_filters(st, control, &part, link).and_then(|(filters, fields)| {
+                let probe = Rc::new(RefCell::new(self.page_rec(&part).borrow().clone()));
+                {
+                    let mut p = probe.borrow_mut();
+                    p.filters.retain(|f| f.group != LINK_GROUP || !fields.contains(&f.field));
+                    p.filters.extend(filters);
+                }
+                self.ret_used = true;
+                self.record_op(RecordOp::Count, &probe, &mut [])
+            });
+            all = found.map(|n| !matches!(n, Value::Integer(0)));
+            if !matches!(all, Ok(true)) {
+                break;
+            }
+        }
+        list.borrow_mut().fields = shown;
+        all
     }
 
     /// Whether the part `p` is a page of PageType List or ListPart.
@@ -463,10 +505,17 @@ impl Session {
     /// An OnModifyRecordEvent subscriber of the page raises as the table's modify code does (M01CardError to M06ListErrorEmpty).
     fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
         page.borrow_mut().save_before_action_depth = Some(self.frames.len());
-        let outer = std::mem::replace(&mut self.pages.saving_beside_action, true);
+        let running = self.beside_action();
+        let outer = std::mem::replace(&mut self.pages.beside_action, Some(running));
         let saved = self.save_row(page);
-        self.pages.saving_beside_action = outer;
+        let beside = std::mem::replace(&mut self.pages.beside_action, outer);
         page.borrow_mut().save_before_action_depth = None;
+        if beside.is_some_and(|b| b.unmeasured_answer) {
+            return unsupported(
+                "a report handler in the modify code of a save before another page's action that does anything but cancel the \
+                 request page or take the run (not pinned)",
+            );
+        }
         let e = match saved {
             Err(Signal::Error(e)) => e,
             other => return other,
@@ -609,6 +658,9 @@ impl Session {
                 s.draft || s.dirty
             };
             if typed || self.declares(&part, "onfindrecord") {
+                return Ok(None);
+            }
+            if !self.measured_part(st, &part) {
                 return Ok(None);
             }
             let old_link = if self.page_row_in_view(&part)? {
