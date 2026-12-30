@@ -4,5 +4,5 @@ NB Tests::TestMethodCalls	ASSUMED testfilter-eq-text-extended-worksheet (corpus 
 NB Tests::ActionOfAnotherPage	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)
 NB Tests::ExtensionActionOfAnotherPage	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)
 NB Tests::ExtensionProcedureNobodyCalls	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)
-NB Tests::PageOpenedByRunAndTrapped	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)
-NB Tests::RunAfterRaiseAndTrapped	ASSUMED testfilter-eq-text-extended-worksheet (corpus PR 3048)
+NB Tests::PageOpenedByRunAndTrapped	ASSUMED ran-after-refused-step,testfilter-eq-text-extended-worksheet (corpus PR 3048)
+NB Tests::RunAfterRaiseAndTrapped	ASSUMED ran-after-refused-step,testfilter-eq-text-extended-worksheet (corpus PR 3048)
