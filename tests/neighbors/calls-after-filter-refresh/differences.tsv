@@ -12,18 +12,18 @@ CFR Tests::ActionRenames	REFUSED CurrPage.Update on a page that shows no row
 CFR Tests::ActionMovesRec	REFUSED CurrPage.Update on a page that shows no row
 CFR Tests::ActionSavesRecord	REFUSED CurrPage.Update on a page that shows no row
 CFR Tests::ActionUpdatesSaving	REFUSED CurrPage.Update on a page that shows no row
-CFR Tests::ActionChangesTwoByVariable	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::ActionDeletesTwoByVariable	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::ActionError	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::ActionErrorAfterInsert	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::MarkedOnlyView	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::RowTriggerReadsXRec	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::RunObjectCard	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::SecondFilterEarlierRows	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::SecondFilterKeepsTheRow	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::SecondSetValue	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::SecondaryKeyView	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
-CFR Tests::TenRowsFirst	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::ActionChangesTwoByVariable	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::ActionDeletesTwoByVariable	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::ActionError	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::ActionErrorAfterInsert	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::MarkedOnlyView	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::RowTriggerReadsXRec	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::RunObjectCard	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::SecondFilterEarlierRows	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::SecondFilterKeepsTheRow	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::SecondSetValue	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::SecondaryKeyView	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
+CFR Tests::TenRowsFirst	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3080)
 CFR Tests::TenRowsFirstFromTheLine	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
 CFR Tests::ActionAfterRunObject	REFUSED CurrPage.Update on a page that shows no row
 CFR Tests::CallAfterErrorAfterSaveRecord	REFUSED CurrPage.Update on a page that shows no row
