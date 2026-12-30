@@ -13,7 +13,7 @@ pub(crate) mod decimal_range;
 pub(crate) mod length;
 mod recordid_number;
 mod region;
-pub use region::{Region, region_column};
+pub use region::{Region, document_pair, region_column};
 #[cfg(test)]
 mod region_tests;
 #[cfg(test)]
@@ -46,6 +46,11 @@ pub trait FormatCtx {
     /// `CurrReport.FormatRegion` is measured, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R).
     fn region_language_pinned(&self) -> bool {
         true
+    }
+    /// The language a report trigger set with `CurrReport.Language` (None: none did). With the region it makes a
+    /// [`document_pair`].
+    fn trigger_language(&self) -> Option<i32> {
+        None
     }
     /// Why the culture of `Format` is not known here (a report trigger whose region is not pinned), else None. A value whose text
     /// would depend on the culture is then refused.
@@ -178,8 +183,15 @@ fn format_in_region(
         Value::Integer(_) | Value::BigInteger(_) if standard == 0 => return format_value(v, length, standard, &plain),
         _ => {}
     }
-    let r = Region::parse_setter(region).ok_or_else(refuse)?;
+    let r = Region::in_document(ctx.trigger_language(), region).ok_or_else(refuse)?;
+    let document = in_document(region, ctx);
     let text = match v {
+        // `Ja`, `Oui`, `Invoice nlb`: the language's texts (corpus PR 3087).
+        Value::Boolean(_) | Value::Option(..) | Value::Enum(..) if standard == 0 && document => {
+            format_value(v, 0, standard, &plain)?
+        }
+        // `Format(CurrReport.Language, 0, 9)` (corpus PR 3087).
+        Value::Integer(_) if standard == 9 && document => format_value(v, 0, standard, &plain)?,
         // `bool=Yes` under de-DE, fr-FR and da-DK (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat).
         Value::Boolean(_) if standard == 0 && matches!(r, Region::DeDE | Region::FrFR | Region::DaDK) => {
             format_value(v, 0, standard, &plain)?
@@ -513,12 +525,24 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())
 }
 
+/// Whether `region` and the language a trigger set are a [`document_pair`]; a text that goes by it is marked.
+pub fn in_document(region: &str, ctx: &dyn FormatCtx) -> bool {
+    let measured = ctx.trigger_language().is_some_and(|l| document_pair(l, region));
+    if measured {
+        crate::assumptions::assume(crate::assumptions::Assumption::ReportDocumentCulturePairs);
+    }
+    measured
+}
+
 /// The thousands and decimal separator of the format region, en-US's without one (or with one that is unknown or unread, or not
 /// measured for a value that is no Decimal).
 pub(crate) fn region_separators(decimal_type: bool, ctx: &dyn FormatCtx) -> (char, char) {
     region_in_force(ctx)
         .filter(|_| ctx.region_unpinned().is_none())
-        .and_then(|name| Region::string_separators(&name, decimal_type))
+        .and_then(|name| {
+            in_document(&name, ctx);
+            Region::string_separators(&name, decimal_type, ctx.trigger_language())
+        })
         .unwrap_or((',', '.'))
 }
 

@@ -78,10 +78,23 @@ impl Session {
                     // `en-US` after 1031, 1036 or 1033: the run goes on, the region reads back empty and Format keeps
                     // following the language (corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1033_EnUS_Run
                     // `after=... language=N region=[]`).
-                    Some(1031 | 1036 | 1033) if t == "en-US" => self.report.format_region = None,
+                    Some(1031 | 1036 | 1033) if t == "en-US" => {
+                        // After the region of a document it reads back `en-US` (corpus PR 3087); `region()` formats as none.
+                        let after_document =
+                            matches!(self.report.format_region.as_deref(), Some("nl-BE" | "fr-BE" | "fr-CH"));
+                        if after_document {
+                            al_builtins::assumptions::assume(
+                                al_builtins::assumptions::Assumption::ReportDocumentCulturePairs,
+                            );
+                        }
+                        self.report.format_region = after_document.then_some(t);
+                    }
                     // `de-DE` after `CurrReport.Language := 1031` (corpus:report:"LT PnC Rpt Lang"/OnPreReport `region1:de-DE`), and the pairs of
                     // `language_region_pinned`: the region is kept and reads back.
-                    Some(l) if language_region_pinned(l, &t) => self.report.format_region = Some(t),
+                    Some(l) if language_region_pinned(l, &t) => {
+                        al_builtins::format::in_document(&t, self);
+                        self.report.format_region = Some(t);
+                    }
                     Some(l) => {
                         return unsupported(format!(
                             "CurrReport.FormatRegion := '{t}' after CurrReport.Language := {l} (only 'en-US' after 1031, 1036 and 1033 and the pairs BdRegionTests.al measures are pinned)"
@@ -134,7 +147,12 @@ impl Session {
                 || (self.report.region_property && self.report.region_in_init.is_none()) =>
             {
                 // `en-US` as the property reads back empty (corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat `region=[]`).
-                let region = self.report.format_region.clone().filter(|r| r != "en-US");
+                let property = self.report.region_property;
+                let region = self
+                    .report
+                    .format_region
+                    .clone()
+                    .filter(|r| !(property && r == "en-US"));
                 Ok(Value::Text(region.unwrap_or_default().into()))
             }
             // The region a SaveAs got from its variable reads back in its triggers (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE
@@ -257,5 +275,5 @@ pub(crate) fn language_region_pinned(language: i32, region: &str) -> bool {
             | (1053, "sv-SE")
             | (1044, "nb-NO")
             | (3079, "de-AT")
-    )
+    ) || al_builtins::format::document_pair(language, region)
 }

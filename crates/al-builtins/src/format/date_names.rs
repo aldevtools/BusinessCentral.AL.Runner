@@ -3,7 +3,9 @@
 //!
 //! Entry points: `standard_month`, `code_name`, `closing_month_text`.
 
-use super::{FormatCtx, civil_from_day, language_closing_letter, region_in_force};
+use super::region::long_month;
+use super::{FormatCtx, civil_from_day, in_document, language_closing_letter, region_in_force};
+use crate::assumptions::{Assumption, assume};
 use crate::value::Value;
 
 type Months = [&'static str; 12];
@@ -288,6 +290,26 @@ pub(crate) fn code_name(
         let width = width.map_or_else(String::new, |w| format!(",{w}"));
         Err(format!("{base}{width} in the language {language} ({why})"))
     };
+    // March and Tuesday under a report document's pair, and in 2067 also without a region (corpus PR 3087).
+    let march_or_tuesday =
+        width.is_none() && matches!(v, Value::Date(_, false)) && if is_month { month == 3 } else { weekday == 1 };
+    let document = march_or_tuesday
+        && (region_in_force(ctx).is_some_and(|r| in_document(&r, ctx))
+            || language == 2067 && ctx.dutch_report_language());
+    let tuesday = match language {
+        2067 | 1043 => Some("dinsdag"),
+        2060 | 4108 => Some("mardi"),
+        2055 => Some("Dienstag"),
+        _ => None,
+    };
+    if document && let Some(tuesday) = tuesday {
+        assume(Assumption::ReportDocumentCulturePairs);
+        return match (is_month, long_month(language, month)) {
+            (true, Some(name)) => Ok(name),
+            (true, None) => refuse("the name is not pinned"),
+            (false, _) => Ok(tuesday),
+        };
+    }
     match language {
         1033 => return Ok(of((&MONTHS, &WEEKDAYS))),
         // `december woensdag` as a report's language (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067); no other name and no

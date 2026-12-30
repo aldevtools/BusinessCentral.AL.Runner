@@ -29,7 +29,12 @@ impl al_builtins::format::FormatCtx for Session {
             .unwrap_or(self.global_language())
     }
     fn region(&self) -> Option<String> {
-        self.report.format_region.clone()
+        // An `en-US` that a trigger kept for the read-back (neither the property nor a variable) formats as no region.
+        let kept_for_reading = !self.report.region_property && !self.report.variable_region;
+        self.report
+            .format_region
+            .clone()
+            .filter(|r| !(kept_for_reading && r == "en-US"))
     }
     fn report_running(&self) -> bool {
         !self.report.report_preview_pinned.is_empty()
@@ -39,6 +44,9 @@ impl al_builtins::format::FormatCtx for Session {
     }
     /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
     /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
+    fn trigger_language(&self) -> Option<i32> {
+        self.report.curr_report_language
+    }
     fn dutch_report_language(&self) -> bool {
         self.report.curr_report_language == Some(2067)
             && matches!(
