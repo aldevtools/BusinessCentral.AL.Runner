@@ -20,6 +20,8 @@ pub(crate) struct TableWatch {
     written: Cell<bool>,
     /// The primary keys of the rows deleted one by one, in that order. `None` once another write came.
     deletes: RefCell<Option<Vec<Vec<Value>>>>,
+    /// How many single-row deletes came, whatever else was written.
+    deleted: Cell<usize>,
     /// `Session::rollbacks_made` when it began.
     rollbacks: u64,
 }
@@ -28,6 +30,11 @@ impl TableWatch {
     /// The keys of the rows deleted since the watch began, in that order. `None`: another write came as well.
     pub(crate) fn only_deletes(&self) -> Option<Vec<Vec<Value>>> {
         self.deletes.borrow().clone()
+    }
+
+    /// How many rows were deleted one by one since the watch began.
+    pub(crate) fn rows_deleted(&self) -> usize {
+        self.deleted.get()
     }
 }
 
@@ -40,6 +47,7 @@ impl Session {
             plain: Cell::new(true),
             written: Cell::new(false),
             deletes: RefCell::new(Some(Vec::new())),
+            deleted: Cell::new(0),
             rollbacks: self.rollbacks_made(),
         });
         self.tx.watches.retain(|w| w.strong_count() > 0);
@@ -54,6 +62,9 @@ impl Session {
                 continue;
             }
             watch.written.set(true);
+            if matches!(kind, TxWriteKind::Delete) {
+                watch.deleted.set(watch.deleted.get() + 1);
+            }
             let mut deletes = watch.deletes.borrow_mut();
             match &mut *deletes {
                 Some(keys) if kind == TxWriteKind::Delete => keys.push(pk.to_vec()),
