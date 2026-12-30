@@ -5,6 +5,7 @@ codeunit 50100 "PT Log"
     var
         Mode: Integer;
         DocType: Text;
+        Kept: JsonToken;
 
     procedure Reset(NewMode: Integer)
     begin
@@ -26,6 +27,25 @@ codeunit 50100 "PT Log"
     begin
         exit(DocType);
     end;
+
+    procedure Keep(Token: JsonToken)
+    begin
+        Kept := Token;
+    end;
+
+    procedure GetKept(): Text
+    begin
+        exit(Kept.AsValue().AsText());
+    end;
+}
+
+report 50101 "PT Rdlc"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = 'src/l1.rdlc';
+    dataset { dataitem(Row; Integer) { DataItemTableView = sorting(Number) where(Number = const(1)); column(TextC; 'v') { } } }
 }
 
 report 50100 "PT No Layout"
@@ -78,6 +98,9 @@ codeunit 50101 "PT Sub"
             12:
                 if ObjectPayload.SelectToken('documenttype', Token) then
                     Log.SetDocType('got');
+            13:
+                if ObjectPayload.Get('documenttype', Token) then
+                    Log.Keep(Token);
         end;
     end;
 }
@@ -102,7 +125,39 @@ codeunit 50102 "PT Tests"
             Error('documenttype %1', Log.GetDocType());
     end;
 
+    local procedure RunReport(How: Integer)
+    var
+        Log: Codeunit "PT Log";
+        Sub: Codeunit "PT Sub";
+    begin
+        Log.Reset(1);
+        BindSubscription(Sub);
+        case How of
+            1: Report.Run(50101, false);
+            2: Report.RunModal(50101, false);
+            3: Report.Execute(50101, '');
+        end;
+        UnbindSubscription(Sub);
+        if Log.GetDocType() <> 'application/pdf' then
+            Error('documenttype %1', Log.GetDocType());
+    end;
+
     [Test] procedure P_Get_DocumentType() begin Save(1, 'text/xml'); end;
+    [Test] procedure P_Get_Run() begin RunReport(1); end;
+    [Test] procedure P_Get_RunModal() begin RunReport(2); end;
+    [Test] procedure P_Get_Execute() begin RunReport(3); end;
+
+    // The token is kept in a SingleInstance codeunit: the test that reads it later rests on the assumption too.
+    [Test] procedure P_Kept_1_Filled() begin Save(13, ''); end;
+
+    [Test]
+    procedure P_Kept_2_ReadLater()
+    var
+        Log: Codeunit "PT Log";
+    begin
+        if Log.GetKept() <> 'text/xml' then
+            Error('kept %1', Log.GetKept());
+    end;
     [Test] procedure R_Contains_DocumentType() begin Save(2, 'contains'); end;
     [Test] procedure R_Get_OtherCase() begin Save(3, ''); end;
     [Test] procedure R_Get_OtherKey() begin Save(4, ''); end;

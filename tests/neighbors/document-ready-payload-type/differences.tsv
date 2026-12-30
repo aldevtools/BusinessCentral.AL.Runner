@@ -1,2 +1,7 @@
 # test	status
 PT Tests::P_Get_DocumentType	ASSUMED report-document-ready-event
+PT Tests::P_Get_Execute	ASSUMED report-document-ready-event,report-run-without-output
+PT Tests::P_Get_Run	ASSUMED report-document-ready-event,report-run-without-output
+PT Tests::P_Get_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+PT Tests::P_Kept_1_Filled	ASSUMED report-document-ready-event
+PT Tests::P_Kept_2_ReadLater	ASSUMED report-document-ready-event

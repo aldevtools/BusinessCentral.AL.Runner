@@ -12,3 +12,7 @@ format	Pdf	corpus-pr3091:"Test Report Document Ready"/SaveAs_Pdf_RdlcLayout_Rais
 format	Word	corpus-pr3091:"Test Report Document Ready"/SaveAs_Word_RdlcLayout_RaisedOnce
 format	Excel	corpus-pr3091:"Test Report Document Ready"/SaveAs_Excel_RdlcLayout_RaisedOnce
 format	Html	corpus-pr3091:"Test Report Document Ready"/SaveAs_Html_WordLayout_RaisedOnce
+source of the document	SaveAs	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_NoLayout_RaisedOnce
+source of the document	Run	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
+source of the document	RunModal	corpus-pr3091:"Test Report Document Ready"/RunModal_RdlcLayout_RaisedOnceWithPdf
+source of the document	Execute	corpus-pr3091:"Test Report Document Ready"/Execute_RdlcLayout_RaisedOnceWithPdf
