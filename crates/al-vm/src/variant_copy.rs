@@ -12,7 +12,7 @@
 //! | the object's own `Rec`, or `xRec` outside a page ([`OwnRecord`]), also through a `var` parameter bound to `Rec` | `V := Rec` | the same; not "assigned" | S13-S15, S17, S18, S21, S22 |
 //! | any other record variable, a record result | `V := X` | a new empty one; the Variant is "assigned" | S01-S08, S11, S12, S16, E01, corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable |
 //! | record variable | Variant parameter (procedure, event), Variant result | the same; not "assigned" | F02, F06, E08-E12, corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue |
-//! | record result ([`is_record_result`]) | by-value Variant parameter of a procedure ([`Session::hand_records`]) | a new empty one | S07, S08, S19, IfaceParam_*, TernaryResults_Param_Filled |
+//! | record result ([`is_record_result`]) | by-value Variant parameter of a procedure ([`Session::hand_records`]) | a new empty one; not "assigned" | S07, S08, S19, IfaceParam_*, TernaryResults_Param_Filled; moves on: Proc_/Iface_/Tern_Assign |
 //! | "assigned" Variant | Variant result used directly ([`Session::returned`]) | a new empty one | S09, S10 |
 //! | "assigned" Variant in a named return value | Variant result used directly | the same | NamedVar_GetTable_*, NamedFromVariant_GetTable_Filled |
 //! | Variant, not "assigned" | `:=`, by-value parameter (procedure, event), result, array by value, CopyArray | the same | A01-A14, F01, F07, and every H, M, S, P, R cell |
@@ -601,7 +601,9 @@ impl Session {
 
     /// What the by-value arguments [`record_params`] names are for `callee`, where its parameter is a Variant: a `var` Record
     /// parameter goes in as a record variable ([`from_record_variable`]); a record result ([`is_record_result`]) gives the
-    /// parameter an empty table. No cell calls an event or `through_interface` with one: both keep main's answer.
+    /// parameter an empty table of its own, not "assigned": a move from the parameter keeps that table (probe app cells
+    /// Proc_/Iface_/Tern_Assign, _Return and _CopyArray). No cell calls an event or `through_interface` with one: both keep
+    /// main's answer.
     pub(crate) fn hand_records(
         &mut self,
         callee: (usize, usize),
@@ -624,7 +626,7 @@ impl Session {
             values[i] = match (&v, arg) {
                 (_, RecordArg::Parameter) => from_record_variable(v),
                 (Value::Record(rc), RecordArg::Result) if measured_callee && rc.borrow().temporary => {
-                    self.over_empty_table(rc, VariantContent::Unmeasured)
+                    self.over_empty_table(rc, VariantContent::Shared)
                 }
                 _ => v,
             };

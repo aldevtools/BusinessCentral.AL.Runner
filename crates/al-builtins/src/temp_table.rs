@@ -72,7 +72,8 @@ pub enum RowUse {
 /// `variant_copy.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VariantContent {
-    /// Over the table of a record variable. Also every record no Variant holds.
+    /// Not "assigned", a move keeps the table: that of a record variable, or the one a by-value Variant parameter got for a
+    /// record result. Also every record no Variant holds.
     #[default]
     Shared,
     /// By an assignment of a record variable the probes measured.

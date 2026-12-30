@@ -1228,6 +1228,102 @@ fn a_record_result_gives_a_variant_parameter_an_empty_table() {
     }
 }
 
+/// The parameter that took a record result has a table of its own, and every move from it shares that table.
+const MOVED_ON: &str = r#"
+table 69897 "VMO Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+codeunit 69896 "VMO Moves"
+{
+    var
+        G: Record "VMO Row" temporary;
+        Out: Integer;
+
+    local procedure Source(): Record "VMO Row" temporary
+    begin
+        G.Id := 1;
+        if not G.Insert() then;
+        exit(G);
+    end;
+
+    local procedure Rows(V: Variant): Integer
+    var
+        R: RecordRef;
+    begin
+        R.GetTable(V);
+        exit(R.Count());
+    end;
+
+    local procedure Add(var V: Variant; Id: Integer)
+    var
+        R: RecordRef;
+        F: FieldRef;
+    begin
+        R.GetTable(V);
+        F := R.Field(1);
+        F.Value := Id;
+        R.Insert();
+    end;
+
+    local procedure Assign(V: Variant)
+    var
+        W: Variant;
+    begin
+        Add(V, 2);
+        W := V;
+        Add(W, 3);
+        Out := Rows(V) * 10 + G.Count();
+    end;
+
+    local procedure Copy(V: Variant)
+    var
+        A: array[1] of Variant;
+        B: array[1] of Variant;
+    begin
+        Add(V, 2);
+        A[1] := V;
+        CopyArray(B, A, 1);
+        Add(B[1], 3);
+        Out := Rows(V) * 10 + G.Count();
+    end;
+
+    local procedure Same(V: Variant): Variant
+    begin
+        Add(V, 2);
+        exit(V);
+    end;
+
+    procedure Assigned(): Integer
+    begin
+        Assign(Source());
+        exit(Out);
+    end;
+
+    procedure CopiedArray(): Integer
+    begin
+        Copy(Source());
+        exit(Out);
+    end;
+
+    procedure Returned(): Integer
+    var
+        W: Variant;
+    begin
+        W := Same(Source());
+        Add(W, 3);
+        exit(Rows(W) * 10 + G.Count());
+    end;
+}
+"#;
+
+#[test]
+fn a_parameter_that_took_a_record_result_moves_its_own_table_on() {
+    for routine in ["Assigned", "CopiedArray", "Returned"] {
+        match al_testkit::run_in(MOVED_ON, "VMO Moves", routine) {
+            Ok(al_builtins::value::Value::Integer(n)) => assert_eq!(n, 21, "{routine}"),
+            other => panic!("{routine}: {other:?}"),
+        }
+    }
+}
+
 /// `src/BaseGlobals.al` of the neighbor app: each of its tests ends in `Error` with the rows it saw.
 const BASE_GLOBALS: &str = include_str!("../../../../tests/neighbors/variant-temp-record-moves/src/BaseGlobals.al");
 
