@@ -429,10 +429,10 @@ impl Session {
         let root_decls: &[(String, String)] = if unused_prefix_port(xp) { &xp.namespaces } else { &[] };
         match al_builtins::xmlport::parse_in_namespace(text, ns, root_decls) {
             Ok(InNamespace::Tree(e)) => Ok(Ok(e)),
-            // The namespace of the port's one unused prefix (XpBlankNsImportPorts.al 69280 to 69283, document `xmlns ns1uri`); with
-            // several prefixes the error is not measured.
+            // The namespace of an unused prefix of the port (XpBlankNsImportPorts.al 69280 to 69283; XpBlankNsBodyPorts.al 69360 to
+            // 69368 for Direction = Both and for table and field elements, 69369 for each of two prefixes).
             Ok(InNamespace::RootElsewhere { local, ns })
-                if local == root_node.xml_name && matches!(root_decls, [(_, uri)] if *uri == ns) =>
+                if local == root_node.xml_name && root_decls.iter().any(|(_, uri)| *uri == ns) =>
             {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportEmptyNamespacePrefix);
                 Err(prefixed_import::not_declared(&ns, &local))

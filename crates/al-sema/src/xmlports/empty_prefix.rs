@@ -39,7 +39,7 @@ impl Settings<'_> {
 
 /// Decides for the whole port. Runs before anything reads a `NamespacePrefix`. `udn` is `UseDefaultNamespace = true`.
 ///
-/// For an export with a `""` entry and a named prefix on its text root it also sets how the root is written:
+/// For an export with a `""` entry and a named prefix on its root it also sets how the root is written:
 /// - DefaultNamespace not in use: the `""` entry gets the root's uri (`EmptyPrefix::unprefixed_root`).
 /// - DefaultNamespace in use: the root is written as in a port without the entry (`Layout::udn_root_prefix`).
 /// - UseDefaultNamespace without DefaultNamespace: `namespaces::bc_default_namespace` refuses the port.
@@ -53,7 +53,7 @@ pub(super) fn serve(layout: &mut Layout, default_namespace: Option<&str>, udn: b
         default_namespace,
         udn,
     };
-    let exporting = layout.direction == ir::XmlDirection::Export;
+    let exporting = layout.direction != ir::XmlDirection::Import;
     let named_root_uri = prefix_of(layout, 0).and_then(|prefix| {
         let named = layout.namespaces.iter().find(|(p, _)| !p.is_empty() && *p == prefix);
         named
@@ -107,25 +107,41 @@ fn port_measured(layout: &Layout) -> bool {
 }
 
 /// Which nodes may name a declared prefix:
-/// - a root that names one is a text element;
-/// - with an empty-prefix entry and a root that names a prefix (the root is rewritten), another node that names one is a text
-///   element, and with DefaultNamespace or UseDefaultNamespace no other node names one;
+/// - a root that names one is a text element; a table element with a `""` entry or DefaultNamespace in use
+///   (XpBlankNsCountPorts.al 69337, 69352);
+/// - under a root that is written without its prefix, the other nodes that name one are elements (69320 to 69336, 69346 to 69351),
+///   and with DefaultNamespace in use none of these has an attribute;
 /// - in an import with a namespace setting no node names one (XpBlankNsImportPorts.al 69280 to 69285).
 fn naming_measured(layout: &Layout, settings: Settings, rewritten_root: bool) -> bool {
     let named = |i: usize| prefix_of(layout, i).is_some_and(|p| !p.is_empty());
-    let text = |i: usize| layout.nodes[i].kind == ir::XmlNodeKind::Text;
-    let below = || (1..layout.nodes.len()).filter(|i| named(*i));
-    let defaulted = settings.udn || settings.default_namespace.is_some();
-    (!named(0) || text(0))
-        && (!rewritten_root || below().all(|i| !defaulted && text(i)))
+    let attribute = |i: usize| {
+        matches!(
+            layout.nodes[i].kind,
+            ir::XmlNodeKind::TextAttr | ir::XmlNodeKind::FieldAttr
+        )
+    };
+    let used = settings.udn && settings.default_namespace.is_some();
+    let root_kind = match layout.nodes[0].kind {
+        ir::XmlNodeKind::Text => true,
+        ir::XmlNodeKind::Table => settings.entry || used,
+        _ => false,
+    };
+    let below = || 1..layout.nodes.len();
+    let attributes_measured = below().filter(|i| attribute(*i)).all(|i| {
+        let owner_named = layout.nodes[i].parent.is_some_and(|p| p != 0 && named(p));
+        !named(i) && !(settings.udn && owner_named)
+    });
+    (!named(0) || root_kind)
+        && (!rewritten_root || attributes_measured)
         && (layout.direction != ir::XmlDirection::Import || settings.none() || !(0..layout.nodes.len()).any(named))
 }
 
-/// `Namespaces` has each prefix once, none of them `xml` or `xmlns`, and every uri of the port is set. The uris, DefaultNamespace
-/// included, differ and one prefix is named, except in:
-/// - an export of text elements with a `""` entry alone: several named prefixes, also with one uri, under a root that names one
-///   (XpBlankNsPrefixPorts.al 69286 to 69289); or one prefix with the uri of the `""` entry (69290, 69291);
-/// - an import of text elements into a port without `Namespaces` and settings (69292, 69293).
+/// `Namespaces` names one or more prefixes, each once, none of them `xml` or `xmlns`, and every uri of the port is set. The uris,
+/// DefaultNamespace included, differ, except in an export of text elements without DefaultNamespace and UseDefaultNamespace, with a
+/// `""` entry (XpBlankNsCountPorts.al 69324 to 69335) or a root that names no prefix (69341). DefaultNamespace in use with two
+/// prefixes on one uri is another rule in BC (69344: an element that names the first is written with the second).
+///
+/// A port without `Namespaces` is measured for an import of text elements without settings (XpBlankNsPrefixPorts.al 69292, 69293).
 fn uris_measured(layout: &Layout, settings: Settings) -> bool {
     fn differ(items: &[&str]) -> bool {
         items.iter().enumerate().all(|(i, item)| !items[..i].contains(item))
@@ -137,45 +153,44 @@ fn uris_measured(layout: &Layout, settings: Settings) -> bool {
         .map(|(_, u)| u.as_str())
         .chain(settings.default_namespace)
         .collect();
-    let named = prefixes.iter().filter(|p| !p.is_empty()).count();
-    let entry_alone = settings.entry && !settings.udn && settings.default_namespace.is_none();
     let all_text = layout.nodes.iter().all(|n| n.kind == ir::XmlNodeKind::Text);
-    let root_names_one = prefix_of(layout, 0).is_some_and(|p| !p.is_empty() && prefixes.contains(&p.as_str()));
-    let entry_uri = layout.namespaces.iter().find(|(p, _)| p.is_empty()).map(|(_, u)| u);
-    let shared = layout
-        .namespaces
-        .iter()
-        .any(|(p, u)| !p.is_empty() && Some(u) == entry_uri);
-    let count_measured = match layout.direction {
-        ir::XmlDirection::Export if entry_alone => match (named, shared) {
-            (0, _) => false,
-            (1, false) => true,
-            (1, true) => all_text,
-            (_, false) => all_text && root_names_one,
-            (_, true) => false,
-        },
-        ir::XmlDirection::Import if prefixes.is_empty() => settings.none() && all_text,
-        _ => named == 1 && differ(&uris),
-    };
-    count_measured
+    if prefixes.is_empty() {
+        return layout.direction == ir::XmlDirection::Import && settings.none() && all_text;
+    }
+    let shared_measured = layout.direction == ir::XmlDirection::Export
+        && !settings.udn
+        && settings.default_namespace.is_none()
+        && all_text
+        && (settings.entry || prefix_of(layout, 0).is_none_or(|p| p.is_empty()));
+    prefixes.iter().any(|p| !p.is_empty())
+        && (differ(&uris) || shared_measured)
         && differ(&prefixes)
         && !prefixes.iter().any(|p| matches!(*p, "xml" | "xmlns"))
         && !uris.iter().any(|u| u.is_empty())
 }
 
-/// The settings the cells have per `Direction`: an export with every combination; `Both` with none; an import with none, or with
-/// text elements only and one of the three: DefaultNamespace in use, UseDefaultNamespace alone, a `""` entry alone.
+/// The settings the cells have per `Direction`: an export with every combination; `Both` and an import with none, or with one of:
+/// - UseDefaultNamespace = true, with or without DefaultNamespace, no attribute, and no node that names a prefix
+///   (XpBlankNsBodyPorts.al 69360 to 69369);
+/// - a `""` entry and text elements: an import, or `Both` with a root that names a prefix (69372; al-vm refuses its import).
 fn direction_measured(layout: &Layout, settings: Settings) -> bool {
-    let none = settings.none();
-    match layout.direction {
-        ir::XmlDirection::Export => true,
-        ir::XmlDirection::Both => none,
-        ir::XmlDirection::Import => {
-            let one = matches!(
-                (settings.entry, settings.default_namespace, settings.udn),
-                (false, _, true) | (true, None, false)
-            );
-            none || (one && layout.nodes.iter().all(|n| n.kind == ir::XmlNodeKind::Text))
+    let named = |i: usize| prefix_of(layout, i).is_some_and(|p| !p.is_empty());
+    if layout.direction == ir::XmlDirection::Export || settings.none() {
+        return true;
+    }
+    match (settings.entry, settings.default_namespace, settings.udn) {
+        (false, _, true) => (0..layout.nodes.len()).all(|i| {
+            let kind = layout.nodes[i].kind;
+            !named(i)
+                && matches!(
+                    kind,
+                    ir::XmlNodeKind::Text | ir::XmlNodeKind::Table | ir::XmlNodeKind::Field
+                )
+        }),
+        (true, None, false) => {
+            layout.nodes.iter().all(|n| n.kind == ir::XmlNodeKind::Text)
+                && (layout.direction == ir::XmlDirection::Import || named(0))
         }
+        _ => false,
     }
 }
