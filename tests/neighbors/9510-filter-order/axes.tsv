@@ -1,4 +1,5 @@
 # gate: al-vm/src/filter_order.rs, listed
-reader	cells	GetFilters|GetView names|GetView numbers
-field class	cells	stored|FlowFilter|FlowField
+# The user-name system fields are also served (rank of the system fields); no corpus case measures them, see probe-facts.tsv.
+reader	cells	GetFilters|GetView names|GetView numbers|Find error
+field class	cells	stored|FlowFilter|FlowField|FlowField without formula|SystemRowVersion|system field
 set order	cells	low first|low last

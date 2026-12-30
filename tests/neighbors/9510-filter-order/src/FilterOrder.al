@@ -173,13 +173,33 @@ codeunit 77302 "NB FO Tests"
     end;
 
     [Test]
-    procedure UserNameFieldKeepsPositionOrder()
+    procedure UserNameFieldListsWithSystemFields()
     var
         Head: Record "NB FO Head";
     begin
         Head.SetRange(SystemCreatedByUserName, 'x');
         Head.SetRange(Extra, 1);
         Error('%1', Head.GetFilters());
+    end;
+
+    // GetView(false) keeps main's number for a user-name field.
+    [Test]
+    procedure UserNameFieldViewNumbers()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(SystemCreatedByUserName, 'x');
+        Error('%1', Head.GetView(false));
+    end;
+
+    [Test]
+    procedure FormulaLessFlowFieldFindError()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(Bare, '1');
+        Head.SetRange(Name, 'a');
+        Head.FindFirst();
     end;
 
     [Test]

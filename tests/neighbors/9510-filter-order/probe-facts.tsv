@@ -2,8 +2,13 @@
 reader	GetFilters	corpus-pr3085:"GFO Filter Order Tests"/OneFilterTwoFields_GetFilters
 reader	GetView names	corpus-pr3085:"GFO Filter Order Tests"/OneFilterTwoFields_GetView
 reader	GetView numbers	corpus-pr3085:"GFO Filter Order Tests"/OneFilterTwoFields_GetView
+reader	Find error	corpus-pr3097:"GFS Bare FlowField Tests"/BareFlowField_FindError
 field class	stored	corpus-pr3085:"GFO Filter Order Tests"/OneFilterTwoFields_GetFilters
 field class	FlowFilter	corpus-pr3085:"GFO Filter Order Tests"/LowFilterFirst_GetFilters
 field class	FlowField	corpus-pr3085:"GFO Filter Order Tests"/LowFilterFirst_GetFilters
+field class	FlowField without formula	corpus-pr3097:"GFS Bare FlowField Tests"/BareFlowField_Order
+field class	SystemRowVersion	corpus-pr3097:"GFS System Field Order Tests"/SystemRowVersion_Stored
+field class	system field	corpus-pr3097:"GFS System Field Order Tests"/CreatedAt_Stored
+field class	user-name system field	NOT MEASURED by a corpus case; standalone app on a local BC of the 29 series
 set order	low first	corpus-pr3085:"GFO Filter Order Tests"/LowFilterFirst_GetFilters
 set order	low last	corpus-pr3085:"GFO Filter Order Tests"/LowFilterLast_GetFilters

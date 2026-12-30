@@ -9,3 +9,4 @@ NB FO Tests::RowVersionNextToStoredField	ASSUMED filter-list-class-order (corpus
 NB FO Tests::SystemModifiedAtWithExtensionField	ASSUMED filter-list-class-order (corpus PR 3085)
 NB FO Tests::FormulaLessFlowFieldWithFlowFilter	ASSUMED filter-list-class-order (corpus PR 3085)
 NB FO Tests::RowVersionViewRoundTrip	ASSUMED filter-list-class-order (corpus PR 3085)
+NB FO Tests::UserNameFieldListsWithSystemFields	ASSUMED filter-list-class-order (corpus PR 3097)

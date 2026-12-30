@@ -360,11 +360,7 @@ fn a_user_name_system_field_lists_with_the_system_fields() {
 fn a_find_error_with_a_formula_less_flowfield_keeps_field_order() {
     assumptions::clear_hits();
     match run_in(SYSTEM_AND_BARE, "U", "BareInAFindError") {
-        Err(Signal::Error(e)) => assert!(
-            e.message.ends_with("Filters: Bare: 0, Name: a"),
-            "{}",
-            e.message
-        ),
+        Err(Signal::Error(e)) => assert!(e.message.ends_with("Filters: Bare: 0, Name: a"), "{}", e.message),
         other => panic!("{other:?}"),
     }
     assert!(assumptions::take_hits().is_empty());
