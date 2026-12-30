@@ -232,6 +232,15 @@ pub(super) enum AfterFilterLine {
     OnRow,
 }
 
+/// A filter on one value: a single value, or a range with two equal ends.
+fn one_value(expr: &FilterExpr) -> bool {
+    match expr {
+        FilterExpr::Eq(_) => true,
+        FilterExpr::Range(Some(a), Some(b)) => Session::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
+        _ => false,
+    }
+}
+
 /// The keys of the rows the page holds, in their order.
 pub(super) fn held_keys(st: &St) -> Vec<Key> {
     st.borrow().window.iter().map(|w| w.key.clone()).collect()
@@ -696,16 +705,11 @@ impl Session {
         let only_logged = self
             .other_table_writes_since(ran.record_writes, table.object)
             .is_some_and(|w| self.only_single_inserts(w, ran.changes));
-        let single = |f: &FieldFilter| match &f.expr {
-            FilterExpr::Eq(_) => true,
-            FilterExpr::Range(Some(a), Some(b)) => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
-            _ => false,
-        };
         // A filter the OnValidate left as it was may have any form (BC 28.5, some of these cells are in corpus pull request 2937:
         // the b_VN, b_VB, b_ON and b_OB cells: a SourceTableView filter, and one of OnOpenPage next to it, change nothing).
         let same_filter_before = |f: &FieldFilter| crate::records::has_filter(&start.filters, f);
         // From the row of a long view also a range with both ends, to a view that has rows.
-        let measured = |f: &FieldFilter| single(f) || same_filter_before(f);
+        let measured = |f: &FieldFilter| one_value(&f.expr) || same_filter_before(f);
         let bounded = |f: &FieldFilter| matches!(f.expr, FilterExpr::Range(Some(_), Some(_)));
         // The Clear cells of `list-header-filter-new-line`.
         let filled = st.borrow().filter_line.as_ref().is_some_and(|l| l.bookmark.is_some());
@@ -786,7 +790,7 @@ impl Session {
                 && r.field_descending == 0
                 && matches!(rows, 1 | 2 | 4)
                 && !r.marked_only
-                && now.iter().all(single)
+                && now.iter().all(|f| one_value(&f.expr))
                 && !self.engine().object_facts[object].has_source_table_view
         };
         line.long_view &= rows > 0;

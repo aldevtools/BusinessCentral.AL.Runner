@@ -2,7 +2,7 @@
 //! went to (`FilterLine::opened`). The page takes the rules of a filter from the row of a long view
 //! (`long_view_filtered_again`): it stays on the row, else goes to the next one, else to the one before. A view without rows
 //! shows the new-row line, or no row where the page offers none, and the opening view then fills from the row the page
-//! stood on (`client_refresh`, `client_after_save`). Assumption `list-filter-refresh-long-view-calls`. Entry points:
+//! stood on (`client_refresh`, `client_after_save`). Assumption `list-filter-refresh-opened-row`. Entry points:
 //! `opened_row_refresh` (by `filter_refresh_from_new_line`), `opened_line_after_action` (by `action.rs`).
 
 use super::*;
@@ -17,7 +17,27 @@ impl Session {
         without_curr: bool,
     ) -> Result<bool, Signal> {
         let earlier = st.borrow().filter_line.clone();
-        if earlier.as_ref().is_some_and(|l| !l.opened) || without_curr || !self.opened_row_filter(st, start) {
+        if earlier.as_ref().is_some_and(|l| !l.opened) || without_curr {
+            return Ok(false);
+        }
+        let served = self.opened_row_served(st, start, earlier)?;
+        if !served {
+            // A step without a rule: the state comes off, and a page that left its row refuses as it did at that step.
+            self.leave_filter_line(st)?;
+        }
+        Ok(served)
+    }
+
+    /// `opened_row_refresh` with a rule. `false`: the state is still `earlier`.
+    fn opened_row_served(
+        &mut self,
+        st: &St,
+        start: &ValidateStart,
+        earlier: Option<FilterLine>,
+    ) -> Result<bool, Signal> {
+        // A second filter on a row has a rule while the view is the opening one (the same value again, or back).
+        let moved = |l: &FilterLine| l.on_row() && !crate::records::same_filters(&l.opening_filters, &start.filters);
+        if earlier.as_ref().is_some_and(moved) || !self.opened_row_filter(st, start) {
             return Ok(false);
         }
         let mut line = match earlier.clone() {
@@ -33,7 +53,7 @@ impl Session {
             return Ok(false);
         }
         if rows == 0 {
-            assume(Assumption::ListFilterRefreshLongViewCalls);
+            assume(Assumption::ListFilterRefreshOpenedRow);
             st.borrow_mut().filter_line = None;
             let shown = self.opened_row_gone(st);
             self.torn_down_on_error(st, shown)?;
@@ -47,14 +67,14 @@ impl Session {
                 st.borrow_mut().filter_line = earlier;
                 return Ok(false);
             }
-            assume(Assumption::ListFilterRefreshLongViewCalls);
+            assume(Assumption::ListFilterRefreshOpenedRow);
             if let Some(line) = &mut st.borrow_mut().filter_line {
                 // A page that kept its row answered every later call before these rules.
                 line.main_refuses = !matches!((&from, &line.cursor), (Some(a), Some(b)) if Self::same_key(a, b));
             }
             return Ok(true);
         } else {
-            assume(Assumption::ListFilterRefreshLongViewCalls);
+            assume(Assumption::ListFilterRefreshOpenedRow);
             st.borrow_mut().filter_line = None;
             let update_only = matches!(
                 start.ran.as_ref().map(|r| r.saves.as_slice()),
@@ -106,12 +126,7 @@ impl Session {
             return false;
         };
         let one_of = |f: &FieldFilter| {
-            f.group == 0
-                && !key.contains(&f.field)
-                && matches!(
-                    f.expr,
-                    FilterExpr::Eq(_) | FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Or(..)
-                )
+            f.group == 0 && !key.contains(&f.field) && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Or(..)))
         };
         let same_places = r.filters.len() == start.filters.len()
             && r.filters
@@ -194,7 +209,7 @@ impl Session {
         if !line.opened || !kept || !start.saves.is_empty() || self.view_row_count(st)? > 0 {
             return Ok(false);
         }
-        assume(Assumption::ListFilterRefreshLongViewCalls);
+        assume(Assumption::ListFilterRefreshOpenedRow);
         if edit {
             self.show_new_line_of_empty_view(st, true, false)?;
         }
