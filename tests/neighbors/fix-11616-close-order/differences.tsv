@@ -50,6 +50,7 @@ NPC End Tests::TestOk_Raise_Handler	ASSUMED part-close-order-last-first (corpus 
 NPC End Tests::TestOk_Raise_NoHandler	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/TestOk_TS
 NPC Refused Tests::CardPart_SubscriberRefuses_TestOpenedOk	ASSUMED part-close-order-last-first,ran-after-refused-step (corpus PR 2985): "LT MXS Close Matrix"/TestOk_V
 NPC End Tests::GetRecord_AfterRefusal	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXR Close Routes", RaiseAfterRefusal_LookupModalOk: the part's subscriber runs after its trigger's false answer, main does not run it
-NPC End Tests::GetRecord_AfterRaise	REFUSED Page.GetRecord after a part's error or veto at the page's OK (not pinned)
-NPC End Tests::GetRecord_CardAfterRaise	REFUSED Page.GetRecord after a part's error or veto at the page's OK (not pinned)
-NPC End Tests::GetRecord_AfterRefusalThenSubscriberRaise	REFUSED Page.GetRecord after a part's error or veto at the page's OK (not pinned)
+NPC End Tests::GetRecord_AfterRaise	REFUSED Page.GetRecord of a page with a repeater after a part's error or veto at its OK (not pinned)
+NPC End Tests::GetRecord_CardAfterRaise	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/PageLookup_TS_MH (host 1) gives the current row; no cell measures the handler's changed value
+NPC End Tests::GetRecord_AfterRefusalThenSubscriberRaise	REFUSED Page.GetRecord of a page with a repeater after a part's error or veto at its OK (not pinned)
+NPC End Tests::GetRecord_CardAfterRefusalThenSubscriberRaise	ASSUMED part-close-order-last-first (corpus PR 2985): "LT MXS Close Matrix"/PageLookup_SR_MH (host 1): the current row
