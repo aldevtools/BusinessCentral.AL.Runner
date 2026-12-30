@@ -27,11 +27,11 @@ pub trait FormatCtx {
     fn language(&self) -> i32 {
         1033
     }
-    /// Whether the language in force is a `CurrReport.Language := 2067` set in a running report (SaveAs, Execute, Run), the one
-    /// place the Dutch month and weekday names are pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
-    /// `GlobalLanguage(2067)` is not.
-    fn dutch_report_language(&self) -> bool {
-        false
+    /// The language a running report set with `CurrReport.Language :=` whose month and weekday names are measured there: 2067
+    /// (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067),
+    /// or a language set alone (`report-language-every-start`). `GlobalLanguage` is not.
+    fn measured_report_language(&self) -> Option<i32> {
+        None
     }
     /// Whether the code formats while a report runs, or in a language a report set.
     fn report_running(&self) -> bool {
@@ -124,8 +124,8 @@ impl FormatCtx for WithoutRegion<'_> {
     fn language(&self) -> i32 {
         self.0.language()
     }
-    fn dutch_report_language(&self) -> bool {
-        self.0.dutch_report_language()
+    fn measured_report_language(&self) -> Option<i32> {
+        self.0.measured_report_language()
     }
     fn report_running(&self) -> bool {
         self.0.report_running()

@@ -990,6 +990,8 @@ pub(crate) struct ReportState {
     pub(crate) curr_report_language: Option<i32>,
     /// `CurrReport.FormatRegion` of the report started by `Run` or `RunModal` (empty text until a trigger sets it).
     pub(crate) format_region: Option<String>,
+    /// The report instance whose OnInitReport set `curr_report_language`, with the value before (`session_language.rs`).
+    pub(crate) init_language: Option<(std::rc::Weak<RefCell<Instance>>, Option<i32>)>,
     /// A trigger of this run set `format_region` after `CurrReport.Language`.
     pub(crate) region_after_language: bool,
     /// `Language` and `FormatRegion` set on a report variable outside a run, by variable (`reports.rs` `variable_culture`):

@@ -38,7 +38,7 @@ impl Session {
     }
 
     /// The language and region set on report variable `inst` outside a run, if any.
-    pub(super) fn variable_culture_of(&self, inst: &Inst) -> Option<(usize, Option<i32>, Option<String>)> {
+    pub(crate) fn variable_culture_of(&self, inst: &Inst) -> Option<(usize, Option<i32>, Option<String>)> {
         self.report
             .variable_culture
             .iter()
@@ -174,6 +174,15 @@ impl Session {
         }
     }
 
+    /// A SaveAs whose run kept the language OnInitReport set (`Session::begin_report_language`): the setter returned early
+    /// there, so the dataset takes the language now.
+    pub(super) fn saveas_language_from_init(&mut self, running: &Inst) -> Result<(), Signal> {
+        match self.report.curr_report_language {
+            Some(n) => self.saveas_language_set(n, running),
+            None => Ok(()),
+        }
+    }
+
     /// `CurrReport.Language := n` in a trigger of a SaveAs: the dataset names the language's culture on its top data items and in
     /// its header: `de-DE` for 1031 (corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns `item
     /// language=de-DE`; corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS the header), and the cultures of [`language_culture`], whose datasets
@@ -261,11 +270,11 @@ fn region_setter_error(t: &str) -> Option<Signal> {
 impl Session {
     /// Whether `CurrReport.Language := n` with no FormatRegion is served here: session en-US and a language measured alone
     /// (corpus PR 2444 "LT RLN Tests" RLN_Alone{SaveAs,Run}_*, corpus PR 3091 "Test Report Language Scope") in a SaveAs Xml or
-    /// Pdf, in OnInitReport, or in an Execute (composed with the 2067 Execute cell).
+    /// Pdf, under Run, in OnInitReport, or in an Execute (composed with the 2067 Execute cell).
     pub(crate) fn language_alone_served(&self, n: i32) -> bool {
         let start = match self.report.report_preview_pinned.last() {
             Some(ReportStart::SaveAs) => self.report.dataset.as_ref().is_some_and(|d| d.xml || d.pdf),
-            Some(ReportStart::Execute | ReportStart::Init) => true,
+            Some(ReportStart::Execute | ReportStart::Init | ReportStart::Run) => true,
             _ => false,
         };
         start && self.global_language() == 1033 && matches!(n, 1031 | 2057 | 3079) && !self.report_language_replaced(n)

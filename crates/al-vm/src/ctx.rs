@@ -52,12 +52,14 @@ impl al_builtins::format::FormatCtx for Session {
             .filter(|&l| self.report.region_after_language || (l == 2067 && region == "nl-BE"))
             .filter(|&l| al_builtins::format::document_pair(l, region))
     }
-    fn dutch_report_language(&self) -> bool {
-        self.report.curr_report_language == Some(2067)
+    fn measured_report_language(&self) -> Option<i32> {
+        let n = self.report.curr_report_language?;
+        let dutch = n == 2067
             && matches!(
                 self.report.report_preview_pinned.last(),
                 Some(ReportStart::Execute | ReportStart::SaveAs | ReportStart::Run)
-            )
+            );
+        (dutch || self.language_alone_served(n)).then_some(n)
     }
     fn key_ref_fields(
         &self,

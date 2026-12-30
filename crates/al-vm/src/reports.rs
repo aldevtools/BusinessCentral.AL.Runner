@@ -204,7 +204,7 @@ impl Session {
                     "Argument",
                 )),
                 Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
-                    self.report.curr_report_language = Some(*n);
+                    self.set_report_language(*n, &running);
                     self.saveas_language_set(*n, &running)?;
                     Ok(Value::Null)
                 }
@@ -1342,7 +1342,7 @@ impl Session {
         // runs with no language set after Language_SetAndRead set one).
         let outer_region = self.report.format_region.take();
         let outer_property = std::mem::take(&mut self.report.region_property);
-        let outer_language = self.begin_report_language();
+        let outer_language = self.begin_report_language(inst);
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
         // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
         // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
@@ -2491,11 +2491,12 @@ impl Session {
         // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
-        let outer_language = self.begin_report_language();
-        let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
+        let outer_language = self.begin_report_language(&inst);
+        let outer_run_language =std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
+            s.saveas_language_from_init(&inst)?;
             s.report_body(&inst, &schema, false, Some(&parameters), deferred, call.start())
         });
         self.report.format_region = outer_region;

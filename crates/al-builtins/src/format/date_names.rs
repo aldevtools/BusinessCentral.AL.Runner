@@ -237,6 +237,16 @@ pub(super) fn standard_month(standard: i32, m: u32, length: i32, ctx: &dyn Forma
         (3082, 7) => &MONTHS_ES_SHORT,
         (1043 | 2067, 4) => &MONTHS_NL,
         (1043 | 2067, 7) => &MONTHS_NL_SHORT,
+        // The long date of 25 December in a report (corpus PR 2444 "LT RLN Tests" RLN_Alone*, `d4=`).
+        (lang @ (2057 | 3079), 4)
+            if m == 12
+                && length == 0
+                && ctx.measured_report_language() == Some(lang)
+                && region_in_force(ctx).is_none() =>
+        {
+            assume(Assumption::ReportLanguageEveryStart);
+            if lang == 2057 { &MONTHS } else { &MONTHS_DE_AT }
+        }
         _ if length != 0 || !session_language(ctx) => return None,
         (1030, 4) => &MONTHS_DA,
         (1035, 4) => &MONTHS_FI,
@@ -267,6 +277,33 @@ fn code_names(language: i32) -> Option<(&'static Months, &'static Weekdays)> {
     })
 }
 
+/// The names measured in a report, with no width and no format region, for a language set alone (corpus PR 2444 "LT RLN Tests"
+/// RLN_Alone*): December, January (`month`, `None` for the weekday) and Wednesday of 2057 and 3079, and Wednesday of 1031,
+/// which a report under the session language 1031 writes too.
+fn alone_name(
+    v: &Value,
+    language: i32,
+    month: Option<u32>,
+    weekday: usize,
+    ctx: &dyn FormatCtx,
+) -> Option<&'static str> {
+    if !matches!(v, Value::Date(_, false)) || !ctx.report_running() || region_in_force(ctx).is_some() {
+        return None;
+    }
+    let set = ctx.measured_report_language() == Some(language);
+    let names: &Months = match language {
+        1031 => return (month.is_none() && weekday == 2).then_some(WEEKDAYS_DE[2]),
+        2057 if set => &MONTHS,
+        3079 if set => &MONTHS_DE_AT,
+        _ => return None,
+    };
+    match month {
+        Some(m @ (1 | 12)) => Some(names[m as usize - 1]),
+        None if weekday == 2 => Some(if language == 2057 { WEEKDAYS[2] } else { WEEKDAYS_DE[2] }),
+        _ => None,
+    }
+}
+
 /// The name that `<Month Text>` or `<Weekday Text>` (`base`; `width` `Some(N)` for `<Month Text,N>`, before the cut) shows of
 /// `v`, a Date or DateTime in month `month` on `weekday` (Monday is 0).
 pub(crate) fn code_name(
@@ -290,12 +327,18 @@ pub(crate) fn code_name(
         let width = width.map_or_else(String::new, |w| format!(",{w}"));
         Err(format!("{base}{width} in the language {language} ({why})"))
     };
+    if width.is_none()
+        && let Some(name) = alone_name(v, language, is_month.then_some(month), weekday, ctx)
+    {
+        assume(Assumption::ReportLanguageEveryStart);
+        return Ok(name);
+    }
     // March and Tuesday under a report document's pair, and in 2067 also without a region (corpus PR 3087).
     let march_or_tuesday =
         width.is_none() && matches!(v, Value::Date(_, false)) && if is_month { month == 3 } else { weekday == 1 };
     let document = march_or_tuesday
         && (region_in_force(ctx).is_some_and(|r| in_document(&r, ctx))
-            || language == 2067 && ctx.dutch_report_language());
+            || language == 2067 && ctx.measured_report_language() == Some(2067));
     let tuesday = match language {
         2067 | 1043 => Some("dinsdag"),
         2060 | 4108 => Some("mardi"),
@@ -314,7 +357,7 @@ pub(crate) fn code_name(
         1033 => return Ok(of((&MONTHS, &WEEKDAYS))),
         // `december woensdag` as a report's language (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067); no other name and no
         // width of them is pinned.
-        2067 if width.is_none() && ctx.dutch_report_language() => {
+        2067 if width.is_none() && ctx.measured_report_language() == Some(2067) => {
             return match (is_month, month, weekday) {
                 (true, 12, _) => Ok(MONTHS_NL[11]),
                 (false, _, 2) => Ok("woensdag"),
@@ -383,7 +426,8 @@ mod tests {
         }
     }
 
-    /// The name of `code` on `day` of `year`-`month` under `language`; `dutch` for [`FormatCtx::dutch_report_language`].
+    /// The name of `code` on `day` of `year`-`month` under `language`; `dutch`: a report set it
+    /// ([`FormatCtx::measured_report_language`]).
     fn name(code: &str, (y, m, d): (i32, u32, u32), language: i32, dutch: bool) -> Option<String> {
         struct Dutch(i32, bool);
         impl FormatCtx for Dutch {
@@ -393,8 +437,8 @@ mod tests {
             fn language(&self) -> i32 {
                 self.0
             }
-            fn dutch_report_language(&self) -> bool {
-                self.1
+            fn measured_report_language(&self) -> Option<i32> {
+                self.1.then_some(self.0)
             }
         }
         let day = Value::Date(day_from_civil(y, m, d), false);

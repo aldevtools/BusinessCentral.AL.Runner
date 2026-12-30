@@ -10,7 +10,13 @@
 //! (`al_builtins::filter::set_filter_language`). `SessionLanguage` can only be made there; read it
 //! with `Session::global_language` (al-runner issue 7659).
 
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+
+use al_builtins::value::Instance;
+
 use crate::Session;
+use crate::state::ReportStart;
 
 /// The session's `GlobalLanguage`; read with [`Session::global_language`], changed only by [`Session::set_language`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,10 +76,43 @@ pub(crate) struct OuterReportLanguage {
 }
 
 impl Session {
-    /// A report starts: `CurrReport.Language` is not set in it yet.
-    pub(crate) fn begin_report_language(&mut self) -> OuterReportLanguage {
+    /// `CurrReport.Language := n` in a trigger. OnInitReport runs before the run begins: the value before it is noted for
+    /// [`Session::begin_report_language`].
+    pub(crate) fn set_report_language(&mut self, n: i32, running: &Rc<RefCell<Instance>>) {
+        let before = self.report.curr_report_language.replace(n);
+        let noted = |(i, _): &(Weak<RefCell<Instance>>, _)| i.as_ptr() == Rc::as_ptr(running);
+        if self.report.report_preview_pinned.last() == Some(&ReportStart::Init)
+            && !self.report.init_language.as_ref().is_some_and(noted)
+        {
+            self.report.init_language = Some((Rc::downgrade(running), before));
+        }
+    }
+
+    /// The run of `inst` starts: `CurrReport.Language` is not set in it yet, except a language that its OnInitReport set and
+    /// that is served alone (`Session::language_alone_served`): that one stays in the run and leaves with it (corpus PR 2444
+    /// "LT RLN Tests" RLN_AloneSaveAs_OnInitReport_*). The report variable's own Language keeps the earlier answer.
+    pub(crate) fn begin_report_language(&mut self, inst: &Rc<RefCell<Instance>>) -> OuterReportLanguage {
+        let noted = self
+            .report
+            .init_language
+            .take_if(|(i, _)| i.as_ptr() == Rc::as_ptr(inst));
+        let kept = noted.filter(|_| {
+            self.report
+                .curr_report_language
+                .is_some_and(|n| self.language_alone_served(n))
+                && !matches!(self.variable_culture_of(inst), Some((_, Some(_), _)))
+        });
+        let set = self.report.curr_report_language.take();
+        let report = match kept {
+            Some((_, before)) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+                self.report.curr_report_language = set;
+                before
+            }
+            None => set,
+        };
         OuterReportLanguage {
-            report: self.report.curr_report_language.take(),
+            report,
             region_after_language: std::mem::take(&mut self.report.region_after_language),
             session: self.global_language(),
             replaced_in_report: self.global_language.replaced_in_report.take(),
