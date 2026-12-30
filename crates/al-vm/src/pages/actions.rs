@@ -1188,6 +1188,9 @@ impl Session {
                 }
                 other => other,
             };
+            if matches!(r, Err(Signal::Error(_))) && empty == Some(EmptyShape::FilterLine) {
+                self.filter_line_action_failed(st)?;
+            }
             r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
             self.page_code_ran(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {

@@ -16,6 +16,7 @@ pub(crate) struct TableWatch {
     /// The record whose own writes are not plain (compared by address only).
     own: Weak<std::cell::RefCell<al_builtins::value::RecordState>>,
     plain: Cell<bool>,
+    written: Cell<bool>,
     /// `Session::rollbacks_made` when it began.
     rollbacks: u64,
 }
@@ -27,6 +28,7 @@ impl Session {
             table,
             own: Rc::downgrade(own),
             plain: Cell::new(true),
+            written: Cell::new(false),
             rollbacks: self.rollbacks_made(),
         });
         self.tx.watches.retain(|w| w.strong_count() > 0);
@@ -37,10 +39,19 @@ impl Session {
     /// A write of `rec` to the stored table `table`.
     pub(crate) fn note_watched_write(&self, rec: &Rec, table: u32, kind: TxWriteKind) {
         for watch in self.tx.watches.iter().filter_map(Weak::upgrade) {
-            if watch.table == table && !self.is_plain_write(&watch, rec, kind) {
+            if watch.table != table {
+                continue;
+            }
+            watch.written.set(true);
+            if !self.is_plain_write(&watch, rec, kind) {
                 watch.plain.set(false);
             }
         }
+    }
+
+    /// Whether nothing wrote to the table since the watch began. A rollback does not count.
+    pub(crate) fn nothing_written(watch: &TableWatch) -> bool {
+        !watch.written.get()
     }
 
     /// An Insert, Modify or Delete of one row by a record variable that is not the page's own.

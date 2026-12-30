@@ -48,6 +48,7 @@ impl Session {
     /// 2830, RecNew_Edit_FromNewLine_ThreeRows_Nothing `R:;A:;a:;...`). `false` for a page that holds none:
     /// `empty_page_before_action` has that line. On a row: `long_view_before_action`.
     pub(in crate::pages) fn filter_line_before_action(&mut self, st: &St) -> Result<bool, Signal> {
+        self.filter_line_reload_after_error(st)?;
         if Self::on_long_view_call(st) {
             self.long_view_before_action(st)?;
             return Ok(true);
@@ -59,7 +60,12 @@ impl Session {
             self.populate_expressions(st)?;
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
-        let start = CallStart::of(&self.page_rec(st));
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?.object;
+        let start = CallStart {
+            watch: Some(self.watch_table(table, &rec)),
+            ..CallStart::of(&rec)
+        };
         if let Some(line) = &mut st.borrow_mut().filter_line {
             line.at_call = Some(start);
         }

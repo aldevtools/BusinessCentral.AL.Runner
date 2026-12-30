@@ -13,16 +13,18 @@ impl Session {
     /// call ended.
     pub(super) fn on_long_view(&self, st: &St, line: &FilterLine) -> Result<bool, Signal> {
         let table = self.table(&self.page_rec(st))?.object;
-        Ok(line.long_view
-            && line.on_row()
-            && self.has_long_view_row_triggers(st)
-            && self.other_table_writes_since(line.writes, table).is_some())
+        // The rollback of the `asserterror` around an action that failed is not a write of the test.
+        let untouched = match &line.after_error {
+            Some(watch) => Self::nothing_written(watch),
+            None => self.other_table_writes_since(line.writes, table).is_some(),
+        };
+        Ok((line.long_view || line.moved_next) && line.on_row() && self.has_long_view_row_triggers(st) && untouched)
     }
 
     /// The row triggers of the pages in the cells: the page itself declares OnNewRecord and OnAfterGetRecord, with or without
     /// OnAfterGetCurrRecord, no page extension or subscriber adds one, and it has no OnFindRecord or OnNextRecord
     /// (corpus-pr3052:"HLV Action Tests", pages "HLV RecNew" and "HLV Both"). Every other set keeps the refusal.
-    fn has_long_view_row_triggers(&self, st: &St) -> bool {
+    pub(super) fn has_long_view_row_triggers(&self, st: &St) -> bool {
         ["onnewrecord", "onaftergetrecord"].iter().all(|t| self.declares(st, t))
             && !["onfindrecord", "onnextrecord"]
                 .iter()
@@ -30,13 +32,24 @@ impl Session {
             && !self.others_run_row_triggers(st)
     }
 
-    /// Whether an action or a SetValue there has a rule. The cells read a view in the ascending primary key, without marks, and
-    /// their row triggers do not read xRec.
-    pub(super) fn long_view_call_ruled(&self, st: &St, line: &FilterLine) -> Result<bool, Signal> {
-        Ok(self.on_long_view(st, line)? && self.in_plain_primary_key(st) && !self.row_triggers_read_xrec(st))
+    /// Whether an action (`invokes`) or a SetValue there has a rule. An action has one in every ascending view: the primary key,
+    /// a secondary key, MarkedOnly, and with row triggers that read xRec. The cells of a SetValue read a view in the ascending
+    /// primary key, without MarkedOnly, on a page whose row triggers do not read xRec; it may follow Next.
+    pub(super) fn long_view_call_ruled(&self, st: &St, line: &FilterLine, invokes: bool) -> Result<bool, Signal> {
+        let view = match invokes {
+            true => line.long_view && self.in_ascending_view(st),
+            false => self.in_plain_primary_key(st) && !self.row_triggers_read_xrec(st),
+        };
+        Ok(view && self.on_long_view(st, line)?)
     }
 
-    fn in_plain_primary_key(&self, st: &St) -> bool {
+    fn in_ascending_view(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let r = rec.borrow();
+        r.ascending && r.field_descending == 0
+    }
+
+    pub(super) fn in_plain_primary_key(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let r = rec.borrow();
         r.key == 0 && r.ascending && r.field_descending == 0 && !r.marked_only
@@ -121,7 +134,7 @@ impl Session {
         Ok(())
     }
 
-    fn long_view_action_kept(&self, st: &St, start: &CallStart) -> Result<bool, Signal> {
+    pub(super) fn long_view_action_kept(&self, st: &St, start: &CallStart) -> Result<bool, Signal> {
         let (on_row, by_update) = {
             let s = st.borrow();
             (
@@ -135,7 +148,8 @@ impl Session {
         Ok(on_row
             && by_update
             && plain_writes
-            && self.in_plain_primary_key(st)
+            && self.in_ascending_view(st)
+            && start.view == (r.key, r.marked_only)
             && start.saves.iter().all(|s| *s == CurrPageSave::Update(false))
             && crate::records::same_filters(&start.filters, &r.filters)
             && self.same_stored_fields(&rec, &r.fields, &start.fields)?)
@@ -153,15 +167,29 @@ impl Session {
         deleted: bool,
     ) -> Result<bool, Signal> {
         let mut view = self.client_view(row)?;
+        view.again = true;
         let at = view.at;
         if deleted && at > 0 {
+            return Ok(false);
+        }
+        // How many rows the action deleted up to `row`: with OnAfterGetCurrRecord the page reads its new row once more after
+        // two (BothDelF_41); three or more have no cell there.
+        let place = held_keys(st).iter().position(|k| Self::same_key(k, &view.keys[at]));
+        let more_reads = deleted && place != Some(1) && self.runs_row_trigger(st, "onaftergetcurrrecord");
+        if more_reads && place != Some(2) {
             return Ok(false);
         }
         Self::off_the_line(st);
         if deleted {
             self.client_current(st, line, &view.rows[at])?;
+            if more_reads {
+                self.client_current(st, line, &view.rows[at])?;
+            }
             self.client_stand(st, line, &mut view, at)?;
         } else {
+            if self.page_rec(st).borrow().key != 0 {
+                self.client_read(st, line, &view.rows[at])?;
+            }
             view.held[at] = Some(self.client_read(st, line, &view.rows[at])?);
         }
         line.long_view = !self.client_fill(st, line, &mut view, true)?;
