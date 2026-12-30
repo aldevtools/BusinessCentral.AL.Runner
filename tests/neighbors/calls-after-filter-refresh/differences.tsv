@@ -2,8 +2,8 @@
 CFR Tests::Visible_40	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
 CFR Tests::Action_40	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
 CFR Tests::ActionUpdate_40	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
-CFR Tests::ActionAddsOne	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
-CFR Tests::ActionAddsTwo	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
+CFR Tests::ActionAddsOne	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::ActionAddsTwo	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
 CFR Tests::SecondAction	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
 CFR Tests::CurrentRecordTrigger	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
 CFR Tests::ActionModifies	REFUSED CurrPage.Update on a page that shows no row
@@ -12,3 +12,22 @@ CFR Tests::ActionRenames	REFUSED CurrPage.Update on a page that shows no row
 CFR Tests::ActionMovesRec	REFUSED CurrPage.Update on a page that shows no row
 CFR Tests::ActionSavesRecord	REFUSED CurrPage.Update on a page that shows no row
 CFR Tests::ActionUpdatesSaving	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::ActionChangesTwoByVariable	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::ActionDeletesTwoByVariable	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::ActionError	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::ActionErrorAfterInsert	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::MarkedOnlyView	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::RowTriggerReadsXRec	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::RunObjectCard	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::SecondFilterEarlierRows	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::SecondFilterKeepsTheRow	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::SecondSetValue	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::SecondaryKeyView	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::TenRowsFirst	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::TenRowsFirstFromTheLine	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3080)
+CFR Tests::ActionAfterRunObject	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::CallAfterErrorAfterSaveRecord	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::DeletesThreeWithCurrentRecord	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::RunObjectCodeunit	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::RunObjectWithLink	REFUSED CurrPage.Update on a page that shows no row
+CFR Tests::SecondFilterLaterRows	REFUSED CurrPage.Update on a page that shows no row

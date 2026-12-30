@@ -19,3 +19,36 @@ write of the action	none	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFi
 write of the action	Insert of a record variable	corpus-pr3052:"HLV Action Tests"/RecNew_40_AddFirst_OnFirstRow
 rows the action inserts	0	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
 rows the action inserts	1	corpus-pr3052:"HLV Action Tests"/RecNew_40_AddFirst_OnFirstRow
+view order	secondary key	corpus-pr3080:pending(local-BC-cell-key_41)
+view order	descending	corpus-pr3080:pending(local-BC-cell-desc_41)
+MarkedOnly	false	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+MarkedOnly	true	corpus-pr3080:pending(local-BC-cell-marked_41)
+marks without MarkedOnly	no	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+marks without MarkedOnly	yes	corpus-pr3080:pending(local-BC-cell-marks_41)
+row trigger reads xRec	yes	corpus-pr3080:pending(local-BC-cell-XRec_41)
+SourceTableView where filter	no	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+SourceTableView where filter	yes	corpus-pr3080:pending(local-BC-cell-View_41)
+action declared by	the page	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+action declared by	a page extension	corpus-pr3080:pending(local-BC-cell-ExtRead_41)
+extension action triggers	none	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+extension action triggers	OnBeforeAction+OnAfterAction	corpus-pr3080:pending(local-BC-cell-Wrapped_41)
+action event subscribers	none	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+action event subscribers	both	corpus-pr3080:pending(local-BC-cell-Subscribed_41)
+action kind	OnAction	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+action kind	RunObject page	corpus-pr3080:pending(local-BC-cell-RunC_41)
+action kind	RunObject page with RunPageOnRec	corpus-pr3080:pending(local-BC-cell-RunCR_41)
+action outcome	returns	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+action outcome	error	corpus-pr3080:pending(local-BC-cell-AErr_41)
+header filters in the session	first	corpus-pr3052:"HLV Action Tests"/RecNew_40_ReadRec_OnFirstRow
+header filters in the session	second to a view without rows	corpus-pr3052:"HLV Property Tests"/RecNew_40_ActionVisible_ThenNoRow_False
+header filters in the session	second keeping the row	corpus-pr3080:pending(local-BC-cell-midrow_super)
+header filters in the session	second, every row sorts before the row	corpus-pr3080:pending(local-BC-cell-first41_41)
+rows above the row of a fill	1	corpus-pr3080:pending(local-BC-cell-I2F_41)
+rows above the row of a fill	2	corpus-pr3080:pending(local-BC-cell-I2F_41)
+rows above the row of a fill	10	corpus-pr3080:pending(local-BC-cell-I10F_39)
+rows above the row of a fill	19	corpus-pr3080:pending(local-BC-cell-I19F_39)
+rows above the row of a fill	20	corpus-pr3080:pending(local-BC-cell-I20F_39)
+write of the action	Modify of a record variable	corpus-pr3080:pending(local-BC-cell-Mod2_41)
+write of the action	Delete of a record variable	corpus-pr3080:pending(local-BC-cell-DelF_41)
+rows the action inserts	2	corpus-pr3080:pending(local-BC-cell-I2F_41)
+rows the action inserts	20	corpus-pr3080:pending(local-BC-cell-I20F_41)

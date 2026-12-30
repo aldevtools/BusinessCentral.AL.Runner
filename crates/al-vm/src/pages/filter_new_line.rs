@@ -1018,6 +1018,7 @@ impl Session {
         }
         let mut to_end = true;
         if last + 1 < view.rows.len() && view.again && top == 0 && at >= ROWS_ABOVE_END_FILL {
+            assume(Assumption::ListFilterRefreshLongViewCalls);
             to_end = false;
         } else if last + 1 < view.rows.len() {
             self.client_stand(st, line, view, at)?;
