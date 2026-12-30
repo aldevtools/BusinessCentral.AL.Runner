@@ -2526,8 +2526,12 @@ impl Session {
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
                 if let SaveTarget::Stream(blob) = &target {
                     if self.save_goes_to_subscriber(&schema, (&target, &output), plain_call, bound)? {
-                        let saved = self.save_to_subscriber(&schema, blob, output, (&bytes, rows, render))?;
-                        return Ok(Value::Boolean(saved));
+                        // A subscriber's error: a statement raises it, a read result is false (assumption
+                        // `report-document-ready-event`).
+                        return match self.save_to_subscriber(&schema, blob, output, (&bytes, rows, render)) {
+                            Err(Signal::Error(e)) => self.false_or_raise(e, result_used),
+                            saved => saved.map(Value::Boolean),
+                        };
                     }
                     if document_ready && let Some(document) = self.raise_document_ready(&schema, None)? {
                         write_routed(blob, &document, Route::Unmeasured);
