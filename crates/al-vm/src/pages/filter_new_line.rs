@@ -21,7 +21,7 @@
 //! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
 //! `land_on_new_line_staged`), `filter_line_row_read_at_test_close` (by `close_with`). Last, Previous, `New()` and the
 //! moves between held rows are in `moves.rs`; the moves after `CurrPage.SaveRecord` alone stored the line of an action
-//! are in `client_list.rs`.
+//! are in `client_list.rs`. The first filter on the row the page opened on is in `opened_row.rs`.
 
 use super::empty_after_action::SettledRow;
 use super::pinned_shape::TestCall;
