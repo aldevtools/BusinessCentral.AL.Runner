@@ -258,6 +258,13 @@ codeunit 69264 "NB31 Count Cells"
     procedure ImportDBothText()
     begin
         TextDocuments(69360);
+    end;
+
+    // The document in the DefaultNamespace is read and the port's trigger raises an error. BC shows that error; main and
+    // head refuse any import error in such a port, so each of these documents has a test of its own.
+    [Test]
+    procedure GotBothText()
+    begin
         Import(69360, '<Root xmlns="U-d"><C>x</C></Root>', 'Dialog: got x');
     end;
 
@@ -265,6 +272,11 @@ codeunit 69264 "NB31 Count Cells"
     procedure ImportDBothBlank()
     begin
         TextDocuments(69361);
+    end;
+
+    [Test]
+    procedure GotBothBlank()
+    begin
         Import(69361, '<Root xmlns="U-d"><C>x</C></Root>', 'Dialog: got x');
     end;
 
@@ -286,6 +298,11 @@ codeunit 69264 "NB31 Count Cells"
     procedure ImportDTable()
     begin
         TableDocuments(69364);
+    end;
+
+    [Test]
+    procedure GotTable()
+    begin
         Import(69364, '<Root xmlns="U-d"><Row><F>7</F></Row></Root>', 'Dialog: got 7');
     end;
 
@@ -293,6 +310,11 @@ codeunit 69264 "NB31 Count Cells"
     procedure ImportDTableBlank()
     begin
         TableDocuments(69365);
+    end;
+
+    [Test]
+    procedure GotTableBlank()
+    begin
         Import(69365, '<Root xmlns="U-d"><Row><F>7</F></Row></Root>', 'Dialog: got 7');
     end;
 
@@ -300,6 +322,11 @@ codeunit 69264 "NB31 Count Cells"
     procedure ImportDBothTable()
     begin
         TableDocuments(69366);
+    end;
+
+    [Test]
+    procedure GotBothTable()
+    begin
         Import(69366, '<Root xmlns="U-d"><Row><F>7</F></Row></Root>', 'Dialog: got 7');
     end;
 
@@ -323,8 +350,13 @@ codeunit 69264 "NB31 Count Cells"
         Import(69369, '<Root><C>x</C></Root>', NotFound());
         Import(69369, '<Root xmlns="U"><C>x</C></Root>', NotDeclared('urn:lt-xn'));
         Import(69369, '<Root xmlns="U2"><C>x</C></Root>', NotDeclared('urn:lt-xn2'));
-        Import(69369, '<Root xmlns="U-d"><C>x</C></Root>', 'Dialog: got x');
         Import(69369, '<Root xmlns="U-e"><C>x</C></Root>', NotFound());
+    end;
+
+    [Test]
+    procedure GotTwoPrefixes()
+    begin
+        Import(69369, '<Root xmlns="U-d"><C>x</C></Root>', 'Dialog: got x');
     end;
 
     [Test]

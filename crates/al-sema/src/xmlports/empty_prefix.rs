@@ -66,7 +66,10 @@ pub(super) fn serve(layout: &mut Layout, default_namespace: Option<&str>, udn: b
         && direction_measured(layout, settings)
         && naming_measured(layout, settings, named_root_uri.is_some()))
     {
-        if blank
+        // Main writes a `''` element as `<:Name>`, and a `''` attribute as an attribute without the property.
+        let blank_element =
+            (0..layout.nodes.len()).any(|i| !is_attribute(layout, i) && prefix_of(layout, i).as_deref() == Some(""));
+        if blank_element
             && settings.entry
             && layout.format == ir::XmlFormat::Xml
             && layout.direction != ir::XmlDirection::Import
@@ -101,6 +104,13 @@ fn prefix_of(layout: &Layout, i: usize) -> Option<String> {
         .map(|v| crate::scan::unquote_xmlport(&v))
 }
 
+fn is_attribute(layout: &Layout, i: usize) -> bool {
+    matches!(
+        layout.nodes[i].kind,
+        ir::XmlNodeKind::TextAttr | ir::XmlNodeKind::FieldAttr
+    )
+}
+
 fn port_measured(layout: &Layout) -> bool {
     layout.format == ir::XmlFormat::Xml
         && !(layout.use_lax || layout.inline_schema || layout.xml_v11 || layout.preserve_whitespace)
@@ -114,12 +124,6 @@ fn port_measured(layout: &Layout) -> bool {
 /// - in an import with a namespace setting no node names one (XpBlankNsImportPorts.al 69280 to 69285).
 fn naming_measured(layout: &Layout, settings: Settings, rewritten_root: bool) -> bool {
     let named = |i: usize| prefix_of(layout, i).is_some_and(|p| !p.is_empty());
-    let attribute = |i: usize| {
-        matches!(
-            layout.nodes[i].kind,
-            ir::XmlNodeKind::TextAttr | ir::XmlNodeKind::FieldAttr
-        )
-    };
     let used = settings.udn && settings.default_namespace.is_some();
     let root_kind = match layout.nodes[0].kind {
         ir::XmlNodeKind::Text => true,
@@ -127,7 +131,7 @@ fn naming_measured(layout: &Layout, settings: Settings, rewritten_root: bool) ->
         _ => false,
     };
     let below = || 1..layout.nodes.len();
-    let attributes_measured = below().filter(|i| attribute(*i)).all(|i| {
+    let attributes_measured = below().filter(|i| is_attribute(layout, *i)).all(|i| {
         let owner_named = layout.nodes[i].parent.is_some_and(|p| p != 0 && named(p));
         !named(i) && !(settings.udn && owner_named)
     });
