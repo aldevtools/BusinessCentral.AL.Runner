@@ -3,14 +3,16 @@
 //! OnAfterResolveAutoFormat of `Auto Format` from there. The runtime raises none of them and formats the pinned types natively. A
 //! subscriber outside Microsoft's apps (Microsoft's app: a dependency app whose publisher is "Microsoft"; the app under test never
 //! is one) that writes the event's result could change the text, so where one is active the format is refused, by what the test
-//! can see (`Session::unraised_seen`: a bound Manual writer is always seen):
+//! can see:
 //!
 //! 1. no writer: the format runs (the corpus subscribers corpus:"LT P114 Glob Subs"/AutoFormatTranslate and
 //!    corpus:"LT P118 Sys Subs"/AutoFormatTranslate log and never write Translation);
-//! 2. a writer the test can see: refused, except the cells corpus:"LT W Pt Observe"/TestPage_List, corpus:"LT W Pt Observe"/TestPage_CardCue measure (the
+//! 2. a writer the test codeunit names (`Session::test_declares`): refused, except the cells corpus:"LT W Pt Observe"/TestPage_List, corpus:"LT W Pt Observe"/TestPage_CardCue measure (the
 //!    caller proves them, `measured`): there BC raised no event and the value stayed as without the subscriber;
-//! 3. a writer the test cannot see that holds no SingleInstance codeunit: refused (the reporter's shape);
-//! 4. a writer the test cannot see that holds a SingleInstance codeunit: the format runs as before this check (the corpus fixture
+//! 3. a writer it does not name that holds no SingleInstance codeunit: refused (the reporter's shape), a bound Manual one
+//!    also in the measured cells (no cell measured it);
+//! 4. a writer it does not name that holds a SingleInstance codeunit: a Manual one that is bound is refused as in 2
+//!    (al-runner issue 12564); else the format runs as before this check (the corpus fixture
 //!    corpus:"LT W Pt Subs"/AutoFormatTranslate writes only in a log mode its own tests set). A known hole until the event is
 //!    raised (docs/probes-needed.md, "AutoFormatType of a decimal control").
 //!
@@ -19,7 +21,7 @@
 //! a subscriber outside Microsoft's apps (a dependency app published by Microsoft) that can write the
 //! result of AutoFormatTranslate (UI Helper Triggers) or of OnResolveAutoFormat /
 //! OnAfterResolveAutoFormat (Auto Format), events the runtime does not raise (al-runner issue 8011):
-//! the four tiers by what the test can see (`Session::unraised_seen`). Entry points:
+//! the four tiers above. Entry points:
 //! `Session::auto_format_writer_refusal`, called by `pages/auto_format_writer_cell.rs` (page
 //! controls, with the two measured cells), `column_formatter.rs` `decimal_column_formatter` (report
 //! columns) and the `System.AutoFormatWriterGuard#1` builtin that lowering
@@ -65,10 +67,11 @@ impl Session {
                 continue;
             };
             for u in subs.iter().filter(|u| self.active_foreign_writer(u)) {
-                let refused = if self.unraised_seen(u) {
+                // Tiers 2 to 4 of the module header.
+                let refused = if self.test_declares(u) {
                     !measured
                 } else {
-                    u.witnesses.len() == 1
+                    u.witnesses.len() == 1 || (!measured && self.unraised_seen(u))
                 };
                 if refused {
                     return Some(format!(

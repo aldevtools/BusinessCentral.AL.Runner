@@ -890,9 +890,14 @@ impl Session {
     /// or `u` is Manual and bound now. Whoever bound it did so to receive the event, and can hand what it saw to the test
     /// through any codeunit: a helper that binds it and reads its log is no witness of its own (al-runner issue 12564).
     pub(crate) fn unraised_seen(&self, u: &crate::events::Unraised) -> bool {
+        self.test_declares(u) || (u.manual && self.is_bound_object(u.object))
+    }
+
+    /// Whether the running test codeunit names a witness of subscriber `u`.
+    pub(crate) fn test_declares(&self, u: &crate::events::Unraised) -> bool {
         let object = self.test_object();
         let test = object.and_then(|t| self.engine.program.objects.get(t));
-        u.seen_by(test, object) || (u.manual && self.is_bound_object(u.object))
+        u.seen_by(test, object)
     }
 
     /// Live bound instances of codeunit `object`, oldest binding first.

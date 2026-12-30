@@ -10,3 +10,7 @@ N Bound Tests::Word_Html_SingleInstanceBinder	REFUSED Report.SaveAs as Html
 N Bound Tests::Word_Run	REFUSED a run of report
 N Bound Tests::Caption_TranslatedBeforeTheBind	REFUSED CaptionClassTranslate of the empty text or of a text translated before
 N Bound Tests::Format_Bound	REFUSED AutoFormatType 1 while codeunit
+# Review round 1: the parent own column already refused a seen writer on main for a declared one; a helper-bound one is new.
+N Parent Bound Tests::Parent_Bound	REFUSED the decimalformatter of a report column
+# Review round 1: main wrote the output without calling the bound subscriber; the head cannot say what BC leaves.
+N Post Error Tests::PostError_Bound	REFUSED a failed Report.SaveAs of report
