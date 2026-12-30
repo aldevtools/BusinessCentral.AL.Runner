@@ -30,3 +30,19 @@ P Ready Tests::W3_Rdlc_WordWriteSuccess	ASSUMED report-document-ready-event,repo
 P Ready Tests::W3_Rdlc_WriteSuccess	ASSUMED report-document-ready-event
 P Ready Tests::W3_Word_Word	ASSUMED report-document-ready-event,report-word-placeholder
 P Ready Tests::W4_NoLayout_WriteFalse	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Pdf_WriteSuccess	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Zero Tests::E_Xml_Stmt	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
+P Ready Zero Tests::E_Xml_SubError_Stmt	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
+P Ready Zero Tests::E_Xml_SubError_Used	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
+P Ready Zero Tests::E_Xml_Success	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
+P Ready Zero Tests::E_Xml_Used	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
+P Ready Zero Tests::E_Xml_Write	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
+P Ready Zero Tests::E_Xml_WriteSuccess	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
+P Ready Zero Tests::S_Pdf_SubError_Used	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Zero Tests::S_Run_SubError	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::S_Xml_SubError_Stmt	ASSUMED report-document-ready-event
+P Ready Zero Tests::Z_Excel_Excel	ASSUMED report-document-ready-event,report-excel-placeholder
+P Ready Zero Tests::Z_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::Z_Rdlc_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Zero Tests::Z_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::Z_RunModal	ASSUMED report-document-ready-event,report-run-without-output
