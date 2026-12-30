@@ -43,6 +43,8 @@ pub(super) enum MoreCalls {
     /// Gaps of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`): the QV_Edit_* cells of
     /// `filter_new_line.rs`.
     OtherTableDeleted,
+    /// Those gaps, and a GoToKey that found its row as the first call (corpus PR 3115, "LT ORW Tests": the `L_` cells).
+    GoToKeyFirst,
 }
 
 /// The page call that saves the row page code moved Rec onto from the new-row line (`save_found_row_from_new_line`).
@@ -544,6 +546,11 @@ impl Session {
         self.var_control_written_after(st, after_one_failed, MoreCalls::None)
     }
 
+    /// A GoToKey that found its row.
+    fn went_to_key(call: Option<&super::pinned_shape::TreeCall>) -> bool {
+        call.is_some_and(|c| c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey) && !c.no && !c.failed)
+    }
+
     /// `only_var_control_written`, with the calls `more` names as well.
     pub(super) fn var_control_written_after(&self, st: &St, after_one_failed: bool, more: MoreCalls) -> bool {
         let engine = self.engine();
@@ -562,6 +569,7 @@ impl Session {
         let reads = earlier
             .iter()
             .filter(|c| !c.failed)
+            .skip(usize::from(more == MoreCalls::GoToKeyFirst && Self::went_to_key(earlier.first())))
             .all(|c| c.call == TestCall::Read && !c.no);
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()

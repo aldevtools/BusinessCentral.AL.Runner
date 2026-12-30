@@ -613,6 +613,8 @@ pub struct PageState {
     /// The page opens on the row its OnOpenPage left Rec on, not the first of the view: a list's open read also reads the
     /// rows above it (see `read_rows_above_the_moved_rec`).
     pub open_reads_above: bool,
+    /// Such an open left the read of its row to the next SetValue (`sheet_opens_on_later_row`).
+    pub opened_row_unread: bool,
     /// The list opened on the row its OnOpenPage left Rec on (see `open_on_rec_moved_by_onopenpage`).
     pub opened_on_moved_rec: bool,
     /// The client read the rows around the cursor row again after a move onto a deleted row (`moved_onto_deleted`): Previous

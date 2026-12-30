@@ -59,6 +59,7 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NextHeldRowReadBeforeSetValue);
             self.populate_current(st)?;
         }
+        self.read_opened_row_before_set_value(st)?;
         self.control_set_value(st, idx, args)
     }
 
