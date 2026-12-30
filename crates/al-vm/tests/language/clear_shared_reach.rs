@@ -24,11 +24,14 @@ codeunit 50905 SrBound { EventSubscriberInstance = Manual; var N: Integer;
     procedure Bind() begin N := 1; BindSubscription(this); end;
     procedure Get(): Integer begin exit(N); end; }
 codeunit 50906 SrBoundChild { var Sub: Codeunit SrBound; N: Integer;
-    procedure Bind() begin N := 1; Sub.Bind(); end; }
+    procedure Bind() begin N := 1; Sub.Bind(); end;
+    procedure St(): Text begin exit(StrSubstNo('%1/%2', N, Sub.Get())); end; }
 codeunit 50907 SrBoundGrandchild { var Sub: Codeunit SrBoundChild; N: Integer;
-    procedure Bind() begin N := 1; Sub.Bind(); end; }
+    procedure Bind() begin N := 1; Sub.Bind(); end;
+    procedure St(): Text begin exit(StrSubstNo('%1 %2', N, Sub.St())); end; }
 codeunit 50908 SrBoundArray { var Sub: array[2] of Codeunit SrBound; N: Integer;
-    procedure Bind() begin N := 1; Sub[2].Bind(); end; }
+    procedure Bind() begin N := 1; Sub[2].Bind(); end;
+    procedure St(): Text begin exit(StrSubstNo('%1/%2', N, Sub[2].Get())); end; }
 page 50909 SrBoundOwner { var C: Codeunit SrBoundChild; G: Codeunit SrBoundGrandchild; A: Codeunit SrBoundArray;
     procedure SetC(var X: Codeunit SrBoundChild) begin C := X; end;
     procedure SetG(var X: Codeunit SrBoundGrandchild) begin G := X; end;
@@ -74,11 +77,11 @@ codeunit 50920 T {
     procedure ExtensionArrayChild(): Text var R: Record SrRow; X: Codeunit SrStore;
     begin X.Put(5); R.SetChild(X); R.Wipe(); exit(X.Get()); end;
     procedure BoundChild(): Text var O: Page SrBoundOwner; X: Codeunit SrBoundChild;
-    begin X.Bind(); O.SetC(X); O.Wipe(); exit('ran'); end;
+    begin X.Bind(); O.SetC(X); O.Wipe(); exit('ran ' + X.St()); end;
     procedure BoundGrandchild(): Text var O: Page SrBoundOwner; X: Codeunit SrBoundGrandchild;
-    begin X.Bind(); O.SetG(X); O.Wipe(); exit('ran'); end;
+    begin X.Bind(); O.SetG(X); O.Wipe(); exit('ran ' + X.St()); end;
     procedure BoundElement(): Text var O: Page SrBoundOwner; X: Codeunit SrBoundArray;
-    begin X.Bind(); O.SetA(X); O.Wipe(); exit('ran'); end;
+    begin X.Bind(); O.SetA(X); O.Wipe(); exit('ran ' + X.St()); end;
     procedure ByteInExtension(): Text var R: Record SrRow; X: Codeunit SrByte;
     begin X.Put(); R.SetE(X); R.Wipe(); exit(X.Get()); end;
     procedure ByteElementInExtension(): Text var R: Record SrRow; X: Codeunit SrByte;
@@ -137,23 +140,28 @@ fn a_link_only_the_global_sees_keeps_mains_answer() {
     assert_eq!(cell("OnlyItself"), ("ran".into(), false));
 }
 
-/// No cell measures a bound instance below the one the global holds. The owner is a page: in a codeunit an older
-/// assumption serves these stores.
+/// A bound instance below the one the global holds is reset in place with it. A standalone probe on a local BC measured
+/// these routines. The owner is a page: in a codeunit an older assumption serves these stores.
 #[test]
-fn a_bound_instance_at_any_depth_is_not_served() {
-    for name in ["BoundChild", "BoundGrandchild", "BoundElement"] {
-        assert_refused(name, &cell(name).0, "another variable shares");
+fn a_bound_instance_at_any_depth_is_served() {
+    for (name, want) in [
+        ("BoundChild", "ran 0/0"),
+        ("BoundGrandchild", "ran 0 0/0"),
+        ("BoundElement", "ran 0/0"),
+    ] {
+        assert_eq!(cell(name), (want.into(), true), "{name}");
     }
 }
 
-/// The part of a table that does not run `ClearAll()` refuses what the running part refuses.
+/// The part of a table that does not run `ClearAll()` answers like the running part: it resets a bound instance (same
+/// probe) and refuses an unmeasured kind.
 #[test]
-fn the_other_part_of_a_table_refuses_like_the_running_part() {
+fn the_other_part_of_a_table_answers_like_the_running_part() {
     for name in ["ByteInExtension", "ByteElementInExtension", "ByteInBase"] {
         assert_refused(name, &cell(name).0, "another variable shares");
     }
     assert_refused("RowsInExtension", &cell("RowsInExtension").0, "temporary");
-    assert_refused("BoundInExtension", &cell("BoundInExtension").0, "bound");
+    assert_eq!(cell("BoundInExtension"), ("0".into(), true));
 }
 
 /// The rows of a data item after a `ClearAll()` in the run are not Business Central's (cells B10 and B11): refused.
