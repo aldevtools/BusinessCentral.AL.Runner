@@ -54,7 +54,8 @@ pub(super) fn apply(
         .filter(|k| l.layout_properties.iter().any(|p| p == k))
         .collect();
     let declared = declared_layouts(obj, l, default_layout.as_deref(), &properties);
-    if !l.processing_only && !l.layout_file_missing && (files.is_empty() || served) {
+    // `DefaultLayout` without a file: the cells of Preview are of one app.
+    if !l.processing_only && (!l.layout_file_missing || rendering_in_report_app) && (files.is_empty() || served) {
         let own_rendering: Vec<&str> = l.rendering.iter().map(|(_, kind, ..)| kind.as_str()).collect();
         let ext_rendering: Vec<&str> = rendering.iter().map(String::as_str).collect();
         l.preview_visible = preview_visible(

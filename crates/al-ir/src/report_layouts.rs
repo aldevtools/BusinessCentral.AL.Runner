@@ -77,8 +77,8 @@ pub struct PreviewVisible {
     pub by_variable: bool,
 }
 
-/// `Visible` of the Preview action on a request page that offers it: Yes exactly when the default layout is an RDLC
-/// layout, of the report or of an extension (assumption `report-extension-layout-properties`). `rendering` and
+/// `Visible` of the Preview action on a request page that offers it (assumption
+/// `report-extension-layout-properties`; the rule is [`preview_shown`]'s). `rendering` and
 /// `ext_rendering` are the kinds in the rendering sections of the report and of its extensions, and `in_report_app` says
 /// that every extension with such a section is in the report's app. `None`: a declaration without a cell.
 pub fn preview_visible(
@@ -100,46 +100,55 @@ pub fn preview_visible(
         && rendering.is_empty();
     let by_variable =
         !without_property || in_report_app || (declares_none && ext_rendering.iter().all(|k| *k == "excel"));
-    let visible = preview_shown(own, rendering, extensions, ext_rendering)?;
+    let visible = preview_shown(own, rendering, extensions, ext_rendering, in_report_app)?;
     Some(PreviewVisible { visible, by_variable })
 }
 
-/// The value of [`preview_visible`].
+/// The value of [`preview_visible`]: Yes exactly when the default kind is RDLC (the `Type` of the
+/// `DefaultRenderingLayout`, else `DefaultLayout`, else RDLC) and the report or an extension has an RDLC layout.
 fn preview_shown(
     own: &OwnLayouts,
     rendering: &[&str],
     extensions: &[&'static str],
     ext_rendering: &[&str],
+    in_report_app: bool,
 ) -> Option<bool> {
-    match own.default_rendering {
-        Some("excel") => return Some(false),
-        None if own.rendering => return None,
-        _ => {}
-    }
     let all: Vec<&str> = [own.properties, rendering, extensions, ext_rendering].concat();
+    if let Some(default) = own.default_rendering {
+        // Next to a Word or RDLC default rendering layout, no cell has a layout of another kind.
+        let measured = default == "excel" || (matches!(default, "rdlc" | "word") && all.iter().all(|k| *k == default));
+        return measured.then_some(default == "rdlc");
+    }
+    if own.rendering || !all.iter().all(|k| matches!(*k, "rdlc" | "word" | "excel")) {
+        return None;
+    }
+    let rdlc_default = match own.default_layout {
+        None | Some("rdlc") => true,
+        Some("word" | "excel") => false,
+        Some(_) => return None,
+    };
+    if !in_report_app && !cell_of_another_app(own, &all, ext_rendering) {
+        return None;
+    }
+    Some(rdlc_default && all.contains(&"rdlc"))
+}
+
+/// Whether a cell has the declaration where an extension of another app than the report adds the rendering layouts
+/// (corpus pull request 3053, codeunit 98354). The cells of [`preview_shown`]'s rule are of one app.
+fn cell_of_another_app(own: &OwnLayouts, all: &[&str], ext_rendering: &[&str]) -> bool {
     let only = |kind| all.iter().all(|k| *k == kind);
-    // Rendering layouts of extensions that give no layout property, next to the report's own layout property.
-    let bare = own.default_rendering.is_none() && !ext_rendering.is_empty();
     let added = |kind| ext_rendering.iter().all(|k| *k == kind);
     if own.default_layout == Some("excel") {
-        return (bare && own.properties == ["excel"] && added("excel")).then_some(false);
+        return own.properties == ["excel"] && added("excel");
     }
-    if only("word") || only("excel") {
-        return Some(false);
-    }
-    if bare {
-        match (own.default_layout, own.properties) {
-            (Some("rdlc"), ["rdlc"]) if added("word") || added("excel") => return Some(true),
-            (Some("word"), ["word"]) if added("rdlc") => return Some(false),
-            (None, []) if added("rdlc") => return Some(true),
-            _ => {}
+    only("word")
+        || only("excel")
+        || match (own.default_layout, own.properties) {
+            (None, ["rdlc"]) => added("rdlc"),
+            (Some("rdlc"), ["rdlc"]) => added("rdlc") || added("word") || added("excel"),
+            (Some("word"), ["word"]) | (None, []) => added("rdlc"),
+            _ => false,
         }
-    }
-    let shown = ExtendedLayout {
-        kind: "rdlc",
-        present: true,
-    };
-    (only("rdlc") && extended_layout(own, extensions) == Some(shown)).then_some(true)
 }
 
 #[cfg(test)]
@@ -197,7 +206,43 @@ mod tests {
     }
 
     fn visible(own: &OwnLayouts, rendering: &[&str], ext: &[&'static str], ext_rendering: &[&str]) -> Option<bool> {
-        preview_visible(own, rendering, ext, ext_rendering, false).map(|p| p.visible)
+        preview_visible(own, rendering, ext, ext_rendering, ext_rendering.is_empty()).map(|p| p.visible)
+    }
+
+    /// The declarations of one app where the kind or the layout comes from two places (BC 28.5, pull request 12486).
+    #[test]
+    fn preview_in_one_app_is_the_rdlc_default_with_an_rdlc_layout() {
+        let declared = |default_layout, properties| OwnLayouts {
+            default_layout,
+            properties,
+            ..Default::default()
+        };
+        let in_app = |own: &OwnLayouts, ext: &[&'static str], ext_rendering: &[&str]| {
+            preview_visible(own, &[], ext, ext_rendering, true).map(|p| (p.visible, p.by_variable))
+        };
+        let (yes, no) = (Some((true, true)), Some((false, true)));
+        let none = declared(None, &[]);
+        let rdlc = declared(Some("rdlc"), &[]);
+        let word = declared(Some("word"), &[]);
+        for kind in ["word", "excel"] {
+            assert_eq!(in_app(&rdlc, &[], &[kind]), no);
+            assert_eq!(in_app(&word, &[], &[kind]), no);
+        }
+        assert_eq!(in_app(&rdlc, &[], &["rdlc"]), yes);
+        assert_eq!(in_app(&word, &[], &["rdlc"]), no);
+        assert_eq!(in_app(&none, &[], &["rdlc", "word"]), yes);
+        assert_eq!(in_app(&declared(None, &["word"]), &[], &["rdlc"]), yes);
+        assert_eq!(in_app(&declared(Some("rdlc"), &["word"]), &[], &["rdlc"]), yes);
+        assert_eq!(in_app(&rdlc, &[], &[]), no);
+        assert_eq!(in_app(&word, &[], &[]), no);
+        assert_eq!(in_app(&rdlc, &["rdlc"], &[]), yes);
+        for property in ["word", "excel"] {
+            assert_eq!(in_app(&rdlc, &[property], &[]), no);
+            assert_eq!(in_app(&word, &[property], &[]), no);
+        }
+        // No cell.
+        assert_eq!(in_app(&none, &[], &["custom"]), None);
+        assert_eq!(in_app(&none, &["rdlc"], &["rdlc"]), None);
     }
 
     #[test]
@@ -219,8 +264,7 @@ mod tests {
         assert_eq!(visible(&none, &[], &["word"], &[]), Some(false));
         assert_eq!(visible(&none, &[], &[], &["excel"]), Some(false));
         assert_eq!(visible(&excel, &["excel"], rdlc, &[]), Some(false));
-        // Not measured: two layout properties of different kinds.
-        assert_eq!(visible(&own, &[], &["word"], &[]), None);
+        assert_eq!(visible(&own, &[], &["word"], &[]), Some(true));
     }
 
     /// The part 3 reports of corpus pull request 3053, codeunit 98354: a rendering layout of an extension that gives no
@@ -256,8 +300,8 @@ mod tests {
         assert_eq!(bare(&rdlc, &["excel"]), Some(true));
         assert_eq!(bare(&word, &["rdlc"]), Some(false));
         assert_eq!(bare(&excel, &["excel"]), Some(false));
+        assert_eq!(bare(&excel, &[]), Some(false));
         // No cell.
-        assert_eq!(bare(&excel, &[]), None);
         assert_eq!(bare(&excel, &["rdlc"]), None);
         assert_eq!(bare(&declared(None, &["word"]), &["rdlc"]), None);
         assert_eq!(bare(&rdlc, &["word", "excel"]), None);
