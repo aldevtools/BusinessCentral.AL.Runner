@@ -16,6 +16,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_data::Store;
 use al_ir::CalcMethod;
 
 /// The calls that hand the variable to another one or to another table, or run code on it without reading its view: they
