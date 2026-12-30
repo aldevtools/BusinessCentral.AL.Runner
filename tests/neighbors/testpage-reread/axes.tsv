@@ -11,7 +11,7 @@ list view: row	cells	in view|changed|deleted, modal|out of the view, modal
 list view: part	cells	ListPart|CardPart|both
 list view: source	cells	temporary
 list view: run	cells	modal|modal in LookupMode
-list edit after view: page	cells	with parts|temporary|modal
+list edit after view: page	cells	with parts|temporary|modal|modal in LookupMode
 # gate: al-vm/src/pages/read_page_again.rs, measured_modify_code
 typed value save: modify code	cells	none|table OnModify|OnBeforeModifyEvent subscriber|OnAfterModifyEvent subscriber|table extension triggers|database trigger subscriber|all together
 # gate: al-vm/src/pages/read_page_again.rs, switch_mode_and_read
@@ -23,10 +23,12 @@ save error before the action	cells	Error text in table OnModify|Error text in pa
 save error before the action: page	cells	Card|List
 # gate: al-vm/src/pages/list_view_switch.rs, list_switch_row (a row that is gone)
 gone list row: how the list was opened	cells	OpenEdit|modal|modal in LookupMode|OpenView
-gone list row: content parts	cells	none|one
-gone list row: place of the row	cells	middle|first
+gone list row: content parts	cells	none|one|two|three
+gone list row: place of the row	cells	middle|first|last
 # gate: al-vm/src/pages/read_page_again.rs, read_current_row_again (a row without a stored copy)
 deleted row under View: OnFindRecord	cells	answers true|none
 # gate: al-vm/src/pages/read_page_again.rs, save_beside_action (dialogs and the page subscriber)
 save before the action: UI handler	cells	StrMenu without handler|StrMenu handler raises|RunModal without handler|request page without handler
-save before the action: page subscriber	cells	passes
+save before the action: page subscriber	cells	passes|Error|TestField|Error('')
+gone list row: rows the parts stand on	cells	another row, one part|the list's gone row
+save error before the action: page opened by	cells	OpenEdit|Trap|PageHandler

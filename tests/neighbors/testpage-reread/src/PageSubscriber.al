@@ -141,10 +141,10 @@ codeunit 86672 "RS Tests"
         Check(Run(false), 'e1=X log=sub ACTION(st=typed) ACTION(st=typed) noerror st=typed errs=0 e2=X log2=closed st=a ');
     end;
 
-    // The one difference from main is the subscriber's run before the action.
+    // M01CardError: the subscriber's Error() before the action is counted and the Close raises nothing.
     [Test]
     procedure PageSubscriber_Raises()
     begin
-        Check(Run(true), 'e1=X log=sub ACTION(st=a) ACTION(st=a) noerror st=a errs=0 e2=page subscriber raised log2=sub ');
+        Check(Run(true), 'e1=X log=sub ACTION(st=a) ACTION(st=a) noerror st=a errs=1 e2=X log2=closed st=a ');
     end;
 }

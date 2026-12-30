@@ -83,4 +83,15 @@ save before the action: UI handler	StrMenu handler raises	corpus-pr3047:"RD Dial
 save before the action: UI handler	RunModal without handler	corpus-pr3047:"RD Dialog Save Tests"/RunModalNoHandlerOnModifyOtherPage
 save before the action: UI handler	request page without handler	corpus-pr3047:"RD Dialog Save Tests"/RunRequestPageNoHandlerOnModifyOtherPage
 save before the action: page subscriber	passes	corpus-pr3074:"RVQ Row Tests"/D_Card_Subscriber
-save before the action: page subscriber	raises	NOT MEASURED main's answer, neighbor test PageSubscriber_Raises
+gone list row: content parts	two	corpus-pr3074:"RVQ G Tests"/G01MiddleGone2PartsView
+gone list row: content parts	three	corpus-pr3074:"RVQ G Tests"/G03MiddleGone3PartsView
+gone list row: place of the row	last	corpus-pr3074:"RVQ G Tests"/G06LastDeleted0Parts
+gone list row: rows the parts stand on	another row, one part	corpus-pr3074:"RVQ Row Tests"/A_Modal_Deleted
+gone list row: rows the parts stand on	the list's gone row	corpus-pr3074:"RVQ G Tests"/G01MiddleGone2PartsView
+list edit after view: page	modal in LookupMode	corpus-pr3074:"RVQ G Tests"/L01StoredSame_ChangedInView
+save before the action: page subscriber	Error	corpus-pr3074:"RVQ S Tests"/M01CardError
+save before the action: page subscriber	TestField	corpus-pr3074:"RVQ S Tests"/M02CardTestField
+save before the action: page subscriber	Error('')	corpus-pr3074:"RVQ S Tests"/M03CardErrorEmpty
+save error before the action: page opened by	OpenEdit	corpus-pr3074:"RVQ S Tests"/E09OpenedCardFieldError
+save error before the action: page opened by	Trap	corpus-pr3074:"RVQ S Tests"/E01TrapCardFieldError
+save error before the action: page opened by	PageHandler	corpus-pr3074:"RVQ S Tests"/E05HandlerCardFieldError

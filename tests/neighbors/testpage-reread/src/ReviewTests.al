@@ -102,12 +102,13 @@ codeunit 86656 "RW Review Tests"
         Same('GB GB CB|B', Seen);
     end;
 
-    // Not measured: the refusal of main.
+    // L01StoredSame_ChangedInView: Edit after View in LookupMode reads the row again.
     [Test]
     [HandlerFunctions('ListHandler')]
-    procedure LookupList_EditChanged_NotMeasured()
+    procedure LookupList_EditChanged_Reads()
     begin
         RunList('changed', true, true);
+        Same('GA CA|A', Seen);
     end;
 
     // D_CardFindFill_View, D_CardFindFill_Edit.
