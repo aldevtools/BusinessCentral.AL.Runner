@@ -82,7 +82,7 @@ impl Session {
     /// not: the page reads the row, fills from it and stays on it (the Add*, ReadRec and UpdateOnly cells of
     /// corpus-pr3052:"HLV Action Tests"; the Commit cells of corpus-pr3080:"HLC Commit Tests"). When it
     /// deleted that row, the first of the view, the page goes to the next one (its DeleteRow cells). Every other action
-    /// has no cell, and neither has a view that the loads now read to its end.
+    /// has no cell.
     pub(super) fn long_view_after_action(&mut self, st: &St, mut line: FilterLine) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let (mut row, mut deleted) = (None, false);
@@ -129,7 +129,9 @@ impl Session {
     }
 
     /// `deleted`: the page stood on the first row, the action deleted it, and `row` is the one after it. The page goes to that
-    /// row, which must be the first now, before it fills. `false`: no rule, or the loads reached the end of the view.
+    /// row, which must be the first now, before it fills. `false`: no rule. When the loads now reach the end of
+    /// the view the page stays on the row too, but the calls after that have no cell (corpus-pr3080:"HLC Commit Tests", the
+    /// DeleteLast and DeleteRow cells of 40 rows).
     fn long_view_read_again(
         &mut self,
         st: &St,
@@ -149,9 +151,7 @@ impl Session {
         } else {
             view.held[at] = Some(self.client_read(st, line, &view.rows[at])?);
         }
-        if self.client_fill(st, line, &mut view, true)? {
-            return Ok(false);
-        }
+        line.long_view = !self.client_fill(st, line, &mut view, true)?;
         self.client_current(st, line, &view.rows[at])?;
         st.borrow_mut().refresh.cancel();
         Ok(true)
