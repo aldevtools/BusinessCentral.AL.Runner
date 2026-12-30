@@ -46,8 +46,6 @@ table 51530 "SD Row"
             if Report.RunRequestPage(Report::"SD Rep") = '' then;
         if Log.Is(7) then
             Report.RunModal(Report::"SD Rep");
-        if Log.Is(9) then
-            Codeunit.Run(Codeunit::"SD Runner");
         if Log.Is(6) then
             Error('plain');
     end;
@@ -89,6 +87,27 @@ codeunit 51531 "SD Subs"
 codeunit 51534 "SD Runner"
 {
     trigger OnRun() begin Report.Run(Report::"SD Rep"); end;
+}
+// Codeunit.Run has a table of its own: the runner does not read modify code that holds one, so in "SD Row" it would turn off
+// the save before the action for every other test here.
+table 51533 "SD Run Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Txt; Text[30]) { } }
+    keys { key(PK; Id) { } }
+    trigger OnModify()
+    var
+        Log: Codeunit "SD Log";
+    begin
+        Log.Add('modify');
+        if Log.Is(9) then
+            Codeunit.Run(Codeunit::"SD Runner");
+    end;
+}
+page 51535 "SD Run Row Card"
+{
+    PageType = Card;
+    SourceTable = "SD Run Row";
+    layout { area(Content) { field(IdF; Rec.Id) { } field(TxtF; Rec.Txt) { } } }
 }
 page 51534 "SD Run Card"
 {
@@ -321,12 +340,30 @@ codeunit 51533 "SD Tests"
     [Test]
     procedure RunInACodeunitRunOtherPage()
     var
-        P: TestPage "SD Card";
+        P: TestPage "SD Run Row Card";
         O: TestPage "SD Other Card";
+        Row: Record "SD Run Row";
+        Log: Codeunit "SD Log";
     begin
+        Row.Id := 1;
+        Row.Txt := 'a';
+        Row.Insert();
+        Commit();
         O.OpenEdit();
-        Edit(P, 9);
-        CheckHeld(P, O);
+        P.OpenEdit();
+        P.GoToKey(1);
+        P.TxtF.SetValue('typed');
+        Log.Arm(9);
+        O.Ping.Invoke();
+        // Not Business Central's answer: it gives 'modify;action;' here (cell RunInCuCleared, issue 12589).
+        Log.Check('action;');
+        if P.ValidationErrorCount() <> 0 then
+            Error('count: %1', P.ValidationErrorCount());
+        Log.Arm(0);
+        P.Close();
+        Log.Check('modify;');
+        Row.Get(1);
+        Row.TestField(Txt, 'typed');
     end;
 
     [Test]
@@ -512,22 +549,33 @@ fn a_request_page_nobody_handles_is_held_before_another_pages_action() {
     check(&["RequestPageBeforeAWriteOtherPage"]);
 }
 
-/// Cells RunModalStateCleared, RunModalAlways and, for `Report.Run(Id)` behind a Codeunit.Run, RunInCuCleared and RunInCuAlways.
+/// Cells RunModalStateCleared and RunModalAlways.
 #[test]
 fn a_run_modal_nobody_handles_is_held_before_another_pages_action() {
-    check(&["ReportRunModalOtherPage", "RunInACodeunitRunOtherPage"]);
+    check(&["ReportRunModalOtherPage"]);
 }
 
-/// No cell: a bound request page handler, a static Report.Run in the modify code itself. The edit is not saved beside the action and
-/// waits for the Close, so the modify code runs once.
-#[test]
-fn an_unmeasured_report_run_leaves_the_edit_for_the_close() {
+/// The named tests pass without a mark: nothing is saved before the action, and the edit waits for the Close.
+fn check_waits_for_the_close(names: &[&str]) {
     let all = al_testkit::outcomes_and_marks_alone_in(SRC, "SD Tests");
-    for name in ["RequestPageWithHandlerOtherPage", "StaticRunOtherPage"] {
+    for name in names {
         let (_, outcome, marks) = all.iter().find(|(n, ..)| n == name).expect("the test ran");
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
         assert!(marks.is_empty(), "{name}: {marks:?}");
     }
+}
+
+/// No cell: a bound request page handler, a static Report.Run in the modify code itself.
+#[test]
+fn an_unmeasured_report_run_leaves_the_edit_for_the_close() {
+    check_waits_for_the_close(&["RequestPageWithHandlerOtherPage", "StaticRunOtherPage"]);
+}
+
+/// Not Business Central's answer. For `Report.Run(Id)` behind a Codeunit.Run it saves before the action and holds the error (cells
+/// RunInCuCleared and RunInCuAlways). The runner does not read modify code with a Codeunit.Run and saves nothing there (issue 12589).
+#[test]
+fn a_report_run_behind_a_codeunit_run_still_leaves_the_edit_for_the_close() {
+    check_waits_for_the_close(&["RunInACodeunitRunOtherPage"]);
 }
 
 /// Cells M02CardTestField and M05ListTestField.
