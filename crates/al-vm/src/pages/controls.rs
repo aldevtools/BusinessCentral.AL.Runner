@@ -49,6 +49,7 @@ impl Session {
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
         let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
+        self.start_header_refill(st, idx)?;
         let writes_before = self.write_mark().0;
         let no_row = self.get_record_only_no_row(st, idx)?;
         let r = match (
@@ -62,7 +63,12 @@ impl Session {
         if let Some(before) = &row_before {
             self.note_set_value(st, dirty_before, before);
         }
-        if let (Ok(_), Some(held)) = (&r, refill_held) {
+        let header_refill = st.borrow_mut().header_refill.take();
+        let read_as_refill = match header_refill {
+            Some(start) if r.is_ok() => self.read_header_refill(st, start)?,
+            _ => false,
+        };
+        if let (Ok(_), Some(held), false) = (&r, refill_held, read_as_refill) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
                 && self.held_rows_changed(st, writes_before)?
@@ -1051,6 +1057,7 @@ impl Session {
             true => self.stored_before_validation(st, ctl.trigger("onvalidate").is_some()),
             false => Ok(None),
         };
+        self.begin_header_refill_trigger(st, idx)?;
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
         let typed_from = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());

@@ -3290,7 +3290,7 @@ codeunit 50993 T {
 }
 
 #[test]
-fn extension_save_record_still_calls_the_base_procedure() {
+fn extension_save_record_beside_an_internal_base_procedure_runs_the_platform_method() {
     let outcomes = run_with_deps(
         &[],
         r###"
@@ -3323,10 +3323,356 @@ codeunit 50995 T {
 }
 "###,
     );
-    assert!(
-        matches!(outcomes.as_slice(), [(_, Outcome::Fail(reason))] if reason == "base SaveRecord procedure"),
-        "{outcomes:?}"
+    // The base procedure raises, so a pass says the platform method ran (corpus-pr3022:"OPM2 Own Method Tests"/BasePageInternal).
+    assert!(matches!(outcomes.as_slice(), [(_, Outcome::Pass)]), "{outcomes:?}");
+}
+
+/// A test that invokes `action` of the page and passes with the assumption mark. The own procedure raises an error,
+/// so a pass also says it did not run. `action` and `own` are the page's, `extension` a whole page extension.
+fn platform_method_runs_beside_own(action: &str, own: &str, extension: &str) {
+    let source = format!(
+        r#"
+page 50996 "Own Beside Page" {{
+    PageType = Card;
+    layout {{ area(Content) {{ }} }}
+    actions {{ area(Processing) {{ {action} }} }}
+    {own}
+}}
+{extension}
+codeunit 50997 T {{
+    Subtype = Test;
+    [Test] procedure CurrPageCall() var P: TestPage "Own Beside Page";
+    begin
+        P.OpenView();
+        P.Check.Invoke();
+    end;
+}}
+"#
     );
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(&source, "T");
+    let [(_, Outcome::Pass, marks)] = outcomes.as_slice() else {
+        panic!("{outcomes:?}");
+    };
+    assert!(marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod));
+}
+
+/// al-runner issue 12339: an own procedure with another parameter count never took the call, so it carries no mark.
+#[test]
+fn an_own_procedure_of_another_parameter_count_carries_no_mark() {
+    let source = r#"
+page 50996 "Own Beside Page" {
+    PageType = Card;
+    layout { area(Content) { field(Observed; Called) {} } }
+    actions { area(Processing) { action(Check) { trigger OnAction() begin CurrPage.SaveRecord(); end; } } }
+    var Called: Boolean;
+    local procedure SaveRecord(Number: Integer) begin Called := true; end;
+}
+codeunit 50997 T {
+    Subtype = Test;
+    [Test] procedure CurrPageCall() var P: TestPage "Own Beside Page";
+    begin
+        P.OpenView();
+        P.Check.Invoke();
+        if P.Observed.AsBoolean() then Error('the own procedure ran');
+        P.Close();
+    end;
+}
+"#;
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(source, "T");
+    let [(_, Outcome::Pass, marks)] = outcomes.as_slice() else {
+        panic!("{outcomes:?}");
+    };
+    assert!(!marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod));
+}
+
+/// al-runner issue 12339, page code.
+#[test]
+fn currpage_update_in_page_code_beside_an_own_update_runs_the_platform_method() {
+    platform_method_runs_beside_own(
+        "action(Check) { trigger OnAction() begin CurrPage.Update(); end; }",
+        "local procedure Update() begin Error('the own procedure ran'); end;",
+        "",
+    );
+}
+
+/// al-runner issue 12339, page extension code, whose own `Close` page code would run.
+#[test]
+fn currpage_close_in_extension_code_beside_an_own_close_runs_the_platform_method() {
+    platform_method_runs_beside_own(
+        "",
+        "",
+        r#"pageextension 50998 "Own Beside Ext" extends "Own Beside Page" {
+    actions { addlast(Processing) { action(Check) { ApplicationArea = All; trigger OnAction() begin CurrPage.Close(); end; } } }
+    local procedure Close() begin Error('the own procedure ran'); end;
+}"#,
+    );
+}
+
+/// Runs the one test of a source with a table, a second table and a Card over the first.
+fn own_method_outcome(action: &str, own: &str, test: &str) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
+    let source = format!(
+        r#"
+table 50995 "Own Src" {{ fields {{ field(1; PK; Integer) {{ }} }} keys {{ key(PK; PK) {{ }} }} }}
+table 50994 "Own Other" {{ fields {{ field(1; PK; Integer) {{ }} }} keys {{ key(PK; PK) {{ }} }} }}
+page 50996 "Own Beside Page" {{ PageType = Card; SourceTable = "Own Src"; layout {{ area(Content) {{ }} }} }}
+pageextension 50998 "Own Beside Ext" extends "Own Beside Page" {{
+    actions {{ addlast(Processing) {{ action(Check) {{ ApplicationArea = All; {action} }} }} }}
+    {own}
+}}
+codeunit 50997 T {{
+    Subtype = Test;
+    [Test] procedure CurrPageCall() var P: TestPage "Own Beside Page"; Src: Record "Own Src";
+    begin
+        P.OpenView();
+        {test}
+    end;
+}}
+"#
+    );
+    let mut outcomes = al_testkit::outcomes_and_marks_alone_in(&source, "T");
+    let (_, outcome, marks) = outcomes.remove(0);
+    (outcome, marks)
+}
+
+/// al-runner issue 12339: the table mismatch error does not depend on an own `SetSelectionFilter` (corpus PR 3022, cell
+/// Mis_MSN_Empty:600).
+#[test]
+fn selection_into_another_table_without_an_own_declaration_raises() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetSelectionFilter(R); end;",
+        "",
+        "asserterror P.Check.Invoke(); if GetLastErrorText() <> 'The table IDs do not match.' then Error(GetLastErrorText()); if GetLastErrorCode() <> 'TestWrapped:TableIdMismatch' then Error(GetLastErrorCode());",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert_eq!(marks.len(), 1, "{marks:?}");
+}
+
+/// al-runner issue 12339: a call the own procedure cannot take reached the platform method before, mark-free.
+#[test]
+fn selection_beside_an_own_parameterless_procedure_carries_no_mark() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() var R: Record \"Own Src\"; begin CurrPage.SetSelectionFilter(R); end;",
+        "local procedure SetSelectionFilter() begin Error('the own procedure ran'); end;",
+        "P.Check.Invoke();",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert!(marks.is_empty(), "{marks:?}");
+}
+
+/// al-runner issue 12339: a `local` own procedure of the page takes no part in another object's call, which stays
+/// mark-free.
+#[test]
+fn selection_beside_a_local_own_procedure_of_another_object_carries_no_mark() {
+    let source = r#"
+table 50995 "Own Src" { fields { field(1; PK; Integer) { } } keys { key(PK; PK) { } } }
+page 50996 "Own Beside Page" {
+    PageType = List;
+    SourceTable = "Own Src";
+    layout { area(Content) { field(PK; Rec.PK) { } } }
+    local procedure SetSelectionFilter(var R: Record "Own Src") begin Error('the own procedure ran'); end;
+}
+codeunit 50997 T {
+    Subtype = Test;
+    [Test] procedure PageVariableCall() var Src: Record "Own Src"; P: Page "Own Beside Page";
+    begin
+        Src.PK := 1;
+        Src.Insert();
+        Commit();
+        P.SetSelectionFilter(Src);
+    end;
+}
+"#;
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(source, "T");
+    let [(_, outcome, marks)] = outcomes.as_slice() else {
+        panic!("{outcomes:?}");
+    };
+    assert!(
+        !marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod),
+        "{outcome:?} {marks:?}"
+    );
+}
+
+/// al-runner issue 12339: `Activate` in OnOpenPage raises nothing, with and without Refresh and beside row triggers
+/// (corpus PR 3022, cells OoOpenP, OoOpenT, OlOpenT).
+#[test]
+fn activate_in_on_open_page_raises_nothing() {
+    for (page_type, call) in [
+        ("Card", "CurrPage.Activate();"),
+        ("Card", "CurrPage.Activate(true);"),
+        ("List", "CurrPage.Activate(true);"),
+    ] {
+        let source = format!(
+            r#"
+table 50995 "Own Src" {{ fields {{ field(1; PK; Integer) {{ }} }} keys {{ key(PK; PK) {{ }} }} }}
+page 50996 "Own Beside Page" {{
+    PageType = {page_type};
+    SourceTable = "Own Src";
+    layout {{ area(Content) {{ repeater(R) {{ field(PK; Rec.PK) {{ }} }} }} }}
+    trigger OnOpenPage() begin {call} end;
+    trigger OnAfterGetRecord() begin end;
+}}
+codeunit 50997 T {{
+    Subtype = Test;
+    [Test] procedure Open() var P: TestPage "Own Beside Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+}}
+"#
+        );
+        let outcomes = al_testkit::outcomes_and_marks_alone_in(&source, "T");
+        let [(_, Outcome::Pass, marks)] = outcomes.as_slice() else {
+            panic!("{page_type} {call}: {outcomes:?}");
+        };
+        assert!(marks.contains(&al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod));
+    }
+}
+
+/// al-runner issue 12339: the copy-filters error of `SetTableView` has code `DB:Ok` where it is caught, and
+/// `TestWrapped:CSide` when it leaves the action (corpus PR 3022, cells OpV, I2).
+#[test]
+fn set_table_view_of_another_table_has_the_code_of_where_it_is_caught() {
+    for (action, test) in [
+        (
+            "trigger OnAction() var R: Record \"Own Other\"; begin asserterror CurrPage.SetTableView(R); if GetLastErrorCode() <> 'DB:Ok' then Error(GetLastErrorCode()); end;",
+            "P.Check.Invoke();",
+        ),
+        (
+            "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetTableView(R); end;",
+            "asserterror P.Check.Invoke(); if GetLastErrorCode() <> 'TestWrapped:CSide' then Error(GetLastErrorCode());",
+        ),
+    ] {
+        let test = format!("P.Close(); Src.PK := 1; Src.Insert(); P.OpenView(); {test}");
+        let (outcome, marks) = own_method_outcome(action, "", &test);
+        assert!(matches!(outcome, Outcome::Pass), "{action}: {outcome:?}");
+        assert_eq!(marks.len(), 1, "{marks:?}");
+    }
+}
+
+/// al-runner issue 12339: `SetTableView` with another table in an action on a new row is not served (BC raises there, issue
+/// 12566), so the call keeps the view it is handed and marks nothing.
+#[test]
+fn set_table_view_of_another_table_on_a_new_row_carries_no_mark() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetTableView(R); end;",
+        "",
+        "P.Close(); P.OpenNew(); P.Check.Invoke();",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert!(marks.is_empty(), "{marks:?}");
+}
+
+/// al-runner issue 12339: the raise in an action is served on a Card still in the mode it opened in (corpus PR 3022), so a
+/// Card switched to View mode keeps the view it is handed and marks nothing (BC raises there too, issue 12566).
+#[test]
+fn set_table_view_of_another_table_after_a_mode_switch_carries_no_mark() {
+    for open in [
+        "P.OpenEdit(); P.View().Invoke();",
+        "P.OpenView(); P.Edit().Invoke(); P.View().Invoke();",
+        "P.OpenNew(); P.View().Invoke();",
+    ] {
+        let (outcome, marks) = own_method_outcome(
+            "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetTableView(R); end;",
+            "",
+            &format!("P.Close(); Src.PK := 1; Src.Insert(); {open} P.Check.Invoke();"),
+        );
+        assert!(matches!(outcome, Outcome::Pass), "{open}: {outcome:?}");
+        assert!(marks.is_empty(), "{open}: {marks:?}");
+    }
+}
+
+/// al-runner issue 12339: `SetSelectionFilter` into another table raises the mismatch after a page on MarkedOnly closed with
+/// LookupOK (corpus PR 3022, cell MkO); `Activate(true)` in the row trigger of a hosted part has no cell; and the code of the
+/// mismatch is not measured where it leaves a RunObject codeunit.
+#[test]
+fn page_method_routes_beside_the_measured_ones() {
+    let source = r#"
+table 50995 "Own Src" { fields { field(1; PK; Integer) { } } keys { key(PK; PK) { } } }
+table 50994 "Own Other" { fields { field(1; PK; Integer) { } } keys { key(PK; PK) { } } }
+page 50996 "Own List" {
+    PageType = List;
+    SourceTable = "Own Src";
+    layout { area(Content) { repeater(R) { field(PK; Rec.PK) { } } } }
+}
+page 50993 "Own Lines" {
+    PageType = ListPart;
+    SourceTable = "Own Src";
+    layout { area(Content) { repeater(R) { field(PK; Rec.PK) { } } } }
+    trigger OnAfterGetRecord() begin CurrPage.Activate(true); end;
+}
+page 50992 "Own Host" {
+    PageType = Card;
+    layout { area(Content) { part(Lines; "Own Lines") { ApplicationArea = All; } } }
+}
+page 50991 "Own Card" {
+    PageType = Card;
+    actions { area(Processing) { action(Go) { ApplicationArea = All; RunObject = codeunit "Own Selection"; } } }
+}
+codeunit 50998 "Own Selection" {
+    trigger OnRun() var Other: Record "Own Other"; L: Page "Own List"; begin L.SetSelectionFilter(Other); end;
+}
+codeunit 50997 T {
+    Subtype = Test;
+    local procedure Seed() var Src: Record "Own Src"; begin Src.PK := 1; Src.Insert(); Commit(); end;
+    [Test] [HandlerFunctions('Choose')]
+    procedure ClosedMarkedOnly() var Src: Record "Own Src"; Other: Record "Own Other"; L: Page "Own List";
+    begin
+        Seed();
+        Src.Get(1);
+        Src.Mark(true);
+        Src.MarkedOnly(true);
+        L.SetTableView(Src);
+        L.LookupMode(true);
+        if L.RunModal() = Action::LookupOK then;
+        asserterror L.SetSelectionFilter(Other);
+        if GetLastErrorText() + GetLastErrorCode() <> 'The table IDs do not match.TableIdMismatch' then Error(GetLastErrorText());
+    end;
+    [Test] procedure RowTriggerOfAPart() var H: TestPage "Own Host"; begin Seed(); H.OpenView(); H.Lines.First(); end;
+    [Test] procedure RunObjectCode() var C: TestPage "Own Card";
+    begin
+        C.OpenView();
+        asserterror C.Go.Invoke();
+        if GetLastErrorCode() = 'TableIdMismatch' then;
+    end;
+    [ModalPageHandler] procedure Choose(var L: TestPage "Own List") begin L.OK().Invoke(); end;
+}
+"#;
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(source, "T");
+    let outcome = |name: &str| {
+        let found = outcomes.iter().find(|(n, ..)| n.ends_with(name));
+        &found.unwrap_or_else(|| panic!("{name}: {outcomes:?}")).1
+    };
+    assert!(matches!(outcome("ClosedMarkedOnly"), Outcome::Pass), "{outcomes:?}");
+    for refused in ["RowTriggerOfAPart", "RunObjectCode"] {
+        assert!(matches!(outcome(refused), Outcome::NotRun(_)), "{outcomes:?}");
+    }
+}
+
+/// al-runner issue 12339: extension code runs the platform `SetRecord`, also beside an own one for another table that the
+/// call would fit (corpus PR 3022, cell E2_Set:222).
+#[test]
+fn extension_set_record_of_another_table_runs_the_platform_method() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetRecord(R); end;",
+        "local procedure SetRecord(var R: Record \"Own Other\") begin Error('the own procedure ran'); end;",
+        "P.Check.Invoke();",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert_eq!(marks.len(), 1, "{marks:?}");
+}
+
+/// al-runner issue 12339: extension code runs the platform `Activate()` beside its own public one, and on a Card the test
+/// opened that is an unhandled page (corpus PR 3022, cell Access_XPu:500).
+#[test]
+fn extension_public_activate_runs_the_platform_method() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() begin CurrPage.Activate(); end;",
+        "procedure Activate() begin Error('the own procedure ran'); end;",
+        "asserterror P.Check.Invoke(); if not GetLastErrorText().StartsWith('Unhandled UI: Page ') then Error(GetLastErrorText()); if GetLastErrorCode() <> 'TestWrapped:MissingUIHandler' then Error(GetLastErrorCode());",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert_eq!(marks.len(), 1, "{marks:?}");
 }
 
 #[test]
