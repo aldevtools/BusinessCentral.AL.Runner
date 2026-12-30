@@ -167,6 +167,17 @@ impl Session {
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
+        self.record_op_past_mark(method, rec, args)
+    }
+
+    /// [`Self::record_op_inner`] past the check of `RecordState::unpinned_buffer`: for a method that runs while the mark
+    /// stays on, so that the calls its triggers make still meet it.
+    pub(super) fn record_op_past_mark(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);
@@ -174,9 +185,11 @@ impl Session {
         let start = self.tx_call_begins();
         let row_read = self.row_code_read_starts(method, rec, &t, args);
         let table = t.clone();
+        let walk = self.lookup_walk_before(method, rec, &t, args)?;
         let done = self.as_database_write(method, &table, rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        self.lookup_walk_after(method, rec, &table, args, (walk, &done));
         self.row_code_read_ends(row_read, rec, &table, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {
@@ -1091,7 +1104,7 @@ impl Session {
                 }
             }
             RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast | RecordOp::Find => {
-                let via = empty_find_origin::FindVia::take(self);
+                let via = empty_find_origin::FindVia::of(self, rec);
                 crate::recmeta::note_find_for_update(rec, method, args);
                 let asc = {
                     let r = rec.borrow();
@@ -1136,7 +1149,9 @@ impl Session {
                             .get(&cx, &t, &pk)
                             .map_err(|e| Signal::unsupported(format!("{e}")))?;
                         match row {
-                            Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => Some(row),
+                            Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => {
+                                self.row_of_find_equal(rec, &t, row)?
+                            }
                             _ => None,
                         }
                     }
@@ -1174,11 +1189,7 @@ impl Session {
                                         .map_err(|e| Signal::unsupported(format!("{e}")))?;
                                     match exact {
                                         Some(row) if self.row_passes(rec, &t, &row)? => {
-                                            if key == 0 || Self::same_key_values(&t, key, &row, &pos) {
-                                                Some(row)
-                                            } else {
-                                                None
-                                            }
+                                            self.row_at_position(rec, &t, row, &pos)?
                                         }
                                         _ => None,
                                     }
@@ -1615,6 +1626,8 @@ impl Session {
                 Ok(Value::Null)
             }
             RecordOp::SetCurrentKey => {
+                // A RecordRef that sets a key itself (`SetView`) no longer has the key GetTable gave it.
+                rec.borrow_mut().get_table_lookup_key = false;
                 let mut wanted: Vec<usize> = (0..args.len()).map(|i| arg_pos(args, i)).collect::<Result<_, _>>()?;
                 // Only the table's own keys: `t` may end with this record's earlier ad hoc key, and a
                 // prefix of it is a new ad hoc key, not that one.
