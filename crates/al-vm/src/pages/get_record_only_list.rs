@@ -390,7 +390,8 @@ impl Session {
             call,
             Some(TestCall::Write(_) | TestCall::Other(PageMethod::Invoke) | TestCall::Page(PageMethod::Close))
         );
-        let filter_line_reads = call == Some(TestCall::Other(PageMethod::Invoke)) && Self::opened_row_read_at_action(st);
+        let filter_line_reads =
+            call == Some(TestCall::Other(PageMethod::Invoke)) && Self::opened_row_read_at_action(st);
         if !reads || filter_line_reads || !st.borrow().open || !self.get_record_only_cell(st)? {
             return Ok(());
         }

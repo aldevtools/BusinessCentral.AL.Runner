@@ -569,7 +569,9 @@ impl Session {
         let reads = earlier
             .iter()
             .filter(|c| !c.failed)
-            .skip(usize::from(more == MoreCalls::GoToKeyFirst && Self::went_to_key(earlier.first())))
+            .skip(usize::from(
+                more == MoreCalls::GoToKeyFirst && Self::went_to_key(earlier.first()),
+            ))
             .all(|c| c.call == TestCall::Read && !c.no);
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()

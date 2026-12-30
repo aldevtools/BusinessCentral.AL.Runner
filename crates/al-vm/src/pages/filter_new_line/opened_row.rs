@@ -269,9 +269,8 @@ impl Session {
                 && ![key.first(), key.last()].contains(&Some(&f.field))
                 && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Or(..) | FilterExpr::Range(..)))
         };
-        let group_kept = |a: &FieldFilter| {
-            same_places || !start.filters.iter().any(|b| a.field == b.field && a.group != b.group)
-        };
+        let group_kept =
+            |a: &FieldFilter| same_places || !start.filters.iter().any(|b| a.field == b.field && a.group != b.group);
         let row_rule = runs == [false, true, false]
             && matches!(ran.saves.as_slice(), [Update(false)])
             && (sheet || (!modal && matches!(page_type, Some(al_ir::PageType::List))))
@@ -297,7 +296,10 @@ impl Session {
             && source_ok
             && (values_changed || row_rule)
             && Self::same_with_blob_bytes(&start.fields, &r.fields);
-        let removes = !start.filters.iter().all(|b| r.filters.iter().any(|a| a.field == b.field));
+        let removes = !start
+            .filters
+            .iter()
+            .all(|b| r.filters.iter().any(|a| a.field == b.field));
         served.then_some(FilterShape { row_rule, removes })
     }
 
@@ -319,7 +321,10 @@ impl Session {
         let object = s.object as usize;
         drop(s);
         runs_modal
-            && matches!(self.engine().object_facts[object].page_type, Some(al_ir::PageType::Worksheet))
+            && matches!(
+                self.engine().object_facts[object].page_type,
+                Some(al_ir::PageType::Worksheet)
+            )
             && self.page_property_is(st, "InsertAllowed", "false")
             && !self.page_property_is(st, "Editable", "false")
             && self.page_rec(st).borrow().temporary
@@ -356,11 +361,13 @@ impl Session {
     pub(in crate::pages) fn selection_after_opened_row_left(&self, st: &St) -> bool {
         let left = (st.borrow().filter_line.as_ref()).is_some_and(|l| l.opened_row_left() && !l.on_row());
         let object = st.borrow().object as usize;
-        let list = matches!(self.engine().object_facts[object].page_type, Some(al_ir::PageType::List));
+        let list = matches!(
+            self.engine().object_facts[object].page_type,
+            Some(al_ir::PageType::List)
+        );
         let served = left
             && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == [false, true, false]
-            && (self.is_modal_sheet(st)
-                || list && !st.borrow().modal && self.empty_view_shows(st) == EmptyView::Line);
+            && (self.is_modal_sheet(st) || list && !st.borrow().modal && self.empty_view_shows(st) == EmptyView::Line);
         if served {
             assume(Assumption::ListFilterRefreshOpenedRow);
         }
