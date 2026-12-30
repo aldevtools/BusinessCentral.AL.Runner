@@ -201,7 +201,21 @@ pub(super) fn first_find_outcomes(
     rec_slot: usize,
     ask: &str,
 ) -> Read<Reading> {
+    read_outcomes(program, page, routine, rec_slot, ask, false)
+}
+
+/// `first_find_outcomes`; with `past_foreign_calls`, a statement that calls a procedure of another object with every
+/// argument by value is read as its arguments only: it cannot change the page's Rec or the Which, as a logging call.
+pub(super) fn read_outcomes(
+    program: &ir::Program,
+    page: usize,
+    routine: usize,
+    rec_slot: usize,
+    ask: &str,
+    past_foreign_calls: bool,
+) -> Read<Reading> {
     let mut reader = Reader {
+        past_foreign_calls,
         program,
         page,
         rec_slot,
@@ -243,6 +257,7 @@ pub(super) fn first_find_outcomes(
 }
 
 struct Reader<'a> {
+    past_foreign_calls: bool,
     program: &'a ir::Program,
     page: usize,
     rec_slot: usize,
@@ -394,6 +409,21 @@ impl Reader<'_> {
     fn stmt(&mut self, f: &Frame, st: &ir::Stmt, paths: Vec<Path>, done: &mut Vec<Outcome>) -> Read<Vec<Path>> {
         Ok(match st {
             ir::Stmt::Pos(_) | ir::Stmt::Assume(_) | ir::Stmt::TddMark(_) => paths,
+            ir::Stmt::Expr(ir::Expr::Call {
+                object,
+                args,
+                try_call: false,
+                ..
+            }) if self.past_foreign_calls
+                && *object != self.page
+                && args.iter().all(|a| matches!(a, ir::Arg::Value(_))) =>
+            {
+                let mut paths = paths;
+                for a in args {
+                    paths = self.operand(f, a, paths)?;
+                }
+                paths
+            }
             ir::Stmt::Expr(e) => self.effects(f, e, paths)?,
             ir::Stmt::Assign(place, e) => {
                 let values = self.values(f, e, paths)?;

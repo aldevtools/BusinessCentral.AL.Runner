@@ -92,6 +92,7 @@ impl Session {
     /// are read (assumption `temp-list-opens-from-rec`, al-runner issue 12438). Only the measured page shape: `Editable =
     /// false`, no SourceTableView, tree repeater, part, page extension or event subscriber, OpenView, OnAfterGetRecord that
     /// sets neither Rec nor a header value, neither OnNextRecord nor OnAfterGetCurrRecord, primary key order and no filter.
+    /// `SourceTableTemporary = true`, and an OnFindRecord only as `find_record_answers_as_find` reads it.
     pub(super) fn temp_list_opens_from_rec(&mut self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let page = {
@@ -99,6 +100,8 @@ impl Session {
             s.test_open_view() && s.parts.is_empty() && s.hidden_parts.is_empty() && s.host.is_none()
         } && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
             && self.page_property_is(st, "editable", "false")
+            && self.page_property_is(st, "sourcetabletemporary", "true")
+            && (!self.declares(st, "onfindrecord") || self.find_record_answers_as_find(st))
             && !self.engine().program.objects[object]
                 .properties
                 .iter()
@@ -190,6 +193,7 @@ impl Session {
         mut forward: Vec<crate::pages::WindowRow>,
         end_reached: bool,
     ) -> Result<(), Signal> {
+        assume(Assumption::TempListOpensFromRec);
         let rec = self.page_rec(st);
         let mut start = self.table(&rec)?.primary_key(&forward[0].stored);
         self.ret_used = true;
@@ -213,9 +217,6 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
-        }
-        if !above.is_empty() {
-            assume(Assumption::TempListOpensFromRec);
         }
         above.reverse();
         rec.borrow_mut().fields = forward[0].shown.clone().into();
