@@ -1,4 +1,4 @@
-// Review round 1: each test changes one fact. The expected values are local Business Central measurements, not corpus tests.
+// Review round 1: each test changes one fact. The expected values are local Business Central measurements.
 report 50332 "PA Sorted Proc"
 {
     ProcessingOnly = true;

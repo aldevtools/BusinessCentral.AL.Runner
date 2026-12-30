@@ -413,8 +413,8 @@ fn on_close_page_in_a_saveas_with_parameters_and_a_recordref_is_refused() {
     refused("SaveAsClosePageWithRecordRef", "OnClosePage");
 }
 
-/// Measured on a local server of the 28 series in this shape (assumption `report-recordref-view-over-parameters`, corpus
-/// PR 3106 to assert it): a filtered and descending RecordRef through a report variable reads its rows in that order.
+/// Measured on a local server of the 28 series in this shape (assumption `report-recordref-view-over-parameters`; the corpus
+/// asserts it unfiltered only): a filtered and descending RecordRef through a report variable reads its rows in that order.
 #[test]
 fn a_descending_view_through_a_report_variable_reads_its_order_with_parameters() {
     assert_eq!(

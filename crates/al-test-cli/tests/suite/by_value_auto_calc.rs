@@ -288,7 +288,7 @@ codeunit 50185 "BA Test"
         Head.Mark(true);
         Head.MarkedOnly(true);
         Head.SetAutoCalcFields("Line Total");
-        // Measured on a local server of the 28 series (corpus PR 3106 to assert it).
+        // Measured on a local server of the 28 series; not asserted in the corpus.
         Expect(Callee.Describe(Head), 'no=H1 total=0 f={} n=3 last=H3 lastTotal=0');
     end;
 
@@ -440,7 +440,7 @@ codeunit 50185 "BA Test"
         Seed();
         Head.SetRange(Kind, 'A');
         Head.SetAutoCalcFields("Line Total", "Line Count", "Max Amount", "Total Again");
-        // Measured on a local server of the 28 series (corpus PR 3106 to assert it).
+        // Measured on a local server of the 28 series; not asserted in the corpus.
         Expect(Callee.Describe(Head), 'no= total=0 f={} n=3 last=H3 lastTotal=0');
     end;
 
