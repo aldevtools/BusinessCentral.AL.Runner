@@ -174,6 +174,8 @@ struct CallStart {
     saves: Vec<CurrPageSave>,
     /// The row a save of an action stored from the line (`assigned.rs`).
     stored: Option<Vec<Value>>,
+    /// What an action on a row of a long view does to the page's table (`long_view.rs`).
+    watch: Option<Rc<crate::table_watch::TableWatch>>,
 }
 
 /// Where an action on the line left the page (`Session::filter_line_after_action`).
@@ -200,6 +202,7 @@ impl CallStart {
             filters: r.filters.to_vec(),
             saves: Vec::new(),
             stored: None,
+            watch: None,
         }
     }
 }

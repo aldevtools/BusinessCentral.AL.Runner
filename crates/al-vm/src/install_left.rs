@@ -469,6 +469,8 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         write_counts: _,
         followed: _,
         ended: _,
+        // Each belongs to the running call of a page and is dead without its holder.
+        watches: _,
         rolled_back: _,
         rollback_unpinned,
         rollback_kind,

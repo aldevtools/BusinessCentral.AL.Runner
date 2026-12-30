@@ -6,7 +6,6 @@
 //! `long_view_before_action` and `long_view_after_action` (by `action.rs`).
 
 use super::*;
-use crate::state::TxWriteKind;
 
 impl Session {
     /// Whether the page stands on that row, has the row triggers of the cells, and nothing wrote to its table since the last
@@ -68,22 +67,24 @@ impl Session {
         if !line.server_on_cursor() {
             self.client_read(st, &mut line, &row)?;
         }
-        line.at_call = Some(CallStart::of(&rec));
+        let table = self.table(&rec)?.object;
+        line.at_call = Some(CallStart {
+            watch: Some(self.watch_table(table, &rec)),
+            ..CallStart::of(&rec)
+        });
         st.borrow_mut().filter_line = Some(line);
         Ok(())
     }
 
     /// After that trigger, when its code left Rec and its filters as they were, called nothing of `CurrPage` but
-    /// `Update(false)`, and wrote to the page's table only by `Insert` of a record variable: the page reads the row, fills from
-    /// it and stays on it (the Add*, ReadRec and UpdateOnly cells of corpus-pr3052:"HLV Action Tests"). Every other action
+    /// `Update(false)`, and wrote to the page's table only by `Insert`, `Modify` or `Delete` of a record variable, committed or
+    /// not: the page reads the row, fills from it and stays on it (the Add*, ReadRec and UpdateOnly cells of
+    /// corpus-pr3052:"HLV Action Tests"; the Commit cells of corpus-pr3080:"HLC Commit Tests"). Every other action
     /// has no cell, and neither has a view that the loads now read to its end.
     pub(super) fn long_view_after_action(&mut self, st: &St, mut line: FilterLine) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let table = self.table(&rec)?.object;
         let row = match (line.at_call.take(), &line.cursor) {
-            (Some(start), Some(key)) if self.long_view_action_kept(st, &line, &start, table)? => {
-                self.row_in_view(&rec, key)?
-            }
+            (Some(start), Some(key)) if self.long_view_action_kept(st, &start)? => self.row_in_view(&rec, key)?,
             _ => None,
         };
         let Some(row) = row else {
@@ -99,7 +100,7 @@ impl Session {
         Ok(())
     }
 
-    fn long_view_action_kept(&self, st: &St, line: &FilterLine, start: &CallStart, table: u32) -> Result<bool, Signal> {
+    fn long_view_action_kept(&self, st: &St, start: &CallStart) -> Result<bool, Signal> {
         let (on_row, by_update) = {
             let s = st.borrow();
             (
@@ -107,17 +108,12 @@ impl Session {
                 !s.refresh.asked() || s.refresh.asked_by_update(),
             )
         };
-        let inserts_only = self.tx.writes_since(line.writes).is_some_and(|writes| {
-            writes
-                .iter()
-                .filter(|w| w.table == table)
-                .all(|w| w.kind == TxWriteKind::Insert && !w.through_recordref && w.bulk.is_none())
-        });
+        let plain_writes = start.watch.as_ref().is_some_and(|w| self.only_plain_writes(w));
         let rec = self.page_rec(st);
         let r = rec.borrow();
         Ok(on_row
             && by_update
-            && inserts_only
+            && plain_writes
             && self.in_plain_primary_key(st)
             && start.saves.iter().all(|s| *s == CurrPageSave::Update(false))
             && crate::records::same_filters(&start.filters, &r.filters)

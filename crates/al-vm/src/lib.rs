@@ -233,6 +233,7 @@ mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
 mod table_keys;
+mod table_watch;
 pub mod tables;
 mod tasks;
 mod temp_blob_impl_field;
