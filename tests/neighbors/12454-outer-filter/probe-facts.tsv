@@ -69,6 +69,5 @@ row past the missing child	third links to the parent, has a row	corpus-pr3045:"R
 row past the missing child	third links to the parent, no row	corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastMissingThird
 row past the missing child	third links to the child, default row	corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastPresentThirdViaChild
 row past the missing child	third links to the child, no row	corpus-pr3045:"REC OFSP Skip Past Tests"/LinkPastMissingThirdViaChild
-missing dataitems a link skips	the first	NOT MEASURED the skipped item is the first dataitem
 session type link under a right outer join	no	corpus-pr3045:"LT SK Tests"/SkipAndChildLink_DateTime
 session type link under a right outer join	yes	NOT MEASURED DateTime, Time, Duration or RecordId below a right outer join
