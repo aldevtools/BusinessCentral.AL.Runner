@@ -262,14 +262,15 @@ fn the_measured_row_triggers_have_a_rule_on_the_row_of_a_long_view() {
     }
 }
 
-/// The page reads nothing after a RunObject page and stays on its row; what an action or a SetValue does then has no cell.
+/// The page reads nothing after a RunObject page and stays on its row. Reads and an action have a rule then
+/// (corpus-pr3096:"HDF RunObject Tests"); what a SetValue does has no cell.
 #[test]
-fn after_a_run_object_page_only_reads_have_a_rule() {
+fn after_a_run_object_page_reads_and_actions_have_a_rule() {
     check(
         &run(&source(&format!("{NEW}\n{GET}")), "LV Tests"),
         &[
             ("RunPage_ThenReads", PASS, true),
-            ("RunPage_ThenAction", NO_ROW, true),
+            ("RunPage_ThenAction", PASS, true),
             ("RunPage_ThenSetValue", NO_ROW, true),
         ],
     );
