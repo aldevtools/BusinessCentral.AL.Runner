@@ -699,7 +699,7 @@ impl Session {
         }
     }
 
-    /// Before the OnPostReport of `run` and of its extensions. Only a run that writes the dataset of a SaveAs counts, not a
+    /// After the document event, before the OnPostReport of `run` and of its extensions (`end_of_run`). Only a run that writes the dataset of a SaveAs counts, not a
     /// report that a trigger of it runs.
     pub(super) fn save_items_done(&mut self, run: &Run) {
         run.items_done.set(true);

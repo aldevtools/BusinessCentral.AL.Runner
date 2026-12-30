@@ -1731,17 +1731,7 @@ impl Session {
             self.report.quit_at_pre_rendering = Some(Rc::downgrade(&run.base));
             return Ok(false);
         }
-        self.save_items_done(run);
-        self.hand_over_document(run, schema, at)?;
-        if let Some(r) = report.on_post {
-            self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::PostReport)?;
-        }
-        for k in 0..run.exts.len() {
-            let (ext_inst, e) = &run.exts[k];
-            if let Some(r) = run.ext_ir(k).and_then(|x| x.on_post) {
-                self.call_ext_post_report(*e, r, ext_inst.clone())?;
-            }
-        }
+        self.end_of_run(run, schema, at)?;
         Ok(true)
     }
 
@@ -1975,7 +1965,7 @@ pub(crate) struct Run {
     rows: std::cell::Cell<u64>,
     /// Whether the run gave a dataset row: a record of an item that does not wait for detail rows (`Dataset::end_row`).
     pub(crate) wrote_row: std::cell::Cell<bool>,
-    /// The data items are through: what still runs is OnPostReport.
+    /// The document is handed over: what still runs is OnPostReport (`end_of_run`).
     pub(crate) items_done: std::cell::Cell<bool>,
 }
 
@@ -2154,7 +2144,6 @@ impl<'a> ItemTree<'a> {
 
 use crate::report_placeholder::SaveOutput;
 use crate::report_render::{RenderInputs, SaveCall};
-use crate::report_save::document_ready::Handed;
 
 /// Where a rendering save puts its output.
 pub(crate) enum SaveTarget {
@@ -2518,7 +2507,7 @@ impl Session {
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
-        self.attach_document(custom.is_none(), &target, &output, save_call, plain, bound);
+        self.attach_document(custom.is_none(), &target, &output, save_call, plain, document_ready);
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
             s.report_body(&inst, &schema, false, Some(&parameters), deferred, call.start())
         });
@@ -2530,14 +2519,15 @@ impl Session {
         self.report.report_preview_pinned.pop();
         self.pop_format();
         let written = std::mem::replace(&mut self.report.dataset, outer);
-        let document = written.as_ref().and_then(|d| d.document.as_ref());
-        let handed = document.map_or(Handed::No, |d| d.handed);
+        let handed = written
+            .as_ref()
+            .filter(|d| d.document.as_ref().is_some_and(|d| d.handed));
         match ran {
-            Ok(true) if handed == Handed::Done => Ok(Value::Boolean(true)),
-            // A statement raises the error of the subscriber or of OnPostReport, a read result is false.
+            Ok(true) if handed.is_some() => Ok(Value::Boolean(true)),
+            // A statement raises the error of the subscriber (OnPostReport did not start) or of OnPostReport, a read result
+            // is false.
             Err(Signal::Error(e))
-                if handed == Handed::SubscriberFailed
-                    || handed == Handed::Done && save_trigger_error::answered_after_output(&e) =>
+                if handed.is_some_and(|d| !d.items_done || save_trigger_error::answered_after_output(&e)) =>
             {
                 self.false_or_raise(e, result_used)
             }
@@ -2553,9 +2543,6 @@ impl Session {
                     return self.render_custom_layout(&schema, &format, layout, bytes, &blob, filter_views);
                 }
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
-                if document_ready && self.document_ready_replaces(&schema, &target)? {
-                    return Ok(Value::Boolean(true));
-                }
                 let saved = self.write_save_output(target, output, &schema, &bytes, rows, render)?;
                 Ok(Value::Boolean(saved))
             }
@@ -3594,6 +3581,7 @@ pub(crate) use column_source_error::format_evaluations;
 mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::{Start, item_anchor};
+pub(crate) mod end_of_run;
 mod execute_args;
 use execute_args::RefCall;
 pub(crate) use execute_args::UnshownStart;
