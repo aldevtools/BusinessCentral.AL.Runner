@@ -18,7 +18,6 @@ use al_builtins::describe::Describe;
 use al_builtins::native::unsupported;
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream_borrowed::{Route, write_routed};
 use al_builtins::value::{Instance, Value};
 use al_ir as ir;
 use al_ir::BuiltinId;
@@ -2155,7 +2154,7 @@ impl<'a> ItemTree<'a> {
 
 use crate::report_placeholder::SaveOutput;
 use crate::report_render::{RenderInputs, SaveCall};
-use crate::report_save::document_ready::{Handed, SaveDocument};
+use crate::report_save::document_ready::Handed;
 
 /// Where a rendering save puts its output.
 pub(crate) enum SaveTarget {
@@ -2519,16 +2518,7 @@ impl Session {
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
-        if let (Some(dataset), None, SaveTarget::Stream(blob)) = (&mut self.report.dataset, &custom, &target) {
-            dataset.document = Some(SaveDocument {
-                output: output.clone(),
-                target: blob.clone(),
-                call: save_call,
-                plain,
-                at: bound,
-                handed: Handed::No,
-            });
-        }
+        self.attach_document(custom.is_none(), &target, &output, save_call, plain, bound);
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
             s.report_body(&inst, &schema, false, Some(&parameters), deferred, call.start())
         });
@@ -2563,11 +2553,7 @@ impl Session {
                     return self.render_custom_layout(&schema, &format, layout, bytes, &blob, filter_views);
                 }
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
-                if document_ready
-                    && let SaveTarget::Stream(blob) = &target
-                    && let Some(document) = self.raise_document_ready(&schema, None)?
-                {
-                    write_routed(blob, &document, Route::Unmeasured);
+                if document_ready && self.document_ready_replaces(&schema, &target)? {
                     return Ok(Value::Boolean(true));
                 }
                 let saved = self.write_save_output(target, output, &schema, &bytes, rows, render)?;

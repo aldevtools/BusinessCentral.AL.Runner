@@ -92,6 +92,42 @@ impl Session {
         report.default_layout_kind == "rdlc" && report.use_request_page == Some(false)
     }
 
+    /// Puts the document of a save to a stream without a Custom layout (`standard`) on the dataset of its run, for
+    /// [`Session::hand_over_document`].
+    pub(crate) fn attach_document(
+        &mut self,
+        standard: bool,
+        target: &SaveTarget,
+        output: &SaveOutput,
+        call: Option<crate::report_render::SaveCall>,
+        plain: bool,
+        at: BoundAt,
+    ) {
+        if let (true, Some(dataset), SaveTarget::Stream(blob)) = (standard, &mut self.report.dataset, target) {
+            dataset.document = Some(SaveDocument {
+                output: output.clone(),
+                target: blob.clone(),
+                call,
+                plain,
+                at,
+                handed: Handed::No,
+            });
+        }
+    }
+
+    /// The `OnDocumentReady` of an Xml save whose document [`Session::hand_over_document`] did not take: what a
+    /// subscriber that set Success wrote goes to the stream instead of the dataset. Answers whether it did.
+    pub(crate) fn document_ready_replaces(&mut self, schema: &Schema, target: &SaveTarget) -> Result<bool, Signal> {
+        let SaveTarget::Stream(blob) = target else {
+            unreachable!("only a stream target raises the events")
+        };
+        let Some(document) = self.raise_document_ready(schema, None)? else {
+            return Ok(false);
+        };
+        write_routed(blob, &document, Route::Unmeasured);
+        Ok(true)
+    }
+
     /// Whether the document of the save goes to a subscriber ([`Session::hand_over_save`]).
     fn save_goes_to_subscriber(&self, schema: &Schema, save: &SaveDocument) -> Result<bool, Signal> {
         let raised = match &save.output {
