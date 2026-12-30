@@ -1627,7 +1627,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
     [Test]
     procedure AssistEdit_MarkerShownThenDeleteThenMarkerThenKey()
-    // CLAIM: After Delete of a shown replacement, Marker raises does-not-exist and Key then shows the row.
+    // CLAIM: After Delete of a shown replacement, Marker raises does-not-exist, Key shows the row, and Close raises a SystemId error.
     begin
         CheckMarkerAfterShownRemoval(true, false);
     end;
@@ -2052,8 +2052,13 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
         if Step = 13 then
             RemoveDetailA();
+        if Step > 100 then begin
+            Detail.SetRange(Code, 'NONE');
+            Detail.DeleteAll();
+            Detail.Reset();
+        end;
         ClearLastError();
-        if not TryCellStep(Host, Step, Actual) then
+        if not TryCellStep(Host, Step mod 100, Actual) then
             Actual := CellError();
         Actual += ' ' + CellSnapshot(Host);
         if Actual <> AfterStep then
@@ -2116,7 +2121,69 @@ codeunit 59070 "PAG OpenNew Assist Tests"
                 TryMarker(Host);
             14:
                 Host.Close();
+            15:
+                Result := CellYesNo(Host.Last());
+            16:
+                Result := CellYesNo(Host.Previous());
+            17:
+                Result := CellYesNo(Host.Detail.GoToKey('detail-a'));
         end;
+    end;
+
+    // An empty DeleteAll between the replacement and the step (build G of corpus PR 3104). Next, Last and host First
+    // carry BC's value. The others are not measured and carry what the page's own step gives.
+
+    [Test]
+    procedure GapDeleteAll_PartNext()
+    begin
+        CellDeleteAll(2, 'N L ls');
+    end;
+
+    [Test]
+    procedure GapDeleteAll_PartLast()
+    begin
+        CellDeleteAll(3, 'N L as');
+    end;
+
+    [Test]
+    procedure GapDeleteAll_HostFirst()
+    begin
+        CellDeleteAll(7, 'Y L ls');
+    end;
+
+    [Test]
+    procedure GapDeleteAll_PartFilterSet()
+    begin
+        CellDeleteAll(11, '- A as');
+    end;
+
+    [Test]
+    procedure GapDeleteAll_HostNext()
+    begin
+        CellDeleteAll(8, 'Y Bs as');
+    end;
+
+    [Test]
+    procedure Gap_HostLast()
+    begin
+        CellD(false, 15, true, 'Y Bs as', '');
+    end;
+
+    [Test]
+    procedure Gap_HostPrevious()
+    begin
+        CellD(false, 16, true, 'N L as', '');
+    end;
+
+    [Test]
+    procedure Gap_PartGoToKeyOtherSpelling()
+    begin
+        CellD(false, 17, true, 'N L as', '');
+    end;
+
+    local procedure CellDeleteAll(Step: Integer; AfterStep: Text)
+    begin
+        CellD(false, 100 + Step, true, AfterStep, '');
     end;
 
     [TryFunction]
@@ -2274,14 +2341,33 @@ codeunit 59070 "PAG OpenNew Assist Tests"
             ClearLastError();
             if TryRepeatKey(Host) then
                 Error('Key unexpectedly succeeded after the failed Marker.');
-            if GetLastErrorText() <> 'Validation error for Field: ,  Message = ''The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''''DETAIL-A''''''' then
+            if GetLastErrorText() <> 'Validation error for Field: ,  Message = ''The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''DETAIL-A''''' then
                 Error('Unexpected key error [%1].', GetLastErrorText());
         end else
             Host.Detail.Code.AssistEdit();
         CheckOriginalDetail();
         CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
         CheckDuplicateKey(Host);
-        Host.Close();
+        if AllRows then begin
+            Host.Close();
+            exit;
+        end;
+        asserterror Host.Close();
+        CheckSystemIdCloseError();
+    end;
+
+    local procedure CheckSystemIdCloseError()
+    var
+        MessageText: Text;
+    begin
+        MessageText := GetLastErrorText();
+        if (GetLastErrorCode() <> 'TestWrapped') or
+           (StrPos(MessageText, 'You cannot change the value of the SystemId field.') = 0) or
+           (StrPos(MessageText, 'Table: PAG ON Assist Detail Row') = 0) or
+           (StrPos(MessageText, 'Identification fields and values:') = 0) or
+           (StrPos(MessageText, 'Code=''DETAIL-A''') = 0)
+        then
+            Error('Unexpected close error [%1] [%2].', GetLastErrorCode(), MessageText);
     end;
 
     local procedure CheckMoveBeforeRemoval(Move: Text; AllRows: Boolean)

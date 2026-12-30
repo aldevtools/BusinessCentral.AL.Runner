@@ -620,6 +620,9 @@ impl Session {
         }
     }
 
+    /// A Marker action that fails on a deleted row the part still shows is refused. BC keeps the shown values
+    /// there, and the later key action and Close differ with Delete and DeleteAll (corpus PR 3104,
+    /// "PAG OpenNew Assist Tests" (59070), AssistEdit_*ShownThen*ThenMarkerThenKey), which the page cannot tell apart.
     pub(super) fn run_field_navigation_trigger(
         &mut self,
         st: &St,
@@ -628,7 +631,30 @@ impl Session {
         owner: Option<usize>,
         routine: usize,
     ) -> Result<Value, Signal> {
-        let Some((field, key, repeat_key)) = self.inserted_assist_key(st, control, method) else {
+        // Also after a DeleteAll, which ends the link but not the shown row.
+        let shown_marker = method == PageMethod::AssistEdit
+            && st.borrow().assist_position == AssistPosition::Shown
+            && st.borrow().inserted_assist_key.is_some()
+            && self.control_field(st, control).is_some_and(|field| field.id == 3)
+            && self.view_rows(&self.page_rec(st), 1)?.is_empty();
+        let result = self.linked_assist_trigger(st, control, method, owner, routine);
+        if shown_marker && matches!(&result, Err(e) if !matches!(e, Signal::Unsupported(_))) {
+            return Err(Signal::Unsupported(
+                "a Marker action that fails on a deleted row the TestPage part still shows (issue 12604)".into(),
+            ));
+        }
+        result
+    }
+
+    fn linked_assist_trigger(
+        &mut self,
+        st: &St,
+        control: usize,
+        method: PageMethod,
+        owner: Option<usize>,
+        routine: usize,
+    ) -> Result<Value, Signal> {
+        let Some((field, key, repeat_key))= self.inserted_assist_key(st, control, method) else {
             return self.owner_routine(st, owner, routine).map(|_| Value::Null);
         };
         let rec = self.page_rec(st);
@@ -640,8 +666,6 @@ impl Session {
             // after positioning, a duplicate or a shown row displays the replacement.
             let (position, on_row) = (st.borrow().assist_position, st.borrow().cursor == Cursor::Row);
             let shows = repeat_key && position.shows_replacement(on_row);
-            // A failed Marker keeps the values of a shown row (corpus PR 3104).
-            let kept = (!repeat_key && position == AssistPosition::Shown).then(|| rec.borrow().fields.clone());
             let empty = self.initial_fields(self.table(&rec)?.object as usize);
             st.borrow_mut().cursor = Cursor::None;
             rec.borrow_mut().fields = empty.clone();
@@ -669,10 +693,7 @@ impl Session {
                 self.set_xrec_fields(st, stored);
             } else {
                 if result.is_err() {
-                    if kept.is_some() {
-                        st.borrow_mut().cursor = Cursor::Row;
-                    }
-                    rec.borrow_mut().fields = kept.unwrap_or(empty);
+                    rec.borrow_mut().fields = empty;
                 } else {
                     self.finish_empty_card_part_assist_edit(st, Some(seed), true)?;
                 }

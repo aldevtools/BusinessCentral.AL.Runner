@@ -96,14 +96,14 @@ PAG OpenNew Assist Tests::AssistEdit_HostNextFirstThenDeleteTwice	ASSUMED openne
 PAG OpenNew Assist Tests::AssistEdit_HostNextPreviousThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_HostNextPreviousThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenFirstThenDelete	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenFirstThenDeleteAll	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenFirstThenDeleteAll	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); issue 12615: after a DeleteAll the runner keeps main's step, BC answers otherwise
 PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenGoToKeyThenDelete	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenGoToKeyThenDeleteAll	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_MarkerShownThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerFirstShownThenGoToKeyThenDeleteAll	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); issue 12615: after a DeleteAll the runner keeps main's step, BC answers otherwise
+PAG OpenNew Assist Tests::AssistEdit_MarkerShownThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); issue 12615: after a DeleteAll the runner keeps main's step, BC answers otherwise
 PAG OpenNew Assist Tests::AssistEdit_MarkerShownThenDeleteAllThenMarkerThenKey	REFUSED a Marker action that fails on a deleted row the TestPage part still shows
 PAG OpenNew Assist Tests::AssistEdit_MarkerShownThenDeleteThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_MarkerShownThenDeleteThenMarkerThenKey	REFUSED a Marker action that fails on a deleted row the TestPage part still shows
-PAG OpenNew Assist Tests::AssistEdit_MarkerTwoShownThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerTwoShownThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); issue 12615: after a DeleteAll the runner keeps main's step, BC answers otherwise
 PAG OpenNew Assist Tests::AssistEdit_MarkerTwoShownThenDeleteThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_PartFilterSetRemovedThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_PartFilterSetRemovedThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
@@ -115,8 +115,49 @@ PAG OpenNew Assist Tests::AssistEdit_PartLastThenDeleteAllTwice	ASSUMED opennew-
 PAG OpenNew Assist Tests::AssistEdit_PartLastThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_PartNextThenDeleteAllTwice	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_PartNextThenDeleteTwice	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
-PAG OpenNew Assist Tests::AssistEdit_PlainShownThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_PlainShownThenDeleteAllThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104); issue 12615: after a DeleteAll the runner keeps main's step, BC answers otherwise
 PAG OpenNew Assist Tests::AssistEdit_PlainShownThenDeleteAllThenMarkerThenKey	REFUSED a Marker action that fails on a deleted row the TestPage part still shows
 PAG OpenNew Assist Tests::AssistEdit_PlainShownThenDeleteThenFirst	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
 PAG OpenNew Assist Tests::AssistEdit_PlainShownThenDeleteThenMarkerThenKey	REFUSED a Marker action that fails on a deleted row the TestPage part still shows
-PAG OpenNew Assist Tests::MoveOnShownRowWithPartFilterSetDropsLink	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104); runner only: a move with a part filter set on a shown row forgets the link
+PAG OpenNew Assist Tests::CellD_Saved_FailedMarker	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_HostClose	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_HostFirst	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_HostGoToKeyOther	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_HostGoToKeyOther_NoSibling	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_HostGoToKeySame	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_HostNext	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_HostNext_NoSibling	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_NoStep	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_PartFilterSet	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_PartFilterSetRemoved	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_PartFirst	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_PartGoToKeyOther	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_PartGoToKeySame	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_PartLast	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_PartNext	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Saved_PartPrevious	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_FailedMarker	REFUSED a Marker action that fails on a deleted row the TestPage part still shows
+PAG OpenNew Assist Tests::CellD_Shown_HostClose	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_HostFirst	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_HostGoToKeyOther	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_HostGoToKeyOther_NoSibling	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_HostGoToKeySame	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_HostNext	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_HostNext_NoSibling	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_NoStep	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_PartFilterSet	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_PartFilterSetRemoved	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_PartFirst	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_PartGoToKeyOther	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_PartGoToKeySame	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_PartLast	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_PartNext	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::CellD_Shown_PartPrevious	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104)
+PAG OpenNew Assist Tests::GapDeleteAll_HostFirst	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104); issue 12615: after a DeleteAll the runner takes the page's own step, BC answers otherwise
+PAG OpenNew Assist Tests::GapDeleteAll_HostNext	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104); not measured: the page's own step runs
+PAG OpenNew Assist Tests::GapDeleteAll_PartFilterSet	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104); not measured: the page's own step runs
+PAG OpenNew Assist Tests::GapDeleteAll_PartLast	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104); issue 12615: after a DeleteAll the runner takes the page's own step, BC answers otherwise
+PAG OpenNew Assist Tests::GapDeleteAll_PartNext	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104); issue 12615: after a DeleteAll the runner takes the page's own step, BC answers otherwise
+PAG OpenNew Assist Tests::Gap_HostLast	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104); not measured: the page's own step runs
+PAG OpenNew Assist Tests::Gap_HostPrevious	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104); not measured: the page's own step runs
+PAG OpenNew Assist Tests::Gap_PartGoToKeyOtherSpelling	ASSUMED opennew-document-linked-assist-edit,ran-after-refused-step (corpus PR 3104); not measured: the page's own step runs
