@@ -1005,10 +1005,9 @@ fn is_identity_scalar(t: &RtType) -> bool {
 /// (`ir::OperandUse::StoreChecked`); every other expression is left as it is.
 pub(super) fn checked_store(value: ir::Expr) -> ir::Expr {
     match value {
-        ir::Expr::DotNetCoerce(t @ (RtType::Text(Some(_)) | RtType::Code(Some(_))), x) => ir::Expr::DotNetCoerce(
-            t,
-            Box::new(ir::Expr::DotNetOperand(x, ir::OperandUse::StoreChecked)),
-        ),
+        ir::Expr::DotNetCoerce(t @ (RtType::Text(Some(_)) | RtType::Code(Some(_))), x) => {
+            ir::Expr::DotNetCoerce(t, Box::new(ir::Expr::DotNetOperand(x, ir::OperandUse::StoreChecked)))
+        }
         value => value,
     }
 }

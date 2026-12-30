@@ -1917,8 +1917,7 @@ impl Session {
         if let Value::Guid(g) = &v
             && self.dotnet.sku_read == Some(graph_mock::SkuRead::Id)
             && (matches!(t, RtType::Text(None) | RtType::Code(None))
-                || (matches!(t, RtType::Text(_) | RtType::Code(_))
-                    && self.dotnet.checked_store))
+                || (matches!(t, RtType::Text(_) | RtType::Code(_)) && self.dotnet.checked_store))
         {
             return fit(Value::Text(al_builtins::format::format_guid(g).into()), t);
         }
