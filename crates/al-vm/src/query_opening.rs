@@ -22,6 +22,7 @@
 use crate::Session;
 use crate::platform::relation_field_no_readers::FIELD_TABLE;
 use crate::queries::{Qs, QueryReader};
+use crate::query_join::{QueryRows, RowSettings, assume_outer_join_rule};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::query_run::QueryRow;
@@ -178,8 +179,11 @@ impl Session {
                 failed: Some(e),
             });
         }
-        let filters = qs.borrow().filters.clone();
-        let (rows, _) = self.query_rows_allowed(def, &filters)?;
+        let settings = RowSettings::of(def, &qs.borrow());
+        let (QueryRows { rows, differs_from }, _) = self.query_rows_allowed(def, &settings)?;
+        if differs_from.is_some() {
+            assume_outer_join_rule();
+        }
         // Only an open query has rows to lose; a static save reads a variable of its own.
         if let Some(open) = qs.borrow_mut().run.as_mut() {
             open.ended_by_save = true;
