@@ -1,22 +1,4 @@
 # key	entry
-HPU Tests::Served	ASSUMED hidden-part-update (corpus PR 3086)
-HPU Tests::SetValueShowHide	ASSUMED hidden-part-update (corpus PR 3098)
-HPU Tests::ShowHideInsideBeforeAsk	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::ShowHideInsideAfterAsk	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::ShownBefore	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::ShownInsideTheAction	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::HiddenGroup	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::ListPartAsks	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::TwoParts	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::FromRowTrigger	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::DocumentHost	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::WorksheetHost	ASSUMED hidden-part-update,ran-after-refused-step (corpus PR 3098)
-HPU Tests::HostSaveAfter	REFUSED CurrPage.Update of a hidden part without a source table beside a CurrPage.Update or SaveRecord of its host
-HPU Tests::HostUpdateAfter	REFUSED CurrPage.Update of a hidden part without a source table beside a CurrPage.Update or SaveRecord of its host
-HPU Shown Tests::ShownAtOpenThenNext	ASSUMED hidden-part-update (corpus PR 3098, "USPM Host Move Tests": ActionHidesPartShownAtOpen_ThenAsks_AddsNothing, AskThenHostNextAndPrevious_UpdateFalse_AddsNothing)
-HPU Shown Tests::ShownAtOpenTrueThenNext	ASSUMED hidden-part-update (corpus PR 3098, "USPM Host Move Tests": ActionHidesPartShownAtOpen_ThenAsks_AddsNothing, AskThenHostNextAndPrevious_UpdateTrue_AddsNothing)
-HPU Shown Tests::ShownAtOpenListPart	ASSUMED hidden-part-update (corpus PR 3098, "USPM Host Move Tests": ListPartShownAtOpenThenHidden_AddsNothing, ActionHidesPartShownAtOpen_ThenAsks_AddsNothing)
-HPU Shown Tests::SortDirectionKept	ASSUMED hidden-part-update (corpus PR 3098, "USPM Host Move Tests": ActionSortsAscendingHostDescending_ThenAsks_AddsNothing, ActionSortsDescendingHostAscending_ThenAsks_AddsNothing)
 HPU Provider Tests::ProviderShownFalse	ASSUMED hidden-part-update (corpus PR 3086)
 HPU Provider Tests::ProviderShownTrueView	ASSUMED hidden-part-update (corpus PR 3086)
 HPU Provider Tests::ProviderDetailHidden	ASSUMED hidden-part-update (corpus PR 3086)
