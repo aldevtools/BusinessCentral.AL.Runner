@@ -323,7 +323,6 @@ codeunit 69264 "NB31 Count Cells"
         Import(69369, '<Root><C>x</C></Root>', NotFound());
         Import(69369, '<Root xmlns="U"><C>x</C></Root>', NotDeclared('urn:lt-xn'));
         Import(69369, '<Root xmlns="U2"><C>x</C></Root>', NotDeclared('urn:lt-xn2'));
-        Import(69369, '<ns1:Root xmlns:ns1="U"><C>x</C></ns1:Root>', NotDeclared('urn:lt-xn'));
         Import(69369, '<Root xmlns="U-d"><C>x</C></Root>', 'Dialog: got x');
         Import(69369, '<Root xmlns="U-e"><C>x</C></Root>', NotFound());
     end;
@@ -361,8 +360,14 @@ codeunit 69264 "NB31 Count Cells"
         Import(Id, '<Root>' + Inner + '</Root>', NotFound());
         Import(Id, '<Root xmlns="U">' + Inner + '</Root>', NotDeclared('urn:lt-xn'));
         Import(Id, '<Root xmlns="U2">' + Inner + '</Root>', NotFound());
-        Import(Id, '<ns1:Root xmlns:ns1="U">' + Inner + '</ns1:Root>', NotDeclared('urn:lt-xn'));
         Import(Id, '<Root xmlns="U-e">' + Inner + '</Root>', NotFound());
+    end;
+
+    // Main and head refuse a document whose root is written with the prefix.
+    [Test]
+    procedure ImportPrefixedDocument()
+    begin
+        Import(69360, '<ns1:Root xmlns:ns1="U"><C>x</C></ns1:Root>', NotDeclared('urn:lt-xn'));
     end;
 
     local procedure NotFound(): Text
