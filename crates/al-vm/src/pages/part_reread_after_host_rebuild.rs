@@ -262,17 +262,20 @@ impl Session {
                 if keys_before.is_empty() && !keys_after.is_empty() {
                     self.stand_on_new_line_again(part)?;
                 }
-            // A further part only asked reads its rows again when it has some, at most one read of the client, unlinked,
+            // A further part only asked reads its rows again when it stands on its first row of at most one read, unlinked,
             // unextended and of the measured shape (`Many_TwoRowFurtherPartAsked`); any other keeps main's path.
             } else if !*other_written
-                && other
-                    .keys
-                    .as_ref()
-                    .is_some_and(|k| !k.is_empty() && k.len() <= CLIENT_ROWS)
+                && other.keys.as_ref().is_some_and(|k| {
+                    k.len() <= CLIENT_ROWS && k.first().is_some_and(|first| Self::same_key(first, &other.standing))
+                })
                 && self.plain_part(host, other.index, other_part)
                 && self.rebuild_part_measured(host, other.index, other_part)
             {
                 self.reread_rebuilt_part(other_part, false)?;
+                // No cell moves in a further part before the close.
+                let mut p = other_part.borrow_mut();
+                p.host_refill = HostRefill::None;
+                p.reread_at_changes = None;
             }
         }
         Ok(())
@@ -285,7 +288,8 @@ impl Session {
         let parts = host.borrow().parts.clone();
         for (_, part) in parts {
             let mut p = part.borrow_mut();
-            if matches!(p.host_refill, HostRefill::Done(RefillFrom::Validate, _)) {
+            // Only a rebuild's read sets `reread_at_changes`; the other refills after an OnValidate keep theirs.
+            if p.reread_at_changes.is_some() && matches!(p.host_refill, HostRefill::Done(RefillFrom::Validate, _)) {
                 p.host_refill = HostRefill::None;
                 p.reread_at_changes = None;
             }
