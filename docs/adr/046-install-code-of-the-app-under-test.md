@@ -1434,3 +1434,31 @@ Probe: corpus PR 2614 (`IsInstallOrderNames.al`, codeunit 61376 of `Y8XaInstallO
    (AL0155; AL1073 for a trigger and a procedure); the runner keeps refusing them.
 5. As for amendment 3, the order is the same for every app (`install.rs` `plan`), and the flags are worked out for the
    apps under test only (Step A as built, item 2).
+
+## Amendment 11 (Proposed, 2026-12-30): a second run of a codeunit for the tests refused on a partner login holder (al-runner issue 10624)
+
+Status: Proposed. The owner has not accepted the text yet.
+
+**Context.** BC runs a dependency app's `OnAfterLogin` subscriber inside Microsoft's login code. That code writes rows
+first, and those writes ask every app's `GetDatabaseTableTriggerSetup` subscribers. A SingleInstance codeunit that fills
+itself on first use therefore keeps what the ask filled (corpus PR 2996, "ML T Fill Read", T03 and T04). The runner raises
+the event to the partner subscribers alone, and refuses a test that reads such a codeunit in a shape no probe measured.
+
+**Rule.**
+1. Every test codeunit runs first as before this amendment.
+2. When that run refused at least one test because it read a SingleInstance codeunit a partner login subscriber changed
+   (`partner_login::refuse_reads`), the codeunit runs once more in a new session, with the login raised through
+   Microsoft's code.
+3. Only the tests refused for that reason take their result from the second run. Every one of them carries the assumption
+   `partner-login-through-microsoft`, whatever it read.
+4. Every other test keeps its result and its assumption ids from the first run. What a later codeunit starts from is also
+   the first run's.
+5. When the second run does not open, or refuses the test again, the first run's report stands.
+
+**Consequences.**
+- The report of one codeunit can come from two runs. Each reported result comes from one whole run of the codeunit.
+- A codeunit with such a refusal costs one more run. Other codeunits cost nothing more.
+- Known gap: before the login a new BC database asks for 16 tables, the runner for 11. A holder that keeps the first table
+  id or the number of asks, or that fills only for a table the runner does not ask, can have another value than on BC.
+- End state: corpus tests pin the order and the list of tables asked before a dependency app's login subscriber. The login
+  then runs through Microsoft's code in the first run, and this second run and the assumption id are deleted.

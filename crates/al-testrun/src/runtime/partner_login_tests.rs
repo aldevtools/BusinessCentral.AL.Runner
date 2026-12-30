@@ -142,11 +142,16 @@ const READS_NOTHING: &str = "[Test] procedure Nothing() begin end;";
 
 fn run_lazy(stop: &str, tests: &[&str]) -> OutcomesAndHits {
     let [sys, partner] = lazy_apps(stop);
+    run_apps(&sys, &partner, &lazy_tests(&tests.concat()))
+}
+
+/// Test codeunit `T` of `tests` with Microsoft's app `sys` and the partner app `partner`.
+fn run_apps(sys: &str, partner: &str, tests: &str) -> OutcomesAndHits {
     outcomes_and_hits_with(
         &[
-            ("dep", &[], &sys),
-            ("dep2", &["dep"], &partner),
-            ("main", &["dep2"], &lazy_tests(&tests.concat())),
+            ("dep", &[], sys),
+            ("dep2", &["dep"], partner),
+            ("main", &["dep2"], tests),
         ],
         &[("dep", "Microsoft"), ("dep2", "Probe")],
         "T",
@@ -743,7 +748,8 @@ fn a_partner_login_subscriber_next_to_an_own_one() {
             [Test] procedure CountOther() var O: Record Other; begin O.No := 'A'; O.Insert(); O.No := 'B'; O.Blocked := true; O.Insert(); if O.Count() <> 1 then Error('rows %1', O.Count()); end;
             [Test] procedure OwnRow() var M: Record Mine; begin M.Get('L'); end;
             [Test] procedure NoTable() begin end; }";
-    let (o, _) = run_with("Probe", SETS_FILTER, tests, false, TestIsolation::Codeunit);
+    // `OwnRow` reads what the own subscriber wrote, so main raises the login through Microsoft's code, which ends here.
+    let (o, _) = run_apps(&login_code(false, ""), &partner(SETS_FILTER), tests);
     for k in 0..3 {
         assert_eq!(o[k].1, Outcome::Pass, "{o:?}");
     }
