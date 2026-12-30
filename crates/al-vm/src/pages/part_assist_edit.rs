@@ -291,9 +291,14 @@ impl AssistPosition {
         matches!(self, Self::Shown | Self::Saved)
     }
 
+    /// Whether the key action that reinserts a deleted row shows it (corpus PRs 3065 and 3104).
+    fn shows_replacement(self, on_row: bool) -> bool {
+        self.holds_edit() || (on_row && matches!(self, Self::Initial | Self::Positioned(_)))
+    }
+
     /// After an empty First or a replacement that stays blank (corpus PRs 2428, 3065 and
-    /// 3104). Neither erases the preceding Marker. `None` forgets the link: the key action after a failed
-    /// Marker on a shown or saved row is not served (issue 12604).
+    /// 3104). Neither erases the preceding Marker. `None` forgets the link: the page's own key action
+    /// gives the measured answer after a failed Marker on a shown or saved row.
     fn blank_after(self, otherwise: Self) -> Option<Self> {
         match self {
             Self::Marker(id) | Self::Positioned(id) => Some(Self::Marker(id)),
@@ -383,52 +388,186 @@ impl Session {
     }
 
     /// The answer of a move on a part that holds the special link, when the page's own move
-    /// does not give it (`AssistPosition::part_move`).
+    /// does not give it.
     pub(super) fn assist_part_move(
         &mut self,
         st: &St,
         method: PageMethod,
         args: &[Value],
     ) -> Result<Option<Value>, Signal> {
-        use PageMethod::{First, GoToKey, Last, Next};
-        if !matches!(method, First | Last | Next | GoToKey) {
+        use PageMethod::{First, GoToKey, Last, Next, Previous};
+        if !matches!(method, First | Last | Next | Previous | GoToKey) {
             return Ok(None);
         }
         let (position, blank) = (st.borrow().assist_position, st.borrow().cursor == Cursor::None);
-        let step = match self.linked_assist_key(st) {
-            Some((_, key)) => {
-                let goes_to_row = method != GoToKey
-                    || matches!((args, &key), ([Value::Code(to) | Value::Text(to)], Value::Code(key)) if to.as_str() == key.as_str());
-                let row = goes_to_row && self.view_row_count(st)? == 1;
-                position.part_move(method, row, blank).map(|(step, _)| step)
-            }
-            None => None,
-        };
-        match step {
-            None if position == AssistPosition::Shown => {
-                // Not measured, or a test filter is set: the page's own move runs without the save, so
-                // `assist_after_move` must not read it as a served one.
-                st.borrow_mut().inserted_assist_key = None;
-                Ok(None)
-            }
-            None | Some(AssistMove::Walk) => Ok(None),
-            Some(AssistMove::SaveThenWalk) => {
-                st.borrow_mut().dirty = true;
-                Ok(None)
-            }
-            Some(AssistMove::KeepRow) => Ok(Some(Value::Boolean(true))),
-            Some(AssistMove::LandOnRow) => {
+        let link = self.linked_assist_key(st);
+        if !position.holds_edit() {
+            // The blank part comes to show its row and the move answers false (corpus PR 3065).
+            if position == AssistPosition::Initial
+                && blank
+                && matches!(method, Next | Last)
+                && link.is_some()
+                && self.view_row_count(st)? == 1
+            {
                 self.test_page_op(PageOp::TestPartFirst, st, &mut [])?;
-                Ok(Some(Value::Boolean(false)))
+                return Ok(Some(Value::Boolean(false)));
+            }
+            return Ok(None);
+        }
+        let step = match (method, link) {
+            (_, None) => None,
+            (First, _) => Some(EditStep::ToRow),
+            (Last, _) => Some(EditStep::Last),
+            (Next | Previous, _) => Some(EditStep::Beside),
+            (_, Some((_, Value::Code(key)))) => match args {
+                [Value::Code(to) | Value::Text(to)] if to.as_str() == key.as_str() => Some(EditStep::ToRow),
+                // Another spelling of the linked key is not measured.
+                [Value::Code(to) | Value::Text(to)] if !to.trim().eq_ignore_ascii_case(&key) => {
+                    Some(EditStep::ToOtherKey)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(step) = step {
+            if self.view_row_count(st)? == 1 {
+                self.assist_edit_step(st, step)?;
+                return Ok(Some(Value::Boolean(step == EditStep::ToRow)));
+            }
+            // First keeps showing a replacement that was deleted (corpus PR 3104).
+            if position == AssistPosition::Shown && method == First {
+                return Ok(Some(Value::Boolean(true)));
             }
         }
+        // Not measured: the page's own move runs without the save.
+        st.borrow_mut().inserted_assist_key = None;
+        Ok(None)
     }
 
-    /// The linked field and key of a part that still holds the special link.
+    /// Applies the table of `EditStep` to a part whose replacement row is in the store.
+    fn assist_edit_step(&mut self, part: &St, step: EditStep) -> Result<(), Signal> {
+        let (stores, blanks) = step.stores_and_blanks();
+        if part.borrow().assist_position != AssistPosition::Shown || !stores {
+            return Ok(());
+        }
+        part.borrow_mut().dirty = true;
+        self.save_row(part)?;
+        if blanks {
+            let rec = self.page_rec(part);
+            let empty = self.initial_fields(self.table(&rec)?.object as usize);
+            rec.borrow_mut().fields = empty;
+            let mut state = part.borrow_mut();
+            state.cursor = Cursor::None;
+            state.assist_position = AssistPosition::EmptyFirst;
+        } else {
+            part.borrow_mut().assist_position = AssistPosition::Saved;
+        }
+        Ok(())
+    }
+
+    /// A step of the host before it runs, for each part that shows a replacement row. The answer when the host stays
+    /// on its header; every step outside `EditStep` forgets the link.
+    pub(super) fn assist_host_step(
+        &mut self,
+        host: &St,
+        method: PageMethod,
+        args: &[Value],
+    ) -> Result<Option<Value>, Signal> {
+        let parts: Vec<St> = host
+            .borrow()
+            .parts
+            .iter()
+            .map(|(_, part)| part.clone())
+            .filter(|part| part.borrow().inserted_assist_key.is_some() && part.borrow().assist_position.holds_edit())
+            .collect();
+        if parts.is_empty() {
+            return Ok(None);
+        }
+        let step = self.assist_host_edit_step(host, method, args)?;
+        for part in &parts {
+            match step {
+                Some(step) if self.linked_assist_key(part).is_some() && self.view_row_count(part)? == 1 => {
+                    self.assist_edit_step(part, step)?;
+                }
+                _ => part.borrow_mut().inserted_assist_key = None,
+            }
+        }
+        let stays = step == Some(EditStep::HostStays) && parts.iter().all(|p| p.borrow().inserted_assist_key.is_some());
+        Ok(stays.then_some(Value::Boolean(true)))
+    }
+
+    fn assist_host_edit_step(
+        &mut self,
+        host: &St,
+        method: PageMethod,
+        args: &[Value],
+    ) -> Result<Option<EditStep>, Signal> {
+        if method == PageMethod::Close {
+            return Ok(Some(EditStep::Close));
+        }
+        if host.borrow().draft || host.borrow().dirty || !host.borrow().test_filters.is_empty() {
+            return Ok(None);
+        }
+        let rec = self.page_rec(host);
+        let Some(Value::Integer(current)) = rec.borrow().fields.first().cloned() else {
+            return Ok(None);
+        };
+        let ids: Vec<i32> = self
+            .view_rows(&rec, usize::MAX)?
+            .iter()
+            .filter_map(|row| match row.first() {
+                Some(Value::Integer(id)) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        Ok(match (method, args) {
+            (PageMethod::First, _) if ids.first() == Some(&current) => Some(EditStep::HostStays),
+            (PageMethod::Next, _) if ids.iter().any(|id| *id > current) => Some(EditStep::HostLeaves),
+            (PageMethod::GoToKey, [Value::Integer(to)]) if ids.contains(to) => Some(if *to == current {
+                EditStep::HostStays
+            } else {
+                EditStep::HostLeaves
+            }),
+            _ => None,
+        })
+    }
+
+    /// A test filter on the part before it is set: `EditStep::Filter` on the linked key, or empty.
+    pub(super) fn assist_filter_step(&mut self, part: &St, field: usize, text: &str) -> Result<(), Signal> {
+        if part.borrow().inserted_assist_key.is_none() || !part.borrow().assist_position.holds_edit() {
+            return Ok(());
+        }
+        let served = matches!(self.linked_assist_key(part), Some((linked, Value::Code(key)))
+            if linked == field && (text.is_empty() || text == key.as_str()));
+        if served && self.view_row_count(part)? == 1 {
+            return self.assist_edit_step(part, EditStep::Filter);
+        }
+        part.borrow_mut().inserted_assist_key = None;
+        Ok(())
+    }
+
+    /// The linked field and key of a part that still holds the special link. A saved replacement row also keeps it
+    /// under a test filter on its key. On a replacement row a DeleteAll or Truncate of any table ends it: BC then
+    /// answers the later steps differently (corpus PR 3104), and main's answer stays.
     fn linked_assist_key(&self, st: &St) -> Option<(usize, Value)> {
         let state = st.borrow();
         let (field, key) = state.inserted_assist_key.clone()?;
-        if !state.open || state.draft || state.dirty || !state.test_filters.is_empty() {
+        if !state.open || state.draft || state.dirty {
+            return None;
+        }
+        let filtered = match state.test_filters.as_slice() {
+            [] => false,
+            [filter] if state.assist_position == AssistPosition::Saved => {
+                filter.field != field || !matches!(&key, Value::Code(key) if filter.text == key.as_str())
+            }
+            _ => true,
+        };
+        if filtered {
+            return None;
+        }
+        if state.assist_position.holds_edit()
+            && Self::tree_root(st).0.borrow().assist_set_deletes != self.effect_log.set_deletes()
+        {
             return None;
         }
         let part_key = Self::part_link_key(&self.page_rec(st), field)?;
@@ -499,10 +638,10 @@ impl Session {
             // Corpus PR 2428: a missing row clears the stale buffer, even when
             // an empty First already moved the cursor off it. Only a key retry
             // after positioning, a duplicate or a shown row displays the replacement.
-            let on_row = st.borrow().cursor == Cursor::Row;
-            let shows = repeat_key
-                .then(|| st.borrow().assist_position.after_replacement(on_row))
-                .flatten();
+            let (position, on_row) = (st.borrow().assist_position, st.borrow().cursor == Cursor::Row);
+            let shows = repeat_key && position.shows_replacement(on_row);
+            // A failed Marker keeps the values of a shown row (corpus PR 3104).
+            let kept = (!repeat_key && position == AssistPosition::Shown).then(|| rec.borrow().fields.clone());
             let empty = self.initial_fields(self.table(&rec)?.object as usize);
             st.borrow_mut().cursor = Cursor::None;
             rec.borrow_mut().fields = empty.clone();
@@ -514,33 +653,26 @@ impl Session {
             };
             rec.borrow_mut().fields[field] = key;
             let result = self.owner_routine(st, owner, routine);
-            if let Some((replacement, position)) = shows
+            if shows
                 && result.is_ok()
                 && self.view_row_count(st)? == 1
                 && let Some(stored) = self.stored_row(&rec)?
                 && self.linked_assist_returned_row(&rec, &stored)?
             {
                 st.borrow_mut().cursor = Cursor::Row;
-                st.borrow_mut().assist_position = position;
-                if replacement == Replacement::Stored {
+                st.borrow_mut().assist_position = if position == AssistPosition::Saved {
                     rec.borrow_mut().fields = stored.clone().into();
-                }
+                    AssistPosition::Initial
+                } else {
+                    AssistPosition::Shown
+                };
                 self.set_xrec_fields(st, stored);
             } else {
-                // On a shown row BC keeps the shown values after the failed Marker (corpus PR 3104) and then
-                // answers the key action differently with Delete and DeleteAll, which the page cannot tell
-                // apart. The blank part main's answer would leave is a value BC never shows.
-                if !repeat_key
-                    && st.borrow().assist_position == AssistPosition::Shown
-                    && matches!(&result, Err(e) if !matches!(e, Signal::Unsupported(_)))
-                {
-                    return Err(Signal::Unsupported(
-                        "a Marker action that fails on a deleted row the TestPage part still shows (issue 12604)"
-                            .into(),
-                    ));
-                }
                 if result.is_err() {
-                    rec.borrow_mut().fields = empty;
+                    if kept.is_some() {
+                        st.borrow_mut().cursor = Cursor::Row;
+                    }
+                    rec.borrow_mut().fields = kept.unwrap_or(empty);
                 } else {
                     self.finish_empty_card_part_assist_edit(st, Some(seed), true)?;
                 }
@@ -609,6 +741,9 @@ impl Session {
                 _ => None,
             });
         let mut state = st.borrow_mut();
+        if state.assist_writes.is_none() {
+            state.assist_set_deletes = self.effect_log.set_deletes();
+        }
         state.assist_writes = Some(match (state.assist_writes, field) {
             (None, Some(first)) => AssistWrites::First(first),
             (Some(AssistWrites::First(first)), Some(second)) => AssistWrites::Pair(first, second),

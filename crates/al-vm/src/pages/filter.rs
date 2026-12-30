@@ -182,6 +182,7 @@ impl Session {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
+                self.assist_filter_step(st, pos, &text)?;
                 st.borrow_mut().test_set_filter = true;
                 let ty = table.fields[pos].ty.clone();
                 self.eq_text_hist_next_filter(st, &ty, &text)?;

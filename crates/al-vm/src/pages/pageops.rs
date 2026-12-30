@@ -455,6 +455,8 @@ impl Session {
             if let Some(answer) = self.assist_part_move(st, name, args)? {
                 return Ok(answer);
             }
+        } else if let Some(answer) = self.assist_host_step(st, name, args)? {
+            return Ok(answer);
         } else {
             refuse_new_host_with_blank_part_rows(st, name)?;
         }
