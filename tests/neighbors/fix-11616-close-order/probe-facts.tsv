@@ -90,12 +90,14 @@ part with parts of its own	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_
 hidden part	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 host is itself a part or a request page	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 close call	left open at test end	corpus-pr2985:"LT MXR Close Routes"/LeftCard_2_Read
-repeater of the page at GetRecord after a part error or veto	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (host 1, a Card: the current row)
+repeater of the page at GetRecord after a part error or veto	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (hosts 1 to 4, the Cards: the current row)
+page type of the page at GetRecord after a part error or veto	Card	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (hosts 1 to 4: the current row)
+page type of the page at GetRecord after a part error or veto	Document, ListPlus without a repeater	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (hosts 9 to 16: the current row; not served, runner issue 12511)
 repeater of the page at GetRecord after a part error or veto	yes	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (host 5, a List: another row; refused)
 what ended the OK, at GetRecord	trigger false, no error or veto shown	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (main's answer kept, wrong with a repeater: runner issue 12511)
-what ended the OK, at GetRecord	part or subscriber error	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (refused with a repeater, current row without)
-what ended the OK, at GetRecord	subscriber veto	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V (refused with a repeater, current row without)
-handler changed a value before the OK, at GetRecord	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH (host 1)
-handler changed a value before the OK, at GetRecord	yes	corpus-pr2985:"LT MXS Close Matrix" (cell not in the corpus yet: standalone probe on a local BC, GR_V_a, GR_TS_a, GR_SA_a, a Card without a repeater: the changed value is in the record)
-lookup mode of the run, at GetRecord	yes	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH (host 1)
-lookup mode of the run, at GetRecord	no	corpus-pr2985:"LT MXS Close Matrix" (cell not in the corpus yet: standalone probe on a local BC, GR_V_b, GR_V_c, GR_TS_b, GR_TS_c, GR_SA_b, GR_SA_c, a Card without a repeater: the current row)
+what ended the OK, at GetRecord	part or subscriber error	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (current row on a Card without a repeater, refused elsewhere)
+what ended the OK, at GetRecord	subscriber veto	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V (current row on a Card without a repeater, refused elsewhere)
+handler changed a value before the OK, at GetRecord	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH (hosts 1 to 4)
+handler changed a value before the OK, at GetRecord	yes	corpus-pr2985:"LT MXS Close Matrix"/CardGetRec_Changed_V, CardGetRec_Changed_TS_MH, CardGetRec_Changed_SA_MH (a Card without a repeater: the changed value is in the record)
+lookup mode of the run, at GetRecord	yes	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH (hosts 1 to 4)
+lookup mode of the run, at GetRecord	no	corpus-pr2985:"LT MXS Close Matrix"/CardGetRec_NoLookup_V, CardGetRec_NoLookup_TS_MH, CardGetRec_NoLookup_SA_MH, CardGetRec_NoLookup_Changed_V, CardGetRec_NoLookup_Changed_TS_MH, CardGetRec_NoLookup_Changed_SA_MH (a Card without a repeater: the current row)

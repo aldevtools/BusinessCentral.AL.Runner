@@ -73,6 +73,13 @@ page 78752 "NPC End List"
     layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } } part(P; "NPC End Part") { } } }
 }
 
+page 78753 "NPC End Document"
+{
+    PageType = Document;
+    SourceTable = "NPC End Row";
+    layout { area(Content) { field(Id; Rec.Id) { } part(P; "NPC End Part") { } } }
+}
+
 codeunit 78751 "NPC End Tests"
 {
     Subtype = Test;
@@ -273,6 +280,31 @@ codeunit 78751 "NPC End Tests"
         List.LookupMode(true);
         List.RunModal();
         List.GetRecord(Row);
+    end;
+
+    // Refused: no cell measures the record after a part's error on a page type other than Card.
+    [Test]
+    [HandlerFunctions('PickDocument')]
+    procedure GetRecord_DocumentAfterRaise()
+    var
+        Doc: Page "NPC End Document";
+        Row: Record "NPC End Row";
+    begin
+        Arm('raise');
+        Doc.LookupMode(true);
+        Doc.RunModal();
+        Doc.GetRecord(Row);
+    end;
+
+    [ModalPageHandler]
+    procedure PickDocument(var Doc: TestPage "NPC End Document")
+    begin
+        Doc.GoToKey(2);
+        asserterror
+        begin
+            Doc.OK().Invoke();
+            Error('returned');
+        end;
     end;
 
     [ModalPageHandler]

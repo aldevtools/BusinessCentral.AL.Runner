@@ -1,6 +1,6 @@
 //! Page.GetRecord after a part ended a ModalPageHandler's OK (al-vm `pages/page_get_record.rs`): the row the page is on,
-//! and a refusal on a page with a repeater after a part's error, a subscriber's error or a subscriber's veto. BC hands
-//! back another row there (runner issue 12511).
+//! and after a part's error, a subscriber's error or a subscriber's veto a refusal on every page other than a Card
+//! without a repeater (runner issue 12511).
 
 use al_test_cli::report::Outcome;
 use al_testkit::outcomes_in;
@@ -46,6 +46,11 @@ page 50102 "GR Card"
     PageType = Card; SourceTable = "GR Row";
     layout { area(Content) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } part(P; "GR Part") { } } }
 }
+page 50103 "GR Document"
+{
+    PageType = Document; SourceTable = "GR Row";
+    layout { area(Content) { field(Id; Rec.Id) { } part(P; "GR Part") { } } }
+}
 codeunit 50102 "GR Tests"
 {
     Subtype = Test;
@@ -82,6 +87,11 @@ codeunit 50102 "GR Tests"
     [Test] [HandlerFunctions('HList')] procedure List_RefuseThenSubscriberVetoes() begin List('refuseveto'); end;
     [Test] [HandlerFunctions('HCard')] procedure Card_Refuse() begin Card('refuse'); end;
     [Test] [HandlerFunctions('HCard')] procedure Card_RefuseThenSubscriberRaises() begin Card('refuseraise'); end;
+    [Test] [HandlerFunctions('HDocument')] procedure Document_Raise()
+    var P: Page "GR Document"; R: Record "GR Row";
+    begin Fill('raise'); P.LookupMode(true); P.RunModal(); P.GetRecord(R); end;
+    [ModalPageHandler] procedure HDocument(var P: TestPage "GR Document")
+    begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
     [ModalPageHandler] procedure HList(var P: TestPage "GR List")
     begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
     [ModalPageHandler] procedure HCard(var P: TestPage "GR Card")
@@ -91,14 +101,14 @@ codeunit 50102 "GR Tests"
 "#;
 
 #[test]
-fn get_record_is_refused_only_on_a_repeater_page_after_a_part_error_or_veto() {
+fn get_record_after_a_part_error_or_veto_is_served_on_a_card_without_a_repeater_only() {
     let outcomes = outcomes_in(SRC, "GR Tests");
-    assert_eq!(outcomes.len(), 12);
+    assert_eq!(outcomes.len(), 13);
     let mut wrong = Vec::new();
     for (name, outcome) in outcomes {
         // A Card keeps the current row. On a List a trigger's false answer, alone or followed by what the handler never
         // sees, keeps main's answer too.
-        let refused = name.starts_with("List_")
+        let refused = !name.starts_with("Card_")
             && !matches!(
                 name.as_str(),
                 "List_Refuse" | "List_RefuseThenSubscriberRaisesEmpty" | "List_RefuseThenSubscriberVetoes"

@@ -112,14 +112,19 @@ impl Session {
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);
         }
-        // BC hands back another row than the current one here on a page with a repeater (runner issue 12511, not served). A
-        // page without one keeps the current row (corpus PR 2985, LT MXS Close Matrix: PageLookup_V, _TS_MH, _SA_MH and
-        // _SR_MH, hosts 1 and 2). A trigger's false answer alone does not set the mark and keeps the current row, also with
-        // a repeater, where that is wrong.
-        if st.borrow().close.part_error_ended_ok() && self.has_own_repeater(st) {
-            return unsupported(
-                "Page.GetRecord of a page with a repeater after a part's error or veto at its OK (not pinned)",
-            );
+        // Served on a Card without a repeater, which keeps the current row (corpus PR 2985, LT MXS Close Matrix: PageLookup_V,
+        // _TS_MH, _SA_MH and _SR_MH, hosts 1 to 4, the Cards). Every other page is refused (runner issue 12511): with a
+        // repeater BC hands back another row. A trigger's false answer alone does not set the mark and keeps the current
+        // row, also with a repeater, where that is wrong.
+        if st.borrow().close.part_error_ended_ok() {
+            // A page that declares no PageType is a Card.
+            let card = matches!(self.page_type(st), None | Some(al_ir::PageType::Card));
+            let measured = card && !self.has_own_repeater(st);
+            if !measured {
+                return unsupported(
+                    "Page.GetRecord after a part's error or veto at the OK, of a page other than a Card without a repeater (not pinned)",
+                );
+            }
         }
         self.replace_page_record(dst, &src);
         Ok(Value::Null)
