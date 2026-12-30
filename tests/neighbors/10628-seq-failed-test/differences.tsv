@@ -1,0 +1,13 @@
+# key	entry
+# 27 and 29 keep the refusal of main: the readings are from the 28 series.
+SFT Company::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit	28
+SFT Third Test::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit	28
+SFT Two Failed Before::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit	28
+SFT TestField Fails::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit	28
+SFT Get Fails::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit	28
+SFT Failed In Procedure::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit	28
+SFT Two Readers::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit	28
+SFT Failed Between::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit	28
+SFT Report Commits::Z_Reads	ASSUMED runner-function-report-run,runner-function-report-steps	28
+SFT Report Before::Z_Reads	ASSUMED runner-function-report-run,runner-function-report-steps	28
+SFT Rollback Row::Z_Reads	ASSUMED runner-function-auto-rollback-row,runner-function-range-commit	28

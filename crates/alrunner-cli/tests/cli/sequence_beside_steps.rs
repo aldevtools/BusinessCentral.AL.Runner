@@ -101,12 +101,6 @@ const CELLS: &[Cell] = &[
     ),
     // No cell: main's refusal stays.
     cell(
-        "Report Commits",
-        "DRAW Report.Run(Report::\"SB Commits\", false);",
-        101,
-        Err("a Commit(), a Codeunit.Run, a trapped error or another report inside a report"),
-    ),
-    cell(
         "Report Fails",
         "DRAW Commit(); asserterror Report.Run(Report::\"SB Fails\", false);",
         101,
@@ -122,12 +116,8 @@ const CELLS: &[Cell] = &[
         before: "Steps.Temporary();",
         ..cell("Rollback Temporary", "DRAW", 101, RANGE)
     },
-    // No cell: one that writes a row, that reads the sequence or that draws, and one between the draws and the read.
-    Cell {
-        rollback: "A_Before",
-        before: "Steps.WriteRow();",
-        ..cell("Rollback Row", "DRAW", 101, MODEL)
-    },
+    // No cell: one that reads the sequence or that draws, and one between the draws and the read. One that writes a row, and a report
+    // with a Commit(): `sequence_after_failed_test.rs`.
     Cell {
         rollback: "A_Before",
         before: "if NumberSequence.Current(Name) = 0 then;",
@@ -203,12 +193,6 @@ report 50602 "SB Writes"
     dataset { dataitem(R; "SB Row") { } }
     trigger OnPostReport() var Row: Record "SB Row"; begin Row.Insert(); end;
 }
-report 50603 "SB Commits"
-{
-    ProcessingOnly = true; UseRequestPage = false;
-    dataset { dataitem(R; "SB Row") { } }
-    trigger OnPostReport() begin Commit(); end;
-}
 report 50604 "SB Fails"
 {
     ProcessingOnly = true; UseRequestPage = false;
@@ -243,8 +227,6 @@ codeunit 50611 "SB Steps"
         Row.Modify();
         Row.Delete();
     end;
-
-    procedure WriteRow() var Row: Record "SB Row"; begin Row.Insert(); end;
 
     procedure RunVariable() var Quiet: Report "SB Quiet"; begin Quiet.UseRequestPage(false); Quiet.Run(); end;
 

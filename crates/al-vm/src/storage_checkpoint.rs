@@ -23,6 +23,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
 pub(crate) use runner_rollback::NotKept;
+use runner_rollback::ReportCaller;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -158,6 +159,14 @@ fn measured_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
     }
 }
 
+/// Those of [`measured_report_call`] whose report may have steps of its own (assumption `runner-function-report-steps`):
+/// Report.Run, and Report.SaveAs as Xml.
+fn steps_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
+    use al_builtins::builtin_id::ids;
+    let xml = |v: &Value| matches!(v, Value::Option(n, names) if names.get(*n as usize).is_some_and(|name| name.to_string() == "Xml"));
+    measured_report_call(id, args) && (id == ids::REPORT_RUN_3 || args.get(2).is_some_and(xml))
+}
+
 impl Session {
     /// The isolated storage and the number sequences now, for [`Session::restore_storage_checkpoint`] (a test runner's
     /// TestIsolation = Function, al-testrun `isolation::Checkpoint`).
@@ -179,7 +188,8 @@ impl Session {
     /// passes `on` only when the tests that run are the codeunit's `[Test]` methods in declaration order from its first one,
     /// none left out between them (al-testrun `run.rs` `runs_from_the_first_test`), so test a is the codeunit's first test.
     pub fn begin_runner_log(&mut self, on: bool) {
-        self.unmeasured.runner_log = on.then(runner_rollback::Log::default);
+        let form_cells = al_version::runner_function_forms_measured(self.engine.target.as_ref());
+        self.unmeasured.runner_log = on.then(|| runner_rollback::Log::of_runner(form_cells));
     }
 
     /// As [`Session::begin_runner_log`] for a test codeunit under BC's TestRunnerHub with Function isolation: only the
@@ -254,11 +264,14 @@ impl Session {
         (id, args): (al_ir::BuiltinId, &[Value]),
         body: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        let set = |s: &mut Self, measured| match &mut s.unmeasured.runner_log {
-            Some(log) => std::mem::replace(&mut log.measured_report_call, measured),
-            None => false,
+        let set = |s: &mut Self, (measured, steps)| match &mut s.unmeasured.runner_log {
+            Some(log) => (
+                std::mem::replace(&mut log.measured_report_call, measured),
+                std::mem::replace(&mut log.steps_report_call, steps),
+            ),
+            None => (false, false),
         };
-        let outer = set(self, measured_report_call(id, args));
+        let outer = set(self, (measured_report_call(id, args), steps_report_call(id, args)));
         let result = body(self);
         set(self, outer);
         result
@@ -271,8 +284,15 @@ impl Session {
     ) -> Result<T, Signal> {
         let not_measured = self.used_try_running().then_some(NotKept::ReportInTryFunction);
         let own = self.outside_uncounted_step();
+        // The report has its transaction world already (`report_in_world`).
+        let world = self.tx.tx_world;
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
-            log.report_begins(not_measured);
+            let caller = match world {
+                1 => ReportCaller::Test,
+                2 if log.in_outer_report() => ReportCaller::Report,
+                _ => ReportCaller::Other,
+            };
+            log.report_begins(not_measured, caller);
         }
         let result = body(self);
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
@@ -289,7 +309,9 @@ impl Session {
     pub(crate) fn runner_log_trapped(&mut self, by: TrappedBy) {
         let not_measured = match by {
             TrappedBy::TryFunction => return,
-            TrappedBy::AssertError if self.tx.tx_world != 0 => Some(NotKept::TrapInsideRun),
+            TrappedBy::AssertError if self.tx.tx_world != 0 && !self.directly_in_report() => {
+                Some(NotKept::TrapInsideRun)
+            }
             TrappedBy::AssertError | TrappedBy::GuardedRun if self.used_try_running() => {
                 Some(NotKept::TrapInTryFunction)
             }
@@ -301,11 +323,18 @@ impl Session {
         self.runner_log_beyond(not_measured, runner_rollback::Beyond::TrappedError);
     }
 
+    /// The code of a report that the test itself started runs, not a run, a page or another report inside it: each begins a
+    /// transaction world.
+    fn directly_in_report(&self) -> bool {
+        self.tx.tx_world == 1 && (self.unmeasured.runner_log.as_ref()).is_some_and(|log| log.in_outer_report())
+    }
+
     /// Notes `step` of the test codeunit's own code, as another step when no cell has it there (`not_measured`, why).
     fn runner_log_beyond(&mut self, not_measured: Option<NotKept>, step: runner_rollback::Beyond) {
         let own = self.outside_uncounted_step();
+        let in_report = self.directly_in_report();
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
-            log.went_beyond(step);
+            log.went_beyond(step, in_report);
             if let Some(why) = not_measured {
                 log.other_step(why);
             }
@@ -381,12 +410,14 @@ impl Session {
             }
         }
         served_again.extend(changes.served_sequences.iter().map(|s| s.key.clone()));
-        let other = self
-            .unmeasured
-            .runner_log
-            .as_mut()
-            .and_then(|log| log.note_ended(test, end));
+        let log = self.unmeasured.runner_log.as_mut();
+        let (failed_unread, other) = log.map_or((false, None), |log| {
+            (log.failed_unread(test.as_ref(), end), log.note_ended(test, end))
+        });
         self.end_next_test_marks(ending, &served_again, other.is_some());
+        if failed_unread {
+            self.assume_rule_marked(Assumption::RunnerFunctionFailedTest);
+        }
         if let Some(other) = other {
             let shape = other.to_string();
             let ended = |key| UnkeptSequence {
@@ -459,6 +490,7 @@ impl Session {
                 no_commit_cells,
                 next_kept_cells,
                 range_commit_cells,
+                form_cells: log.form_cells(),
                 now_present: present.0,
                 then_present: present.1,
             };
@@ -474,6 +506,8 @@ impl Session {
         };
         let (mut served_sequences, mut served_slots) = (Vec::new(), Vec::new());
         let mut ran_now = Vec::new();
+        // The forms beside the rule, for the sequences the rule serves.
+        let shapes = log.shapes_with(test, end);
         for key in changed {
             let present = (self.sequences.contains_key(&key), sequences.contains_key(&key));
             let (left, not_kept) = left(log, Kind::Sequence, &key, Scope::Other, false, present);
@@ -483,6 +517,9 @@ impl Session {
                 _ => not_kept,
             };
             let shape = not_kept.to_string();
+            if left.by_rule() {
+                ran_now.extend(shapes.iter().map(|&a| (key.clone(), a)));
+            }
             if let Left::KeptOn(_, on) = left {
                 log.kept_on.insert(loose(&key.0, &key.1), on);
                 // The first assumption's cells have no Codeunit.Run and no report: the assumption of either marks the next
@@ -605,6 +642,15 @@ impl Session {
                         self.unmeasured.sequences.insert(key, reason);
                     }
                 }
+            }
+        }
+    }
+
+    /// The sequences served to every later test (`runner_rollback::RULE_MARKS`) pass through `a` too.
+    fn assume_rule_marked(&mut self, a: Assumption) {
+        for marks in self.unmeasured.assumed.values_mut() {
+            if runner_rollback::RULE_MARKS.iter().any(|rule| marks.contains(rule)) {
+                marks.insert(a);
             }
         }
     }
