@@ -11,6 +11,7 @@ codeunit 77400 "CFR Tests"
         for I := 1 to Rows do begin
             Row."No." := I;
             Row.Batch := 1;
+            Row.Note := Format(1000 - I);
             Row.Insert();
         end;
         Commit();
@@ -207,6 +208,7 @@ codeunit 77400 "CFR Tests"
     begin
         Open(P, 40);
         P.BatchCtl.SetValue(2);
+        Shows(P.NoCtl.Value(), '0');
     end;
 
     [Test]
@@ -240,6 +242,7 @@ codeunit 77400 "CFR Tests"
         P.OpenEdit();
         P.BatchCtl.SetValue(1);
         P.Nothing.Invoke();
+        Shows(P.NoCtl.Value(), '1');
     end;
 
     [Test]
@@ -247,10 +250,11 @@ codeunit 77400 "CFR Tests"
     var
         P: TestPage "CFR Descending";
     begin
-        Seed(40);
+        Seed(41);
         P.OpenEdit();
         P.BatchCtl.SetValue(1);
         P.Nothing.Invoke();
+        Shows(P.NoCtl.Value(), '0');
     end;
 
     [Test]
@@ -262,5 +266,235 @@ codeunit 77400 "CFR Tests"
         P.OpenEdit();
         P.BatchCtl.SetValue(1);
         P.NoCtl.Visible();
+    end;
+
+    [Test]
+    procedure SecondaryKeyView()
+    var
+        P: TestPage "CFR Key";
+    begin
+        Seed(41);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.Nothing.Invoke();
+        Shows(P.NoCtl.Value(), '41');
+    end;
+
+    [Test]
+    procedure MarkedOnlyView()
+    var
+        P: TestPage "CFR Marked";
+    begin
+        Seed(46);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.Nothing.Invoke();
+        Shows(P.NoCtl.Value(), '6');
+    end;
+
+    [Test]
+    procedure TwoRowsFirstFromTheLine()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 39);
+        P.AddTwoFirst.Invoke();
+        Shows(P.NoCtl.Value(), '0');
+    end;
+
+    [Test]
+    procedure TenRowsFirstFromTheLine()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 39);
+        P.AddTenFirst.Invoke();
+        Shows(P.NoCtl.Value(), '1');
+    end;
+
+    [Test]
+    procedure TenRowsFirst()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 40);
+        P.AddTenFirst.Invoke();
+        Shows(P.NoCtl.Value(), '1');
+    end;
+
+    [Test]
+    procedure ActionError()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 40);
+        asserterror P.Fail.Invoke();
+        Shows(GetLastErrorText(), 'BOOM');
+        P.Nothing.Invoke();
+        Shows(P.NoCtl.Value(), '1');
+    end;
+
+    [Test]
+    procedure ActionErrorAfterInsert()
+    var
+        P: TestPage "CFR Measured";
+        Row: Record "CFR Row";
+    begin
+        Open(P, 40);
+        asserterror P.AddThenFail.Invoke();
+        Shows(Format(Row.Count()), '40');
+        P.NoCtl.Visible();
+        P.Nothing.Invoke();
+        Shows(P.NoCtl.Value(), '1');
+    end;
+
+    [Test]
+    procedure CallAfterErrorAfterSaveRecord()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 40);
+        asserterror P.SaveThenFail.Invoke();
+        Shows(GetLastErrorText(), 'BOOM');
+        P.Nothing.Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure RunObjectCard()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 40);
+        P.RunCard.Invoke();
+        P.NoCtl.Visible();
+        Shows(P.NoCtl.Value(), '1');
+        P.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure ActionAfterRunObject()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 40);
+        P.RunCard.Invoke();
+        P.Nothing.Invoke();
+    end;
+
+    [Test]
+    procedure RunObjectWithLink()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 40);
+        P.RunCardLinked.Invoke();
+    end;
+
+    [Test]
+    procedure RunObjectCodeunit()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 40);
+        P.RunUnit.Invoke();
+    end;
+
+    [PageHandler]
+    procedure CardHandler(var Card: TestPage "CFR Card")
+    begin
+        Shows(Card.NoCtl.Value(), '1');
+    end;
+
+    [Test]
+    procedure SecondFilterEarlierRows()
+    var
+        P: TestPage "CFR Measured";
+        Row: Record "CFR Row";
+        No: Integer;
+    begin
+        Seed(40);
+        for No := 101 to 140 do begin
+            Row."No." := No;
+            Row.Batch := 2;
+            Row.Insert();
+        end;
+        Commit();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(2);
+        P.BatchCtl.SetValue(1);
+        Shows(P.NoCtl.Value(), '40');
+    end;
+
+    [Test]
+    procedure SecondFilterKeepsTheRow()
+    var
+        P: TestPage "CFR Measured";
+        Row: Record "CFR Row";
+        No: Integer;
+    begin
+        Seed(40);
+        for No := 101 to 140 do begin
+            Row."No." := No;
+            Row.Batch := 2;
+            Row.Insert();
+        end;
+        Commit();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.BatchCtl.SetValue(4);
+        Shows(P.NoCtl.Value(), '1');
+    end;
+
+    [Test]
+    procedure SecondFilterLaterRows()
+    var
+        P: TestPage "CFR Measured";
+        Row: Record "CFR Row";
+        No: Integer;
+    begin
+        Seed(40);
+        for No := 101 to 140 do begin
+            Row."No." := No;
+            Row.Batch := 2;
+            Row.Insert();
+        end;
+        Commit();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.BatchCtl.SetValue(2);
+        Shows(P.NoCtl.Value(), '101');
+    end;
+
+    [Test]
+    procedure DeletesThreeWithCurrentRecord()
+    var
+        P: TestPage "CFR Current";
+    begin
+        Seed(40);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.RemoveThree.Invoke();
+    end;
+
+    [Test]
+    procedure ActionChangesTwoByVariable()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 40);
+        P.ChangeTwo.Invoke();
+        Shows(P.NoCtl.Value(), '1');
+    end;
+
+    [Test]
+    procedure ActionDeletesTwoByVariable()
+    var
+        P: TestPage "CFR Measured";
+    begin
+        Open(P, 40);
+        P.RemoveTwo.Invoke();
+        Shows(P.NoCtl.Value(), '3');
     end;
 }

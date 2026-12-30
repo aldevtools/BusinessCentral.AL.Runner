@@ -6,7 +6,11 @@ table 77400 "CFR Row"
         field(2; Batch; Integer) { }
         field(3; Note; Text[30]) { }
     }
-    keys { key(PK; "No.") { Clustered = true; } }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+        key(ByNote; Note) { }
+    }
 }
 
 // The measured row triggers: OnNewRecord and OnAfterGetRecord.
@@ -24,7 +28,10 @@ page 77400 "CFR Measured"
             {
                 trigger OnValidate()
                 begin
-                    Rec.SetRange(Batch, BatchFilter);
+                    if BatchFilter = 4 then
+                        Rec.SetRange(Batch, 1, 2)
+                    else
+                        Rec.SetRange(Batch, BatchFilter);
                     CurrPage.Update(false);
                 end;
             }
@@ -104,6 +111,87 @@ page 77400 "CFR Measured"
                     CurrPage.SaveRecord();
                 end;
             }
+            action(ChangeTwo)
+            {
+                trigger OnAction()
+                var
+                    Row: Record "CFR Row";
+                    No: Integer;
+                begin
+                    for No := 1 to 2 do begin
+                        Row.Get(No);
+                        Row.Note := 'changed';
+                        Row.Modify();
+                    end;
+                end;
+            }
+            action(RemoveTwo)
+            {
+                trigger OnAction()
+                var
+                    Row: Record "CFR Row";
+                    No: Integer;
+                begin
+                    for No := 1 to 2 do begin
+                        Row.Get(No);
+                        Row.Delete();
+                    end;
+                end;
+            }
+            action(AddTwoFirst)
+            {
+                trigger OnAction()
+                begin
+                    Add(-2);
+                    Add(-1);
+                end;
+            }
+            action(AddTenFirst)
+            {
+                trigger OnAction()
+                var
+                    No: Integer;
+                begin
+                    for No := -10 to -1 do
+                        Add(No);
+                end;
+            }
+            action(Fail)
+            {
+                trigger OnAction()
+                begin
+                    Error('BOOM');
+                end;
+            }
+            action(AddThenFail)
+            {
+                trigger OnAction()
+                begin
+                    Add(-1);
+                    Error('BOOM');
+                end;
+            }
+            action(SaveThenFail)
+            {
+                trigger OnAction()
+                begin
+                    CurrPage.SaveRecord();
+                    Error('BOOM');
+                end;
+            }
+            action(RunCard)
+            {
+                RunObject = page "CFR Card";
+            }
+            action(RunCardLinked)
+            {
+                RunObject = page "CFR Card";
+                RunPageLink = "No." = field("No.");
+            }
+            action(RunUnit)
+            {
+                RunObject = codeunit "CFR Unit";
+            }
             action(UpdateSaving)
             {
                 trigger OnAction()
@@ -174,6 +262,19 @@ page 77401 "CFR Current"
             {
                 trigger OnAction()
                 begin
+                end;
+            }
+            action(RemoveThree)
+            {
+                trigger OnAction()
+                var
+                    Row: Record "CFR Row";
+                    No: Integer;
+                begin
+                    for No := 1 to 3 do begin
+                        Row.Get(No);
+                        Row.Delete();
+                    end;
                 end;
             }
         }
