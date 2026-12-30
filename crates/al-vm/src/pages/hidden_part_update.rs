@@ -31,7 +31,10 @@ impl Session {
     /// An action of page `st` starts.
     pub(super) fn hidden_ask_action_starts(&self, st: &St) {
         let mut s = st.borrow_mut();
-        s.hidden_ask = HiddenAsk { asks_at_start: (s.updates_asked, s.saves_asked), served: false };
+        s.hidden_ask = HiddenAsk {
+            asks_at_start: (s.updates_asked, s.saves_asked),
+            served: false,
+        };
     }
 
     /// The host `st` asks for `CurrPage.Update` or `SaveRecord` itself: not beside a part's ask this rule served.
