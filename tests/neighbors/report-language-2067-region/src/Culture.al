@@ -412,6 +412,32 @@ codeunit 78903 "NB Culture Tests"
         Show('L2055 Rde-CH H1’234.5 H1234,5');
     end;
 
+    // Any number grouped with U+2019 is rejected in a document, whatever its value.
+    [Test]
+    procedure Evaluate_Decimal_Grouped_Used()
+    begin
+        Show('L4108 Rfr-CH V1’000 V12’345.5 V1’234’567.5 V-1’234.5 V1’23.5 P1’000 H1’234’567');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Grouped_Statement()
+    begin
+        Show('L2055 Rde-CH L1031 Z1’234’567.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Grouped_NlBE()
+    begin
+        Show('L2067 Rnl-BE V1.000 V1.234.567,5 V12’345.5');
+    end;
+
+    // Kept refusal: a U+2019 group with a comma is not measured.
+    [Test]
+    procedure Evaluate_Decimal_Grouped_Unmeasured()
+    begin
+        Show('L2055 Rde-CH V1’234,5');
+    end;
+
     local procedure Show(Script: Text)
     var
         Log: Codeunit "NB Culture Log";

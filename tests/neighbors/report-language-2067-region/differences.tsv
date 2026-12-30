@@ -25,3 +25,7 @@ NB Culture Tests::Evaluate_Decimal_Statement_Rejected	ASSUMED report-document-cu
 NB Culture Tests::Evaluate_Decimal_Format9_Used	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3103)
 NB Culture Tests::Evaluate_Decimal_Format9_Statement	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3103)
 NB Culture Tests::Evaluate_Decimal_Field	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3103)
+NB Culture Tests::Evaluate_Decimal_Grouped_Used	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3103)
+NB Culture Tests::Evaluate_Decimal_Grouped_Statement	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3103)
+NB Culture Tests::Evaluate_Decimal_Grouped_NlBE	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3103)
+NB Culture Tests::Evaluate_Decimal_Grouped_Unmeasured	REFUSED Evaluate of `1’234,5`
