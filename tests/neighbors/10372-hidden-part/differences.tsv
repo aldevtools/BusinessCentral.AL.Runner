@@ -1,0 +1,5 @@
+# key	entry
+HPU Tests::Served	ASSUMED hidden-never-shown-part-update (corpus PR 3086)
+HPU Tests::HostSaveAfter	REFUSED CurrPage.Update of a hidden part without a source table beside a CurrPage.Update or SaveRecord of its host
+HPU Tests::HostUpdateAfter	REFUSED CurrPage.Update of a hidden part without a source table beside a CurrPage.Update or SaveRecord of its host
+HPU Tests::ShownInsideTheAction	REFUSED CurrPage.Update of a hidden part without a source table beside a CurrPage.Update or SaveRecord of its host

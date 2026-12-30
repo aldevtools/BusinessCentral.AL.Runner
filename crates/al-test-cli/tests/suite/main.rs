@@ -123,6 +123,7 @@ mod global_language_neighbors;
 mod global_language_probe;
 mod global_language_reported;
 mod go_to_key_read_up_rows;
+mod hidden_part_update;
 mod gone_card_modal_close_action;
 mod gone_card_no_query_modal;
 mod group1_runtime_reads;
