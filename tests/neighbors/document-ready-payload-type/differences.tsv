@@ -1,0 +1,13 @@
+# test	status
+PT Tests::P_Get_DocumentType	ASSUMED report-document-ready-event
+PT Tests::R_AddToObject	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_AsToken	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_Contains_DocumentType	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_Contains_OtherKey	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_GetText	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_Get_OtherCase	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_Get_OtherKey	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_Keys	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_SelectToken	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_Values	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PT Tests::R_WriteTo	REFUSED the ObjectPayload of OnDocumentReady is not pinned

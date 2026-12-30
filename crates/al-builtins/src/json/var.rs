@@ -86,8 +86,8 @@ pub fn unpinned_object(why: &'static str) -> Value {
     partial_object(why, &[])
 }
 
-/// An [`unpinned_object`] of which the Text members `known` are measured: `Get` and `Contains` of one of those keys
-/// answer ([`handle_reading`]), and everything else stays refused.
+/// An [`unpinned_object`] of which the Text members `known` are measured: `Get` of one of those keys
+/// answers ([`handle_reading`]), and everything else stays refused.
 pub fn partial_object(why: &'static str, known: &[(&str, &str)]) -> Value {
     let members = known.iter().map(|(key, text)| {
         let value = Value::Text((*text).into());
@@ -110,7 +110,7 @@ pub(super) fn handle_of(v: &Value) -> Result<Handle, Signal> {
     handle_reading(v, None)
 }
 
-/// [`handle_of`] for a `Get` or `Contains` of `member`, which a [`partial_object`] that holds that key answers.
+/// [`handle_of`] for a `Get` of `member`, which a [`partial_object`] that holds that key answers.
 pub(super) fn handle_reading(v: &Value, member: Option<&str>) -> Result<Handle, Signal> {
     let Value::Library(kind, cell) = v else {
         return unsupported(format!("{} used as a JSON handle", v.describe()));

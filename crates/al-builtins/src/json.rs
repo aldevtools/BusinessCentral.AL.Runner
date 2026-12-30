@@ -635,21 +635,16 @@ fn array_remove_at(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> R
     }
 }
 
-/// The receiver of a read of the one member `key` ([`handle_reading`]).
-fn recv_member(r: Option<&mut Value>, key: &Value) -> Result<Handle, Signal> {
-    match r {
-        Some(v) => handle_reading(v, crate::native::text_of(key).as_deref()),
-        None => unsupported("JSON method without a receiver"),
-    }
-}
-
 fn object_contains(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let h = recv_member(r, &a[0])?;
+    let h = recv(r)?;
     Ok(Value::Boolean(object_get_child(&h, &a[0])?.is_some()))
 }
 
 fn object_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let h = recv_member(r, &a[0])?;
+    let h = match r {
+        Some(v) => handle_reading(v, crate::native::text_of(&a[0]).as_deref())?,
+        None => return unsupported("JSON method without a receiver"),
+    };
     match object_get_child(&h, &a[0])? {
         Some(child) => {
             a[1] = object_on("JsonToken", child);
@@ -2314,6 +2309,25 @@ mod tests {
             Value::Library(_, h) => h,
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Of a [`partial_object`] only `Get` of a known key answers.
+    #[test]
+    fn a_partial_object_answers_get_of_a_known_key_only() {
+        let c = &mut crate::native::tests::TestCtx::default();
+        let mut o = partial_object("not pinned", &[("documenttype", "text/xml")]);
+        let key = |k: &str| Value::Text(k.into());
+        let mut a = [key("documenttype"), Value::Boolean(false)];
+        assert!(matches!(object_get(c, Some(&mut o), &mut a), Ok(Value::Boolean(true))));
+        assert!(matches!(a[1], Value::Library(..)));
+        let refused = |r: Result<Value, Signal>| matches!(&r, Err(Signal::Unsupported(w)) if w == "not pinned");
+        assert!(refused(object_get(
+            c,
+            Some(&mut o),
+            &mut [key("DocumentType"), Value::Boolean(false)]
+        )));
+        assert!(refused(object_contains(c, Some(&mut o), &mut [key("documenttype")])));
+        assert!(handle_of(&o).is_err());
     }
 
     /// A text that does not parse leaves both variables of a copy over the node they shared.
