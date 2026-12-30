@@ -2404,6 +2404,11 @@ pub enum OperandUse {
     /// An operand of `<`, `<=`, `>`, `>=`: a .NET enum stays an enum (the
     /// comparison orders members of one enum by number), a text stays a text.
     Order,
+    /// A result on its way into a `Text[n]` or `Code[n]` that checks the length: a by-value parameter or a table field.
+    /// The value is left as it is; `dotnet_coerce` reads where it goes.
+    StoreChecked,
+    /// As `Strict`, for a `Code` key or value of a `Dictionary`: the run marks the assumption that covers it.
+    CodeKeyOrValue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

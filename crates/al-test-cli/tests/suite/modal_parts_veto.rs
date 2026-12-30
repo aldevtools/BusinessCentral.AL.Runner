@@ -119,8 +119,9 @@ codeunit 69995 C
         Row.DeleteAll(); Row.Id := 1; Row.Insert();
         L.Reset(false, true, 0);
         P.OpenView();
+        ClearLastError();
         P.Close();
-        exit(L.Dump());
+        exit(L.Dump() + '|' + GetLastErrorCode());
     end;
 }
 "#;
@@ -138,12 +139,10 @@ fn an_error_in_the_handler_of_a_page_whose_close_is_allowed_is_refused() {
     assert!(format!("{:?}", o[0].1).starts_with("NotRun"), "{o:?}");
 }
 
+/// Measured with a standalone app of exactly these objects on a local BC, under `part-close-order-last-first`:
+/// Close() returns, only the part was asked, and the last error is that the page cannot be closed at this time.
 #[test]
-fn a_parts_veto_of_a_page_not_run_modally_stays_refused() {
+fn a_parts_veto_of_a_page_not_run_modally_ends_the_close_without_the_host() {
     let r = run_in(SRC, "C", "PartVetoNotModal");
-    assert!(
-        matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
-        "{}",
-        text(r)
-    );
+    assert_eq!(text(r), "part(None)|FormCloseNotAllowed");
 }

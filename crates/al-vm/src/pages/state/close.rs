@@ -139,6 +139,17 @@ pub struct CloseOutcome {
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).
     test_closed_in_handler: bool,
+    /// The last close was the OK of a ModalPageHandler on a page whose part order is measured. With `refused` it says that the
+    /// platform's close that follows is measured too.
+    measured_ok: bool,
+    /// A part's error was shown as a message at a modal close: with `measured_ok`, the platform's close that follows is
+    /// measured as after a false answer.
+    part_raise_shown: bool,
+    /// A part's error reached the ModalPageHandler at its OK and closed the page: a lookup takes no row.
+    part_raise_closed: bool,
+    /// A part's error or a subscriber's veto ended the last close, and that close was the ModalPageHandler's OK or the
+    /// platform's after it. `true`: a part's trigger had answered false before the error.
+    part_error_ended_ok: Option<bool>,
     /// `lookup_ok_assigned.rs` changed the answer for OK and the earlier rules did not answer OK (they answered "no OK" or refused), also
     /// where the new answer is "no OK". A close then raises this refusal when no handler takes the message of an OnQueryClosePage error, or when a subscriber of OnQueryClosePageEvent raises: what Business Central does then
     /// (`TestWrapped:MissingUIHandler` out of the action) is not reproduced. Cleared at each open.
@@ -146,6 +157,29 @@ pub struct CloseOutcome {
 }
 
 impl CloseOutcome {
+    pub fn part_error_ends_ok(&mut self, after_refusal: bool) {
+        self.part_error_ended_ok = Some(after_refusal);
+    }
+
+    /// What `part_error_ends_ok` was told for the last close, `None` when it was not called. `Page.GetRecord` reads it
+    /// (`pages/page_get_record.rs`).
+    pub fn part_error_ended_ok(&self) -> Option<bool> {
+        self.part_error_ended_ok
+    }
+
+    pub fn part_raise_closed(&mut self) {
+        self.part_raise_closed = true;
+    }
+
+    /// Whether `part_raise_closed` was called since the page went to its handler.
+    pub fn closed_by_part_raise(&self) -> bool {
+        self.part_raise_closed
+    }
+
+    pub fn part_raise_shown(&mut self) {
+        self.part_raise_shown = true;
+    }
+
     /// The platform closes a request page whose handler left it open: not the handler's own OK or Cancel.
     pub fn handler_left_it_open(&mut self) {
         self.left_open = true;
@@ -200,10 +234,26 @@ impl CloseOutcome {
         }
     }
 
-    /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.
-    pub fn close_started(&mut self) {
+    /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again. Answers
+    /// whether the close before it was a measured OK that a false answer refused (`measured_ok_asks`).
+    pub fn close_started(&mut self) -> bool {
+        let raise_shown = std::mem::take(&mut self.part_raise_shown);
+        let after_refused_ok = std::mem::take(&mut self.measured_ok) && (self.refused() || raise_shown);
+        self.part_error_ended_ok = None;
         self.vetoed = false;
         self.vetoed_by_subscriber = false;
+        after_refused_ok
+    }
+
+    /// The OK of a ModalPageHandler asks a page whose part order is measured (`pages/part_close_order.rs`).
+    pub fn measured_ok_asks(&mut self) {
+        self.measured_ok = true;
+    }
+
+    /// AL code closes the page, or its handler raised an error: the close that follows is no measured answer to a refused
+    /// OK of the handler.
+    pub fn forget_measured_ok(&mut self) {
+        self.measured_ok = false;
     }
 
     /// A subscriber to OnQueryClosePageEvent answered false. `vetoed` stays: it is the page's own answer.
@@ -347,6 +397,9 @@ impl CloseOutcome {
     pub fn handler_started(&mut self) {
         self.test_vetoed_in_handler = false;
         self.test_closed_in_handler = false;
+        self.measured_ok = false;
+        self.part_raise_closed = false;
+        self.part_error_ended_ok = None;
     }
 
     /// Whether a `TestPage.Close()` in the handler was vetoed; reading it clears it.
