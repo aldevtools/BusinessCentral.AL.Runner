@@ -1,5 +1,5 @@
 # key	entry
-# Measured by corpus PR 3095; main opened the page (HideValue: main refused).
+# Measured by the corpus PR each entry names; main opened the page (HideValue: main refused).
 XS Served Tests::SourceEnabled	ASSUMED control-expr-xor (corpus PR 3095)
 XS Served Tests::RepeaterEnabled	ASSUMED control-expr-xor (corpus PR 3095)
 XS Served Tests::GroupEnabled	ASSUMED control-expr-xor (corpus PR 3095)

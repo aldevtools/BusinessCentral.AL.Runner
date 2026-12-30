@@ -2,7 +2,7 @@
 //! opens, with a compiler that has no `xor` (al-runner issues 12096 and 12409; assumption `control-expr-xor`;
 //! tests/al-language/pages/controls/ControlExpressionXor.al, corpus pull request 2921, ControlExpressionXorShapes.al,
 //! corpus pull request 2933, ControlExpressionXorCounts.al, corpus pull request 3026, and ControlExpressionXorControls.al,
-//! corpus pull request 3095). Only the measured shapes are answered; every other shape keeps main's way (the expression
+//! corpus pull request 3095, and ControlExpressionXorHide.al, corpus pull request 3120). Only the measured shapes are answered; every other shape keeps main's way (the expression
 //! runs as AL code, HideValue refuses). The message is written by al-sema `xor_client_error` (`Control::client_xor`).
 //! Entry points: `client_xor_open`, `client_xor_hide_value`.
 use super::*;
@@ -45,8 +45,8 @@ impl Session {
     /// (XorExpr_HideValue_Read_RaisesExpressionParse, XorCtl_SourceHideValue_Read, XorCtl_RepeaterHideValue_Read and the
     /// XorHide_* cells of ControlExpressionXorHide.al, corpus pull request 3120, for no or one action, 0, 1 and 2 rows and
     /// the second row). On a card with a source table also on a page opened with OpenView, and after the View and Edit
-    /// actions that lead back to edit mode (XorHide_CardView_Read, XorHide_CardViewThenEdit_Read,
-    /// XorHide_CardEditViewEdit_Read); on every other page only after a plain OpenEdit.
+    /// actions that lead back to edit mode (XorHide_CardView_Read_Raises, XorHide_CardViewThenEdit_Read_Raises,
+    /// XorHide_CardEditViewEdit_Read_Raises); on every other page only after a plain OpenEdit.
     pub(super) fn client_xor_hide_value(&self, st: &St, idx: usize) -> Result<Value, Signal> {
         let (mode, opened, switched, by_test) = {
             let s = st.borrow();
