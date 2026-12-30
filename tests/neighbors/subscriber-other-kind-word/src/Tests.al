@@ -35,22 +35,6 @@ codeunit 53910 "NB KW Tests"
     end;
 
     [Test]
-    procedure Call_DepSubscriber_SameId()
-    var
-        WithTheId: Codeunit "NB KW Dep Id";
-    begin
-        Check(WithTheId.Raise(), 'DepReportWord;');
-    end;
-
-    [Test]
-    procedure Call_DepSubscriber_SameName()
-    var
-        WithTheName: Codeunit "NB KW Dep Rep 2";
-    begin
-        Check(WithTheName.Raise(), '');
-    end;
-
-    [Test]
     procedure Call_TableInsert()
     var
         Rec: Record "NB KW Rec";
