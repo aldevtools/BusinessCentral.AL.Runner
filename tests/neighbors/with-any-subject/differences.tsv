@@ -21,3 +21,4 @@ NW This Tests::ThisGlobalVariableIsNoMember	ASSUMED with-any-subject (corpus PR 
 NW This Tests::ThisInAPage	ASSUMED with-any-subject (corpus PR 3073)
 NW This Tests::ThisLocalProcedureIsNoMember	ASSUMED with-any-subject (corpus PR 3073)
 NW Refused Tests::TestPartRepeaterIsNoMember	ASSUMED with-any-subject (corpus PR 3073)
+NW Tests::CurrPageSubjectInsideWith	ASSUMED with-any-subject (corpus PR 3073)
