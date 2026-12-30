@@ -1,0 +1,9 @@
+# axis	value	cell
+what the ask does with the holder	reads it only	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+what the ask does with the holder	fills it	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
+holder global types	Boolean, Integer, Text, List of Text only	corpus-pr2996:"ML T Fill Read"/T04_FourTypeHoldersAnAskFillsKeepTheAsk
+holder global types	other types too	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
+app of the ask subscriber that changes the holder	the holder's own	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
+app of the ask subscriber that changes the holder	another	NOT MEASURED in a corpus case; a standalone run on a local BC of the 28 series only
+app of the login subscribers that change the holder	the holder's own	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
+app of the login subscribers that change the holder	another too	NOT MEASURED no probe has it

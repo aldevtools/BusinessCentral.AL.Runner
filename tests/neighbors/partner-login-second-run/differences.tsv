@@ -1,0 +1,3 @@
+# key	entry
+PL Tests::HolderAnAskFills	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft (corpus PR 2996, open)
+PL Tests::HolderAlsoChangedByAnotherAppsSetupSubscriber	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft (standalone run on a local BC of the 28 series, al-runner issue 10624; no corpus case yet)
