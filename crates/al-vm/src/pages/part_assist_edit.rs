@@ -402,7 +402,7 @@ impl Session {
         let (position, blank) = (st.borrow().assist_position, st.borrow().cursor == Cursor::None);
         let link = self.linked_assist_key(st);
         if !position.holds_edit() {
-            // The blank part comes to show its row and the move answers false (corpus PR 3065).
+            // The blank part comes to show its row and the move answers false (corpus PR 3104).
             if position == AssistPosition::Initial
                 && blank
                 && matches!(method, Next | Last)
