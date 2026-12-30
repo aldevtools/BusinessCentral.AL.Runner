@@ -49,7 +49,11 @@ fn found_read(method: RecordOp, args: &[Value], prev: RowSource, pair_view: bool
         }
         RecordOp::Next if pair_view && prev == RowSource::ForwardValidationPair && args.is_empty() => prev,
         RecordOp::Next if args.is_empty() && prev == RowSource::Forward => forward,
-        RecordOp::Next if args.is_empty() && prev == RowSource::ForwardOutsidePair => prev,
+        RecordOp::Next
+            if args.is_empty() && matches!(prev, RowSource::ForwardOutsidePair | RowSource::PageXRecForward) =>
+        {
+            prev
+        }
         _ => RowSource::Unmeasured,
     }
 }
@@ -89,7 +93,7 @@ pub(crate) fn after_method(
         }
         // Corpus PR 3027, P92SetTable.al. These rows have evidence only for
         // the pair passed from OnValidate. They remain unmeasured for ordinary hand-ons.
-        RecordOp::Rename if (prev.is_measured() || prev.is_validation_pair()) && found(r) => RowSource::ValidationPair,
+        RecordOp::Rename if prev.can_supply_pair() && found(r) => RowSource::ValidationPair,
         RecordOp::TransferFields if r.is_ok() && session.measured_transfer_source(s, args) => RowSource::ValidationPair,
         RecordOp::CalcSums
         | RecordOp::Delete
@@ -184,20 +188,28 @@ impl Session {
         let Ok(source) = src.try_borrow() else { return false };
         source.table == dest.table
             && !source.temporary
-            && (source.row_source.is_measured() || source.row_source.is_validation_pair())
+            && source.row_source.can_supply_pair()
             && self.every_page_holding_image(src, true, |_| false)
     }
 
-    /// The source a copy of the record `src` (`:=`, `Record.Copy`, a record passed by value) holds: the source's, except for
-    /// the Rec or xRec of a page, whose row a page load or move left: every copy of a page's row is [`RowSource::Unmeasured`]. (No
-    /// cell's page passes its Rec on by value: the cells that do call another object, and a page of that shape keeps main,
-    /// `hand_on_page_shape.rs`.)
+    /// Keep main's source for the general hand-on. Page Rec copies are unmeasured.
+    /// A copy of page xRec loses only the evidence for the paired validation path.
     pub(crate) fn row_source_carried(&self, src: &Rec) -> RowSource {
-        // No page passes: a copy keeps the source only when `src` is neither Rec nor xRec of a page.
-        let no_page_measures_a_copy = |_: &_| false;
-        match self.every_page_holding_image(src, true, no_page_measures_a_copy) {
-            true => src.borrow().row_source,
-            false => RowSource::Unmeasured,
+        if !self.every_page_holding_rec(src, |_| false) {
+            return RowSource::Unmeasured;
+        }
+        let source = src.borrow().row_source;
+        if self.every_page_holding_image(src, true, |_| false) {
+            return source;
+        }
+        match source {
+            RowSource::Measured | RowSource::PageXRec => RowSource::PageXRec,
+            RowSource::Forward | RowSource::ForwardOutsidePair | RowSource::PageXRecForward => {
+                RowSource::PageXRecForward
+            }
+            RowSource::ValidationPair | RowSource::ForwardValidationPair | RowSource::Unmeasured => {
+                RowSource::Unmeasured
+            }
         }
     }
 }
