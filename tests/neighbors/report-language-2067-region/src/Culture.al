@@ -36,6 +36,19 @@ codeunit 78900 "NB Culture Log"
 // Steps, split at blanks: L<id> language, R<name> region, G region read back, Dec, Long, Month, Bool, F (false), Nine
 // (a date in format 9), Nested. S and C are a format string on a Decimal without and with `<Comma,.>`, I the string of S on
 // an Integer, N a grouped Integer. E reads the short date back, E<text> reads that text as a Date.
+table 78904 "NB Culture Buf"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Amount; Decimal) { }
+    }
+    keys
+    {
+        key(PK; "No.") { }
+    }
+}
+
 report 78901 "NB Culture Run"
 {
     UsageCategory = None;
@@ -52,6 +65,9 @@ report 78901 "NB Culture Run"
         Dec: Decimal;
         Int: Integer;
         Ok: Boolean;
+        DT: DateTime;
+        Number: Decimal;
+        Buf: Record "NB Culture Buf";
     begin
         D := DMY2Date(5, 3, 2024);
         Dec := 1234.5;
@@ -80,6 +96,39 @@ report 78901 "NB Culture Run"
                     Log.Add(Format(Int, 0, '<Integer Thousand>'));
                 Step = 'Nine':
                     Log.Add(Format(D, 0, 9));
+                Step = 'n':
+                    Log.Add(Format(Int, 0, '<integer thousand>'));
+                Step = 'X':
+                    Log.Add(Format(Dec, 0, 9));
+                Step = 'W':
+                    begin
+                        Ok := Evaluate(DT, Format(CreateDateTime(D, 143000T)));
+                        if Ok and (DT = CreateDateTime(D, 143000T)) then
+                            Log.Add('5 March 14:30')
+                        else
+                            Log.Add('other');
+                    end;
+                Step.StartsWith('V'):
+                    begin
+                        Ok := Evaluate(Number, Step.Substring(2));
+                        Log.Add(Format(Ok, 0, 9) + '|' + Format(Number, 0, 9));
+                    end;
+                // The statement form, without a format number (Z) and with 9 (Q).
+                Step.StartsWith('Z'):
+                    Evaluate(Number, Step.Substring(2));
+                Step.StartsWith('Q'):
+                    Evaluate(Number, Step.Substring(2), 9);
+                Step.StartsWith('P'):
+                    begin
+                        Ok := Evaluate(Number, Step.Substring(2), 9);
+                        Log.Add(Format(Ok, 0, 9) + '|' + Format(Number, 0, 9));
+                    end;
+                // A record field as the target.
+                Step.StartsWith('H'):
+                    begin
+                        Ok := Evaluate(Buf.Amount, Step.Substring(2));
+                        Log.Add(Format(Ok, 0, 9) + '|' + Format(Buf.Amount, 0, 9));
+                    end;
                 Step = 'Nested':
                     begin
                         Log.Next('Rde-CH L2055 G Dec');
@@ -132,8 +181,8 @@ codeunit 78903 "NB Culture Tests"
 {
     Subtype = Test;
 
-    // Kept as main has it: nobody measured a grouped Integer under a region set first. These two stand before the first
-    // refused test, so that no refusal of another test flags them.
+    // A grouped Integer under a region set first takes the region's separators. These two stand before the first refused
+    // test, so that no refusal of another test flags them.
     [Test]
     procedure GroupedInteger_RegionFirst()
     begin
@@ -288,6 +337,79 @@ codeunit 78903 "NB Culture Tests"
     procedure Evaluate_RegionFirst()
     begin
         Show('Rnl-BE L2067 E05/03/24');
+    end;
+
+    [Test]
+    procedure ReadBack_EnUS_SetTwice()
+    begin
+        Show('L2067 Rnl-BE L1033 Ren-US G L1033 Ren-US G');
+    end;
+
+    [Test]
+    procedure ReadBack_deDE_Then1031_EnUS()
+    begin
+        Show('L1031 Rde-DE L1031 Ren-US G');
+    end;
+
+    [Test]
+    procedure GroupedInteger_Lowercase()
+    begin
+        Show('L2067 Rnl-BE n');
+    end;
+
+    // Refused: the language is changed to one that is no pair and keeps no region.
+    [Test]
+    procedure GroupedInteger_Lowercase_Then1036()
+    begin
+        Show('L2067 Rnl-BE L1036 n');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal()
+    begin
+        Show('L2067 Rnl-BE V1234,5 V1.234,5 V1234.5');
+    end;
+
+    [Test]
+    procedure Decimal_Format9()
+    begin
+        Show('L2067 Rnl-BE X');
+    end;
+
+    [Test]
+    procedure Evaluate_DateTime_RegionFirst()
+    begin
+        Show('Rnl-BE L2067 W');
+    end;
+
+    [Test]
+    procedure Evaluate_DateTime_deDE_NoLanguage()
+    begin
+        Show('Rde-DE W');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Statement_Rejected()
+    begin
+        Show('L2055 Rde-CH Z1’234.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Format9_Used()
+    begin
+        Show('L2067 Rnl-BE P1234.5 P1234,5 P1’234.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Format9_Statement()
+    begin
+        Show('L2067 Rnl-BE Q1234,5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Field()
+    begin
+        Show('L2055 Rde-CH H1’234.5 H1234,5');
     end;
 
     local procedure Show(Script: Text)

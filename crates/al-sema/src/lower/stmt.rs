@@ -910,7 +910,7 @@ impl Lowerer<'_> {
         if !self.emit_pos {
             return None;
         }
-        let (start, end) = significant_span(n)?;
+        let (start, end) = self.file_span(n)?;
         self.add_pos(start, end).map(ir::Stmt::Pos)
     }
 
@@ -1288,26 +1288,10 @@ impl Lowerer<'_> {
                 })()
             }
             CaseStmt => self.case(&kids),
-            // `with Rec do Stmt`: the names the checker took from the record read and write that record
-            // (corpus:"LT P114 With Statement",
-            // corpus:"LT WithN"). The record is read as a place each time.
-            WithStmt => {
-                self.has_with = true;
-                let start = usize::from(n.text_range().start());
-                let place = match self.ty_ref(&kids[0]) {
-                    Ty::Record { .. } => self.place(&kids[0]),
-                    other => Err(format!("with on a value of type {other} is not lowered (only records)")),
-                };
-                match place {
-                    Ok(p) => {
-                        self.with_places.insert(start, p);
-                        let body = self.stmt_or_empty(kids.get(1));
-                        self.with_places.remove(&start);
-                        return body;
-                    }
-                    Err(e) => Err(e),
-                }
-            }
+            WithStmt => match self.with_stmt(n, &kids) {
+                Ok(body) => return body,
+                Err(e) => Err(e),
+            },
             ExitStmt => match kids.first() {
                 None => Ok(ir::Stmt::Exit(None)),
                 Some(e) => self.expr_into(&self.ret_decl.clone().unwrap_or(Ty::Boolean), e).and_then(|v| {
@@ -1406,7 +1390,7 @@ impl Lowerer<'_> {
     /// Where statement `n` starts, without adding it to the routine's positions.
     fn src_pos(&self, n: &SyntaxNode) -> Option<ir::SrcPos> {
         let lines = self.lines.as_ref()?;
-        let (start, end) = significant_span(n)?;
+        let (start, end) = self.file_span(n)?;
         let (line, col) = lines.locate(start);
         let (end_line, _) = lines.locate(end.saturating_sub(1).max(start));
         Some(ir::SrcPos {
@@ -1584,6 +1568,7 @@ impl Lowerer<'_> {
                     self.declared_in_both_proc(self.oi, *offset)?;
                     let value = self.expr(&kids[1])?;
                     let value = self.convert_to(&params[0].ty, self.ty_ref(&kids[1]), value)?;
+                    let value = super::convert::checked_store(value);
                     self.calls.push((self.oi, routine));
                     let try_call = self.routine_has_attribute(self.oi, routine, &["tryfunction"]);
                     return Ok(ir::Stmt::Expr(ir::Expr::Call {
@@ -1846,6 +1831,11 @@ impl Lowerer<'_> {
             _ if variant_into_text_field || byte_into_text_char => value,
             Some(SyntaxKind::Assign) | None => self.converted_assigned(&place, &target_ty, &kids[1], value)?,
             Some(_) => self.compound_value(&place, &target_ty, value)?,
+        };
+        // A table field is the only assigned destination with a length that a `SkuId` is measured into.
+        let value = match place {
+            ir::Place::Field(..) => super::convert::checked_store(value),
+            _ => value,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
         if let Some((l, flag)) = self.qcp_ret {

@@ -62,6 +62,11 @@ pub trait FormatCtx {
     fn region_of_document(&self) -> bool {
         false
     }
+    /// Whether a report started by Run has a region a trigger set before any language, in a state where `Evaluate` of the
+    /// region's date text is measured: nl-BE with 2067, de-DE with 1031 or with no language.
+    fn region_set_first(&self) -> bool {
+        false
+    }
     /// Why the culture of `Format` is not known here (a report trigger whose region is not pinned), else None. A value whose text
     /// would depend on the culture is then refused.
     fn region_unpinned(&self) -> Option<String> {
@@ -196,7 +201,14 @@ fn format_in_region(
         Value::Integer(_) | Value::BigInteger(_) if standard == 0 => return format_value(v, length, standard, &plain),
         _ => {}
     }
-    let r = Region::in_document(ctx.document_language(), region).ok_or_else(refuse)?;
+    // A Decimal in format 0 after a trigger changed only the language keeps the document's region (BC 28.5 standalone app).
+    let kept = matches!(v, Value::Decimal(_)) && standard == 0 && region::region_kept(ctx);
+    let r = Region::in_document(ctx.document_language(), region)
+        .or_else(|| document_region(region).filter(|_| kept))
+        .ok_or_else(refuse)?;
+    if kept {
+        crate::assumptions::assume(crate::assumptions::Assumption::ReportDocumentCulturePairs);
+    }
     let document = in_document(region, ctx);
     let text = match v {
         // `Ja`, `Oui`, `Invoice nlb`: the language's texts (corpus PR 3087).
@@ -207,8 +219,9 @@ fn format_in_region(
             }
         }
         Value::Option(..) | Value::Enum(..) if standard == 0 && document => format_value(v, 0, standard, &plain)?,
-        // `Format(CurrReport.Language, 0, 9)`, and a Boolean and a Date in format 9 (corpus PR 3087).
-        Value::Integer(_) | Value::Boolean(_) | Value::Date(..) if standard == 9 && document => {
+        // `Format(CurrReport.Language, 0, 9)`, and a Boolean and a Date in format 9 (corpus PR 3087); a Decimal writes plain
+        // digits there too (BC 28 series, standalone app).
+        Value::Integer(_) | Value::Decimal(_) | Value::Boolean(_) | Value::Date(..) if standard == 9 && document => {
             format_value(v, 0, standard, &plain)?
         }
         // `bool=Yes` under de-DE, fr-FR and da-DK (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat).
@@ -559,13 +572,10 @@ pub(crate) fn region_separators(decimal_type: bool, ctx: &dyn FormatCtx) -> (cha
     region_in_force(ctx)
         .filter(|_| ctx.region_unpinned().is_none())
         .and_then(|name| {
-            // A region a trigger set before the language is measured on a Decimal only (corpus PR 3087,
-            // `Docs_RegionFirst_Run_AsLanguageFirst`); another number keeps en-US's.
-            if !decimal_type && !ctx.region_of_document() && ctx.document_language().is_some() {
-                return None;
-            }
+            // A region a trigger set before the language: corpus PR 3087 `Docs_RegionFirst_Run_AsLanguageFirst` (Decimal),
+            // BC 28.5 standalone app (grouped Integer).
             in_document(&name, ctx);
-            let kept = ctx.region_of_document() && ctx.language() == region::LANGUAGE_AFTER_DOCUMENT;
+            let kept = region::region_kept(ctx);
             if kept {
                 crate::assumptions::assume(crate::assumptions::Assumption::ReportDocumentCulturePairs);
             }
