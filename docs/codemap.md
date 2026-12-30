@@ -215,6 +215,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
 - `option_captions.rs`: captions.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
+- `autoinc/refusal.rs`: why a `Truncate` cannot run, and what AL sees of it. Entry: `truncate_refusal`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
 - `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
