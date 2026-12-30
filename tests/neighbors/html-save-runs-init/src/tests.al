@@ -168,7 +168,7 @@ codeunit 50131 "HSI Tests"
         O: OutStream;
     begin
         Start(O);
-        Failed(Report.SaveAs(Report::"HSI RdlcWord Init", '', ReportFormat::Html, O), '');
+        Failed(Report.SaveAs(Report::"HSI RdlcWord Init", '', ReportFormat::Html, O), 'init;');
     end;
 
     [Test]
@@ -177,7 +177,7 @@ codeunit 50131 "HSI Tests"
         O: OutStream;
     begin
         Start(O);
-        Failed(TryStream(Report::"HSI RdlcWord Init", O), '');
+        Failed(TryStream(Report::"HSI RdlcWord Init", O), 'init;');
     end;
 
     [Test]
@@ -186,7 +186,8 @@ codeunit 50131 "HSI Tests"
         O: OutStream;
     begin
         Start(O);
-        Failed(Report.SaveAs(Report::"HSI Raises", '', ReportFormat::Html, O), '');
+        Expect('No', Format(Report.SaveAs(Report::"HSI Raises", '', ReportFormat::Html, O)));
+        Expect('boom', GetLastErrorText());
     end;
 
     [Test]
@@ -195,7 +196,8 @@ codeunit 50131 "HSI Tests"
         O: OutStream;
     begin
         Start(O);
-        Failed(TryStream(Report::"HSI Raises", O), '');
+        Expect('No', Format(TryStream(Report::"HSI Raises", O)));
+        Expect('boom', GetLastErrorText());
     end;
 
     [Test]
@@ -204,7 +206,8 @@ codeunit 50131 "HSI Tests"
         O: OutStream;
     begin
         Start(O);
-        Failed(Report.SaveAs(Report::"HSI Quits", '', ReportFormat::Html, O), '');
+        Expect('No', Format(Report.SaveAs(Report::"HSI Quits", '', ReportFormat::Html, O)));
+        Expect('', GetLastErrorText());
     end;
 
     [Test]
@@ -213,7 +216,8 @@ codeunit 50131 "HSI Tests"
         O: OutStream;
     begin
         Start(O);
-        Failed(TryStream(Report::"HSI Quits", O), '');
+        Expect('Yes', Format(TryStream(Report::"HSI Quits", O)));
+        Expect('', GetLastErrorText());
     end;
 
     [Test]
@@ -240,7 +244,7 @@ codeunit 50131 "HSI Tests"
         O: OutStream;
     begin
         Start(O);
-        Failed(Report.SaveAs(Report::"HSI Extended", '', ReportFormat::Html, O), '');
+        Failed(Report.SaveAs(Report::"HSI Extended", '', ReportFormat::Html, O), 'init;');
     end;
 
     [Test]
@@ -346,5 +350,101 @@ codeunit 50131 "HSI Tests"
         Start(O);
         Expect('Yes', Format(Report.SaveAsPdf(Report::"HSI RdlcWord", 'hsi-rw.pdf')));
         Expect('pre=PDF;', Log.Take().Replace('Pdf', 'PDF'));
+    end;
+
+    [Test]
+    procedure T32_TwoRdlc_Used()
+    var
+        O: OutStream;
+    begin
+        Start(O);
+        Failed(Report.SaveAs(Report::"HSI TwoRdlc", '', ReportFormat::Html, O), 'init;');
+    end;
+
+    [Test]
+    procedure T33_RdlcExcel_Statement()
+    var
+        O: OutStream;
+    begin
+        Start(O);
+        Failed(TryStream(Report::"HSI RdlcExcel", O), 'init;');
+    end;
+
+    [Test]
+    procedure T34_Word_Quit()
+    var
+        O: OutStream;
+    begin
+        Clear(TB);
+        Start(O);
+        Log.SetRaising(false);
+        Expect('No', Format(Report.SaveAs(Report::"HSI WordInit", '', ReportFormat::Html, O)));
+        Expect('', GetLastErrorText());
+        Expect('No', Format(TB.Data.HasValue()));
+    end;
+
+    [Test]
+    procedure T35_Word_Error_Used()
+    var
+        O: OutStream;
+    begin
+        Start(O);
+        Log.SetRaising(true);
+        Expect('No', Format(Report.SaveAs(Report::"HSI WordInit", '', ReportFormat::Html, O)));
+        Log.SetRaising(false);
+        Expect('boom', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure T36_Variable_Quit_Used()
+    var
+        Rep: Report "HSI Quits";
+        O: OutStream;
+    begin
+        Start(O);
+        Expect('No', Format(Rep.SaveAs('', ReportFormat::Html, O)));
+        Expect('', GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TryInsert(var Ok: Boolean; var O: OutStream)
+    begin
+        Ok := Report.SaveAs(Report::"HSI Inserts", '', ReportFormat::Html, O);
+    end;
+
+    [Test]
+    procedure T37_TryFunction_Insert()
+    var
+        Row: Record "HSI Blob";
+        O: OutStream;
+        Ok: Boolean;
+    begin
+        Start(O);
+        Row.DeleteAll();
+        Commit();
+        Expect('Yes', Format(TryInsert(Ok, O)));
+        Expect('No', Format(Ok));
+        Expect('TryFunctionWrite', GetLastErrorCode());
+        Expect('No', Format(Row.Get('INIT')));
+    end;
+
+    [TryFunction]
+    local procedure TryUse(var Rep: Report "HSI Raises")
+    begin
+        Rep.UseRequestPage(false);
+    end;
+
+    [Test]
+    procedure T38_Variable_RaisedAtUse_ThenSave()
+    var
+        Rep: Report "HSI Raises";
+        O: OutStream;
+        Ok: Boolean;
+    begin
+        Start(O);
+        Expect('No', Format(TryUse(Rep)));
+        ClearLastError();
+        asserterror Ok := Rep.SaveAs('', ReportFormat::Html, O);
+        Expect('boom', GetLastErrorText());
     end;
 }

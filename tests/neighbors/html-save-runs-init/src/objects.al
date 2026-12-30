@@ -4,6 +4,17 @@ codeunit 50130 "HSI Log"
 
     var
         Txt: Text;
+        Raise: Boolean;
+
+    procedure SetRaising(V: Boolean)
+    begin
+        Raise := V;
+    end;
+
+    procedure Raising(): Boolean
+    begin
+        exit(Raise);
+    end;
 
     procedure Add(V: Text)
     begin
@@ -310,6 +321,123 @@ report 50109 "HSI NoInit"
     {
         layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
     }
+}
+
+report 50110 "HSI TwoRdlc"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+        layout(M) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        Log.Add('init');
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+report 50111 "HSI RdlcExcel"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = R;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(R) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+        layout(E) { Type = Excel; LayoutFile = './src/excel.xlsx'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        Log.Add('init');
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+report 50112 "HSI WordInit"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = W;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(W) { Type = Word; LayoutFile = './src/word.docx'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        if Log.Raising() then
+            Error('boom');
+        CurrReport.Quit();
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+report 50113 "HSI Inserts"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+    }
+
+    trigger OnInitReport()
+    var
+        Row: Record "HSI Blob";
+    begin
+        Log.Add('init');
+        Row."Code" := 'INIT';
+        Row.Insert();
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
 }
 
 table 50100 "HSI Blob"
