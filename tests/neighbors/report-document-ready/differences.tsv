@@ -59,7 +59,6 @@ P Order Tests::O_Pdf_Quit	ASSUMED report-document-ready-event,report-pdf-placeho
 P Order Tests::O_Pdf_Error	ASSUMED report-document-ready-event,report-pdf-placeholder
 P Order Tests::O_Pdf_OtherError	ASSUMED report-document-ready-event,report-pdf-placeholder
 P Order Tests::O_Pdf_BoundInPost	ASSUMED report-document-ready-event,report-pdf-placeholder
-P Order Tests::O_Run	ASSUMED report-document-ready-event,report-run-without-output
 P Order Tests::O_RunModal	ASSUMED report-document-ready-event,report-run-without-output
 P Order Tests::O_Run_Error	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Neighbors::N_Rdlc_Pdf_Parameters_AssertError	REFUSED Report.SaveAs of report
