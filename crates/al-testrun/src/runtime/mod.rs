@@ -942,6 +942,9 @@ pub(crate) struct Scratch {
     login_run: crate::login::LoginRun,
     /// The tests refused because they read a SingleInstance codeunit a partner login subscriber changed.
     holder_refused: Vec<String>,
+    /// What the partner login subscribers left in the codeunit's first run; its second run refuses from it
+    /// (`PartnerLogin::refuse_again`).
+    first_login: crate::partner_login::PartnerLogin,
     /// The codeunit's second run, when a test took its result from it (`second_login.rs`).
     second: Option<Box<second_login::Second>>,
 }
@@ -961,6 +964,7 @@ impl Scratch {
             clock,
             login_run: Default::default(),
             holder_refused: Default::default(),
+            first_login: Default::default(),
             second: None,
             capture: Default::default(),
             order: Default::default(),

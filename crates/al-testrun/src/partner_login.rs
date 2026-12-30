@@ -79,6 +79,8 @@ pub(crate) struct PartnerLogin {
     window_hit: Option<u32>,
     /// SingleInstance codeunit -> the login subscribers that changed it so far, in the order they ran ([`kept`]).
     changed_by: BTreeMap<usize, Vec<Change>>,
+    /// The refused SingleInstance codeunits that a second run does not serve either ([`refuse_reads`]), and why.
+    stays_refused: BTreeMap<usize, String>,
 }
 
 /// SingleInstance codeunit -> the globals (index) of it that a run of code changed (al-vm `LeftChange::singles`).
@@ -191,6 +193,22 @@ impl By<'_> {
 }
 
 impl PartnerLogin {
+    /// What the second run of the codeunit refuses because its first run, which left `self`, does: the tables and the
+    /// filters, and in `session`, after its login, the reads of the codeunits that stay refused. `Err` when the session has
+    /// no instance of one of them.
+    pub fn refuse_again(&self, session: &mut Session) -> Result<PartnerLogin, crate::install::NotOpened> {
+        for (&o, why) in &self.stays_refused {
+            if !session.mark_single_unmeasured(o, why.clone().into()) {
+                return Err(format!("the second run's login made no instance to refuse: {why}").into());
+            }
+        }
+        Ok(PartnerLogin {
+            tables: self.tables.clone(),
+            group1: self.group1.clone(),
+            ..Default::default()
+        })
+    }
+
     /// The tables a test is watched for.
     pub fn watched(&self) -> impl Iterator<Item = &u32> {
         self.tables.iter().chain(&self.group1)
@@ -441,7 +459,7 @@ pub(crate) fn raise(
                 Kept::Again(a) => session.replace_single_assumed(*o, Assumption::PartnerLoginMemoKept, a),
                 Kept::Refused(what) => {
                     let own = filled_by_its_own_app(lowered, *o, earlier);
-                    refuse_reads(lowered, session, *o, &what, own);
+                    refuse_reads(lowered, session, *o, &what, own, &mut left.stays_refused);
                 }
             }
         }
@@ -454,8 +472,16 @@ pub(crate) fn raise(
 
 /// Marks SingleInstance codeunit `memo`, which a partner login subscriber changed, so that every read of one of its
 /// globals refuses, for `what`, the fact no probe measured. `own` ([`filled_by_its_own_app`]) gives the refusal the key
-/// that makes the codeunit run a second time (`runtime/second_login.rs`).
-fn refuse_reads(lowered: &Lowered, session: &mut Session, memo: usize, what: &str, own: bool) {
+/// that makes the codeunit run a second time (`runtime/second_login.rs`); without it the second run refuses the codeunit
+/// too (`stays_refused`).
+fn refuse_reads(
+    lowered: &Lowered,
+    session: &mut Session,
+    memo: usize,
+    what: &str,
+    own: bool,
+    stays_refused: &mut BTreeMap<usize, String>,
+) {
     let why = format!(
         "a read of a global of SingleInstance codeunit {}: OnAfterLogin raised to the login subscribers of the partner dependency apps changed it before the first test, and {what}: what BC leaves there is not pinned",
         lowered.program.objects[memo].name
@@ -463,7 +489,10 @@ fn refuse_reads(lowered: &Lowered, session: &mut Session, memo: usize, what: &st
     let key = al_builtins::refusal::keys::CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN;
     let why = match own {
         true => al_builtins::refusal::Refusal::keyed(key, why),
-        false => why.into(),
+        false => {
+            stays_refused.insert(memo, why.clone());
+            why.into()
+        }
     };
     session.mark_single_unmeasured(memo, why);
 }
@@ -501,7 +530,7 @@ pub(crate) fn own_step(
         });
         if partner_before {
             let what = "a subscriber of an app under test changed it after a partner subscriber did";
-            refuse_reads(lowered, session, o, what, false);
+            refuse_reads(lowered, session, o, what, false, &mut left.stays_refused);
         } else if memo_alone && crate::login_memo::microsoft_login_memo(lowered, o) {
             session.mark_single_assumed(o, Assumption::LoginOwnMemoAlone);
         }

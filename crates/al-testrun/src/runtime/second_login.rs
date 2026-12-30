@@ -173,6 +173,7 @@ fn again(first: &Scratch) -> Scratch {
         numbers_unmeasured: first.numbers_unmeasured.clone(),
         installs: first.installs.clone(),
         login_run: LoginRun::MicrosoftAfterHolderRefused,
+        first_login: first.first_login.clone(),
         ..Scratch::new(first.clock)
     }
 }

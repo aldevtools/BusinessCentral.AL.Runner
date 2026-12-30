@@ -811,6 +811,7 @@ pub(super) fn run_codeunit_inner(
         Ok(opened) => opened,
         Err(not) => return observed_not_run(observe.as_deref_mut(), &session, &not, all),
     };
+    scratch.first_login = company_open.partner_login.clone();
     // SingleInstance state an earlier test codeunit left (ADR-066 amendment 2): notes from here on, and in the lane the
     // single instances of the codeunit before are moved in.
     start_singles(&mut session, execute, moved, scratch.watch);
@@ -1986,10 +1987,11 @@ impl Start<'_> {
         scratch: &Scratch,
         perturb: &crate::stability::Perturb,
     ) -> Result<Opened, crate::install::NotOpened> {
-        let opened = self.open(session, scratch, perturb, scratch.login_run)?;
+        let mut opened = self.open(session, scratch, perturb, scratch.login_run)?;
         if scratch.is_second() {
             let twin = || self.scratch(scratch, perturb).map(|(twin, _)| twin);
             super::second_login::refuse_counted_asks(self.steps.lowered, session, twin)?;
+            opened.1.0.partner_login = scratch.first_login.refuse_again(session)?;
         }
         Ok(opened)
     }
