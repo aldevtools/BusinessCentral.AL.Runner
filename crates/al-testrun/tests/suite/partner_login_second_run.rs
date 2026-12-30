@@ -178,16 +178,45 @@ fn a_taken_test_that_reads_what_the_discovery_pass_left_keeps_the_first_result()
     taken(&rows, "ReadsNoneOfIt");
 }
 
-// In BC's order every codeunit of these two keeps the result it has without a second run. The later one could not start a
-// second run from the single instances it took over.
+// Codeunit A counts in a SingleInstance codeunit in each of its runs. Codeunit B reads what A's first run left, in BC's
+// order and in the runner's.
 #[test]
-fn in_strict_order_the_first_result_stays() {
+fn a_later_codeunit_gets_the_single_instances_of_the_first_run() {
+    let tests = format!(
+        "codeunit 60950 Counter {{ SingleInstance = true; var N: Integer;
+            procedure Next(): Integer begin N += 1; exit(N); end; }}
+        codeunit 60951 A {{ Subtype = Test;
+            [Test] procedure A1() var C: Codeunit Counter; begin if C.Next() = 0 then; end; {}
+            [Test] procedure A3() var C: Codeunit Counter; begin Error('A3 %1', C.Next()); end; }}
+        codeunit 60952 B {{ Subtype = Test;
+            [Test] procedure B1() var C: Codeunit Counter; begin Error('B1 %1', C.Next()); end; }}",
+        reads_lazy("A2", "")
+    );
+    // The note after B1's error names another test of A once A2 has a result.
+    let read_by_b = |rows: &Rows| match row(rows, "B1") {
+        (_, Outcome::Fail(why), ids) => (why.to_string().lines().next().map(str::to_string), ids.clone()),
+        other => panic!("{other:?}"),
+    };
+    for opts in [RunOptions::default(), strict()] {
+        let (rows, without) = both(&tests, &opts);
+        taken(&rows, "A2");
+        for test in ["A1", "A3"] {
+            assert_eq!(row(&rows, test), row(&without, test));
+        }
+        assert_eq!(read_by_b(&rows), read_by_b(&without));
+    }
+}
+
+// In BC's order the first codeunit gets its second run. The later one starts from the single instances it took over, and a
+// second run would start without them: it keeps its first result.
+#[test]
+fn in_strict_order_a_codeunit_that_took_over_single_instances_keeps_the_first_result() {
     let tests = format!(
         "codeunit 60951 A {{ Subtype = Test; {} }} codeunit 60952 B {{ Subtype = Test; {} }}",
         reads_lazy("A1", ""),
         reads_lazy("B1", "")
     );
     let (rows, without) = both(&tests, &strict());
-    kept(&rows, &without, "A1");
+    taken(&rows, "A1");
     kept(&rows, &without, "B1");
 }

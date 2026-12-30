@@ -5,7 +5,7 @@
 //! after the codeunit asks [`keep_first`], which puts the first run's result back for a test whose second run fails it.
 //! Entry points: [`run_codeunit`], [`keep_first`].
 
-use super::run::{Observer, not_run_reason, run_codeunit_inner};
+use super::run::{LANE_SINGLES, Observer, not_run_reason, run_codeunit_inner};
 use super::{Outcome, Scratch, UnitOutcomes, test_reads::Reads};
 use crate::install::NotOpened;
 use crate::isolation::TestIsolation;
@@ -91,7 +91,7 @@ pub(super) fn run_codeunit(
     scratch: &mut Scratch,
     limit: Option<Duration>,
 ) -> Vec<(String, Outcome)> {
-    // The first run takes the single instances an earlier codeunit left out of the slot; a second run would start without.
+    // The first run takes the single instances an earlier codeunit left; a second run would start without them.
     let moved_in = super::strict_walk::singles_held();
     let mut out = run_codeunit_inner(
         engine, lowered, object, baseline, isolation, observe, stacks, times, hits, scratch, limit, false,
@@ -99,6 +99,8 @@ pub(super) fn run_codeunit(
     if moved_in || !asks(scratch) {
         return out;
     }
+    // The second run neither takes the single instances the first run hands on nor hands on its own.
+    let handed_on = LANE_SINGLES.with(|slot| slot.replace(None));
     // A panic outside a test must not lose the first run's report.
     let second = catch_unwind(AssertUnwindSafe(|| {
         let (mut stacks, mut times, mut hits) = (Vec::new(), Vec::new(), Vec::new());
@@ -126,6 +128,7 @@ pub(super) fn run_codeunit(
             taken: Vec::new(),
         }
     }));
+    LANE_SINGLES.with(|slot| slot.replace(handed_on));
     if let Ok(mut second) = second {
         for name in std::mem::take(&mut scratch.holder_refused) {
             second.take(&name, &mut out, stacks, times, hits, scratch);

@@ -1467,8 +1467,10 @@ the event to the partner subscribers alone, and refuses a test that reads such a
 5. When the second run does not open, or refuses the test again, the first run's report stands.
 6. The first run's result also comes back for a test that read, in the second run, what an earlier codeunit with
    `RequiredTestIsolation = Disabled` or BcContainerHelper's discovery pass left.
-7. With `--strict-order` the first run's result stays when no second run opens or it refuses the test. A codeunit that took
-   over single instances from an earlier one gets no second run, because that run would start without them.
+7. With `--strict-order` the rules are the same. A codeunit that starts a BC session, so that it took over no single
+   instances, gets a second run. That run starts without single instances and hands none on: the next codeunit starts from
+   those the first run left. A codeunit that took over single instances from an earlier one gets no second run, because that
+   run would start without them; the first run's result stays.
 
 **Consequences.**
 - The report of one codeunit can come from two runs. Each reported result comes from one whole run of the codeunit.
