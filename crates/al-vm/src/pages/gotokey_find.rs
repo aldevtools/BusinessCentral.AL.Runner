@@ -216,14 +216,7 @@ impl Session {
                     Some(&ir::PropVal::Ext(e, r)) => (e, r),
                     _ => return false,
                 };
-                let mut calls = false;
-                al_ir::types::for_each_expr_post(
-                    engine.program.objects[owner].routines[routine].body.stmts(),
-                    &mut |e| {
-                        calls |= matches!(e, ir::Expr::Call { .. } | ir::Expr::InterfaceCall { .. });
-                    },
-                );
-                calls
+                calls_a_procedure(engine.program.objects[owner].routines[routine].body.stmts())
             })
         })
     }
@@ -469,7 +462,16 @@ impl Session {
     }
 }
 
-/// The two triggers the measured pages declare: `Some(false)` none, `Some(true)` both, `None` anything else.
+/// Whether `stmts`, the routine of a control property, call a procedure.
+pub(super) fn calls_a_procedure(stmts: &[ir::Stmt]) -> bool {
+    let mut calls = false;
+    al_ir::types::for_each_expr_post(stmts, &mut |e| {
+        calls |= matches!(e, ir::Expr::Call { .. } | ir::Expr::InterfaceCall { .. });
+    });
+    calls
+}
+
+/// The two triggers the measured pages declare:`Some(false)` none, `Some(true)` both, `None` anything else.
 fn both_row_triggers(mut names: Vec<&str>) -> Option<bool> {
     names.sort_unstable();
     match names.as_slice() {
