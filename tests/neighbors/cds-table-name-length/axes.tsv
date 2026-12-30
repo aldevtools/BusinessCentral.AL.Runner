@@ -1,0 +1,9 @@
+# gate: al-vm/src/platform/objects.rs, long_name_marked and table_metadata_row
+name-length	rule	30|36|118
+table-type	cells	CDS
+caption	rule
+object-type-row	rule
+assignment	no-shape	the gate serves the row value; the assignment rule is main's, see the follow-up issue in the pull request
+name-characters	no-shape	the gate counts characters and does not read their kind; the compiler limit is in characters
+reader-app	no-shape	the app that reads a platform table is not a shape (CLAUDE.md rule 3)
+table-information	no-shape	the runner serves no Table Information rows, so the gate has nothing to read
