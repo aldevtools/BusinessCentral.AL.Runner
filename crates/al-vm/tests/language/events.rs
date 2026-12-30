@@ -1492,15 +1492,15 @@ codeunit 50100 C
     assert!(!boolean(run(src, "Bind")));
 }
 
-// Unbinding a static subscriber raises nothing; as a value it is false (only "no error" is
-// pinned by corpus:"Test Event Contracts" Contract 6, the value is in docs/probes-needed.md).
+// Unbinding a static subscriber raises as a statement and is false as a value (corpus PR 3061
+// "Test Event Manual Binding", assumption `subscription-failure-last-error`).
 #[test]
-fn unbinding_a_static_subscriber_does_not_raise_and_is_false_as_a_value() {
+fn unbinding_a_static_subscriber_raises_and_is_false_as_a_value() {
     let src = r#"
 codeunit 50201 Auto { }
 codeunit 50100 C
 {
-    procedure Stmt(): Boolean var A: Codeunit Auto; begin UnbindSubscription(A); exit(true); end;
+    procedure Stmt(): Boolean var A: Codeunit Auto; begin asserterror UnbindSubscription(A); exit(GetLastErrorCode() = 'EventBinding'); end;
     procedure Value(): Boolean var A: Codeunit Auto; begin exit(UnbindSubscription(A)); end;
 }"#;
     assert!(boolean(run(src, "Stmt")));
