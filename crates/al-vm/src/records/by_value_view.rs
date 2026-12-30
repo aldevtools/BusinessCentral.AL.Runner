@@ -1583,7 +1583,9 @@ impl Session {
         // `DataItem_Nested_Own_Loaded_Key`).
         let load_row =
             s.unpinned_buffer.is_none() && load_after_read(&s) && fetched_row(&s) && declared_view(&s, item_view);
+        // A report's data item hands its record to a codeunit's procedure from its OnAfterGetRecord (cell `p09`).
         let auto_calc_caller = from_codeunit
+            || (pinned_codeunit && self.own_item_view_handed(source))
             || (measured == Some(Evidence::Assumed(Assumption::ByValueTableProcOtherTable)) && from_third_table_insert);
         // No SetAutoCalcFields cell hands the record to a report's procedure, and those with a SetLoadFields hand it to a
         // codeunit's.
@@ -1704,28 +1706,30 @@ impl Session {
     /// (`lastTotal=0 lastCount=0`), while the caller still calculates them (:270-730: a codeunit procedure :289-382, through a
     /// Variant to RecordRef.GetTable :383-418, `Buffer.Proc(Head)` :419-456 and :475-499, `Head.Proc(Head)` :457-474 and
     /// :500-523; a Get of the copy :524, Copy of it :542, its own SetAutoCalcFields :560, a FlowFilter formula :578,
-    /// `Buffer.Proc(Head)` from a third table's OnInsert :598). Every fact the cells share, by equality: one or
-    /// one to three FlowFields with a CalcFormula of any method (Sum and Count, and Min, Max, Average, Exist and Lookup, one
+    /// `Buffer.Proc(Head)` from a third table's OnInsert :598). Every fact the cells share, by equality: Blob
+    /// fields and FlowFields with a CalcFormula of any method (Sum and Count, and Min, Max, Average, Exist and Lookup, one
     /// of them a Min a table extension declares, :627-730), every filter on a Normal field in
     /// group 0 or 2,
-    /// the caller standing in group 0, the primary or a declared key, any order, marks but MarkedOnly off. ReadIsolation is
+    /// the caller standing in group 0, the primary or a declared key, any order, marks, MarkedOnly on or off. ReadIsolation is
     /// no fact of the copy ([`default_read_isolation`]); a SetLoadFields is the caller's of this function to decide.
     fn measured_auto_calc(&self, s: &RecordState) -> bool {
         let Some(table) = self.engine.program.objects[s.table as usize].table.as_ref() else {
             return false;
         };
         let field = |i: usize| table.fields.get(i);
-        matches!(s.auto_calc.len(), 1..=3)
-            && s.auto_calc
-                .iter()
-                .all(|&i| field(i).is_some_and(|f| !f.stored && !f.flow_filter && f.calc.is_some()))
+        !s.auto_calc.is_empty()
+            && s.auto_calc.iter().all(|&i| {
+                field(i).is_some_and(|f| match f.stored {
+                    true => matches!(f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob)),
+                    false => !f.flow_filter && f.calc.is_some(),
+                })
+            })
             && s.filters
                 .iter()
                 .all(|f| matches!(f.group, 0 | 2) && field(f.field).is_some_and(|d| d.stored))
             && s.filter_group == 0
             && s.adhoc.is_none()
             && s.field_descending == 0
-            && !s.marked_only
     }
 
     /// Whether the call of publisher `routine` of `object` from routine `caller` of the same object, whose locals are
@@ -1826,6 +1830,18 @@ impl Session {
             fresh_copy(&mut st);
             st.view_assumptions = [Assumption::ByValueSessionCompany].into();
             return Value::Record(Rc::new(RefCell::new(st)));
+        }
+        // A temporary caller's SetAutoCalcFields is not handed on either, from a codeunit to a codeunit's procedure called by
+        // name (`by-value-record-no-auto-calc`, cell `p18`).
+        let objects = &self.engine.program.objects;
+        if call.dispatch == Dispatch::Direct
+            && unmarked
+            && objects[call.callee].kind == ObjKind::Codeunit
+            && (self.frames.last()).is_some_and(|&o| objects[o].kind == ObjKind::Codeunit)
+            && self.measured_auto_calc(&st)
+        {
+            st.auto_calc.clear();
+            st.auto_calc_dropped = true;
         }
         match (shape, call.dispatch) {
             (true, Dispatch::Direct) => {

@@ -1744,6 +1744,15 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesMarks);
             }
             d.take_mark_set(&s);
+            // Between two database records the RecordRef's SetAutoCalcFields replaces the target's, a Blob as a FlowField. A
+            // temporary one on either side is not measured and keeps the target's.
+            if !s.temporary && !d.temporary {
+                if d.auto_calc != s.auto_calc {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesAutoCalc);
+                }
+                d.auto_calc = s.auto_calc.clone();
+                d.auto_calc_dropped = s.auto_calc_dropped;
+            }
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;
