@@ -279,3 +279,19 @@ fn a_rejected_header_set_from_a_later_row_reads_nothing() {
         assert!(!got.starts_with("R20;"), "no read before the SetValue: {got}");
     }
 }
+
+/// A later row than the measured places (the third of four): main's reads, nothing before the trigger.
+#[test]
+fn gate_a_client_on_the_third_of_four_rows_keeps_main() {
+    let src = PAGE
+        .replace(
+            "Insert(10);\n        Insert(20);",
+            "Insert(10);\n        Insert(20);\n        Insert(30);\n        Insert(40);",
+        )
+        .replace(
+            "        Log.Take();\n        Ws.Zone",
+            "        Ws.Next();\n        Ws.Next();\n        Log.Take();\n        Ws.Zone",
+        );
+    let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
+    assert_eq!(got.split('|').next(), Some("T;E;R101;"));
+}

@@ -43,11 +43,7 @@ impl Session {
             || ctl.trigger("onvalidate").is_none()
             || self.in_repeater(st, idx)
             || self.has_tree_repeater(st)
-            // A control the client may not write: the SetValue fails, and what BC reads before that is not measured.
-            || ctl.props.iter().any(|(name, value)| {
-                ["editable", "enabled", "visible"].iter().any(|p| name.eq_ignore_ascii_case(p))
-                    && !matches!(value, ir::PropVal::Lit(v) if v.trim().eq_ignore_ascii_case("true"))
-            })
+            || !client_writable(page_of(&engine, st), idx)
         {
             return Ok(());
         }
@@ -131,7 +127,8 @@ impl Session {
     /// keys (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows), or every held
     /// row written back under its key, inserted again or modified in place
     /// (G_Fld_Edit_AGR_H2_S2_Touched_First_UpdF_Shows20Of2Rows):
-    /// two rows with the client on the second after any `CurrPage.Update` or none
+    /// two rows with the client on the second after any `CurrPage.Update` or none (none: not on a page with
+    /// OnAfterGetCurrRecord)
     /// (G_Fld_Edit_AGR_H2_S2_Kept_First_UpdF_Shows20Of2Rows, G_Fld_Edit_AGR_H2_S2_Kept_First_NoUpd_Shows20Of2Rows,
     /// G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT_Shows20Of2Rows), and with `Update(false)` also two with the client on the first
     /// or three with the client on the second (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
@@ -222,4 +219,17 @@ impl Session {
         }
         Ok(true)
     }
+}
+
+/// Whether neither the control nor a group around it declares `Editable`, `Enabled` or `Visible` other than `true`: a
+/// SetValue the client may not do is not a measured route.
+fn client_writable(page: &ir::Page, idx: usize) -> bool {
+    std::iter::successors(Some(idx), |&c| page.controls[c].parent).all(|c| {
+        page.controls[c].props.iter().all(|(name, value)| {
+            !["editable", "enabled", "visible"]
+                .iter()
+                .any(|p| name.eq_ignore_ascii_case(p))
+                || matches!(value, ir::PropVal::Lit(v) if v.trim().eq_ignore_ascii_case("true"))
+        })
+    })
 }
