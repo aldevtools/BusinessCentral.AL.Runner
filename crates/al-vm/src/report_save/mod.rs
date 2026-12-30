@@ -38,7 +38,7 @@ mod fact_run;
 mod fact_selection;
 mod facts;
 mod html_cell;
-mod html_init;
+pub(crate) mod html_init;
 mod lookup;
 
 #[cfg(test)]
@@ -56,6 +56,7 @@ use crate::reports::save_trigger_error::FailedSave;
 use crate::reports::{Inst, SaveTarget, Schema};
 use crate::{Session, Signal};
 use al_builtins::native::AlError;
+use al_builtins::value::Value;
 pub(crate) use cell::Renders;
 use cell::{Answer, Cell, Events};
 pub(crate) use fact_report::{ReportFacts, report_facts as report_facts_of};
@@ -252,7 +253,8 @@ impl Session {
                 mark(row);
                 match row.answer {
                     Answer::FalseAfterInit(_)
-                        if facts.answer == AnswerForm::Statement && facts.selection != Selection::None =>
+                        if facts.answer == AnswerForm::Statement
+                            && !matches!(facts.selection, Selection::None | Selection::SameKind) =>
                     {
                         Err(Signal::unsupported(format!(
                             "{}, {}",
@@ -293,15 +295,15 @@ impl Session {
         }
     }
 
-    /// What a `Report.SaveAs` (static or on a variable) as `format` (not Xml) writes once it runs, or the error of a false
-    /// answer without a run.
+    /// What a `Report.SaveAs` (static or on a variable) as `format` (not Xml) writes once it runs, or its answer without a
+    /// run.
     pub(crate) fn static_or_variable_save(
         &mut self,
         (schema, inst): (&Schema, &Inst),
         call: &FailedSave<'_>,
         (target, save_call): (&SaveTarget, Option<SaveCall>),
         custom: bool,
-    ) -> Result<Result<SaveOutput, AlError>, Signal> {
+    ) -> Result<Result<SaveOutput, Value>, Signal> {
         let Some(format) = Format::from_name(call.format) else {
             return Err(Signal::unsupported(format!(
                 "Report.SaveAs of \"{}\" as {}",
@@ -321,19 +323,12 @@ impl Session {
                 BeforeRun::Discard => SaveOutput::Discard,
                 // A statement raises the error (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Excel).
                 BeforeRun::False(e, after_init) => {
-                    let error = if after_init {
-                        self.init_before_format_error(schema, inst, call, e)?
+                    return if after_init {
+                        self.init_before_format_error((schema, inst), call, e)
                     } else {
-                        Some(e)
-                    };
-                    // `CurrReport.Quit` in OnInitReport: false, and the last error stays as it was.
-                    let Some(e) = error else {
-                        return Ok(Err(self.last_error.clone()));
-                    };
-                    if answer == AnswerForm::Statement {
-                        return Err(Signal::Error(e));
+                        self.format_error(e, call.result_used)
                     }
-                    return Ok(Err(*e));
+                    .map(Err);
                 }
             },
         ))

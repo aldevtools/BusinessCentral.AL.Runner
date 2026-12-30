@@ -400,7 +400,7 @@ fn unsupported_rows(t: &mut Vec<Cell>) {
         ),
         (
             Selection::SameKind,
-            Answer::False(ErrorId::UnsupportedFormat),
+            Answer::FalseAfterInit(ErrorId::UnsupportedFormat),
             Evidence::Kept(SAME_KIND),
         ),
     ] {

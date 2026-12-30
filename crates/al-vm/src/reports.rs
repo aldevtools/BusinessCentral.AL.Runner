@@ -2396,14 +2396,13 @@ impl Session {
             self.dataset_limit_refuses_output(&schema)?;
         }
         // ADR-040 and its amendments: the save table (`report_save`).
-        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+        let mut failed =
+            save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+        failed.quit = quit;
         if format != "Xml" {
             match self.static_or_variable_save((&schema, &inst), &failed, (&target, save_call), custom.is_some())? {
                 Ok(o) => output = o,
-                Err(e) => {
-                    self.last_error = e;
-                    return Ok(Value::Boolean(false));
-                }
+                Err(answer) => return Ok(answer),
             }
         }
         if format == "Excel" && custom.is_some() {
@@ -2462,7 +2461,7 @@ impl Session {
             },
         };
         if quit {
-            return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
+            return self.quit_before_save(&inst, &failed);
         }
         if at == 0 {
             self.report_mark_started(&inst, Started::SaveAs);
@@ -2491,7 +2490,7 @@ impl Session {
         self.report
             .report_preview_pinned
             .push(crate::state::ReportStart::SaveAs);
-        self.push_save_format(&inst, &format, (&target, record_ref), at != 0);
+        self.push_save_format(&inst, &failed);
         let outer_region = std::mem::replace(&mut self.report.format_region, region.as_ref().map(|(r, _)| r.clone()));
         let outer_property = std::mem::replace(
             &mut self.report.region_property,
