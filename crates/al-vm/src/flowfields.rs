@@ -554,7 +554,9 @@ impl Session {
         }
         let calc = f.calc.as_ref().expect("checked by check_calc_field");
         let mut filters = self.calc_filters(rec, calc, stack)?;
-        let set = (calc.table == table).then(|| self.own_table_formula_set(rec, pos)).flatten();
+        let set = (calc.table == table)
+            .then(|| self.own_table_formula_set(rec, pos))
+            .flatten();
         let reads_set = set.is_some();
         filters.extend(set.into_iter().flatten());
         let src_t = self.engine.tables[calc.table].clone().expect("table");

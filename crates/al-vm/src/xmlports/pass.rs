@@ -689,7 +689,12 @@ impl Session {
     }
 
     /// The position (key values) of `row` in the record of table element `n`, where the next row is read from.
-    pub(super) fn xp_row_position(&mut self, inst: &Inst, n: &ir::XmlNode, row: &[Value]) -> Result<Vec<Value>, Signal> {
+    pub(super) fn xp_row_position(
+        &mut self,
+        inst: &Inst,
+        n: &ir::XmlNode,
+        row: &[Value],
+    ) -> Result<Vec<Value>, Signal> {
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
         let key = rec.borrow().key;

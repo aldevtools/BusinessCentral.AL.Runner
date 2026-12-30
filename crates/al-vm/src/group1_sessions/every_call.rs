@@ -226,7 +226,11 @@ impl Session {
     fn filters_flow_filter(&self, rec: &Rec, e: &Entry) -> bool {
         let table = rec.borrow().table as usize;
         let schema = self.engine.program.objects[table].table.as_ref();
-        let flow_filter = |f: &FieldFilter| schema.and_then(|s| s.fields.get(f.field)).is_some_and(|d| d.flow_filter);
+        let flow_filter = |f: &FieldFilter| {
+            schema
+                .and_then(|s| s.fields.get(f.field))
+                .is_some_and(|d| d.flow_filter)
+        };
         e.filters.iter().any(flow_filter)
     }
 
