@@ -413,7 +413,8 @@ fn unsupported_rows(t: &mut Vec<Cell>) {
         };
         t.push(cell(key, answer, Events::NotChecked, evidence));
     }
-    // The statement form raises the same error after OnInitReport; `html_init` keeps refusing the calls not measured.
+    // The statement form raises the same error after OnInitReport; `html_init` keeps refusing the calls not measured, and
+    // marks `report-html-save-init` for the ones it serves (a refused call carries no mark).
     t.push(cell(
         Key {
             answer: Is(AnswerForm::Statement),
@@ -424,7 +425,7 @@ fn unsupported_rows(t: &mut Vec<Cell>) {
         },
         Answer::FalseAfterInit(ErrorId::UnsupportedFormat),
         Events::NotRaised(UNSUPPORTED_EVENTS),
-        Evidence::Awaiting(Assumption::ReportHtmlSaveInit, RDLC_HTML),
+        Evidence::Kept(RDLC_HTML),
     ));
 }
 

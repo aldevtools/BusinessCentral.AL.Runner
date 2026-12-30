@@ -51,8 +51,9 @@ impl Session {
             && (call.result_used || call.plain_stream)
             && measured_report(&self.engine.program, schema.object);
         if measured {
-            // Marked before the run: what the trigger wrote stays also when it raises or quits.
-            if schema.report().on_init.is_some() {
+            // A served statement rests on the cells, and so does a run of OnInitReport: marked before it, since what the
+            // trigger wrote stays also when it raises or quits.
+            if !call.result_used || schema.report().on_init.is_some() {
                 assume(Assumption::ReportHtmlSaveInit);
             }
             match self.report_init(inst) {
