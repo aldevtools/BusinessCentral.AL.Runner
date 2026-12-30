@@ -356,6 +356,12 @@ impl Session {
         Ok(went || shape.row_rule && st.borrow().opened_row_unread || self.opened_on_first_row(st, start)?)
     }
 
+    /// An action starts on a row a served filter kept or went to: `long_view_before_action` reads that row when the server
+    /// stands on another one, so no other owner of that read does (corpus PR 3115, "LT ORW Tests": W_t_kept_21 `R11;R11;A11x11`).
+    pub(in crate::pages) fn opened_row_read_at_action(st: &St) -> bool {
+        Self::on_long_view_call(st) && st.borrow().filter_line.as_ref().is_some_and(|l| l.opened)
+    }
+
     /// The test made only the calls of `more` and read values since the page opened, and now sets the control.
     fn stands_where_opened(&self, st: &St, more: MoreCalls) -> bool {
         st.borrow().cursor == Cursor::Row && !st.borrow().draft && self.var_control_written_after(st, false, more)
