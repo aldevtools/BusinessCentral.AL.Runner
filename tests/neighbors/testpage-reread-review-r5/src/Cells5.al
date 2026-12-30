@@ -278,6 +278,18 @@ codeunit 50123 "R5 Tests"
     procedure VarRunModalInCuCleared() begin Drive(8, true, false); end;
     [Test]
     procedure VarRequestPageInCuCleared() begin Drive(9, true, false); end;
+
+    // Every other cell here fails on main and on the head alike (the report runs behind a Codeunit.Run, so nothing is saved
+    // before the action). One passing test lets the comparison tell that from a run that did nothing.
+    [Test]
+    procedure Control()
+    var
+        Counter: Integer;
+    begin
+        Counter += 1;
+        if Counter <> 1 then
+            Error('control');
+    end;
 }
 
 // A request page handler or report handler is bound. The modify code of "R5 Rec2" holds no report call of its own.
