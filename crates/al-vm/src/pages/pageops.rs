@@ -1137,7 +1137,14 @@ impl Session {
                     return unsupported("Page.SetSelectionFilter: the page's Rec is no record");
                 };
                 if src.borrow().table != dst.borrow().table {
-                    return unsupported("Page.SetSelectionFilter into a record of another table (not pinned)");
+                    // On `CurrPage` and on a page variable, on a row and on none (corpus PR 3022).
+                    assume(Assumption::OwnProcedureBesidePageMethod);
+                    return Err(Signal::Error(Box::new(al_builtins::native::AlError {
+                        message: "The table IDs do not match.".into(),
+                        code: "TableIdMismatch".into(),
+                        code_read_hit: Some(Assumption::OwnProcedureBesidePageMethod),
+                        ..Default::default()
+                    })));
                 }
                 crate::records::write_call_xrec::note_buffer_read(&src, None);
                 // A part on no row whose Rec holds the values its SubPageLink set selects that record: a filter on its key and a
@@ -1402,7 +1409,7 @@ impl Session {
             //   Activate_LiteralInvisible_OpenEdit, corpus:"LT HP Activate Tests"/Activate_ExprInvisible_OpenEdit);
             // - the page of a typed ModalPageHandler (`var P: Page`), with and without Refresh
             //   (corpus:"LT P94 Page Modal"/Activate_InsideModalHandler, corpus:"LT P94 Page Modal"/Activate_InsideModalHandlerRefresh ..Refresh).
-            // A page the test client shows, and a Refresh of an open page whose row triggers would run again, are not pinned.
+            // A shown page: `activate_shown`. A Refresh of an open page whose row triggers would run again is not pinned.
             PageMethod::Activate if method.recv() == PageRecv::Page => {
                 let refresh = matches!(args.first(), Some(Value::Boolean(true)));
                 let (open, typed) = {
@@ -1413,7 +1420,8 @@ impl Session {
                     return Ok(Value::Boolean(true));
                 }
                 if !(typed || self.is_hidden_part(st)) {
-                    return unsupported("Page.Activate on a page the test client shows (not pinned)");
+                    self.activate_shown(st, refresh)?;
+                    return Ok(Value::Boolean(true));
                 }
                 if refresh
                     && [

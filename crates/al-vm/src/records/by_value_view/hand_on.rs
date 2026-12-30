@@ -204,6 +204,74 @@ impl Session {
         }
     }
 
+    /// Corpus PR 3027, P92SetTable.al. The general rule already handles ordinary
+    /// sources. Only the four additional sources pass here, on both sides of the pair.
+    pub(super) fn validate_row_set_table(&self, call: &ByValueCall, source: &Rec) -> bool {
+        use al_builtins::filter::FilterExpr;
+
+        let Some((&object, frame)) = self.frames.last().zip(self.call_stack.last()) else {
+            return false;
+        };
+        let table = &self.engine.program.objects[call.callee];
+        let Some(def) = table.table.as_ref() else { return false };
+        if object != call.callee
+            || frame.event
+            || call.receiver
+            || !std::ptr::eq(frame.instance, Rc::as_ptr(call.instance))
+            || !self.test_codeunit_code_at(1)
+            || !def.extensions.is_empty()
+            || self.engine.events.any_subscriber_of(object)
+        {
+            return false;
+        }
+        let caller = &table.routines[frame.routine];
+        let Some(field) = caller.field else { return false };
+        let callee = &table.routines[call.routine];
+        if !caller.is_trigger
+            || !caller.name.eq_ignore_ascii_case("OnValidate")
+            || def.fields[field].ty != RtType::Integer
+            || def.keys[0].contains(&field)
+            || callee.local
+            || !normal_field(Some(def), field)
+            || callee.is_trigger
+            || callee.by_var.as_slice() != [false, false]
+            || callee.locals[..2]
+                .iter()
+                .any(|local| local.ty != RtType::Record(call.callee as u32, false))
+            || !self.hand_on_routines_plain(call)
+        {
+            return false;
+        }
+        let instance = call.instance.borrow();
+        let Some(Value::Record(rec)) = table.rec_slot.and_then(|slot| instance.globals.get(slot)) else {
+            return false;
+        };
+        let handle = Rc::as_ptr(rec) as usize;
+        if !self.sole_validate_from_al_at(handle, self.call_stack.len() - 1)
+            || !self.sole_validate_run(handle).is_some_and(|run| run.with_value)
+            || self.pages.page_events_running != 0
+            || !self.every_page_holding_rec(rec, |_| false)
+        {
+            return false;
+        }
+        let measured = |row: &Rec| {
+            let state = row.borrow();
+            state.row_source.is_validation_pair()
+                && !state.temporary
+                && !state.request_page_source
+                && !state.change_company_called
+                && state.key == 0
+                && state.ascending
+                && state.filter_group == 0
+                && self.hand_on_view(&state, HandOn::OwnRec(RowOrigin::ValidateStatement), false)
+                && matches!(state.filters.as_slice(), [f] if f.group == 0
+                    && def.keys[0].contains(&f.field)
+                    && matches!(def.fields[f.field].ty, RtType::Code(_))
+                    && matches!(&f.expr, FilterExpr::Range(Some(from), Some(to)) if f.equal_ends.is_none() && from.identical(to)))
+        };
+        measured(rec) && measured(source)
+    }
+
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]
     /// names under `by-value-hand-on-view`. Every cell gives the copy a fresh view (ByValueHandOnView.al header: `gs={} grp=0
     /// ... key=Id asc=Yes`). Every fact by equality:
