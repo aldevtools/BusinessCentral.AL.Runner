@@ -499,10 +499,7 @@ mod tests {
             parse_in_namespace("<a xmlns=\"urn:n\"><b/></a>", ns, &[]),
             Ok(InNamespace::Tree(_))
         ));
-        assert_eq!(
-            parse_in_namespace("<a><b/></a>", ns, &[]),
-            Ok(elsewhere(""))
-        );
+        assert_eq!(parse_in_namespace("<a><b/></a>", ns, &[]), Ok(elsewhere("")));
         assert_eq!(
             parse_in_namespace("<a xmlns=\"urn:o\"/>", ns, &[]),
             Ok(elsewhere("urn:o"))
