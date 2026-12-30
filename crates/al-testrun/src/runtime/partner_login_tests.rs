@@ -4,17 +4,34 @@ use super::app_outcomes_tests::{OutcomesAndHits, outcomes_and_hits_with};
 use super::*;
 
 /// System Application's login code (app `dep`, publisher Microsoft): "System Initialization Impl." raises
-/// "System Initialization".OnAfterLogin from Company Triggers OnCompanyOpenCompleted; `isolated` is the event's third
-/// IntegrationEvent argument.
-fn sys(isolated: bool) -> String {
+/// "System Initialization".OnAfterLogin from Company Triggers OnCompanyOpenCompleted, after a write of its own, and then
+/// runs `stop`; `isolated` is the event's third IntegrationEvent argument.
+fn login_code(isolated: bool, stop: &str) -> String {
     format!(
-        "codeunit 150 \"System Initialization\" {{ procedure Raise() begin OnAfterLogin(); end;
+        "table 154 \"Sys Log\" {{ fields {{ field(1; No; Integer) {{ }} }} }}
+        codeunit 150 \"System Initialization\" {{ procedure Raise() begin OnAfterLogin(); end;
             [IntegrationEvent(false, false, {isolated})] procedure OnAfterLogin() begin end; }}
         codeunit 151 \"System Initialization Impl.\" {{
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
-            local procedure InitCompany() var S: Codeunit \"System Initialization\"; begin S.Raise(); end; }}
+            local procedure InitCompany() var S: Codeunit \"System Initialization\"; H: Codeunit \"Sys Halt\"; L: Record \"Sys Log\";
+            begin if L.Insert() then; S.Raise(); {stop} end; }}
+        codeunit 153 \"Sys Halt\" {{ [TryFunction] procedure Halt() begin Debugger.Deactivate(); end; }}
+        "
+    )
+}
+
+/// Microsoft's login code that the runner refuses, so that the second run (`second_login.rs`) does not open and every
+/// test keeps the first run's result: what most tests here are for. `Halt` is a TryFunction because the runner refuses
+/// what one reaches when it runs, not before (`blocked_site`); the condition lets the install sessions' login end.
+const REFUSES: &str = "if Session.GetExecutionContext() = ExecutionContext::Normal then H.Halt();";
+
+/// [`login_code`] that [`REFUSES`], and a SingleInstance codeunit of the same app.
+fn sys(isolated: bool) -> String {
+    format!(
+        "{}
         codeunit 152 \"Sys Cache\" {{ SingleInstance = true; var N: Integer; procedure Set() begin N := 1; end;
-            procedure Bump() begin N += 1; end; procedure Get(): Integer begin exit(N); end; }}"
+            procedure Bump() begin N += 1; end; procedure Get(): Integer begin exit(N); end; }}",
+        login_code(isolated, REFUSES)
     )
 }
 
@@ -94,6 +111,70 @@ fn run_codeunit(
 
 fn run(login: &str) -> OutcomesAndHits {
     run_with("Probe", login, TESTS, false, TestIsolation::Codeunit)
+}
+
+/// The apps of the second run's tests: Microsoft's login code that runs `stop` at its end, and a partner app whose holder
+/// `Lazy` (with a record global, so a login subscriber's fill is refused) is filled on first use by the app's setup-ask
+/// subscriber or by its login subscriber (the shape of corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk).
+fn lazy_apps(stop: &str) -> [String; 2] {
+    let lazy = "codeunit 60920 Lazy { SingleInstance = true; var From: Text; O: Record Other;
+            procedure Fill(Who: Text) begin if From = '' then From := Who; end;
+            procedure Get(): Text begin exit(From); end; }
+        codeunit 60921 \"Lazy Ask\" {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+            local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+            var L: Codeunit Lazy; begin L.Fill('ask'); end; }";
+    let login = partner("var L: Codeunit Lazy; begin L.Fill('login'); end;");
+    [login_code(false, stop), format!("{login}\n{lazy}")]
+}
+
+/// A test codeunit `T` with `tests`, after install code.
+fn lazy_tests(tests: &str) -> String {
+    format!(
+        "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
+        codeunit 60912 T {{ Subtype = Test; {tests} }}"
+    )
+}
+
+const READS_LAZY: &str =
+    "[Test] procedure Reads() var L: Codeunit Lazy; begin if L.Get() <> 'ask' then Error('from %1', L.Get()); end;";
+const READS_NOTHING: &str = "[Test] procedure Nothing() begin end;";
+
+fn run_lazy(stop: &str, tests: &[&str]) -> OutcomesAndHits {
+    let [sys, partner] = lazy_apps(stop);
+    outcomes_and_hits_with(
+        &[
+            ("dep", &[], &sys),
+            ("dep2", &["dep"], &partner),
+            ("main", &["dep2"], &lazy_tests(&tests.concat())),
+        ],
+        &[("dep", "Microsoft"), ("dep2", "Probe")],
+        "T",
+        TestIsolation::Codeunit,
+    )
+}
+
+// Al-runner issue 10624, the refused test after and before one that sees nothing of the login: only the refused one takes
+// its result, and the entry, from the second run.
+#[test]
+fn only_the_test_refused_on_a_partner_holder_comes_from_the_second_run() {
+    for tests in [[READS_NOTHING, READS_LAZY], [READS_LAZY, READS_NOTHING]] {
+        let (o, hits) = run_lazy("", &tests);
+        assert_eq!(o.len(), 2, "{o:?}");
+        assert!(o.iter().all(|(_, o)| *o == Outcome::Pass), "{o:?}");
+        assert_eq!(marks(&hits, "Reads"), ["partner-login-through-microsoft"], "{hits:?}");
+        assert!(marks(&hits, "Nothing").is_empty(), "{hits:?}");
+    }
+}
+
+// Microsoft's login code does not run to its end: the first run's report stands, with one row a test.
+#[test]
+fn a_second_run_that_does_not_open_leaves_the_first_report() {
+    let (o, hits) = run_lazy(REFUSES, &[READS_NOTHING, READS_LAZY]);
+    assert_eq!(o.len(), 2, "{o:?}");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(not_run_for(&o[1].1, "changed it before the first test"), "{o:?}");
+    assert!(hits.is_empty(), "{hits:?}");
 }
 
 fn not_run_for(o: &Outcome, why: &str) -> bool {
