@@ -9,7 +9,8 @@
 //! served in any place of the key, and more than one, beside stored fields (assumption `flowfield-lookup-key-order`).
 //! Other FlowField kinds after another key field or beside a second FlowField are refused, and so is a range filter on a
 //! Code lookup under a key served by that assumption (issue 12244). So is a lookup of a Code field stored as a number
-//! (issue 12277).
+//! (issue 12277). `ReadIsolation`, `LockTable`, `Get` and `Find` run under every such key (assumption
+//! `flowfield-lookup-key-isolation`).
 //!
 //! the rows of a record keyed on a row-dependent FlowField, sorted by its value. Entry
 //! points: `runs`, `scan_flowfield_key`, `measured_lookup_key`, `write_on_lookup_key`.
@@ -98,6 +99,60 @@ impl Session {
             && t.keys[rec.borrow().key]
                 .iter()
                 .all(|&p| calc(p).is_none() || matches!(t.fields[p].ty, RtType::Code(_)))
+    }
+
+    /// `ReadIsolation`, read or set, and `LockTable()` change no row, order or value read on a record sorted by a
+    /// [`Session::measured_lookup_key`]; only what `ReadIsolation` reads back changes (assumption
+    /// `flowfield-lookup-key-isolation`, corpus-pr3013:"RIF Call Order Tests"; each type in
+    /// corpus-pr3013:"RIF Read Tests"). Not measured in a page background task; after a read see
+    /// [`Session::lock_call_measured`].
+    fn isolation_on_lookup_key(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<bool, Signal> {
+        let measured_form = match method {
+            RecordOp::ReadIsolation => true,
+            RecordOp::LockTable => args.is_empty(),
+            _ => false,
+        };
+        if !measured_form {
+            return Ok(false);
+        }
+        let t = self.table(rec)?;
+        let measured = self.pages.bg_worker.is_none()
+            && self.measured_lookup_key(rec, &t)
+            && self.lock_call_measured(method, rec, &t, args);
+        if measured {
+            assume(Assumption::FlowfieldLookupKeyIsolation);
+        }
+        Ok(measured)
+    }
+
+    /// The assumption under which `Get`, and `Find` without an argument or with `=`, `=>`, `=<`, `>` or `<`, run on a
+    /// [`Session::measured_lookup_key`]: the looked up values decide the place of a row and nothing else does, neither
+    /// their type nor their number (corpus-pr3013:"RIF Read Tests"/NoIsolation_NextFromRow), and `Find` starts at the
+    /// values in the buffer (corpus-pr3013:"RIF Matrix Tests"). Under Code lookups all but
+    /// `=<` are measured by corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads, in a page
+    /// background task too. `None` for any other method, form or key.
+    fn row_read_on_lookup_key(&self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Option<Assumption> {
+        let up_to = matches!(args, [Value::Text(w)] if w.as_str() == "=<");
+        let measured_form = match (method, args) {
+            (RecordOp::Get, _) | (RecordOp::Find, []) => true,
+            (RecordOp::Find, [Value::Text(w)]) => up_to || matches!(w.as_str(), "=" | "=>" | ">" | "<"),
+            _ => false,
+        };
+        if !measured_form || !self.measured_lookup_key(rec, t) {
+            return None;
+        }
+        let code_form = self.code_lookup_key(rec, t) && !(method == RecordOp::Find && up_to);
+        // `Find` starts from the buffer; only a Code lookup key has cells for a start after `SetPosition`.
+        let placed = method == RecordOp::Get
+            // What [`FindOnly`] leaves, and a start on a moved or positioned row, were measured only for the Code form.
+            || (code_form
+                || rec.borrow().key_walk.find_only.is_none()
+                    && matches!(self.place_in_buffer(rec, t), Place::Read | Place::NeverRead))
+                && self.find_from_measured_place(rec, t, args);
+        match code_form {
+            true => placed.then_some(Assumption::FlowfieldLookupKeyOrder),
+            false => (placed && self.pages.bg_worker.is_none()).then_some(Assumption::FlowfieldLookupKeyIsolation),
+        }
     }
 
     /// [`Asked::KeyWalk`] when `field` is a lookup of the measured lookup key of `rec` and an AL call walks the rows
@@ -216,8 +271,9 @@ impl Session {
     /// BC finds nothing there, after a find of one primary key through a RecordRef
     /// (corpus-pr3024:"REC KLC Tests"/Equal_Ref_View_Blank) and from a Record or a RecordRef whose primary key was
     /// assigned in code, though the row's looked up value is blank too (corpus-pr3013:"RIF Matrix Tests"/Blank_CodeKey and
-    /// its Integer, Text and Boolean siblings; assumption `flowfield-lookup-key-order`). Through a RecordRef an earlier
-    /// read does not count: not measured here. False after a `SetPosition` ([`Place::Positioned`]).
+    /// its Integer, Text and Boolean siblings; assumption `flowfield-lookup-key-order`). After a measured read BC finds
+    /// the row, through a RecordRef too (corpus-pr3013:"RIF Matrix Tests"). False after a `SetPosition`
+    /// ([`Place::Positioned`]).
     pub(super) fn unmeasured_equal_answer(
         &self,
         method: RecordOp,
@@ -234,7 +290,8 @@ impl Session {
         }
         let by_ref = empty_find_origin::FindVia::of(self, rec) == empty_find_origin::FindVia::RecordRef;
         Ok(match self.place_in_buffer(rec, &t) {
-            Place::Read | Place::ReadThenChanged if !by_ref => None,
+            Place::Read => None,
+            Place::ReadThenChanged if !by_ref => None,
             Place::Positioned => Some(false),
             _ => self.lookups_blank(rec, &t).then_some(true),
         })
@@ -291,13 +348,14 @@ impl Session {
         }
     }
 
-    /// Whether a `Find` with `args` under a Code lookup key starts from a measured place.
+    /// Whether a `Find` with `args` under a lookup key starts from a measured place.
     fn find_from_measured_place(&self, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
         match self.place_in_buffer(rec, t) {
-            // `>` and `<` after any write of the table are not measured either, the variable's own included: corpus
-            // PR 3024, "REC KPK Find Tests", has only the forms with `=` after a write.
+            // `>`, `<` and `=<` after a write of the table do not run, the variable's own included: corpus PR 3024,
+            // "REC KPK Find Tests", has `>` and `<` after no write, and `=<` only after a `Modify` of a key field,
+            // which the write counts do not tell from an insert or a delete.
             Place::Read => {
-                !matches!(args, [Value::Text(w)] if matches!(w.as_str(), ">" | "<"))
+                !matches!(args, [Value::Text(w)] if matches!(w.as_str(), ">" | "<" | "=<"))
                     || !self.table_written_since_read(t, &rec.borrow().key_walk.stand)
             }
             Place::NeverRead => true,
@@ -338,14 +396,14 @@ impl Session {
     }
 
     /// A row that a read by itself loads under a lookup key carries the lookup's value, as the rows of the key's walk do,
-    /// and `Next` goes on from it. `Get` runs under Code lookups only
-    /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads). `GetBySystemId` of a Record or a
+    /// and `Next` goes on from it. `Get` runs by [`Session::row_read_on_lookup_key`]. `GetBySystemId` of a Record or a
     /// RecordRef runs under every [`Session::measured_lookup_key`] (assumption `flowfield-lookup-key-order`). With a
     /// lookup source that may not be read, the row stays loaded and the lookup's read error is raised, as measured.
     pub(crate) fn read_lookup_key_values(
         &mut self,
         method: RecordOp,
         rec: &Rec,
+        args: &[Value],
         answer: &Result<Value, Signal>,
     ) -> Result<(), Signal> {
         // `Count` and `IsEmpty` with a filter on a FlowField, where the lookup source may not be read. BC counts under a
@@ -370,13 +428,15 @@ impl Session {
         }
         let t = self.table(rec)?;
         let measured = match method {
-            RecordOp::GetBySystemId => self.measured_lookup_key(rec, &t),
-            _ => self.code_lookup_key(rec, &t),
+            RecordOp::GetBySystemId => self
+                .measured_lookup_key(rec, &t)
+                .then_some(Assumption::FlowfieldLookupKeyOrder),
+            _ => self.row_read_on_lookup_key(method, rec, &t, args),
         };
-        if !measured {
+        let Some(assumption) = measured else {
             return Ok(());
-        }
-        assume(Assumption::FlowfieldLookupKeyOrder);
+        };
+        assume(assumption);
         let row = rec.borrow().fields.to_vec();
         // A denied source leaves the row loaded, and `Next` goes on from it
         // (corpus-pr3024:"REC GBM Walk Tests"/SourceNotReadable_GetAndFindEquals_RaiseAndNextGoesOn).
@@ -389,12 +449,12 @@ impl Session {
             r.fields[p] = row[p].clone();
         }
         drop(r);
-        self.stamp_lookup_walk(rec, &t, false);
+        self.stamp_row_read(method, rec, &t);
         Ok(())
     }
 
     /// The CalcFormula of the field at a position of `t`, `None` for a stored field.
-    fn calc_of<'a>(&'a self, t: &TableDef) -> impl Fn(usize) -> Option<&'a al_ir::CalcFormula> + use<'a> {
+    pub(super) fn calc_of<'a>(&'a self, t: &TableDef) -> impl Fn(usize) -> Option<&'a al_ir::CalcFormula> + use<'a> {
         let schema = self.engine.program.objects[t.object as usize].table.as_ref();
         move |p| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref())
     }
@@ -596,8 +656,9 @@ impl Session {
     }
 
     /// Whether `method` runs on a record marked with `why` besides [`runs`], because its key is a lookup key: the
-    /// `Delete` that a trigger calls while its `Validate` or `Modify` runs, `SetAutoCalcFields` and, under Code lookups,
-    /// the methods of [`Session::runs_on_code_lookup_key`] (assumption `flowfield-lookup-key-order`).
+    /// `Delete` that a trigger calls while its `Validate` or `Modify` runs, `SetAutoCalcFields`, under Code lookups
+    /// the methods of [`Session::runs_on_code_lookup_key`] (assumption `flowfield-lookup-key-order`), and those of
+    /// [`Session::isolation_on_lookup_key`] and [`Session::row_read_on_lookup_key`].
     pub(super) fn runs_on_lookup_key(
         &mut self,
         method: RecordOp,
@@ -609,7 +670,23 @@ impl Session {
             return Ok(false);
         }
         let in_write = method == RecordOp::Delete && self.lookup_write.as_ref().is_some_and(|w| Rc::ptr_eq(w, rec));
-        Ok(in_write || self.auto_calc_on_lookup_key(method, rec) || self.runs_on_code_lookup_key(method, rec, args)?)
+        if in_write
+            || self.auto_calc_on_lookup_key(method, rec)
+            || self.runs_on_code_lookup_key(method, rec, args)?
+            || self.isolation_on_lookup_key(method, rec, args)?
+        {
+            return Ok(true);
+        }
+        let t = self.table(rec)?;
+        let Some(assumption) = self.row_read_on_lookup_key(method, rec, &t, args) else {
+            return Ok(false);
+        };
+        // `Find` selects rows by the filters, where the key's own walk refuses the same range.
+        if method == RecordOp::Find {
+            self.refuse_range_beyond_ascii(rec, &t)?;
+        }
+        assume(assumption);
+        Ok(true)
     }
 
     /// The methods that run on a record whose lookup key holds Code lookups and stored fields, each in the form measured
@@ -634,17 +711,11 @@ impl Session {
             | RecordOp::GetPosition
             | RecordOp::SetPosition
             | RecordOp::RecordId
-            | RecordOp::Get
             | RecordOp::CalcSums
             | RecordOp::Mark
             | RecordOp::MarkedOnly
             | RecordOp::Rename => true,
             RecordOp::FilterGroup => args.is_empty(),
-            RecordOp::Find => match args {
-                [] => true,
-                [Value::Text(which)] => matches!(which.as_str(), "=" | "=>" | ">" | "<"),
-                _ => false,
-            },
             // Without the trigger and without new primary key fields.
             RecordOp::Delete | RecordOp::DeleteAll => matches!(args, [] | [Value::Boolean(false)]),
             RecordOp::ModifyAll => matches!(args, [_, _] | [_, _, Value::Boolean(false)]),
@@ -655,14 +726,11 @@ impl Session {
             return Ok(false);
         }
         let t = self.table(rec)?;
-        if !self.code_lookup_key(rec, &t) || method == RecordOp::Find && !self.find_from_measured_place(rec, &t, args) {
+        if !self.code_lookup_key(rec, &t) {
             return Ok(false);
         }
         // These select rows by the filters, where the key's own walk refuses the same range.
-        if matches!(
-            method,
-            RecordOp::CalcSums | RecordOp::ModifyAll | RecordOp::DeleteAll | RecordOp::Find
-        ) {
+        if matches!(method, RecordOp::CalcSums | RecordOp::ModifyAll | RecordOp::DeleteAll) {
             self.refuse_range_beyond_ascii(rec, &t)?;
         }
         assume(Assumption::FlowfieldLookupKeyOrder);

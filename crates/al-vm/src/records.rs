@@ -2431,7 +2431,7 @@ impl Session {
         if unmeasured.is_some() && unmeasured == answer {
             return unsupported(format!("Record.{}(): {why}", method.name()));
         }
-        self.read_lookup_key_values(method, rec, &r)?;
+        self.read_lookup_key_values(method, rec, args, &r)?;
         r
     }
 

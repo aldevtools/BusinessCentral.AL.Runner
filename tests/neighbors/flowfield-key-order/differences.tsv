@@ -1,7 +1,7 @@
 # One row per test whose outcome differs between main and this branch. Sources are BC cells:
 # "LT FKO Tests" (corpus PR 2491), "REC CKF Tests" (corpus PR 2957), the order and write cells of corpus PR 2964. The LKN
 # rows are the shapes next to them.
-LKN Route Tests::GetTable_Normal_Get	REFUSED Record.Get(): after SetCurrentKey on a FlowField
+LKN Route Tests::GetTable_Normal_Get	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order corpus PR 3013 (open): GetTable keeps the key, then Get reads the row
 LKN Route Tests::GetTable_Normal_Insert	REFUSED Record.Insert(): after SetCurrentKey on a FlowField
 LKN Route Tests::GetTable_Normal_Delete	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
 LKN Route Tests::GetTable_Normal_Rename	REFUSED Record.Rename(): after SetCurrentKey on a FlowField
@@ -86,7 +86,7 @@ LKN Method Tests::DateTimeLookupKey_TestField_NotRun	REFUSED Record.TestField():
 LKN Method Tests::DeleteAllWithTrigger_NotRun	REFUSED Record.DeleteAll(): after SetCurrentKey on a FlowField
 LKN Method Tests::FieldError_NotRun	REFUSED Record.FieldError(): after SetCurrentKey on a FlowField
 LKN Method Tests::FilterGroupSet_NotRun	REFUSED Record.FilterGroup(): after SetCurrentKey on a FlowField
-LKN Method Tests::FindOtherWay_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+LKN Method Tests::FindOtherWay_NotRun	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): the Find forms under a lookup key read from the buffer of a measured read
 LKN Method Tests::ModifyAllWithTrigger_NotRun	REFUSED Record.ModifyAll(): after SetCurrentKey on a FlowField
 REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_Names_LoopGoesOn	ASSUMED flowfield-lookup-key-order corpus PR 2988 (merged, newer than the pin): a measured record method on a Code lookup key
 REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_OnValidateReadsNamesAndTestField_ReadsEveryRowOnce	ASSUMED flowfield-lookup-key-order corpus PR 2988 (merged, newer than the pin): a measured record method on a Code lookup key
@@ -237,6 +237,7 @@ FAW Tests::FindWithoutArgument_AfterSetReadAndSourceWrite_NotRun	REFUSED the ord
 FAW Tests::FindEqual_AfterSetReadAndSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
 FAW Tests::FindEqualGreater_AfterSetReadAndSourceWrite_NotRun	REFUSED the order of the rows by the FlowField ByRank of key ByRank:
 FAW Tests::FindEqualThatAnswersFalse_ThenNext_ReadsTheRowsOfNow	ASSUMED flowfield-lookup-key-order corpus PR 3024 (open): Next after a Find that answers false, BC 28.5
+LKN Method Tests::CodeAndDateTimeLookupKey_Get_NotRun	ASSUMED flowfield-lookup-key-isolation,ran-after-refused-step corpus PR 3013 (open): Get under a key with two lookups reads the row
 FUB Tests::FindEqual_AssignedKeyOnAFilledRow_AnswersFalse	ASSUMED flowfield-lookup-key-order corpus PR 3013 (open): Find from an assigned key, BC 28.5
 FUB Tests::FindEqualGreater_AssignedKeyOnABlankRow_FindsIt	ASSUMED flowfield-lookup-key-order corpus PR 3013 (open): Find from an assigned key, BC 28.5
 FUB Tests::FindEqual_BlankRowAfterARead_FindsIt	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): Find after a read under a Code lookup key

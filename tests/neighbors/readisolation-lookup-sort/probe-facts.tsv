@@ -1,0 +1,83 @@
+# axis	value	cell
+isolation level	none	corpus-pr3013:"RIF Read Tests"/NoIsolation_FindEnds
+isolation level	ReadCommitted	corpus-pr3013:"RIF Read Tests"/ReadCommitted_FindEnds
+isolation level	ReadUncommitted	corpus-pr3013:"RIF Read Tests"/ReadUncommitted_FindEnds
+isolation level	RepeatableRead	corpus-pr3013:"RIF Read Tests"/RepeatableRead_FindEnds
+isolation level	UpdLock	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
+isolation level	Default	corpus-pr3013:"RIF Read Tests"/Default_FindEnds
+read method	FindFirst FindLast Find('-') Find('+')	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
+read method	FindSet Next(-1) FindSet(true)	corpus-pr3013:"RIF Read Tests"/UpdLock_Loops
+read method	Next Next(2) Find('=') Find('>') Find('<')	corpus-pr3013:"RIF Read Tests"/UpdLock_NextFromRow
+read method	IsEmpty Count Get	corpus-pr3013:"RIF Read Tests"/UpdLock_IsEmptyCountGet
+lookup type	Date	corpus-pr3013:"RIF Read Tests"/DateFirst_ReadCommitted
+lookup type	Code	corpus-pr3013:"RIF Read Tests"/CodeFirst_ReadCommitted
+lookup type	Integer	corpus-pr3013:"RIF Read Tests"/IntegerFirst_ReadCommitted
+lookup type	Text	corpus-pr3013:"RIF Read Tests"/TextFirst_ReadCommitted
+lookup type	Decimal	corpus-pr3013:"RIF Read Tests"/DecimalFirst_ReadCommitted
+lookup type	Boolean	corpus-pr3013:"RIF Read Tests"/BooleanFirst_ReadCommitted
+lookup position	first	corpus-pr3013:"RIF Read Tests"/DateFirst_ReadCommitted
+lookup position	after two stored fields	corpus-pr3013:"RIF Read Tests"/DateMiddle_ReadCommitted
+direction	ascending, SetAscending on lookup, Ascending(false)	corpus-pr3013:"RIF Read Tests"/BooleanMiddle_ReadCommitted
+call order	before SetCurrentKey	corpus-pr3013:"RIF Call Order Tests"/IsolationBeforeSetCurrentKey
+call order	between key and filters	corpus-pr3013:"RIF Call Order Tests"/IsolationBetweenKeyAndFilters
+call order	after filters	corpus-pr3013:"RIF Read Tests"/ReadCommittedThenFindLast
+call order	after a read	corpus-pr3013:"RIF Call Order Tests"/IsolationAfterFindFirst_ThenNext
+call order	inside a FindSet loop	corpus-pr3013:"RIF Call Order Tests"/IsolationChangedInsideFindSetLoop
+call order	before a second SetCurrentKey	corpus-pr3013:"RIF Call Order Tests"/SetCurrentKeyAgainAfterIsolation
+call order	before Reset	corpus-pr3013:"RIF Call Order Tests"/ResetAfterIsolation
+way to lock	LockTable before key	corpus-pr3013:"RIF Call Order Tests"/LockTableBeforeKey
+way to lock	LockTable after key	corpus-pr3013:"RIF Call Order Tests"/LockTableAfterKey
+way to lock	ReadIsolation assignment	corpus-pr3013:"RIF Call Order Tests"/IsolationAssigned
+transfer	Copy	corpus-pr3013:"RIF Call Order Tests"/CopyOfRecordWithIsolation
+transfer	RecordRef.GetTable then RecordRef.ReadIsolation	corpus-pr3013:"RIF Call Order Tests"/RecordRefIsolationAfterGetTable
+transaction	open write	corpus-pr3013:"RIF Call Order Tests"/IsolationBeforeSetCurrentKey
+transaction	after Commit	corpus-pr3013:"RIF Call Order Tests"/CommitAfterSeed_UpdLock
+SetAutoCalcFields	set	corpus-pr3013:"RIF Call Order Tests"/AutoCalcFields_ReadCommitted
+filter on lookup field	SetRange	corpus-pr3013:"RIF Call Order Tests"/FilterOnLookupField_ReadCommitted
+write between reads	source changed in loop	corpus-pr3013:"RIF Call Order Tests"/UpdLock_HeaderModifiedInLoop
+write between reads	source changed after FindFirst	corpus-pr3013:"RIF Call Order Tests"/UpdLock_HeaderModifiedAfterFindFirst
+write between reads	row modified in loop	corpus-pr3013:"RIF Call Order Tests"/UpdLock_LineModifiedInLoop
+write between reads	source changed, read again	corpus-pr3013:"RIF Call Order Tests"/UpdLock_HeaderModifiedThenReadAgain
+temporary record	yes	NOT MEASURED not in this probe
+second session holding a lock	yes	NOT MEASURED a standalone test cannot reach it reliably
+lookup fields in the key	two	corpus-pr3013:"RIF Matrix Tests"/PositionedReads_EveryStart
+lookup in a table extension	yes	corpus-pr3013:"RIF Matrix Tests"/PositionedReads_EveryStart
+write through RecordRef	yes	NOT MEASURED not in this probe
+temporary record	no	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
+lookup fields in the key	one	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
+lookup in a table extension	no	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
+second session holding a lock	no	corpus-pr3013:"RIF Read Tests"/UpdLock_FindEnds
+lookup type	DateTime	corpus-pr3013:"RIF Matrix Tests"/PositionedReads_EveryStart
+buffer Find starts from	never read	corpus-pr3013:"RIF Matrix Tests"/FreshBuffer_FindAtOrBefore
+buffer Find starts from	measured read	corpus-pr3013:"RIF Matrix Tests"/AfterGet_FindAfter
+buffer Find starts from	find of one primary key	corpus-pr3024:"REC KLC Tests"/Find_Ref_No_EqualGreater
+buffer Find starts from	fields of another variable	NOT MEASURED no cell copies a buffer
+buffer Find starts from	assigned after a read	NOT MEASURED not in this probe
+buffer Find starts from	read under another key	NOT MEASURED not in this probe
+own table written after the read, before Find('>'), Find('<') or Find('=<')	yes	NOT MEASURED to refuse: corpus PR 3024 has only Find('=<') after a Modify of a key field, and the write counts do not tell it from an insert
+own table written after the read, before Find('>'), Find('<') or Find('=<')	no	corpus-pr3013:"RIF Matrix Tests"/AfterGet_FindAfter
+lock after a read: key type	Code	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: key type	Integer	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_IntegerKey
+lock after a read: key type	Text	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_TextKey
+lock after a read: key type	Decimal	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_DecimalKey
+lock after a read: key type	Boolean	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_BooleanKey
+lock after a read: key type	DateTime	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_DateTimeKey
+lock after a read: key type	Date	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_DateKey
+lock after a read: key type	stored-then-Date	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_StoredThenDateKey
+lock after a read: call	LockTable()	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: call	UpdLock	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: call	ReadCommitted	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: call	ReadUncommitted	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: call	read	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: call	RepeatableRead	NOT MEASURED not in this probe
+lock after a read: call	Default	NOT MEASURED not in this probe
+lock after a read: read before	FindFirst	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: read before	FindSet	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: read before	FindLast	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: read before	Get	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: read before	Find('-')	NOT MEASURED not in this probe
+lock after a read: variable	Record	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: variable	RecordRef	NOT MEASURED not in this probe
+lock after a read: write or Next before the call	none	corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey
+lock after a read: write or Next before the call	write	NOT MEASURED not in this probe
+lock after a read: write or Next before the call	Next	NOT MEASURED not in this probe

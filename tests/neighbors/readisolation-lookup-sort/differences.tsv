@@ -1,0 +1,36 @@
+# Sources are the BC cells of corpus PR 3013 ("RIF Read Tests", "RIF Call Order Tests").
+RIN Tests::DateKey_Get_Find_Next	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order corpus PR 3013 (open): Get and Find(=) under a Date lookup read the row and Next goes on
+RIN Tests::DateKey_RecordRefFindEquals	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order corpus PR 3013 (open): GetTable keeps the key, then Find(=) as on the record
+RIN Tests::Reported_StoredThenDateLookup_ReadCommitted_FindLast	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order corpus PR 3013 (open): ReadCommitted changes no row under a Date lookup
+RIN Session Tests::LookupKey_LockTable_Commit_StartSession	ASSUMED flowfield-lookup-key-isolation,ran-after-refused-step corpus PR 3013 (open): after Commit the lock under a lookup key leaves no open write, so StartSession runs
+RIN Session Tests::LookupKey_UpdLockRead_Commit_StartSession	ASSUMED flowfield-lookup-key-isolation,ran-after-refused-step corpus PR 3013 (open): after Commit the lock under a lookup key leaves no open write, so StartSession runs
+RIN Session Tests::LookupKey_LockTable_StartSession	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+RIN Session Tests::LookupKey_RepeatableRead_StartSession	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+RIN Session Tests::LookupKey_UpdLockRead_StartSession	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+RIN Tests::BooleanLookup_FindEqualsAssignedKey	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::BooleanLookup_GetAndFinds	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): Get and Find under this lookup key read the row
+RIN Tests::BooleanLookup_RecordRefFindEqualsAfterFindFirst	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): Get and Find under this lookup key read the row
+RIN Tests::DateTimeLookup_GetAndFinds	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): Get and Find under this lookup key read the row
+RIN Tests::ExtensionLookup_GetAndFinds	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): Get and Find under this lookup key read the row
+RIN Tests::TwoLookups_GetAndFinds	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): Get and Find under this lookup key read the row
+RIN Tests::DateTimeLookup_ReadIsolation	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): ReadIsolation changes no row under this lookup key
+RIN Tests::TwoLookups_ReadIsolation	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): ReadIsolation changes no row under this lookup key
+RIN Tests::ExtensionLookup_LockTable	ASSUMED flowfield-lookup-key-isolation,ran-after-refused-step corpus PR 3013 (open): a lock under a lookup of a table extension changes no row
+RIN Tests::ExtensionLookup_ReadIsolation	ASSUMED flowfield-lookup-key-isolation,ran-after-refused-step corpus PR 3013 (open): a lock under a lookup of a table extension changes no row
+RIN Tests::DateTimeLookup_FindGreaterAfterAnotherVariableWrote	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::DateKey_FindEqualsGreater	ASSUMED flowfield-lookup-key-isolation corpus PR 3013 (open): Find('=>') under a Date lookup reads from the buffer
+RIN Tests::DateKey_FindWithoutArgument	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order corpus PR 3013 (open): after an assigned primary key BC raises the same does-not-exist error
+RIN Tests::DateKey_GetBySystemId	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): GetBySystemId under a lookup key
+RIN Tests::DateKey_LockTableInFindSetLoop	REFUSED Record.LockTable(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::DateKey_ReadIsolationInFindSetLoop	REFUSED Record.ReadIsolation(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::DateKey_Get_LockTable_FindEquals	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): after Get and a lock, Find(=) reads the row and Next goes on
+RIN Tests::DateTimeKey_Get_LockTable_FindEquals	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): after Get and a lock, Find(=) reads the row
+RIN Tests::CodeKey_FindGreaterAfterSourceModify	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::CodeKey_FindGreaterAfterOwnModify	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::CodeKey_FindGreaterAfterInsert	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::CodeKey_FindGreaterAfterDelete	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::CodeKey_FindAtOrBeforeAfterDelete	REFUSED Record.Find(): after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned
+RIN Tests::DateKey_RecordRef_FindFirst_ReadIsolation_Next	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 2988 (open): a RecordRef.ReadIsolation ends what FindFirst left, and Next reads on from the row as after any method that ends it
+RIN Tests::DateTimeKey_FindLast_ReadIsolationRead_Next	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): a read of ReadIsolation after FindLast keeps the walk
+RIN Tests::DateTimeKey_FindSet_LockTable_Next	ASSUMED flowfield-lookup-key-isolation,flowfield-lookup-key-order,ran-after-refused-step corpus PR 3013 (open): LockTable after FindSet keeps the walk
+RIN Tests::DateTimeKey_RecordRef_FindFirst_LockTable_Next	REFUSED the order of the rows by the FlowField Changed At

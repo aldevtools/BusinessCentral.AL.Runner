@@ -6,12 +6,15 @@
 //!
 //! So `Next` runs only from a stamp ([`al_builtins::key_walk::Stamp`]) that a measured read left on the variable. Reading
 //! a row ends the stamp (`Session::load`), and so does every method that is not in [`stands`]: a route nobody thought of
-//! loses the stamp, and `Next` keeps the answer it had before the assumption.
+//! loses the stamp, and `Next` keeps the answer it had before the assumption. `ReadIsolation` and `LockTable()` are in it
+//! only directly after a measured read on a Record ([`Stamp::lock_kept`]).
 //!
 //! Entry points: `lookup_walk_before`, `lookup_walk_after`, `stamp_lookup_walk`.
 
 use super::flowfield_key::Place;
 use super::*;
+use crate::bg_readisolation_lock::ISOLATION_READ_COMMITTED;
+use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use al_builtins::key_walk::{FindOnly, KeyWalk, Stamp, Stand};
 
 /// What the call under way starts from, for [`Session::lookup_walk_after`].
@@ -45,9 +48,24 @@ enum Stands {
     Dropped,
 }
 
-/// The keep list. A name in brackets is the cell of a `Next` after the method.
-fn stands(method: RecordOp, args: &[Value]) -> Stands {
+/// The keep list. A name in brackets is the cell of a `Next` after the method. `lock_kept`: [`Stamp::lock_kept`].
+fn stands(method: RecordOp, args: &[Value], lock_kept: bool) -> Stands {
     match method {
+        // `ReadIsolation`, read or set to one of these levels, and `LockTable()` change nothing in the next step:
+        // corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey (and one test per key type).
+        RecordOp::ReadIsolation
+            if lock_kept
+                && matches!(
+                    args,
+                    [] | [Value::Option(
+                        ISOLATION_READ_UNCOMMITTED | ISOLATION_READ_COMMITTED | ISOLATION_UPDLOCK,
+                        _
+                    )]
+                ) =>
+        {
+            Stands::Kept
+        }
+        RecordOp::LockTable if lock_kept && args.is_empty() => Stands::Kept,
         // No cell sets the filter group between a read and `Next`.
         RecordOp::FilterGroup if !args.is_empty() => Stands::Dropped,
         // `Next` and `Modify` have their own rules ([`Session::lookup_walk_after`]).
@@ -117,6 +135,7 @@ impl Session {
                     writes,
                     rollbacks: self.rollbacks,
                     point: true,
+                    lock_kept: false,
                 })),
                 own_moved: false,
                 source_written: false,
@@ -209,7 +228,8 @@ impl Session {
             r.key_walk.stand.stamp = None;
             return;
         }
-        match stands(method, args) {
+        let lock_kept = (r.key_walk.stand.stamp.as_deref()).is_some_and(|s| s.lock_kept);
+        match stands(method, args, lock_kept) {
             Stands::Kept => {}
             Stands::Turned => r.key_walk.forward = None,
             Stands::Dropped => {
@@ -233,6 +253,8 @@ impl Session {
             return;
         }
         if let Some(op) = RecordOp::from_name(method) {
+            // No cell has `ReadIsolation` or `LockTable` on a RecordRef after a read.
+            Self::set_lock_kept(rec, false);
             Self::method_on_walk(op, rec, args);
         }
     }
@@ -265,6 +287,14 @@ impl Session {
             };
         let before = equal.then(|| rec.borrow().key_walk.turned());
         let find_only = self.find_only_after(method, rec, t, args);
+        // No cell has a write between the read and `ReadIsolation` or `LockTable()`.
+        if matches!(method, RecordOp::ReadIsolation | RecordOp::LockTable) {
+            let unwritten =
+                (rec.borrow().key_walk.stand.stamp.as_deref()).is_some_and(|s| self.stamp_unwritten(rec, t, s));
+            if !unwritten {
+                Self::set_lock_kept(rec, false);
+            }
+        }
         Self::method_on_walk(method, rec, args);
         if find_only.is_some() {
             return Ok(WalkFrom::FindOnly(KeyWalk {
@@ -309,6 +339,10 @@ impl Session {
     ) {
         match from {
             WalkFrom::Next(mut walk) => {
+                // No cell has `ReadIsolation` or `LockTable()` after a `Next`.
+                if let Some(stamp) = walk.stand.stamp.as_deref_mut() {
+                    stamp.lock_kept = false;
+                }
                 let stepped = one_step(args) && matches!(done, Ok(Value::Integer(1)));
                 let mut r = rec.borrow_mut();
                 if !stepped || !goes_forward(&walk, &r) {
@@ -351,6 +385,45 @@ impl Session {
                     rec.borrow_mut().set_read_of_key_walk();
                 }
             }
+        }
+        // `Get` has no answer to look at here: it stamps in its own fill ([`Session::stamp_row_read`]).
+        let read = matches!(method, RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast);
+        if read && !matches!(done, Err(_) | Ok(Value::Boolean(false))) {
+            self.lock_kept_after_read(rec);
+        }
+    }
+
+    /// The stamp of a row that `method` filled into `rec`, with no walk set up.
+    pub(super) fn stamp_row_read(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) {
+        self.stamp_lookup_walk(rec, t, false);
+        if method == RecordOp::Get {
+            self.lock_kept_after_read(rec);
+        }
+    }
+
+    /// After `FindFirst`, `FindSet`, `FindLast` or `Get`, the reads with a cell for a `ReadIsolation` or `LockTable()`
+    /// after them, none in a page background task (corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_DateKey).
+    fn lock_kept_after_read(&self, rec: &Rec) {
+        if self.pages.bg_worker.is_none() {
+            Self::set_lock_kept(rec, true);
+        }
+    }
+
+    /// Whether `ReadIsolation` or `LockTable()` may run on what `rec` holds. A read of the level changes nothing. A set or a
+    /// lock on the state of a served read runs only where [`stands`] keeps the walk and nothing was written since
+    /// (corpus-pr3013:"RIF Lock After Read Tests"/LockAfterRead_CodeKey). No cell has another one, so it keeps its refusal.
+    pub(super) fn lock_call_measured(&self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
+        if method == RecordOp::ReadIsolation && args.is_empty() {
+            return true;
+        }
+        (rec.borrow().key_walk.stand.stamp.as_deref())
+            .is_none_or(|s| self.stamp_unwritten(rec, t, s) && stands(method, args, s.lock_kept) == Stands::Kept)
+    }
+
+    /// [`Stamp::lock_kept`] of the stamp of `rec`, when it has one.
+    fn set_lock_kept(rec: &Rec, kept: bool) {
+        if let Some(stamp) = rec.borrow_mut().key_walk.stand.stamp.as_deref_mut() {
+            stamp.lock_kept = kept;
         }
     }
 
