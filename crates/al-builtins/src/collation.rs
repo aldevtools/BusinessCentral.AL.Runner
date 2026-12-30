@@ -3,20 +3,13 @@
 //!
 //! Three levels, as in a UCA collation: letters compare by base letter first (`a` before `b`
 //! whatever the case, punctuation before digits before letters, a space before a letter); an accent
-//! comes next (`a` before `ä`); the case comes last (`a` before `A`). Equality is not decided here:
-//! two texts are equal only when they are the same characters.
+//! comes next (`a` before `ä`); the case comes last (`a` before `A`).
 //!
-//! Only ASCII and the accented Latin-1 letters have weights. `compare` refuses anything else; the total order of keys
-//! (`compare_total`) puts it after every weighted letter, by code point, and a read whose answer rests on `Æ` or `æ`
-//! there refuses unless it is the assumed shape (`ae_order_measured`). The order of two different accents on the same letter
-//! is not pinned either.
-//!
-//! Text order for `<`, `>`, `<=` and `>=` (`compare`), and the key order of text values
-//! (`compare_key`, `text_key_order`; `text_value_key_order` picks the Text key order, where `Æ` sorts
-//! as `AE`, assumption `text-key-ae-sorts-as-ae`). `ae_order_measured` says which texts with `Æ`/`æ`
-//! that order covers, `ae_decides_order` and `ae_equality_open` whether an order or an equality of
-//! two texts rests on a letter outside it; `fold_accents` reads a text with its accents ignored.
-//! Entry points: `compare`, `text_key_order`, `text_value_key_order`.
+//! The operators (`compare`) know ASCII and the accented Latin-1 letters and refuse anything else, and two different accents
+//! on one letter. The order of the database (`text_key_order`: keys, ranges and comparisons of a filter, `compare_query`) knows
+//! every letter of the one table `ACCENTED`, `þ`, and `ß`, `Æ` and `Œ` as two letters; it puts any other character after them, by
+//! code point. `same_spelling` is the database's equality; `fold_accents` reads a text with its accents ignored.
+//! Entry points: `compare`, `text_key_order`, `code_filter_order`, `compare_query`, `same_spelling`.
 
 use std::cmp::Ordering;
 
@@ -29,17 +22,29 @@ const SYMBOLS: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 /// value. A double quote before a comma agrees with corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey.
 const KEY_SYMBOLS: &str = " !\"#$%&()*,./:;?@[\\]^_`{|}~+<=>";
 
-/// Accented Latin-1 letters and the base letter they fold to.
+/// The letters with an accent, in the order of the keys, and the base letter each sorts next to: `a A á Á à À`. The one table
+/// of accented letters. `Å`, `É`, `Ñ`, `Ö` and `Ø` are pinned by corpus:"Filter Collation Nordic"/SortOrder_Database_TextAndCodeKey, the
+/// rest is assumption `latin-accent-order`.
 const ACCENTED: &[(&str, char)] = &[
-    ("àáâãäå", 'a'),
-    ("ç", 'c'),
-    ("èéêë", 'e'),
-    ("ìíîï", 'i'),
+    ("áàâäãå", 'a'),
+    ("ćčç", 'c'),
+    ("đð", 'd'),
+    ("éèêë", 'e'),
+    ("ıíìîï", 'i'),
+    ("ł", 'l'),
     ("ñ", 'n'),
-    ("òóôõö", 'o'),
-    ("ùúûü", 'u'),
+    ("óòôöõø", 'o'),
+    ("š", 's'),
+    ("úùûü", 'u'),
     ("ýÿ", 'y'),
+    ("ž", 'z'),
 ];
+
+/// The letters of [`ACCENTED`] the AL operators and an `@` filter do not know.
+const KEY_ONLY: &str = "ćčđðıłøšž";
+
+/// The capital and small letters whose place in a key corpus:"Filter Collation Nordic" pins.
+const PINNED: &str = "ÅåÉéÑñÖöØøßÆæŒœ";
 
 #[derive(Clone, Copy, Default)]
 struct Weight {
@@ -54,68 +59,80 @@ struct Weight {
 enum Rule {
     /// The AL operators: a character without a weight is refused, `ø` and `ß` too.
     Operator,
-    /// The rows of a query: as the operators, with the letters `ø` and `ß` and the accents of [`accent_rank`].
-    Query,
     /// Keys and filters: total, with the symbols of [`KEY_SYMBOLS`].
     Key,
+    /// The key order without what assumption `latin-accent-order` adds: [`KEY_ONLY`] letters have no weight and accents sort by
+    /// code point. Only asked whether an answer of [`Rule::Key`] rests on the assumption.
+    Unassumed,
 }
 
-/// The letter a character is weighed as and how often: `ß` is two `s` in the database's order
-/// (corpus:"Filter Collation Nordic"/SortOrder_Database_TextAndCodeKey: `Straße` with `Strasse`).
-fn spelled(c: char, rule: Rule) -> (char, usize) {
-    if c == 'ß' && rule != Rule::Operator {
-        ('s', 2)
-    } else {
-        (c, 1)
-    }
+/// The two letters a character is spelled as in the database's order: `Straße` ties with `Strasse`, `Ærø` with `AErø`, `Œ` with `OE`
+/// (corpus:"Filter Collation Nordic"/SortOrder_Database_TextAndCodeKey, corpus:"Filter Collation Nordic"/Equality_Database_Expansions).
+fn spelled(c: char) -> Option<(char, char)> {
+    Some(match c {
+        'ß' => ('s', 's'),
+        'Æ' => ('A', 'E'),
+        'æ' => ('a', 'e'),
+        'Œ' => ('O', 'E'),
+        'œ' => ('o', 'e'),
+        _ => return None,
+    })
 }
 
-/// The place of an accented letter among the accents of its base letter: by code point, but `á` before `à` (assumption
-/// `latin-accent-order`).
-fn accent_rank(c: char) -> char {
-    match c {
-        'á' => 'à',
-        'à' => 'á',
-        c => c,
-    }
+/// The characters of `t`, each of [`spelled`] as its two letters.
+fn spelling(t: &str) -> impl Iterator<Item = char> + Clone + '_ {
+    t.chars().flat_map(|c| {
+        let (first, second) = spelled(c).map_or((c, None), |(x, y)| (x, Some(y)));
+        std::iter::once(first).chain(second)
+    })
+}
+
+/// Whether the database calls two texts equal: the same characters, or the same once [`spelled`]. `ß` is `ss` and not `SS`, so a
+/// Code, which holds `SS`, never has the tie of `ß` (corpus:"Filter Collation Nordic"/Equality_Database_Expansions; the Code side
+/// is assumption `latin-accent-order`).
+pub fn same_spelling(a: &str, b: &str) -> bool {
+    a == b || (!(a.is_ascii() && b.is_ascii()) && spelling(a).eq(spelling(b)))
 }
 
 /// The order of two different accents on one letter; `None` when `rule` does not know it.
 fn accent_order(p: char, q: char, rule: Rule) -> Option<Ordering> {
-    let measured = |set: &str| set.contains(p) && set.contains(q);
-    let query = measured("áàäå") || measured("öø");
-    if rule == Rule::Operator || (rule == Rule::Query && !query) {
-        return None;
+    let rank = |c: char| ACCENTED.iter().find_map(|(set, _)| set.chars().position(|x| x == c));
+    match rule {
+        Rule::Operator => None,
+        Rule::Key => Some(rank(p).cmp(&rank(q))),
+        Rule::Unassumed => Some(p.cmp(&q)),
     }
-    if rule == Rule::Query || measured("áà") {
-        crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
-    }
-    Some(accent_rank(p).cmp(&accent_rank(q)))
+}
+
+/// The first-level place of a small ASCII letter; the place after it is free for a letter of its own (`þ`).
+fn letter_place(c: char) -> u32 {
+    2000 + 2 * (c as u32 - 'a' as u32)
 }
 
 fn weight(c: char, rule: Rule) -> Result<Weight, String> {
-    let total = rule == Rule::Key;
+    let total = rule != Rule::Operator;
     let lower: char = c.to_lowercase().next().unwrap_or(c);
     let upper = c != lower;
-    // `Ø` is an accented `O` to the database: corpus:"Filter Collation Nordic"/SortOrder_Database_TextAndCodeKey (`Øre`
-    // between `Oeuvre` and `Oslo`).
-    if lower == 'ø' && rule != Rule::Operator {
+    let known = match rule {
+        Rule::Key => true,
+        Rule::Operator => !KEY_ONLY.contains(lower),
+        Rule::Unassumed => lower == 'ø' || !KEY_ONLY.contains(lower),
+    };
+    if let Some((_, base)) = ACCENTED.iter().find(|(set, _)| known && set.contains(lower)) {
         return Ok(Weight {
-            primary: 2000 + ('o' as u32 - 'a' as u32),
+            primary: letter_place(*base),
             accent: Some(lower),
             upper,
         });
     }
-    if let Some((_, base)) = ACCENTED.iter().find(|(set, _)| set.contains(lower)) {
+    if lower.is_ascii_lowercase() || (lower == 'þ' && rule == Rule::Key) {
         return Ok(Weight {
-            primary: 2000 + (*base as u32 - 'a' as u32),
-            accent: Some(lower),
-            upper,
-        });
-    }
-    if lower.is_ascii_lowercase() {
-        return Ok(Weight {
-            primary: 2000 + (lower as u32 - 'a' as u32),
+            // `Þ` is a letter of its own between `T` and `U` (assumption `latin-accent-order`).
+            primary: if lower == 'þ' {
+                letter_place('t') + 1
+            } else {
+                letter_place(lower)
+            },
             accent: None,
             upper,
         });
@@ -162,28 +179,55 @@ pub fn compare(a: &str, b: &str) -> Result<Ordering, String> {
     compare_with(a, b, Rule::Operator)
 }
 
-/// [`compare`] for the rows of a query, which the database orders: `ø` and `ß` have a weight too, and the accents of
-/// [`accent_order`] an order.
-pub fn compare_query(a: &str, b: &str) -> Result<Ordering, String> {
-    compare_with(a, b, Rule::Query)
+/// Whether the key order places this character: ASCII, an accented letter, a [`spelled`] one or `þ`.
+fn placed(c: char) -> bool {
+    c.is_ascii() || spelled(c).is_some() || weight(c, Rule::Key).is_ok_and(|w| w.primary < 100_000)
 }
 
-/// The order of a Code value and the Code bound of a range or a comparison filter: the key order, for ASCII and the letters
-/// measured there: `Å`, `É`, `Ñ`, `Ö`, `Ø`, `ß` (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges) and `Ä`, `Á`,
-/// `À` (assumption `latin-accent-order`, marked where the order differs from the code points). `None` for a text with
-/// another letter.
-pub fn code_filter_order(a: &str, b: &str) -> Option<Ordering> {
+/// Whether `t` holds a letter that has its place from assumption `latin-accent-order`.
+fn holds_assumed(t: &str) -> bool {
+    !t.is_ascii() && t.chars().any(|c| !c.is_ascii() && !PINNED.contains(c) && placed(c))
+}
+
+fn assume_letters() {
+    crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
+}
+
+/// The order of the rows of a query, which the database orders: the key order (assumption `latin-accent-order`, marked where
+/// [`compare`] gives another answer or none). A character without a weight is refused, and so are two texts that differ only in
+/// how a letter is [`spelled`]: whether a query groups them is not measured.
+pub fn compare_query(a: &str, b: &str) -> Result<Ordering, String> {
+    let main = compare(a, b);
+    if a == b {
+        return main;
+    }
+    for c in a.chars().chain(b.chars()).filter(|c| c.is_ascii() || !placed(*c)) {
+        weight(c, Rule::Operator)?;
+    }
+    let order = text_key_order(a, b);
+    if order == Ordering::Equal && same_spelling(a, b) {
+        return Err(format!("grouping of {a} and {b} (not measured)"));
+    }
+    if main != Ok(order) {
+        assume_letters();
+    }
+    Ok(order)
+}
+
+/// The order of a Code value and the Code bound of a range or a comparison filter: the key order
+/// (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges, SetRange_Temporary_Ranges; the letters it does not hold are
+/// assumption `latin-accent-order`, marked where the order differs from `unassumed`, the answer without it). `None` for a text
+/// with a letter that has no place.
+pub fn code_filter_order(a: &str, b: &str, unassumed: impl Fn() -> Option<Ordering>) -> Option<Ordering> {
     if a.is_ascii() && b.is_ascii() {
         return Some(text_key_order(a, b));
     }
-    let known = |t: &str| t.chars().all(|c| c.is_ascii() || "ÅÉÑÖØßÄÁÀ".contains(c));
-    if !known(a) || !known(b) {
+    if !a.chars().chain(b.chars()).all(placed) {
         return None;
     }
     let order = text_key_order(a, b);
-    let assumed = |t: &str| t.contains(['Ä', 'Á', 'À']);
-    if (assumed(a) || assumed(b)) && order != a.cmp(b) {
-        crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
+    if (holds_assumed(a) || holds_assumed(b)) && unassumed() != Some(order) {
+        assume_letters();
     }
     Some(order)
 }
@@ -216,120 +260,28 @@ pub fn compare_key(a: &str, b: &str) -> Ordering {
     };
     compare_total(&rest(a), &rest(b))
         .then_with(|| marks(a).cmp(&marks(b)))
-        .then_with(|| a.cmp(b))
+        .then_with(|| spelling(a).cmp(spelling(b)))
 }
 
-/// [`compare_key`] for a Text key whose values hold the capital `Æ`: it sorts as `AE`, and two texts that tie that way keep
-/// the order of [`compare_key`] on the texts as written (assumption `text-key-ae-sorts-as-ae`, al-runner issue 8195: `Ærø`
-/// between `a*b?` and `Alpha`). The small `æ` keeps its place after every weighted letter.
-pub fn compare_text_key_expanded(a: &str, b: &str) -> Ordering {
-    let expanded = |t: &str| t.replace('Æ', "AE");
-    compare_key(&expanded(a), &expanded(b)).then_with(|| compare_key(a, b))
-}
-
-/// Whether a text holds the letter `Æ` or `æ`: outside the Text key order of assumption `text-key-ae-sorts-as-ae` their order is
-/// not measured, and the code point order main gave is shown wrong for a Text field (al-runner issue 8195).
+/// Whether a text holds the letter `Æ` or `æ`: a min or max FlowField over it is not measured.
 pub fn holds_ae(t: &str) -> bool {
     t.contains(['Æ', 'æ'])
 }
 
-/// Whether the order of `t` among other texts is measured where it holds `Æ` or `æ`: only the capital `Æ` in a Text value of
-/// a normal record, compared with another Text value (assumption `text-key-ae-sorts-as-ae`, al-runner issue 8195, measured on
-/// a normal table). The small `æ`, a Code value and a temporary record are not measured: the order main gives them is
-/// shown wrong for a Text field by the same issue. A read of rows the store wrote refuses where its answer rests on such an
-/// order ([`ae_decides_order`], al-data memory/held_cols.rs). Rows of a virtual table or of a restored database are not
-/// noted by the store and not checked: they keep this order.
-pub fn ae_order_measured(t: &str, text_value: bool, normal_record: bool) -> bool {
-    !holds_ae(t) || (text_value && normal_record && t.chars().filter(|c| matches!(c, 'Æ' | 'æ')).all(|c| c == 'Æ'))
-}
-
-/// Whether the key order of the text values `a` and `b` ([`text_value_key_order`]) rests on a letter `Æ` or `æ` whose order
-/// is not measured ([`ae_order_measured`]), so BC's order of the two may differ from it. The order is decided at the first place
-/// where the first-level weights of the two texts differ (`compare_key`: trailing blanks, the hyphen and the apostrophe do not
-/// count there; a Text key reads the capital `Æ` as `AE`). It rests on such a letter when, at that place or before it, a letter
-/// `Æ` or `æ` of a text outside the measured shape stands against another letter of the other. Where both texts hold the same letters up to that place,
-/// BC weighs them alike, whatever their weight: the answer is the one main gives.
-pub fn ae_decides_order(a: &str, b: &str, both_text: bool, normal_record: bool) -> bool {
-    if !holds_ae(a) && !holds_ae(b) {
-        return false;
-    }
-    let measured = |t: &str| ae_order_measured(t, both_text, normal_record);
-    if measured(a) && measured(b) {
-        return false;
-    }
-    let expand = both_text && (a.contains('Æ') || b.contains('Æ'));
-    // Each letter the first level compares, with the letter `Æ` or `æ` it comes from when the order of that letter in this text
-    // is not measured (the capital `Æ` of a text in the measured shape is the assumed `AE`).
-    let letters = |t: &str| {
-        let open = !measured(t);
-        let mut out: Vec<(char, Option<char>)> = Vec::with_capacity(t.len());
-        for c in t.trim_end_matches(' ').chars().filter(|c| !matches!(c, '-' | '\'')) {
-            match c {
-                'Æ' if expand => out.extend([('A', open.then_some(c)), ('E', open.then_some(c))]),
-                'Æ' | 'æ' => out.push((c, Some(c))),
-                'ß' => out.extend([('s', None); 2]),
-                _ => out.push((c, None)),
-            }
-        }
-        out
-    };
-    let primary = |c: char| weight(c, Rule::Key).map_or(u32::MAX, |w| w.primary);
-    for (x, y) in letters(a).iter().zip(&letters(b)) {
-        if x.1 != y.1 {
-            return true;
-        }
-        if primary(x.0) != primary(y.0) {
-            return false;
-        }
-    }
-    false
-}
-
-/// Whether two texts that main holds different could be equal to BC: they differ only where a letter `Æ` or `æ` stands against
-/// `AE` or `ae`, or in the case of these letters. Their equality is not measured (al-runner issue 8195 measures an order).
-/// Texts without these letters keep main's exact equality.
-pub fn ae_equality_open(a: &str, b: &str) -> bool {
-    let (a, b) = (a.trim_end_matches(' '), b.trim_end_matches(' '));
-    if a == b || (!holds_ae(a) && !holds_ae(b)) {
-        return false;
-    }
-    ae_fold(a) == ae_fold(b)
-}
-
-/// `t` as [`ae_equality_open`] compares it: without trailing blanks, `Æ` and `æ` written `ae`, in lower case.
-pub fn ae_fold(t: &str) -> String {
-    t.trim_end_matches(' ').replace(['Æ', 'æ'], "ae").to_lowercase()
-}
-
-/// Whether some text makes [`ae_equality_open`] true against `x`: `x` holds `Æ` or `æ`, or `ae` in any case. Every other value
-/// keeps main's equality against every text.
-pub fn ae_equality_reachable(x: &str) -> bool {
-    holds_ae(x) || x.to_lowercase().contains("ae")
-}
-
-/// `t` with each accented letter of [`ACCENTED`] replaced by its base letter, in its case: the text as a filter that ignores
-/// accents reads it (al-runner issue 8196, title: BC ignores accents under `@`).
+/// `t` with each accented letter of [`ACCENTED`] (not of [`KEY_ONLY`]) replaced by its base letter, in its case: the text as a
+/// filter that ignores accents reads it (al-runner issue 8196, title: BC ignores accents under `@`).
 pub fn fold_accents(t: &str) -> String {
     t.chars()
         .map(|c| {
             let lower = c.to_lowercase().next().unwrap_or(c);
-            match ACCENTED.iter().find(|(set, _)| set.contains(lower)) {
+            let set_of = |(set, _): &&(&str, char)| set.contains(lower) && !KEY_ONLY.contains(lower);
+            match ACCENTED.iter().find(set_of) {
                 Some((_, base)) if c == lower => *base,
                 Some((_, base)) => base.to_ascii_uppercase(),
                 None => c,
             }
         })
         .collect()
-}
-
-/// The key order of two text values: [`text_field_key_order`] when both are Text values, [`text_key_order`] when either is a
-/// Code value (the one place that decides it, for the store's key order and for a filter's ranges and comparisons).
-pub fn text_value_key_order(a: &str, b: &str, both_text: bool) -> Ordering {
-    if both_text {
-        text_field_key_order(a, b)
-    } else {
-        text_key_order(a, b)
-    }
 }
 
 /// The primary weight and the upper-case flag of an ASCII character, `None` for one without a weight.
@@ -385,16 +337,25 @@ fn compare_ascii(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
 
 /// The weights of a text whose characters all have one, with no allocation.
 fn weights(t: &str, rule: Rule) -> impl Iterator<Item = Weight> + Clone + '_ {
-    t.chars().flat_map(move |c| {
-        let (c, times) = spelled(c, rule);
-        std::iter::repeat_n(weight(c, rule).unwrap_or_default(), times)
-    })
+    spelling(t).map(move |c| weight(c, rule).unwrap_or_default())
 }
 
 fn compare_general(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
-    if rule != Rule::Key {
+    let order = compare_levels(a, b, rule)?;
+    // An answer the key order gave before assumption `latin-accent-order` does not rest on it.
+    if rule == Rule::Key
+        && (holds_assumed(a) || holds_assumed(b))
+        && compare_levels(a, b, Rule::Unassumed) != Ok(order)
+    {
+        assume_letters();
+    }
+    Ok(order)
+}
+
+fn compare_levels(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
+    if rule == Rule::Operator {
         for c in a.chars().chain(b.chars()) {
-            weight(spelled(c, rule).0, rule)?;
+            weight(c, rule)?;
         }
     }
     let (wa, wb) = (weights(a, rule), weights(b, rule));
@@ -419,9 +380,9 @@ fn compare_general(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
             return Ok(if x.upper { Ordering::Greater } else { Ordering::Less });
         }
     }
-    // Only `ß` against `ss` is left. BC ties the two (corpus:"Filter Collation Nordic"/Equality_Database_Expansions `eqSharpS`);
-    // two keys stay two here, `ß` first, as main keeps them.
-    Ok(b.cmp(a))
+    // Texts that are the same once spelled tie; the primary key then decides (corpus:"Filter Collation Nordic"/
+    // SortOrder_Database_TextAndCodeKey: `Straße` before `Strasse`, `ÆRØ` before `AERØ`).
+    Ok(spelling(a).cmp(spelling(b)))
 }
 
 /// A text as keys and queries compare it: without its trailing spaces (U+0020 only; tab and non-breaking space count).
@@ -487,21 +448,6 @@ pub fn text_key_order(a: &str, b: &str) -> Ordering {
     compare_key(a, b)
 }
 
-/// The key order of two values of a Text field: [`text_key_order`], except that a capital `Æ` sorts as `AE`
-/// ([`compare_text_key_expanded`], assumption `text-key-ae-sorts-as-ae`, al-runner issue 8195). A Code key
-/// and a Text value against a Code value keep [`text_key_order`].
-fn text_field_key_order(a: &str, b: &str) -> Ordering {
-    if a.contains('Æ') || b.contains('Æ') {
-        let (a, b) = (without_trailing_blanks(a), without_trailing_blanks(b));
-        if a == b {
-            return Ordering::Equal;
-        }
-        crate::assumptions::assume(crate::assumptions::Assumption::TextKeyAeSortsAsAe);
-        return compare_text_key_expanded(a, b);
-    }
-    text_key_order(a, b)
-}
-
 #[cfg(test)]
 mod tests {
     use super::compare;
@@ -543,7 +489,7 @@ mod tests {
         }
         for a in &texts {
             for b in &texts {
-                for rule in [super::Rule::Operator, super::Rule::Query, super::Rule::Key] {
+                for rule in [super::Rule::Operator, super::Rule::Key] {
                     if a == b {
                         continue;
                     }

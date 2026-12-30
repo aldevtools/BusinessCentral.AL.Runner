@@ -112,15 +112,25 @@ impl FilterExpr {
         };
         // A Text field's value against a bound of a range or a comparison: the collation order of the keys, letters without
         // regard to case first (corpus:"LT UC Quoted Values" SetView_FilterGreaterB `view_txt_plain_ids`,
-        // PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>). Equality stays exact.
+        // PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>).
         let ord = |x: &Value| match (v, x) {
-            (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => Some(
-                crate::collation::text_value_key_order(a, b, matches!(x, Value::Text(_))),
-            ),
+            (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+                Some(crate::collation::text_key_order(a, b))
+            }
             // A Code field's value: the same order (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges,
             // corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `codeRangeAtoB`, `codeRangeOtoP`).
             (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
-                crate::collation::code_filter_order(a, b).or_else(|| cmp(x))
+                crate::collation::code_filter_order(a, b, || cmp(x)).or_else(|| cmp(x))
+            }
+            _ => cmp(x),
+        };
+        // Equality is exact, but a letter ties with its two-letter spelling: `Straße` finds `Strasse`
+        // (corpus:"Filter Collation Nordic"/Equality_Database_Expansions).
+        let eq = |x: &Value| match (v, x) {
+            (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b))
+                if !a.has_marker() && !b.has_marker() && crate::collation::same_spelling(a, b) =>
+            {
+                Some(Ordering::Equal)
             }
             _ => cmp(x),
         };
@@ -132,8 +142,8 @@ impl FilterExpr {
                         .as_ref()
                         .is_none_or(|h| matches!(ord(h), Some(Ordering::Equal | Ordering::Less)))
             }
-            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) => cmp(x) == Some(Ordering::Equal),
-            FilterExpr::Ne(x) => matches!(cmp(x), Some(Ordering::Less | Ordering::Greater)),
+            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) => eq(x) == Some(Ordering::Equal),
+            FilterExpr::Ne(x) => matches!(eq(x), Some(Ordering::Less | Ordering::Greater)),
             FilterExpr::Lt(x) => ord(x) == Some(Ordering::Less),
             FilterExpr::Le(x) => matches!(ord(x), Some(Ordering::Less | Ordering::Equal)),
             FilterExpr::Gt(x) => ord(x) == Some(Ordering::Greater),
