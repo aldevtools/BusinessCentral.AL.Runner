@@ -363,7 +363,11 @@ impl Session {
             let unwritten = !self.store.has_uncommitted();
             // The save of a page before an action of another page, with no row written yet: the report runs where a cell has it
             // (`pages/modify_code_reports.rs`). Only the page's own Modify started the write; the transaction goes on.
-            if unwritten && !differs && !self.tx.open.locks.any() && self.report_held_beside_action(schema.object as u32, call) {
+            if unwritten
+                && !differs
+                && !self.tx.open.locks.any()
+                && self.report_held_beside_action(schema.object as u32, call)
+            {
                 return Ok(false);
             }
             self.pages.stopped_before_any_write = unwritten;

@@ -160,7 +160,8 @@ impl Session {
                 return false;
             }
         }
-        let handler = self.has_page_handler(UiKind::RequestPage, object) || self.has_page_handler(UiKind::Report, object);
+        let handler =
+            self.has_page_handler(UiKind::RequestPage, object) || self.has_page_handler(UiKind::Report, object);
         let held = match (behind_run, handler) {
             (true, false) => true,
             (true, true) => matches!(call, ReportCall::StaticRun | ReportCall::StaticRunModal),
@@ -168,7 +169,10 @@ impl Session {
             (false, true) => false,
         };
         if held && handler {
-            self.pages.beside_action = Some(BesideAction { handled: true, ..beside });
+            self.pages.beside_action = Some(BesideAction {
+                handled: true,
+                ..beside
+            });
         }
         held
     }

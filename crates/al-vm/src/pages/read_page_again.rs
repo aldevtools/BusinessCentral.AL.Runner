@@ -199,16 +199,19 @@ impl Session {
             let Some(link) = page_of(&engine, st).controls[control].part_link.as_ref() else {
                 continue;
             };
-            let found = self.link_filters(st, control, &part, link).and_then(|(filters, fields)| {
-                let probe = Rc::new(RefCell::new(self.page_rec(&part).borrow().clone()));
-                {
-                    let mut p = probe.borrow_mut();
-                    p.filters.retain(|f| f.group != LINK_GROUP || !fields.contains(&f.field));
-                    p.filters.extend(filters);
-                }
-                self.ret_used = true;
-                self.record_op(RecordOp::Count, &probe, &mut [])
-            });
+            let found = self
+                .link_filters(st, control, &part, link)
+                .and_then(|(filters, fields)| {
+                    let probe = Rc::new(RefCell::new(self.page_rec(&part).borrow().clone()));
+                    {
+                        let mut p = probe.borrow_mut();
+                        p.filters
+                            .retain(|f| f.group != LINK_GROUP || !fields.contains(&f.field));
+                        p.filters.extend(filters);
+                    }
+                    self.ret_used = true;
+                    self.record_op(RecordOp::Count, &probe, &mut [])
+                });
             all = found.map(|n| !matches!(n, Value::Integer(0)));
             if !matches!(all, Ok(true)) {
                 break;
