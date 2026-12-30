@@ -20,25 +20,32 @@ Nb Mock Graph Sku::Neighbor_CurrentBeforeMoveNext	REFUSED Current of a walk that
 Nb Mock Graph Sku::Neighbor_NullUnitsInAParameter	REFUSED DotNet Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo.Enabled on a variable
 Nb Mock Graph Sku::Neighbor_NullUnitsInAVariable	REFUSED DotNet Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo.Enabled on a variable
 Nb Mock Graph Sku::Neighbor_TwoServicePlansWalk	REFUSED a walk over a collection of the in-memory Graph with more than one item
-# A destination that no cell measured (a global, a `var` parameter, an assigned parameter), and MaxStrLen (BC: 2048).
+# A destination that the head does not serve: a global, a `var` parameter, an assigned parameter.
 Nb Mock Graph Sku::Neighbor_SkuIdIntoGlobal	REFUSED a .NET result of kind Guid stored into Text[50]
 Nb Mock Graph Sku::Neighbor_SkuIdIntoVarParameter	REFUSED a .NET result of kind Guid stored into Text[50]
 Nb Mock Graph Sku::Neighbor_SkuIdIntoAssignedParameter	REFUSED a .NET result of kind Guid stored into Text[50]
-Nb Mock Graph Sku::Neighbor_MaxStrLenAfterSkuId	REFUSED MaxStrLen of a variable that takes SkuInfo.SkuId
-# The destination decides the length check.
+# Sized local, array element, `exit` and named return. BC takes all 38 characters (corpus PR 3056,
+# codeunit 61434); the head leaves them refused. The right side may be written in any form.
+Nb Mock Graph Sku::Neighbor_SkuIdIntoSizedVariable	REFUSED a .NET result of kind Guid stored into Text[50]
+Nb Mock Graph Sku::Neighbor_SkuIdIntoSizedCodeVariable	REFUSED a .NET result of kind Guid stored into Code[50]
+Nb Mock Graph Sku::Neighbor_SkuIdIntoSizedArrayElement	REFUSED a .NET result of kind Guid stored into Text[10]
+Nb Mock Graph Sku::Neighbor_SkuIdIntoElementWithCallIndex	REFUSED a .NET result of kind Guid stored into Text[10]
+Nb Mock Graph Sku::Neighbor_SkuIdInParentheses	REFUSED a .NET result of kind Guid stored into Text[50]
+Nb Mock Graph Sku::Neighbor_SkuIdByQuotedName	REFUSED a .NET result of kind Guid stored into Text[50]
+Nb Mock Graph Sku::Neighbor_SkuIdMaxStrLenThroughVarParameter	REFUSED a .NET result of kind Guid stored into Text[50]
+Nb Mock Graph Sku::Neighbor_SkuIdByExitWithLength	REFUSED a .NET result of kind Guid stored into Text[10]
+Nb Mock Graph Sku::Neighbor_SkuIdByNamedReturnWithLength	REFUSED a .NET result of kind Guid stored into Text[50]
+# Served: the destination decides the length check.
+Nb Mock Graph Sku::Pinned_SkuIdIntoUnsizedLocal	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_SkuIdAssignedToTableField	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_SkuIdValidatedIntoTableField	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
+Nb Mock Graph Sku::Pinned_SkuIdIntoFieldRefValue	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Neighbor_SkuIdIntoParameterUnder38	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
-Nb Mock Graph Sku::Neighbor_LongTextIntoArrayAfterSkuId	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
-Nb Mock Graph Sku::Neighbor_LongTextExitAfterSkuId	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
-Nb Mock Graph Sku::Pinned_SkuIdIntoShortVariable	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
-Nb Mock Graph Sku::Pinned_SkuIdIntoArrayElement	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
-Nb Mock Graph Sku::Pinned_SkuIdReturnedByShortExitAndName	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdIntoSizedList	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdAsSizedDictionaryKeyAndValue	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdIntoStrLenAndCopyStr	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdReturnedByExitAndName	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdAsTextArgument	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
-Nb Mock Graph Sku::Pinned_SkuIdIntoText50	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
-Nb Mock Graph Sku::Pinned_SkuIdIntoCode50	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_SkuIdIntoText50Parameter	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_NetStringAsCodeDictionaryKey	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
 Nb Mock Graph Sku::Pinned_NetStringAsCodeDictionaryValue	ASSUMED mock-graph-query-sku-members,ran-after-refused-step (corpus PR 3056)
