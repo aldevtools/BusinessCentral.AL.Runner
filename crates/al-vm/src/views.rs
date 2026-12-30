@@ -782,12 +782,9 @@ impl Session {
                 // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
                 let numeric_option =
                     !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Option(_) | RtType::Enum(_));
-                // It writes a Boolean as 1 or 0 too (corpus PR 3085, assumption `filter-list-class-order`).
+                // It writes a Boolean as 1 or 0 too (corpus:"LT FRM Scalar Tests"/Filter_Bool_View `WHERE(Field20=1(0..1))`).
                 let numeric_boolean =
                     !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Boolean);
-                if numeric_boolean {
-                    assume(Assumption::FilterListClassOrder);
-                }
                 let text = if option_ordinals || numeric_option || numeric_boolean {
                     // A Date or DateTime value takes the XML form here too (corpus:"LT W Pt Observe"/FilterPageBuilder_Run
                     // `WHERE(Field5=1(2020-01-01..))`). A Boolean filter of a FilterPageBuilder's GetView(Name, false) is not
