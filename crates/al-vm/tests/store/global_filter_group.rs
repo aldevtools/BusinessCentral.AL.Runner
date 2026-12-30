@@ -647,17 +647,23 @@ fn flagged_in_other(proc_name: &str, want: i32) {
     assert!(!al_builtins::assumptions::take_hits().is_empty(), "{proc_name}");
 }
 
-// No cell has SetRange or SetFilter by another variable on a set only views made: the set of views ends, and the runner
-// answers as it does without one, with no mark of it.
+// The view leaves rows 2 to 4 (field Id); the other variable filters Tag = 1, which leaves rows 1 and 3 on its own.
 #[test]
-fn a_filter_of_another_variable_ends_a_set_of_views() {
+fn a_filter_of_another_variable_joins_a_set_of_views() {
     for (p, want) in [
-        ("ViewThenOtherSetRange", 132),
-        ("ViewThenOtherSetFilter", 132),
-        ("ViewThenOtherTakesBack", 12343),
-        ("ViewThenOtherRefSetRange", 132),
-        ("ViewCopiedThenTakenBack", 132),
+        ("ViewThenOtherSetRange", 31),    // cells O_View_SRother_*
+        ("ViewThenOtherSetFilter", 31),   // cells O_View_SFother_*
+        ("ViewThenOtherRefSetRange", 31), // cell T_RefSRother
     ] {
+        flagged_in_other(p, want);
+    }
+}
+
+// SetRange(Field) on a set only views made keeps the runner's old answer: every variable has its own filters again, and
+// the run has no mark.
+#[test]
+fn a_filter_taken_back_ends_a_set_of_views() {
+    for (p, want) in [("ViewThenOtherTakesBack", 12343), ("ViewCopiedThenTakenBack", 132)] {
         al_builtins::assumptions::clear_hits();
         assert_eq!(in_other(p), want, "{p}");
         assert_eq!(al_builtins::assumptions::take_hits(), [], "{p}");

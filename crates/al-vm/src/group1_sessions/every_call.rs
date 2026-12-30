@@ -16,6 +16,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::value::ReadBy;
 use al_data::Store;
 use al_ir::CalcMethod;
 
@@ -49,6 +50,13 @@ fn keyed(op: Group1Op) -> bool {
         }
         Group1Op::Page | Group1Op::RowRead | Group1Op::OwnRead => false,
     }
+}
+
+/// `r` holds a row it read, whether the row passes its filters or not. A temporary row has no row version, so there the
+/// Get says it, until a `Clear`.
+fn holds_read_row(r: &RecordState) -> bool {
+    let got = || r.row_origin.is_some_and(|o| o.read_by == ReadBy::Get);
+    r.row_id.is_some() || r.temporary && got() && r.load.buffer.as_ref().is_some_and(|b| !b.cleared)
 }
 
 /// The other calls that read no row and give no filter back, so a set of views ([`Session::view_set_use`]) cannot change
@@ -211,11 +219,12 @@ impl Session {
         None
     }
 
-    /// `rec` holds a row that does not pass its filters, and it has filters of its own beside the set. A record without any,
-    /// database or temporary, is measured ([`Self::holds_row_outside_set`]).
+    /// `rec` holds no row that passes its filters, and it is not a measured record: one without filters of its own whose
+    /// row was read ([`Self::holds_row_outside_set`]), or a database record that holds none.
     fn row_out_of_own_filters(rec: &Rec) -> bool {
         let r = rec.borrow();
-        r.position.is_none() && r.row_id.is_some() && r.filters.iter().any(|f| f.group != 1)
+        let own = r.filters.iter().any(|f| f.group != 1);
+        r.position.is_none() && if holds_read_row(&r) { own } else { r.temporary }
     }
 
     /// The call that runs has the set of its table on `rec` ([`Session::with_group1`]), which does not hold it.
@@ -230,7 +239,7 @@ impl Session {
     /// `rec` carries the set and holds a row a Get read outside it: a fetched row for `LoadFields` (cell LoadFieldsCall
     /// under the lookup and the exist set; L_Range_Get5 for a temporary record).
     pub(crate) fn holds_row_outside_set(&self, rec: &Rec) -> bool {
-        rec.borrow().row_id.is_some() && self.carries_group1_set(rec)
+        holds_read_row(&rec.borrow()) && self.carries_group1_set(rec)
     }
 
     /// `rec` holds the set of its table and `f` is the set's filter on a FlowField [`Self::set_field_rest`] serves: a
