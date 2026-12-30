@@ -49,12 +49,6 @@ P Ready Zero Tests::Z_RunModal	ASSUMED report-document-ready-event,report-run-wi
 P Ready Zero Tests::E_Execute	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Zero Tests::E_Run	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Zero Tests::E_RunModal	ASSUMED report-document-ready-event,report-run-without-output
-P Ready Zero Tests::X_Base_Execute	REFUSED a run of report
-P Ready Zero Tests::X_Base_Run	REFUSED a run of report
-P Ready Zero Tests::X_Base_RunModal	REFUSED a run of report
-P Ready Zero Tests::X_Ext_Execute	REFUSED a run of report
-P Ready Zero Tests::X_Ext_Run	REFUSED a run of report
-P Ready Zero Tests::X_Ext_RunModal	REFUSED a run of report
 P Ready Zero Tests::X_Rebound_Run	REFUSED a run of report
 P Order Tests::O_Xml	ASSUMED report-document-ready-event
 P Order Tests::O_Xml_Quit	ASSUMED report-document-ready-event
@@ -68,3 +62,14 @@ P Order Tests::O_Pdf_BoundInPost	ASSUMED report-document-ready-event,report-pdf-
 P Order Tests::O_Run	ASSUMED report-document-ready-event,report-run-without-output
 P Order Tests::O_RunModal	ASSUMED report-document-ready-event,report-run-without-output
 P Order Tests::O_Run_Error	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Base_Execute	REFUSED an error in OnPostReport of report
+P Ready Zero Tests::X_Base_Run	REFUSED an error in OnPostReport of report
+P Ready Zero Tests::X_Base_RunModal	REFUSED an error in OnPostReport of report
+P Ready Zero Tests::X_Base_Xml	REFUSED an error in OnPostReport of report
+P Ready Zero Tests::X_Ext_Execute	REFUSED an error in OnPostReport of report
+P Ready Zero Tests::X_Ext_Pdf	REFUSED an error in OnPostReport of report
+P Ready Zero Tests::X_Ext_Run	REFUSED an error in OnPostReport of report
+P Ready Zero Tests::X_Ext_RunModal	REFUSED an error in OnPostReport of report
+P Ready Zero Tests::Refused_E_Word	REFUSED an error in OnPostReport of report
+P Ready Neighbors::N_Rdlc_Pdf_Parameters_AssertError	REFUSED Report.SaveAs of report
+P Ready Neighbors::N_Rdlc_Pdf_Record_AssertError	REFUSED Report.SaveAs of report

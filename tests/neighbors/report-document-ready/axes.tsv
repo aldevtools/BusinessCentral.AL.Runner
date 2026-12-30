@@ -1,4 +1,4 @@
-# gate: al-vm/src/report_save/document_ready.rs, save_goes_to_subscriber, save_to_subscriber and raise_run_document
+# gate: al-vm/src/report_save/document_ready.rs, hand_over_save, raise_run_document and refuse_unmeasured_post_error
 dataset rows	cells	some|none on a run|none rdlc save|none excel save
 OnPostReport error	cells	none|literal
 format and layout	cells	Xml none|Xml rdlc|Xml word|Xml excel|Pdf rdlc|Word rdlc|Excel rdlc|Pdf word|Word word|Html word|Excel excel
@@ -10,8 +10,6 @@ run method	rule
 run layout	cells	rdlc
 request page on a run	cells	false
 subscriber reply	rule
-OnPostReport error on a run	cells	none|literal
-report extension on a failed run	cells	false
+report extension on a failed report	cells	false
+output of a failed save	cells	Xml|Pdf rdlc|Pdf word|Word word|Html word
 run event bound in a trigger of a failed run	cells	false
-# gate: al-vm/src/reports/dataset_limit.rs, save_after_cancel
-next start after a MaximumDatasetSize cancel	cells	SaveAs Xml of another report, result read, same test, no Commit
