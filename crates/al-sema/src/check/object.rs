@@ -38,6 +38,7 @@ impl<'a> Checker<'a> {
             keep_demand: false,
             kept_demand: None,
             with_draft: None,
+            currpage_subjects: Vec::new(),
         }
     }
 

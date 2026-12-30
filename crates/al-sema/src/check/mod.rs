@@ -1223,6 +1223,8 @@ pub(crate) struct Checker<'a> {
     kept_demand: Option<demand::KeptDemand>,
     /// What the walk over the outermost `with` statement found so far, when that statement gets a region.
     with_draft: Option<with_region::WithDraft>,
+    /// The page variables that a `with` statement around the code names as `CurrPage.X`.
+    currpage_subjects: Vec<String>,
 }
 
 /// Names resolved so far, by (file, kind) and then name; see [`Checker::resolved`].

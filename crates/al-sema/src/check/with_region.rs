@@ -119,32 +119,82 @@ pub(crate) struct With {
 enum Source {
     /// The keyword `this`.
     This,
-    /// The name of a type that has static methods only.
+    /// The name of a type.
     Class,
     /// Any other expression.
     Value,
 }
 
-/// Whether BC's rule for a `with` statement covers a value of type `t` as its subject: every type that has methods and
-/// that the AL compiler accepts there (corpus-pr3073:"WOBFlow", corpus-pr3073:"WOBValues"; assumption with-any-subject).
-/// The part, the filter and the request page of a test page, a .NET value and a system option were not measured; the
-/// lowering refuses those.
-pub(crate) fn measured_subject(catalog: &Catalog, t: &Ty) -> bool {
-    match t {
-        Ty::Record { .. }
-        | Ty::Object(
-            ObjKind::Codeunit
-            | ObjKind::Report
-            | ObjKind::Page
-            | ObjKind::XmlPort
-            | ObjKind::Query
-            | ObjKind::Interface,
-            _,
-        ) => true,
-        Ty::Object(..) | Ty::TestRequestPage(_) | Ty::TestPart(_) | Ty::TestFilter(_) | Ty::DotNet(_) => false,
-        Ty::Builtin(name) if al_builtins::sysenum::members(name).is_some() => false,
-        t => !no_with_subject(t) && receiver_of(t).is_some_and(|r| catalog.knows_receiver(&r)),
-    }
+/// What the subject expression resolved to, or that it is the name of a type.
+#[derive(Clone, Copy, PartialEq)]
+enum Form {
+    /// A variable: also `this.Name`, `CurrPage.Name` and a same-app base page or report variable.
+    Variable,
+    /// A field of a record.
+    Field,
+    /// The result of a procedure or a built-in method.
+    Result,
+    /// An element of an array.
+    Element,
+    /// A field, action, part or filter of a test page.
+    Control,
+    /// The name of a type, of which the body then calls the static methods.
+    TypeName,
+}
+
+/// Every type BC was measured with as a `with` subject, by the form of the subject. A type or form that is not listed
+/// keeps the refusal. The cell of each row is in corpus PR 3073 or in the cells the assumption with-any-subject names
+/// (tests/neighbors/with-any-subject/probe-facts.tsv, one row per type and form).
+const SUBJECTS: &[(Form, &[&str])] = &[
+    (
+        Form::Variable,
+        &[
+            // corpus-pr3073:"WOBFlow"
+            "Codeunit", "Report", "Page", "XmlPort", "Query", "Interface", "TestPage", "Record", "List",
+            "Dictionary", "JsonObject", "TextBuilder", "XmlElement", "RecordRef",
+            // corpus-pr3073:"WOBValues"
+            "Text", "Label", "Integer", "BigInteger", "Decimal", "Boolean", "Byte", "Guid", "Variant", "Date",
+            "Time", "DateTime", "Duration", "RecordId", "FieldRef", "KeyRef", "ModuleInfo", "Version", "SecretText",
+            "OutStream", "InStream", "BigText", "Dialog", "ErrorInfo", "Notification", "FilterPageBuilder",
+            "SessionSettings", "DataTransfer", "HttpClient", "HttpContent", "HttpHeaders", "HttpRequestMessage",
+            "HttpResponseMessage", "Cookie", "JsonToken", "JsonArray", "JsonValue", "XmlDocument", "XmlNode",
+            // BC 28.5 standalone cells T01 to T20 (assumption with-any-subject)
+            "XmlAttribute", "XmlAttributeCollection", "XmlCData", "XmlComment", "XmlDeclaration",
+            "XmlNamespaceManager", "XmlNameTable", "XmlNodeList", "XmlProcessingInstruction", "XmlText",
+            "ModuleDependencyInfo", "TestHttpResponseMessage", "TestHttpRequestMessage", "WebServiceActionContext",
+            "FileUpload",
+        ],
+    ),
+    // corpus-pr3073:"WOBValues"
+    (Form::Field, &["Text", "Blob", "Media", "MediaSet"]),
+    // corpus-pr3073:"WOBFlow", corpus-pr3073:"WOBValues"
+    (Form::Result, &["Codeunit", "Record", "Interface", "Text", "ErrorInfo"]),
+    // corpus-pr3073:"WOBElements", corpus-pr3073:"WOBFlow"
+    (Form::Element, &["Codeunit", "Record", "Interface"]),
+    // BC 28.5 standalone cells T13 to T16
+    (Form::Control, &["TestField", "TestAction", "TestPart", "TestFilter"]),
+    (
+        Form::TypeName,
+        &[
+            // corpus-pr3073:"WOBValues"/StaticClassSubjects
+            "Session", "System", "CompanyProperty", "NumberSequence", "IsolatedStorage", "NavApp", "ProductName",
+            "SessionInformation",
+            // BC 28.5 standalone cells S01 to S13
+            "Codeunit", "Page", "Report", "XmlPort", "Query", "Debugger", "TaskScheduler", "File", "Dialog", "Text",
+            "Version", "XmlElement", "XmlDocument",
+        ],
+    ),
+];
+
+fn measured(form: Form, receiver: &str) -> bool {
+    SUBJECTS
+        .iter()
+        .any(|(f, types)| *f == form && types.iter().any(|t| t.eq_ignore_ascii_case(receiver)))
+}
+
+/// Whether BC was measured with a value of type `t` as the subject of a `with` statement, in some form.
+pub(crate) fn measured_subject(t: &Ty) -> bool {
+    !no_with_subject(t) && receiver_of(t).is_some_and(|r| SUBJECTS.iter().any(|(f, _)| measured(*f, &r)))
 }
 
 /// The types the AL compiler rejects as a subject (AL0140): the names of such a statement stay unresolved.
@@ -153,6 +203,13 @@ fn no_with_subject(t: &Ty) -> bool {
         t,
         Ty::Option(_) | Ty::Enum(_) | Ty::Code(_) | Ty::Char | Ty::DateFormula | Ty::Array(..)
     )
+}
+
+/// Whether `n` is the word `CurrPage`, with no local of that name.
+pub(super) fn is_currpage(sc: &Scope, n: &SyntaxNode) -> bool {
+    n.kind() == SyntaxKind::NameRef
+        && name_of(n).eq_ignore_ascii_case("currpage")
+        && !sc.vars.iter().any(|frame| frame.contains_key("currpage"))
 }
 
 /// Writes out the statements of a region.
@@ -296,7 +353,15 @@ impl<'a> Checker<'a> {
     /// except the columns of a query.
     fn with_member(&mut self, sc: &Scope, with: &With, name: &str) -> Option<E> {
         if with.source == Source::Class {
-            return self.static_members(&with.ty, name).map(E::Callable);
+            let members = self.static_members(&with.ty, name)?;
+            // A type name with a method that only a value has was not measured.
+            let receiver = receiver_of(&with.ty)?;
+            if self.catalog.overloads(&receiver, name).iter().all(|s| s.instance)
+                && let Some(draft) = &mut self.with_draft
+            {
+                draft.unserved = true;
+            }
+            return Some(E::Callable(members));
         }
         let e = self.member(sc, &with.ty, name).filter(|e| {
             !matches!(
@@ -371,18 +436,17 @@ impl<'a> Checker<'a> {
     /// What `subject` is, and the type whose members it supplies.
     fn with_subject(&mut self, sc: &mut Scope, subject: &SyntaxNode) -> (Source, Ty) {
         let e = self.infer(sc, subject);
-        // `with Session do`: the name of a type of which every method is a static one
-        // (corpus-pr3073:"WOBValues"/StaticClassSubjects). A type that also has values was not measured.
-        if let E::TypeName(class @ Ty::Builtin(name)) = &e
+        // `with Session do`, `with Codeunit do`: the name of a type.
+        let class = match &e {
+            E::TypeName(Ty::Builtin(name)) => Some(name.to_string()),
+            E::ObjKeyword(kind) => Some(kind_receiver(*kind).to_string()),
+            _ => None,
+        };
+        if let Some(class) = class
             && subject.kind() == SyntaxKind::NameRef
-            && self.catalog.knows_receiver(name)
-            && !self
-                .catalog
-                .signatures
-                .iter()
-                .any(|s| s.instance && s.receiver.eq_ignore_ascii_case(name))
+            && measured(Form::TypeName, &class)
         {
-            return (Source::Class, class.clone());
+            return (Source::Class, Ty::Builtin(class.as_str().into()));
         }
         let t = self.ty_of_inferred(sc, subject, e);
         if !is_this_keyword(&without_parens(subject.clone())) {
@@ -422,6 +486,8 @@ impl<'a> Checker<'a> {
         if outermost {
             self.with_draft = Some(WithDraft::default());
         }
+        let named = self.currpage_subjects.len();
+        self.currpage_subjects.extend(self.currpage_variable(sc, &subject));
         let (source, t) = self.with_subject(sc, &subject);
         let is_record = matches!(t, Ty::Record { .. });
         let own_region =
@@ -436,7 +502,7 @@ impl<'a> Checker<'a> {
             Source::Class => true,
             // `this` in the default body of an interface procedure was not measured.
             Source::This => !matches!(t, Ty::Object(ObjKind::Interface, _)),
-            Source::Value => measured_subject(self.catalog, &t) && self.measured_subject_expression(sc, &subject, &t),
+            Source::Value => self.measured_subject_expression(sc, &subject, &t),
         };
         if let Some(draft) = &mut self.with_draft {
             draft.unserved |= !known || !measured;
@@ -460,35 +526,87 @@ impl<'a> Checker<'a> {
         {
             self.check_region(sc, node, &draft, raised);
         }
+        self.currpage_subjects.truncate(named);
     }
 
-    /// Whether BC was measured with a subject of type `t` written as `subject`: a variable of any measured type; a
-    /// function result or an array element for a codeunit, a record and an interface (cells F08, F09, F11 and F23:
-    /// corpus-pr3073:"WOBFlow"); a function result that is a Text or an ErrorInfo
-    /// (corpus-pr3073:"WOBValues"/FunctionResultSubject_EvaluatedAtEveryReference); a Text, Blob, Media or MediaSet field
-    /// of a record (corpus-pr3073:"WOBValues"/TextSubjects_MemberWinsOverCallerName,
-    /// corpus-pr3073:"WOBValues"/FieldSubjects_BlobMediaAndMediaSet).
+    /// The variable `X` of a subject written `CurrPage.X` in the code of a page that declares it `protected`.
+    fn currpage_variable(&self, sc: &Scope, subject: &SyntaxNode) -> Option<String> {
+        let o = &self.ws.objects[sc.oi];
+        if subject.kind() != SyntaxKind::MemberExpr || o.kind != ObjKind::Page || sc.self_obj != sc.oi {
+            return None;
+        }
+        let kids: Vec<_> = subject.children().collect();
+        let [base, member] = kids.as_slice() else {
+            return None;
+        };
+        let key = name_of(member).to_lowercase();
+        let protected = crate::base_access::visible_vars(&self.ws.object_ast(sc.oi));
+        (is_currpage(sc, base) && protected.iter().any(|(name, _)| *name == key)).then_some(key)
+    }
+
+    /// `CurrPage.X` inside a `with` statement whose subject names it: the page's variable, as the plain name is (BC
+    /// 28.5 standalone cell H07, assumption with-any-subject). Elsewhere the member keeps the diagnostic it had.
+    pub(crate) fn currpage_global(&mut self, sc: &mut Scope, node: &SyntaxNode, kids: &[SyntaxNode]) -> Option<E> {
+        let [base, member] = kids else { return None };
+        let key = name_of(member).to_lowercase();
+        if !(self.currpage_subjects.contains(&key) && is_currpage(sc, base)) {
+            return None;
+        }
+        let t = sc.globals.get(&key).cloned()?;
+        self.infer(sc, base);
+        self.record(sc, node, Self::global_res(sc, key));
+        Some(E::Val(t))
+    }
+
+    /// Whether BC was measured with a subject of type `t` in the form `subject` has ([`SUBJECTS`]). A record is served
+    /// however it is written, as the lowering reads it as a place.
     fn measured_subject_expression(&self, sc: &Scope, subject: &SyntaxNode, t: &Ty) -> bool {
-        if subject.kind() == SyntaxKind::NameRef && self.is_variable(sc, subject) {
+        if matches!(t, Ty::Record { .. }) {
             return true;
         }
-        let read = matches!(
-            subject.kind(),
-            SyntaxKind::NameRef | SyntaxKind::CallExpr | SyntaxKind::MemberExpr
-        );
-        match t {
-            Ty::Record { .. } => return true,
-            Ty::Object(ObjKind::Codeunit | ObjKind::Interface, _) => {}
-            Ty::Text(_) if read => {}
-            Ty::Builtin(name) if read && matches!(&**name, "ErrorInfo" | "Blob" | "Media" | "MediaSet") => {}
-            _ => return false,
+        if no_with_subject(t) {
+            return false;
+        }
+        let Some(receiver) = receiver_of(t) else {
+            return false;
+        };
+        if self.is_variable(sc, subject) {
+            // `CurrPage.X` for a variable of the base page was not measured.
+            let through_base = matches!(self.recorded_res(sc, subject), Some(Res::BaseGlobal(_)))
+                && subject.kind() == SyntaxKind::MemberExpr;
+            return !through_base && measured(Form::Variable, &receiver);
         }
         // The variable of a base object of another app, or of another extension, was not measured.
-        subject.descendants().all(|n| match self.recorded_res(sc, &n) {
-            Some(Res::BaseGlobal(_)) => self.extends_own_app(sc),
-            Some(Res::ExtGlobal { .. } | Res::RecGlobal { .. } | Res::ThisBaseGlobal(_)) => false,
-            _ => true,
-        })
+        let foreign = subject.descendants().any(|n| match self.recorded_res(sc, &n) {
+            Some(Res::BaseGlobal(_)) => !self.extends_own_app(sc),
+            Some(Res::ExtGlobal { .. } | Res::RecGlobal { .. } | Res::ThisBaseGlobal(_)) => true,
+            _ => false,
+        });
+        !foreign
+            && self
+                .subject_form(sc, subject, &receiver)
+                .is_some_and(|f| measured(f, &receiver))
+    }
+
+    /// The form of a subject that is no variable, by what it resolved to.
+    fn subject_form(&self, sc: &Scope, subject: &SyntaxNode, receiver: &str) -> Option<Form> {
+        if measured(Form::Control, receiver) {
+            // A control reached through a test page, not through its request page.
+            let base = subject.children().next()?.text_range();
+            let key = (sc.file, base.start().into(), base.end().into());
+            let of_page = matches!(self.types.get(&key), Some(Ty::TestPage(_) | Ty::TestPart(_)));
+            return (subject.kind() == SyntaxKind::MemberExpr && of_page).then_some(Form::Control);
+        }
+        match subject.kind() {
+            SyntaxKind::CallExpr => Some(Form::Result),
+            SyntaxKind::IndexExpr => Some(Form::Element),
+            SyntaxKind::NameRef | SyntaxKind::MemberExpr => match self.recorded_res(sc, subject)? {
+                Res::Proc { .. } | Res::Builtin(_) => Some(Form::Result),
+                Res::Field { .. } | Res::MovedStubField { .. } => Some(Form::Field),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// Whether the name `n` is a variable, not a call written without parentheses: also a protected variable of the page or
