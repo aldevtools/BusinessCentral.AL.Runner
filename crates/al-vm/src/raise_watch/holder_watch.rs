@@ -32,6 +32,8 @@ pub(crate) struct HolderWatch {
     /// The apps whose code is told apart.
     apps: BTreeSet<u32>,
     last: BTreeMap<usize, Single>,
+    /// [`Session::held_whole`] at the last stamp.
+    whole: BTreeMap<usize, Option<Vec<String>>>,
     fresh: FreshGlobals,
     /// The stretches open now, outermost first: the app, and what its code is to a codeunit of another app.
     open: Vec<(u32, Changer)>,
@@ -43,8 +45,10 @@ impl Session {
     pub fn watch_holders(&mut self, holders: BTreeMap<usize, BTreeSet<usize>>, apps: BTreeSet<u32>) {
         let mut fresh = FreshGlobals::new();
         let last = self.singles_of(Some(&holders), &mut fresh);
+        let whole = self.held_whole(&holders);
         if let Some(w) = self.events.raise_watch.as_mut() {
             w.holders = HolderWatch {
+                whole,
                 holders,
                 apps,
                 last,
@@ -105,12 +109,40 @@ impl Session {
     pub(crate) fn note_holders(&mut self, w: &mut RaiseWatch) {
         let watch = &mut w.holders;
         let now = self.singles_of(Some(&watch.holders), &mut watch.fresh);
-        for (o, _) in singles_changed(&watch.last, &now, Some(&watch.holders)) {
+        let whole = self.held_whole(&watch.holders);
+        let mut changed: BTreeSet<usize> = singles_changed(&watch.last, &now, Some(&watch.holders))
+            .into_keys()
+            .collect();
+        // An instance the last stamp did not have is the fingerprints' to judge (a fresh one is no change).
+        let differs = |(o, now): (&usize, &Option<Vec<String>>)| {
+            let before = watch.whole.get(o)?;
+            (now.is_none() || before != now).then_some(*o)
+        };
+        changed.extend(whole.iter().filter_map(differs));
+        watch.whole = whole;
+        for o in changed {
             let own = self.engine.program.objects[o].app;
             let other = watch.open.iter().find(|&&(app, _)| app != own);
             let who = other.map_or(Changer::Own, |&(_, changer)| changer);
             w.noted.changers.entry(o).or_default().insert(who);
         }
         watch.last = now;
+    }
+
+    /// All that each of `holders` holds (`single_states`' form), for those with a global whose fingerprint leaves content
+    /// out (`single_track::fp_omits`): another app can change a filter, key, sort order or mark and keep the fingerprint.
+    /// None: it holds something with no comparable form, so it never counts as unchanged.
+    fn held_whole(&self, holders: &BTreeMap<usize, BTreeSet<usize>>) -> BTreeMap<usize, Option<Vec<String>>> {
+        (holders.keys())
+            .filter_map(|&o| {
+                let inst = self.singletons.get(&o)?;
+                let omits = inst
+                    .borrow()
+                    .globals
+                    .iter()
+                    .any(|v| crate::single_track::fp_omits(v, 0));
+                omits.then(|| (o, self.single_state(inst.clone()).ok()))
+            })
+            .collect()
     }
 }

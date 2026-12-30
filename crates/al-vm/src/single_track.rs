@@ -289,6 +289,22 @@ fn put(v: &Value, depth: u8, out: &mut Vec<u8>, e: &crate::Engine) -> bool {
     }
 }
 
+/// Whether [`fp`] of `v` can leave out something `v` holds: a record gives its filters and marks as counts and neither
+/// its key nor its sort order. `state_render` gives all of it.
+pub(crate) fn fp_omits(v: &Value, depth: u8) -> bool {
+    let omits = |v: &Value| depth > 4 || fp_omits(v, depth + 1);
+    match v {
+        Value::Record(_) => true,
+        Value::List(l) => l.try_borrow().map_or(true, |l| l.iter().any(omits)),
+        Value::Array(a) => a.try_borrow().map_or(true, |a| a.iter().any(omits)),
+        Value::Dictionary(d) => d
+            .try_borrow()
+            .map_or(true, |d| d.iter().any(|(k, x)| omits(k) || omits(x))),
+        Value::Codeunit(c) => c.try_borrow().map_or(true, |c| c.globals.iter().any(omits)),
+        _ => false,
+    }
+}
+
 pub(crate) fn fp(v: &Value, e: &crate::Engine) -> Fp {
     let mut out = Vec::new();
     if put(v, 0, &mut out, e) {

@@ -1,3 +1,4 @@
 # key	entry
 PL Tests::HolderAnAskFills	ASSUMED company-open-pending-transaction,install-company-triggers-all-apps,partner-login-through-microsoft (corpus PR 2996, open)
 PL Tests::HolderAlsoChangedByAnotherAppsSetupSubscriber	ASSUMED company-open-pending-transaction,install-company-triggers-all-apps,partner-login-through-microsoft (corpus PR 3102, open)
+PL Tests::HolderAnotherAppOnlyReads	ASSUMED company-open-pending-transaction,install-company-triggers-all-apps,partner-login-through-microsoft (corpus PR 2996, open)

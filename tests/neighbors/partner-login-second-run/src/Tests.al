@@ -182,4 +182,67 @@ codeunit 60952 "PL Tests"
         if (Lazy.Get() = '') or T.IsEmpty() then
             Error('empty');
     end;
+
+    [Test]
+    procedure HolderWhoseFilterAnotherAppChanged()
+    var
+        Holder: Codeunit "PL By Filter";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderWhoseCurrentKeyAnotherAppChanged()
+    var
+        Holder: Codeunit "PL By Key";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderWhoseSortOrderAnotherAppChanged()
+    var
+        Holder: Codeunit "PL By Order";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderWhoseMarkAnotherAppChanged()
+    var
+        Holder: Codeunit "PL By Mark";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderWhoseArrayFilterAnotherAppChanged()
+    var
+        Holder: Codeunit "PL By Array";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderWhoseMemberFilterAnotherAppChanged()
+    var
+        Holder: Codeunit "PL By Member";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderAnotherAppOnlyReads()
+    var
+        Holder: Codeunit "PL Only Read";
+    begin
+        if Holder.Get() <> 'A' then
+            Error('from %1', Holder.Get());
+    end;
 }
