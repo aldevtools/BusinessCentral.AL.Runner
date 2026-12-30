@@ -254,17 +254,21 @@ impl Session {
         let stood_below = !keys_before.is_empty()
             && (kept || keys_after.len() == 1)
             && keys_after.first().is_some_and(|k| !Self::same_key(k, &b.standing));
-        self.reread_rebuilt_part(part, stood_below)?;
-        if keys_before.is_empty() && !keys_after.is_empty() {
-            self.stand_on_new_line_again(part)?;
-        }
-        // Then each part only asked reads its one row again when it is empty or holding one row, unlinked, unextended and of
-        // the measured shape; a part without rows reads nothing, and any other further part keeps main's path (a CardPart,
-        // which BC reads again, is not served).
+        // The parts read in the order the host declares them (`Many_FurtherPartDeclaredFirstAsked`), whatever order they
+        // were asked in (`Many_ThreeFurtherPartsAskedBackwards`).
         for (other, other_part, _, other_written) in &touched {
-            if other.index != b.index
-                && !*other_written
-                && other.keys.as_ref().is_some_and(|k| k.len() == 1)
+            if other.index == b.index {
+                self.reread_rebuilt_part(part, stood_below)?;
+                if keys_before.is_empty() && !keys_after.is_empty() {
+                    self.stand_on_new_line_again(part)?;
+                }
+            // A further part only asked reads its rows again when it has some, at most one read of the client, unlinked,
+            // unextended and of the measured shape (`Many_TwoRowFurtherPartAsked`); any other keeps main's path.
+            } else if !*other_written
+                && other
+                    .keys
+                    .as_ref()
+                    .is_some_and(|k| !k.is_empty() && k.len() <= CLIENT_ROWS)
                 && self.plain_part(host, other.index, other_part)
                 && self.rebuild_part_measured(host, other.index, other_part)
             {
@@ -272,6 +276,20 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// An action of `host` drops the close read a rebuild left on its parts: after an action BC reads the standing row at
+    /// other places than the runner does (`OpenCard_*ThenActionThenClose`, `OpenCard_*ThenRefillThenClose`), so the close
+    /// keeps main's path.
+    pub(super) fn drop_rebuild_close_reads(host: &St) {
+        let parts = host.borrow().parts.clone();
+        for (_, part) in parts {
+            let mut p = part.borrow_mut();
+            if matches!(p.host_refill, HostRefill::Done(RefillFrom::Validate, _)) {
+                p.host_refill = HostRefill::None;
+                p.reread_at_changes = None;
+            }
+        }
     }
 
     /// A part that had no row stays on its new line when it reads the rows it got: the value shown is the default until a
