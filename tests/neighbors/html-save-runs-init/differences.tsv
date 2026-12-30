@@ -17,3 +17,7 @@ HSI Tests::T16_InitQuits_Used_AsMain	ASSUMED report-html-save-init (corpus PR 29
 HSI Tests::T17_InitQuits_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI Quits", as a statement
 HSI Tests::T27_SaveAsPdfFile_TargetFormat	ASSUMED ran-after-refused-step,report-pdf-placeholder,report-target-format (corpus PR 2970)
 HSI Tests::T31_RdlcWord_SaveAsPdfFile	ASSUMED ran-after-refused-step,report-pdf-placeholder,report-target-format (corpus PR 2970)
+HSI Tests::T13_RdlcWordWithInit_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI RdlcWord Init", as a statement
+HSI Tests::T19_Parameters_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI Rdlc", as a statement
+HSI Tests::T23_Variable_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI Rdlc", as a statement
+HSI Tests::T24_SaveAsHtmlFile_Statement_AsMain	REFUSED Report.SaveAs as Html of report "HSI Rdlc", as a statement
