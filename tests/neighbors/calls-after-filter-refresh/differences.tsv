@@ -73,3 +73,4 @@ CFR Tests::SecondaryKeyView	ASSUMED list-filter-refresh-long-view-calls,ran-afte
 CFR Tests::TenRowsFirst	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
 CFR Tests::TenRowsFirstFromTheLine	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
 CFR Tests::Visible_40	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3052)
+CFR Round4 Tests::DeleteAfterSecondFilter	REFUSED CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows
