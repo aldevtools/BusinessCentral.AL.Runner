@@ -70,8 +70,8 @@ pub struct Baseline {
     /// Table object -> the marks of the assumed tables (`ir::Program::assumed_objects`) used by the code that wrote it
     /// (`crate::tables::RowMarks`): a test that touches the table carries them.
     marked_tables: crate::tables::RowMarks,
-    /// Code whose rows these are, or an earlier session they come from, read rows without the group 1 set of their table
-    /// (fact B of `group1_sessions/main_rows.rs`): a session that starts from the baseline takes the fact over.
+    /// Install code whose rows these are read rows without the group 1 set of their table (fact B of
+    /// `group1_sessions/main_rows.rs`, not of a test codeunit): a session that starts from the baseline takes the fact over.
     group1_kept_rows: bool,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
@@ -556,7 +556,7 @@ impl Session {
             restamped_rows: self.restamped_rows.clone(),
             followed: self.tx.followed.for_baseline(),
             marked_tables: self.marked_tables_now(),
-            group1_kept_rows: self.global_group1.kept_rows(),
+            group1_kept_rows: self.global_group1.stored_kept_rows(self.in_test_codeunit),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
