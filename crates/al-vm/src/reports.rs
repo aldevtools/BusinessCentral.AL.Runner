@@ -2527,7 +2527,9 @@ impl Session {
             // A statement raises the error of the subscriber (OnPostReport did not start) or of OnPostReport, a read result
             // is false.
             Err(Signal::Error(e))
-                if handed.is_some_and(|d| !d.items_done || save_trigger_error::answered_after_output(&e)) =>
+                if handed.is_some_and(|d| {
+                    !d.items_done || save_trigger_error::answered_after_event(&e, &schema, &format)
+                }) =>
             {
                 self.false_or_raise(e, result_used)
             }
@@ -2542,6 +2544,9 @@ impl Session {
                     };
                     return self.render_custom_layout(&schema, &format, layout, bytes, &blob, filter_views);
                 }
+                if document_ready && !plain && self.raise_document_ready_after_run(&schema, &target)? {
+                    return Ok(Value::Boolean(true));
+                }
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
                 let saved = self.write_save_output(target, output, &schema, &bytes, rows, render)?;
                 Ok(Value::Boolean(saved))
@@ -2549,6 +2554,9 @@ impl Session {
             Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
                 let failed = failed.after((&output, layout), changes);
+                if let Some(save) = handed.and_then(|d| d.document.as_ref()) {
+                    save.restore_target();
+                }
                 let standard = custom.is_none() && !(document_ready && self.document_ready_is_seen(bound));
                 if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
                     return self.false_or_raise(e, result_used);

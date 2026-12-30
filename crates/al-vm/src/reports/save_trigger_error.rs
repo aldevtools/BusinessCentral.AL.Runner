@@ -160,6 +160,15 @@ pub(super) fn answered_after_output(e: &AlError) -> bool {
     is_cancel(&e.code) || literal_error(e)
 }
 
+/// Whether the answer is measured for a save whose document the event had before OnPostReport raised `e`: the outputs of
+/// [`measured_output`], and Pdf of an RDLC report without an extension
+/// (corpus-pr3091:"Test Report Document Ready"/PostError_Pdf_NoReply).
+pub(super) fn answered_after_event(e: &AlError, schema: &Schema, format: &str) -> bool {
+    let report = schema.report();
+    let rdlc_pdf = format == "Pdf" && report.default_layout_kind == "rdlc" && report.extensions.is_empty();
+    answered_after_output(e) && (rdlc_pdf || measured_output(e, schema, format))
+}
+
 /// The outputs of the OnPostReport cells of `saveas-init-and-post-report-error`: the Xml dataset (no layout and an RDLC, a Word
 /// and an Excel layout, with and without an extension; corpus PR 2582 MDO_Excel_Xml_Post, MDO_ExcelExt_Xml_Post for Excel),
 /// Word, Pdf and Html of a report with a Word layout (Word also

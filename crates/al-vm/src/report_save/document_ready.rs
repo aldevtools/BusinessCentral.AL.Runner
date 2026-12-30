@@ -67,6 +67,16 @@ pub(crate) struct SaveDocument {
     pub(crate) platform_event: bool,
     /// The event had the document, so the save writes nothing after the run.
     pub(crate) handed: bool,
+    /// What `target` held before the run.
+    before: al_builtins::stream::BlobBuf,
+}
+
+impl SaveDocument {
+    /// For an error whose answer after the event is not measured (`save_trigger_error::answered_after_event`): the save
+    /// goes on as without the event, so the target holds what it held before.
+    pub(crate) fn restore_target(&self) {
+        *self.target.borrow_mut() = self.before.clone();
+    }
 }
 
 /// A document the event is raised for.
@@ -103,8 +113,22 @@ impl Session {
                 plain,
                 platform_event,
                 handed: false,
+                before: blob.borrow().clone(),
             });
         }
+    }
+
+    /// The `OnDocumentReady` of an Xml save with parameters or a record: no cell measures its place against OnPostReport,
+    /// so it is raised after the run. `true`: a subscriber set Success, and what it wrote is the output.
+    pub(crate) fn raise_document_ready_after_run(&mut self, schema: &Schema, target: &SaveTarget) -> Result<bool, Signal> {
+        let SaveTarget::Stream(blob) = target else {
+            unreachable!("only a stream target raises the events")
+        };
+        let Some(written) = self.raise_document_ready(schema, None)? else {
+            return Ok(false);
+        };
+        write_routed(blob, &written, Route::Unmeasured);
+        Ok(true)
     }
 
     /// The `OnDocumentReady` of an Xml save whose document no subscriber of ReportManagement gets: what a subscriber that set
@@ -162,7 +186,7 @@ impl Session {
             };
             let handed = match self.save_goes_to_subscriber(schema, &save, at) {
                 Ok(true) => self.hand_over_save(schema, &mut save),
-                Ok(false) if save.platform_event => {
+                Ok(false) if save.platform_event && save.plain => {
                     self.raise_platform_event(schema, &mut save, has_on_post(run, schema), at)
                 }
                 other => other.map(drop),
