@@ -120,11 +120,11 @@ pub(crate) fn raised(
     #[derive(Default)]
     struct Memo(Raises);
     let memo = engine.derived(Memo::default);
-    if let Some(&known) =
-        memo.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(&(test, watched, login_run))
+    if let Some(&known) = memo
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&(test, watched, login_run))
     {
         return known;
     }

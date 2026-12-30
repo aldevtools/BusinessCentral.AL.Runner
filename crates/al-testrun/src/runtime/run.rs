@@ -399,13 +399,7 @@ fn run_login(
     // The test codeunit is read by content here: `login::decide`'s answer is a field of the key (`Key::login_raise`).
     let raised = || {
         (session.test_object_by_content()).and_then(|t| {
-            crate::login::raised(
-                &engine,
-                lowered,
-                t,
-                crate::login::watched(session, disabled),
-                login_run,
-            )
+            crate::login::raised(&engine, lowered, t, crate::login::watched(session, disabled), login_run)
         })
     };
     // No key (a value with no comparable form, a row with no byte form): the session runs its login, counted below
@@ -2003,8 +1997,7 @@ impl Start<'_> {
         let s = &self.steps;
         let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
         scratch.flags.apply(&mut session);
-        let (skipped, (company_open, _)) =
-            (self.open(&mut session, scratch, perturb, self.login_run.get())).ok()?;
+        let (skipped, (company_open, _)) = (self.open(&mut session, scratch, perturb, self.login_run.get())).ok()?;
         let watched = with_skipped(company_open.watched().iter(), &skipped);
         Some((session, watched))
     }
