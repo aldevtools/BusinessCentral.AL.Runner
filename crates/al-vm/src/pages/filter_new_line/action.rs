@@ -31,7 +31,16 @@ impl Session {
 
     /// The start of an action on the line, for the case that no rule serves it (`AfterFilterLine::OnRow`): the row the page
     /// stood on before these rules, compared with the store before the trigger as for an action that begins on that row.
+    /// Also of one on the opened row a filter kept (`long_view_after_action`).
     pub(in crate::pages) fn filter_line_row_start(&mut self, st: &St) -> Result<Option<ActionStart>, Signal> {
+        let kept = st
+            .borrow()
+            .filter_line
+            .as_ref()
+            .is_some_and(FilterLine::kept_opened_row);
+        if kept {
+            return self.action_start_on(&self.page_rec(st), false).map(Some);
+        }
         let row = match &st.borrow().filter_line {
             Some(FilterLine {
                 stood: Stood::Row(row),
@@ -46,8 +55,12 @@ impl Session {
 
     /// Before the trigger of an action on the line: a page that holds rows reads the blank Rec once (corpus pull request
     /// 2830, RecNew_Edit_FromNewLine_ThreeRows_Nothing `R:;A:;a:;...`). `false` for a page that holds none:
-    /// `empty_page_before_action` has that line.
+    /// `empty_page_before_action` has that line. On a row: `long_view_before_action`.
     pub(in crate::pages) fn filter_line_before_action(&mut self, st: &St) -> Result<bool, Signal> {
+        if Self::on_long_view_call(st) {
+            self.long_view_before_action(st)?;
+            return Ok(true);
+        }
         let held = !st.borrow().window.is_empty();
         if held {
             assume(Assumption::ListHeaderFilterNewLine);
@@ -55,7 +68,12 @@ impl Session {
             self.populate_expressions(st)?;
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
-        let start = CallStart::of(&self.page_rec(st));
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?.object;
+        let start = CallStart {
+            watch: Some(self.watch_table(table, &rec)),
+            ..CallStart::of(&rec)
+        };
         if let Some(line) = &mut st.borrow_mut().filter_line {
             line.at_call = Some(start);
         }
@@ -81,10 +99,20 @@ impl Session {
         let Some(mut line) = st.borrow_mut().filter_line.take() else {
             return Ok(AfterFilterLine::OnLine);
         };
+        if line.on_row() {
+            return self.long_view_after_action(st, line);
+        }
         let Some(start) = line.at_call.take() else {
             no_rule(&line)?;
             return Ok(AfterFilterLine::OnLine);
         };
+        let shown = self.opened_line_after_action(st, &mut line, &start);
+        if self.torn_down_on_error(st, shown)? {
+            line.running = false;
+            line.writes = self.tx.write_log_mark();
+            st.borrow_mut().filter_line = Some(line);
+            return Ok(AfterFilterLine::Served);
+        }
         let rec = self.page_rec(st);
         let as_before = self.line_as_before_call(st, &start)?;
         let held = !st.borrow().window.is_empty();

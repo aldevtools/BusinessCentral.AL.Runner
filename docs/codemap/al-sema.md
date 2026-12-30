@@ -9,12 +9,12 @@ Line format and rules: the head of `docs/codemap.md`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
 - `calcformula.rs`: `CalcFormula` property of a FlowField, as syntax. Entry: `Formula`.
-- `check/` (25 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
+- `check/` (26 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
 - `lib.rs`: Crate root of the semantic model.
 - `lower/` (25 files): Lowers resolved syntax to the typed IR (ADR-011); files: `lower/mod.rs`. Entry: `Lowered`.
 - `members.rs`: Members of objects: table fields, enum values. Entry: `MemberTable`.
 - `provided.rs`: Dependency objects whose lowered form comes… Entry: `DepSet`.
-- `own_named_page_methods.rs`: Page method named like one of the page's own… Entry: `save_record_names_platform`.
+- `own_named_page_methods.rs`: Page method named like one of the page's own… Entry: `platform_beside_own`.
 - `pages.rs`: Pages for the test client (ADR-012). Entry: `expand`.
 - `queries.rs`: Query objects (corpus query/). Entry: `QueryLayout`.
 - `relation.rs`: `TableRelation` property text → arms. Entry: `ParsedArm`.
