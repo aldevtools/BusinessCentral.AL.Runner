@@ -117,6 +117,11 @@ impl FilterExpr {
             (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => Some(
                 crate::collation::text_value_key_order(a, b, matches!(x, Value::Text(_))),
             ),
+            // A Code field's value: the same order (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges,
+            // corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `codeRangeAtoB`, `codeRangeOtoP`).
+            (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+                crate::collation::code_filter_order(a, b).or_else(|| cmp(x))
+            }
             _ => cmp(x),
         };
         match self {

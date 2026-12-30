@@ -109,11 +109,12 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
+/// Layout 17: the rows of a table are in the key order that places `Ø`, `ß` and `Á` before `À` (al-runner issue 12244).
 /// Layout 16: whether rows were read without the group 1 set of their table (`Baseline::group1_kept_rows`), at the end.
 /// Layout 15: the marks of the assumed tables on the tables they wrote.
 /// Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x10";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x11";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.

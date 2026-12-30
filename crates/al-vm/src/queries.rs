@@ -102,7 +102,7 @@ fn assume_column_filter_removal() {
 /// (assumption `query-text-trailing-blanks`).
 fn query_text_order(a: &str, b: &str) -> Result<Ordering, Signal> {
     let compare = |a, b| {
-        collation::compare(a, b).map_err(|_| {
+        collation::compare_query(a, b).map_err(|_| {
             Signal::unsupported("sorting or grouping text with characters whose database collation order is not pinned")
         })
     };

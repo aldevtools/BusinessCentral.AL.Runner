@@ -41,6 +41,7 @@ const ACCENTED: &[(&str, char)] = &[
     ("ýÿ", 'y'),
 ];
 
+#[derive(Clone, Copy, Default)]
 struct Weight {
     primary: u32,
     /// The accented letter itself, if it is one.
@@ -48,9 +49,63 @@ struct Weight {
     upper: bool,
 }
 
-fn weight(c: char, total: bool) -> Result<Weight, String> {
+/// Who asks for an order: which characters have a weight, and how the symbols sort.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Rule {
+    /// The AL operators: a character without a weight is refused, `ø` and `ß` too.
+    Operator,
+    /// The rows of a query: as the operators, with the letters `ø` and `ß` and the accents of [`accent_rank`].
+    Query,
+    /// Keys and filters: total, with the symbols of [`KEY_SYMBOLS`].
+    Key,
+}
+
+/// The letter a character is weighed as and how often: `ß` is two `s` in the database's order
+/// (corpus:"Filter Collation Nordic"/SortOrder_Database_TextAndCodeKey: `Straße` with `Strasse`).
+fn spelled(c: char, rule: Rule) -> (char, usize) {
+    if c == 'ß' && rule != Rule::Operator {
+        ('s', 2)
+    } else {
+        (c, 1)
+    }
+}
+
+/// The place of an accented letter among the accents of its base letter: by code point, but `á` before `à` (assumption
+/// `latin-accent-order`).
+fn accent_rank(c: char) -> char {
+    match c {
+        'á' => 'à',
+        'à' => 'á',
+        c => c,
+    }
+}
+
+/// The order of two different accents on one letter; `None` when `rule` does not know it.
+fn accent_order(p: char, q: char, rule: Rule) -> Option<Ordering> {
+    let measured = |set: &str| set.contains(p) && set.contains(q);
+    let query = measured("áàäå") || measured("öø");
+    if rule == Rule::Operator || (rule == Rule::Query && !query) {
+        return None;
+    }
+    if rule == Rule::Query || measured("áà") {
+        crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
+    }
+    Some(accent_rank(p).cmp(&accent_rank(q)))
+}
+
+fn weight(c: char, rule: Rule) -> Result<Weight, String> {
+    let total = rule == Rule::Key;
     let lower: char = c.to_lowercase().next().unwrap_or(c);
     let upper = c != lower;
+    // `Ø` is an accented `O` to the database: corpus:"Filter Collation Nordic"/SortOrder_Database_TextAndCodeKey (`Øre`
+    // between `Oeuvre` and `Oslo`).
+    if lower == 'ø' && rule != Rule::Operator {
+        return Ok(Weight {
+            primary: 2000 + ('o' as u32 - 'a' as u32),
+            accent: Some(lower),
+            upper,
+        });
+    }
     if let Some((_, base)) = ACCENTED.iter().find(|(set, _)| set.contains(lower)) {
         return Ok(Weight {
             primary: 2000 + (*base as u32 - 'a' as u32),
@@ -104,13 +159,39 @@ fn weight(c: char, total: bool) -> Result<Weight, String> {
 
 /// The order of two texts; `Err` names a character that has no weight.
 pub fn compare(a: &str, b: &str) -> Result<Ordering, String> {
-    compare_with(a, b, false)
+    compare_with(a, b, Rule::Operator)
+}
+
+/// [`compare`] for the rows of a query, which the database orders: `ø` and `ß` have a weight too, and the accents of
+/// [`accent_order`] an order.
+pub fn compare_query(a: &str, b: &str) -> Result<Ordering, String> {
+    compare_with(a, b, Rule::Query)
+}
+
+/// The order of a Code value and the Code bound of a range or a comparison filter: the key order, for ASCII and the letters
+/// measured there: `Å`, `É`, `Ñ`, `Ö`, `Ø`, `ß` (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges) and `Ä`, `Á`,
+/// `À` (assumption `latin-accent-order`, marked where the order differs from the code points). `None` for a text with
+/// another letter.
+pub fn code_filter_order(a: &str, b: &str) -> Option<Ordering> {
+    if a.is_ascii() && b.is_ascii() {
+        return Some(text_key_order(a, b));
+    }
+    let known = |t: &str| t.chars().all(|c| c.is_ascii() || "ÅÉÑÖØßÄÁÀ".contains(c));
+    if !known(a) || !known(b) {
+        return None;
+    }
+    let order = text_key_order(a, b);
+    let assumed = |t: &str| t.contains(['Ä', 'Á', 'À']);
+    if (assumed(a) || assumed(b)) && order != a.cmp(b) {
+        crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
+    }
+    Some(order)
 }
 
 /// [`compare`] as a total order, for sorting keys, with the symbols in the order of [`KEY_SYMBOLS`]: a character without a weight
-/// follows the weighted ones (by code point), and two different accents on one letter are ordered by the accent. Never an `Err`.
+/// follows the weighted ones (by code point), and two different accents on one letter are ordered by [`accent_rank`]. Never an `Err`.
 pub fn compare_total(a: &str, b: &str) -> Ordering {
-    compare_with(a, b, true).unwrap_or_else(|_| a.cmp(b))
+    compare_with(a, b, Rule::Key).unwrap_or_else(|_| a.cmp(b))
 }
 
 /// The order of two keys of a normal record (record/keys-sorting/KeyPunctuationOrder.al:194-251, :277-310, staging r6980; al-runner issue
@@ -186,12 +267,13 @@ pub fn ae_decides_order(a: &str, b: &str, both_text: bool, normal_record: bool) 
             match c {
                 'Æ' if expand => out.extend([('A', open.then_some(c)), ('E', open.then_some(c))]),
                 'Æ' | 'æ' => out.push((c, Some(c))),
+                'ß' => out.extend([('s', None); 2]),
                 _ => out.push((c, None)),
             }
         }
         out
     };
-    let primary = |c: char| weight(c, true).map_or(u32::MAX, |w| w.primary);
+    let primary = |c: char| weight(c, Rule::Key).map_or(u32::MAX, |w| w.primary);
     for (x, y) in letters(a).iter().zip(&letters(b)) {
         if x.1 != y.1 {
             return true;
@@ -258,31 +340,31 @@ type AsciiWeight = Option<(u32, bool)>;
 /// lower-casing, a scan of the accent sets and of the symbols).
 static ASCII_WEIGHTS: std::sync::LazyLock<[[AsciiWeight; 128]; 2]> = std::sync::LazyLock::new(|| {
     let mut t = [[None; 128]; 2];
-    for (k, row) in t.iter_mut().enumerate() {
+    for (rule, row) in [Rule::Operator, Rule::Key].into_iter().zip(&mut t) {
         for (c, slot) in row.iter_mut().enumerate() {
-            *slot = weight(c as u8 as char, k == 1).ok().map(|w| (w.primary, w.upper));
+            *slot = weight(c as u8 as char, rule).ok().map(|w| (w.primary, w.upper));
         }
     }
     t
 });
 
-fn compare_with(a: &str, b: &str, total: bool) -> Result<Ordering, String> {
+fn compare_with(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
     if a == b {
         return Ok(Ordering::Equal);
     }
     if a.is_ascii() && b.is_ascii() {
-        return compare_ascii(a, b, total);
+        return compare_ascii(a, b, rule);
     }
-    compare_general(a, b, total)
+    compare_general(a, b, rule)
 }
 
 /// [`compare_general`] for two ASCII texts, with no allocation: the same three levels (no accent exists in ASCII).
-fn compare_ascii(a: &str, b: &str, total: bool) -> Result<Ordering, String> {
-    let table = &ASCII_WEIGHTS[usize::from(total)];
+fn compare_ascii(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
+    let table = &ASCII_WEIGHTS[usize::from(rule == Rule::Key)];
     // The first character without a weight is refused, the ones of `a` before the ones of `b`.
     for c in a.bytes().chain(b.bytes()) {
         if table[usize::from(c)].is_none() {
-            return Err(weight(c as char, total)
+            return Err(weight(c as char, rule)
                 .err()
                 .expect("a character without a weight is refused"));
         }
@@ -301,33 +383,45 @@ fn compare_ascii(a: &str, b: &str, total: bool) -> Result<Ordering, String> {
     Ok(a.cmp(b))
 }
 
-fn compare_general(a: &str, b: &str, total: bool) -> Result<Ordering, String> {
-    let wa: Vec<Weight> = a.chars().map(|c| weight(c, total)).collect::<Result<_, _>>()?;
-    let wb: Vec<Weight> = b.chars().map(|c| weight(c, total)).collect::<Result<_, _>>()?;
-    let primary = wa.iter().map(|w| w.primary).cmp(wb.iter().map(|w| w.primary));
+/// The weights of a text whose characters all have one, with no allocation.
+fn weights(t: &str, rule: Rule) -> impl Iterator<Item = Weight> + Clone + '_ {
+    t.chars().flat_map(move |c| {
+        let (c, times) = spelled(c, rule);
+        std::iter::repeat_n(weight(c, rule).unwrap_or_default(), times)
+    })
+}
+
+fn compare_general(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
+    if rule != Rule::Key {
+        for c in a.chars().chain(b.chars()) {
+            weight(spelled(c, rule).0, rule)?;
+        }
+    }
+    let (wa, wb) = (weights(a, rule), weights(b, rule));
+    let primary = wa.clone().map(|w| w.primary).cmp(wb.clone().map(|w| w.primary));
     if primary != Ordering::Equal {
         return Ok(primary);
     }
     // Same base letters in the same places: an accent decides, then the case.
-    for (x, y) in wa.iter().zip(&wb) {
+    for (x, y) in wa.clone().zip(wb.clone()) {
         match (x.accent, y.accent) {
             (None, Some(_)) => return Ok(Ordering::Less),
             (Some(_), None) => return Ok(Ordering::Greater),
-            (Some(p), Some(q)) if p != q && total => return Ok(p.cmp(&q)),
             (Some(p), Some(q)) if p != q => {
-                return Err(format!(
-                    "ordering of the accents {p} and {q} on one letter (not pinned)"
-                ));
+                return accent_order(p, q, rule)
+                    .ok_or_else(|| format!("ordering of the accents {p} and {q} on one letter (not pinned)"));
             }
             _ => {}
         }
     }
-    for (x, y) in wa.iter().zip(&wb) {
+    for (x, y) in wa.zip(wb) {
         if x.upper != y.upper {
             return Ok(if x.upper { Ordering::Greater } else { Ordering::Less });
         }
     }
-    Ok(a.cmp(b))
+    // Only `ß` against `ss` is left. BC ties the two (corpus:"Filter Collation Nordic"/Equality_Database_Expansions `eqSharpS`);
+    // two keys stay two here, `ß` first, as main keeps them.
+    Ok(b.cmp(a))
 }
 
 /// A text as keys and queries compare it: without its trailing spaces (U+0020 only; tab and non-breaking space count).
@@ -449,18 +543,47 @@ mod tests {
         }
         for a in &texts {
             for b in &texts {
-                for total in [false, true] {
+                for rule in [super::Rule::Operator, super::Rule::Query, super::Rule::Key] {
                     if a == b {
                         continue;
                     }
                     assert_eq!(
-                        super::compare_ascii(a, b, total),
-                        super::compare_general(a, b, total),
-                        "{a:?} {b:?} total={total}"
+                        super::compare_ascii(a, b, rule),
+                        super::compare_general(a, b, rule),
+                        "{a:?} {b:?} {rule:?}"
                     );
                 }
             }
         }
+    }
+
+    fn sorted(want: &str) {
+        let want: Vec<&str> = want.split('|').collect();
+        let mut got = want.clone();
+        got.reverse();
+        got.sort_by(|a, b| super::text_key_order(a, b));
+        assert_eq!(got, want);
+    }
+
+    /// The key order of accented letters, `Ø` and `ß` (al-runner issue 12244, the reporter's list on two BC versions).
+    #[test]
+    fn the_key_order_of_accented_letters() {
+        sorted("1|10|9|A|Ä|A 1|A.1|A_1|A1|A-1|Á1|À1|Ä1|Å1|AA|AB|AC|E|E1|É1|F|N|Ñ1|O|Ö1|Ø1|P|ß|SS|Z|Z1");
+        // `Ø` is an `O` and `ß` two `s` at the first level: corpus:"Filter Collation Nordic"/SortOrder_Database_TextAndCodeKey.
+        sorted("OEUVRE|ØRE|OSLO|OZON|STRAßE|STRAX");
+    }
+
+    /// A query orders the same letters; the AL operators keep their refusals.
+    #[test]
+    fn a_query_orders_what_the_operators_refuse() {
+        use super::compare_query;
+        for (a, b) in [("Á1", "À1"), ("Ö1", "Ø1"), ("P", "ß"), ("ß", "SS"), ("Ø1", "P")] {
+            assert_eq!(compare_query(a, b), Ok(Less), "{a} < {b}");
+            assert_eq!(compare_query(b, a), Ok(Greater), "{b} > {a}");
+            assert!(compare(a, b).is_err(), "{a} {b}");
+        }
+        assert!(compare_query("â", "ã").is_err());
+        assert!(compare_query("a", "Ж").is_err());
     }
 
     #[test]
