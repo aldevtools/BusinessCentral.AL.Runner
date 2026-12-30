@@ -164,9 +164,17 @@ impl Session {
         Ok(())
     }
 
+    /// Whether an `Error('literal')` in OnPostReport still delivers the RDLC Pdf to a subscriber, of a SaveAs and of a
+    /// run: measured without a reportextension only (assumption `report-document-ready-event`).
+    pub(crate) fn post_error_delivers_rdlc(&self, schema: &Schema) -> bool {
+        let report = schema.report();
+        report.default_layout_kind == "rdlc" && report.extensions.is_empty()
+    }
+
     /// A run whose OnPostReport failed with `e`: as of a save, the document is delivered first and the error is raised after
-    /// (assumption `report-document-ready-event`). Another error than an `Error('literal')`, or no dataset row, has no
-    /// measurement: refused.
+    /// (assumption `report-document-ready-event`). Another error than an `Error('literal')`, a report with a
+    /// reportextension, or no dataset row, has no measurement: refused. So is a layout or run-event subscriber bound inside a
+    /// trigger, as without the error.
     pub(crate) fn raise_run_document_of_post_error(
         &mut self,
         schema: &Schema,
@@ -177,7 +185,8 @@ impl Session {
         if !self.run_makes_a_document(schema) || !self.after_document_ready_is_seen(at) {
             return Ok(());
         }
-        if !rows || !literal_error(e) {
+        self.refuse_rebound_run_events(schema, at)?;
+        if !rows || !literal_error(e) || !self.post_error_delivers_rdlc(schema) {
             return unsupported(format!(
                 "a run of report \"{}\" with this error in OnPostReport and a subscriber to ReportManagement's {SERVED} \
                  (not pinned)",

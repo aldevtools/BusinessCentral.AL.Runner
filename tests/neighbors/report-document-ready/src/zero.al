@@ -169,4 +169,95 @@ codeunit 50120 "P Ready Zero Tests"
 
     // A rendered output of a failed save that no cell measures: expected NOT RUN.
     [Test] procedure Refused_E_Word() begin Save(50122, ReportFormat::Word, 0, false, 1, '*', 'POSTERR'); end;
+
+    // A run of an extended report whose OnPostReport fails, in the report or in the extension: no cell, expected NOT RUN.
+    [Test] procedure X_Base_Run() begin ExtendedRun(50123, 1, 'POSTERR'); end;
+    [Test] procedure X_Base_RunModal() begin ExtendedRun(50123, 2, 'POSTERR'); end;
+    [Test] procedure X_Base_Execute() begin ExtendedRun(50123, 3, 'POSTERR'); end;
+    [Test] procedure X_Ext_Run() begin ExtendedRun(50124, 1, 'EXTERR'); end;
+    [Test] procedure X_Ext_RunModal() begin ExtendedRun(50124, 2, 'EXTERR'); end;
+    [Test] procedure X_Ext_Execute() begin ExtendedRun(50124, 3, 'EXTERR'); end;
+    // A run-event subscriber bound inside a trigger, then the OnPostReport error: expected NOT RUN, as without the error.
+    [Test] procedure X_Rebound_Run() begin ExtendedRun(50125, 1, 'POSTERR'); end;
+
+    local procedure ExtendedRun(Rep: Integer; How: Integer; ErrorText: Text)
+    var
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Start(0);
+        asserterror
+            case How of
+                1: Report.Run(Rep, false);
+                2: Report.RunModal(Rep, false);
+                3: Report.Execute(Rep, '');
+            end;
+        Check(TempBlob, 1, '', ErrorText);
+    end;
+}
+
+report 50123 "P Post Error Base"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = 'src/l1.rdlc';
+    dataset { dataitem(Row; Integer) { DataItemTableView = sorting(Number) where(Number = const(1)); column(TextC; 'v') { } } }
+
+    trigger OnPostReport()
+    begin
+        Error('POSTERR');
+    end;
+}
+
+reportextension 50123 "P Empty Ext" extends "P Post Error Base"
+{
+}
+
+report 50124 "P Ext Error"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = 'src/l1.rdlc';
+    dataset { dataitem(Row; Integer) { DataItemTableView = sorting(Number) where(Number = const(1)); column(TextC; 'v') { } } }
+}
+
+reportextension 50124 "P Error Ext" extends "P Ext Error"
+{
+    trigger OnPostReport()
+    begin
+        Error('EXTERR');
+    end;
+}
+
+codeunit 50121 "P Printer Sub"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SetupPrinters', '', false, false)]
+    local procedure Setup(var Printers: Dictionary of [Text[250], JsonObject])
+    begin
+    end;
+}
+
+report 50125 "P Post Error Rebound"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = 'src/l1.rdlc';
+    dataset { dataitem(Row; Integer) { DataItemTableView = sorting(Number) where(Number = const(1)); column(TextC; 'v') { } } }
+
+    var
+        Printers: Codeunit "P Printer Sub";
+
+    trigger OnPreReport()
+    begin
+        BindSubscription(Printers);
+    end;
+
+    trigger OnPostReport()
+    begin
+        Error('POSTERR');
+    end;
 }

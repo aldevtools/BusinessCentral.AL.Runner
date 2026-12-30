@@ -44,4 +44,8 @@ dataset rows	none excel save	corpus-pr3091:"Test Report Document Ready"/Rows0_Sa
 OnPostReport error	none	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
 OnPostReport error	literal	corpus-pr3091:"Test Report Document Ready"/PostError_Xml_NoReply
 OnPostReport error on a run	none	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
-OnPostReport error on a run	literal	corpus-pr3091:"Test Report Document Ready" (the Run, RunModal and Execute cells with an Error in OnPostReport, to be added)
+OnPostReport error on a run	literal	corpus-pr3091:"Test Report Ready Triggers"/Run_PostReportError_RaisesAfterTheEvent
+report extension on a failed run	false	corpus-pr3091:"Test Report Ready Triggers"/Run_PostReportError_RaisesAfterTheEvent
+report extension on a failed run	true	NOT MEASURED no cell runs an extended report whose OnPostReport fails
+run event bound in a trigger of a failed run	false	corpus-pr3091:"Test Report Ready Triggers"/Run_PostReportError_RaisesAfterTheEvent
+run event bound in a trigger of a failed run	true	NOT MEASURED a layout or run-event subscriber bound inside a trigger

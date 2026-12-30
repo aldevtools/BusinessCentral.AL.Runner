@@ -727,8 +727,7 @@ impl Session {
         let own_error = is_cancel(&e.code) || literal_error(e);
         let measured = call.plain_stream && own_error && measured_output(e, schema, call.format);
         if to_subscriber {
-            let report = schema.report();
-            let rdlc_pdf = call.format == "Pdf" && report.default_layout_kind == "rdlc" && report.extensions.is_empty();
+            let rdlc_pdf = call.format == "Pdf" && self.post_error_delivers_rdlc(schema);
             if !measured && !(own_error && rdlc_pdf) {
                 return self.unmeasured_post_error_document(schema, call.output);
             }
