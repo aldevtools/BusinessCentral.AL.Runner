@@ -652,6 +652,12 @@ codeunit 70963 G
         Seed(); A.FilterGroup(1); A.SetView('where(Tag=filter(1))'); A.FilterGroup(0); R.Truncate(); exit(Left());
     end;
 
+    procedure TruncateUnderAnIntegerList(): Integer
+    var A: Record "LT G1 Plain"; R: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetFilter(Tag, '1|5'); A.FilterGroup(0); R.Truncate(); exit(Left());
+    end;
+
     local procedure Left() N: Integer
     var R: Record "LT G1 Plain"; I: Integer;
     begin
@@ -686,11 +692,13 @@ fn a_filter_of_another_variable_joins_a_set_of_views() {
     }
 }
 
-// Truncate deletes the rows of a set on one value of a stored Integer field, rows 1 and 3 (cells T_Range_B, T_View_B).
+// Truncate deletes the rows of a set on a stored Integer field, rows 1 and 3, whatever the filter's form (cells T_Range_B,
+// T_View_B, X_IntList_B).
 #[test]
 fn truncate_of_another_variable_deletes_the_rows_of_an_integer_set() {
     flagged_in_other("TruncateUnderOneInteger", 24);
     flagged_in_other("TruncateUnderOneIntegerView", 24);
+    flagged_in_other("TruncateUnderAnIntegerList", 24);
 }
 
 // SetRange(Field) that takes back the last filter of a set only views made keeps the runner's old answer: every variable

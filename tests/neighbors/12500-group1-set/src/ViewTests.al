@@ -62,7 +62,7 @@ codeunit 79862 "NB G1 View Tests"
     end;
 
     [Test]
-    procedure View_OtherSetRange_Ends()
+    procedure View_OtherSetRange_Merges()
     var
         A: Record "NB G1 View Range";
         B: Record "NB G1 View Range";
@@ -80,11 +80,11 @@ codeunit 79862 "NB G1 View Tests"
         B.FilterGroup(1);
         B.SetRange(Tag, 1);
         B.FilterGroup(0);
-        Check(Format(T.Count()) + Format(B.Count()), '22');
+        Check(Format(T.Count()) + Format(B.Count()), '11');
     end;
 
     [Test]
-    procedure View_OtherSetFilter_Ends()
+    procedure View_OtherSetFilter_Merges()
     var
         A: Record "NB G1 View Filter";
         B: Record "NB G1 View Filter";
@@ -102,7 +102,7 @@ codeunit 79862 "NB G1 View Tests"
         B.FilterGroup(1);
         B.SetFilter(Tag, '%1', 1);
         B.FilterGroup(0);
-        Check(Format(T.Count()) + Format(B.Count()), '22');
+        Check(Format(T.Count()) + Format(B.Count()), '11');
     end;
 
     local procedure Check(Actual: Text; Expected: Text)

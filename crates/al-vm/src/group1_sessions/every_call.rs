@@ -52,15 +52,6 @@ fn keyed(op: Group1Op) -> bool {
     }
 }
 
-/// `expr` filters one value: SetRange with one value and SetRecFilter write a range with two equal ends.
-fn one_value(expr: &FilterExpr) -> bool {
-    match expr {
-        FilterExpr::Eq(_) | FilterExpr::RangeSame(_) => true,
-        FilterExpr::Range(Some(a), Some(b)) => al_builtins::value_codec::same_stored(a, b),
-        _ => false,
-    }
-}
-
 /// `r` holds a row it read, whether the row passes its filters or not. A temporary row has no row version, so there the
 /// Get says it, until a `Clear`.
 fn holds_read_row(r: &RecordState) -> bool {
@@ -235,20 +226,37 @@ impl Session {
         None
     }
 
-    /// Truncate reads the set `e`: one value on each of its fields, all stored Integer fields (cells T_View_B and T_Range_B of
-    /// issue 12500). BC stops with a CLR exception under a set of another kind (cell Truncate: a stored Enum, a FlowFilter, a
-    /// Lookup and an Exist FlowField set in one test, which does not say which of the four stopped it).
+    /// Truncate reads the set `e`, whatever the form of its filters: all on stored fields of a measured type, where it
+    /// deletes the rows of the set (cells X_*_B and X_*_Ref of issue 12500), or all on Lookup and Exist FlowFields, where it
+    /// raises BC's error (cells X_Lookup_B, X_Exist_B). Under a FlowFilter set BC stops with a CLR exception (cell
+    /// X_FlowFilter_B); the other kinds are not measured.
     fn truncate_measured(&self, rec: &Rec, e: &Entry) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
         };
-        e.filters.iter().all(|f| {
-            let stored_integer = t
-                .fields
-                .get(f.field)
-                .is_some_and(|d| d.stored && d.ty == RtType::Integer);
-            stored_integer && one_value(&f.expr)
-        })
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let stored = |f: &FieldFilter| {
+            t.fields.get(f.field).is_some_and(|d| {
+                d.stored
+                    && matches!(
+                        d.ty,
+                        RtType::Integer
+                            | RtType::Enum(_)
+                            | RtType::Boolean
+                            | RtType::Code(_)
+                            | RtType::Text(_)
+                            | RtType::Decimal
+                            | RtType::Date
+                            | RtType::DateTime
+                    )
+            })
+        };
+        let flow_field = |f: &FieldFilter| {
+            (schema.and_then(|s| s.fields.get(f.field)))
+                .and_then(|d| d.calc.as_ref())
+                .is_some_and(|c| matches!(c.method, CalcMethod::Lookup | CalcMethod::Exist))
+        };
+        e.filters.iter().all(stored) || e.filters.iter().all(flow_field)
     }
 
     /// `rec` holds no row that passes its filters, and it is not a measured record: one without filters of its own whose

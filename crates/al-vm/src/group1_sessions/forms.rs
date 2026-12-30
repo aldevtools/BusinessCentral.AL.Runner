@@ -145,7 +145,8 @@ impl Session {
         call && primary_order(&r) && forms && !self.database_trigger_on(rec, op)
     }
 
-    /// The write `op` runs a database trigger (global triggers are not measured over a group 1 set).
+    /// The write `op` runs a database trigger. Over a group 1 set with a global one on, DeleteAll and ModifyAll are measured
+    /// (cells G_* of issue 12500); Insert, Modify, Delete and Rename of one row are not.
     pub(super) fn database_trigger_on(&self, rec: &Rec, op: Group1Op) -> bool {
         Self::write_trigger(op)
             .is_some_and(|(global, _)| self.table(rec).is_ok_and(|t| self.global_asked_on(&t, global)))

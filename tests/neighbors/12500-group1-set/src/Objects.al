@@ -81,7 +81,7 @@ codeunit 79861 "NB G1 Trigger Setup"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
     begin
-        if TableId <> Database::"NB G1 View Modify" then
+        if not (TableId in [Database::"NB G1 View Modify", Database::"NB G1 Triggered"]) then
             exit;
         OnDatabaseModify := true;
         OnDatabaseDelete := true;

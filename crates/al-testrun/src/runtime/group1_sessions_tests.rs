@@ -182,11 +182,15 @@ fn app_a_other(tail: &str, more: &str) -> String {
 /// In A's install trigger: the filter set in the trigger's own body (corpus:"LT G1S XA Install"/OnInstallAppPerCompany).
 const SET_IN_TRIGGER: &str = "G.FilterGroup(1); G.SetRange(Blocked, true); G.FilterGroup(0);";
 
-// A's install trigger sets the filter and then stops (Truncate, refused on a record of the filtered table): its rows
-// are rolled back, and its filter is gone in B's install session, which counts no row.
+// A's install trigger sets the filter and then stops (CopyFilter in filter group 1 of the filtered field, refused on
+// another record of the table): its rows are rolled back, and its filter is gone in B's install session, which counts no
+// row.
 #[test]
 fn a_filter_of_a_setter_that_stops_ends_with_the_install_session() {
-    let a = app_a_other(&format!("{SET_IN_TRIGGER} F.Truncate();"), "");
+    let a = app_a_other(
+        &format!("{SET_IN_TRIGGER} F.FilterGroup(1); F.CopyFilter(Blocked, F.Blocked);"),
+        "",
+    );
     let o = outcome(&a, &app_b_counts(0));
     assert_eq!(o, Outcome::Pass);
 }
@@ -306,7 +310,7 @@ fn a_filter_of_a_dependency_setter_that_stops_ends_with_the_install_session() {
         codeunit 60941 DepInst { Subtype = Install;
             trigger OnInstallAppPerCompany() var F: Record Feature; G: Record Feature; N: Record Feature;
             begin F.K := 'A'; F.Insert(); F.K := 'B'; F.On := true; F.Insert(); G.FilterGroup(1); G.SetRange(On, true); G.FilterGroup(0);
-                N.Truncate(); end; }";
+                N.FilterGroup(1); N.CopyFilter(On, N.On); end; }";
     let main = "table 60960 Log { fields { field(1; K; Code[10]) { } field(2; N; Integer) { } } }
         codeunit 60961 InstB { Subtype = Install;
             trigger OnInstallAppPerCompany() var F: Record Feature; L: Record Log; begin L.N := F.Count(); L.Insert(); end; }
