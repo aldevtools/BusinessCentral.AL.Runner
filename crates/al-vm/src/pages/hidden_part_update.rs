@@ -8,7 +8,8 @@
 //! top-level host, from an action (a host row trigger rerun after it included), on a host the test opened with OpenView or
 //! OpenEdit or trapped from a `Page.Run` with a record. These keep the refusal: a part visible at the ask, a `Visible`
 //! expression that calls a procedure (not measured), a host `CurrPage.Update` or `SaveRecord` beside the ask, RunModal,
-//! OpenNew, a page with a Provider link. Entry points: `hidden_part_update_does_nothing`, `hidden_ask_action_starts`,
+//! OpenNew, an asking part that is linked through `Provider` itself. Another part's `Provider` link changes nothing (the
+//! "HPV Tests" cells of corpus PR 3086). Entry points: `hidden_part_update_does_nothing`, `hidden_ask_action_starts`,
 //! `refuse_host_ask_beside_hidden_part`.
 
 use super::gotokey_find::calls_a_procedure;
@@ -45,6 +46,13 @@ impl Session {
             return unsupported(REFUSAL);
         }
         Ok(())
+    }
+
+    /// Whether the part of control `idx` of `st` is linked through a `Provider`.
+    fn has_provider(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let control = &page_of(&engine, st).controls[idx];
+        control.part_link.as_ref().is_some_and(|l| l.provider.is_some())
     }
 
     /// Whether the `Visible` expression of control `idx` of `st`, or of a group around it, calls a procedure.
@@ -106,7 +114,8 @@ impl Session {
                 .filter(|_| h.running_action.is_some() && h.control_onvalidate.is_none())
                 .filter(|_| h.hidden_ask.asks_at_start == (h.updates_asked, h.saves_asked))
         };
-        let Some(idx) = found.filter(|_| route && !self.page_has_provider_link(host)) else {
+        // Another part linked through `Provider` changes nothing; an asking part that is linked itself has no cell.
+        let Some(idx) = found.filter(|&idx| route && !self.has_provider(host, idx)) else {
             return Ok(false);
         };
         if self.visible_calls_procedure(host, idx) || self.visible_keeping_view(host, idx)? {

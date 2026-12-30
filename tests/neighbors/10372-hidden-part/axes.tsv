@@ -15,3 +15,5 @@ later host move	rule
 sort direction	rule
 host source table	rule
 host row triggers	rule
+asking part linked through Provider	cells	no
+another part linked through Provider	rule

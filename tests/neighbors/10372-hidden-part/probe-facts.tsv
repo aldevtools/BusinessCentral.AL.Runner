@@ -42,3 +42,6 @@ later host move	none	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_Fro
 sort direction	as the page declares it	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
 host source table	yes	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
 host row triggers	some	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+asking part linked through Provider	no	corpus-pr3086:"HPV Tests"/Hidden_ExtProvider_DetailShown_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+asking part linked through Provider	yes	NOT MEASURED an asking part with a Provider link
+another part linked through Provider	rule	corpus-pr3086:"HPV Tests"/Hidden_BaseProvider_DetailShown_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate

@@ -17,3 +17,7 @@ HPU Shown Tests::ShownAtOpenThenNext	ASSUMED hidden-part-update (corpus PR 3098,
 HPU Shown Tests::ShownAtOpenTrueThenNext	ASSUMED hidden-part-update (corpus PR 3098, "USPM Host Move Tests": ActionHidesPartShownAtOpen_ThenAsks_AddsNothing, AskThenHostNextAndPrevious_UpdateTrue_AddsNothing)
 HPU Shown Tests::ShownAtOpenListPart	ASSUMED hidden-part-update (corpus PR 3098, "USPM Host Move Tests": ListPartShownAtOpenThenHidden_AddsNothing, ActionHidesPartShownAtOpen_ThenAsks_AddsNothing)
 HPU Shown Tests::SortDirectionKept	ASSUMED hidden-part-update (corpus PR 3098, "USPM Host Move Tests": ActionSortsAscendingHostDescending_ThenAsks_AddsNothing, ActionSortsDescendingHostAscending_ThenAsks_AddsNothing)
+HPU Provider Tests::ProviderShownFalse	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Provider Tests::ProviderShownTrueView	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Provider Tests::ProviderDetailHidden	ASSUMED hidden-part-update (corpus PR 3086)
+HPU Provider Tests::ProviderSubformHidden	ASSUMED hidden-part-update (corpus PR 3086)
