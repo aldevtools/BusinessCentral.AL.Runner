@@ -1076,7 +1076,7 @@ impl<'a> Checker<'a> {
         None
     }
 
-    fn ty_of_inferred(&mut self, sc: &mut Scope, node: &SyntaxNode, e: E) -> Ty {
+    pub(crate) fn ty_of_inferred(&mut self, sc: &mut Scope, node: &SyntaxNode, e: E) -> Ty {
         let t = match e {
             E::Val(t) => t,
             E::Callable(c) => self.pick(sc, node, &c, &[], &name_of(node)),
@@ -1668,7 +1668,8 @@ impl<'a> Checker<'a> {
                     .and_then(|b| {
                         let r = b.text_range();
                         self.types.get(&(sc.file, r.start().into(), r.end().into())).cloned()
-                    });
+                    })
+                    .or_else(|| with_region::with_filter(sc, &target));
                 let cands: Vec<&Cand> = match &target {
                     E::Callable(c) => c.iter().filter(|c| c.hidden.is_none()).collect(),
                     _ => Vec::new(),
@@ -1838,11 +1839,7 @@ impl<'a> Checker<'a> {
                 // `CurrPage.<protected var of the base page>` in a page extension: the base page's variable, as the plain name
                 // is (corpus:pageextension:"LT UP Protected Var Ext"/OnOpenPage with corpus:"LT UP Page Ext Tests"/UP_PageExt_AssignsProtectedVarUnqualified, a read; corpus PR 808 at branch commit 910da83e;
                 // al-runner issue 6219). Lowering refuses it as an assignment target (not pinned).
-                if self.ws.objects[sc.oi].kind == ObjKind::PageExtension
-                    && kids[0].kind() == NameRef
-                    && name_of(&kids[0]).eq_ignore_ascii_case("currpage")
-                    && !sc.vars.iter().any(|frame| frame.contains_key("currpage"))
-                {
+                if self.ws.objects[sc.oi].kind == ObjKind::PageExtension && with_region::is_currpage(sc, &kids[0]) {
                     let key = kids.get(1).map(name_of).unwrap_or_default().to_lowercase();
                     if sc.base_vars.contains(&key) {
                         if let Some(t) = sc.globals.get(&key).cloned() {
@@ -1851,6 +1848,9 @@ impl<'a> Checker<'a> {
                             return E::Val(t);
                         }
                     }
+                }
+                if let Some(e) = self.currpage_global(sc, node, &kids) {
+                    return e;
                 }
                 let base = self.member_receiver(sc, node, &kids[0]);
                 let mname = kids.get(1).map(name_of).unwrap_or_default();
