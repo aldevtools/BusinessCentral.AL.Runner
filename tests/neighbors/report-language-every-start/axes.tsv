@@ -1,0 +1,12 @@
+# gate: al-vm/src/reports/format_region.rs, language_alone_served and run_variable_language; al-vm/src/reports/property_gates.rs, session_pdf
+session language	cells	1033|1031
+variable Language	cells	none|1031
+trigger language	cells	none|1031|1033|2057|3079
+trigger	cells	OnInitReport|OnPreReport|OnAfterGetRecord
+start	cells	SaveAs variable|Run variable|Execute variable|SaveAs|Run
+format of the SaveAs	cells	Xml|Pdf|Word|Excel|Html|Word layout
+FormatRegion	cells	none
+run of the variable	cells	first
+request page	cells	not opened
+nesting	cells	outermost
+layout	cells	RDLC|Word

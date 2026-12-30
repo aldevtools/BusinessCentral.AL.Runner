@@ -1,0 +1,28 @@
+# key	entry
+M1 Tests::Excel_S1033_I1031	ASSUMED report-excel-placeholder,report-language-every-start (corpus PR 3103)
+M1 Tests::Pdf_S1031_I1033	ASSUMED ran-after-refused-step,report-language-every-start,report-pdf-placeholder (corpus PR 3103)
+M1 Tests::Pdf_S1033_I1031	ASSUMED report-language-every-start,report-pdf-placeholder (corpus PR 3103)
+M1 Tests::Run_S1033_P1031	ASSUMED report-run-without-output (corpus PR 3103)
+M1 Tests::Run_S1033_P2057	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::Run_S1033_P3079	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::VarExec_S1033_V1031_I0	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::VarExec_S1033_V1031_I1031	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::VarExec_S1033_V1031_I1033	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::VarExec_S1033_V1031_I2057	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::VarRun_S1033_V1031_I0	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::VarRun_S1033_V1031_I1031	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::VarRun_S1033_V1031_I1033	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::VarRun_S1033_V1031_I2057	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+M1 Tests::VarXml_S1033_V1031_I1031	REFUSED Report.SaveAs in language 1031 with the company block in the
+M1 Tests::WordHtml_S1033_I1031	ASSUMED report-html-placeholder,report-language-every-start (corpus PR 3103)
+M1 Tests::WordWord_S1033_I1031	ASSUMED report-language-every-start,report-word-placeholder (corpus PR 3103)
+M1 Tests::Word_S1033_I1031	ASSUMED report-language-every-start,report-word-placeholder (corpus PR 3103)
+M1 Tests::Xml_S1033_I1031	ASSUMED ran-after-refused-step,report-language-every-start (corpus PR 3103)
+M1 Tests::Xml_S1033_P1031	ASSUMED ran-after-refused-step,report-language-every-start (corpus PR 3103)
+M1 Tests::Xml_S1033_P2057	ASSUMED ran-after-refused-step,report-language-every-start (corpus PR 3103)
+M1 Tests::Xml_S1033_P3079	ASSUMED ran-after-refused-step,report-language-every-start (corpus PR 3103)
+N1 Tests::CallerAfterInitLanguage	ASSUMED ran-after-refused-step,report-language-every-start (corpus PR 3103)
+N1 Tests::ExecuteAfterRun	REFUSED Run or Execute of a report variable whose Language or Format
+N1 Tests::FirstRun	ASSUMED report-language-every-start,report-run-without-output (corpus PR 3103)
+N1 Tests::SaveAfterRun	REFUSED SaveAs of a report variable whose Language a Run or Execute
+N1 Tests::SecondRun	REFUSED Run or Execute of a report variable whose Language or Format

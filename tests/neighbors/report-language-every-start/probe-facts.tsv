@@ -1,0 +1,35 @@
+# axis	value	cell
+session language	1033	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+session language	1031	corpus-pr3103:"Test Report Language Start"/SaveAsPdf_Init1033_Session1031_NoRegion
+variable Language	none	corpus-pr3103:"Test Report Language Start"/SaveAsXml_Init1031_Session1033_NoRegion
+variable Language	1031	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+trigger language	none	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+trigger language	1031	corpus-pr3103:"Test Report Language Start"/RunVariable1031_Init1031_NoRegion
+trigger language	1033	corpus-pr3103:"Test Report Language Start"/RunVariable1031_Init1033_NoRegion
+trigger language	2057	corpus-pr3103:"Test Report Language Start"/RunVariable1031_Init2057_NoRegion
+trigger language	3079	corpus-pr3103:"Test Report Language Start"/Run_PreReport3079_NoRegion
+trigger	OnInitReport	corpus-pr3103:"Test Report Language Start"/SaveAsXml_Init1031_Session1033_NoRegion
+trigger	OnPreReport	corpus-pr3103:"Test Report Language Start"/Run_PreReport3079_NoRegion
+trigger	OnAfterGetRecord	corpus-pr2444:"LT RLN Tests"/RLN_AloneRun_OnAfterGetRecord_Language3079
+start	SaveAs variable	corpus-pr3103:"Test Report Language Start"/SaveAsXmlVariable1031_InitNone_NoRegion
+start	Run variable	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+start	Execute variable	corpus-pr3103:"Test Report Language Start"/ExecuteVariable1031_InitNone_NoRegion
+start	SaveAs	corpus-pr3103:"Test Report Language Start"/SaveAsXml_Init1031_Session1033_NoRegion
+start	Run	corpus-pr3103:"Test Report Language Start"/Run_PreReport3079_NoRegion
+format of the SaveAs	Xml	corpus-pr3103:"Test Report Language Start"/SaveAsXml_Init1031_Session1033_NoRegion
+format of the SaveAs	Pdf	corpus-pr3103:"Test Report Language Start"/SaveAsPdf_Init1031_Session1033_NoRegion
+format of the SaveAs	Word	corpus-pr3103:"Test Report Language Start"/SaveAsWord_Init1031_Session1033_NoRegion
+format of the SaveAs	Excel	corpus-pr3103:"Test Report Language Start"/SaveAsExcel_Init1031_Session1033_NoRegion
+format of the SaveAs	Html	corpus-pr3103:"Test Report Language Start"/SaveAsHtmlWordLayout_Init1031_Session1033_NoRegion
+format of the SaveAs	Word layout	corpus-pr3103:"Test Report Language Start"/SaveAsWordWordLayout_Init1031_Session1033_NoRegion
+FormatRegion	none	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+FormatRegion	set	NOT MEASURED in the probes of this entry
+run of the variable	first	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+run of the variable	later	NOT MEASURED no second start of one variable
+request page	not opened	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+request page	opened	NOT MEASURED no cell opens a request page
+nesting	outermost	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+nesting	inside another report	NOT MEASURED no nested report cell
+layout	RDLC	corpus-pr3103:"Test Report Language Start"/SaveAsPdf_Init1033_Session1031_NoRegion
+layout	Word	corpus-pr3103:"Test Report Language Start"/SaveAsWordWordLayout_Init1031_Session1033_NoRegion
+layout	Custom	NOT MEASURED no cell merges a Custom layout
