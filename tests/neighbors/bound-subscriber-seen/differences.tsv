@@ -1,0 +1,12 @@
+# key	entry
+# Caption_Bound: BC raises the event to a bound Manual subscriber; which codeunit declares the variable is no fact of it.
+N Answered Tests::Caption_Bound	PINNED corpus:"LT P114 Global Events"/PW_CaptionClassTranslate_SubscriberSetsTranslation
+# The bound subscriber was not seen on main, so the call never happened. Now the runner says it cannot run it.
+N Bound Tests::Rdlc_Pdf	REFUSED Report.SaveAs as Pdf of report
+N Bound Tests::Word_Word	REFUSED Report.SaveAs as Word
+N Bound Tests::Word_Html	REFUSED Report.SaveAs as Html
+N Bound Tests::Excel_Excel	REFUSED Report.SaveAs as Excel
+N Bound Tests::Word_Html_SingleInstanceBinder	REFUSED Report.SaveAs as Html
+N Bound Tests::Word_Run	REFUSED a run of report
+N Bound Tests::Caption_TranslatedBeforeTheBind	REFUSED CaptionClassTranslate of the empty text or of a text translated before
+N Bound Tests::Format_Bound	REFUSED AutoFormatType 1 while codeunit
