@@ -554,9 +554,9 @@ impl Session {
         }
         let calc = f.calc.as_ref().expect("checked by check_calc_field");
         let mut filters = self.calc_filters(rec, calc, stack)?;
-        if calc.table == table {
-            filters.extend(self.own_table_formula_set(rec, pos));
-        }
+        let set = (calc.table == table).then(|| self.own_table_formula_set(rec, pos)).flatten();
+        let reads_set = set.is_some();
+        filters.extend(set.into_iter().flatten());
         let src_t = self.engine.tables[calc.table].clone().expect("table");
         self.crm_source_refused(&src_t, "a FlowField")?;
         // The source table is read even when the record holding the FlowField is temporary.
@@ -564,7 +564,9 @@ impl Session {
         // `unseeded_read` leaves out a temporary holder, whose FlowField reads the stored rows all the same.
         self.note_early_stored_access(src_t.object);
         self.unseeded_read(&src_t, rec.borrow().temporary, "a FlowField")?;
-        self.group1_table_read(src_t.object)?;
+        if !reads_set {
+            self.group1_table_read(src_t.object)?;
+        }
         // A CalcFields of the source table's own record raised a deferred Insert error before this (`record_op_inner`).
         self.refuse_read_while_deferred(calc.table, "a FlowField read")?;
         self.note_indirect_read_of_queue(calc.table, rec.borrow().company.as_deref(), true, "a FlowField read")?;

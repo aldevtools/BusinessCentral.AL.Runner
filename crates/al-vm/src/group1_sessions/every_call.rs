@@ -312,20 +312,20 @@ impl Session {
     /// What the set of `rec`'s table adds to the formula of the FlowField `pos`, which reads that table itself and which the
     /// set filters: the set's filters on stored fields. BC calculates the FlowField under the set (cells U_SV_FOwn and
     /// S_SF_FOwn: FOwn counts two rows of the group under Tag = 1, three without it).
-    pub(crate) fn own_table_formula_set(&self, rec: &Rec, pos: usize) -> Vec<FieldFilter> {
-        let Ok(t) = self.table(rec) else {
-            return Vec::new();
-        };
+    /// `None`: the set does not filter `pos`, or `rec` does not hold it.
+    pub(crate) fn own_table_formula_set(&self, rec: &Rec, pos: usize) -> Option<Vec<FieldFilter>> {
+        let t = self.table(rec).ok()?;
         let r = rec.borrow();
         let set = || r.filters.iter().filter(|f| f.group == 1);
-        if !set().any(|f| f.field == pos) {
-            return Vec::new();
+        let entry = self.global_group1.filters.by_table.get(&r.table)?;
+        if entry.signature != group1_signature(&r) || !set().any(|f| f.field == pos) {
+            return None;
         }
         let stored: Vec<FieldFilter> = set().filter(|f| t.fields[f.field].stored).cloned().collect();
         if !stored.is_empty() {
             assume(Assumption::GroupOneSetEveryCall);
         }
-        stored
+        Some(stored)
     }
 
     /// The field a SetRange or SetFilter in group 1 changes in the set `entry` where [`Self::field_set_measured`] has no
@@ -467,13 +467,19 @@ impl Session {
     /// `rec`, which did not hold the set of views of its table ([`MadeIn::View`]) or is temporary, ran SetRange or SetFilter
     /// on `field` in group 1, which replaced the filter of that field (cells O_View_*, S_*, H_*). The set is `rec`'s from now
     /// on. Its readers are marked where the views left a filter on another field; else the table is as it is without the views.
-    /// A call that takes a filter back leaves the filters of the other fields (cell T_RecRemove). Where it took the last one
-    /// back, which is not measured, it ends the set, and every variable keeps its own filters.
+    /// A call that takes a filter back leaves the filters of the other fields (cell T_RecRemove). Where a temporary record took
+    /// the last one back, every variable loses its old filter (cell H_Tag_SRclr); where a database record did, which is not
+    /// measured, it ends the set, and every variable keeps its own filters.
     pub(super) fn field_written_over_views(&mut self, rec: &Rec, table: u32) {
-        let own = group1_signature(&rec.borrow());
+        let (own, temporary) = {
+            let r = rec.borrow();
+            (group1_signature(&r), r.temporary)
+        };
         let sets = &mut self.global_group1.filters.by_table;
         if sets.get(&table).is_some_and(Entry::taken_back) {
-            sets.remove(&table);
+            if !temporary {
+                sets.remove(&table);
+            }
         } else if let Some(e) = sets.get_mut(&table)
             && e.signature != own
         {
