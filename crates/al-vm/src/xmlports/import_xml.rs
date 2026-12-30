@@ -238,7 +238,7 @@ impl Session {
         }
 
         if namespace_rule::applies(xp) {
-            if let Some(root) = namespace_rule::document(xp, top, &text)? {
+            if let Some(root) = super::namespace_import::document(xp, top, &text)? {
                 return self.xp_import_read(inst, schema, top, &root);
             }
         }

@@ -65,6 +65,7 @@ mod import_xml;
 mod legacy_guid;
 mod linked_rows;
 mod linked_view;
+mod namespace_import;
 mod namespace_rule;
 mod pass;
 mod plain_tree;
