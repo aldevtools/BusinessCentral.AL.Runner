@@ -42,13 +42,25 @@ impl Session {
     }
 
     /// `TestField.HideValue()` of control `idx`, whose property is computed: on a measured page it raises BC's message
-    /// (XorExpr_HideValue_Read_RaisesExpressionParse, XorCtl_SourceHideValue_Read, XorCtl_RepeaterHideValue_Read).
+    /// (XorExpr_HideValue_Read_RaisesExpressionParse, XorCtl_SourceHideValue_Read, XorCtl_RepeaterHideValue_Read and the
+    /// XorHide_* cells of ControlExpressionXorHide.al, corpus pull request 3120, for no or one action, 0, 1 and 2 rows and
+    /// the second row). On a card with a source table also on a page opened with OpenView, and after the View and Edit
+    /// actions that lead back to edit mode (XorHide_CardView_Read, XorHide_CardViewThenEdit_Read,
+    /// XorHide_CardEditViewEdit_Read); on every other page only after a plain OpenEdit.
     pub(super) fn client_xor_hide_value(&self, st: &St, idx: usize) -> Result<Value, Signal> {
-        let (mode, by_test) = {
+        let (mode, opened, switched, by_test) = {
             let s = st.borrow();
-            (s.mode, s.opened_by_test)
+            (s.mode, s.opened_in(), s.mode_switched_since_open, s.opened_by_test)
         };
-        match self.client_xor_cell(st, mode, by_test) {
+        let card = self.engine().object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
+        let measured_route = if card && self.page_source_table(st).is_some() {
+            opened != PageMode::New && (mode == PageMode::Edit || !switched)
+        } else {
+            opened == PageMode::Edit && !switched
+        };
+        // The page's facts are those of the open in edit mode; the route is checked here.
+        let mode = if measured_route { PageMode::Edit } else { PageMode::View };
+        match self.client_xor_cell(st, mode, by_test && measured_route) {
             Some(cell) if cell.prop == "hidevalue" && cell.control == idx => {
                 // No major split as a Visible has; a major the probe did not run is still flagged.
                 let opens = al_version::control_expr_arithmetic_visible_reads(self.engine.target.as_ref());
@@ -100,8 +112,7 @@ impl Session {
 
     /// The `xor` property of the one field of page `st`. Measured for every property (pages 89780-89783, `base`): a
     /// TestPage's OpenEdit of a Card with no source table, one field directly in the content area with
-    /// `ApplicationArea = All`, one action with OnAction (none on HideValue's),
-    /// and OnOpenPage `A := true` for the expression `A xor B`. Each
+    /// `ApplicationArea = All`, one action with OnAction, and OnOpenPage `A := true` for the expression `A xor B`. Each
     /// fact of the page varied by itself (pages 89920-89935 for Editable; XorCtl_* for Visible, Enabled, Editable and
     /// HideValue): a source table (0, 1, 2 and 5 rows) or a temporary one; a Document; a field in a group; a List repeater;
     /// OpenView and OpenNew; no action. For Editable alone also: `ApplicationArea = Basic`; two actions; the other forms

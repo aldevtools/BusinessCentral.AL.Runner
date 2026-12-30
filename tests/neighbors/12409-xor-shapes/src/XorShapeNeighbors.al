@@ -1152,11 +1152,67 @@ codeunit 60598 "XS Served Tests"
         P.OpenEdit();
         asserterror if P.Ctl.HideValue() then;
     end;
+
+    [Test]
+    procedure SourceHideView()
+    var
+        P: TestPage "XS SourceHide";
+    begin
+        P.OpenView();
+        asserterror if P.Ctl.HideValue() then;
+    end;
+
+    [Test]
+    procedure SourceHideViewEdit()
+    var
+        P: TestPage "XS SourceHide";
+    begin
+        P.OpenView();
+        P.Edit().Invoke();
+        asserterror if P.Ctl.HideValue() then;
+    end;
 }
 
 codeunit 60599 "XS Tests"
 {
     Subtype = Test;
+
+    [Test]
+    procedure SourceHideEditView()
+    var
+        P: TestPage "XS SourceHide";
+    begin
+        P.OpenEdit();
+        P.View().Invoke();
+        if P.Ctl.HideValue() then;
+    end;
+
+    [Test]
+    procedure RepeaterHideView()
+    var
+        P: TestPage "XS RepeaterHide";
+    begin
+        P.OpenView();
+        if P.Ctl.HideValue() then;
+    end;
+
+    [Test]
+    procedure NoActHideView()
+    var
+        P: TestPage "XS NoActHide";
+    begin
+        P.OpenView();
+        if P.Ctl.HideValue() then;
+    end;
+
+    [Test]
+    procedure SourceHideNew()
+    var
+        P: TestPage "XS SourceHide";
+    begin
+        P.OpenNew();
+        if P.Ctl.HideValue() then;
+    end;
 
     [Test]
     procedure PartLinked()
