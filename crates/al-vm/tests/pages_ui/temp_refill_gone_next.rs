@@ -331,16 +331,9 @@ fn gate_a_page_locked_by_code_keeps_main() {
         "Log.Add('T');\n                    CurrPage.Editable(false);",
     );
     assert!(at_open.contains("CurrPage.Editable(false)") && in_trigger.contains("CurrPage.Editable(false)"));
-    for src in [
-        at_open.replace("Ws.Zone.SetValue('X');", "asserterror Ws.Zone.SetValue('X');"),
-        in_trigger,
-    ] {
-        let got = al_testkit::run_in(&src, "C", "Go");
-        let got = format!("{got:?}");
-        assert!(
-            !got.contains("R20;T") && !got.contains("R102;R101;"),
-            "main's reads: {got}"
-        );
+    for src in [at_open, in_trigger] {
+        let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
+        assert_eq!(got.split('|').next(), Some("T;E;R101;"), "main's reads");
     }
 }
 
