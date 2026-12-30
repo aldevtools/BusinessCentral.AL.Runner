@@ -30,6 +30,7 @@ codeunit 50700 "Nb Mock Graph Sku"
         Mock: DotNet NbMockGraphQuery;
         Graph: DotNet NbGraphQuery;
         GlobalId: Text[50];
+        HeldSkus: array[1] of DotNet NbSkuInfo;
 
     [Test]
     procedure Pinned_NewSkuDefaults()
@@ -541,6 +542,66 @@ codeunit 50700 "Nb Mock Graph Sku"
 
     local procedure NextIndex(): Integer
     begin
+        exit(1);
+    end;
+
+    // A store with a length inside the right side (a helper's argument, a field store in the helper) says nothing
+    // about the outer destination: a sized local stays refused.
+    [Test]
+    procedure Neighbor_SkuIdAfterHelperArgumentStoreShort()
+    var
+        Other: DotNet NbSkuInfo;
+        Short: Text[10];
+    begin
+        Other := Other.SkuInfo();
+        HeldSkus[1] := HeldSkus[1].SkuInfo();
+        Short := HeldSkus[FindSku(Other.SkuId)].SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Short);
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdAfterHelperArgumentStoreLong()
+    var
+        Other: DotNet NbSkuInfo;
+        Long: Text[50];
+    begin
+        Other := Other.SkuInfo();
+        HeldSkus[1] := HeldSkus[1].SkuInfo();
+        Long := HeldSkus[FindSku(Other.SkuId)].SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Long);
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdAfterHelperFieldStoreShort()
+    var
+        Short: Text[10];
+    begin
+        HeldSkus[1] := HeldSkus[1].SkuInfo();
+        Short := HeldSkus[FindSkuAfterFieldStore()].SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Short);
+    end;
+
+    [Test]
+    procedure Neighbor_SkuIdAfterHelperFieldStoreLong()
+    var
+        Long: Text[50];
+    begin
+        HeldSkus[1] := HeldSkus[1].SkuInfo();
+        Long := HeldSkus[FindSkuAfterFieldStore()].SkuId;
+        CheckText('{00000000-0000-0000-0000-000000000000}', Long);
+    end;
+
+    // The helpers return no .NET value: no .NET step runs between their store and the `SkuId` read.
+    local procedure FindSku(Part: Text[50]): Integer
+    begin
+        exit(1);
+    end;
+
+    local procedure FindSkuAfterFieldStore(): Integer
+    var
+        Holder: Record "Nb Sku Id Holder";
+    begin
+        Holder.Fits := HeldSkus[1].SkuId;
         exit(1);
     end;
 

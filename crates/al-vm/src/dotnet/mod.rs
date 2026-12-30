@@ -1914,10 +1914,12 @@ impl Session {
         // length is not served: a local variable, a local array element and a return value hold all 38 characters in BC
         // at any length (same codeunit), and the rest is not measured. Nor is another Guid result into a Text measured.
         // All of those keep the refusal of `fit`.
+        // Taken, not read: a store inside the right side must not answer for the outer destination.
+        let checked = std::mem::take(&mut self.dotnet.checked_store);
         if let Value::Guid(g) = &v
             && self.dotnet.sku_read == Some(graph_mock::SkuRead::Id)
             && (matches!(t, RtType::Text(None) | RtType::Code(None))
-                || (matches!(t, RtType::Text(_) | RtType::Code(_)) && self.dotnet.checked_store))
+                || (matches!(t, RtType::Text(_) | RtType::Code(_)) && checked))
         {
             return fit(Value::Text(al_builtins::format::format_guid(g).into()), t);
         }
