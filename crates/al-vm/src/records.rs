@@ -44,6 +44,7 @@ mod filter_error;
 mod flowfield_key;
 mod followed_target;
 mod insert_buffer;
+mod lookup_walk;
 mod measured_setfilter;
 mod non_member_filter;
 pub(crate) mod option_caption_filter;
@@ -340,7 +341,8 @@ pub(crate) const MEDIA_KEY: &str = "after SetCurrentKey on a Media or MediaSet f
 /// `field()` condition), alone or after normal fields. Only `CurrentKey` is pinned: it names the fields
 /// (corpus:"LT Y8 SetCurrentKey Not Stored"/Y8_SetCurrentKey_NotStoredFields `flowfield` `key=Total`, `name_then_flowfield` `key=Name,Total`;
 /// corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowField_FindSetOrder `currentKey` `Cnt`). The finds and the order of the rows
-/// run for a sum or count FlowField first in the key (`flowfield_key`); the rest refuses, as for [`MEDIA_KEY`].
+/// run for the keys `records/flowfield_key.rs` serves (a sum, count and other kinds first in the key, Lookup FlowFields in
+/// any place); the rest refuses, as for [`MEDIA_KEY`].
 pub(crate) const FLOWFIELD_KEY: &str = "after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned: the order of the rows by the FlowField's value is not built";
 
 /// Whether `rec` carries [`MEDIA_KEY`] or [`FLOWFIELD_KEY`].
@@ -1850,6 +1852,7 @@ impl Session {
         // A temporary table keeps whole milliseconds; only a write to a database table rounds them to 1/300 s
         // (corpus:"LT P130 Date Filters"/QA_TempRecord_Milliseconds_InsertGetModify, corpus:"LT P130 Date Filters"/QA_TempRecord_Milliseconds_ToAndFromDatabaseRecord).
         let t = self.table(rec)?;
+        rec.borrow_mut().key_walk = Default::default();
         if rec.borrow().temp_id.is_none() {
             self.database_row_blobs(&t, &mut row);
         } else {
@@ -2404,16 +2407,31 @@ impl Session {
     /// of the rows run; `SetCurrentKey`, `Reset` and `Clear` give the record a key of its own again; every other method refuses.
     fn media_key_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value], why: &str) -> Result<Value, Signal> {
         let rekeys = matches!(method, RecordOp::Reset | RecordOp::SetCurrentKey | RecordOp::Clear);
-        let runs = rekeys || flowfield_key::runs(method, why, args) || self.auto_calc_on_lookup_key(method, rec, why);
+        if let Some(value) = self.write_on_lookup_key(method, rec, why, args)? {
+            return Ok(value);
+        }
+        let runs =
+            rekeys || flowfield_key::runs(method, why, args) || self.runs_on_lookup_key(method, rec, why, args)?;
         if !runs {
             return unsupported(format!("Record.{}(): {why}", method.name()));
         }
+        let unmeasured = self.unmeasured_equal_answer(method, rec, args)?;
         let flag = rec.borrow_mut().unpinned_buffer.take();
         let r = self.record_op_inner(method, rec, args);
         // SetCurrentKey sets the mark again itself when the new key is on Media fields too.
         if !(rekeys && r.is_ok()) {
             rec.borrow_mut().unpinned_buffer = flag;
         }
+        // A `Find` that answers false raises when its result is not used.
+        let answer = match &r {
+            Ok(Value::Boolean(found)) => Some(*found),
+            Err(Signal::Error(_)) => Some(false),
+            _ => None,
+        };
+        if unmeasured.is_some() && unmeasured == answer {
+            return unsupported(format!("Record.{}(): {why}", method.name()));
+        }
+        self.read_lookup_key_values(method, rec, &r)?;
         r
     }
 
