@@ -39,4 +39,4 @@ NB Kind Tests::Kind_RoleCenter	ASSUMED extension-event-row-of-any-app (standalon
 NB Kind Tests::Kind_ConfirmationDialog	ASSUMED extension-event-row-of-any-app (standalone app on a local BC next to corpus PR 3117)
 NB Kind Tests::Kind_HeadlinePart	ASSUMED extension-event-row-of-any-app (standalone app on a local BC next to corpus PR 3117)
 NB Row Tests::EventRow_ReportExt_Public	ASSUMED extension-event-row-of-any-app (corpus PR 3117)
-NB Row Tests::EventRow_MixedSkipFlags	ASSUMED extension-event-row-of-any-app (standalone app on a local BC next to corpus PR 3117)
+NB Row Tests::EventRow_MixedSkipFlags	ASSUMED extension-event-row-of-any-app,ran-after-refused-step (standalone app on a local BC next to corpus PR 3117)

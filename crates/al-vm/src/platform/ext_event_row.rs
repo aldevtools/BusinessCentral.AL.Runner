@@ -204,13 +204,15 @@ pub(super) fn measured(
         // without ProcessingOnly is left out by [`Base::of`]: a head does not say whether it declares a layout.
         let business_cell = plain && base == Base::Table && ROW_CELLS.contains(&cell);
         (attr == EventAttr::Integration || business_cell).then_some(())?;
-        Some(if plain && of_extension && !one_app && !sender && ACTIVE_CELLS.contains(&cell) {
-            let other: (_, &[u32]) = (Assumption::ExtensionEventRowOfAnyApp, &[3, 6]);
-            (Assumption::ExtensionEventSubscriberActive, &[7, 9][..], Some(other))
-        } else {
-            let also = list_cell.then_some((Assumption::ExtensionEventSubscriberActive, DECIDED));
-            (Assumption::ExtensionEventRowOfAnyApp, DECIDED, also)
-        })
+        Some(
+            if plain && of_extension && !one_app && !sender && ACTIVE_CELLS.contains(&cell) {
+                let other: (_, &[u32]) = (Assumption::ExtensionEventRowOfAnyApp, &[3, 6]);
+                (Assumption::ExtensionEventSubscriberActive, &[7, 9][..], Some(other))
+            } else {
+                let also = list_cell.then_some((Assumption::ExtensionEventSubscriberActive, DECIDED));
+                (Assumption::ExtensionEventRowOfAnyApp, DECIDED, also)
+            },
+        )
     };
     Some(Row {
         published: routine.name.clone(),

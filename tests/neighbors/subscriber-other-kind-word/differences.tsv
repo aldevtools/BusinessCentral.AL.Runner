@@ -18,5 +18,5 @@ NB KW Tests::Row_TableInsert	ASSUMED event-subscriber-word-constant (corpus PR 3
 NB KW Tests::Row_TableValidate	ASSUMED event-subscriber-word-constant (corpus PR 3005)
 NB KW Tests::Row_PageOpen	ASSUMED event-subscriber-word-constant (corpus PR 3005)
 NB KW Tests::Row_Manual	ASSUMED event-subscriber-word-constant (corpus PR 3005)
-NB KW Tests::Reader_CountPerPublisher	ASSUMED event-subscriber-word-constant (corpus PR 3005)
+NB KW Tests::Reader_CountPerPublisher	ASSUMED event-subscriber-word-constant,ran-after-refused-step (corpus PR 3005)
 NB KW Tests::Call_BusinessEvent_QueryWordNotCalled	ASSUMED event-subscriber-word-constant (corpus PR 3005)
