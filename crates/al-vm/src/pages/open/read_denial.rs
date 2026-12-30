@@ -76,7 +76,7 @@ impl Session {
     fn measured_denied_open(&mut self, st: &St, mode: PageMode, test_open: bool) -> bool {
         let (route, variable_run) = {
             let s = st.borrow();
-            let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly);
+            let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly) && !s.trapped_built_variable;
             let run = s.caught_by_trap && (variable_run || s.trapped_run == Some(PageRunCall::StaticWithoutRecord));
             let route = matches!(mode, PageMode::View | PageMode::Edit)
                 && !s.modal
@@ -91,13 +91,8 @@ impl Session {
             Some(al_ir::PageType::Card) => variable_run,
             _ => false,
         };
-        // The text of a page with a CaptionML and no Caption is not pinned (`page_close_for_permission`).
-        let props = &self.engine.program.objects[object].properties;
-        let has = |name: &str| props.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
-        let shown = has("Caption") || !has("CaptionML");
         route
             && measured_type
-            && shown
             && self.has_source(st)
             && !self.page_rec(st).borrow().temporary
             && !self.is_request_page(st)

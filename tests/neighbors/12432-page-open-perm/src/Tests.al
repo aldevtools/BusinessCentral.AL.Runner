@@ -504,4 +504,72 @@ codeunit 50100 "NP Tests"
     begin
         P.OpenView();
     end;
+
+    [Test]
+    procedure ListAfterOwnProcedure()
+    var P: TestPage "NP List";
+    begin
+        Arrange();
+        asserterror RunListAfterOwnProcedure(P);
+        Denied();
+    end;
+
+    local procedure RunListAfterOwnProcedure(var P: TestPage "NP List")
+    var Opening: Page "NP List";
+    begin
+        Opening.Nothing();
+        P.Trap();
+        Opening.Run();
+    end;
+
+    [Test]
+    procedure ListAfterOwnFilter()
+    var P: TestPage "NP List";
+    begin
+        Arrange();
+        asserterror RunListAfterOwnFilter(P);
+        Denied();
+    end;
+
+    local procedure RunListAfterOwnFilter(var P: TestPage "NP List")
+    var Opening: Page "NP List";
+    begin
+        Opening.Narrow();
+        P.Trap();
+        Opening.Run();
+    end;
+
+    [Test]
+    procedure CardAfterOwnProcedure()
+    var P: TestPage "NP Card";
+    begin
+        Arrange();
+        asserterror RunCardAfterOwnProcedure(P);
+        Denied();
+    end;
+
+    local procedure RunCardAfterOwnProcedure(var P: TestPage "NP Card")
+    var Opening: Page "NP Card";
+    begin
+        Opening.Nothing();
+        P.Trap();
+        Opening.Run();
+    end;
+
+    [Test]
+    procedure CardAfterOwnFilter()
+    var P: TestPage "NP Card";
+    begin
+        Arrange();
+        asserterror RunCardAfterOwnFilter(P);
+        Denied();
+    end;
+
+    local procedure RunCardAfterOwnFilter(var P: TestPage "NP Card")
+    var Opening: Page "NP Card";
+    begin
+        Opening.Narrow();
+        P.Trap();
+        Opening.Run();
+    end;
 }

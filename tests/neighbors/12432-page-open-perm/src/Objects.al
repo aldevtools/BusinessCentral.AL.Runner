@@ -9,6 +9,14 @@ page 50100 "NP List"
     begin
         if Extra.Get(Rec.Code) then;
     end;
+    procedure Nothing()
+    begin
+    end;
+
+    procedure Narrow()
+    begin
+        Rec.SetFilter(Code, 'A');
+    end;
 }
 page 50101 "NP Ext"
 {
@@ -73,6 +81,14 @@ page 50106 "NP Card"
     var Extra: Record "NP Extra";
     begin
         if Extra.Get(Rec.Code) then;
+    end;
+    procedure Nothing()
+    begin
+    end;
+
+    procedure Narrow()
+    begin
+        Rec.SetFilter(Code, 'A');
     end;
 }
 page 50107 "NP Later"
