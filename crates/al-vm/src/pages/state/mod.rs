@@ -1125,6 +1125,8 @@ pub struct PageState {
     pub updates_asked: u32,
     /// Each `CurrPage.SaveRecord` its code asked (`client_part_filters.rs`).
     pub saves_asked: u32,
+    /// The header refill of the OnValidate running now, when the page stood in a measured shape before it (`header_refill.rs`).
+    pub header_refill: Option<crate::pages::header_refill::HeaderRefill>,
     /// The client's place on this part after a host action moved `Rec` and replaced no filter (`client_part_filters.rs`).
     pub client_place: Option<crate::pages::client_part_filters::ClientPlace>,
     /// The part had exactly one `Update(false)` asked, before its first read at its host's open.
