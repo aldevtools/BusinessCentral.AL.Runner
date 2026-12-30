@@ -225,7 +225,9 @@ impl std::fmt::Display for NotKept {
             NotKept::Change(Kind::Storage, method) => return write!(f, "an IsolatedStorage change ({method})"),
             NotKept::TestFailed => "a test that did not pass",
             NotKept::FailedBeside(Beyond::Nothing) => "a test that did not pass",
-            NotKept::FailedBeside(Beyond::Run) => "a failed test that ran a codeunit",
+            NotKept::FailedBeside(Beyond::Run) => {
+                "a failed test with a Codeunit.Run, but one run that ended well and only wrote rows, without a Commit() in the test"
+            }
             NotKept::FailedBeside(Beyond::TrappedError) => "a failed test that trapped an error before",
             NotKept::FailedBeside(Beyond::Report) => "a failed test that ran a report",
             NotKept::EarlierTest(test, why) => return write!(f, "{why}, in an earlier test, {test}"),
@@ -265,6 +267,9 @@ pub(crate) struct Stretch {
     pub(crate) subscriber_commits: u32,
     open_draws: u32,
     beyond: Beyond,
+    /// How often it went beyond ([`Log::went_beyond`]), and how many of its runs only wrote rows ([`Log::run_only_wrote`]).
+    beyond_steps: u32,
+    row_runs: u32,
     other: Option<NotKept>,
     wrote: bool,
     /// It runs under TransactionModel::AutoRollback ([`Log::begins_auto_rollback`]).
@@ -307,8 +312,9 @@ impl Stretch {
     }
 
     /// What a test that failed may have done for its draws to stay, and those of the tests after it: draws that took their numbers,
-    /// AL Commit() statements, rows and reads (assumption `runner-function-failed-test`). No cell has another step in a test that
-    /// fails, and none has one that fails under AutoRollback.
+    /// AL Commit() statements, rows and reads, or, without a Commit(), one Codeunit.Run that ended well and only wrote rows
+    /// (corpus PR 3105, SqFailedTestFunction.al, "LT SQFT X7 C", "X7U F", "X7A C", "X7B F" and "X7W C"; assumption
+    /// `runner-function-failed-test`). A test that fails beside another step or under AutoRollback is not served.
     fn failed_steps(&self) -> Result<(), NotKept> {
         if self.auto_rollback {
             return Err(NotKept::TransactionModel);
@@ -316,6 +322,7 @@ impl Stretch {
         self.only_draws_and_rows()?;
         match self.beyond {
             Beyond::Nothing => Ok(()),
+            Beyond::Run if (self.beyond_steps, self.row_runs, self.commits) == (1, 1, 0) => Ok(()),
             step => Err(NotKept::FailedBeside(step)),
         }
     }
@@ -477,6 +484,20 @@ impl Log {
         self.note_inside_report(in_report);
         let stretch = self.running();
         stretch.beyond = stretch.beyond.max(step);
+        stretch.beyond_steps += 1;
+    }
+
+    /// What the running stretch did but write rows: its NumberSequence and IsolatedStorage calls, its AL Commit() statements, its steps,
+    /// and whether one of them is another step. A run in which this stays the same did nothing the log sees but write rows.
+    pub(crate) fn done(&mut self) -> (usize, u32, u32, bool) {
+        let stretch = self.running();
+        let calls = stretch.calls.values().map(Vec::len).sum();
+        (calls, stretch.commits, stretch.beyond_steps, stretch.other.is_some())
+    }
+
+    /// The Codeunit.Run that ended last ended well, wrote rows and did nothing else ([`Log::done`]).
+    pub(crate) fn run_only_wrote(&mut self) {
+        self.running().row_runs += 1;
     }
 
     /// A step runs that no cell of [`statements_kept`] has beside a draw (`why`): an isolated event's subscriber, a report,

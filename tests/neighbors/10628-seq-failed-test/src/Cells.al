@@ -1,6 +1,6 @@
 // Neighbors of al-runner issue 10628: a number sequence that was there before the run, after a test that failed, after a report with
 // steps of its own, and after a row under TransactionModel::AutoRollback. The last test, Z_Reads, checks the number: 100 was taken by the
-// install codeunit, so a number that was undone fails it. Served on BC 28 alone.
+// install codeunit, so a number that was undone fails it.
 
 table 50100 "SFT Row"
 {
@@ -52,10 +52,13 @@ codeunit 50100 "SFT Install"
         NumberSequence.Insert('SFT18', 100, 1); if NumberSequence.Next('SFT18') = 0 then;
         NumberSequence.Insert('SFT19', 100, 1); if NumberSequence.Next('SFT19') = 0 then;
         NumberSequence.Insert('SFT20', 100, 1); if NumberSequence.Next('SFT20') = 0 then;
+        NumberSequence.Insert('SFT21', 100, 1); if NumberSequence.Next('SFT21') = 0 then;
     end;
 }
 
 codeunit 50101 "SFT Empty" { trigger OnRun() begin end; }
+
+codeunit 50103 "SFT Writes" { trigger OnRun() var Row: Record "SFT Row"; begin Row.Insert(); end; }
 
 codeunit 50102 "SFT Steps" { procedure Fail() begin Error('fails in a procedure'); end; }
 
@@ -591,6 +594,36 @@ codeunit 50130 "SFT Rollback Row Reads"
     procedure Z_Reads()
     begin
         if NumberSequence.Current('SFT20') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Failed Run Rows: a test writes a row, runs a codeunit that writes one, and fails; the next one draws.
+codeunit 50131 "SFT Failed Run Rows"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    var
+        Row: Record "SFT Row";
+    begin
+        Row.Insert();
+        Codeunit.Run(Codeunit::"SFT Writes");
+        Error('fails on purpose');
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        if NumberSequence.Range('SFT21', 3) = 0 then;
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT21') <> 103 then
             Error('a number was undone');
     end;
 }

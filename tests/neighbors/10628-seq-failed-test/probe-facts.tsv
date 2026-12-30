@@ -1,0 +1,38 @@
+# axis	value	cell
+failed test, place	draws itself	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+failed test, place	before the draws	corpus-pr3105:"LT SQFT G1 C"/Z_Report
+failed test, place	between the draws and a read, changed nothing	corpus-pr3105:"LT SQFT H1 C"/Z_Report
+failed tests	one	corpus-pr3105:"LT SQFT X1 C"/Z_Report
+failed tests	two	corpus-pr3105:"LT SQFT X2 C"/Z_Report
+draw of the failed test	none	corpus-pr3105:"LT SQFT G1 C"/Z_Report
+draw of the failed test	Next	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+draw of the failed test	Range	corpus-pr3105:"LT SQFT X1 C"/Z_Report
+draw of the failed test	Range and Next	corpus-pr3105:"LT SQFT X4 C"/Z_Report
+sequence	company	corpus-pr3105:"LT SQFT X1 C"/Z_Report
+sequence	every company	corpus-pr3105:"LT SQFT X1 F"/Z_Report
+failure	Error	corpus-pr3105:"LT SQFT X4 C"/Z_Report
+failure	TestField	corpus-pr3105:"LT SQFT X4T F"/Z_Report
+failure	Get	corpus-pr3105:"LT SQFT X4G C"/Z_Report
+failed test wrote rows	no	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+failed test wrote rows	yes	corpus-pr3105:"LT SQFT F3 C"/Z_Report
+failed test committed	no	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+failed test committed	yes	corpus-pr3105:"LT SQFT F2 F"/Z_Report
+run in the failed test	none	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+run in the failed test	guarded, wrote a row	corpus-pr3105:"LT SQFT X7 C"/Z_Report
+run in the failed test	unguarded, wrote a row	corpus-pr3105:"LT SQFT X7A C"/Z_Report
+step in the report	Commit	corpus-pr3105:"LT SQRP R1 C"/Z_Report
+step in the report	run	corpus-pr3105:"LT SQRP R2 F"/Z_Report
+step in the report	guarded run	corpus-pr3105:"LT SQRP R3 C"/Z_Report
+step in the report	guarded run that failed	corpus-pr3105:"LT SQRP R4 F"/Z_Report
+step in the report	asserterror	corpus-pr3105:"LT SQRP R5 C"/Z_Report
+step in the report	report	corpus-pr3105:"LT SQRP R6 F"/Z_Report
+report call	Report.Run	corpus-pr3105:"LT SQRP R1 C"/Z_Report
+report call	SaveAs Xml	corpus-pr3105:"LT SQRP R8 F"/Z_Report
+AutoRollback test before the draws	wrote a row	corpus-pr3105:"LT SQRP M1 F"/Z_Report
+trapped error or report in the failed test	none	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+trapped error or report in the failed test	trapped error	corpus-pr3105:"LT SQFT X8 C"/Z_Report
+trapped error or report in the failed test	report	corpus-pr3105:"LT SQFT X9 C"/Z_Report
+second run, or a Commit() beside the run, in the failed test	no	corpus-pr3105:"LT SQFT X7A C"/Z_Report
+second run, or a Commit() beside the run, in the failed test	yes	NOT MEASURED no cell has one
+model of the failed test	AutoCommit	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+model of the failed test	AutoRollback	NOT MEASURED no cell has a failing test under it

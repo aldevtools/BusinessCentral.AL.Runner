@@ -252,6 +252,25 @@ impl Session {
         self.runner_log_beyond(not_measured, runner_rollback::Beyond::Run);
     }
 
+    /// Runs `body`, the OnRun of a Codeunit.Run, and notes a run that ended well, wrote rows and did nothing else
+    /// (`runner_rollback::Log::run_only_wrote`).
+    pub(crate) fn runner_logged_run<T>(
+        &mut self,
+        body: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
+        let own = self.outside_uncounted_step();
+        let rows = self.store.change_counter();
+        let done = self.unmeasured.runner_log.as_mut().map(|log| log.done());
+        let result = body(self);
+        let ended_with_rows = own && result.is_ok() && self.store.change_counter() != rows;
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, ended_with_rows) {
+            if Some(log.done()) == done {
+                log.run_only_wrote();
+            }
+        }
+        result
+    }
+
     /// [`NotKept::TransactionModel`] under a TransactionModel other than AutoCommit.
     fn other_transaction_model(&self) -> Option<NotKept> {
         (self.tx_model != crate::transactions::TxModel::AutoCommit).then_some(NotKept::TransactionModel)

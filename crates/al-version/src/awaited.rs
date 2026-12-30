@@ -192,12 +192,12 @@ pub fn runner_function_range_commit_measured(target: Option<&Target>) -> Option<
 
 /// Whether the target has the cells of the forms beside [`runner_function_range_commit_measured`] in which a runner codeunit with
 /// TestIsolation = Function undoes no number either (al-runner issue 10628): a test that fails, a Commit(), a run, a trapped error or
-/// a report inside a report, and a row written under TransactionModel::AutoRollback. Read on the 28 series alone (28.4), so no
-/// other major inherits them: 27 and 29 keep main's refusal, and so does a run without a target (assumptions
-/// `runner-function-failed-test`, `runner-function-report-steps`, `runner-function-auto-rollback-row`, al-vm
+/// a report inside a report, and a row written under TransactionModel::AutoRollback. Corpus PR 3105 (SqFailedTestFunction.al and
+/// SqReportStepsFunction.al), the same on BC 27.5, 28.5 and 29.0. No other major inherits them, and a run without a target has none
+/// (assumptions `runner-function-failed-test`, `runner-function-report-steps`, `runner-function-auto-rollback-row`, al-vm
 /// `storage_checkpoint/runner_rollback.rs`).
 pub fn runner_function_forms_measured(target: Option<&Target>) -> bool {
-    target.is_some_and(|t| t.bc.major == 28)
+    target.is_some_and(|t| (27..=29).contains(&t.bc.major))
 }
 
 /// Whether the NumberSequence.Next chains of open corpus PR 1884 (tests/al-language/codeunits/run-onrun/SeqCompanyChain.al,
@@ -545,10 +545,10 @@ mod tests {
     }
 
     #[test]
-    fn the_forms_beside_the_draws_are_measured_on_28_only_and_not_inherited() {
+    fn the_forms_beside_the_draws_are_measured_on_27_28_and_29_and_not_inherited() {
         let at = |v: &str| runner_function_forms_measured(Some(&target(v)));
-        assert!(at("28.4") && at("28.5"));
-        assert!(!at("27.5") && !at("29.0") && !at("30.0"));
+        assert!(at("27.5") && at("28.5") && at("29.0"));
+        assert!(!at("26.5") && !at("30.0"));
         assert!(!runner_function_forms_measured(None));
     }
 

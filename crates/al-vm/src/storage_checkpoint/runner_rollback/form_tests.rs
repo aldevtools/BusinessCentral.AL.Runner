@@ -58,7 +58,7 @@ fn a_failed_test_keeps_its_draws_and_one_fact_flipped_each() {
         assert_eq!(left(&failing(&own, true), &found(&own), &test), Left::Unmeasured);
         not_kept(&failing(&own, true), &found(&own), &test).to_string()
     };
-    assert_eq!(why(&|t| t.beyond = Beyond::Run), "a failed test that ran a codeunit");
+    assert!(why(&|t| t.beyond = Beyond::Run).starts_with("a failed test with a Codeunit.Run, but one run"));
     assert_eq!(
         why(&|t| t.beyond = Beyond::TrappedError),
         "a failed test that trapped an error before"
@@ -90,6 +90,48 @@ fn a_failed_test_before_the_draws_is_no_other_step() {
     assert_eq!(after(false, &|_| {}), (false, vec![]));
     assert!(!after(true, &|log| log.went_beyond(Beyond::Run, false)).0);
     assert!(!after(true, &|log| log.other_step(NotKept::PageOperation)).0);
+}
+
+/// X7 of corpus PR 3105: a run that ended well and only wrote rows, before a test that draws, and what stands beside it.
+#[test]
+fn a_failed_test_with_one_run_that_only_wrote_rows() {
+    let after = |body: &dyn Fn(&mut Log)| {
+        let mut log = log(true);
+        body(&mut log);
+        let test = log.end_test();
+        log.note_ended(Some(test), Some(FAILED));
+        (log.other_before().is_none(), log.beyond_before())
+    };
+    // A run whose body is `inside`; the caller notes the run as `Session::runner_logged_run` does, when nothing else was done.
+    let run = |log: &mut Log, inside: &dyn Fn(&mut Log)| {
+        log.went_beyond(Beyond::Run, false);
+        let done = log.done();
+        inside(log);
+        if log.done() == done {
+            log.run_only_wrote();
+        }
+    };
+    let rows = |log: &mut Log| log.note_rows(6);
+    assert_eq!(after(&|log| run(log, &rows)), (true, Beyond::Run));
+    assert_eq!(after(&|log| (range(log), run(log, &rows)).1), (true, Beyond::Run));
+    assert_eq!(after(&|log| (run(log, &rows), range(log)).1), (true, Beyond::Run));
+    // A run that did not end well, or wrote nothing: nobody notes it.
+    assert!(!after(&|log| log.went_beyond(Beyond::Run, false)).0);
+    // Two runs, and a Commit() in the test.
+    assert!(!after(&|log| (run(log, &rows), run(log, &rows)).1).0);
+    assert!(!after(&|log| (run(log, &rows), log.commit(Committed::Statement)).1).0);
+    // Another step inside the run.
+    let inside: [&dyn Fn(&mut Log); 6] = [
+        &range,
+        &|log| log.call(Kind::Sequence, "Current", key("c")),
+        &|log| log.call(Kind::Storage, "Get", key("c")),
+        &|log| log.commit(Committed::Statement),
+        &|log| run(log, &rows),
+        &|log| log.other_step(NotKept::PageOperation),
+    ];
+    for step in inside {
+        assert!(!after(&|log| run(log, step)).0);
+    }
 }
 
 /// F4: a failed test between the draws and a read ends nothing when it changed nothing.

@@ -831,7 +831,7 @@ impl Session {
             self.enter_test_runner(object, inst.clone());
         }
         let caller_frame = self.frames.len();
-        let result = self.call_as(crate::EffectRole::OnRun, object, on_run, inst, Vec::new());
+        let result = self.runner_logged_run(|s| s.call_as(crate::EffectRole::OnRun, object, on_run, inst, Vec::new()));
         self.note_sequence_tx_run(false, true);
         if runner {
             self.leave_test_runner();

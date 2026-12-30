@@ -1,7 +1,7 @@
 //! What the later tests of a codeunit read from a number sequence under `--isolation test` after a test that failed, after a report
 //! with steps of its own, and after a row written under TransactionModel::AutoRollback (al-vm
-//! `storage_checkpoint/runner_rollback.rs` `Log::form_cells`, issue 10628). No number is undone on BC 28; 27 and 29 are not
-//! measured and refuse. Each cell is a codeunit, as in `sequence_beside_steps.rs`: `before`, `draws`, `between`, then the read, which
+//! `storage_checkpoint/runner_rollback.rs` `Log::form_cells`, issue 10628; corpus PR 3105). No number is undone on BC 27, 28 and 29.
+//! Each cell is a codeunit, as in `sequence_beside_steps.rs`: `before`, `draws`, `between`, then the read, which
 //! checks the value: one number (100) was taken before the run.
 
 use super::*;
@@ -14,8 +14,8 @@ struct Cell {
     /// The test that runs under TransactionModel::AutoRollback, if any.
     rollback: &'static str,
     last: u32,
-    /// On BC 28: the assumption of the form the read passes through, or a part of the refusal's text.
-    on_28: Result<&'static str, &'static str>,
+    /// The assumption of the form the read passes through, or a part of the refusal's text.
+    read_is: Result<&'static str, &'static str>,
 }
 
 const FAILED: Result<&str, &str> = Ok("runner-function-failed-test");
@@ -24,7 +24,9 @@ const ROW: Result<&str, &str> = Ok("runner-function-auto-rollback-row");
 const INSIDE: Result<&str, &str> =
     Err("no cell has a Commit(), a Codeunit.Run, a trapped error or another report inside a report");
 
-const fn cell(name: &'static str, draws: &'static str, last: u32, on_28: Result<&'static str, &'static str>) -> Cell {
+const RUN: Result<&str, &str> = Err("no cell has a failed test with a Codeunit.Run, but one run that ended well");
+
+const fn cell(name: &'static str, draws: &'static str, last: u32, read_is: Result<&'static str, &'static str>) -> Cell {
     Cell {
         name,
         before: "",
@@ -32,7 +34,7 @@ const fn cell(name: &'static str, draws: &'static str, last: u32, on_28: Result<
         between: "",
         rollback: "",
         last,
-        on_28,
+        read_is,
     }
 }
 
@@ -73,7 +75,71 @@ const CELLS: &[Cell] = &[
         "Run Then Fails",
         "Commit(); Codeunit.Run(Codeunit::\"SF Ends Well\"); NEXT FAIL",
         101,
-        Err("no cell has a failed test that ran a codeunit"),
+        RUN,
+    ),
+    // One run that ended well and only wrote rows: before the draws, with and without a Commit() after it, and beside them.
+    before(
+        "ROW Codeunit.Run(Codeunit::\"SF Writes\"); FAIL",
+        cell("After Failed Run", "Commit(); NEXT", 101, FAILED),
+    ),
+    before(
+        "ROW Codeunit.Run(Codeunit::\"SF Writes\"); FAIL",
+        cell("After Failed Run No Commit", "RANGE NEXT ROW", 104, FAILED),
+    ),
+    cell(
+        "Row Run Range Fail",
+        "ROW Codeunit.Run(Codeunit::\"SF Writes\"); RANGE FAIL",
+        103,
+        FAILED,
+    ),
+    cell(
+        "Range Run Fail",
+        "RANGE Codeunit.Run(Codeunit::\"SF Writes\"); FAIL",
+        103,
+        FAILED,
+    ),
+    cell(
+        "Guarded Run Range Fail",
+        "if not Codeunit.Run(Codeunit::\"SF Writes\") then Error('the run failed'); RANGE FAIL",
+        103,
+        FAILED,
+    ),
+    // The same with one more step: two runs, a run that writes nothing, and a Commit(), a draw, a run or an error inside the run.
+    cell(
+        "Two Runs Fail",
+        "RANGE Codeunit.Run(Codeunit::\"SF Writes\"); Codeunit.Run(Codeunit::\"SF Writes\"); FAIL",
+        103,
+        RUN,
+    ),
+    cell(
+        "Empty Run Fails",
+        "RANGE Codeunit.Run(Codeunit::\"SF Ends Well\"); FAIL",
+        103,
+        RUN,
+    ),
+    cell(
+        "Run Commits Fails",
+        "RANGE Codeunit.Run(Codeunit::\"SF Writes And Commits\"); FAIL",
+        103,
+        RUN,
+    ),
+    cell(
+        "Run Draws Fails",
+        "RANGE Codeunit.Run(Codeunit::\"SF Draws\"); FAIL",
+        104,
+        RUN,
+    ),
+    cell(
+        "Run Runs Fails",
+        "RANGE Codeunit.Run(Codeunit::\"SF Runs Writes\"); FAIL",
+        103,
+        RUN,
+    ),
+    cell(
+        "Run Itself Fails",
+        "RANGE Codeunit.Run(Codeunit::\"SF Writes And Fails\"); FAIL",
+        103,
+        RUN,
     ),
     cell(
         "Trap Then Fails",
@@ -187,6 +253,10 @@ codeunit 50607 "SF Changes"
     TableNo = "SF Row";
     trigger OnRun() var Names: Codeunit "SF Names"; begin Names.Draw(); Rec.Done := true; Rec.Modify(); Commit(); end;
 }
+codeunit 50610 "SF Writes" { trigger OnRun() var Row: Record "SF Row"; begin Row.Insert(); end; }
+codeunit 50611 "SF Writes And Commits" { trigger OnRun() var Row: Record "SF Row"; begin Row.Insert(); Commit(); end; }
+codeunit 50612 "SF Runs Writes" { trigger OnRun() begin Codeunit.Run(Codeunit::"SF Writes"); end; }
+codeunit 50613 "SF Writes And Fails" { trigger OnRun() var Row: Record "SF Row"; begin Row.Insert(); Error('the run fails'); end; }
 report 50600 "SF Quiet" { ProcessingOnly = true; UseRequestPage = false; }
 report 50601 "SF Commits"
 {
@@ -329,8 +399,7 @@ fn no_number_is_undone_beside_a_failed_test_a_report_with_steps_or_a_rolled_back
             let of = |test: &str| row(&doc, &format!("Codeunit{}.{test}", 50620 + i));
             for (test, steps) in [("A_Before", c.before), ("B_Draws", c.draws), ("C_Between", c.between)] {
                 let expected = if steps.contains("FAIL") { "fail" } else { "pass" };
-                // On a version that refuses, a test that draws after the change is refused too.
-                if of(test)["status"] != expected && bc.starts_with("28") {
+                if of(test)["status"] != expected {
                     wrong.push(format!("{}: {test} {}", c.name, of(test)));
                 }
             }
@@ -338,8 +407,7 @@ fn no_number_is_undone_beside_a_failed_test_a_report_with_steps_or_a_rolled_back
             let case = format!("<testcase classname=\"SF {}\" name=\"D_Reads\"", c.name);
             let ids = xml.lines().find(|l| l.contains(&case)).unwrap_or_default();
             let refused = read["status"] == "error" && read.to_string().contains("not measured");
-            let right = match c.on_28 {
-                _ if !bc.starts_with("28") => refused,
+            let right = match c.read_is {
                 Ok(id) => read["status"] == "pass" && ids.contains(id),
                 Err(text) => refused && read.to_string().contains(text),
             };
