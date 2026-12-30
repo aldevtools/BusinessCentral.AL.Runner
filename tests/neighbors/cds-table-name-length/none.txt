@@ -1,0 +1,1 @@
+a compile diagnostic goes away: on main an app with such a table does not compile (no JUnit file to compare); the cells are alc runs and the Rust test al0305_a_cds_table_name_may_be_long
