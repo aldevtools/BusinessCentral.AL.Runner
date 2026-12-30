@@ -84,7 +84,12 @@ impl Session {
                     Some(1031 | 1036 | 1033) if t == "en-US" => {
                         // After the region of a document it reads back `en-US` (corpus PR 3087); `region()` formats as none.
                         let after_document = was_after_language
-                            && matches!(self.report.format_region.as_deref(), Some("nl-BE" | "fr-BE" | "fr-CH"));
+                            && self
+                                .report
+                                .format_region
+                                .as_deref()
+                                .and_then(al_builtins::format::document_region)
+                                .is_some();
                         if after_document {
                             al_builtins::assumptions::assume(
                                 al_builtins::assumptions::Assumption::ReportDocumentCulturePairs,

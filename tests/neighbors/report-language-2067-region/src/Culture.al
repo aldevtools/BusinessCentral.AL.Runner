@@ -33,7 +33,9 @@ codeunit 78900 "NB Culture Log"
     end;
 }
 
-// Steps, split at blanks: L<id> language, R<name> region, G region read back, Dec, Long, Month, Bool, Nested.
+// Steps, split at blanks: L<id> language, R<name> region, G region read back, Dec, Long, Month, Bool, F (false), Nine
+// (a date in format 9), Nested. S and C are a format string on a Decimal without and with `<Comma,.>`, I the string of S on
+// an Integer, N a grouped Integer. E reads the short date back, E<text> reads that text as a Date.
 report 78901 "NB Culture Run"
 {
     UsageCategory = None;
@@ -46,8 +48,14 @@ report 78901 "NB Culture Run"
         Step: Text;
         LanguageId: Integer;
         D: Date;
+        Back: Date;
+        Dec: Decimal;
+        Int: Integer;
+        Ok: Boolean;
     begin
         D := DMY2Date(5, 3, 2024);
+        Dec := 1234.5;
+        Int := 1234567;
         foreach Step in Log.Take().Split(' ') do
             case true of
                 Step = 'G':
@@ -60,10 +68,32 @@ report 78901 "NB Culture Run"
                     Log.Add(Format(D, 0, '<Month Text>'));
                 Step = 'Bool':
                     Log.Add(Format(true));
+                Step = 'F':
+                    Log.Add(Format(false));
+                Step = 'S':
+                    Log.Add(Format(Dec, 0, '<Integer Thousand><Decimals>'));
+                Step = 'C':
+                    Log.Add(Format(Dec, 0, '<Integer Thousand><Decimals><Comma,.>'));
+                Step = 'I':
+                    Log.Add(Format(Int, 0, '<Integer Thousand><Decimals>'));
+                Step = 'N':
+                    Log.Add(Format(Int, 0, '<Integer Thousand>'));
+                Step = 'Nine':
+                    Log.Add(Format(D, 0, 9));
                 Step = 'Nested':
                     begin
                         Log.Next('Rde-CH L2055 G Dec');
                         Report.Run(Report::"NB Culture Run", false);
+                    end;
+                Step = 'E':
+                    begin
+                        Ok := Evaluate(Back, Format(D));
+                        Log.Add(Format(Ok, 0, 9) + '|' + Format(Back, 0, 9));
+                    end;
+                Step.StartsWith('E'):
+                    begin
+                        Ok := Evaluate(Back, Step.Substring(2));
+                        Log.Add(Format(Ok, 0, 9) + '|' + Format(Back, 0, 9));
                     end;
                 Step.StartsWith('L'):
                     begin
@@ -101,6 +131,20 @@ report 78902 "NB Culture Save"
 codeunit 78903 "NB Culture Tests"
 {
     Subtype = Test;
+
+    // Kept as main has it: nobody measured a grouped Integer under a region set first. These two stand before the first
+    // refused test, so that no refusal of another test flags them.
+    [Test]
+    procedure GroupedInteger_RegionFirst()
+    begin
+        Show('Rnl-BE L2067 N');
+    end;
+
+    [Test]
+    procedure InvalidString_1031_NoRegion()
+    begin
+        Show('L1031 I');
+    end;
 
     // Kept as main has it: each test raises what it read, so main and head compare value by value.
     [Test]
@@ -184,6 +228,66 @@ codeunit 78903 "NB Culture Tests"
     procedure NestedRun_InnerRegionFirst_OuterKeepsItsPair()
     begin
         Show('L2055 Rde-CH Nested Month');
+    end;
+
+    [Test]
+    procedure Words_2060_frBE()
+    begin
+        Show('L2060 Rfr-BE Bool F');
+    end;
+
+    [Test]
+    procedure Words_2055_deCH()
+    begin
+        Show('L2055 Rde-CH Bool F');
+    end;
+
+    [Test]
+    procedure ReadBack_deCH_Then1033_EnUS()
+    begin
+        Show('L2055 Rde-CH L1033 Ren-US G');
+    end;
+
+    [Test]
+    procedure String_2067_nlBE_Then1031()
+    begin
+        Show('L2067 Rnl-BE L1031 S C');
+    end;
+
+    [Test]
+    procedure String_2067_nlBE_Then1030()
+    begin
+        Show('L2067 Rnl-BE L1030 S');
+    end;
+
+    [Test]
+    procedure GroupedInteger_LanguageFirst()
+    begin
+        Show('L2067 Rnl-BE N');
+    end;
+
+    [Test]
+    procedure IntegerDecimals_LanguageFirst()
+    begin
+        Show('L2067 Rnl-BE I');
+    end;
+
+    [Test]
+    procedure Evaluate_ShortDate()
+    begin
+        Show('L2067 Rnl-BE E Nine');
+    end;
+
+    [Test]
+    procedure Evaluate_AnotherDateText()
+    begin
+        Show('L2067 Rnl-BE E05.03.24');
+    end;
+
+    [Test]
+    procedure Evaluate_RegionFirst()
+    begin
+        Show('Rnl-BE L2067 E05/03/24');
     end;
 
     local procedure Show(Script: Text)

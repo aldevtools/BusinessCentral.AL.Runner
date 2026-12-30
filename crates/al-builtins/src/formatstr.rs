@@ -172,6 +172,9 @@ pub(crate) fn format_with_field_places(
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     let out = format_with_places(v, length, template, places, ctx)?;
+    if let Some(refusal) = crate::format::document_string_unmeasured(v, template, ctx) {
+        return Err(refusal);
+    }
     // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
     // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.
     if template.contains("<Number") && !option_number_pinned(v, template, ctx) {

@@ -1187,10 +1187,6 @@
 70744 EnumOption_Enum_Value
 70744 EnumOption_Option_Value_2
 70748 FieldError_ErrorInfo_1
-70764 P100_FullLeft
-70764 P100_InnerFullC
-70764 P100_InnerRightC
-70764 P100_RightInner
 70836 SaveAs_Pdf_RequestValue_PayloadText
 70853 P101_IndexOf_JsonToken
 70853 P101_IndexOf_JsonValue

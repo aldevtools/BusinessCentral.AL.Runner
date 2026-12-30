@@ -909,7 +909,7 @@ impl Session {
             | PageMethod::Print) => {
                 self.require_open(st)?;
                 if matches!(m, PageMethod::Preview | PageMethod::Print) {
-                    self.request_preview_print_pinned(st, m.name())?;
+                    self.request_preview_print_pinned(st, m.name(), false)?;
                 }
                 if !self.modal_builtin_found(st, m.name())? {
                     // Code TestActionNotFound (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_List `af100`; a list lookup that shows no

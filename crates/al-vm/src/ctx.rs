@@ -42,8 +42,10 @@ impl al_builtins::format::FormatCtx for Session {
             || self.report.curr_report_language.is_some()
             || self.report.run_language.is_some()
     }
-    /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
-    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
+    fn region_of_document(&self) -> bool {
+        let region = self.report.format_region.as_deref();
+        self.report.region_after_language && region.and_then(al_builtins::format::document_region).is_some()
+    }
     fn document_language(&self) -> Option<i32> {
         let region = self.report.format_region.as_deref()?;
         self.report
@@ -60,9 +62,6 @@ impl al_builtins::format::FormatCtx for Session {
                 Some(ReportStart::Execute | ReportStart::SaveAs | ReportStart::Run)
             );
         (dutch || self.language_alone_served(n)).then_some(n)
-    }
-    fn report_by_run(&self) -> bool {
-        self.report.report_preview_pinned.last() == Some(&ReportStart::Run)
     }
     fn report_columns_left_out(&self) -> bool {
         Session::report_columns_left_out(self)
