@@ -30,13 +30,23 @@ fn reads_no_set(op: Group1Op) -> bool {
     }
 }
 
-/// The calls that find or write their row by key: they never look at the set (one codeunit runs each over a set on a Code,
-/// Text, Guid and two-field key).
+/// The calls that find or write their row by key, and Init: they never look at the set, whatever it filters (one codeunit
+/// runs each over a set on a Code, Text, Guid and two-field key; the cells K_* over a DateTime field and a Min FlowField).
 fn keyed(op: Group1Op) -> bool {
     use RecordOp::*;
     match op {
-        Group1Op::Record(m) => matches!(m, Get | GetBySystemId | Insert | Modify | Delete | Rename | Validate),
-        Group1Op::RecordRef(m) => matches!(m, "Get" | "GetBySystemId" | "Insert" | "Modify" | "Delete" | "Rename"),
+        Group1Op::Record(m) => {
+            matches!(
+                m,
+                Get | GetBySystemId | Insert | Modify | Delete | Rename | Validate | Init
+            )
+        }
+        Group1Op::RecordRef(m) => {
+            matches!(
+                m,
+                "Get" | "GetBySystemId" | "Insert" | "Modify" | "Delete" | "Rename" | "Init"
+            )
+        }
         Group1Op::Page | Group1Op::RowRead | Group1Op::OwnRead => false,
     }
 }
@@ -72,26 +82,14 @@ fn no_row_no_filter_read(op: Group1Op) -> bool {
     }
 }
 
-/// The filter forms of the cells on the field types [`Session::set_field_rest`] names by form: one value, a range from one
-/// to another, a list of those, and `<>@` where `at_sign` says so. No empty text.
-fn form_measured(expr: &FilterExpr, at_sign: bool) -> bool {
-    let value = |v: &Value| al_builtins::native::text_of(v).is_none_or(|s| !s.is_empty());
-    match expr {
-        FilterExpr::Eq(v) | FilterExpr::RangeSame(v) => value(v),
-        FilterExpr::Range(Some(a), Some(b)) => value(a) && value(b),
-        FilterExpr::Or(parts) => parts.iter().all(|p| form_measured(p, false)),
-        FilterExpr::AtSignAlone(true) => at_sign,
-        _ => false,
-    }
-}
-
-/// `expr` filters one value: SetRange with one value and SetRecFilter write a range with two equal ends.
-fn one_value(expr: &FilterExpr) -> bool {
-    match expr {
-        FilterExpr::Eq(_) | FilterExpr::RangeSame(_) => true,
-        FilterExpr::Range(Some(a), Some(b)) => al_builtins::value_codec::same_stored(a, b),
-        _ => false,
-    }
+/// The calls that write every row they find, so the rows of the set only, whether or not the table's global database trigger
+/// runs for each (cells G_View_Del_B, G_View_Mod_B, G_Range_Del_B and G_Range_Mod_B of issue 12500).
+pub(super) fn writes_found_rows(op: Group1Op) -> bool {
+    use RecordOp::{DeleteAll, ModifyAll};
+    matches!(
+        op,
+        Group1Op::Record(DeleteAll | ModifyAll) | Group1Op::RecordRef("DeleteAll")
+    )
 }
 
 /// A call beside SetRange and SetFilter that sets a filter in filter group 1, noted before it runs
@@ -118,8 +116,10 @@ impl Session {
         args: &[Value],
         step: LoopStep,
     ) -> Result<Group1Use, Signal> {
-        let raises =
-            || (self.database_trigger_on(rec, op)).then(|| "the write raises a global database trigger".to_string());
+        let raises = || {
+            (!writes_found_rows(op) && self.database_trigger_on(rec, op))
+                .then(|| "the write raises a global database trigger".to_string())
+        };
         if let Some(condition) = self.rest(rec, e, op, args).or_else(raises) {
             return unsupported(format!(
                 "{} on a record of a table with a filter in filter group 1 (the global group) that another record set: \
@@ -143,8 +143,8 @@ impl Session {
 
     /// What the call `op` reads where SetView, SetRecFilter or CopyFilter made the set `e` ([`MadeIn::View`]): the set where a
     /// rule serves the call, else the variable's own filters. It refuses nothing, and a call the set cannot change is not
-    /// marked. DeleteAll and ModifyAll are always filtered, also where the write raises a global database trigger; on a table
-    /// with no row they have nothing to filter and are not marked (every test of one codeunit starts with them).
+    /// marked. DeleteAll and ModifyAll of a table with no row have nothing to filter and are not marked (every test of one
+    /// codeunit starts with them).
     pub(super) fn view_set_use(&self, rec: &Rec, (table, e): (u32, &Entry), op: Group1Op, args: &[Value]) -> Group1Use {
         let own = group1_signature(&rec.borrow());
         let writes = matches!(
@@ -153,11 +153,7 @@ impl Session {
                 | Group1Op::RecordRef("SetView" | "SetRecFilter")
         );
         let blind = keyed(op) || reads_no_set(op) || no_row_no_filter_read(op);
-        let every_row = matches!(
-            op,
-            Group1Op::Record(RecordOp::DeleteAll | RecordOp::ModifyAll) | Group1Op::RecordRef("DeleteAll")
-        );
-        if own == e.signature || writes || blind || every_row && self.database_table_is_empty(rec) {
+        if own == e.signature || writes || blind || writes_found_rows(op) && self.database_table_is_empty(rec) {
             return Group1Use::Own;
         }
         if e.taken_back() {
@@ -192,25 +188,18 @@ impl Session {
             Group1Op::Page | Group1Op::RowRead | Group1Op::OwnRead => {
                 return Some("the runtime reads the rows itself, not a call of AL code".to_string());
             }
-            Group1Op::Record(RecordOp::Truncate) | Group1Op::RecordRef("Truncate") => {
-                return Some("Truncate under such a filter".to_string());
-            }
             Group1Op::Record(RecordOp::LoadFields) | Group1Op::RecordRef("LoadFields")
                 if Self::row_out_of_own_filters(rec) =>
             {
-                return Some(
-                    "LoadFields of a row outside the filters by a temporary record or one with filters of its own"
-                        .to_string(),
-                );
+                return Some("LoadFields of a row outside the filters by a record with filters of its own".to_string());
             }
             _ => {}
         }
         if e.temporary_not_at_clears.is_some() {
             return Some("the filter is the '<>@' a temporary record set".to_string());
         }
-        // A keyed call reads no filter, whatever the set filters.
         if !keyed(op)
-            && let Some(why) = (e.filters.iter()).find_map(|f| self.set_field_rest(rec, f.field, Some(&f.expr)))
+            && let Some(why) = (e.filters.iter()).find_map(|f| self.set_field_rest(rec, f.field))
         {
             return Some(why);
         }
@@ -222,12 +211,11 @@ impl Session {
         None
     }
 
-    /// `rec` holds no row that passes its filters, and it is not the measured record: a database record with no filter of
-    /// its own ([`Self::holds_row_outside_set`]).
+    /// `rec` holds a row that does not pass its filters, and it has filters of its own beside the set. A record without any,
+    /// database or temporary, is measured ([`Self::holds_row_outside_set`]).
     fn row_out_of_own_filters(rec: &Rec) -> bool {
         let r = rec.borrow();
-        let own = r.filters.iter().any(|f| f.group != 1);
-        r.position.is_none() && (r.temporary || r.row_id.is_some() && own)
+        r.position.is_none() && r.row_id.is_some() && r.filters.iter().any(|f| f.group != 1)
     }
 
     /// The call that runs has the set of its table on `rec` ([`Session::with_group1`]), which does not hold it.
@@ -240,7 +228,7 @@ impl Session {
     }
 
     /// `rec` carries the set and holds a row a Get read outside it: a fetched row for `LoadFields` (cell LoadFieldsCall
-    /// under the lookup and the exist set).
+    /// under the lookup and the exist set; L_Range_Get5 for a temporary record).
     pub(crate) fn holds_row_outside_set(&self, rec: &Rec) -> bool {
         rec.borrow().row_id.is_some() && self.carries_group1_set(rec)
     }
@@ -256,13 +244,14 @@ impl Session {
         f.group == 1
             && calc.is_some()
             && entry.is_some_and(|e| e.temporary_not_at_clears.is_none() && e.signature == group1_signature(&r))
-            && self.set_field_rest(rec, f.field, Some(&f.expr)).is_none()
+            && self.set_field_rest(rec, f.field).is_none()
     }
 
-    /// Why a set with a filter on field `field` is not served: `None` for a stored field or a FlowFilter of a form the
-    /// other rules of the set serve, and for a Lookup or Exist FlowField of one of those types.
-    fn set_field_rest(&self, rec: &Rec, field: usize, expr: Option<&FilterExpr>) -> Option<String> {
-        if self.filter_field_measured(rec, field) || expr.is_some_and(|x| self.value_filter_measured(rec, field, x)) {
+    /// Why a set with a filter on field `field` is not served; `None`: its type, and the method of a FlowField, are measured.
+    /// The filter itself never matters: the cells have one value, a closed and an open range and a list, and each reader
+    /// evaluates the one expression of the set. A FlowFilter needs a type of [`Session::filter_field_measured`].
+    fn set_field_rest(&self, rec: &Rec, field: usize) -> Option<String> {
+        if self.filter_field_measured(rec, field) {
             return None;
         }
         let t = self.table(rec).ok()?;
@@ -271,20 +260,22 @@ impl Session {
         let calc = (schema.and_then(|s| s.fields.get(field))).and_then(|f| f.calc.as_ref());
         let typed = matches!(
             def.ty,
-            RtType::Integer | RtType::Option(_) | RtType::Date | RtType::Boolean | RtType::Enum(_) | RtType::Code(_)
+            RtType::Integer
+                | RtType::Option(_)
+                | RtType::Date
+                | RtType::Boolean
+                | RtType::Enum(_)
+                | RtType::Code(_)
+                | RtType::Text(_)
+                | RtType::Guid
+                | RtType::Decimal
+                | RtType::Duration
+                | RtType::DateTime
         );
-        let form = |at_sign: bool| expr.is_some_and(|x| form_measured(x, at_sign));
         let name = &def.name;
         let Some(c) = calc else {
-            let served = def.stored
-                && match def.ty {
-                    RtType::Decimal | RtType::Duration => outside_key(&t, field) && form(false),
-                    RtType::Text(_) if outside_key(&t, field) => form(true),
-                    RtType::Code(_) | RtType::Text(_) | RtType::Guid => expr.is_some_and(one_value) && form(false),
-                    _ => false,
-                };
-            return (!served)
-                .then(|| format!("the filter is on the field '{name}', of a type, form or in a key no test filters"));
+            return (!(def.stored && typed))
+                .then(|| format!("the filter is on the field '{name}', of a type no test filters"));
         };
         if c.table == t.object as usize {
             return Some(format!(
@@ -292,34 +283,17 @@ impl Session {
             ));
         }
         match c.method {
-            CalcMethod::Lookup if matches!(def.ty, RtType::Text(_) | RtType::Decimal) && form(false) => None,
-            CalcMethod::Lookup | CalcMethod::Exist | CalcMethod::Sum | CalcMethod::Count if typed => None,
-            CalcMethod::Lookup | CalcMethod::Exist | CalcMethod::Sum | CalcMethod::Count => Some(format!(
-                "the filter is on the FlowField '{name}' of a type or form no test filters"
-            )),
+            CalcMethod::Lookup | CalcMethod::Exist | CalcMethod::Sum | CalcMethod::Count | CalcMethod::Min => {
+                (!typed).then(|| format!("the filter is on the FlowField '{name}' of a type no test filters"))
+            }
             _ => Some(format!(
                 "the filter is on the FlowField '{name}', whose method no test filters"
             )),
         }
     }
 
-    /// The filter a SetRange or SetFilter with `args` puts on field `field`; `None`: a text that is no filter.
-    fn filter_of(&self, rec: &Rec, method: RecordOp, field: usize, args: &[Value]) -> Option<FilterExpr> {
-        match (method, args) {
-            (RecordOp::SetRange, [_, v]) => Some(FilterExpr::Eq(v.clone())),
-            (RecordOp::SetRange, [_, a, b]) => Some(FilterExpr::Range(Some(a.clone()), Some(b.clone()))),
-            (RecordOp::SetFilter, [_, text, values @ ..]) => {
-                let t = self.table(rec).ok()?;
-                let text = al_builtins::native::text_of(text)?;
-                let ty = &t.fields.get(field)?.ty;
-                al_builtins::filter::parse_filter_with(&text, values, ty, &self.enum_members_fn()).ok()
-            }
-            _ => None,
-        }
-    }
-
     /// The field a SetRange or SetFilter in group 1 changes in the set `entry` where [`Self::field_set_measured`] has no
-    /// cell: a FlowField in the set, or as the field that is set.
+    /// cell (cells V_FD_* and V_FM_*).
     pub(super) fn field_set_by_any(
         &self,
         rec: &Rec,
@@ -335,11 +309,8 @@ impl Session {
         let take_back = method == RecordOp::SetRange && args.len() == 1;
         let served = self.global_group1.worker_parked.is_none()
             && e.temporary_not_at_clears.is_none()
-            && (e.filters.iter()).all(|f| self.set_field_rest(rec, f.field, Some(&f.expr)).is_none())
-            && (take_back || {
-                let filter = self.filter_of(rec, method, field, args);
-                self.set_field_rest(rec, field, filter.as_ref()).is_none()
-            });
+            && (e.filters.iter()).all(|f| self.set_field_rest(rec, f.field).is_none())
+            && (take_back || self.set_field_rest(rec, field).is_none());
         served.then(|| {
             assume(Assumption::GroupOneSetEveryCall);
             field
@@ -378,12 +349,13 @@ impl Session {
         })
     }
 
-    /// The write `w` goes into the set of its table: every filter of the set and every one the call set is one a rule serves,
-    /// no `<>@` of a temporary record waits for its clears, no XmlPort writes the table's rows, no page background task's
-    /// worker runs without the table's set, and no rows were read without a set another call made.
+    /// The write `w` goes into the set of its table: every filter of the set and every one the call set is on a field of a
+    /// measured kind ([`Self::set_field_rest`]), no `<>@` of a temporary record waits for its clears, no XmlPort writes the
+    /// table's rows, no page background task's worker runs without the table's set, and no rows were read without a set
+    /// another call made.
     fn write_served(&self, w: &Group1Write) -> bool {
         let g = &self.global_group1;
-        let served = |f: &FieldFilter| self.set_field_rest(&w.target, f.field, Some(&f.expr)).is_none();
+        let served = |f: &FieldFilter| self.set_field_rest(&w.target, f.field).is_none();
         g.kept_aside(w.table).is_none()
             && !g.filters.export_runs(w.table)
             && g.filters.by_table.get(&w.table).is_none_or(|e| {
@@ -398,21 +370,23 @@ impl Session {
 
     /// The call of `w` ran: what it left in group 1 of its variable goes into the set of the table, for every variable. A
     /// variable that held the set holds the new one. A SetView that left no filter changes nothing. A write no rule serves
-    /// ([`Self::write_served`]) stays with its variable; it is refused where the call ran with the set of another one.
-    /// A set only such calls made ([`MadeIn::View`]) marks the calls it changes, not the write.
+    /// ([`Self::write_served`]) is refused: the next read would put the old set in place of the filter it wrote. Over no set,
+    /// or a set only such calls made ([`MadeIn::View`]), it leaves the table without one, so that every variable keeps its own
+    /// filters. A set of views marks the calls it changes, not the write.
     pub(super) fn group1_written(&mut self, w: Group1Write) -> Result<(), Signal> {
-        let view = matches!(w.set, Group1Set::View);
+        let left = group1_signature(&w.target.borrow());
+        let writes = !(left.is_empty() && matches!(w.set, Group1Set::View));
         let old = self.global_group1.filters.by_table.get(&w.table);
         let views = old.is_none_or(|e| e.signature.is_empty() || e.by_view());
-        if !self.write_served(&w) {
-            return match view && !w.holds && !views {
-                true => self.group1_refusal(false, Group1Op::Record(w.method)),
-                false => Ok(()),
-            };
+        if writes && !self.write_served(&w) {
+            if old.is_some_and(|e| !e.by_view()) {
+                return self.group1_refusal(false, Group1Op::Record(w.method));
+            }
+            self.global_group1.filters.by_table.remove(&w.table);
+            return Ok(());
         }
-        let left = group1_signature(&w.target.borrow());
         let mut changed = false;
-        if !(left.is_empty() && view) {
+        if writes {
             changed = self.write_group1((w.table, &w.target), w.method, (w.by_record, !w.holds), w.set)?;
         }
         let entry = self.global_group1.filters.by_table.get_mut(&w.table);
@@ -423,14 +397,45 @@ impl Session {
                 e.marks = e.marks.with(Assumption::GroupOneSetEveryCall);
             }
         }
-        let entry = (self.global_group1.filters.by_table.get(&w.table)).filter(|_| w.holds || views);
-        let mut r = w.target.borrow_mut();
-        r.filters.retain(|f| f.group != 1);
-        r.filters.extend(entry.iter().flat_map(|e| e.filters.iter().cloned()));
-        if changed && !views || group1_signature(&r) != left {
+        if w.holds || views {
+            self.hand_over_set(w.table, &w.target);
+        } else {
+            w.target.borrow_mut().filters.retain(|f| f.group != 1);
+        }
+        if changed && !views || group1_signature(&w.target.borrow()) != left {
             assume(Assumption::GroupOneSetEveryCall);
         }
         Ok(())
+    }
+
+    /// `rec`, which wrote the set of its table, holds all of it.
+    fn hand_over_set(&self, table: u32, rec: &Rec) {
+        let entry = self.global_group1.filters.by_table.get(&table);
+        let mut r = rec.borrow_mut();
+        r.filters.retain(|f| f.group != 1);
+        r.filters.extend(entry.iter().flat_map(|e| e.filters.iter().cloned()));
+    }
+
+    /// `rec`, a database record that did not hold the set of views of its table ([`MadeIn::View`]), ran SetRange or SetFilter
+    /// on `field` in group 1, which replaced the filter of that field (cells O_View_*). The set is `rec`'s from now on. The
+    /// write is marked where the views left a filter on another field; else the table is as it is without the views.
+    /// A call that took a filter back is not measured there: it ends the set, and every variable keeps its own filters.
+    pub(super) fn field_written_over_views(&mut self, rec: &Rec, table: u32, field: usize) {
+        let (own, filtered) = {
+            let r = rec.borrow();
+            let filtered = r.filters.iter().any(|f| f.group == 1 && f.field == field);
+            (group1_signature(&r), filtered)
+        };
+        let sets = &mut self.global_group1.filters.by_table;
+        if !filtered {
+            sets.remove(&table);
+        } else if let Some(e) = sets.get_mut(&table)
+            && e.signature != own
+        {
+            e.marks = e.marks.with(Assumption::GroupOneSetEveryCall);
+            assume(Assumption::GroupOneSetEveryCall);
+            self.hand_over_set(table, rec);
+        }
     }
 
     /// A `DeleteAll(true)` of `rec` on table `t`, which has no OnDelete trigger, runs as `DeleteAll()` (cell DeleteAll under

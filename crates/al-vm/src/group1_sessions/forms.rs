@@ -147,12 +147,14 @@ impl Session {
 
     /// The write `op` runs a database trigger (global triggers are not measured over a group 1 set).
     pub(super) fn database_trigger_on(&self, rec: &Rec, op: Group1Op) -> bool {
-        Self::write_trigger(op).is_some_and(|global| self.table(rec).is_ok_and(|t| self.global_asked_on(&t, global)))
+        Self::write_trigger(op)
+            .is_some_and(|(global, _)| self.table(rec).is_ok_and(|t| self.global_asked_on(&t, global)))
     }
 
-    /// The global database trigger the write `op` can raise; `None` for a call that writes no row.
-    pub(super) fn write_trigger(op: Group1Op) -> Option<GlobalOp> {
-        Some(match op {
+    /// The global database trigger the write `op` can raise, and whether it writes the rows it finds
+    /// ([`every_call::writes_found_rows`]); `None` for a call that writes no row.
+    pub(super) fn write_trigger(op: Group1Op) -> Option<(GlobalOp, bool)> {
+        let global = match op {
             Group1Op::Record(RecordOp::Delete | RecordOp::DeleteAll) | Group1Op::RecordRef("DeleteAll") => {
                 GlobalOp::Delete
             }
@@ -160,7 +162,8 @@ impl Session {
             Group1Op::Record(RecordOp::Modify | RecordOp::ModifyAll) => GlobalOp::Modify,
             Group1Op::Record(RecordOp::Rename) => GlobalOp::Rename,
             _ => return None,
-        })
+        };
+        Some((global, every_call::writes_found_rows(op)))
     }
 }
 

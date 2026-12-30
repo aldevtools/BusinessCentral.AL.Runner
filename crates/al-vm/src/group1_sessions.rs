@@ -768,9 +768,9 @@ pub(crate) enum Group1Use {
         table: u32,
         filters: Vec<FieldFilter>,
         step: LoopStep,
-        /// The global database trigger of a write whose setup no write asked for yet: the write asks, and is refused when the
-        /// answer turns the trigger on ([`Session::write_trigger`]).
-        asks: Option<GlobalOp>,
+        /// The global database trigger of a write whose setup no write asked for yet: the write asks. When the answer turns the
+        /// trigger on, a write by key is refused and one of the rows found (`true`) is marked ([`Session::write_trigger`]).
+        asks: Option<(GlobalOp, bool)>,
     },
 }
 
@@ -808,21 +808,24 @@ impl Session {
         method: RecordOp,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        self.end_set_of_views(rec, table);
         self.worker_set_measured(rec, table, method, args)?;
         self.global_group1.note_worker_session(table);
         self.global_group1.note_worker_filter(table);
+        let over_views = self.writes_over_views(rec, table);
         let set = self.group1_set(rec, table, method, args)?;
         let by_record = self.is_al_record_call(method, rec);
         let r = self.record_op(method, rec, args)?;
-        if matches!(set, Group1Set::Field(_)) {
+        let by_another = matches!(set, Group1Set::Field(_)) && !over_views;
+        if by_another {
             self.serve_refused_call(Group1Op::Record(method))?;
         }
         if matches!(set, Group1Set::TemporaryNotAtSet) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
         }
-        let by_another = matches!(set, Group1Set::Field(_));
         self.write_group1((table, rec), method, (by_record, by_another), set)?;
+        if over_views && let Group1Set::Field(field) = set {
+            self.field_written_over_views(rec, table, field);
+        }
         Ok(r)
     }
 
@@ -900,19 +903,21 @@ impl Session {
         Ok(!matches!(row, Value::Boolean(false) | Value::Integer(0)))
     }
 
-    /// `rec`, which does not hold the set of views of its table ([`MadeIn::View`]), runs SetRange or SetFilter in group 1:
-    /// no cell measures what the views leave, so the table is as if it had no set. The variables keep the filters the views
-    /// wrote on them.
-    fn end_set_of_views(&mut self, rec: &Rec, table: u32) {
-        let sets = &mut self.global_group1.filters.by_table;
+    /// `rec` is a database record that does not hold the set of its table, which only views made ([`MadeIn::View`]).
+    fn writes_over_views(&self, rec: &Rec, table: u32) -> bool {
         let r = rec.borrow();
-        if (sets.get(&table)).is_some_and(|e| e.by_view() && (r.temporary || group1_signature(&r) != e.signature)) {
-            sets.remove(&table);
-        }
+        let entry = self.global_group1.filters.by_table.get(&table);
+        !r.temporary && entry.is_some_and(|e| e.by_view() && e.signature != group1_signature(&r))
     }
 
     /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
     fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
+        if self.writes_over_views(rec, table)
+            && let Some(Value::Integer(p)) = args.first()
+            && let Ok(field) = usize::try_from(*p)
+        {
+            return Ok(Group1Set::Field(field));
+        }
         let entry = self.global_group1.filters.read(table);
         let in_export = self.global_group1.filters.export_runs(table);
         if let Some(e) = entry.filter(|e| e.taken_back() && !(in_export && e.cleared_by_another)) {
@@ -928,7 +933,7 @@ impl Session {
             // clears. No other temporary shape enters this path.
             let entry_empty = match entry {
                 None => true,
-                Some(e) => e.signature.is_empty(),
+                Some(e) => e.signature.is_empty() || e.by_view(),
             };
             if entry_empty && own.is_empty() && self.not_at_sign_set(rec, method, args) {
                 return Ok(Group1Set::TemporaryNotAtSet);
@@ -1276,10 +1281,14 @@ impl Session {
         let r = f(self);
         self.global_group1.sharing = sharing;
         rec.borrow_mut().filters.retain(|f| f.group != 1);
-        if let Some(op) = asks
+        if let Some((op, found_rows)) = asks
             && let Ok(t) = self.table(rec)
             && self.global_asked_on(&t, op)
         {
+            if found_rows {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneSetEveryCall);
+                return r;
+            }
             return unsupported(format!(
                 "a write on {}, whose filter group 1 (the global group) another record filters, with its global database \
                  trigger on (not pinned)",
