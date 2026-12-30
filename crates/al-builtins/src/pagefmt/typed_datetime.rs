@@ -179,14 +179,8 @@ const CLOCKS_AFTER_A_DATE: [&str; 9] = [
 /// `outcome`, or for a text no other reader models (`NotModelled`) the date `m/d/y`, one blank and a measured clock,
 /// as Evaluate reads it. A measured outcome of the control always wins.
 fn with_evaluate_clock(date: &str, time: &str, f: &ControlFormat, outcome: Typed) -> Typed {
-    let shape: String = time
-        .chars()
-        .map(|c| if c.is_ascii_digit() { '9' } else { c })
-        .collect();
-    if outcome != Typed::NotModelled
-        || !date.contains('/')
-        || !CLOCKS_AFTER_A_DATE.contains(&shape.as_str())
-    {
+    let shape: String = time.chars().map(|c| if c.is_ascii_digit() { '9' } else { c }).collect();
+    if outcome != Typed::NotModelled || !date.contains('/') || !CLOCKS_AFTER_A_DATE.contains(&shape.as_str()) {
         return outcome;
     }
     match (day(date, f), super::entry_clock(time, f)) {
