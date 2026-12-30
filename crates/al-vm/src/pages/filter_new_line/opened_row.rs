@@ -80,7 +80,7 @@ impl Session {
                 .iter()
                 .any(|v| self.page_property_is(st, "Editable", v));
         let s = st.borrow();
-        let untouched = !s.editable_off
+        let untouched = (!s.editable_off || s.open_editable == OpenEditable::InOpenPage(false))
             // `CurrPage.Editable := ` a value in OnOpenPage, and `P.Editable(true)` before RunModal, change nothing (corpus PR 3115,
             // "LT ORW Tests": the cells ending in _m1, _m2, _m3 and _p). A view without rows has no cell with false.
             && matches!(s.open_editable, OpenEditable::Unset | OpenEditable::InOpenPage(_))
@@ -342,14 +342,6 @@ impl Session {
         Ok(served)
     }
 
-    /// The read that such an open left to the first SetValue, when the test only read values before it.
-    pub(in crate::pages) fn read_opened_row_before_set_value(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().opened_row_unread && self.stands_where_opened(st, MoreCalls::OtherTableDeleted) {
-            self.populate_current(st)?;
-        }
-        Ok(())
-    }
-
     /// The row the page stands on has cells for a filter of `shape`: the first of the opening view; the row a GoToKey of a List
     /// went to; the row a modal Worksheet opened on (`sheet_opens_on_later_row`).
     fn opened_row_has_cell(&mut self, st: &St, start: &ValidateStart, shape: FilterShape) -> Result<bool, Signal> {
@@ -369,11 +361,16 @@ impl Session {
         st.borrow().cursor == Cursor::Row && !st.borrow().draft && self.var_control_written_after(st, false, more)
     }
 
-    /// `SetSelectionFilter` of that Worksheet after a served filter left its view without rows selects no row (corpus PR 3115,
-    /// "LT ORW Tests": the `W_`, `B_` and `C_` cells with `empty`, `sel=;`).
+    /// `SetSelectionFilter` of that Worksheet, or of a List on its new-row line, after a served filter left the view without
+    /// rows selects no row (corpus PR 3115, "LT ORW Tests": the cells with `empty`, `sel=;`).
     pub(in crate::pages) fn selection_after_opened_row_left(&self, st: &St) -> bool {
         let left = (st.borrow().filter_line.as_ref()).is_some_and(|l| l.opened_row_left() && !l.on_row());
-        let served = left && self.is_modal_sheet(st);
+        let object = st.borrow().object as usize;
+        let list = matches!(self.engine().object_facts[object].page_type, Some(al_ir::PageType::List));
+        let served = left
+            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == [false, true, false]
+            && (self.is_modal_sheet(st)
+                || list && !st.borrow().modal && self.empty_view_shows(st) == EmptyView::Line);
         if served {
             assume(Assumption::ListFilterRefreshOpenedRow);
         }
@@ -439,7 +436,7 @@ impl Session {
         let kept = match self.empty_view_shows(st) == EmptyView::Line {
             true => self.line_as_before_call(st, start)?,
             false => {
-                Self::same_values(&start.fields, &rec.borrow().fields)
+                Self::same_with_blob_bytes(&start.fields, &rec.borrow().fields)
                     && crate::records::same_filters(&start.filters, &rec.borrow().filters)
             }
         };
