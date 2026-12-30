@@ -1542,131 +1542,234 @@ codeunit 59070 "PAG OpenNew Assist Tests"
     end;
 
     [Test]
-    procedure AssistEdit_ShownReplacementThenDeleteThenFirst()
-    // CLAIM: After a shown replacement and Delete, part First returns true and keeps the deleted row's values.
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_MarkerFirstShownThenFirstThenDelete()
+    // CLAIM: First on a shown replacement saves LOCAL, and the next Delete and Key shows the key value as input.
     begin
-        ShownRowThenFirst(Host, false, 1);
-        Host.Close();
+        CheckMoveOnShownRow(true, false, false);
     end;
 
     [Test]
-    procedure AssistEdit_TwoShownReplacementsThenDeleteAllThenFirst()
-    // CLAIM: The same after two shown replacements with DeleteAll.
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_MarkerFirstShownThenFirstThenDeleteAll()
+    // CLAIM: The same with DeleteAll.
     begin
-        ShownRowThenFirst(Host, true, 2);
-        Host.Close();
+        CheckMoveOnShownRow(true, false, true);
     end;
 
     [Test]
-    procedure AssistEdit_ShownReplacementThenFailedMarkerThenKey()
-    // CLAIM: Runner only: a Marker action that fails on a deleted shown row forgets the special link.
-    // BC 28 answers differently with Delete and DeleteAll, so the runner keeps main's answer.
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_MarkerFirstShownThenGoToKeyThenDelete()
+    // CLAIM: GoToKey on a shown replacement behaves like First.
     begin
-        Initialize();
-        InsertLinkedDetail(Host);
-        Host.Detail.Marker.AssistEdit();
-        if not Host.Detail.First() then
-            Error('Expected the inserted row.');
-        ReplaceShownRow(Host, false, 2);
-        RemovePositionedDetail(false, 1);
-        if TryMarker(Host) then
-            Error('Marker unexpectedly succeeded after deletion.');
-        CheckUnlinkedKey(Host);
+        CheckMoveOnShownRow(true, true, false);
     end;
 
     [Test]
-    procedure AssistEdit_HostNextPreviousThenDeleteThenKey()
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_MarkerFirstShownThenGoToKeyThenDeleteAll()
+    // CLAIM: The same with DeleteAll.
     begin
-        InsertWithSecondHeader(Host);
-        if not Host.Next() then
-            Error('Expected the second header.');
-        if not Host.Previous() then
-            Error('Expected the first header.');
-        CheckShownAfterMove(Host);
+        CheckMoveOnShownRow(true, true, true);
     end;
 
     [Test]
-    procedure AssistEdit_HostFirstThenDeleteThenKey()
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_FirstShownThenFirstThenDelete()
+    // CLAIM: Without Marker, First on a shown replacement behaves the same.
     begin
-        InsertWithSecondHeader(Host);
-        if not Host.First() then
-            Error('Expected the first header.');
-        CheckShownAfterMove(Host);
+        CheckMoveOnShownRow(false, false, false);
     end;
 
     [Test]
-    procedure AssistEdit_PartFirstThenDeleteThenKeyTwice()
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_FirstShownThenGoToKeyThenDelete()
+    // CLAIM: Without Marker, GoToKey on a shown replacement behaves the same.
     begin
-        Initialize();
-        InsertLinkedDetail(Host);
-        if not Host.Detail.First() then
-            Error('Expected the inserted row.');
-        CheckShownAfterMove(Host);
+        CheckMoveOnShownRow(false, true, false);
     end;
 
     [Test]
-    procedure AssistEdit_PartGoToKeyThenDeleteThenKey()
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_MarkerShownThenDeleteThenFirst()
+    // CLAIM: After Delete of a shown replacement, First returns true, keeps the values and Key shows LOCAL.
     begin
-        Initialize();
-        InsertLinkedDetail(Host);
-        if not Host.Detail.GoToKey('DETAIL-A') then
-            Error('Expected the inserted row.');
-        CheckShownAfterMove(Host);
+        CheckFirstAfterShownRemoval(true, 1, false);
     end;
 
     [Test]
-    procedure PartNextDropsLink()
-    // BC 28 shows the replacement here, but the runner's part shows no row after Next: main's answer.
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_MarkerShownThenDeleteAllThenFirst()
+    // CLAIM: The same with DeleteAll.
     begin
-        Initialize();
-        InsertLinkedDetail(Host);
-        Host.Detail.Next();
-        RemoveAnyDetail();
-        CheckUnlinkedKey(Host);
+        CheckFirstAfterShownRemoval(true, 1, true);
     end;
 
     [Test]
-    procedure PartLastThenDeleteThenKeyReinserts()
-    // BC 28 answers false for Last here, the runner answers true (as main). Both reinsert.
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_MarkerTwoShownThenDeleteThenFirst()
+    // CLAIM: The same after two shown replacements.
     begin
-        Initialize();
-        InsertLinkedDetail(Host);
-        Host.Detail.Last();
-        RemoveAnyDetail();
-        Host.Detail.Code.AssistEdit();
-        CheckOriginalDetail();
-        Host.Close();
+        CheckFirstAfterShownRemoval(true, 2, false);
     end;
 
     [Test]
-    procedure AssistEdit_PartFilterRemovedThenDeleteThenKey()
-    var
-        Host: TestPage "PAG ON Assist Document";
+    procedure AssistEdit_MarkerTwoShownThenDeleteAllThenFirst()
+    // CLAIM: The same after two shown replacements and DeleteAll.
     begin
-        Initialize();
-        InsertLinkedDetail(Host);
-        Host.Detail.Filter.SetFilter(Code, 'ZZZ');
-        CheckPart(Host, '', '', '');
-        Host.Detail.Filter.SetFilter(Code, '');
-        CheckShownAfterMove(Host);
+        CheckFirstAfterShownRemoval(true, 2, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_PlainShownThenDeleteThenFirst()
+    // CLAIM: The same without Marker.
+    begin
+        CheckFirstAfterShownRemoval(false, 1, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_PlainShownThenDeleteAllThenFirst()
+    // CLAIM: The same without Marker and with DeleteAll.
+    begin
+        CheckFirstAfterShownRemoval(false, 1, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerShownThenDeleteThenMarkerThenKey()
+    // CLAIM: After Delete of a shown replacement, Marker raises does-not-exist and Key then shows the row.
+    begin
+        CheckMarkerAfterShownRemoval(true, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerShownThenDeleteAllThenMarkerThenKey()
+    // CLAIM: After DeleteAll, Key after the Marker error raises a validation error but inserts the row.
+    begin
+        CheckMarkerAfterShownRemoval(true, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_PlainShownThenDeleteThenMarkerThenKey()
+    // CLAIM: The same without the first Marker.
+    begin
+        CheckMarkerAfterShownRemoval(false, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_PlainShownThenDeleteAllThenMarkerThenKey()
+    // CLAIM: The same without the first Marker and with DeleteAll.
+    begin
+        CheckMarkerAfterShownRemoval(false, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostNextPreviousThenDeleteTwice()
+    // CLAIM: After host Next and Previous, each Delete and Key shows LOCAL.
+    begin
+        CheckMoveBeforeRemoval('HostNextPrevious', false);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostNextPreviousThenDeleteAllTwice()
+    // CLAIM: The same with DeleteAll.
+    begin
+        CheckMoveBeforeRemoval('HostNextPrevious', true);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostFirstSameRowThenDeleteTwice()
+    // CLAIM: After host First on the same row, each Delete and Key shows LOCAL.
+    begin
+        CheckMoveBeforeRemoval('HostFirstSame', false);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostNextFirstThenDeleteTwice()
+    // CLAIM: After host Next and First, each Delete and Key shows LOCAL.
+    begin
+        CheckMoveBeforeRemoval('HostNextFirst', false);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostNextFirstThenDeleteAllTwice()
+    // CLAIM: The same with DeleteAll.
+    begin
+        CheckMoveBeforeRemoval('HostNextFirst', true);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostGoToKeyTripThenDeleteTwice()
+    // CLAIM: After host GoToKey away and back, each Delete and Key shows LOCAL.
+    begin
+        CheckMoveBeforeRemoval('HostGoToKey', false);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostGoToKeyTripThenDeleteAllTwice()
+    // CLAIM: The same with DeleteAll.
+    begin
+        CheckMoveBeforeRemoval('HostGoToKey', true);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartFirstThenDeleteTwice()
+    // CLAIM: After part First, each Delete and Key shows LOCAL.
+    begin
+        CheckMoveBeforeRemoval('PartFirst', false);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartFirstThenDeleteAllTwice()
+    // CLAIM: The same with DeleteAll.
+    begin
+        CheckMoveBeforeRemoval('PartFirst', true);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartGoToKeyThenDeleteTwice()
+    // CLAIM: After part GoToKey, each Delete and Key shows LOCAL.
+    begin
+        CheckMoveBeforeRemoval('PartGoToKey', false);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartGoToKeyThenDeleteAllTwice()
+    // CLAIM: The same with DeleteAll.
+    begin
+        CheckMoveBeforeRemoval('PartGoToKey', true);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartFilterSetRemovedThenDeleteTwice()
+    // CLAIM: After a part filter is set and removed, each Delete and Key shows LOCAL.
+    begin
+        CheckMoveBeforeRemoval('PartFilter', false);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartFilterSetRemovedThenDeleteAllTwice()
+    // CLAIM: The same with DeleteAll.
+    begin
+        CheckMoveBeforeRemoval('PartFilter', true);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartNextThenDeleteTwice()
+    // CLAIM: Part Next returns false and shows the row; each Delete and Key shows LOCAL.
+    begin
+        CheckMoveBeforeRemoval('PartNext', false);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartNextThenDeleteAllTwice()
+    // CLAIM: The same with DeleteAll.
+    begin
+        CheckMoveBeforeRemoval('PartNext', true);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartLastThenDeleteTwice()
+    // CLAIM: Part Last returns false and shows the row; each Delete and Key shows LOCAL.
+    begin
+        CheckMoveBeforeRemoval('PartLast', false);
+    end;
+
+    [Test]
+    procedure AssistEdit_PartLastThenDeleteAllTwice()
+    // CLAIM: The same with DeleteAll.
+    begin
+        CheckMoveBeforeRemoval('PartLast', true);
     end;
 
     [Test]
@@ -1713,46 +1816,163 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         CheckUnlinkedKey(Host);
     end;
 
-    local procedure ShownRowThenFirst(var Host: TestPage "PAG ON Assist Document"; AllRows: Boolean; Replacements: Integer)
+    local procedure ShowReplacement(var Host: TestPage "PAG ON Assist Document"; UseMarker: Boolean; AllRows: Boolean)
     var
+        Marker: Integer;
+    begin
+        InsertLinkedDetail(Host);
+        Marker := 1;
+        if UseMarker then begin
+            Host.Detail.Marker.AssistEdit();
+            Marker := 2;
+        end;
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        ReplaceShownRow(Host, AllRows, Marker);
+    end;
+
+    local procedure CheckMoveOnShownRow(UseMarker: Boolean; UseGoToKey: Boolean; AllRows: Boolean)
+    var
+        Host: TestPage "PAG ON Assist Document";
         Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        ShowReplacement(Host, UseMarker, AllRows);
+        if UseGoToKey then begin
+            if not Host.Detail.GoToKey('DETAIL-A') then
+                Error('GoToKey did not find the shown row.');
+        end else
+            if not Host.Detail.First() then
+                Error('First did not find the shown row.');
+        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
+        Detail.Get('DETAIL-A');
+        Detail.TestField(Marker, 1);
+        Detail.TestField("Before Assist", 'LOCAL');
+        if AllRows then
+            Detail.DeleteAll()
+        else
+            Detail.Delete();
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+        ReplaceShownRow(Host, AllRows, 1);
+        Host.Close();
+    end;
+
+    local procedure CheckFirstAfterShownRemoval(UseMarker: Boolean; Replacements: Integer; AllRows: Boolean)
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        ShowReplacement(Host, UseMarker, AllRows);
+        if Replacements = 2 then
+            ReplaceShownRow(Host, AllRows, 1);
+        RemovePositionedDetail(AllRows, 1);
+        if not Host.Detail.First() then
+            Error('First returned false on the removed row.');
+        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
+        if not Detail.IsEmpty() then
+            Error('First stored a detail.');
+        CheckKeyAfterRemoval(Host, true);
+    end;
+
+    local procedure CheckMarkerAfterShownRemoval(UseMarker: Boolean; AllRows: Boolean)
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        ShowReplacement(Host, UseMarker, AllRows);
+        RemovePositionedDetail(AllRows, 1);
+        ClearLastError();
+        if TryMarker(Host) then
+            Error('Marker unexpectedly succeeded after deletion.');
+        if GetLastErrorText() <> 'The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''DETAIL-A''' then
+            Error('Unexpected marker error [%1].', GetLastErrorText());
+        if not Detail.IsEmpty() then
+            Error('Marker recreated the detail.');
+        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
+        if AllRows then begin
+            ClearLastError();
+            if TryRepeatKey(Host) then
+                Error('Key unexpectedly succeeded after the failed Marker.');
+            if GetLastErrorText() <> 'Validation error for Field: ,  Message = ''The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''''DETAIL-A''''''' then
+                Error('Unexpected key error [%1].', GetLastErrorText());
+        end else
+            Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
+        CheckDuplicateKey(Host);
+        Host.Close();
+    end;
+
+    local procedure CheckMoveBeforeRemoval(Move: Text; AllRows: Boolean)
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Header: Record "PAG ON Assist Header";
         Round: Integer;
     begin
         Initialize();
         InsertLinkedDetail(Host);
-        Host.Detail.Marker.AssistEdit();
-        if not Host.Detail.First() then
-            Error('Expected the inserted row.');
-        ReplaceShownRow(Host, AllRows, 2);
-        for Round := 2 to Replacements do
-            ReplaceShownRow(Host, AllRows, 1);
-        RemovePositionedDetail(AllRows, 1);
-        if not Host.Detail.First() then
-            Error('First answered false.');
-        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
-        if not Detail.IsEmpty() then
-            Error('First recreated the detail.');
-        Host.Detail.Code.AssistEdit();
-        CheckOriginalDetail();
-        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
-    end;
-
-    local procedure InsertWithSecondHeader(var Host: TestPage "PAG ON Assist Document")
-    var
-        Header: Record "PAG ON Assist Header";
-    begin
-        Initialize();
-        InsertLinkedDetail(Host);
-        Header.Id := 2;
-        Header."Detail Code" := 'DETAIL-B';
-        Header.Insert();
-    end;
-
-    local procedure CheckShownAfterMove(var Host: TestPage "PAG ON Assist Document")
-    begin
+        if CopyStr(Move, 1, 4) = 'Host' then begin
+            Header.Id := 2;
+            Header."Detail Code" := 'DETAIL-B';
+            Header.Insert();
+        end;
+        case Move of
+            'HostNextPrevious':
+                begin
+                    if not Host.Next() then
+                        Error('Host Next returned false.');
+                    if not Host.Previous() then
+                        Error('Host Previous returned false.');
+                end;
+            'HostFirstSame':
+                if not Host.First() then
+                    Error('Host First returned false.');
+            'HostNextFirst':
+                begin
+                    if not Host.Next() then
+                        Error('Host Next returned false.');
+                    if not Host.First() then
+                        Error('Host First returned false.');
+                end;
+            'HostGoToKey':
+                begin
+                    if not Host.GoToKey(2) then
+                        Error('The second header was not found.');
+                    if not Host.GoToKey(1) then
+                        Error('The first header was not found.');
+                end;
+            'PartFirst':
+                if not Host.Detail.First() then
+                    Error('Part First returned false.');
+            'PartGoToKey':
+                if not Host.Detail.GoToKey('DETAIL-A') then
+                    Error('Part GoToKey returned false.');
+            'PartFilter':
+                begin
+                    Host.Detail.Filter.SetFilter(Code, 'DETAIL-A');
+                    CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+                    Host.Detail.Filter.SetFilter(Code, '');
+                end;
+            'PartNext':
+                if Host.Detail.Next() then
+                    Error('Part Next returned true.');
+            'PartLast':
+                if Host.Detail.Last() then
+                    Error('Part Last returned true.');
+            else
+                Error('Unknown move %1.', Move);
+        end;
         CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
-        ReplaceShownRow(Host, false, 1);
-        ReplaceShownRow(Host, false, 1);
+        for Round := 1 to 2 do begin
+            RemovePositionedDetail(AllRows, 1);
+            Host.Detail.Code.AssistEdit();
+            CheckOriginalDetail();
+            CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
+        end;
         Host.Close();
     end;
 

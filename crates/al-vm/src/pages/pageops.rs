@@ -452,8 +452,8 @@ impl Session {
         }
         if method.recv() == PageRecv::TestPart {
             self.first_part_access(st, name, None, false, &[])?;
-            if self.assist_first_keeps_row(st, name)? {
-                return Ok(Value::Boolean(true));
+            if let Some(answer) = self.assist_part_move(st, name, args)? {
+                return Ok(answer);
             }
         } else {
             refuse_new_host_with_blank_part_rows(st, name)?;
