@@ -138,7 +138,8 @@ impl<'a> Port<'a> {
 
     /// The first element below `parent` whose namespace or written prefix fails becomes the place the import stops at.
     /// `valid`: the document's root is in the schema's namespace, so the schema check comes before the reader's.
-    fn check(&self, parent: usize, e: &mut Elem, valid: bool) -> bool {
+    /// Whether it stopped; `None` when no cell has the element the reader would name.
+    fn check(&self, parent: usize, e: &mut Elem, valid: bool) -> Option<bool> {
         let nodes: Vec<usize> = self.elements(parent).collect();
         let (written, local, ns) = (e.name.clone(), local_name(&e.name).to_string(), e.ns.clone());
         let names: Vec<Option<String>> = e
@@ -174,17 +175,20 @@ impl<'a> Port<'a> {
                     in_ns(uri)
                 ));
                 stop_at(c, error);
-                return true;
+                return Some(true);
             }
             if c.name != self.name(node) || (self.prefix(node).is_none() && !self.free.contains(&c.ns.as_str())) {
-                // The reader names the element it stands on. Below a parent with a prefix it passes over children without one, to
-                // the next child that has a prefix, else back to the parent.
+                // The reader names the element it stands on. Below a parent with a prefix it passes over children without one, back
+                // to the parent; to a later child that has a prefix is pinned only below the root, in the entry's uri, with one
+                // named prefix.
                 let passes =
                     written.contains(':') && !c.name.contains(':') && (self.prefix(node).is_some() || entry.is_some());
-                let received = match passes {
-                    true => names[at..].iter().flatten().next().unwrap_or(&written),
-                    false => &c.name,
-                };
+                let next = names[at..].iter().flatten().next().filter(|_| passes);
+                let top = self.xp.nodes[parent].parent.is_none();
+                if next.is_some() && !(top && entry.is_some() && named(self.xp).count() == 1) {
+                    return None;
+                }
+                let received = next.unwrap_or(if passes { &written } else { &c.name });
                 let error = xerr(
                     format!(
                         "The Element <{name}> is expected by Min Occurs value: Once. Element received: <{received}>."
@@ -192,13 +196,13 @@ impl<'a> Port<'a> {
                     "XmlPortMetadata",
                 );
                 stop_at(c, error);
-                return true;
+                return Some(true);
             }
-            if self.check(node, c, valid) {
-                return true;
+            if self.check(node, c, valid)? {
+                return Some(true);
             }
         }
-        false
+        Some(false)
     }
 }
 
@@ -208,7 +212,8 @@ fn local_name(name: &str) -> &str {
 
 /// The document of an import by the rule: the tree without namespace declarations, holding the place the import stops at if it
 /// does, or the error that comes before anything is read. `Ok(None)`: a document outside the cells, main answers it (another
-/// root name; three prefix declarations directly before `xmlns`; two prefixes on a used default namespace).
+/// root name; three prefix declarations directly before `xmlns`; two prefixes on a used default namespace; a reader error
+/// that names a later element in a shape without a cell).
 pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Option<Elem>, Signal> {
     let entry = uri_of(xp, "");
     let used = xp.default_ns.as_deref();
@@ -258,7 +263,9 @@ pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Optio
         }
     } else {
         let schema = used.unwrap_or_else(|| port.uri(top));
-        port.check(top, &mut root, ns == schema);
+        if port.check(top, &mut root, ns == schema).is_none() {
+            return Ok(None);
+        }
     }
     fn undeclare(e: &mut Elem) {
         if !e.name.is_empty() {
