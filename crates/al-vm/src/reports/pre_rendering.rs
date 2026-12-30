@@ -76,9 +76,14 @@ impl Session {
             assume(Assumption::ReportRenderingPayload);
         }
         let verdict = verdict(&payload);
-        if !matches!(verdict, Verdict::Rejected | Verdict::Crashes)
-            && self.report.dataset.as_ref().is_some_and(|d| d.attachments_measured)
-        {
+        // Only the run that saves has files. A `Run` or `RunModal` inside it sees the same `Dataset`, and its payload says
+        // nothing about that PDF.
+        let saves = self
+            .report
+            .dataset
+            .as_ref()
+            .is_some_and(|d| run.dataset && d.attachments_measured);
+        if saves && !matches!(verdict, Verdict::Rejected | Verdict::Crashes) {
             let known = match pdf_attachments::read(self, &payload) {
                 Reading::Known(list) => Some(list),
                 Reading::Refused(text) if !self.report.dataset.as_ref().is_some_and(|d| d.answer_used) => {
@@ -111,7 +116,7 @@ impl Session {
             Verdict::Accepted => {
                 let save = self.report.dataset.as_ref();
                 if save.is_some_and(|d| d.pdf) && attaches_an_object(&payload) {
-                    if save.is_some_and(|d| d.attachments.is_some()) {
+                    if save.is_some_and(|d| run.dataset && d.attachments.is_some()) {
                         assume(Assumption::ReportPdfAttachments);
                         assume(Assumption::ReportRenderingPayload);
                         return Ok(false);

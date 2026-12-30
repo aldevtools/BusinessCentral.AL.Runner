@@ -10,3 +10,6 @@ trigger	rule
 call form	rule
 file count	rule	0|1|5
 relationship	rule	-1|4|9
+run	cells	saving run
+mimetype	rule	empty
+description	cells	absent

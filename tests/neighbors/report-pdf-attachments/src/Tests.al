@@ -191,4 +191,73 @@ codeunit 98701 "PATN Tests"
         Read(InStr);
         Error('position %1', InStr.Position);
     end;
+
+    // Import replaces the Blob's content, so only the mark on the stream is left to refuse the position.
+    [Test]
+    procedure BlobImported_PositionAfterClassRead()
+    var
+        Picture: Record "PATN Picture";
+        InStr: InStream;
+        OutStr: OutStream;
+        TextFile: File;
+    begin
+        TextFile.Create('C:\patn.txt');
+        TextFile.CreateOutStream(OutStr);
+        OutStr.WriteText('other content');
+        TextFile.Close();
+        Clear(OutStr);
+        State.Set('');
+        Picture.Data.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"PATN Report", '', ReportFormat::Pdf, OutStr);
+        Picture.Data.CreateInStream(InStr);
+        Read(InStr);
+        Picture.Data.Import('C:\patn.txt');
+        Error('position %1', InStr.Position);
+    end;
+
+    local procedure OuterListsItsOwnFile(Scenario: Text)
+    var
+        InStr: InStream;
+    begin
+        Clear(Blob);
+        Save(Report::"PATN Outer", Scenario);
+        Blob.CreateInStream(InStr);
+        Expect('[a.xml]', Read(InStr));
+    end;
+
+    [Test]
+    procedure InnerRunAttaches_OuterListsItsOwnFile()
+    begin
+        OuterListsItsOwnFile('ONE');
+    end;
+
+    [Test]
+    procedure InnerRunUnmeasuredPayload_OuterListsItsOwnFile()
+    begin
+        OuterListsItsOwnFile('UNMEASURED');
+    end;
+
+    [Test]
+    procedure InnerRunRefusedPayload_OuterListsItsOwnFile()
+    begin
+        OuterListsItsOwnFile('PRIMOTHER');
+    end;
+
+    [Test]
+    procedure InnerRunAttaches_OuterWithoutTrigger_ReadAsBefore()
+    var
+        InStr: InStream;
+    begin
+        Clear(Blob);
+        Save(Report::"PATN Outer No Trigger", 'ONE');
+        Blob.CreateInStream(InStr);
+        Read(InStr);
+    end;
+
+    [Test]
+    procedure InnerRunExtensionAttaches_RefusedAsBefore()
+    begin
+        Clear(Blob);
+        Save(Report::"PATN Outer Of Extension", '');
+    end;
 }

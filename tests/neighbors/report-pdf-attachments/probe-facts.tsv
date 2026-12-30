@@ -18,3 +18,8 @@ file count	5	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_FiveRelat
 relationship	-1	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_RelationshipMinusOne_WritesUnspecified
 relationship	4	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_RelationshipFour_WritesUnspecified
 relationship	9	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_RelationshipNine_WritesUnspecified
+run	saving run	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack
+mimetype	empty	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_EmptyMimeType_IsNotAnInvoice
+mimetype	empty	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_PrimaryDocumentWithEmptyMimeType_IsRefused
+description	absent	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_NoDescription_WritesAnEmptyOne
+mimetype	text/xml	corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_OwnTriggerOneFile_ReadsBack

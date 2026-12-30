@@ -61,6 +61,21 @@ fn a_data_relationship_is_written_as_source() {
     assert!(holds(&pdf, "/AFRelationship /Unspecified"));
 }
 
+/// No test measured an empty description text; a missing description and an empty mimetype are measured.
+#[test]
+fn an_empty_description_text_is_not_read() {
+    let with = |name: &str, value: &str| {
+        let Kind::Object(mut members) = attachment("a.xml", r"C:\t\a", None) else {
+            unreachable!()
+        };
+        members.retain(|(n, _)| n != name);
+        members.push((name.to_string(), text(value)));
+        planned(vec![("attachments", Kind::Array(vec![Kind::Object(members)]))])
+    };
+    assert_eq!(with("description", ""), Reading::Unmeasured);
+    assert!(matches!(with("mimetype", ""), Reading::Known(_)));
+}
+
 #[test]
 fn a_payload_without_files_is_known_to_embed_none() {
     assert_eq!(files(vec![]), Attachments::default());

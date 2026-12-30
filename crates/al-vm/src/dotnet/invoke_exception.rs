@@ -152,13 +152,15 @@ const CERTIFICATE_CONSTRUCTOR: (&str, &str) = (
 );
 
 /// The AL error of the exception `e` thrown by `clr_type.member`, or `None` when the call is not a pinned one (the caller then
-/// refuses). The call must have sent no InStream or OutStream.
+/// refuses). The call must have sent no InStream or OutStream. `report_pdf`: the object called was built on the PDF of a
+/// report ([`ATTACHMENT_ERRORS`] were measured on no other).
 pub(super) fn signal(
     kind: MemberKind,
     target: &Target,
     clr_type: &str,
     member: &str,
     streams: usize,
+    report_pdf: bool,
     e: &DotNetException,
 ) -> Option<Signal> {
     // The pinned calls send no InStream or OutStream: an object, a Text, nothing, an Integer (corpus:"DnExc Raiser"/Raise,
@@ -170,7 +172,8 @@ pub(super) fn signal(
         && MEASURED_CALLS.iter().any(|&(ty, m, s, class)| {
             ty == clr_type && s == shape && class == e.clr_type && (shape == Shape::Constructor || m == member)
         });
-    let attachment_error = !e.folded
+    let attachment_error = report_pdf
+        && !e.folded
         && e.inner.is_empty()
         && shape == Shape::InstanceMethod
         && (clr_type, member) == INVOICE_ATTACHMENT

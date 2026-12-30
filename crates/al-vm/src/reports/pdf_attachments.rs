@@ -240,6 +240,13 @@ fn file(item: &Kind, on_disk: &mut dyn FnMut(&str) -> Result<OnDisk, Signal>) ->
     let Some(relationship) = relationship(member(m, "relationship")) else {
         return Ok(Item::Unmeasured);
     };
+    // Measured: no description (corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_NoDescription_WritesAnEmptyOne), not
+    // an empty text. An empty mimetype is measured: a type that is not an invoice's
+    // (corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_EmptyMimeType_IsNotAnInvoice,
+    // corpus-pr3107:"PAT Pdf Attachment Tests"/Report_SaveAsPdf_PrimaryDocumentWithEmptyMimeType_IsRefused).
+    if description.as_deref() == Some("") {
+        return Ok(Item::Unmeasured);
+    }
     let refused = |text: &str| Ok(Item::Refused(text.to_string()));
     let (name, path) = match (name, path) {
         (Some(name), Some(path)) => (name, path),
@@ -497,6 +504,19 @@ fn xref_of(pdf: &[u8]) -> String {
         .nth(1)
         .expect("a placeholder PDF ends with its xref offset");
     line.to_string()
+}
+
+/// The mark on a [`MANAGER`] built on [`manager_bytes`]: the object's other errors were measured on a report's PDF only.
+struct OnReportPdf;
+
+pub(crate) fn mark_manager(manager: &Value) {
+    if let Value::DotNet(object) = manager {
+        *object.native.borrow_mut() = Some(Box::new(OnReportPdf));
+    }
+}
+
+pub(crate) fn is_report_manager(receiver: &Value) -> bool {
+    matches!(receiver, Value::DotNet(object) if object.native.borrow().as_ref().is_some_and(|n| n.is::<OnReportPdf>()))
 }
 
 /// For the construction of [`MANAGER`] on an InStream at the start of a placeholder PDF whose attachments are known: that PDF's
