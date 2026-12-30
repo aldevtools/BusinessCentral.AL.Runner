@@ -267,8 +267,18 @@ fn the_exception_object_and_the_flagged_text_of_a_failure() {
 #[test]
 fn the_exception_text_of_a_false_result_is_the_two_platform_frames() {
     for (procedure, why, method, al) in [
-        ("TraceAfterUsedBind", "BindSubscription", "BindSubscription", "ALBindSubscription"),
-        ("TraceAfterUsedUnbind", "UnbindSubscription", "UnBindSubscription", "ALUnbindSubscription"),
+        (
+            "TraceAfterUsedBind",
+            "BindSubscription",
+            "BindSubscription",
+            "ALBindSubscription",
+        ),
+        (
+            "TraceAfterUsedUnbind",
+            "UnbindSubscription",
+            "UnBindSubscription",
+            "ALUnbindSubscription",
+        ),
     ] {
         al_builtins::assumptions::clear_hits();
         let text = format!(
