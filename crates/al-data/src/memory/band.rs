@@ -100,7 +100,7 @@ impl MemStore {
         self.unknown_read(cx, t, filters, &[])?;
         Self::unpinned_match_read(filters)?;
         Self::code_storage_read(t, filters, &[])?;
-        self.collation_read(cx, t, filters, None)?;
+        self.collation_read(cx, t, filters)?;
         let Some(table) = self.table(cx, t) else {
             return Ok(0);
         };

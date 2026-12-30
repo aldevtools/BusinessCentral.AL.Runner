@@ -245,15 +245,8 @@ pub struct MemStore {
     unknown_cols: std::collections::HashMap<u32, Vec<usize>>,
     /// Per table, the columns in which a stored row held a text outside ASCII. Never cleared (`collation_read`).
     accent_cols: std::collections::HashMap<u32, Vec<usize>>,
-    /// Per table, the columns in which a stored row held a text with `Æ` or `æ`. Never cleared (`collation_read`).
-    ae_cols: std::collections::HashMap<u32, Vec<usize>>,
     /// Per table, the answers of `collation_read` kept for later reads (`held_cols::Verdict`).
     collation_verdicts: std::cell::RefCell<std::collections::HashMap<Slot, Vec<held_cols::Verdict>>>,
-    /// Per table and column, the rows whose text can tie with an equality's text (`held_cols::FoldIndex`).
-    #[allow(clippy::type_complexity)]
-    fold_indexes: std::cell::RefCell<
-        std::collections::HashMap<(Slot, usize), (held_cols::KeptAt, std::rc::Rc<held_cols::FoldIndex>)>,
-    >,
     /// Per table with noted columns, the Modifies since its last other write (`held_cols::ModifyRun`).
     modify_runs: std::collections::HashMap<Slot, held_cols::ModifyRun>,
     /// A virtual table took a change (a Feature Key's Enabled) since the last commit: whether a rollback undoes it is
@@ -486,7 +479,7 @@ impl Seek {
                     }
                 }
             }
-            // The store orders text keys by `collation::text_value_key_order`; a filter compares a Text field's ranges by it
+            // The store orders text keys by `collation::text_key_order`; a filter compares a Text field's ranges by it
             // too and other text by `ops::compare`. The two agree for upper-case letters and digits: any other text is looked
             // at row by row.
             if let (Value::Text(x) | Value::Code(x), Value::Text(y) | Value::Code(y)) = (&row[i], b) {
@@ -641,7 +634,6 @@ impl MemStore {
         self.backing = Some(b);
         self.alt_cache.borrow_mut().clear();
         self.collation_verdicts.borrow_mut().clear();
-        self.fold_indexes.borrow_mut().clear();
         // The clones of the store keep the old backing and its orders.
         self.order_cache = Default::default();
         self
@@ -1694,7 +1686,7 @@ impl Store for MemStore {
         self.unknown_read(cx, t, scan.filters, t.keys.get(scan.key).map_or(&[], |k| k.as_slice()))?;
         Self::unpinned_match_read(scan.filters)?;
         Self::code_storage_read(t, scan.filters, t.keys.get(scan.key).map_or(&[], |k| k.as_slice()))?;
-        self.collation_read(cx, t, scan.filters, Some(scan.key).filter(|&k| k < t.keys.len()))?;
+        self.collation_read(cx, t, scan.filters)?;
         let Some(table) = self.table(cx, t) else {
             return Ok(None);
         };
@@ -1719,7 +1711,7 @@ impl Store for MemStore {
         self.unknown_read(cx, t, f, &[])?;
         Self::unpinned_match_read(f)?;
         Self::code_storage_read(t, f, &[])?;
-        self.collation_read(cx, t, f, None)?;
+        self.collation_read(cx, t, f)?;
         let doomed: Vec<Key> = match self.table(cx, t) {
             Some(table) => {
                 let f = &*crate::code_storage::number_filters(t, f, &mut table.rows())?;

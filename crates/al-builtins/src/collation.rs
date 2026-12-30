@@ -24,13 +24,14 @@ const KEY_SYMBOLS: &str = " !\"#$%&()*,./:;?@[\\]^_`{|}~+<=>";
 
 /// The letters with an accent, in the order of the keys, and the base letter each sorts next to: `a A á Á à À`. The one table
 /// of accented letters. `Å`, `É`, `Ñ`, `Ö` and `Ø` are pinned by corpus:"Filter Collation Nordic"/SortOrder_Database_TextAndCodeKey, the
-/// rest is assumption `latin-accent-order`.
+/// rest is assumption `latin-accent-order`. `Þ` (BC: after `T`) and the dotless `ı` (BC: after `i`) are not here and follow every
+/// letter: a temporary record puts them elsewhere than a stored one, and an order does not know which record it sorts.
 const ACCENTED: &[(&str, char)] = &[
     ("áàâäãå", 'a'),
     ("ćčç", 'c'),
     ("đð", 'd'),
     ("éèêë", 'e'),
-    ("ıíìîï", 'i'),
+    ("íìîï", 'i'),
     ("ł", 'l'),
     ("ñ", 'n'),
     ("óòôöõø", 'o'),
@@ -41,7 +42,7 @@ const ACCENTED: &[(&str, char)] = &[
 ];
 
 /// The letters of [`ACCENTED`] the AL operators and an `@` filter do not know.
-const KEY_ONLY: &str = "ćčđðıłøšž";
+const KEY_ONLY: &str = "ćčđðłøšž";
 
 /// The capital and small letters whose place in a key corpus:"Filter Collation Nordic" pins.
 const PINNED: &str = "ÅåÉéÑñÖöØøßÆæŒœ";
@@ -104,9 +105,9 @@ fn accent_order(p: char, q: char, rule: Rule) -> Option<Ordering> {
     }
 }
 
-/// The first-level place of a small ASCII letter; the place after it is free for a letter of its own (`þ`).
+/// The first-level place of a small ASCII letter.
 fn letter_place(c: char) -> u32 {
-    2000 + 2 * (c as u32 - 'a' as u32)
+    2000 + (c as u32 - 'a' as u32)
 }
 
 fn weight(c: char, rule: Rule) -> Result<Weight, String> {
@@ -125,14 +126,9 @@ fn weight(c: char, rule: Rule) -> Result<Weight, String> {
             upper,
         });
     }
-    if lower.is_ascii_lowercase() || (lower == 'þ' && rule == Rule::Key) {
+    if lower.is_ascii_lowercase() {
         return Ok(Weight {
-            // `Þ` is a letter of its own between `T` and `U` (assumption `latin-accent-order`).
-            primary: if lower == 'þ' {
-                letter_place('t') + 1
-            } else {
-                letter_place(lower)
-            },
+            primary: letter_place(lower),
             accent: None,
             upper,
         });
@@ -179,7 +175,7 @@ pub fn compare(a: &str, b: &str) -> Result<Ordering, String> {
     compare_with(a, b, Rule::Operator)
 }
 
-/// Whether the key order places this character: ASCII, an accented letter, a [`spelled`] one or `þ`.
+/// Whether the key order places this character: ASCII, an accented letter or a [`spelled`] one.
 fn placed(c: char) -> bool {
     c.is_ascii() || spelled(c).is_some() || weight(c, Rule::Key).is_ok_and(|w| w.primary < 100_000)
 }
@@ -565,30 +561,41 @@ mod tests {
         }
     }
 
-    /// al-runner issue 8195 (assumption `text-key-ae-sorts-as-ae`): the measured key order of a Text field on BC 28.4 W1, `Ærø`
-    /// as `AErø`. A Code key keeps main's order (`Æ` after every weighted letter), and so does the small `æ`.
-    #[test]
-    fn a_text_key_sorts_the_capital_ae_as_ae() {
-        let want = ["", "a*b?", "Ærø", "Alpha", "alpha two", "Bravo", "Émile", "Zebra"];
-        let mut got = want.to_vec();
+    /// Each neighbor pair of `order` is strictly ascending, and so is the sorted list.
+    fn assert_key_order(order: &str) {
+        let want: Vec<&str> = order.split(' ').collect();
+        let mut got = want.clone();
         got.reverse();
-        crate::assumptions::clear_hits();
-        got.sort_by(|a, b| super::text_field_key_order(a, b));
+        got.sort_by(|a, b| super::text_key_order(a, b));
         assert_eq!(got, want);
-        assert!(crate::assumptions::take_hits().contains(&crate::assumptions::Assumption::TextKeyAeSortsAsAe));
-        // Neighbors that keep main's order.
-        assert_eq!(crate::ops::code_key_order("ÆRØ", "ZEBRA"), Greater);
-        assert_eq!(super::text_field_key_order("ærø", "Zebra"), Greater);
-        assert_eq!(
-            super::text_field_key_order("ærø", "Zebra"),
-            super::text_key_order("ærø", "Zebra")
+        for w in want.windows(2) {
+            assert_eq!(super::text_key_order(w[0], w[1]), Less, "{w:?}");
+        }
+    }
+
+    /// The key order BC gives, as measured (assumption `latin-accent-order`), without `Þ` and `ı` (see [`ACCENTED`]).
+    #[test]
+    fn a_key_sorts_the_accented_letters_as_measured() {
+        assert_key_order(
+            "A Á À Â Ä Ã Å A1 Á1 À1 Â1 Ä1 Ã1 Å1 Æ Æ1 B B1 C Ć Č Ç C1 Ć1 Č1 Ç1 D Đ Ð D1 Đ1 Ð1 E É È Ê Ë E1 É1 È1 Ê1 Ë1 \
+             F I Í Ì Î Ï I1 Í1 Ì1 Î1 Ï1 L Ł L1 Ł1 N Ñ N1 Ñ1 O Ó Ò Ô Ö Õ Ø O1 Ó1 Ò1 Ô1 Ö1 Õ1 Ø1 Œ Œ1 P S Š S1 Š1 ß ß1 T T1 \
+             U Ú Ù Û Ü U1 Ú1 Ù1 Û1 Ü1 V Y Ý Ÿ Y1 Ý1 Ÿ1 Z Ž Z1 Ž1",
         );
-        // A tie once expanded keeps main's order, and trailing blanks still do not count.
-        assert_eq!(super::text_field_key_order("AE", "Æ"), super::compare_key("AE", "Æ"));
-        assert_eq!(super::text_field_key_order("Ærø ", "Ærø"), std::cmp::Ordering::Equal);
-        // Texts without the letter take the same path as before, unmarked.
-        crate::assumptions::clear_hits();
-        assert_eq!(super::text_field_key_order("Alpha", "Bravo"), Less);
-        assert!(crate::assumptions::take_hits().is_empty());
+        assert_key_order(
+            "a A á Á à À â Â ä Ä ã Ã å Å a1 A1 á1 Á1 à1 À1 â1 Â1 ä1 Ä1 ã1 Ã1 å1 Å1 æ Æ æ1 Æ1 b B c C ć Ć č Č ç Ç c1 C1 \
+             d D đ Đ ð Ð d1 e E é É è È ê Ê ë Ë e1 i I í Í ì Ì î Î ï Ï i1 l L ł Ł l1 n N ñ Ñ n1 o O ó Ó ò Ò ô Ô ö Ö õ Õ ø Ø \
+             o1 œ Œ œ1 Œ1 p s S š Š s1 S1 š1 Š1 ß ß1 t u U ú Ú ù Ù û Û ü Ü u1 y Y ý Ý ÿ Ÿ y1 z Z ž Ž z1",
+        );
+    }
+
+    /// corpus:"Filter Collation Nordic"/Equality_Database_Expansions: a letter ties with its spelling, `ß` not with `SS`.
+    #[test]
+    fn a_letter_ties_with_its_spelling() {
+        for (a, b) in [("Straße", "Strasse"), ("Ærø", "AErø"), ("æ", "ae"), ("Œ", "OE")] {
+            assert!(super::same_spelling(a, b));
+            assert_eq!(super::text_key_order(a, b), std::cmp::Ordering::Equal);
+        }
+        assert!(!super::same_spelling("ß", "SS") && super::text_key_order("ß", "SS") != std::cmp::Ordering::Equal);
+        assert_eq!(super::text_key_order("Ærø ", "Ærø"), std::cmp::Ordering::Equal);
     }
 }
