@@ -76,3 +76,6 @@ PAG OpenNew Assist Tests::AssistEdit_HostRoundTripThenDeleteThenKey	ASSUMED open
 PAG OpenNew Assist Tests::AssistEdit_DuplicateThenDeleteEmptyFirstThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3065)
 PAG OpenNew Assist Tests::AssistEdit_FirstThenDeleteEmptyFirstThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3065)
 PAG OpenNew Assist Tests::AssistEdit_GoToKeyThenDeleteEmptyFirstThenKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 3065)
+PAG OpenNew Assist Tests::MarkerEmptyFirstPartNextDropsLink	ASSUMED opennew-document-linked-assist-edit (measured setup, main trigger after link drop)
+PAG OpenNew Assist Tests::MarkerEmptyFirstHostWalkDropsLink	ASSUMED opennew-document-linked-assist-edit (measured setup, main trigger after link drop)
+PAG OpenNew Assist Tests::MarkerReinsertDuplicateDropsLink	ASSUMED opennew-document-linked-assist-edit (measured setup, main trigger after link drop)

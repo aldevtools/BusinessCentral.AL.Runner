@@ -1422,6 +1422,74 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         CheckKeyAfterRemoval(Host, false);
     end;
 
+    [Test]
+    procedure MarkerEmptyFirstPartNextDropsLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        DeleteAfterMarker(Host);
+        if Host.Detail.Next() then
+            Error('Unexpected detail after deletion.');
+        // The ordinary trigger uses the retained key and leaves LOCAL in the buffer.
+        CheckKeyAfterRemoval(Host, true);
+    end;
+
+    [Test]
+    procedure MarkerEmptyFirstHostWalkDropsLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Header: Record "PAG ON Assist Header";
+    begin
+        DeleteAfterMarker(Host);
+        Header.Id := 2;
+        Header."Detail Code" := 'DETAIL-B';
+        Header.Insert();
+        if not Host.Next() then
+            Error('Expected the second header.');
+        if not Host.Previous() then
+            Error('Expected the original header.');
+        CheckUnlinkedKey(Host);
+    end;
+
+    [Test]
+    procedure MarkerReinsertDuplicateDropsLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        RemovePositionedDetail(false, 2);
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckDuplicateKey(Host);
+        RemovePositionedDetail(false, 1);
+        // An empty First distinguishes the ordinary trigger from a surviving blank-display link.
+        if Host.Detail.First() then
+            Error('Unexpected replacement after deletion.');
+        CheckKeyAfterRemoval(Host, true);
+    end;
+
+    local procedure DeleteAfterMarker(var Host: TestPage "PAG ON Assist Document")
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        RemovePositionedDetail(false, 2);
+        if Host.Detail.First() then
+            Error('Expected an empty part.');
+    end;
+
+    local procedure CheckUnlinkedKey(var Host: TestPage "PAG ON Assist Document")
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Host.Detail.Code.AssistEdit();
+        if not Detail.IsEmpty() then
+            Error('The key action still used the special link.');
+        Host.Close();
+    end;
+
     local procedure RemovePositionedDetail(AllRows: Boolean; ExpectedMarker: Integer)
     var
         Detail: Record "PAG ON Assist Detail Row";

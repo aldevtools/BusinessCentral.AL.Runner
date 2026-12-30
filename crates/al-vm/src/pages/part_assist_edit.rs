@@ -243,7 +243,24 @@ pub(crate) enum AssistPosition {
     Initial,
     EmptyFirst,
     Marker(i32),
+    Positioned(i32),
     Away(i32),
+}
+
+impl AssistPosition {
+    // PRs 2428 and 3065 measure a blank display after an empty First or a
+    // replacement. Neither operation erases the preceding Marker.
+    fn blank_after(self, otherwise: Self) -> Self {
+        match self {
+            Self::Marker(id) | Self::Positioned(id) => Self::Marker(id),
+            Self::Away(_) => self,
+            Self::Initial | Self::EmptyFirst => otherwise,
+        }
+    }
+
+    fn after_marker(self) -> bool {
+        !matches!(self, Self::Initial | Self::EmptyFirst)
+    }
 }
 
 impl Session {
@@ -270,10 +287,13 @@ impl Session {
         if part.inserted_assist_key.is_some() {
             match (part.assist_position, method, found) {
                 (Away(_), _, _) => part.inserted_assist_key = None,
+                (Marker(id) | Positioned(id), PageMethod::First | PageMethod::GoToKey, true) => {
+                    part.assist_position = Positioned(id);
+                }
                 (_, PageMethod::First | PageMethod::GoToKey, true) => part.assist_position = Initial,
                 // PR 2428 also measures an empty First after Marker and deletion.
-                (_, PageMethod::First, false) => part.assist_position = EmptyFirst,
-                (Marker(_), _, _) => part.inserted_assist_key = None,
+                (_, PageMethod::First, false) => part.assist_position = part.assist_position.blank_after(EmptyFirst),
+                (Marker(_) | Positioned(_), _, _) => part.inserted_assist_key = None,
                 _ => {}
             }
         }
@@ -284,17 +304,17 @@ impl Session {
                 continue;
             }
             let position = child.assist_position;
-            if !matches!(position, Marker(_) | Away(_)) {
+            if !position.after_marker() {
                 continue;
             }
             let rec = self.page_rec(st);
             let row = rec.borrow();
             match (method, found, position, row.fields.first()) {
-                (PageMethod::GoToKey, true, Marker(id), Some(Value::Integer(to))) if *to != id => {
+                (PageMethod::GoToKey, true, Marker(id) | Positioned(id), Some(Value::Integer(to))) if *to != id => {
                     child.assist_position = Away(id)
                 }
                 (PageMethod::GoToKey, true, Away(id), Some(Value::Integer(to))) if *to == id => {
-                    child.assist_position = Initial
+                    child.assist_position = Positioned(id)
                 }
                 _ => child.inserted_assist_key = None,
             }
@@ -374,7 +394,10 @@ impl Session {
             // after positioning or a duplicate displays the replacement.
             let show_returned = repeat_key
                 && st.borrow().cursor == Cursor::Row
-                && st.borrow().assist_position == AssistPosition::Initial;
+                && matches!(
+                    st.borrow().assist_position,
+                    AssistPosition::Initial | AssistPosition::Positioned(_)
+                );
             let empty = self.initial_fields(self.table(&rec)?.object as usize);
             st.borrow_mut().cursor = Cursor::None;
             rec.borrow_mut().fields = empty.clone();
@@ -399,7 +422,8 @@ impl Session {
             } else {
                 self.finish_empty_card_part_assist_edit(st, Some(seed), true)?;
             }
-            st.borrow_mut().assist_position = AssistPosition::Initial;
+            let mut state = st.borrow_mut();
+            state.assist_position = state.assist_position.blank_after(AssistPosition::Initial);
             return result.map(|_| Value::Null);
         };
         rec.borrow_mut().fields = row.into();
@@ -418,7 +442,7 @@ impl Session {
         }
 
         // The duplicate itself is measured in PR 2374, a further replacement after Marker is not.
-        if matches!(prior, AssistPosition::Marker(_) | AssistPosition::Away(_)) {
+        if prior.after_marker() {
             st.borrow_mut().inserted_assist_key = None;
         }
         // Only a key action on the stored row raises a duplicate inside the try call.
