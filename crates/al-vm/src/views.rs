@@ -58,7 +58,11 @@ pub(crate) enum FiltersOf {
     /// MarkedOnly and no field filter (FindFirst, FindLast, FindSet, `Find` with `=`, `-` or `+`).
     /// `formula_less_form`: see [`crate::filter_order::formula_less_find_form`]. `shows_list`: the error text holds the
     /// list (every form but `Find` with `=`, `>` or `<`).
-    FindError { hides_lone_mark: bool, formula_less_form: bool, shows_list: bool },
+    FindError {
+        hides_lone_mark: bool,
+        formula_less_form: bool,
+        shows_list: bool,
+    },
 }
 
 impl FiltersOf {
@@ -67,7 +71,11 @@ impl FiltersOf {
         let hides_lone_mark = method != RecordOp::Find || matches!(which, "=" | "-" | "+");
         let formula_less_form = crate::filter_order::formula_less_find_form(method, which);
         let shows_list = method != RecordOp::Find || matches!(which, "-" | "+");
-        Self::FindError { hides_lone_mark, formula_less_form, shows_list }
+        Self::FindError {
+            hides_lone_mark,
+            formula_less_form,
+            shows_list,
+        }
     }
 }
 
@@ -79,7 +87,8 @@ impl Session {
         !r.temporary
             && r.filter_group == 0
             && r.filters.iter().all(|f| f.group == 0)
-            && crate::records::empty_find_origin::FindVia::of(self, rec) == crate::records::empty_find_origin::FindVia::Record
+            && crate::records::empty_find_origin::FindVia::of(self, rec)
+                == crate::records::empty_find_origin::FindVia::Record
     }
 
     /// A Find that does not use its result, with a filter on a FlowField without a CalcFormula and no MarkedOnly: BC raises
@@ -93,11 +102,15 @@ impl Session {
         method: RecordOp,
         which: &str,
     ) -> Result<(), Signal> {
-        let form = crate::filter_order::formula_less_find_form(method, which) || (method == RecordOp::Find && which == ">");
+        let form =
+            crate::filter_order::formula_less_find_form(method, which) || (method == RecordOp::Find && which == ">");
         if self.ret_used || !form || rec.borrow().marked_only || !self.formula_less_find_state(rec) {
             return Ok(());
         }
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref().expect("table");
+        let schema = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .expect("table");
         if !crate::filter_order::formula_less_find_filters(&Self::filters_in_field_order(rec), &schema.fields) {
             return Ok(());
         }
@@ -706,7 +719,11 @@ impl Session {
         });
         // A Find error with a filter on a FlowField without a CalcFormula lists by class under MarkedOnly, in the measured
         // forms and states. Every other keeps field order, and with a FlowField and FlowFilter pair no list was measured.
-        if let FiltersOf::FindError { formula_less_form, shows_list, .. } = reader
+        if let FiltersOf::FindError {
+            formula_less_form,
+            shows_list,
+            ..
+        } = reader
             && crate::filter_order::formula_less_flowfield(&filters, &schema.fields)
             && !(formula_less_form
                 && rec.borrow().marked_only

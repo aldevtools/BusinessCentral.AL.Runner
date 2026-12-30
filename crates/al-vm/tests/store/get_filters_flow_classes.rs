@@ -466,7 +466,15 @@ fn error(routine: &str) -> (String, String) {
 /// corpus PR 3097, "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain; `>` measured on a local BC alone.
 #[test]
 fn a_find_with_a_formula_less_flowfield_filter_names_the_table_with_the_id_0() {
-    for routine in ["First", "PairFirst", "PairLast", "PairSet", "PairMinus", "PairGreater", "WithARow"] {
+    for routine in [
+        "First",
+        "PairFirst",
+        "PairLast",
+        "PairSet",
+        "PairMinus",
+        "PairGreater",
+        "WithARow",
+    ] {
         let (code, message) = error(routine);
         assert_eq!(code, "AL:MetadataNotFound", "{routine}: {message}");
         assert_eq!(
@@ -488,7 +496,10 @@ fn the_find_forms_and_results_no_cell_measures_keep_their_answer() {
 /// corpus PR 3097, "GFS Bare FlowField Tests"/BareFlowField_FindMethods_MarkedOnly: the list is in class order.
 #[test]
 fn under_marked_only_the_find_error_lists_by_class() {
-    for (routine, list) in [("Marked", "Day Filter: 1, Bare: 0"), ("MarkedPair", "Day Filter: 1, Bare: 0, Total: 0")] {
+    for (routine, list) in [
+        ("Marked", "Day Filter: 1, Bare: 0"),
+        ("MarkedPair", "Day Filter: 1, Bare: 0, Total: 0"),
+    ] {
         let (code, message) = error(routine);
         assert_eq!(code, "DB:NothingInsideFilter", "{routine}");
         assert!(message.ends_with(&format!("Filters: {list}")), "{routine}: {message}");

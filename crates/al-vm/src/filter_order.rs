@@ -43,7 +43,11 @@ pub(crate) fn listed(
 
 /// A FlowField that declares no CalcFormula.
 fn formula_less(f: &ir::Field) -> bool {
-    !f.stored && !f.flow_filter && f.calc.is_none() && f.calc_refusal.is_none() && ir::user_name_field_no(f.id).is_none()
+    !f.stored
+        && !f.flow_filter
+        && f.calc.is_none()
+        && f.calc_refusal.is_none()
+        && ir::user_name_field_no(f.id).is_none()
 }
 
 /// Whether a filter is on a FlowField that declares no CalcFormula.
@@ -55,7 +59,10 @@ pub(crate) fn formula_less_flowfield(filters: &[FieldFilter], fields: &[ir::Fiel
 /// other on such a field, a FlowFilter or a FlowField with a CalcFormula (corpus PR 3097).
 pub(crate) fn formula_less_find_filters(filters: &[FieldFilter], fields: &[ir::Field]) -> bool {
     formula_less_flowfield(filters, fields)
-        && filters.iter().map(|f| &fields[f.field]).all(|f| formula_less(f) || f.flow_filter || f.calc.is_some())
+        && filters
+            .iter()
+            .map(|f| &fields[f.field])
+            .all(|f| formula_less(f) || f.flow_filter || f.calc.is_some())
 }
 
 /// The Find forms that both corpus cases hold for such a filter: the error for the table with the ID 0, and under
