@@ -8,7 +8,35 @@
 use super::*;
 use crate::pages::state::PageMode;
 
+/// What a page shows for a view without rows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EmptyView {
+    /// The new-row line, on a page that can insert.
+    Line,
+    /// No row; OnNewRecord runs once and Rec keeps the values of the filters (`InsertAllowed = false`).
+    NewRecord,
+    /// No row, and nothing runs (opened for view, or `Editable = false`).
+    Nothing,
+}
+
+impl FilterLine {
+    /// The page stands on the row it opened on, which its filter kept: every later call answered before these rules.
+    pub(super) fn kept_opened_row(&self) -> bool {
+        self.opened && self.on_row() && !self.main_refuses
+    }
+}
+
 impl Session {
+    fn empty_view_shows(&self, st: &St) -> EmptyView {
+        if st.borrow().mode != PageMode::Edit || self.page_property_is(st, "Editable", "false") {
+            EmptyView::Nothing
+        } else if self.page_property_is(st, "InsertAllowed", "false") {
+            EmptyView::NewRecord
+        } else {
+            EmptyView::Line
+        }
+    }
+
     /// The refresh of a page of `FilterLine::opened`, or of one that becomes one here. `false`, before anything ran: no rule.
     pub(super) fn opened_row_refresh(
         &mut self,
@@ -46,11 +74,17 @@ impl Session {
             None => return Ok(false),
         };
         let rows = self.view_row_count(st)?;
-        // The way back from a view without rows is measured to the opening view alone, with up to 21 rows and from 41 on.
+        // The way back from a view without rows is measured to the opening view alone.
         let back =
             line.on_row() || crate::records::same_filters(&line.opening_filters, &self.page_rec(st).borrow().filters);
-        if rows > 0 && !line.on_row() && (!back || (22..=40).contains(&rows)) {
+        if rows > 0 && !back {
             return Ok(false);
+        }
+        let shows = self.empty_view_shows(st);
+        if rows > 0 && !line.on_row() && shows != EmptyView::Line && st.borrow().mode == PageMode::Edit {
+            // The page reads its view from the key Rec holds, as from a row that left the view.
+            let key = self.table(&self.page_rec(st))?.primary_key(&start.fields);
+            line.cursor = Some(key);
         }
         if rows == 0 {
             assume(Assumption::ListFilterRefreshOpenedRow);
@@ -60,7 +94,8 @@ impl Session {
             (line.cursor, line.server, line.list) = (None, None, None);
             line.main_refuses = true;
         } else if line.on_row() {
-            let from = line.cursor.clone();
+            let (from, refused) = (line.cursor.clone(), line.main_refuses);
+            line.back_from_line = false;
             st.borrow_mut().filter_line = Some(line);
             let served = self.long_view_filtered_again(st);
             if !self.torn_down_on_error(st, served)? {
@@ -70,7 +105,8 @@ impl Session {
             assume(Assumption::ListFilterRefreshOpenedRow);
             if let Some(line) = &mut st.borrow_mut().filter_line {
                 // A page that kept its row answered every later call before these rules.
-                line.main_refuses = !matches!((&from, &line.cursor), (Some(a), Some(b)) if Self::same_key(a, b));
+                line.main_refuses =
+                    refused || !matches!((&from, &line.cursor), (Some(a), Some(b)) if Self::same_key(a, b));
             }
             return Ok(true);
         } else {
@@ -88,6 +124,7 @@ impl Session {
                 st.borrow_mut().filter_line = earlier;
                 return Ok(false);
             }
+            line.back_from_line = shows == EmptyView::Line && line.on_row();
         }
         line.long_view = line.on_row();
         line.running = false;
@@ -109,7 +146,6 @@ impl Session {
             let s = st.borrow();
             s.open
                 && !s.dirty
-                && !s.modal
                 && s.host.is_none()
                 && s.parts.is_empty()
                 && s.hidden_parts.is_empty()
@@ -125,9 +161,27 @@ impl Session {
         let Ok((key, table)) = key else {
             return false;
         };
+        let facts = &engine.field_facts[table as usize];
         let one_of = |f: &FieldFilter| {
-            f.group == 0 && !key.contains(&f.field) && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Or(..)))
+            f.group == 0
+                && !key.contains(&f.field)
+                && facts[f.field].class == al_ir::FieldClass::Normal
+                && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Or(..)))
         };
+        // A modal Worksheet over a temporary table that cannot insert: its one filter is on the only field of the key.
+        let on_key = |f: &FieldFilter| {
+            f.group == 0 && key == [f.field] && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Gt(_)))
+        };
+        let modal = st.borrow().modal;
+        let modal_sheet = modal
+            && matches!(page_type, Some(al_ir::PageType::Worksheet))
+            && st.borrow().mode == PageMode::Edit
+            && self.page_property_is(st, "InsertAllowed", "false")
+            && !self.page_property_is(st, "Editable", "false")
+            && r.temporary
+            && [&r.filters[..], &start.filters[..]]
+                .iter()
+                .all(|filters| filters.len() <= 1 && filters.iter().all(on_key));
         let same_places = r.filters.len() == start.filters.len()
             && r.filters
                 .iter()
@@ -137,7 +191,6 @@ impl Session {
             && self.has_source(st)
             && !engine.object_facts[object].has_source_table_view
             && !self.page_property_true(st, "AutoSplitKey")
-            && !self.page_property_is(st, "InsertAllowed", "false")
             // [OnAfterGetCurrRecord, OnAfterGetRecord, OnNewRecord]
             && matches!(runs, [_, true, true] | [true, false, true] | [false, true, false])
             && !["onfindrecord", "onnextrecord"].iter().any(|t| self.declares_or_ext_declares(st, t))
@@ -149,9 +202,7 @@ impl Session {
             && self
                 .other_table_writes_since(ran.record_writes, table)
                 .is_some_and(|w| self.only_single_inserts(w, ran.changes))
-            && !r.filters.is_empty()
-            && same_places
-            && r.filters.iter().all(one_of)
+            && (modal_sheet || (!modal && !r.filters.is_empty() && same_places && r.filters.iter().all(one_of)))
             && Self::same_values(&start.fields, &r.fields)
     }
 
@@ -176,13 +227,21 @@ impl Session {
         })
     }
 
-    /// The view has no row: the new-row line, and nothing on a page opened for view.
+    /// The view has no row: what `EmptyView` says.
     fn opened_row_gone(&mut self, st: &St) -> Result<(), Signal> {
         Self::off_the_line(st);
-        if st.borrow().mode == PageMode::Edit {
-            return self.show_new_line_of_empty_view(st, true, false);
+        let shows = self.empty_view_shows(st);
+        if shows != EmptyView::Nothing {
+            self.show_new_line_of_empty_view(st, true, shows == EmptyView::NewRecord)?;
         }
+        if shows == EmptyView::Line {
+            return Ok(());
+        }
+        Self::leaves_line(st);
         st.borrow_mut().cursor = Cursor::None;
+        if shows == EmptyView::NewRecord {
+            return Ok(());
+        }
         let rec = self.page_rec(st);
         let fresh = self.initial_fields(rec.borrow().table as usize);
         rec.borrow_mut().fields = fresh;
@@ -198,8 +257,7 @@ impl Session {
         start: &CallStart,
     ) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let edit = st.borrow().mode == PageMode::Edit;
-        let kept = match edit {
+        let kept = match self.empty_view_shows(st) == EmptyView::Line {
             true => self.line_as_before_call(st, start)?,
             false => {
                 Self::same_values(&start.fields, &rec.borrow().fields)
@@ -210,9 +268,7 @@ impl Session {
             return Ok(false);
         }
         assume(Assumption::ListFilterRefreshOpenedRow);
-        if edit {
-            self.show_new_line_of_empty_view(st, true, false)?;
-        }
+        self.opened_row_gone(st)?;
         st.borrow_mut().refresh.cancel();
         Ok(true)
     }

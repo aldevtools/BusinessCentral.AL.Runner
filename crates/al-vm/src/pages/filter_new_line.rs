@@ -56,6 +56,8 @@ type Key = Vec<Value>;
 pub struct FilterLine {
     /// The first header filter came on the row the page opened on, not on a new-row line (`opened_row.rs`).
     opened: bool,
+    /// Such a page came back to a row from the new-row line: its later fills are those of any long view.
+    back_from_line: bool,
     /// The filters of the view it opened with then.
     opening_filters: Vec<FieldFilter>,
     /// The row the page stands on.
@@ -154,6 +156,7 @@ impl FilterLine {
             list: None,
             long_view: false,
             moved_next: false,
+            back_from_line: false,
             after_error: None,
             ran_object: false,
             stored_at: None,

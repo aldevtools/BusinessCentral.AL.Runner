@@ -159,7 +159,7 @@ impl Session {
     /// corpus-pr3052:"HLV Action Tests"; the Commit cells of corpus-pr3080:"HLC Commit Tests"). When it
     /// deleted that row, the page goes to the next one (its DeleteRow cells, `reads_per_deletion`). Every other action
     /// has no cell.
-    pub(super) fn long_view_after_action(&mut self, st: &St, mut line: FilterLine) -> Result<(), Signal> {
+    pub(super) fn long_view_after_action(&mut self, st: &St, mut line: FilterLine) -> Result<AfterFilterLine, Signal> {
         let rec = self.page_rec(st);
         let (mut row, mut deleted) = (None, None);
         if let (Some(start), Some(key)) = (line.at_call.take(), &line.cursor)
@@ -173,17 +173,21 @@ impl Session {
                 row = (kept || deleted.is_some()).then_some(next);
             }
         }
-        let Some(row) = row else {
-            return unsupported(UPDATE_ON_NO_ROW);
+        let served = match &row {
+            Some(row) => self.long_view_read_again(st, &mut line, row, deleted),
+            None => Ok(false),
         };
-        let served = self.long_view_read_again(st, &mut line, &row, deleted);
         if !self.torn_down_on_error(st, served)? {
+            // A page that kept its row answered this action before these rules.
+            if line.kept_opened_row() {
+                return Ok(AfterFilterLine::OnRow);
+            }
             return unsupported(UPDATE_ON_NO_ROW);
         }
         line.running = false;
         line.writes = self.tx.write_log_mark();
         st.borrow_mut().filter_line = Some(line);
-        Ok(())
+        Ok(AfterFilterLine::Served)
     }
 
     pub(super) fn long_view_action_kept(&self, st: &St, start: &CallStart) -> Result<bool, Signal> {
@@ -211,7 +215,7 @@ impl Session {
     /// (`off_the_line`). A page that stood on the first row it held needs 5 rows above and ends with the first load; any other
     /// page needs 6. After Next every load runs (corpus PR 3080, the inserts before the first row and the second filters).
     pub(super) fn loads_end_above(st: &St, line: &FilterLine, view: &ClientView) -> Option<EndsAbove> {
-        if line.opened && line.on_row() {
+        if line.opened && line.on_row() && !line.back_from_line {
             let more_after = view.at + load_size() < view.rows.len();
             return more_after.then_some(EndsAbove::FirstLoad);
         }
