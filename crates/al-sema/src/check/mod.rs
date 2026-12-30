@@ -1644,6 +1644,7 @@ mod joker_compound;
 mod member;
 mod object;
 mod option_values;
+mod own_named;
 pub(crate) mod posmap;
 mod protected_member;
 mod recordref_record_arg;

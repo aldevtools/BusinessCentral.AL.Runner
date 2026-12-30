@@ -1,4 +1,5 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
+use super::page_var_view::{marked_mismatch, mismatch_leaving_on_action, mismatch_leaving_run_object};
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -1135,6 +1136,7 @@ impl Session {
                 (other, _) => other,
             };
             return match run {
+                Err(Signal::Error(e)) if marked_mismatch(&e) => Err(mismatch_leaving_run_object(e)),
                 Err(Signal::Error(mut e)) if e.code.as_str() == "Dialog" && ro.kind == ir::RunKind::Codeunit => {
                     e.code = "TestWrapped:Dialog".into();
                     Err(Signal::Error(e))
@@ -1184,6 +1186,7 @@ impl Session {
             let r = match r {
                 Err(Signal::Error(mut e)) => {
                     let add_in = e.code == crate::control_add_in::NOT_CREATED;
+                    mismatch_leaving_on_action(&mut e);
                     e.code = self.page_view_action_code(st, idx, &e, action_error_code);
                     if add_in {
                         self.read_row_after_add_in_error(st)?;
