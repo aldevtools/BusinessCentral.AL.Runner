@@ -7,3 +7,11 @@ filter form	rule
 path	rule
 spelled pair	rule
 sharp s in a Code filter value	cells	without wildcard
+# gate: al-builtins/src/collation.rs (same_spelling, compare_query)
+pair	rule
+operation	rule
+related field	no-shape	the gate compares two texts and does not read which field holds them
+rename direction	no-shape	the comparison is symmetric and does not read which spelling came first
+platform	no-shape	the runner does not read a server platform
+query over a temporary record	no-shape	the gate does not read the record kind
+related field of a temporary record	no-shape	the gate does not read the record kind

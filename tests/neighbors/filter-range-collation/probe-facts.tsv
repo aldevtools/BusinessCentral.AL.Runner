@@ -23,3 +23,31 @@ spelled pair	ae	corpus-pr3114:"Filter Collation Letters"/TextExpansionRanges
 spelled pair	oe	corpus:"Filter Collation Nordic"/Equality_Database_Expansions
 sharp s in a Code filter value	without wildcard	corpus-pr3114:"Filter Collation Letters"/CodeExpansionRanges
 sharp s in a Code filter value	with wildcard	NOT MEASURED no probe row
+pair	A-B/AB	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	A'B/AB	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	A_B/AB	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	A B/AB	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	A.B/AB	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	Strasse/Straße	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	AE/Æ	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	OE/Œ	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	a/á	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	á/à	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	Ä1/A1	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	'AB '/AB	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	A.B/A-B	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	Á-B/ÁB	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+pair	Á.B/Á-B	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+operation	primary-key Insert and Get	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+operation	Rename	corpus-pr3114:"Filter Collation Pairs"/TextRenamePairs
+operation	secondary-key order, SetRange, <>	corpus-pr3114:"Filter Collation Pairs"/TextSecondaryKeyPairs
+operation	query ascending	corpus-pr3114:"Filter Collation Pairs"/TextQueryPairs
+operation	AL = and <	corpus-pr3114:"Filter Collation Pairs"/TextOperatorPairs
+operation	mixed order of 18 values	corpus-pr3114:"Filter Collation Pairs"/TextMixedKeyAndQueryOrder
+related field	one child row, stored	corpus-pr3114:"Filter Collation Pairs"/TextRenamePairs
+rename direction	A to B	corpus-pr3114:"Filter Collation Pairs"/TextRenamePairs
+rename direction	B to A	NOT MEASURED no probe row
+platform	Linux	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
+platform	Windows	NOT MEASURED no probe row
+query over a temporary record	yes	NOT MEASURED no probe row
+related field of a temporary record	yes	NOT MEASURED no probe row
