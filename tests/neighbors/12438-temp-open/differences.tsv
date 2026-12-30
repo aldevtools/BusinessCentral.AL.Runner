@@ -1,1 +1,11 @@
 # key	entry
+NB TO Find::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)
+NB TO FindFive::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)
+NB TO FindRow1::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)
+NB TO LastAfter::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)
+NB TO NextAfter::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)
+NB TO Plain::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)
+NB TO PlainLast::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)
+NB TO PlainMiddle::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)
+NB TO PlainRow2::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)
+NB TO PrevAfter::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3075)

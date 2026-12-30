@@ -67,7 +67,7 @@ pub struct UnreadEdges {
     pub above: bool,
     /// Rows below the bottom row it holds were left unread.
     pub below: bool,
-    /// The open read was `fill_temp_list_from_rec`'s: a First past the rows held reads the row the cursor stands on
+    /// The open read was `fill_temp_list_from_rec`'s: a First or Last past the rows held reads the row the cursor stands on
     /// first, and not the row it lands on again.
     pub stood_first: bool,
 }

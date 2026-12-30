@@ -60,9 +60,9 @@ impl Session {
                 assume(Assumption::PlainPartGetLaterRow);
             }
             let before = s.xrec_before_move(st);
-            // A temporary list's First does the same (the probe's `*Open_30Rows_RecOnRow25` and `_RecOnRow30`
-            // `first-log`, assumption `temp-list-opens-from-rec`).
-            let stood_first = part || (stood_first && up);
+            // A temporary list's First and Last do the same (the probe's `*Open_30Rows_RecOnRow25` `first-log`, the
+            // `*ThenFirst` cells, assumption `temp-list-opens-from-rec`).
+            let stood_first = part || stood_first;
             if stood_first && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
                 s.populate_current(st)?;
             }
