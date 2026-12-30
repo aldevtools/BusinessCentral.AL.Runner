@@ -46,7 +46,7 @@ fn note_read(node: &Handle) {
 }
 
 /// The content of `node` is read: the assumption it rests on (`JsonCell::assumed`) is recorded.
-fn note_assumed(node: &Handle) {
+pub(super) fn note_assumed(node: &Handle) {
     if let LibraryValue::Json(JsonCell { assumed: Some(a), .. }) = &*node.borrow() {
         assume(*a);
     }

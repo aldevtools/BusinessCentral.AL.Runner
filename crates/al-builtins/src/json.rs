@@ -159,7 +159,9 @@ fn recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
     }
 }
 
+/// The one way to the content of a node, so also a walk or a write of a container records what each member rests on.
 fn with_node<T>(h: &Handle, f: impl FnOnce(&mut JsonNode) -> T) -> T {
+    var::note_assumed(h);
     match &mut *h.borrow_mut() {
         LibraryValue::Json(c) => f(&mut c.node),
         _ => unreachable!("checked by handle_of"),
@@ -2341,6 +2343,13 @@ mod tests {
         )));
         assert!(refused(object_contains(c, Some(&mut o), &mut [key("documenttype")])));
         assert!(handle_of(&o).is_err());
+        // Also when the token sits in another container that is written.
+        let kept = new_handle(JsonNode::Object(vec![("k".into(), node_handle(cell_of(&a[1])))]));
+        crate::assumptions::clear_hits();
+        let mut out = String::new();
+        write_text(&kept, &mut out).unwrap();
+        assert_eq!(out, r#"{"k":"text/xml"}"#);
+        assert!(crate::assumptions::take_hits().contains(&id));
     }
 
     /// A text that does not parse leaves both variables of a copy over the node they shared.
