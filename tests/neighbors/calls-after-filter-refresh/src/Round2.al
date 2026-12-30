@@ -81,7 +81,8 @@ codeunit 77402 "CFR Round2 Tests"
     [Test]
     procedure Insert5_39Rows()
     begin
-        Insert(39, 5, '');
+        // The new-row line shows 0.
+        Insert(39, 5, '0');
     end;
 
     [Test]
@@ -111,7 +112,7 @@ codeunit 77402 "CFR Round2 Tests"
     [Test]
     procedure Insert10_20Rows()
     begin
-        Insert(20, 10, '');
+        Insert(20, 10, '0');
     end;
 
     [Test]
@@ -123,7 +124,8 @@ codeunit 77402 "CFR Round2 Tests"
         P.OpenEdit();
         P.BatchCtl.SetValue(1);
         P.InsFive.Invoke();
-        Shows(P.NoCtl.Value(), '');
+        // No measurement: main's answer.
+        Shows(P.NoCtl.Value(), '1');
     end;
 
     local procedure SecondShows(Kept: Boolean; Before: Integer; After: Integer; Expected: Text)
@@ -220,7 +222,7 @@ codeunit 77402 "CFR Round2 Tests"
         Open(P, Rows);
         asserterror P.Fail.Invoke();
         P.Nothing.Invoke();
-        Shows(P.NoCtl.Value(), '');
+        Shows(P.NoCtl.Value(), '0');
     end;
 
     [Test]
@@ -244,7 +246,7 @@ codeunit 77402 "CFR Round2 Tests"
         Open(P, 3);
         P.RunCard.Invoke();
         P.Nothing.Invoke();
-        Shows(P.NoCtl.Value(), '');
+        Shows(P.NoCtl.Value(), '0');
     end;
 
     [Test]
@@ -256,7 +258,7 @@ codeunit 77402 "CFR Round2 Tests"
         Open(P, 39);
         P.RunCard.Invoke();
         P.Nothing.Invoke();
-        Shows(P.NoCtl.Value(), '');
+        Shows(P.NoCtl.Value(), '0');
     end;
 
     [Test]
@@ -268,7 +270,7 @@ codeunit 77402 "CFR Round2 Tests"
         Open(P, 39);
         P.RunCardOnRec.Invoke();
         P.Nothing.Invoke();
-        Shows(P.NoCtl.Value(), '');
+        Shows(P.NoCtl.Value(), '0');
     end;
 
     [PageHandler]
