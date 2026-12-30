@@ -3,8 +3,8 @@
 //! `Report.RunRequestPage(Id)` with no handler bound for the page or the report. Code that can reach another report run with a request
 //! page is not saved there: the edit waits for its next save, so the modify code runs once. The answer comes from the code alone,
 //! before anything runs. Code the walk does not see (a `Codeunit.Run`, a global or database trigger subscriber) is decided as it
-//! runs: `Report.Run(Id)`, `Report.RunModal(Id)` and RunRequestPage with no handler are held there too (cells RunInCuAlways,
-//! RunModalInCuAlways); another report run is stopped, and the edit waits for its next save (`save_beside_action`).
+//! runs: any report start with no handler is held there too, static or of a variable (cells RunInCuAlways, RunModalInCuAlways,
+//! VarRunInCuCleared, RunArgsInCuCleared, VarRunModalInCuCleared, VarRequestPageInCuCleared).
 
 use super::*;
 use al_builtins::builtin_id::ids;

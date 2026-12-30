@@ -39,6 +39,14 @@ codeunit 50120 "R5 State"
                 Codeunit.Run(Codeunit::"R5 RunModal");
             5:
                 Error('boom');
+            6:
+                Codeunit.Run(Codeunit::"R5 VarRun");
+            7:
+                Codeunit.Run(Codeunit::"R5 RunArgs");
+            8:
+                Codeunit.Run(Codeunit::"R5 VarRunModal");
+            9:
+                Codeunit.Run(Codeunit::"R5 VarRequestPage");
         end;
     end;
 
@@ -83,6 +91,44 @@ codeunit 50122 "R5 RunModal"
     trigger OnRun()
     begin
         Report.RunModal(Report::"R5 Rep");
+    end;
+}
+
+codeunit 50124 "R5 VarRun"
+{
+    trigger OnRun()
+    var
+        Rep: Report "R5 Rep";
+    begin
+        Rep.Run();
+    end;
+}
+
+codeunit 50125 "R5 RunArgs"
+{
+    trigger OnRun()
+    begin
+        Report.Run(Report::"R5 Rep", true);
+    end;
+}
+
+codeunit 50126 "R5 VarRunModal"
+{
+    trigger OnRun()
+    var
+        Rep: Report "R5 Rep";
+    begin
+        Rep.RunModal();
+    end;
+}
+
+codeunit 50127 "R5 VarRequestPage"
+{
+    trigger OnRun()
+    var
+        Rep: Report "R5 Rep";
+    begin
+        if Rep.RunRequestPage() = '' then;
     end;
 }
 
@@ -209,4 +255,12 @@ codeunit 50123 "R5 Tests"
     procedure RunModalInCuAlways() begin Drive(4, false, false); end;
     [Test]
     procedure RunModalInCuCleared() begin Drive(4, true, false); end;
+    [Test]
+    procedure VarRunInCuCleared() begin Drive(6, true, false); end;
+    [Test]
+    procedure RunArgsInCuCleared() begin Drive(7, true, false); end;
+    [Test]
+    procedure VarRunModalInCuCleared() begin Drive(8, true, false); end;
+    [Test]
+    procedure VarRequestPageInCuCleared() begin Drive(9, true, false); end;
 }
