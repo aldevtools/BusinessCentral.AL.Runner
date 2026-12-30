@@ -664,8 +664,25 @@ page 77441 "HFN ModalSheet"
                     trigger OnValidate()
                     begin
                         Log.Add('V');
-                        Rec.SetFilter("No.", '>K001');
-                        CurrPage.Update(false);
+                        case Log.GetMode() of
+                            'g2':
+                                begin
+                                    Rec.FilterGroup(2);
+                                    Rec.SetFilter("No.", '>K001');
+                                    Rec.FilterGroup(0);
+                                end;
+                            'upd':
+                                if Sel = 9 then
+                                    Rec.SetRange("No.", 'Z')
+                                else
+                                    Rec.SetRange("No.", 'K001');
+                            else
+                                Rec.SetFilter("No.", '>K001');
+                        end;
+                        if Log.GetMode() = 'upd' then
+                            CurrPage.Update()
+                        else
+                            CurrPage.Update(false);
                     end;
                 }
             }
@@ -684,6 +701,13 @@ page 77441 "HFN ModalSheet"
     begin
         Sel := 1;
         Log.Fill(Rec, Log.Rows());
+        // The reporter's shape: the same key field filtered in group 2 at the open and by the header control.
+        if Log.GetMode() = 'g2' then begin
+            Rec.FilterGroup(2);
+            Rec.SetFilter("No.", '>A003');
+            Rec.FilterGroup(0);
+            Rec.FindFirst();
+        end;
     end;
 
     trigger OnNewRecord(BelowxRec: Boolean)

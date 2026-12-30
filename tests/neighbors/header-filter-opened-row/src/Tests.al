@@ -221,8 +221,62 @@ codeunit 77431 "HFN Tests"
     procedure SheetHandler(var P: TestPage "HFN ModalSheet")
     begin
         Note(P.NoCtl.Value());
-        P.SelCtl.SetValue(3);
+        if Log.GetMode() = 'upd' then begin
+            P.SelCtl.SetValue(9);
+            Note(P.NoCtl.Value());
+            P.SelCtl.SetValue(1);
+        end else
+            P.SelCtl.SetValue(3);
         Note(P.NoCtl.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure ModalSheet_Group2()
+    begin
+        Log.Start(3, 'g2');
+        Page.RunModal(Page::"HFN ModalSheet");
+        Done();
+    end;
+
+    // Measured: after CurrPage.Update() the way back shows the last row, not the line: main's answer is kept.
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure ModalSheet_UpdateBack()
+    begin
+        Log.Start(3, 'upd');
+        Page.RunModal(Page::"HFN ModalSheet");
+        Done();
+    end;
+
+    [Test]
+    procedure Group2_Kept()
+    begin
+        Base('g2', 3, 2);
+    end;
+
+    [Test]
+    procedure Group2_Next()
+    begin
+        Base('g2', 3, 3);
+    end;
+
+    [Test]
+    procedure Group2_Back()
+    begin
+        Back('g2', 3, 1);
+    end;
+
+    [Test]
+    procedure Group2_TwoOnField()
+    begin
+        Base('two', 3, 3);
+    end;
+
+    [Test]
+    procedure Group1_Kept()
+    begin
+        Base('g1', 3, 2);
     end;
 
     [Test]

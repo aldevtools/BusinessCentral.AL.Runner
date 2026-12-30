@@ -73,6 +73,24 @@ codeunit 77430 "HFN Log"
     // 1 = the opening view, 2 = keeps the K rows, 3 = rows after, 4 = rows before, 5 = both, 7 = range, 9 = none.
     procedure Apply(var R: Record "HFN Row"; Sel: Integer)
     begin
+        // 'two': a fixed filter in group 0 and the header's in group 2, both on Batch.
+        case Mode of
+            'g1':
+                R.FilterGroup(1);
+            'g2':
+                R.FilterGroup(2);
+            'two':
+                begin
+                    R.SetFilter(Batch, '1|5');
+                    R.FilterGroup(2);
+                end;
+        end;
+        ApplyIn(R, Sel);
+        R.FilterGroup(0);
+    end;
+
+    local procedure ApplyIn(var R: Record "HFN Row"; Sel: Integer)
+    begin
         if Mode = 'key' then begin
             if Sel = 1 then
                 R.SetFilter("No.", 'K001|K002')
