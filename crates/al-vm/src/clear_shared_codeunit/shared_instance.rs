@@ -119,7 +119,7 @@ impl Session {
     /// Resets the instances `v`, the value of global `slot` of `owner`, holds in place, when the rule covers all of them, and
     /// says whether it did. An array has one dimension and is reset element by element, every element covered, shared or not
     /// (cells A06 and E4).
-    pub(super) fn clear_all_shared_instance(&mut self, owner: usize, slot: usize, v: &Value) -> Result<bool, Signal> {
+    pub(crate) fn clear_all_shared_instance(&mut self, owner: usize, slot: usize, v: &Value) -> Result<bool, Signal> {
         let one_dimension = match &self.engine.program.objects[owner].globals[slot].ty {
             RtType::Array(dims, _) => dims.len() == 1,
             _ => true,

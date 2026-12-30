@@ -6,7 +6,7 @@ owner kind	table	corpus-pr3068:"CAS Shared Iface Tests"/C05_Table_NeverCalled
 holder	singleinstance	corpus-pr3068:"CAS Shared Iface Tests"/C02_C07_C14_SingleInstanceHolder
 holder	plain	corpus-pr3068:"CAS Shared Iface Tests"/C01_Plain_NeverCalled
 bound instance	false	corpus-pr3068:"CAS Shared Iface Tests"/C01_Plain_NeverCalled
-bound instance	true	NOT MEASURED no corpus test
+bound instance	true	corpus:"EVT BindSub ClearAll Tests"/ClearAll_HolderWithBoundGlobal_Binding
 temp table shared by record outside	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
 temp table shared by record outside	true	NOT MEASURED no cell
 array holder	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
@@ -17,3 +17,7 @@ running report with data items	false	corpus-pr3072:"CAK Rec Dataitem Tests"/Clea
 running report with data items	true	NOT MEASURED cut out of this pull request
 extension global holds codeunits	false	corpus-pr3072:"CAK Kind Tests"/ClearAll_SharedInstance_ResetsValueGlobals_TempRowsStay
 extension global holds codeunits	true	NOT MEASURED no cell
+bound singleinstance	false	corpus:"EVT BindSub ClearAll Tests"/ClearAll_HolderWithBoundGlobal_Binding
+bound singleinstance	true	NOT MEASURED no cell
+# Standalone cells of issue 12493 with no corpus test yet, so no row and no condition: an Interface global holding a
+# SingleInstance codeunit keeps its state and stays assigned (I01 to I06); bound instances (BD01 to BD10d); self links (SL01 to SL03).
