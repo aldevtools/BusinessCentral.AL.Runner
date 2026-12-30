@@ -632,18 +632,6 @@ codeunit 50150 "TR Tests"
         Check(Format(Outer, 0, 9) + ',' + Format(Ok, 0, 9) + ',' + GetLastErrorText(), 'true,false,The table does not support truncation.');
     end;
 
-    // Not measured: a FlowField filter with the OnDatabaseDelete event enabled.
-    [Test]
-    procedure Unmeasured_FlowFilter_DatabaseDelete_Used()
-    var
-        R: Record "TR Global";
-        Ok: Boolean;
-    begin
-        R.SetRange(Total, 5);
-        Ok := R.Truncate();
-        Check(Format(Ok, 0, 9), 'false');
-    end;
-
     // Which text wins when more than one reason holds: the cells of codeunit "LT TRF Pair Tests", corpus PR 3113.
     [Test]
     procedure P01_MediaStatic_Used()
@@ -883,5 +871,17 @@ codeunit 50150 "TR Tests"
         Outer := TryUsedStatic(Ok);
         Ran := Codeunit.Run(Codeunit::"TR Noop");
         Check(Format(Outer, 0, 9) + ',' + Format(Ok, 0, 9) + ',' + Format(Ran, 0, 9), 'true,false,true');
+    end;
+
+    // Not measured: a FlowField filter with the OnDatabaseDelete event enabled. Kept last: the runner refuses it.
+    [Test]
+    procedure Unmeasured_FlowFilter_DatabaseDelete_Used()
+    var
+        R: Record "TR Global";
+        Ok: Boolean;
+    begin
+        R.SetRange(Total, 5);
+        Ok := R.Truncate();
+        Check(Format(Ok, 0, 9), 'false');
     end;
 }
