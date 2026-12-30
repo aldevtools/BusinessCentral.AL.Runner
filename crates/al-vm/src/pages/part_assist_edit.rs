@@ -13,7 +13,7 @@
 
 use super::*;
 use al_builtins::filter::FilterExpr;
-use al_builtins::page_op::PageMethod;
+use al_builtins::page_op::{PageMethod, PageOp};
 
 pub(super) struct LinkedAssistSeed {
     field: usize,
@@ -275,7 +275,7 @@ enum AssistMove {
 impl AssistPosition {
     /// After an empty First or a replacement that stays blank (corpus PRs 2428, 3065 and
     /// 3104). Neither erases the preceding Marker. `None` forgets the link: the key action
-    /// after a failed Marker on a shown row answers differently with Delete and DeleteAll (#ISSUE).
+    /// after a failed Marker on a shown row answers differently with Delete and DeleteAll (issue 12604).
     fn blank_after(self, otherwise: Self) -> Option<Self> {
         match self {
             Self::Marker(id) | Self::Positioned(id) => Some(Self::Marker(id)),
@@ -302,7 +302,9 @@ impl AssistPosition {
             (Self::Initial, Next | Last, true) if blank => Some((LandOnRow, self)),
             (Self::Shown, First | GoToKey, true) => Some((SaveThenWalk, Self::Saved)),
             (Self::Shown, First, false) => Some((KeepRow, self)),
-            (_, First, false) => Some((Walk, self.blank_after(Self::EmptyFirst)?)),
+            (Self::Initial | Self::EmptyFirst | Self::Marker(_) | Self::Positioned(_), First, false) => {
+                Some((Walk, self.blank_after(Self::EmptyFirst)?))
+            }
             _ => None,
         }
     }
@@ -387,16 +389,20 @@ impl Session {
         if !matches!(method, First | Last | Next | GoToKey) {
             return Ok(None);
         }
-        let Some((_, key)) = self.linked_assist_key(st) else {
-            return Ok(None);
-        };
-        let goes_to_row = method != GoToKey
-            || matches!((args, &key), ([Value::Code(to) | Value::Text(to)], Value::Code(key)) if to.as_str() == key.as_str());
-        let row = goes_to_row && self.view_row_count(st)? == 1;
         let (position, blank) = (st.borrow().assist_position, st.borrow().cursor == Cursor::None);
-        match position.part_move(method, row, blank).map(|(step, _)| step) {
+        let step = match self.linked_assist_key(st) {
+            Some((_, key)) => {
+                let goes_to_row = method != GoToKey
+                    || matches!((args, &key), ([Value::Code(to) | Value::Text(to)], Value::Code(key)) if to.as_str() == key.as_str());
+                let row = goes_to_row && self.view_row_count(st)? == 1;
+                position.part_move(method, row, blank).map(|(step, _)| step)
+            }
+            None => None,
+        };
+        match step {
             None if position == AssistPosition::Shown => {
-                // The page's own move would find a row that the table does not serve.
+                // Not measured, or a test filter is set: the page's own move runs without the save, so
+                // `assist_after_move` must not read it as a served one.
                 st.borrow_mut().inserted_assist_key = None;
                 Ok(None)
             }
@@ -512,7 +518,7 @@ impl Session {
                 st.borrow_mut().cursor = Cursor::Row;
                 st.borrow_mut().assist_position = position;
                 if replacement == Replacement::Stored {
-                    rec.borrow_mut().fields = stored.clone();
+                    rec.borrow_mut().fields = stored.clone().into();
                 }
                 self.set_xrec_fields(st, stored);
             } else {
