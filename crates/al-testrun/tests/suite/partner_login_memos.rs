@@ -406,8 +406,9 @@ fn ask_cache_changed_by_an_own_login_subscriber_keeps_the_fill_mark() {
 }
 
 // The login subscriber itself changes the cache outside the ask as well: not a fill, so the result is the second run's
-// (`second_login.rs`). Cell "changed outside the ask too" of the standalone apps of al-runner issue 10624, BC 28.5: count 11,
-// last ask `ASKED`.
+// (`second_login.rs`). Cell "changed outside the ask too" of the standalone apps of al-runner issue 10624: count 11, last
+// ask `ASKED`. The same kind of holder (own ask and own login change it) is corpus PR 3102,
+// "LFC T Login Holders"/T04_ChangedByTheOwnAskAndTheLogin.
 #[test]
 fn ask_cache_changed_outside_the_ask_too_comes_from_the_second_run() {
     let src = partner(&format!("{WRITE_ASK} PC.Bump();"), "")
@@ -418,7 +419,8 @@ fn ask_cache_changed_outside_the_ask_too_comes_from_the_second_run() {
 }
 
 // A setup subscriber of the app under test fills the partner's cache: code of another app, not a fill, so the result is the
-// second run's. Cell "changed by another app's setup subscriber" of the same apps, BC 28.5: count 1, last ask `ASKED`.
+// second run's. Cell "changed by another app's setup subscriber" of the same apps: count 1, last ask `ASKED`; in the corpus
+// PR 3102, "LFC T Login Holders"/T01_ChangedOnlyByAnotherAppsSetupSubscriber.
 #[test]
 fn ask_cache_changed_by_another_apps_setup_subscriber_comes_from_the_second_run() {
     let src = partner(WRITE_ASK, "")

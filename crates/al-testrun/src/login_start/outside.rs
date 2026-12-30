@@ -28,7 +28,8 @@
 //! - `crates/al-testrun/src/runtime/mod.rs` (`Scratch`): `field flags`: key (`Key::flags`, the whole value).
 //!   `field run_seed`: key (`Key::seed`, the session's run seed). `field hub`: key (`Key::isolation`).
 //!   `field login_run`: key (`Key::login_raise` holds what `login::decide` answers with it; a raised login is the same
-//!   whichever run asks). `field holder_refused`, `field second`: after (set by the tests and after the codeunit ran).
+//!   whichever run asks; a second run replays no recorded start, `runtime/run.rs`). `field holder_refused`,
+//!   `field second`: after (set by the tests and after the codeunit ran).
 //!   `field first_login`: after (set when the open ended; the second run reads it after its login).
 //!   `field installs`: key (what the install code left for the session, `install_once.rs`, is in its rows and state
 //!   before the login: `Key::database`, `Key::session`). `field numbers_unmeasured`: key (the runner sets it on the

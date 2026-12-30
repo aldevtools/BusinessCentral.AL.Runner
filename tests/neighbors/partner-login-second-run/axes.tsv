@@ -1,4 +1,4 @@
-# gate: al-testrun/src/partner_login.rs, filled_by_its_own_app; al-testrun/src/runtime/second_login.rs, run_codeunit
+# gate: al-testrun/src/partner_login.rs, PartnerLogin::serves; al-testrun/src/runtime/second_login.rs, run_codeunit
 # ONE VALUE MORE THAN THIS TABLE: a holder that only setup subscribers of other apps changed is served too (test
 # HolderAlsoChangedByAnotherAppsSetupSubscriber; corpus PR 3102, "LFC T Login Holders", T01). With any code of its own
 # app too it stays refused (test HolderAnAskFillsAlsoChangedByAnotherAppsSetupSubscriber).

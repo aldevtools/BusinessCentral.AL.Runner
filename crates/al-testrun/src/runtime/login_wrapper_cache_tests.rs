@@ -155,15 +155,16 @@ fn from_the_second_run((o, hits): &OutcomesAndHits) {
 }
 
 // A neighbor: the wrapper's setup subscriber runs a statement before it hands the ask on (cell W1's wrapper only hands it
-// on). Cell "wrapper that does more", BC 28.5: `Yes,No,Yes,No;0;0;Company Name: ''`.
+// on). corpus PR 3102, "LFC T Login Holders"/T16_CacheBehindAWrapperThatDoesMore: `Yes,No,Yes,No;0;0;Company Name: ''`.
 #[test]
 fn a_wrapper_that_does_more_than_hand_the_ask_on_comes_from_the_second_run() {
     let busy = format!("if TableId = 0 then exit; {PASS_ON}");
     from_the_second_run(&run(&busy, WRITES));
 }
 
-// A neighbor (review round 1 of PR 9703): the login subscriber reads the cache before its write. Cell "cache read before its
-// fill", BC 28.5: `Yes,No,Yes,No;0;0;Company Name: ''`, in the test and in that read: Microsoft's login writes filled it.
+// A neighbor (review round 1 of PR 9703): the login subscriber reads the cache before its write. corpus PR 3102,
+// "LFC T Login Holders"/T17_CacheReadInTheLoginBeforeItsFill: `Yes,No,Yes,No;0;0;Company Name: ''`, in the test and in that
+// read: Microsoft's login writes filled it.
 #[test]
 fn a_cache_read_in_the_login_before_its_fill_comes_from_the_second_run() {
     let peek = "var C: Codeunit \"W Cache\"; S: Text; G: Record WLog;

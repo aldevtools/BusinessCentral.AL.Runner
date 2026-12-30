@@ -251,7 +251,7 @@ fn only_the_test_refused_on_a_partner_holder_comes_from_the_second_run() {
 }
 
 // A holder of Microsoft's app that the partner login subscriber changed asks for no second run, although Microsoft's login
-// code runs to its end here (`partner_login::filled_by_its_own_app`): the first refusal stands.
+// code runs to its end here (`partner_login::is_holder`): the first refusal stands.
 #[test]
 fn a_holder_of_microsofts_app_asks_for_no_second_run() {
     let sys = format!("{}{SYS_CACHE}", login_code(false, ""));

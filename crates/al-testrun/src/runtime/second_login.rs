@@ -1,6 +1,7 @@
-//! The second run of a test codeunit whose tests were refused on a SingleInstance codeunit a partner login subscriber
-//! changed (ADR-046 amendment 12; assumption `partner-login-through-microsoft`): the login runs through Microsoft's own
-//! code (`login::LoginRun::MicrosoftAfterHolderRefused`), and only the refused tests take their result from it. Nothing
+//! The second run of a test codeunit whose tests were refused on a SingleInstance codeunit of a partner dependency app
+//! (ADR-046 amendment 12; assumption `partner-login-through-microsoft`): the login runs through Microsoft's own code
+//! (`login::LoginRun::MicrosoftAfterHolderRefused`), is never a recorded start, and is watched for whose code changes a
+//! holder (`partner_login::watched_login`). Only the refused tests take their result from it. Nothing
 //! a later codeunit starts from comes from the second run, and its reads are never added to the first run's: a check made
 //! after the codeunit asks [`keep_first`], which puts the first run's result back for a test whose second run fails it.
 //! Entry points: [`run_codeunit`], [`keep_first`].
@@ -185,8 +186,8 @@ impl Scratch {
         self.login_run == LoginRun::MicrosoftAfterHolderRefused
     }
 
-    /// The reason of test `name`, refused for `why` while it ran; noted when the test read a SingleInstance codeunit a
-    /// partner login subscriber changed.
+    /// The reason of test `name`, refused for `why` while it ran; noted when the test read a SingleInstance codeunit of a
+    /// partner dependency app that the first run refused.
     pub(super) fn refused_test(&mut self, name: &str, why: Refusal) -> String {
         if why.key() == CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN.key() {
             self.holder_refused.push(name.to_string());

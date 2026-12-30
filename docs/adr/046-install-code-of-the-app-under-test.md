@@ -1447,13 +1447,18 @@ the event to the partner subscribers alone, and refuses a test that reads such a
 
 **Rule.**
 1. Every test codeunit runs first as before this amendment.
-2. When that run refused at least one test because it read a SingleInstance codeunit of a partner dependency app that
-   no code of another app changed during the login, whatever way that code was reached: a login, setup or other event
-   subscriber, an interface, `Codeunit.Run` (`partner_login::filled_by_its_own_app`, al-vm `holder_watch`), the codeunit
-   runs once more in a new session, with the login raised through Microsoft's code. A read of a SingleInstance codeunit of
-   Microsoft or of an app under test stays refused and asks for no second run. One exception to the rule: a codeunit that
-   only trigger setup subscribers of other apps changed, and no code of its own app, is served too (cell "changed by
-   another app's setup subscriber": corpus PR 3102, "LFC T Login Holders", T01).
+2. When that run refused at least one test because it read a SingleInstance codeunit of a partner dependency app, the
+   codeunit runs once more in a new session, with the login raised through Microsoft's code. A read of a SingleInstance
+   codeunit of Microsoft or of an app under test stays refused and asks for no second run.
+   Who changed a holder is judged over the whole login of the second run: WorkDate, Company Triggers and Microsoft's login
+   code, whatever way the code is reached: a login, setup or other event subscriber, an interface, `Codeunit.Run`
+   (al-vm `holder_watch`). The changer is the first open frame of an app other than the holder's own. Microsoft's
+   dependency apps are not told apart, so a change through their code counts as the holder's own. The first run judges no
+   changer. A second run takes no recorded login start, because a replay runs no code and leaves no record.
+   A holder is served when only code of its own app changed it, or when only trigger setup subscribers of other apps did
+   and no code of its own app (cell "changed by another app's setup subscriber": corpus PR 3102, "LFC T Login Holders",
+   T01). A holder the first run refused that has no change recorded in the second login stays refused
+   (`partner_login::PartnerLogin::serves`).
    The second run also refuses what the first run refused for another reason: the same partner tables, the same group 1
    filters and the same SingleInstance codeunits (`PartnerLogin::refuse_again`). When its login made no instance of one of
    those codeunits, the second run does not open.

@@ -91,8 +91,10 @@ fn refused(o: &OutcomesAndHits, why: &str) {
 }
 
 /// The gate refuses the read, so the test takes its result from the codeunit's second run, with the login through Microsoft's
-/// code (`second_login.rs`), and it is BC's: each caller names its cell of the standalone apps of al-runner issue 10624,
-/// read on BC 28.5.
+/// code (`second_login.rs`), and it is BC's: each caller names its cell of the standalone apps of al-runner issue 10624.
+/// Corpus PR 3102 holds the served cells as codeunit "LFC T Login Holders": the other enum, the extra Integer, the extended
+/// enum, the sixth Boolean, the lists and the two open enums are its T08_ListOfAnotherAppsEnum to
+/// T15_ListOfAnEnumWithoutExtensible, in that order.
 fn from_the_second_run(o: &OutcomesAndHits) {
     let (o, hits) = o;
     assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
