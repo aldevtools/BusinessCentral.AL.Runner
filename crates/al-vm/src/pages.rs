@@ -387,6 +387,7 @@ mod next_held_row_read;
 mod no_source_events;
 use no_source_events::NoSourceNew;
 mod open;
+pub(crate) use open::PageOpenDenial;
 pub(crate) mod pinned_shape;
 pub(crate) mod trace_boolean;
 mod trapped_card_blank_part;

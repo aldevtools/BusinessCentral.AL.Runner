@@ -84,6 +84,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         test_open,
         // A counter only ever compared with itself across one load.
         opens_started: _,
+        // Read only through a handle on an error, which no company keeps.
+        read_denials: _,
         run_page_link_open_moved,
         run_page_link_opening,
         page_events_running,

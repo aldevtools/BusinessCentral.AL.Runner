@@ -37,9 +37,10 @@ pub struct AlError {
     /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`
     /// `status_refusal`).
     pub text_hits: crate::assumptions::HitBits,
-    /// The read denial that ended a page open (al-vm `pages/open/read_denial.rs`): an `asserterror` in a shallower frame
-    /// turns the error into the page's close error.
-    pub page_open_denial: Option<Box<PageOpenDenial>>,
+    /// The handle of the read denial that ended a page open, for an `asserterror` in a shallower frame (al-vm
+    /// `pages/open/read_denial.rs`, which holds what it names). Two bytes so that `AlError` does not grow: the deepest AL
+    /// call chains have no stack to spare for it.
+    pub page_open_denial: Option<std::num::NonZeroU16>,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
     /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
     /// `commit_builtin`, assumption `autorollback-commit-error-code`).
@@ -63,16 +64,6 @@ pub struct AlError {
     /// `pages/part_refill_from_host.rs` `measured_error` serves an error at a refilled part's close read only from a call the
     /// cells measure.
     pub raised_by: RaisedBy,
-}
-
-/// [`AlError::page_open_denial`]: the AL call depth of the frame that opened the page, and the page object.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PageOpenDenial {
-    pub depth: usize,
-    pub page: usize,
-    /// The denial's text and code where the error carries the refusal of an OpenEdit instead: only the `asserterror` of the
-    /// opening frame reads them.
-    pub withheld: Option<Box<(String, String)>>,
 }
 
 /// Where an error was raised ([`AlError::raised_by`]), each part noted by the innermost call while the error has no frame:

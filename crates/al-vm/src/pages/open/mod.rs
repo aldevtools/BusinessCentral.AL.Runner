@@ -29,6 +29,7 @@ mod part_rec_row;
 mod plain_first;
 mod query_close_unhandled;
 mod read_denial;
+pub(crate) use read_denial::PageOpenDenial;
 mod record_refusals;
 mod repeater_new_line;
 mod saved_row;
