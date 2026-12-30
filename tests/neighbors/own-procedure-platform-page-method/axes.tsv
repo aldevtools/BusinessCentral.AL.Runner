@@ -19,3 +19,11 @@ procedures of the name	rule	0|1|2|3|5
 own parameter of SetTableView, SetRecord or GetRecord	cells	the page's table
 argument of SetTableView, SetRecord or GetRecord	cells	the page's table
 kind of that argument	cells	a local variable
+Activate in OnOpenPage, how the page opened	cells	test open of a Card|test open of a List|Page.Run of a Card
+Refresh of Activate in OnOpenPage	cells	none|true
+host of a ListPart with row triggers for Activate(true)	cells	test open|Page.Run
+own SetSelectionFilter as seen by another object	cells	not reachable (local)|reachable (public)|none
+SetTableView mismatch code read	cells	caught directly|after the action
+argument of Activate beside an own Activate()	cells	false|a variable
+page variable a mismatched SetSelectionFilter is called on	cells	never opened|closed
+mismatch error an action wraps	cells	RecordRef.SetTable|SetTableView

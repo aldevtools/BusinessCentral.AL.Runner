@@ -49,3 +49,22 @@ procedures of the name	5	corpus-pr3022:"OPM3 Own Method Count Tests"/PageFive
 own parameter of SetTableView, SetRecord or GetRecord	the page's table	corpus-pr3022:"OPM2 Own Method Tests"/ExtensionLocal
 argument of SetTableView, SetRecord or GetRecord	the page's table	corpus-pr3022:"OPM2 Own Method Tests"/ExtensionLocal
 kind of that argument	a local variable	corpus-pr3022:"OPM2 Own Method Tests"/ExtensionLocal
+# The cells below carry their probe ids: measured on a local container, their tests join corpus PR 3022 later (pending).
+Activate in OnOpenPage, how the page opened	test open of a Card	corpus-pr3022:"OPM Own Method Tests"/OoOpenP
+Activate in OnOpenPage, how the page opened	test open of a List	corpus-pr3022:"OPM Own Method Tests"/OlOpenP
+Activate in OnOpenPage, how the page opened	Page.Run of a Card	corpus-pr3022:"OPM Own Method Tests"/OoRunOpenP
+Refresh of Activate in OnOpenPage	none	corpus-pr3022:"OPM Own Method Tests"/OoOpenP
+Refresh of Activate in OnOpenPage	true	corpus-pr3022:"OPM Own Method Tests"/OoOpenT
+host of a ListPart with row triggers for Activate(true)	test open	corpus-pr3022:"OPM Own Method Tests"/HtT
+host of a ListPart with row triggers for Activate(true)	Page.Run	corpus-pr3022:"OPM Own Method Tests"/RtT
+own SetSelectionFilter as seen by another object	not reachable (local)	corpus-pr3022:"OPM Own Method Tests"/F6Local
+own SetSelectionFilter as seen by another object	reachable (public)	corpus-pr3022:"OPM Own Method Tests"/F6Public
+own SetSelectionFilter as seen by another object	none	corpus-pr3022:"OPM Own Method Tests"/F6None
+SetTableView mismatch code read	caught directly	corpus-pr3022:"OPM Own Method Tests"/I2
+SetTableView mismatch code read	after the action	corpus-pr3022:"OPM Own Method Tests"/E5_View
+argument of Activate beside an own Activate()	false	corpus-pr3022:"OPM Own Method Tests"/A2F
+argument of Activate beside an own Activate()	a variable	corpus-pr3022:"OPM Own Method Tests"/A2VF
+page variable a mismatched SetSelectionFilter is called on	never opened	corpus-pr3022:"OPM Own Method Tests"/UnO
+page variable a mismatched SetSelectionFilter is called on	closed	corpus-pr3022:"OPM Own Method Tests"/ClO
+mismatch error an action wraps	RecordRef.SetTable	corpus-pr3022:"OPM Own Method Tests"/U3
+mismatch error an action wraps	SetTableView	corpus-pr3022:"OPM Own Method Tests"/OpV
