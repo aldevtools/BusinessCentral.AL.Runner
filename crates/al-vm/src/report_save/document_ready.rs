@@ -203,6 +203,40 @@ impl Session {
         self.run_makes_a_document(schema) && self.after_document_ready_is_seen(at)
     }
 
+    /// OnPostReport failed after the event was raised. Refused for a report with a reportextension (its event order is
+    /// not measured), and for a save that renders another output than the Pdf of an RDLC layout or the Pdf, Word or Html of
+    /// a Word layout (assumption `report-document-ready-event`).
+    pub(crate) fn refuse_unmeasured_post_error(&self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+        let measured_output = if run.dataset {
+            let document = self.report.dataset.as_ref().and_then(|d| d.document.as_ref());
+            let Some(save) = document.filter(|save| save.handed == Handed::Done) else {
+                return Ok(());
+            };
+            match &save.output {
+                SaveOutput::Dataset => true,
+                SaveOutput::Rendered(plan) => matches!(
+                    (plan.facts.kind, plan.facts.format),
+                    (Kind::Rdlc, Format::Pdf) | (Kind::Word, Format::Pdf | Format::Word | Format::Html)
+                ),
+                SaveOutput::Discard => false,
+            }
+        } else {
+            if !self.run_document_is_seen(schema, at) {
+                return Ok(());
+            }
+            self.refuse_rebound_run_events(schema, at)?;
+            true
+        };
+        if measured_output && schema.report().extensions.is_empty() {
+            return Ok(());
+        }
+        unsupported(format!(
+            "an error in OnPostReport of report \"{}\" after ReportManagement's {SERVED} was raised, of a report with a \
+             reportextension or of this rendered output (not pinned)",
+            schema.name()
+        ))
+    }
+
     /// The end of a run that renders and gave no dataset row: no document, no event, and the "report was empty" error
     /// (assumption `report-document-ready-event`). `failed`: OnPostReport raised an error; which of the two errors BC gives
     /// is not measured, so that is refused.

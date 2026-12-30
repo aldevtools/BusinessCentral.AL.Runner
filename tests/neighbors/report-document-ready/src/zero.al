@@ -170,7 +170,10 @@ codeunit 50120 "P Ready Zero Tests"
     // A rendered output of a failed save that no cell measures: expected NOT RUN.
     [Test] procedure Refused_E_Word() begin Save(50122, ReportFormat::Word, 0, false, 1, '*', 'POSTERR'); end;
 
-    // A run of an extended report whose OnPostReport fails, in the report or in the extension: no cell, expected NOT RUN.
+    // A save and a run of an extended report whose OnPostReport fails, in the report or in the extension: no cell, expected
+    // NOT RUN.
+    [Test] procedure X_Base_Xml() begin Save(50123, ReportFormat::Xml, 0, false, 1, '*', 'POSTERR'); end;
+    [Test] procedure X_Ext_Pdf() begin Save(50124, ReportFormat::Pdf, 0, false, 1, '*', 'EXTERR'); end;
     [Test] procedure X_Base_Run() begin ExtendedRun(50123, 1, 'POSTERR'); end;
     [Test] procedure X_Base_RunModal() begin ExtendedRun(50123, 2, 'POSTERR'); end;
     [Test] procedure X_Base_Execute() begin ExtendedRun(50123, 3, 'POSTERR'); end;

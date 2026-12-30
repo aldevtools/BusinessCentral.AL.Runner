@@ -114,6 +114,10 @@ impl Session {
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
         let ran = self.report_triggers_and_items(run, schema);
+        // Past the items only OnPostReport is left.
+        if matches!(ran, Err(Signal::Error(_))) && run.items_done.get() {
+            self.refuse_unmeasured_post_error(run, schema, at)?;
+        }
         if run.dataset || schema.report().output.is_empty() {
             return ran;
         }

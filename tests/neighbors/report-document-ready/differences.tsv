@@ -31,13 +31,13 @@ P Ready Tests::W3_Rdlc_WriteSuccess	ASSUMED report-document-ready-event
 P Ready Tests::W3_Word_Word	ASSUMED report-document-ready-event,report-word-placeholder
 P Ready Tests::W4_NoLayout_WriteFalse	ASSUMED report-document-ready-event
 P Ready Zero Tests::E_Pdf_WriteSuccess	ASSUMED report-document-ready-event,report-pdf-placeholder
-P Ready Zero Tests::E_Xml_Stmt	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
-P Ready Zero Tests::E_Xml_SubError_Stmt	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
-P Ready Zero Tests::E_Xml_SubError_Used	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
-P Ready Zero Tests::E_Xml_Success	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
-P Ready Zero Tests::E_Xml_Used	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
-P Ready Zero Tests::E_Xml_Write	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
-P Ready Zero Tests::E_Xml_WriteSuccess	ASSUMED report-document-ready-event,saveas-init-and-post-report-error
+P Ready Zero Tests::E_Xml_Stmt	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_SubError_Stmt	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_SubError_Used	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_Success	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_Used	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_Write	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_WriteSuccess	ASSUMED report-document-ready-event
 P Ready Zero Tests::S_Pdf_SubError_Used	ASSUMED report-document-ready-event,report-pdf-placeholder
 P Ready Zero Tests::S_Run_SubError	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Zero Tests::S_Xml_SubError_Stmt	ASSUMED report-document-ready-event
@@ -49,14 +49,6 @@ P Ready Zero Tests::Z_RunModal	ASSUMED report-document-ready-event,report-run-wi
 P Ready Zero Tests::E_Execute	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Zero Tests::E_Run	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Zero Tests::E_RunModal	ASSUMED report-document-ready-event,report-run-without-output
-P Ready Cancel Tests::C_Save_FailsOnce	ASSUMED report-document-ready-event,report-maximum-dataset-size
-P Ready Cancel Tests::C_NoSubscriber_Save	ASSUMED report-maximum-dataset-size
-P Ready Cancel Tests::Refused_C_Commit	REFUSED the first report run or save after a MaximumDatasetSize cancel
-P Ready Cancel Tests::Refused_C_LaterTest_2	REFUSED the first report run or save after a MaximumDatasetSize cancel
-P Ready Cancel Tests::Refused_C_Rollback	REFUSED the first report run or save after a MaximumDatasetSize cancel
-P Ready Cancel Tests::Refused_C_SameReport	REFUSED the first report run or save after a MaximumDatasetSize cancel
-P Ready Cancel Tests::Refused_C_Statement	REFUSED the first report run or save after a MaximumDatasetSize cancel
-P Ready Cancel Tests::Refused_C_RunCancel	REFUSED the first report run or save after a MaximumDatasetSize cancel
 P Ready Zero Tests::X_Base_Execute	REFUSED a run of report
 P Ready Zero Tests::X_Base_Run	REFUSED a run of report
 P Ready Zero Tests::X_Base_RunModal	REFUSED a run of report
@@ -64,3 +56,15 @@ P Ready Zero Tests::X_Ext_Execute	REFUSED a run of report
 P Ready Zero Tests::X_Ext_Run	REFUSED a run of report
 P Ready Zero Tests::X_Ext_RunModal	REFUSED a run of report
 P Ready Zero Tests::X_Rebound_Run	REFUSED a run of report
+P Order Tests::O_Xml	ASSUMED report-document-ready-event
+P Order Tests::O_Xml_Quit	ASSUMED report-document-ready-event
+P Order Tests::O_Xml_Error	ASSUMED report-document-ready-event
+P Order Tests::O_Xml_OtherError	ASSUMED report-document-ready-event
+P Order Tests::O_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_Pdf_Quit	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_Pdf_Error	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_Pdf_OtherError	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_Pdf_BoundInPost	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Order Tests::O_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Order Tests::O_Run_Error	ASSUMED report-document-ready-event,report-run-without-output
