@@ -4,5 +4,6 @@
   "publisher": "AL Runner",
   "version": "1.0.0.0",
   "runtime": "14.0",
+  "preprocessorSymbols": ["BC28PLUS"],
   "target": "OnPrem"
 }

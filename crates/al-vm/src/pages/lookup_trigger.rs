@@ -32,6 +32,7 @@ impl Session {
                 // leaves a Code field in the case it wrote (`Text := 'FromExt'` reads back FromExt), the page's
                 // own trigger does not (FROMCTL) (corpus:"W2 Lookup Tests":
                 // ModifyBlockOnLookup_ReturnsTrue, BC 27.5 and 29.0).
+                self.refuse_temporal_lookup_text(st, idx, t)?;
                 st.borrow_mut().lookup_setting_value = true;
                 let r = self.control_set_value(st, idx, &mut [Value::Text(t.clone())]);
                 st.borrow_mut().lookup_setting_value = false;
@@ -50,6 +51,40 @@ impl Session {
             }
             _ => Ok(Value::Null),
         })
+    }
+
+    /// The text an OnLookup returns is never the value of a Time or DateTime control (corpus-pr3118:"CTX Clock Route
+    /// Tests", LookupCell and its header; assumption testpage-typed-clock-text). A request page control refuses the entry
+    /// without a reason; on another page BC raises a .NET cast error that AL cannot trap, so the call is refused.
+    /// `Ok`: another type, an empty text or another language, none of them measured.
+    fn refuse_temporal_lookup_text(&mut self, st: &St, idx: usize, text: &str) -> Result<(), Signal> {
+        let Some(ty @ (RtType::Time | RtType::DateTime)) = self.control_type(st, idx, &Value::Null) else {
+            return Ok(());
+        };
+        if text.is_empty() || !matches!(self.control_format(st, idx)?.language, None | Some(1033)) {
+            return Ok(());
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageTypedClockText);
+        if !self.is_request_page(st) {
+            return unsupported(
+                "Lookup() on a Time or DateTime control whose OnLookup returns a text, outside a request page: BC raises a .NET InvalidCastException (String to DateTime) that AL cannot trap",
+            );
+        }
+        let caption = self.control_caption(st, idx)?;
+        let message = format!(
+            "Your entry of '{}' is not an acceptable value for '{caption}'.",
+            al_builtins::pagefmt::lookup_entry_name(text)
+        );
+        let rec_bound = self.control_field(st, idx).is_some();
+        let suffix = self.validation_suffix(st, idx, rec_bound);
+        let mut frame = self.validation_frame(st, idx, &caption);
+        let facts = self.entry_validation_facts(st, idx, &ty, rec_bound, false);
+        frame.error_kind = super::validation_text::ValidationErrorKind::Entry(facts);
+        let engine = self.engine();
+        let refused =
+            super::validation_text::validation_signal(&engine, st, idx, message, suffix, "TestValidation", frame);
+        self.mark_failed_entry(st, idx, &ty)?;
+        Err(refused)
     }
 
     /// The table field's OnLookup that `TestPage.<control>.Lookup()` starts on the page's record.

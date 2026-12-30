@@ -7,7 +7,7 @@
 
 use super::ControlFormat;
 use crate::assumptions::{Assumption, assume};
-use crate::format::day_from_civil;
+use crate::format::{civil_from_day, day_from_civil};
 
 /// What a typed text is to a DateTime control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,7 +144,7 @@ fn classify_measured(t: &str, f: &ControlFormat) -> (Typed, bool) {
         return match shown_form_with_other_blanks(date, rest, f) {
             Some(v) => (Typed::Value(v), true),
             None => (
-                with_evaluate_clock(date, time, f, super::other_datetime::outcome(t, f)),
+                with_evaluate_clock(t, date, rest, f, super::other_datetime::outcome(t, f)),
                 false,
             ),
         };
@@ -162,31 +162,57 @@ fn classify_measured(t: &str, f: &ControlFormat) -> (Typed, bool) {
     (typed, year_as_shown && clock_as_shown && rest.len() == time.len())
 }
 
-/// The clocks measured after a date, every digit written `9`
-/// (corpus-pr3118:"CTX TestPage Clock Text Tests", DateTimeTexts).
-const CLOCKS_AFTER_A_DATE: [&str; 9] = [
-    "9",
-    "9 PM",
-    "9999",
-    "99.99",
-    "99,99",
-    "99-99",
-    "9.99 PM",
-    "99:99",
-    "99:99:99.999",
-];
-
-/// `outcome`, or for a text no other reader models (`NotModelled`) the date `m/d/y`, one blank and a measured clock,
-/// as Evaluate reads it. A measured outcome of the control always wins.
-fn with_evaluate_clock(date: &str, time: &str, f: &ControlFormat, outcome: Typed) -> Typed {
-    let shape: String = time.chars().map(|c| if c.is_ascii_digit() { '9' } else { c }).collect();
-    if outcome != Typed::NotModelled || !date.contains('/') || !CLOCKS_AFTER_A_DATE.contains(&shape.as_str()) {
+/// `outcome`, or what corpus-pr3118:"CTX Clock Route Tests" measures for an en-US text the other readers leave open:
+/// a date `m/d/y`, one to three blanks and a text the Time control reads or refuses (DateAndClockCells), or a clock
+/// text without a date (BareCells). `rest` is the text after the first blank of `t`.
+fn with_evaluate_clock(t: &str, date: &str, rest: &str, f: &ControlFormat, outcome: Typed) -> Typed {
+    if !matches!(f.language, None | Some(1033)) {
         return outcome;
     }
-    match (day(date, f), super::entry_clock(time, f)) {
-        (Some((Day::Is(day), _)), Some(clock)) => Typed::Value(moment(day, clock - 1)),
-        _ => outcome,
-    }
+    let time = rest.trim_start_matches(' ');
+    let after_date = match day(date, f) {
+        Some((Day::Is(day), _)) if date.contains('/') && !time.is_empty() && rest.len() - time.len() <= 2 => Some(day),
+        _ => None,
+    };
+    let read = match after_date {
+        // The refusal wins over the outcome `not valid` that a longer spelling has.
+        Some(_) if refused_time_text(time) => Some(Typed::NotEvaluated),
+        _ if outcome != Typed::NotModelled => None,
+        // The first moment of the calendar is the undefined DateTime (`1/1/0001 0`).
+        Some(day) => super::control_time(time, f).map(|c| Typed::Value(if (day, c) == (1, 1) { 0 } else { moment(day, c - 1) })),
+        None => without_date(t, f),
+    };
+    let Some(read) = read else {
+        return outcome;
+    };
+    assume(Assumption::TestPageTypedClockText);
+    read
+}
+
+/// The clock texts measured without a date (BareCells): `9` is that day of the work date's month.
+fn without_date(t: &str, f: &ControlFormat) -> Option<Typed> {
+    Some(match shape(t).as_str() {
+        "9" => {
+            let (y, m, _) = civil_from_day(f.work_date?);
+            Typed::Value(moment(day_from_civil(y, m, t.parse().ok().filter(|d| *d > 0)?), 0))
+        }
+        "99:99:99.999" => Typed::NotValid,
+        "99:99" if !refused_time_text(t) => Typed::NotValid,
+        "99:99" | "99.99" | "99.99." | "9999" | "9:99 A" => Typed::NotEvaluated,
+        _ => return None,
+    })
+}
+
+/// `t` with every digit written `9`.
+fn shape(t: &str) -> String {
+    t.chars().map(|c| if c.is_ascii_digit() { '9' } else { c }).collect()
+}
+
+/// The two texts the Time control refuses with a measured message: `12.34.` and `25:00`
+/// (corpus-pr3118:"CTX Clock Route Tests", TimeCells).
+pub(super) fn refused_time_text(time: &str) -> bool {
+    let shape = shape(time);
+    shape == "99.99." || (shape == "99:99" && time >= "24")
 }
 
 /// `Value::DateTime` of `ms` milliseconds after the midnight of `day`.
