@@ -67,6 +67,8 @@ pub struct FilterLine {
     long_view: bool,
     /// Next went since a header filter on the line left the page on that row; later refreshes keep it (`long_view.rs`).
     moved_next: bool,
+    /// The place among the held rows, counted from 0, of the row the first action after the last such move began on.
+    next_held_at: Option<usize>,
     /// An action raised an error and the page has not read itself again since; watches its table.
     after_error: Option<Rc<crate::table_watch::TableWatch>>,
     /// An action with RunObject ran a page. Only reads, Close and an action have a cell after it; the action clears this.
@@ -174,6 +176,8 @@ struct ClientView {
     from_start: bool,
     /// The fill ends with the rows above its row (`loads_end_above`).
     ends: Option<EndsAbove>,
+    /// The second load above takes two loads of rows also when `ends` is `None` (`after_next`).
+    two_above: bool,
 }
 
 /// Rec's fields and filters when a call began, and what page code asked of `CurrPage` in it since, in order.
@@ -728,6 +732,7 @@ impl Session {
             list: None,
             long_view: false,
             moved_next: false,
+            next_held_at: None,
             after_error: None,
             ran_object: false,
             stored_at: None,
@@ -1014,7 +1019,8 @@ impl Session {
         if top > 0 && view.ends != Some(EndsAbove::FirstLoad) {
             self.client_stand(st, line, view, at)?;
             let first = top;
-            let rows = view.ends.map_or(1, |_| 2) * load_size();
+            let loads = if view.two_above || view.ends.is_some() { 2 } else { 1 };
+            let rows = loads * load_size();
             top = self.client_load(st, line, view, (first, -1), rows)?;
             let full = view.ends.is_none() && first - top == load_size();
             if full && after_action && !line.moved_next {
@@ -1150,6 +1156,7 @@ impl Session {
             at,
             from_start,
             ends: None,
+            two_above: false,
         })
     }
 

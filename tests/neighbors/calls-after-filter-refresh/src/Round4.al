@@ -57,7 +57,7 @@ codeunit 77405 "CFR Round4 Tests"
             Error('highest row read %1, want 29 or less', Log.Highest());
     end;
 
-    // Held rows 4 to 9 are not measured.
+    // Held rows 5 to 9 are not measured.
     [Test]
     procedure ActionOnHeldRow5()
     begin

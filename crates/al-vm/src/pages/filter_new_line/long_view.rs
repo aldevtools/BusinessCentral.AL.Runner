@@ -28,6 +28,9 @@ impl FilterLine {
         let back = self.long_view && self.moved_next && moves(PageMethod::Previous);
         self.moved_next = next || back || (change && self.moved_next);
         self.long_view = next || back || (change && self.long_view);
+        if next || back {
+            self.next_held_at = None;
+        }
     }
 }
 
@@ -125,8 +128,15 @@ impl Session {
             first: self.find_row(&rec, "<")?.is_none(),
             ..CallStart::of(&rec)
         };
+        let held = held_keys(st);
         if let Some(line) = &mut st.borrow_mut().filter_line {
             line.at_call = Some(start);
+            if line.moved_next && line.next_held_at.is_none() {
+                line.next_held_at = line
+                    .cursor
+                    .as_ref()
+                    .and_then(|c| held.iter().position(|k| Self::same_key(k, c)));
+            }
         }
         Ok(())
     }
@@ -217,9 +227,33 @@ impl Session {
             true => (5, EndsAbove::FirstLoad),
             false => (6, EndsAbove::SecondLoad),
         };
-        // From a row a first load that is just full counts as well; from the line it does not.
-        let more_after = view.at + load_size() < view.rows.len() + usize::from(line.on_row());
-        (more_after && !line.moved_next && view.at >= least).then_some(ends)
+        (Self::more_after(line, view) && !line.moved_next && view.at >= least).then_some(ends)
+    }
+
+    /// After Next the fill of an action depends on the held row the first action after it began on, counted from 1. On rows 2
+    /// to 4 every load runs (row 4: corpus-pr3096:"HDF Next Tests"/Next_41Rows_ThreeNextValueRead_ShowsK004). From row 10
+    /// (measured: 10 and 18 to 23) no load follows the row's own, and the second load above takes two loads of rows. A delete
+    /// of first rows is measured on rows 2 to 5. Rows 3, 10 and 18 to 22 were measured with a local app and are still to be
+    /// added to corpus pull request 3096. `false`: a row without a cell.
+    fn after_next(line: &FilterLine, view: &mut ClientView, deletes: bool) -> bool {
+        if !line.moved_next {
+            return true;
+        }
+        match (deletes, line.next_held_at) {
+            (true, Some(1..=4)) | (false, Some(1..=3)) => true,
+            (false, Some(9..)) => {
+                view.two_above = true;
+                view.ends = Self::more_after(line, view).then_some(EndsAbove::SecondLoad);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The view has more rows after the row than one load: from a row a first load that is just full counts as well; from the
+    /// line it does not.
+    fn more_after(line: &FilterLine, view: &ClientView) -> bool {
+        view.at + load_size() < view.rows.len() + usize::from(line.on_row())
     }
 
     /// The action deleted the row `current` the page stood on, and `next` is the one after it: how often the page goes to `next`
@@ -239,6 +273,10 @@ impl Session {
         const ONE_BY_ONE: usize = 5;
         if !self.runs_row_trigger(st, "onaftergetcurrrecord") {
             return Ok(start.first.then_some(1));
+        }
+        // In a secondary key view BC reads another number of times (the K71 cells), which is not served.
+        if self.page_rec(st).borrow().key != 0 {
+            return Ok(None);
         }
         let Some(gone) = start.watch.as_ref().and_then(|w| w.only_deletes()) else {
             return Ok(None);
@@ -264,13 +302,10 @@ impl Session {
         row: &Rec,
         deleted: Option<usize>,
     ) -> Result<bool, Signal> {
-        // After Next and with this many rows or fewer from the row on, BC loads in blocks no rule is known for: the cells on
-        // rows 21, 22 and 23 of 41, with rows inserted above.
-        const FEW_BELOW: usize = 21;
         let mut view = self.client_view(row)?;
         view.ends = Self::loads_end_above(st, line, &view);
         let at = view.at;
-        if (deleted.is_some() && at > 0) || (line.moved_next && view.rows.len() - at <= FEW_BELOW) {
+        if (deleted.is_some() && at > 0) || !Self::after_next(line, &mut view, deleted.is_some()) {
             return Ok(false);
         }
         Self::off_the_line(st);
