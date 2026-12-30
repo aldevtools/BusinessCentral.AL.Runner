@@ -86,9 +86,10 @@ fn port_measured(layout: &Layout, utf8: bool) -> bool {
         && utf8
         && !(layout.use_lax || layout.inline_schema || layout.xml_v11 || layout.preserve_whitespace)
         && !layout.nodes.is_empty()
-        && ns.iter().enumerate().all(|(i, (p, u))| {
-            p != "xml" && p != "xmlns" && !u.is_empty() && !ns[..i].iter().any(|(q, _)| q == p)
-        })
+        && ns
+            .iter()
+            .enumerate()
+            .all(|(i, (p, u))| p != "xml" && p != "xmlns" && !u.is_empty() && !ns[..i].iter().any(|(q, _)| q == p))
 }
 
 /// Node `i` with its `NamespacePrefix` (`prefix`) is one a cell has: an attribute belongs to a table element below the root of a

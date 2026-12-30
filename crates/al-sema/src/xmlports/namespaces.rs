@@ -276,7 +276,10 @@ pub(super) fn element_ns_prefix(layout: &Layout, i: usize, kind: ir::XmlNodeKind
 /// The port's assumptions (`ir::XmlPort::assumes`; al-vm reads it to know an unused-prefix port's import).
 pub(super) fn port_assumes(layout: &Layout) -> Vec<al_builtins::assumptions::Assumption> {
     use al_builtins::assumptions::Assumption;
-    let unused = layout.unused_prefixes.as_ref().map(|_| Assumption::XmlportUnusedNamespacePrefix);
+    let unused = layout
+        .unused_prefixes
+        .as_ref()
+        .map(|_| Assumption::XmlportUnusedNamespacePrefix);
     let empty = layout.empty_prefix.map(|_| Assumption::XmlportEmptyNamespacePrefix);
     unused.into_iter().chain(empty).collect()
 }

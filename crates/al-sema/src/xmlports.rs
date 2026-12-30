@@ -479,7 +479,12 @@ pub fn layout(obj: &ast::Object) -> Layout {
             out.run_reasons.push(why);
         }
     }
-    empty_prefix::serve(&mut out, default_namespace.as_deref(), use_default_namespace == Some(true), utf8);
+    empty_prefix::serve(
+        &mut out,
+        default_namespace.as_deref(),
+        use_default_namespace == Some(true),
+        utf8,
+    );
     out.unused_prefixes = namespaces::resolve(
         &out,
         default_namespace.as_deref(),
