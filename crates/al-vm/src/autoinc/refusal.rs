@@ -115,9 +115,7 @@ impl Session {
             return refusal(Reason::Media, false);
         }
         // With OnDatabaseDelete enabled the FlowField filter is not measured (`truncate` refuses it as unsupported).
-        if !self.split_filters(rec)?.1.is_empty()
-            && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Delete)?
-        {
+        if !self.split_filters(rec)?.1.is_empty() && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Delete)? {
             return refusal(Reason::FlowFieldFilter, false);
         }
         Ok(None)
