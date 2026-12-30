@@ -425,6 +425,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         zero_date_view_failed: _,
         // Set and taken inside one request page handler call.
         page_save_raised: _,
+        // Read only by a run or save of the same test; a later one is refused, not served.
+        cancel_left: _,
         report_started,
         execute_parameters,
         report_quit_deferred,

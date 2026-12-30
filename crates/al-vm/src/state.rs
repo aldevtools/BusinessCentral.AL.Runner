@@ -1041,6 +1041,8 @@ pub(crate) struct ReportState {
     pub(crate) zero_date_view_failed: bool,
     /// A request page save raised the `MaximumDatasetSize` cancel; taken when its handler ends (`reports/dataset_limit.rs`).
     pub(crate) page_save_raised: Option<String>,
+    /// The `MaximumDatasetSize` cancel the next run or save takes (`reports/dataset_limit.rs`, its one owner).
+    pub(crate) cancel_left: RefCell<Option<crate::reports::dataset_limit::CancelLeft>>,
     /// What the failed column source of the run left (`reports/column_source_error.rs`), taken by the `save_trigger_error` of the
     /// SaveAs whose run set it.
     pub(crate) column_error: ColumnError,

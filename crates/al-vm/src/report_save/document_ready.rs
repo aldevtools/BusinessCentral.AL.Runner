@@ -276,7 +276,7 @@ impl Session {
     }
 
     /// Whether a subscriber the test can see listens to the event (`at`: the bindings when the run started).
-    fn after_document_ready_is_seen(&self, at: BoundAt) -> bool {
+    pub(crate) fn after_document_ready_is_seen(&self, at: BoundAt) -> bool {
         self.unraised_subscriber_since("reportmanagement", Some(SERVED), None, at)
             .is_some()
     }

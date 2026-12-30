@@ -1540,6 +1540,7 @@ impl Session {
         record_ref: Option<Value>,
         start: UnshownStart,
     ) -> Result<bool, Signal> {
+        self.refuse_after_cancel()?;
         if self.report_body_starts(inst, schema, shows_page, save_as.is_some())? {
             return Ok(true);
         }
@@ -2236,6 +2237,10 @@ impl Session {
         };
         let record_ref = args.get(at + 3);
         let call = self.save_call(at == 1, !parameters.is_empty(), record_ref.is_some(), &blob, encoding);
+        let plain = at == 1 && parameters.is_empty() && record_ref.is_none();
+        if let Some(answer) = self.save_after_cancel(args.first().filter(|_| plain), format == "Xml") {
+            return answer;
+        }
         let target = SaveTarget::Stream(blob);
         self.report_save_core(
             id,
@@ -3613,7 +3618,7 @@ mod request_flag;
 pub(crate) mod request_handler;
 mod run_request_page;
 use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON, REQUEST_PAGE_UNPINNED_GETTER};
-mod dataset_limit;
+pub(crate) mod dataset_limit;
 mod request_unshown;
 pub(crate) mod running;
 use running::Started;

@@ -5,9 +5,22 @@
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::AlError;
+use al_builtins::value::Value;
 
 use super::{Run, Schema};
 use crate::{Session, Signal};
+
+/// A cancel that BC still holds against the next save of the session.
+pub(crate) struct CancelLeft {
+    /// The object index of the cancelled report.
+    report: usize,
+    limit: u32,
+    /// A SaveAs run was cancelled, not a Run.
+    of_save: bool,
+    /// The test and the commit count of the cancel.
+    since: (u32, u64),
+    rollbacks: u64,
+}
 
 /// The refusal of a limit in a shape without a cell (the text main answers for the property).
 const REFUSED: &str = "report property maximumdatasetsize is not supported yet";
@@ -75,9 +88,66 @@ impl Session {
         };
         run.rows.set(run.rows.get() + 1);
         if limit > 0 && run.rows.get() > u64::from(limit) {
+            self.leave_cancel(run.object, limit);
             return cancel(limit);
         }
         Ok(())
+    }
+
+    /// Records the cancel that starts now, when a subscriber to the document-ready event listens: the next run or save
+    /// takes it. Without one, what follows was not measured and keeps the answer it had.
+    fn leave_cancel(&self, report: usize, limit: u32) {
+        if self.after_document_ready_is_seen(self.bound_at()) {
+            *self.report.cancel_left.borrow_mut() = Some(CancelLeft {
+                report,
+                limit,
+                of_save: self.report.save_run.is_some(),
+                since: (self.pages.test_methods_started, self.commits),
+                rollbacks: self.rollbacks,
+            });
+        }
+    }
+
+    /// The SaveAs that BC fails once after a cancel: `Report.SaveAs(Id, '', ReportFormat::Xml, OutStream)` of another
+    /// report, its result read, in the test of the cancel, with no Commit since and no rollback but the one that caught the
+    /// cancel of a save (corpus-pr3091:"Test Report Ready Triggers"). It answers false with the cancel text and nothing of
+    /// the report runs (whether BC runs its triggers was not measured). Every other next run or save is left to
+    /// [`Session::refuse_after_cancel`].
+    pub(super) fn save_after_cancel(&mut self, number: Option<&Value>, xml: bool) -> Option<Result<Value, Signal>> {
+        let number = match number {
+            Some(Value::Integer(n)) if xml && self.ret_used => *n,
+            _ => return None,
+        };
+        let report = super::report_numbered(&self.engine.program.objects, number)?;
+        let declared = self.engine.program.objects[report].report.as_ref();
+        if declared.is_none_or(|r| r.processing_only) {
+            return None;
+        }
+        let since = (self.pages.test_methods_started, self.commits);
+        let left = self.report.cancel_left.get_mut().take_if(|left| {
+            left.of_save && left.report != report && left.since == since && left.rollbacks + 1 == self.rollbacks
+        })?;
+        if !self.after_document_ready_is_seen(self.bound_at()) {
+            *self.report.cancel_left.get_mut() = Some(left);
+            return None;
+        }
+        assumptions::assume(Assumption::ReportDocumentReadyEvent);
+        Some(match cancel(left.limit) {
+            Err(Signal::Error(e)) => self.false_or_raise(e, true),
+            other => other.map(|()| Value::Boolean(false)),
+        })
+    }
+
+    /// At the start of every report run and save: the first one after a cancel, other than the measured save
+    /// ([`Session::save_after_cancel`]), is refused, once.
+    pub(super) fn refuse_after_cancel(&mut self) -> Result<(), Signal> {
+        match self.report.cancel_left.get_mut().take() {
+            None => Ok(()),
+            Some(_) => Err(Signal::unsupported(
+                "the first report run or save after a MaximumDatasetSize cancel under a subscriber to ReportManagement's \
+                 onafterdocumentready, other than a SaveAs as Xml of another report with its result read (not pinned)",
+            )),
+        }
     }
 
     /// A record of an item with columns gives a row of its own when no row was counted since it was read (`before`).
