@@ -1668,7 +1668,8 @@ impl<'a> Checker<'a> {
                     .and_then(|b| {
                         let r = b.text_range();
                         self.types.get(&(sc.file, r.start().into(), r.end().into())).cloned()
-                    });
+                    })
+                    .or_else(|| with_region::with_filter(sc, &target));
                 let cands: Vec<&Cand> = match &target {
                     E::Callable(c) => c.iter().filter(|c| c.hidden.is_none()).collect(),
                     _ => Vec::new(),

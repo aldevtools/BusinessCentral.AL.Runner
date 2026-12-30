@@ -212,6 +212,15 @@ pub(super) fn is_currpage(sc: &Scope, n: &SyntaxNode) -> bool {
         && !sc.vars.iter().any(|frame| frame.contains_key("currpage"))
 }
 
+/// The test page filter whose method `target` a `with` statement supplies: the first argument of `SetFilter` and
+/// `GetFilter` names a field of its table, as after `X.` (BC 28.5 standalone cell T16, assumption with-any-subject).
+pub(super) fn with_filter(sc: &Scope, target: &E) -> Option<Ty> {
+    let E::Callable(cands) = target else { return None };
+    let at = cands.first()?.with_off?;
+    let with = sc.withs.iter().find(|w| w.at == at)?;
+    matches!(with.ty, Ty::TestFilter(_)).then(|| with.ty.clone())
+}
+
 /// Writes out the statements of a region.
 struct Writer<'d> {
     draft: &'d WithDraft,
