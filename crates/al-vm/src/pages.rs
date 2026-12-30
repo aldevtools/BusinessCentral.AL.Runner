@@ -927,6 +927,11 @@ impl Session {
         values
     }
 
+    /// Whether the repeater of `st` has a control bound to a page variable.
+    fn shows_row_vars(&self, st: &St) -> bool {
+        !self.row_var_values(st).is_empty()
+    }
+
     /// Notes what the page-variable controls of the repeater show for the row the page's record holds (see `row_vars`). After
     /// OnAfterGetCurrRecord (`before` holds the values before it ran) only the variables it changed take their new value.
     fn note_row_vars(&mut self, st: &St, before: Option<&[(usize, Value)]>) -> Result<(), Signal> {

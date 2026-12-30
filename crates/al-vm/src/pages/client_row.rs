@@ -27,23 +27,38 @@ impl Session {
             return;
         }
         let mut s = st.borrow_mut();
-        s.client_arrival.step = if method == PageMethod::SetValue && s.client_arrival.step == Step::None {
-            Step::SetFromOpen
-        } else {
-            Step::Other
-        };
+        let on_empty_page = s.client_arrival.opened_without_rows
+            && s.cursor == Cursor::None
+            && matches!(s.client_arrival.step, Step::First | Step::SetFromOpen);
+        s.client_arrival.step =
+            if method == PageMethod::SetValue && (s.client_arrival.step == Step::None || on_empty_page) {
+                Step::SetFromOpen
+            } else {
+                Step::Other
+            };
     }
 
-    /// After a temporary Worksheet opened: whether it shows no row because its source has none. No other page counts its
-    /// rows here: a count over a database table moves the SQL counters.
+    /// After a Worksheet opened: whether it shows no row because its view has none. A stored table is not counted (the count
+    /// would move the SQL counters): the open stands on a row whenever its view has one. A page with a filter and
+    /// OnAfterGetCurrRecord does not count: BC runs that trigger on the blank record at the open and the runner does not, so
+    /// a refill of it stays refused.
     pub(super) fn note_open_without_rows(&mut self, st: &St) -> Result<(), Signal> {
-        let none = st.borrow().cursor == Cursor::None
-            && self.has_source(st)
-            && self.is_worksheet(st)
-            && self.page_rec(st).borrow().temporary
-            && self.page_rec(st).borrow().filters.is_empty()
-            && self.view_row_count(st)? == 0;
-        st.borrow_mut().client_arrival.opened_without_rows = none;
+        let shows_none = st.borrow().cursor == Cursor::None && self.has_source(st) && self.is_worksheet(st);
+        let none = shows_none && {
+            let rec = self.page_rec(st);
+            let (temporary, unfiltered) = {
+                let r = rec.borrow();
+                (r.temporary, r.filters.is_empty())
+            };
+            if temporary {
+                unfiltered && self.view_row_count(st)? == 0
+            } else {
+                unfiltered || !self.declares(st, "onaftergetcurrrecord")
+            }
+        };
+        let mut s = st.borrow_mut();
+        s.client_arrival.opened_without_rows = none;
+        s.client_arrival.filled = false;
         Ok(())
     }
 
@@ -111,6 +126,16 @@ impl Session {
         }
         if read {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+        }
+        // `ClientArrival::read_unread_row` leaves this read out: the reads after the action are those of
+        // `reload_after_action_on_refilled_page`.
+        if reads_rows
+            && !read
+            && let Some(id) = self.refilled_get_record_only(st)
+            && self.client_row_unread(st)?
+        {
+            al_builtins::assumptions::assume(id);
+            return Ok(true);
         }
         Ok(read)
     }

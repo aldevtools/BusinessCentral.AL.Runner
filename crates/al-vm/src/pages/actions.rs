@@ -1309,6 +1309,7 @@ impl Session {
                     let rec = self.page_rec(st);
                     self.stored_row(&rec)?.is_none()
                 };
+            self.refuse_unsaved_row_of_refilled_page(st)?;
             // What the action left in Rec is saved when the client leaves the row (corpus
             // corpus:"PW Table Globals Probe"/PageModify_AfterActionChangedRec_NoValidation, PageModify_AfterActionChangedRec_NoValidation).
             if let Some(start) = start
@@ -1379,6 +1380,8 @@ impl Session {
                 let r = self.run_refresh(st);
                 st.borrow_mut().refresh.pinned_run_done();
                 r?;
+            } else if self.reload_after_action_on_refilled_page(st, refresh_asked)? {
+                // The client loaded the page again (`empty_open_refill.rs`).
             } else if !self.close_error_queued(st) && self.refresh_marked_only_action(st)? {
                 // The refresh read the rows itself, with CurrPage.Update or without (`marked_only_action.rs`).
             } else if !find_page && !self.close_error_queued(st) {
@@ -2457,13 +2460,9 @@ impl Session {
         else {
             // A field's OnValidate that ran no CurrPage.Update fills a page empty at the open the same way (al-runner issue
             // 12355; corpus-pr2947:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N2_First_NoUpd reads as _UpdF does; 3 to 20 rows:
-            // corpus-pr3015:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N20_Get102_NoUpd_Shows102Of20Rows). A trigger that turned
-            // MarkedOnly on or ran CurrPage.SaveRecord is not measured.
-            let saved = filters_before
-                .as_ref()
-                .is_none_or(|f| f.saves_asked != st.borrow().saves_asked);
-            if !saved && !(self.has_source(st) && self.page_rec(st).borrow().marked_only) {
-                self.reread_refill_of_page_empty_at_open(st)?;
+            // corpus-pr3015:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N20_Get102_NoUpd_Shows102Of20Rows).
+            if let Some(start) = &filters_before {
+                self.reload_after_header_fill(st, start, false)?;
             }
             return Ok(());
         };
@@ -2471,6 +2470,12 @@ impl Session {
             return self.code_inserted_refresh(st, without_curr, without_parts);
         }
         let validate_start = filters_before.clone();
+        if by_update
+            && st.borrow().client_arrival.filled
+            && let Some(start) = &validate_start
+        {
+            return self.reload_after_header_fill(st, start, true).map(drop);
+        }
         if by_update && self.refresh_after_validate_filter(st, filters_before, without_curr, without_parts)? {
             return Ok(());
         }
@@ -2488,10 +2493,12 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && self.view_row_count(st)? > 0
         {
-            if validate_start.is_some() && self.reread_refill_of_page_empty_at_open(st)? {
+            if let Some(start) = &validate_start
+                && self.reload_after_header_fill(st, start, true)?
+            {
                 return Ok(());
             }
-            return unsupported(super::filter_new_line::UPDATE_ON_NO_ROW);
+            return self.refuse_row_after_update();
         }
         // A page without a source table refreshes its parts on CurrPage.Update: an unlinked ListPart reads its rows again and
         // shows what its OnAfterGetRecord computes now (corpus:"LT Y15 Part Refresh Tests"/Y15_PartRefresh_ReporterShape the Worksheet of al-runner

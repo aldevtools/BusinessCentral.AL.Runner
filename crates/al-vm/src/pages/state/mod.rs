@@ -414,23 +414,32 @@ pub struct ValidateStart {
     pub filters: Vec<al_builtins::filter::FieldFilter>,
     /// The field values of the page's record when the OnValidate began (`refresh_new_line.rs` `get_record_free_cell`).
     pub fields: Vec<Value>,
-    /// The page's `saves_asked` when the OnValidate began.
-    pub saves_asked: u32,
     /// A save in the OnValidate moved a List from its new-row line onto the row page code found, in the cells of
     /// `refresh_new_line.rs` `found_row_cell`: the refresh reads the view as from that line (`validate_refresh_offers_line`).
     pub left_new_line: bool,
     /// The control's OnValidate as it returned without an error (`run_control_onvalidate`), for the refresh after it
     /// (`refresh_new_line.rs` `get_record_free_cell`); `None` while it runs and after an error.
     pub ran: Option<ControlOnValidate>,
+    /// The key the page's record was sorted by when the OnValidate began (`empty_open_refill.rs`).
+    pub key: usize,
+    /// The rows of a tree that were expanded when the OnValidate began (`empty_open_refill.rs`).
+    pub expanded: Vec<Vec<Value>>,
+    /// The write mark when the OnValidate began (`empty_open_refill.rs`).
+    pub writes: (i64, u64),
+    /// The page's `saves_asked` when the OnValidate began (`empty_open_refill.rs`).
+    pub saves_asked: u32,
 }
 
 impl ValidateStart {
-    /// The start of an OnValidate on the page's record `rec`: its filters and field values.
-    pub fn new(rec: &crate::records::Rec) -> Self {
+    /// The start of an OnValidate on the page's record `rec`: its view and field values, with the tree's `expanded` rows.
+    pub fn new(rec: &crate::records::Rec, expanded: Vec<Vec<Value>>) -> Self {
         let r = rec.borrow();
         Self {
             filters: r.filters.to_vec(),
             fields: r.fields.to_vec(),
+            key: r.key,
+            expanded,
+            writes: (0, 0),
             saves_asked: 0,
             left_new_line: false,
             ran: None,

@@ -1025,6 +1025,9 @@ impl Session {
         if let Some(answer) = self.failed_step_part_set_value(st, idx, &parsed) {
             return answer;
         }
+        if !rec_bound && !self.in_repeater(st, idx) {
+            self.read_client_row_of_refilled_page(st)?;
+        }
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
@@ -1089,8 +1092,10 @@ impl Session {
             self.run_ext_validate(st, &ext_before, &from_validation)?;
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
-                    let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
+                    let expanded = st.borrow().expanded.clone();
+                    let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st), expanded);
                     start.saves_asked = st.borrow().saves_asked;
+                    start.writes = self.write_mark();
                     st.borrow_mut().filters_before_validate = Some(start);
                 }
                 self.note_saved_scan_validating(st);

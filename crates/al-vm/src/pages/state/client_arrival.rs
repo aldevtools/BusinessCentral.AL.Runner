@@ -33,8 +33,10 @@ pub enum RowRoute {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ClientArrival {
     pub step: Step,
-    /// The open ended on no row and the source had none, with no filter on it.
+    /// The open ended on no row because the view had none.
     pub opened_without_rows: bool,
+    /// A header field filled that page, over a stored table or as a tree (`pages/empty_open_refill.rs`).
+    pub filled: bool,
     /// The running action's route to its row (`Session::note_client_row_at_action`).
     pub action_route: RowRoute,
     /// The running action read a later row once more before its trigger.
