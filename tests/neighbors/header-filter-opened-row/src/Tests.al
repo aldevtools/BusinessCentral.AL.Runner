@@ -239,16 +239,6 @@ codeunit 77431 "HFN Tests"
         Done();
     end;
 
-    // Measured: after CurrPage.Update() the way back shows the last row, not the line: main's answer is kept.
-    [Test]
-    [HandlerFunctions('SheetHandler')]
-    procedure ModalSheet_UpdateBack()
-    begin
-        Log.Start(3, 'upd');
-        Page.RunModal(Page::"HFN ModalSheet");
-        Done();
-    end;
-
     [Test]
     procedure Group2_Kept()
     begin
@@ -271,12 +261,6 @@ codeunit 77431 "HFN Tests"
     procedure Group2_TwoOnField()
     begin
         Base('two', 3, 3);
-    end;
-
-    [Test]
-    procedure Group1_Kept()
-    begin
-        Base('g1', 3, 2);
     end;
 
     [Test]
@@ -381,6 +365,23 @@ codeunit 77431 "HFN Tests"
         Note(P.NoCtl.Value());
         P.SelCtl.SetValue(3);
         Note(P.NoCtl.Value());
+    end;
+
+    // Measured: after CurrPage.Update() the way back shows the last row, not the line: main's answer is kept.
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure ModalSheet_UpdateBack()
+    begin
+        Log.Start(3, 'upd');
+        Page.RunModal(Page::"HFN ModalSheet");
+        Done();
+    end;
+
+    // Filter group 1 keeps main's refusal. Last: the filter stays on the table and later reads there are refused.
+    [Test]
+    procedure Group1_Next_Main()
+    begin
+        Base('g1', 3, 3);
     end;
 
     local procedure Base(Mode: Text; Rows: Integer; Move: Integer)

@@ -21,6 +21,12 @@ enum EmptyView {
     Nothing,
 }
 
+/// The filter groups with measured cells, each with the answers of group 0 (corpus PR 3099, "LT ORP Tests":
+/// `Group2List03_EmptyBack`, `Group2Modal03_EmptyBack`, `Group4List03_EmptyBack`, `Group10List03_EmptyBack`).
+fn header_filter_group(f: &FieldFilter) -> bool {
+    matches!(f.group, 0 | 2 | 4 | 10)
+}
+
 impl FilterLine {
     /// The page stands on the row it opened on, which its filter kept: every later call answered before these rules.
     pub(super) fn kept_opened_row(&self) -> bool {
@@ -156,8 +162,9 @@ impl Session {
         Ok(true)
     }
 
-    /// The page and the OnValidate of the cells: the filters of Rec changed in their values alone, on normal fields outside
-    /// the primary key, or stayed as they were; or the modal temporary Worksheet with its one filter on the key.
+    /// The page and the OnValidate of the cells: the filters of Rec, all in filter groups 0, 2, 4 or 10, changed in their
+    /// values alone, on normal fields outside the primary key, or stayed as they were; or the modal temporary Worksheet
+    /// with its one filter on the key and `CurrPage.Update(false)` alone.
     fn opened_row_filter(&self, st: &St, start: &ValidateStart) -> bool {
         use CurrPageSave::{SaveRecord, Update};
         let Some(ran) = start.ran.as_ref() else {
@@ -184,14 +191,14 @@ impl Session {
         };
         let facts = &engine.field_facts[table as usize];
         let one_of = |f: &FieldFilter| {
-            f.group == 0
+            header_filter_group(f)
                 && !key.contains(&f.field)
                 && facts[f.field].class == al_ir::FieldClass::Normal
                 && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Or(..)))
         };
         // A modal Worksheet over a temporary table that cannot insert: its one filter is on the only field of the key.
         let on_key = |f: &FieldFilter| {
-            f.group == 0 && key == [f.field] && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Gt(_)))
+            header_filter_group(f) && key == [f.field] && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Gt(_)))
         };
         let modal = st.borrow().modal;
         let modal_sheet = modal
@@ -200,6 +207,8 @@ impl Session {
             && self.page_property_is(st, "InsertAllowed", "false")
             && !self.page_property_is(st, "Editable", "false")
             && r.temporary
+            // After CurrPage.Update() the way back shows the last row, not the line (corpus PR 3099, "LT ORP Tests").
+            && matches!(ran.saves.as_slice(), [Update(false)])
             && [&r.filters[..], &start.filters[..]]
                 .iter()
                 .all(|filters| filters.len() <= 1 && filters.iter().all(on_key));

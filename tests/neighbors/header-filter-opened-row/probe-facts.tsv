@@ -54,7 +54,12 @@ row triggers of others	none	corpus-pr3099:"LT ORF Tests"/Base03_Next
 row trigger reads xRec	no	corpus-pr3099:"LT ORF Tests"/Base03_Next
 OnValidate writes the page table	no	corpus-pr3099:"LT ORF Tests"/Base03_Next
 filtered field	primary key field	NOT MEASURED no cell
-filter group	another	NOT MEASURED no cell
+filter group	2	corpus-pr3099:"LT ORP Tests"/Group2List03_EmptyBack
+filter group	4	corpus-pr3099:"LT ORP Tests"/Group4List03_EmptyBack
+filter group	10	corpus-pr3099:"LT ORP Tests"/Group10List03_EmptyBack
+filter group	1 or another	NOT MEASURED no cell
+save calls on the modal sheet	Update(false)	corpus-pr3099:"LT ORP Tests"/Group2Modal03_EmptyBack
+save calls on the modal sheet	Update(true)	corpus-pr3099:"LT ORP Tests"/Group2SaveModal03_EmptyBack
 key order	descending or another key	NOT MEASURED no cell
 move after the filter	test moves	NOT MEASURED no cell
 Editable	true	corpus-pr3099:"LT ORF Tests"/Base03_Next

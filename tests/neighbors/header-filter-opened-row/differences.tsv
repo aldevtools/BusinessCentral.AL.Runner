@@ -24,3 +24,8 @@ HFN Tests::Back_40Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter
 HFN Tests::ReadOnlyPage	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
 HFN Tests::InsertNotAllowed	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
 HFN Tests::ModalSheet	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Group2_Kept	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Group2_Next	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Group2_Back	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::Group2_TwoOnField	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::ModalSheet_Group2	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
