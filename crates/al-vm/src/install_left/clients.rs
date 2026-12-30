@@ -133,7 +133,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
         && page_save.is_none()
-        && beside_action.is_none()
+        && !beside_action
         && !leaving_gone_row
         && card_insert.is_none()
         && modify_record_xrec.is_empty()

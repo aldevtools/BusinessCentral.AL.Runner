@@ -457,7 +457,7 @@ pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
 mod read_page_again;
-pub(crate) use modify_code_reports::{BesideAction, ReportRuns};
+pub(crate) use modify_code_reports::ModifyCode;
 pub(crate) use read_page_again::ShownStoredRow;
 mod record_trigger_answer;
 mod refill;

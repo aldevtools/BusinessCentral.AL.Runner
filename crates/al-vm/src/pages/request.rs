@@ -343,13 +343,11 @@ impl Session {
         run_ext: Vec<(usize, Inst)>,
         want_parameters: bool,
     ) -> Result<(RequestClosed, Option<String>), Signal> {
-        let closed = self.request_ok_only_open(object, want_parameters, |s| {
+        self.request_ok_only_open(object, want_parameters, |s| {
             s.request_ext_triggers_open(object, |s| {
                 s.open_request_page(inst, object, seed, run_ext, want_parameters)
             })
-        });
-        self.note_report_handler_answer(matches!(closed, Ok((RequestClosed::Cancel, _))));
-        closed
+        })
     }
 
     /// The instance each reportextension `extensions` of a request page runs its triggers on: the one the run uses when the

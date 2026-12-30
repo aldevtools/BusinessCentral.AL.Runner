@@ -730,7 +730,7 @@ pub(crate) struct PageClients {
     /// (`Session::stopped_before_any_write`).
     pub(crate) stopped_before_any_write: bool,
     /// A page's save before an action of another page runs now (`Session::save_beside_action`).
-    pub(crate) beside_action: Option<crate::pages::BesideAction>,
+    pub(crate) beside_action: bool,
     /// The parts of a list whose row is gone follow it to another row now (`Session::move_list_from_gone_row`).
     pub(crate) leaving_gone_row: bool,
     /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec

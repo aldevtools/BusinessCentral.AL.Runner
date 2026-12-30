@@ -435,9 +435,8 @@ impl Session {
 
     /// Whether the save of `page` runs only modify code the cells measured (A0 to A8, CO_E01, CO_E10): the page's own
     /// OnModifyRecord, the table's OnModify, and triggers of page and table extensions and subscribers of the table's modify events
-    /// and of the page's OnModifyRecordEvent (D_Card_Subscriber, D_List_Subscriber) that belong to the table's app. Global and
-    /// database trigger subscribers of any app ran in every cell. Not measured: a hook of another app, one that is not compiled, a
-    /// report run `modify_code_reports_measured` does not list.
+    /// and of the page's OnModifyRecordEvent (D_Card_Subscriber, D_List_Subscriber) that belong to the table's app. Not measured: a
+    /// hook of another app, one that is not compiled, code `modify_code_read` does not read completely.
     fn measured_modify_code(&self, page: &St) -> bool {
         let engine = self.engine();
         let (events, objects) = (&engine.events, &engine.program.objects);
@@ -464,7 +463,7 @@ impl Session {
                 .iter()
                 .filter(|&&ext| objects[ext].app != app)
                 .all(|&ext| !(objects[ext].routines.iter()).any(super::modify_code_reports::is_modify_trigger))
-            && self.modify_code_reports_measured(page)
+            && self.modify_code_read(page)
     }
 
     /// Before an action of `st`: the typed value of another page is saved, and `st` reads its row again when that changed it.
@@ -508,31 +507,14 @@ impl Session {
     /// An OnModifyRecordEvent subscriber of the page raises as the table's modify code does (M01CardError to M06ListErrorEmpty).
     fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
         page.borrow_mut().save_before_action_depth = Some(self.frames.len());
-        let running = self.beside_action();
-        let outer = self.pages.beside_action.replace(running);
+        let outer = std::mem::replace(&mut self.pages.beside_action, true);
         let saved = self.save_row(page);
-        let beside = std::mem::replace(&mut self.pages.beside_action, outer);
+        self.pages.beside_action = outer;
         page.borrow_mut().save_before_action_depth = None;
-        if beside.is_some_and(|b| b.unmeasured_answer) {
-            return unsupported(
-                "a report handler in the modify code of a save before another page's action that does anything but cancel the \
-                 request page or take the run (not pinned)",
-            );
-        }
         let e = match saved {
             Err(Signal::Error(e)) => e,
             other => return other,
         };
-        // A report run no cell measures, in code `modify_code_reports_measured` does not see (`stopped_before_any_write`): the edit
-        // waits for its next save, as it does where nothing is saved beside the action.
-        if self.stopped_before_any_write(&e.code) {
-            {
-                let mut s = page.borrow_mut();
-                (s.dirty, s.save_failed_beside_action) = (true, true);
-            }
-            self.clear_trigger_origin();
-            return Ok(());
-        }
         let silent = e.message.is_empty();
         let left_for_close = silent || e.code == "TestField";
         {

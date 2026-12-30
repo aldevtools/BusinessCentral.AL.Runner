@@ -56,7 +56,6 @@ impl Session {
         let running = std::mem::take(&mut self.report.report_running);
         let called = self.in_report_handler(|s| s.call(o, r, hi, vec![Value::Codeunit(inst.clone())]));
         self.report.report_running = running;
-        self.note_report_handler_answer(called.is_ok());
         called?;
         Ok(true)
     }

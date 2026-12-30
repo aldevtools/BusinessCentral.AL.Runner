@@ -105,19 +105,17 @@ pub(crate) enum ReportCall {
     RequestPage,
     /// The static `Report.RunModal(Id)`, with the id alone.
     StaticRunModal,
-    /// The static `Report.Run(Id)`, with the id alone.
-    StaticRun,
-    /// Any other call: a static Run or RunModal with more arguments, Execute, SaveAs or Print.
+    /// Any other call: a static Run, a static RunModal with more arguments, Execute, SaveAs or Print.
     Other,
 }
 
 impl ReportCall {
     /// The static `Report.Run` or `Report.RunModal`.
     pub(crate) fn of_static(modal: bool, id_alone: bool) -> Self {
-        match (id_alone, modal) {
-            (true, true) => ReportCall::StaticRunModal,
-            (true, false) => ReportCall::StaticRun,
-            (false, _) => ReportCall::Other,
+        if modal && id_alone {
+            ReportCall::StaticRunModal
+        } else {
+            ReportCall::Other
         }
     }
 
@@ -363,11 +361,7 @@ impl Session {
             let unwritten = !self.store.has_uncommitted();
             // The save of a page before an action of another page, with no row written yet: the report runs where a cell has it
             // (`pages/modify_code_reports.rs`). Only the page's own Modify started the write; the transaction goes on.
-            if unwritten
-                && !differs
-                && !self.tx.open.locks.any()
-                && self.report_held_beside_action(schema.object as u32, call)
-            {
+            if unwritten && !self.tx.open.locks.any() && self.report_held_beside_action(call) {
                 return Ok(false);
             }
             self.pages.stopped_before_any_write = unwritten;
