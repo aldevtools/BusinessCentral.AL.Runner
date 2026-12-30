@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition">
+  <DataSources><DataSource Name="DataSource"><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString /></ConnectionProperties></DataSource></DataSources>
+  <ReportSections><ReportSection><Body><Height>0.25in</Height></Body><Width>5in</Width><Page /></ReportSection></ReportSections>
+  <DataSets><DataSet Name="DataSet_Result"><Fields><Field Name="LineCode"><DataField>LineCode</DataField></Field></Fields><Query><DataSourceName>DataSource</DataSourceName><CommandText /></Query></DataSet></DataSets>
+</Report>
