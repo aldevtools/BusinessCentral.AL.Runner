@@ -1,0 +1,26 @@
+# axis	value	cell
+page: session language	1033	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardTimeControl_SetValue_ClockForms_Accepted
+page: session language	1031	NOT MEASURED the probe measures 1033 only
+page: control type	Time	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardTimeControl_SetValue_ClockForms_Accepted
+page: control type	DateTime	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: date written before the clock	m/d/y	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: date written before the clock	none	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: where the control lies	card field	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardTimeControl_SetValue_ClockForms_Accepted
+page: where the control lies	page variable	corpus-pr3118:"CTX TestPage Clock Text Tests"/VariableTimeControl_SetValue_ClockForms_Accepted
+page: where the control lies	part	corpus-pr3118:"CTX TestPage Clock Text Tests"/PartTimeControl_SetValue_ClockForms_Accepted
+page: where the control lies	list	NOT MEASURED a list or repeater control
+page: where the control lies	request page	NOT MEASURED a request page
+fieldref: session language	1033	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: value type	Text	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: value type	Code	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: field type	Time	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: field type	DateTime	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: field type	Date	corpus:"LT Y67 FV Tests"/Validate_Into_D_B1
+fieldref: method	Value	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: method	Validate	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: BC major	28	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: BC major	29	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: BC major	27	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: what the text says	a dot clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: what the text says	a suffix clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: what the text says	a date and a clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
