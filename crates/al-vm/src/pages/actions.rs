@@ -1179,6 +1179,11 @@ impl Session {
             let r = match r {
                 Err(Signal::Error(mut e)) => {
                     let add_in = e.code == crate::control_add_in::NOT_CREATED;
+                    if matches!(e.code.as_str(), "TableIdMismatch" | "CSide") {
+                        // Measured for the mismatch errors of the CurrPage methods (corpus PR 3022): a reader of the code marks it.
+                        e.code = format!("TestWrapped:{}", e.code);
+                        e.code_read_hit = Some(al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod);
+                    }
                     e.code = self.page_view_action_code(st, idx, &e, action_error_code);
                     if add_in {
                         self.read_row_after_add_in_error(st)?;

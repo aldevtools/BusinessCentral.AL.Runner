@@ -109,7 +109,7 @@ impl Session {
         let s = st.borrow();
         let page_type = self.engine.object_facts[s.object as usize].page_type.as_ref();
         let by_test = s.opened_by_test && s.host.is_none() && matches!(page_type, Some(Card | List));
-        let run_card = s.modal && !refresh && page_type == Some(&Card);
+        let run_card = (s.modal || s.page_run.is_some()) && !refresh && page_type == Some(&Card);
         let part = s.host.is_some() && matches!(page_type, Some(Other(t)) if t == "listpart");
         if !(by_test || run_card || part) {
             return unsupported("Page.Activate on a page the test client shows (not pinned)");
