@@ -2537,12 +2537,7 @@ impl Session {
                 let header = self.dataset_header(&schema)?;
                 let (bytes, rows, kinds) = written.expect("a SaveAs run has a dataset").finish_counted(&header)?;
                 if let Some(layout) = custom {
-                    let SaveTarget::Stream(blob) = target else {
-                        return unsupported(format!(
-                            "{id} to a file of a report with a Custom layout (only a stream is handed to the merger)"
-                        ));
-                    };
-                    return self.render_custom_layout(&schema, &format, layout, bytes, &blob, filter_views);
+                    return self.render_custom_layout(&schema, &format, layout, bytes, (id, &target), filter_views);
                 }
                 if document_ready && !plain && self.raise_document_ready_after_run(&schema, &target)? {
                     return Ok(Value::Boolean(true));
@@ -2937,18 +2932,23 @@ impl Session {
     }
 
     /// Raises the platform's `CustomDocumentMergerEx` for a custom layout (assumption custom-layout-merger) and answers
-    /// whether a subscriber rendered the document into `blob`.
+    /// whether a subscriber rendered the document into the stream of `target`.
     fn render_custom_layout(
         &mut self,
         schema: &Schema,
         format: &str,
         (layout, layout_bytes): (ir::RenderingLayout, Vec<u8>),
         dataset: Vec<u8>,
-        blob: &al_builtins::stream::BlobRef,
+        (id, target): (al_ir::BuiltinId, &SaveTarget),
         filter_views: Result<String, &'static str>,
     ) -> Result<Value, Signal> {
         use al_builtins::stream::{Encoding, InState};
         use al_builtins::value::LibraryValue;
+        let SaveTarget::Stream(blob) = target else {
+            return unsupported(format!(
+                "{id} to a file of a report with a Custom layout (only a stream is handed to the merger)"
+            ));
+        };
         if !self
             .engine
             .events
