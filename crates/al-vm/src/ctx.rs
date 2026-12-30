@@ -48,7 +48,9 @@ impl al_builtins::format::FormatCtx for Session {
         let region = self.report.format_region.as_deref()?;
         self.report
             .curr_report_language
-            .filter(|l| self.report.region_after_language && al_builtins::format::document_pair(*l, region))
+            // nl-BE set before 2067 is measured too (corpus PR 3087, `Docs_RegionFirst`), and main formats nothing under it.
+            .filter(|&l| self.report.region_after_language || (l == 2067 && region == "nl-BE"))
+            .filter(|&l| al_builtins::format::document_pair(l, region))
     }
     fn dutch_report_language(&self) -> bool {
         self.report.curr_report_language == Some(2067)

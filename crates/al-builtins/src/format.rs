@@ -47,8 +47,8 @@ pub trait FormatCtx {
     fn region_language_pinned(&self) -> bool {
         true
     }
-    /// The `CurrReport.Language` of a report document: a trigger set the region after a language, and the two are a
-    /// [`document_pair`] now. None otherwise.
+    /// The `CurrReport.Language` of a report document: the language and the region a trigger set are a [`document_pair`],
+    /// in a measured order. None otherwise.
     fn document_language(&self) -> Option<i32> {
         None
     }
