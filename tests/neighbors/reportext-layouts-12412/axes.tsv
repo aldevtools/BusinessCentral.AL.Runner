@@ -28,3 +28,5 @@ excel: request page	cells	none|OK|Cancel|Preview|Print|return
 excel: route	cells	Run|variable Run|Execute|RunModal|variable RunModal
 # gate: al-ir/src/report_layouts.rs, preview_shown: the rule for one app (BC 28.5, 51 declarations)
 preview: declaration of one app	cells	RDLC default kind with an RDLC layout|RDLC default kind without an RDLC layout|Word default kind|Excel default kind
+# gate: al-ir/src/report_layouts.rs, preview_shown and cell_of_another_app_property
+preview: declaration with another app's layout property	cells	no layout file of its own|one own layout property|two own layout properties|rendering default RDLC|rendering default Word|rendering default Excel

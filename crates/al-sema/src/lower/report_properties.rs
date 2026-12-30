@@ -29,14 +29,17 @@ pub(super) fn apply(
     let mut rendering: Vec<String> = Vec::new();
     let mut changes_a_run = false;
     let mut rendering_in_report_app = true;
+    let mut property_of_another_app = false;
     for &e in ws.extensions_of(oi).iter().filter(|&&e| usable(e)) {
         let ext = ws.object_ast(e);
+        let other_app = ws.objects[e].app != ws.objects[oi].app;
         let own = layout_property_files(|n| object_property(&ext, n));
         changes_a_run |= !own.is_empty() && changing.contains(&e);
+        property_of_another_app |= other_app && !own.is_empty();
         files.extend(own);
         // A layout of an extension's rendering section counts like a property, next to an extension with one.
         let added = rendering_layouts(&ext);
-        rendering_in_report_app &= added.is_empty() || ws.objects[e].app == ws.objects[oi].app;
+        rendering_in_report_app &= added.is_empty() || !other_app;
         rendering.extend(added.into_iter().map(|(_, kind, ..)| kind));
     }
     let own = layout_property_files(|n| object_property(obj, n));
@@ -63,7 +66,7 @@ pub(super) fn apply(
             &own_rendering,
             &ext_properties,
             &ext_rendering,
-            rendering_in_report_app,
+            rendering_in_report_app && !property_of_another_app,
         );
     }
     if served {

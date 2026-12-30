@@ -89,3 +89,11 @@ preview: declaration of one app	Excel default kind	corpus-pr3053:"XLP Preview Te
 # Review round 6, standalone apps on a local BC (the 28 series, minor 5), no corpus test: tests of "RLN Preview R6 Tests".
 # A layout property of an extension in another app (21 cells), and DefaultLayout = Excel next to an RDLC or Word layout
 # (7 cells): Visible = Yes exactly for an RDLC default kind with an RDLC layout, the four starts alike.
+# Review round 7: the declarations with a layout property of an extension in another app, now in the corpus.
+preview: declaration with another app's layout property	no layout file of its own	corpus-pr3053:"XLPX Preview Tests"/NoDeclaration_OtherAppLayoutProperty
+preview: declaration with another app's layout property	one own layout property	corpus-pr3053:"XLPX Preview Tests"/OwnWordNoDefault_OtherAppLayoutProperty
+preview: declaration with another app's layout property	two own layout properties	corpus-pr3053:"XLPX Preview Tests"/OwnRdlcOwnWord_OtherAppLayoutProperty
+preview: declaration with another app's layout property	rendering default RDLC	corpus-pr3053:"XLPX Preview Tests"/RenderingRdlc_OtherAppLayoutProperty
+preview: declaration with another app's layout property	rendering default Word	corpus-pr3053:"XLPX Preview Tests"/RenderingWord_OtherAppLayoutProperty
+preview: declaration with another app's layout property	rendering default Excel	corpus-pr3053:"XLPX Preview Tests"/RenderingExcel_OtherAppLayoutProperty
+preview: declaration with another app's layout property	other mix of kinds	NOT MEASURED keeps the refusal
