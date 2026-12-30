@@ -1,6 +1,25 @@
 //! `Format` of a Boolean in the standard formats 0, 1, 2 and 9 and the global language.
 
-use crate::format::FormatFail;
+use crate::assumptions::{Assumption, assume};
+use crate::format::{FormatCtx, FormatFail, region_in_force};
+
+/// [`boolean_text`] in the session of `ctx`: after `CurrReport.Language := 3079` alone, true in standard format 0 is `Ja` (corpus
+/// PR 2444 "LT RLN Tests" RLN_AloneRun_*_Language3079, `b=Ja`). False and standard format 1 are not measured: refused, but a
+/// report started by Run keeps the English word it had before.
+pub(crate) fn boolean_text_in(b: bool, standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
+    if ctx.measured_report_language() == Some(3079) && region_in_force(ctx).is_none() && !matches!(standard, 2 | 9) {
+        if b && standard == 0 {
+            assume(Assumption::ReportLanguageEveryStart);
+            return Ok("Ja".into());
+        }
+        if !ctx.report_by_run() {
+            return Err(FormatFail::Unsupported(format!(
+                "Format of {b} with standard format {standard} after CurrReport.Language := 3079 (only true in format 0 is measured)"
+            )));
+        }
+    }
+    boolean_text(b, standard, ctx.language())
+}
 
 /// Format 2 is `1` / `0`, format 9 `true` / `false`; the others the words of the global language: English `Yes` / `No`; German
 /// after GlobalLanguage(1031) `Ja` / `Nein` (misc/lt-probes-needed-3/PnC*: Identity_GlobalLanguage_SetsAndRestores `set_ok = Ja`,
@@ -56,7 +75,36 @@ pub(crate) fn own_word(b: bool, language: i32) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::boolean_text;
+    use super::{boolean_text, boolean_text_in};
+
+    // corpus PR 2444 "LT RLN Tests" RLN_AloneRun_*_Language3079 measures true in format 0 only.
+    #[test]
+    fn true_after_report_language_3079_is_ja_and_false_is_refused_except_under_run() {
+        struct Report {
+            by_run: bool,
+        }
+        impl crate::format::FormatCtx for Report {
+            fn enum_name(&self, _: u32, _: i32) -> String {
+                unreachable!()
+            }
+            fn language(&self) -> i32 {
+                3079
+            }
+            fn measured_report_language(&self) -> Option<i32> {
+                Some(3079)
+            }
+            fn report_by_run(&self) -> bool {
+                self.by_run
+            }
+        }
+        for by_run in [false, true] {
+            let ctx = Report { by_run };
+            assert_eq!(boolean_text_in(true, 0, &ctx).unwrap(), "Ja");
+            assert_eq!(boolean_text_in(false, 9, &ctx).unwrap(), "false");
+            assert_eq!(boolean_text_in(false, 0, &ctx).is_ok(), by_run);
+            assert_eq!(boolean_text_in(true, 1, &ctx).is_ok(), by_run);
+        }
+    }
 
     // The shared text keeps refusing a false: only the callers the corpus measures ask for `own_word`.
     #[test]

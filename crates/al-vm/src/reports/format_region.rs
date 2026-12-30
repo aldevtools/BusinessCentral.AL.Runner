@@ -175,11 +175,11 @@ impl Session {
     }
 
     /// A SaveAs whose run kept the language OnInitReport set (`Session::begin_report_language`): the setter returned early
-    /// there, so the dataset takes the language now.
+    /// there, so the dataset takes the language now. A SaveAs Word, Excel or Html keeps its dataset as without the language.
     pub(super) fn saveas_language_from_init(&mut self, running: &Inst) -> Result<(), Signal> {
         match self.report.curr_report_language {
-            Some(n) => self.saveas_language_set(n, running),
-            None => Ok(()),
+            Some(n) if n == 1033 || self.language_alone_served(n) => self.saveas_language_set(n, running),
+            _ => Ok(()),
         }
     }
 
@@ -264,23 +264,70 @@ fn region_setter_error(t: &str) -> Option<Signal> {
     }
 }
 
-/// The culture name a dataset writes for language `n` set by a trigger, for the languages pinned only together with a region set
-/// after them (reports/runtime/BdRegionTests.al: :1086 `language="da-DK"`, :1350 `es-ES` for 1034, :1388 `en-GB`, :1422 `nl-NL`,
-/// :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
 impl Session {
-    /// Whether `CurrReport.Language := n` with no FormatRegion is served here: session en-US and a language measured alone
-    /// (corpus PR 2444 "LT RLN Tests" RLN_Alone{SaveAs,Run}_*, corpus PR 3091 "Test Report Language Scope") in a SaveAs Xml or
+    /// Session en-US and a language measured alone, with no FormatRegion (corpus PR 2444 "LT RLN Tests"
+    /// RLN_Alone{SaveAs,Run}_*, corpus PR 3091 "Test Report Language Scope").
+    fn language_alone(&self, n: i32) -> bool {
+        self.global_language() == 1033 && matches!(n, 1031 | 2057 | 3079) && !self.report_language_replaced(n)
+    }
+
+    /// Whether `CurrReport.Language := n` with no FormatRegion is served here: [`Session::language_alone`] in a SaveAs Xml or
     /// Pdf, under Run, in OnInitReport, or in an Execute (composed with the 2067 Execute cell).
     pub(crate) fn language_alone_served(&self, n: i32) -> bool {
         let start = match self.report.report_preview_pinned.last() {
             Some(ReportStart::SaveAs) => self.report.dataset.as_ref().is_some_and(|d| d.xml || d.pdf),
-            Some(ReportStart::Execute | ReportStart::Init | ReportStart::Run) => true,
+            Some(ReportStart::Execute) => !self.report_columns_left_out(),
+            Some(ReportStart::Init | ReportStart::Run) => true,
             _ => false,
         };
-        start && self.global_language() == 1033 && matches!(n, 1031 | 2057 | 3079) && !self.report_language_replaced(n)
+        start && self.language_alone(n)
+    }
+
+    /// Whether the language `n` that OnInitReport set stays in the run, for every start: a language set alone, or 1033 in
+    /// session 1031 (corpus PR 2444 "LT RLN Tests" RLN_Alone{SaveAs,Run}_OnInitReport_*). A start that does not serve the
+    /// language refuses its Format (`FormatCtx::region_unpinned`).
+    pub(crate) fn language_kept_from_init(&self, n: i32) -> bool {
+        self.language_alone(n) || (n == 1033 && self.global_language() == 1031)
+    }
+
+    /// Whether the innermost report was started by Run or Execute and a column of it is more than a field or a global variable.
+    /// BC evaluates the columns there (corpus PR 3091 "Test Report Language Scope", the `col` entry of the Run_* tests) and the
+    /// runner does not, so the names those tests show keep their refusal. A report with an extension counts as one that has.
+    pub(crate) fn report_columns_left_out(&self) -> bool {
+        use al_ir::{Expr, Place, Stmt};
+        if !matches!(
+            self.report.report_preview_pinned.last(),
+            Some(ReportStart::Run | ReportStart::Execute)
+        ) {
+            return false;
+        }
+        let Some(inst) = self.report.report_running.last().and_then(|r| r.inst.upgrade()) else {
+            return true;
+        };
+        // The instance is borrowed for writing while one of its variables is assigned.
+        let Ok(object) = inst.try_borrow().map(|i| i.object as usize) else {
+            return true;
+        };
+        let objects = &self.engine.program.objects;
+        let routines = &objects[object].routines;
+        let plain = |c: &al_ir::ReportColumn| {
+            c.field.is_some()
+                || c.routine.and_then(|i| routines.get(i)).is_some_and(|rt| {
+                    rt.body
+                        .read(|stmts| matches!(stmts, [Stmt::Exit(Some(Expr::Load(Place::Global(_))))]))
+                })
+        };
+        !objects[object]
+            .report
+            .as_ref()
+            .is_some_and(|r| r.items.iter().all(|i| i.columns.iter().all(plain)))
+            || super::excel_sheets::extensions_of(objects, object).next().is_some()
     }
 }
 
+/// The culture name a dataset writes for language `n` set by a trigger, for the languages pinned only together with a region set
+/// after them (reports/runtime/BdRegionTests.al: :1086 `language="da-DK"`, :1350 `es-ES` for 1034, :1388 `en-GB`, :1422 `nl-NL`,
+/// :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
 fn language_culture(n: i32) -> Option<&'static str> {
     Some(match n {
         1030 => "da-DK",

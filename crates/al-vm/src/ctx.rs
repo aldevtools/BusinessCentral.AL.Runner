@@ -61,6 +61,12 @@ impl al_builtins::format::FormatCtx for Session {
             );
         (dutch || self.language_alone_served(n)).then_some(n)
     }
+    fn report_by_run(&self) -> bool {
+        self.report.report_preview_pinned.last() == Some(&ReportStart::Run)
+    }
+    fn report_columns_left_out(&self) -> bool {
+        Session::report_columns_left_out(self)
+    }
     fn key_ref_fields(
         &self,
         rec: &std::rc::Rc<std::cell::RefCell<al_builtins::value::RecordState>>,

@@ -2492,7 +2492,7 @@ impl Session {
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
         let outer_language = self.begin_report_language(&inst);
-        let outer_run_language =std::mem::replace(&mut self.report.run_language, variable_language);
+        let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {

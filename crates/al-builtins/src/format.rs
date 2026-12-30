@@ -33,6 +33,14 @@ pub trait FormatCtx {
     fn measured_report_language(&self) -> Option<i32> {
         None
     }
+    /// Whether Run or RunModal started the innermost report.
+    fn report_by_run(&self) -> bool {
+        false
+    }
+    /// Whether the innermost report has columns BC evaluates and the runner does not (a Run or an Execute).
+    fn report_columns_left_out(&self) -> bool {
+        false
+    }
     /// Whether the code formats while a report runs, or in a language a report set.
     fn report_running(&self) -> bool {
         false
@@ -126,6 +134,12 @@ impl FormatCtx for WithoutRegion<'_> {
     }
     fn measured_report_language(&self) -> Option<i32> {
         self.0.measured_report_language()
+    }
+    fn report_by_run(&self) -> bool {
+        self.0.report_by_run()
+    }
+    fn report_columns_left_out(&self) -> bool {
+        self.0.report_columns_left_out()
     }
     fn report_running(&self) -> bool {
         self.0.report_running()
@@ -604,7 +618,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         {
             return Err(no_such_format_unpinned());
         }
-        Value::Boolean(b) => crate::format_boolean::boolean_text(*b, standard, ctx.language())?,
+        Value::Boolean(b) => crate::format_boolean::boolean_text_in(*b, standard, ctx)?,
         Value::Integer(i) => i.to_string(),
         Value::BigInteger(i) => i.to_string(),
         // A Byte formats as the character of that code (corpus:"PA Stream Contracts"/Read_IntoTypes,

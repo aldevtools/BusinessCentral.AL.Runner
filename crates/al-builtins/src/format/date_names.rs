@@ -242,7 +242,8 @@ pub(super) fn standard_month(standard: i32, m: u32, length: i32, ctx: &dyn Forma
             if m == 12
                 && length == 0
                 && ctx.measured_report_language() == Some(lang)
-                && region_in_force(ctx).is_none() =>
+                && region_in_force(ctx).is_none()
+                && !ctx.report_columns_left_out() =>
         {
             assume(Assumption::ReportLanguageEveryStart);
             if lang == 2057 { &MONTHS } else { &MONTHS_DE_AT }
@@ -291,17 +292,15 @@ fn alone_name(
         return None;
     }
     let set = ctx.measured_report_language() == Some(language);
-    let names: &Months = match language {
-        1031 => return (month.is_none() && weekday == 2).then_some(WEEKDAYS_DE[2]),
-        2057 if set => &MONTHS,
-        3079 if set => &MONTHS_DE_AT,
+    let name = match (language, month) {
+        (1031, None) if weekday == 2 => WEEKDAYS_DE[2],
+        (2057, Some(m @ (1 | 12))) if set => MONTHS[m as usize - 1],
+        (2057, None) if set && weekday == 2 => WEEKDAYS[2],
+        (3079, Some(m @ (1 | 12))) if set => MONTHS_DE_AT[m as usize - 1],
+        (3079, None) if set && weekday == 2 => WEEKDAYS_DE[2],
         _ => return None,
     };
-    match month {
-        Some(m @ (1 | 12)) => Some(names[m as usize - 1]),
-        None if weekday == 2 => Some(if language == 2057 { WEEKDAYS[2] } else { WEEKDAYS_DE[2] }),
-        _ => None,
-    }
+    (!ctx.report_columns_left_out()).then_some(name)
 }
 
 /// The name that `<Month Text>` or `<Weekday Text>` (`base`; `width` `Some(N)` for `<Month Text,N>`, before the cut) shows of
@@ -458,6 +457,48 @@ mod tests {
         let of_stamp = |d| format_with_string(&stamp(d), 0, "<Weekday Text>", &In(1031, false)).ok();
         assert_eq!(of_stamp(15).unwrap(), "Montag");
         assert_eq!(of_stamp(16), None);
+    }
+
+    // corpus PR 2444 "LT RLN Tests" RLN_AloneRun_*: December, January and Wednesday of a language set alone, and nothing else;
+    // none of them in a report whose columns the runner leaves out.
+    #[test]
+    fn names_of_a_language_set_alone() {
+        struct Alone(i32, bool);
+        impl FormatCtx for Alone {
+            fn enum_name(&self, _: u32, _: i32) -> String {
+                unreachable!()
+            }
+            fn language(&self) -> i32 {
+                self.0
+            }
+            fn measured_report_language(&self) -> Option<i32> {
+                Some(self.0)
+            }
+            fn report_running(&self) -> bool {
+                true
+            }
+            fn report_columns_left_out(&self) -> bool {
+                self.1
+            }
+        }
+        let of = |code: &str, (y, m, d), language, left_out| {
+            let day = Value::Date(day_from_civil(y, m, d), false);
+            format_with_string(&day, 0, code, &Alone(language, left_out)).ok()
+        };
+        let wed_dec = (2024, 12, 25);
+        for (language, december, january, wednesday) in [
+            (2057, "December", "January", "Wednesday"),
+            (3079, "Dezember", "J\u{E4}nner", "Mittwoch"),
+        ] {
+            assert_eq!(of("<Month Text>", wed_dec, language, false).unwrap(), december);
+            assert_eq!(of("<Month Text>", (2024, 1, 5), language, false).unwrap(), january);
+            assert_eq!(of("<Weekday Text>", wed_dec, language, false).unwrap(), wednesday);
+            assert_eq!(of("<Month Text>", (2024, 4, 13), language, false), None);
+            assert_eq!(of("<Weekday Text>", (2024, 12, 26), language, false), None);
+            assert_eq!(of("<Month Text>", wed_dec, language, true), None);
+        }
+        assert_eq!(of("<Weekday Text>", wed_dec, 1031, false).unwrap(), "Mittwoch");
+        assert_eq!(of("<Weekday Text>", wed_dec, 1031, true), None);
     }
 
     // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language. March and Tuesday

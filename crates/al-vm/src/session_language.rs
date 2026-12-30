@@ -88,8 +88,8 @@ impl Session {
         }
     }
 
-    /// The run of `inst` starts: `CurrReport.Language` is not set in it yet, except a language that its OnInitReport set and
-    /// that is served alone (`Session::language_alone_served`): that one stays in the run and leaves with it (corpus PR 2444
+    /// The run of `inst` starts: `CurrReport.Language` is not set in it yet, except a language that its OnInitReport set
+    /// (`Session::language_kept_from_init`): that one stays in the run and leaves with it (corpus PR 2444
     /// "LT RLN Tests" RLN_AloneSaveAs_OnInitReport_*). The report variable's own Language keeps the earlier answer.
     pub(crate) fn begin_report_language(&mut self, inst: &Rc<RefCell<Instance>>) -> OuterReportLanguage {
         let noted = self
@@ -99,7 +99,7 @@ impl Session {
         let kept = noted.filter(|_| {
             self.report
                 .curr_report_language
-                .is_some_and(|n| self.language_alone_served(n))
+                .is_some_and(|n| self.language_kept_from_init(n))
                 && !matches!(self.variable_culture_of(inst), Some((_, Some(_), _)))
         });
         let set = self.report.curr_report_language.take();
