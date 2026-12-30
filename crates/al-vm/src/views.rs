@@ -9,9 +9,8 @@
 //! Filter and view text: SetView, GetFilters, filter group text, AL property views (`property_view`),
 //! the one reader of a view's parts (`view_parts`, `view_clauses`: which of SORTING, ORDER, WHERE a
 //! view has). Entry points: `parse_filter_text`, `filter_text`, `get_filters`, `property_view`,
-//! `view_clauses`. `get_filters_order`: the order of a FlowField filter and a FlowFilter filter in
-//! GetFilters, RecordRef.GetFilters and a Find error text (the one shape
-//! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
+//! `view_clauses`. `get_filters_order`: the order of GetFilters, RecordRef.GetFilters and a Find error text
+//! (`filter_order.rs`). `formula_less_find_error`: BC's error for a Find with a filter on a FlowField without a formula.
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};

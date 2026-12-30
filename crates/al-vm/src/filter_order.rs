@@ -19,7 +19,7 @@ fn rank(f: &ir::Field, system_fields_after_stored: impl FnOnce() -> bool) -> u8 
         SYSTEM_ID..=SYSTEM_MODIFIED_BY if system_fields_after_stored() => 2,
         SYSTEM_ID..=SYSTEM_MODIFIED_BY => 5,
         // The four user-name FlowFields, which only the 29 series has: with the system fields, in number order
-        // (corpus PR 3097).
+        // (corpus PR 3097, "GFS System Field Order Tests").
         id if ir::user_name_field_no(id).is_some() => 2,
         _ if f.flow_filter => 3,
         _ if !f.stored => 4,

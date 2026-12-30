@@ -212,6 +212,75 @@ codeunit 77302 "NB FO Tests"
         Error('%1', Head.GetFilters());
     end;
 
+    [Test]
+    procedure BareFlowFieldFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(Bare, '1');
+        Head.FindFirst();
+    end;
+
+    [Test]
+    procedure BareFlowFieldPairFindLast()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(Total, '1');
+        Head.SetRange("Late Filter", 2);
+        Head.SetFilter(Bare, '1');
+        Head.FindLast();
+    end;
+
+    [Test]
+    procedure BareFlowFieldFindGreater()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(Bare, '1');
+        Head.Find('>');
+    end;
+
+    // Not measured: a used result, a temporary record and `=` keep main's answer.
+    [Test]
+    procedure BareFlowFieldUsedResult()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(Bare, '1');
+        if Head.FindFirst() then
+            Error('found');
+    end;
+
+    [Test]
+    procedure BareFlowFieldTemporaryFindSet()
+    var
+        Head: Record "NB FO Head" temporary;
+    begin
+        Head.SetFilter(Bare, '1');
+        Head.FindSet();
+    end;
+
+    [Test]
+    procedure BareFlowFieldFindEquals()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(Bare, '1');
+        Head.Find('=');
+    end;
+
+    [Test]
+    procedure BareFlowFieldMarkedOnlyFindSet()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(Bare, '1');
+        Head.SetRange("Late Filter", 2);
+        Head.MarkedOnly(true);
+        Head.FindSet();
+    end;
+
     // Last: the runner stops here on both sides.
     [Test]
     procedure MarkedOnlyFindGreaterKeepsItsText()
