@@ -350,4 +350,144 @@ codeunit 50100 "NP Tests"
         P.Trap();
         Outer.OpenList();
     end;
+
+    [Test]
+    procedure NestedInOnInit()
+    var P: TestPage "NP Outer Init";
+    begin
+        Arrange();
+        asserterror DoNestedInOnInit(P);
+        Denied();
+    end;
+
+    local procedure DoNestedInOnInit(var P: TestPage "NP Outer Init")
+    begin
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure NestedInOnOpenPage()
+    var P: TestPage "NP Outer Open";
+    begin
+        Arrange();
+        asserterror DoNestedInOnOpenPage(P);
+        Denied();
+    end;
+
+    local procedure DoNestedInOnOpenPage(var P: TestPage "NP Outer Open")
+    begin
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure NestedInOnOpenPageEdit()
+    var P: TestPage "NP Outer Open";
+    begin
+        Arrange();
+        asserterror DoNestedInOnOpenPageEdit(P);
+        Denied();
+    end;
+
+    local procedure DoNestedInOnOpenPageEdit(var P: TestPage "NP Outer Open")
+    begin
+        P.OpenEdit();
+    end;
+
+    [Test]
+    procedure NestedAtFirstRow()
+    var P: TestPage "NP Outer Row";
+    begin
+        Arrange();
+        asserterror DoNestedAtFirstRow(P);
+        Denied();
+    end;
+
+    local procedure DoNestedAtFirstRow(var P: TestPage "NP Outer Row")
+    begin
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure PageWithPart()
+    var P: TestPage "NP With Part";
+    begin
+        Arrange();
+        asserterror DoPageWithPart(P);
+        Denied();
+    end;
+
+    local procedure DoPageWithPart(var P: TestPage "NP With Part")
+    begin
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure PageWithOnOpenPage()
+    var P: TestPage "NP With OnOpen";
+    begin
+        Arrange();
+        asserterror DoPageWithOnOpenPage(P);
+        Denied();
+    end;
+
+    local procedure DoPageWithOnOpenPage(var P: TestPage "NP With OnOpen")
+    begin
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure PageWithOnFindRecord()
+    var P: TestPage "NP With Find";
+    begin
+        Arrange();
+        asserterror DoPageWithOnFindRecord(P);
+        Denied();
+    end;
+
+    local procedure DoPageWithOnFindRecord(var P: TestPage "NP With Find")
+    begin
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure PageWithSourceTableView()
+    var P: TestPage "NP Sorted";
+    begin
+        Arrange();
+        asserterror DoPageWithSourceTableView(P);
+        Denied();
+    end;
+
+    local procedure DoPageWithSourceTableView(var P: TestPage "NP Sorted")
+    begin
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure PageNotEditable()
+    var P: TestPage "NP ReadOnly";
+    begin
+        Arrange();
+        asserterror DoPageNotEditable(P);
+        Denied();
+    end;
+
+    local procedure DoPageNotEditable(var P: TestPage "NP ReadOnly")
+    begin
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure PageNotEditableEdit()
+    var P: TestPage "NP ReadOnly";
+    begin
+        Arrange();
+        asserterror DoPageNotEditableEdit(P);
+        Denied();
+    end;
+
+    local procedure DoPageNotEditableEdit(var P: TestPage "NP ReadOnly")
+    begin
+        P.OpenEdit();
+    end;
 }

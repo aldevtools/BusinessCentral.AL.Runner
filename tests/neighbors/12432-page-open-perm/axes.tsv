@@ -14,3 +14,9 @@ another trigger	cells	no
 another page type	cells	no
 page extension	cells	no
 denied row	cells	first
+parts	cells	none
+page triggers	cells	only OnAfterGetRecord and the close triggers
+page properties	cells	PageType, SourceTable, Caption
+controls	cells	repeater and fields
+nested open in the load	cells	no
+opening frame route	rule

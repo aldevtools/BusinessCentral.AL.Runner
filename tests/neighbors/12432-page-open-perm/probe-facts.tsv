@@ -35,3 +35,15 @@ another page type	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnly
 page extension	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
 denied row	first	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
 denied row	second	NOT MEASURED every denying probe page denies on its first row
+parts	none	corpus-pr3037:"PERM PageOpen Read Denial"/TwoRowsClosesThePage
+parts	one	NOT MEASURED no probe page has a part
+page triggers	only OnAfterGetRecord and the close triggers	corpus-pr3037:"PERM PageOpen Read Denial"/ClosedPageRunsNoCloseTriggers
+page triggers	another	NOT MEASURED no probe page declares one
+page properties	PageType, SourceTable, Caption	corpus-pr3037:"PERM PageOpen Read Denial"/ClosedPageTextShowsTheCaption
+page properties	another	NOT MEASURED no probe page sets one
+controls	repeater and fields	corpus-pr3037:"PERM PageOpen Read Denial"/TwoRowsClosesThePage
+controls	another	NOT MEASURED no probe page has one
+nested open in the load	no	corpus-pr3037:"PERM PageOpen Read Denial"/CodeunitReadDenialClosesThePage
+nested open in the load	yes	NOT MEASURED no probe trigger opens a page
+opening frame route	variable Run	corpus-pr3037:"PERM PageOpen Read Denial"/SameFrameVarRunReadsTheDenial
+opening frame route	OpenEdit	corpus-pr3037:"PERM PageOpen Read Denial"/SameFrameOpenEditReadsTheDenial

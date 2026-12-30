@@ -12,14 +12,14 @@ use al_builtins::native::{AlError, PageOpenDenial};
 
 impl Session {
     /// The first row's load of an opening page. A measured denial leaves as an error here, marked with the frame that opened
-    /// the page, and past `open_row_error`. Anything else is returned for that. A denial that passes a second open is not
-    /// that page's own, so the outer open withdraws the mark (depth 0).
+    /// the page, and past `open_row_error`. Anything else is returned for that. `fed`: the open got a record or a handler, or
+    /// another page open started during this load, which may have raised the denial. A mark is withdrawn (depth 0) rather
+    /// than left out, so that no outer open claims the error.
     pub(super) fn page_open_read_denial(
         &mut self,
         st: &St,
         (mode, test_open): (PageMode, bool),
-        record_handed: bool,
-        handler_bound: bool,
+        fed: bool,
         origin: Option<&str>,
         loaded: Result<(), Signal>,
     ) -> Result<Result<(), Signal>, Signal> {
@@ -36,8 +36,7 @@ impl Session {
             && e.page_open_denial.is_none()
             && origin == Some("onaftergetrecord")
             && first_row
-            && !record_handed
-            && !handler_bound
+            && !fed
             && self.measured_denied_open(st, mode, test_open);
         let mut denial = PageOpenDenial {
             depth: 0,
@@ -93,6 +92,31 @@ impl Session {
             && !self.is_request_page(st)
             && self.declares(st, "onaftergetrecord")
             && self.unextended_unsubscribed(st)
+            && self.declares_only_probed(object)
+    }
+
+    /// The page states nothing the probe pages do not: no other property or trigger, and no control but a repeater and
+    /// fields that set only ApplicationArea and run no trigger.
+    fn declares_only_probed(&self, object: usize) -> bool {
+        let object = &self.engine.program.objects[object];
+        let Some(page) = &object.page else {
+            return false;
+        };
+        let among = |name: &str, list: &[&str]| list.iter().any(|l| name.eq_ignore_ascii_case(l));
+        object
+            .properties
+            .iter()
+            .all(|(n, _)| among(n, &["pagetype", "sourcetable", "caption", "usagecategory"]))
+            && page
+                .triggers
+                .iter()
+                .all(|(n, _)| among(n, &["onaftergetrecord", "onqueryclosepage", "onclosepage"]))
+            && page.dropped_parts == 0
+            && page.controls.iter().all(|c| {
+                matches!(c.kind, al_ir::ControlKind::Repeater | al_ir::ControlKind::Field)
+                    && c.triggers.is_empty()
+                    && c.props.iter().all(|(n, _)| among(n, &["applicationarea"]))
+            })
     }
 
     /// An `asserterror` caught `e`: a page open's read denial from a deeper frame is the page's close error.
@@ -105,6 +129,8 @@ impl Session {
         }
         if denial.depth <= self.call_stack.len() {
             if let Some(withheld) = denial.withheld {
+                // Main refuses an OpenEdit here: the answer rests on the probe.
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageOpenReadDenialCloses);
                 (e.message, e.code) = *withheld;
             }
             return;
