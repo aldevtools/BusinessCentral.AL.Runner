@@ -1,0 +1,193 @@
+//! The second run of a test codeunit (al-testrun `runtime/second_login.rs`, ADR-046 amendment 11) next to other codeunits:
+//! what a later codeunit gets, and where the first run's result comes back. Every test here compares with
+//! [`Login::Stops`]: Microsoft's login code that the runner refuses, so no second run opens and every test has the result
+//! it has without this amendment. The rules for one codeunit alone are in `runtime/partner_login_tests.rs`.
+
+use super::partner_login_strict::{app, manifest};
+use al_testrun::Outcome;
+use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun, TestDriver};
+
+/// How Microsoft's login code ends in a test session.
+#[derive(Clone, Copy)]
+enum Login {
+    Ends,
+    /// The runner refuses it. A TryFunction, because the runner refuses what one reaches when it runs, not before.
+    Stops,
+}
+
+fn sys(login: Login) -> String {
+    let stop = match login {
+        Login::Ends => "",
+        Login::Stops => "if Session.GetExecutionContext() = ExecutionContext::Normal then H.Halt();",
+    };
+    format!(
+        "table 154 \"Sys Log\" {{ fields {{ field(1; No; Integer) {{ }} }} }}
+        codeunit 150 \"System Initialization\" {{ procedure Raise() begin OnAfterLogin(); end;
+            [IntegrationEvent(false, false, false)] procedure OnAfterLogin() begin end; }}
+        codeunit 151 \"System Initialization Impl.\" {{
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
+            local procedure InitCompany() var S: Codeunit \"System Initialization\"; H: Codeunit \"Sys Halt\"; L: Record \"Sys Log\";
+            begin if L.Insert() then; S.Raise(); {stop} end; }}
+        codeunit 153 \"Sys Halt\" {{ [TryFunction] procedure Halt() begin Debugger.Deactivate(); end; }}"
+    )
+}
+
+/// The holder `Lazy`, filled on first use by the app's setup-ask subscriber or by its login subscriber (the shape of
+/// corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk); a record global makes the login's fill a refused one.
+const PARTNER: &str = "table 60900 Other { fields { field(1; No; Code[20]) { } } }
+    codeunit 60920 Lazy { SingleInstance = true; var From: Text; O: Record Other;
+        procedure Fill(Who: Text) begin if From = '' then From := Who; end;
+        procedure Get(): Text begin exit(From); end; }
+    codeunit 60921 \"Lazy Ask\" {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+        local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+        var L: Codeunit Lazy; begin L.Fill('ask'); end; }
+    codeunit 60901 DepLogin {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
+        local procedure L() var L: Codeunit Lazy; begin L.Fill('login'); end; }";
+
+const INSTALL: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }";
+
+/// The body of a test that reads the holder and then runs `more`.
+fn reads_lazy(name: &str, more: &str) -> String {
+    format!(
+        "[Test] procedure {name}() var L: Codeunit Lazy; begin if L.Get() <> 'ask' then Error('from %1', L.Get()); {more} end;"
+    )
+}
+
+const TAKEN: &str = "partner-login-through-microsoft";
+
+/// Each test with its outcome and its assumption ids.
+type Rows = Vec<(String, Outcome, Vec<&'static str>)>;
+
+fn run(login: Login, tests: &str, opts: &RunOptions) -> Rows {
+    use al_sema::AppKind::{Dependency, Workspace};
+    let rt = CorpusRuntime::try_run_suites_with(
+        vec![
+            app("main", &["dep2"], &format!("{INSTALL}\n{tests}")),
+            app("dep2", &["dep"], PARTNER),
+            app("dep", &[], &sys(login)),
+        ],
+        vec![Workspace, Dependency, Dependency],
+        &[manifest("Me"), manifest("Probe"), manifest("Microsoft")],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        opts,
+    )
+    .expect("the run starts");
+    (rt.results().iter())
+        .map(|r| {
+            let ids = r.assumptions.iter().map(|a| a.info().id).collect();
+            (r.test.clone(), r.outcome.clone(), ids)
+        })
+        .collect()
+}
+
+fn row<'a>(rows: &'a Rows, test: &str) -> &'a (String, Outcome, Vec<&'static str>) {
+    rows.iter()
+        .find(|r| r.0 == test)
+        .unwrap_or_else(|| panic!("{test} has no row: {rows:?}"))
+}
+
+fn taken(rows: &Rows, test: &str) {
+    let (_, outcome, ids) = row(rows, test);
+    assert_eq!(*outcome, Outcome::Pass, "{rows:?}");
+    assert!(ids.contains(&TAKEN), "{rows:?}");
+}
+
+/// Test `test` has the refusal on the holder, and the same row as without a second run.
+fn kept(rows: &Rows, without: &Rows, test: &str) {
+    let refused = |o: &Outcome| matches!(o, Outcome::NotRun(why) if why.contains("changed it before the first test"));
+    assert!(refused(&row(rows, test).1), "{rows:?}");
+    assert_eq!(row(rows, test), row(without, test));
+}
+
+fn both(tests: &str, opts: &RunOptions) -> (Rows, Rows) {
+    (run(Login::Ends, tests, opts), run(Login::Stops, tests, opts))
+}
+
+fn strict() -> RunOptions {
+    RunOptions {
+        strict_order: true,
+        ..Default::default()
+    }
+}
+
+// Codeunit A takes a number in each of its runs. Codeunit B has the results and ids it has when A runs once.
+#[test]
+fn a_later_codeunit_is_the_same_after_a_codeunit_with_a_second_run() {
+    let tests = format!(
+        "codeunit 60951 A {{ Subtype = Test;
+            [Test] procedure A1() begin
+                if not NumberSequence.Exists('S') then NumberSequence.Insert('S');
+                if NumberSequence.Next('S') = 0 then; end;
+            {} }}
+        codeunit 60952 B {{ Subtype = Test;
+            [Test] procedure B1() begin if NumberSequence.Exists('S') then Error('next %1', NumberSequence.Next('S')); end;
+            [Test] procedure B2() begin end; }}",
+        reads_lazy("A2", "")
+    );
+    let (rows, without) = both(&tests, &RunOptions::default());
+    taken(&rows, "A2");
+    for test in ["A1", "B1", "B2"] {
+        assert_eq!(row(&rows, test), row(&without, test));
+    }
+    assert_eq!(row(&rows, "B2").1, Outcome::Pass, "{rows:?}");
+}
+
+// A codeunit with RequiredTestIsolation = Disabled leaves a number sequence. The test that asks for it after the holder does so
+// in the second run only, where the check after a carry must see it: its first result comes back. The other test's does not.
+#[test]
+fn a_taken_test_that_reads_what_a_disabled_codeunit_left_keeps_the_first_result() {
+    let tests = format!(
+        "codeunit 60951 D {{ Subtype = Test; RequiredTestIsolation = Disabled;
+            [Test] procedure D1() begin NumberSequence.Insert('S'); end; }}
+        codeunit 60952 A {{ Subtype = Test; {} {} }}",
+        reads_lazy("ReadsLeft", "if NumberSequence.Exists('S') then;"),
+        reads_lazy("ReadsNoneOfIt", "")
+    );
+    let opts = RunOptions {
+        required_isolation: true,
+        ..Default::default()
+    };
+    let (rows, without) = both(&tests, &opts);
+    kept(&rows, &without, "ReadsLeft");
+    taken(&rows, "ReadsNoneOfIt");
+    assert_eq!(row(&rows, "D1"), row(&without, "D1"));
+}
+
+// The same with BcContainerHelper's discovery pass: the OnRun trigger of a later codeunit leaves the number sequence.
+#[test]
+fn a_taken_test_that_reads_what_the_discovery_pass_left_keeps_the_first_result() {
+    let tests = format!(
+        "codeunit 60951 A {{ Subtype = Test; {} {} }}
+        codeunit 60952 W {{ Subtype = Test;
+            trigger OnRun() begin if not NumberSequence.Exists('S') then NumberSequence.Insert('S'); end;
+            [Test] procedure W1() begin end; }}",
+        reads_lazy("ReadsLeft", "if NumberSequence.Exists('S') then;"),
+        reads_lazy("ReadsNoneOfIt", "")
+    );
+    let opts = RunOptions {
+        test_driver: TestDriver::BcContainerHelper,
+        ..Default::default()
+    };
+    let (rows, without) = both(&tests, &opts);
+    kept(&rows, &without, "ReadsLeft");
+    taken(&rows, "ReadsNoneOfIt");
+}
+
+// In BC's order every codeunit of these two keeps the result it has without a second run. The later one could not start a
+// second run from the single instances it took over.
+#[test]
+fn in_strict_order_the_first_result_stays() {
+    let tests = format!(
+        "codeunit 60951 A {{ Subtype = Test; {} }} codeunit 60952 B {{ Subtype = Test; {} }}",
+        reads_lazy("A1", ""),
+        reads_lazy("B1", "")
+    );
+    let (rows, without) = both(&tests, &strict());
+    kept(&rows, &without, "A1");
+    kept(&rows, &without, "B1");
+}
