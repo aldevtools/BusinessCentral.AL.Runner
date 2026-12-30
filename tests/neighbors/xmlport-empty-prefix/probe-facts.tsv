@@ -1,31 +1,50 @@
 # axis	value	cell
 Format	Xml	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
 Encoding	UTF8	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+Encoding	UTF16	NOT MEASURED no cell
 UseLax, InlineSchema, V11, PreserveWhiteSpace	off	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
 Direction	Export	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
-Direction	Import	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_Import_SameOutcomeAsWithoutProperty
-Direction	Both	NOT MEASURED no cell has it
-named prefix use	a node names one	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
-named prefix use	none, import	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_Import_SameOutcomeAsWithoutProperty
-settings	none	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
-settings	DefaultNamespace	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_DefaultNamespaceSettings_WrittenAsWithoutProperty
-settings	DefaultNamespace and UseDefaultNamespace	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_DefaultNamespaceSettings_WrittenAsWithoutProperty
-settings	UseDefaultNamespace	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_DefaultNamespaceSettings_WrittenAsWithoutProperty
-settings	a "" entry	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_DefaultNamespaceSettings_WrittenAsWithoutProperty
-root kind	text	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
-root kind	table	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
+Direction	Import	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUsed_ImportReadsOnlyDefaultNamespaceDocument
+Direction	Both	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_TableAndFieldPorts_DirectionBoth_ExportWritesNoPrefix
+settings of an export	none	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_PrefixOnly_BlankAsOmitted_RootKeepsPrefix
+settings of an export	DefaultNamespace	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUnused_BlankAsOmitted_RootKeepsPrefix
+settings of an export	DefaultNamespace and UseDefaultNamespace	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUsed_PrefixedRootWrittenWithoutPrefix
+settings of an export	UseDefaultNamespace	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_UseDefaultNamespaceAlone_GeneratedNamespace_PrefixedRootWrittenWithoutPrefix
+settings of an export	a "" entry	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_PrefixedRootWrittenWithoutPrefix
+settings of an export	a "" entry and others	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntryAndUsedDefaultNamespace_AsDefaultNamespaceAlone
+settings of Direction = Both	none	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_TableAndFieldPorts_DirectionBoth_ExportWritesNoPrefix
+settings of Direction = Both	any	NOT MEASURED no cell
+settings of an import	none	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_TableAndFieldPorts_ImportUnprefixedDocument_WritesRows
+settings of an import	DefaultNamespace in use	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUsed_ImportReadsOnlyDefaultNamespaceDocument
+settings of an import	UseDefaultNamespace	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_UseDefaultNamespaceAlone_ImportReadsNoneOfTheNamedNamespaces
+settings of an import	a "" entry	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_ImportReadsNoNamespaceAndEntryNamespace
+settings of an import	DefaultNamespace unused	NOT MEASURED no cell
+named prefixes	one, own uri	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+named prefixes	several, "" entry alone	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_TwoNamedPrefixes_RootLosesPrefix_ChildrenKeepTheirs
+named prefixes	several with one uri	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_TwoPrefixesWithOneUri_ChildrenKeepTheirPrefix
+named prefixes	one, uri of the "" entry	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_PrefixWithUriOfEmptyPrefixEntry_ChildKeepsPrefix
+named prefixes	several, one with the uri of the "" entry	NOT MEASURED no cell
+named prefixes	none, import without settings	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_ImportWithoutNamespaces_BlankAsOmitted
+named prefixes	none, export	NOT MEASURED no cell
+root under several prefixes	names one	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_TwoNamedPrefixes_RootLosesPrefix_ChildrenKeepTheirs
+root under several prefixes	unprefixed	NOT MEASURED no cell
+root kind that names a prefix	text	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+root kind that names a prefix	table	NOT MEASURED no cell
 root prefix	named	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
 root prefix	blank	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
-root prefix	omitted	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
+root prefix	omitted	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_PrefixOnly_BlankAsOmitted_RootKeepsPrefix
+other node naming a prefix under a rewritten root	text element	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_TwoNamedPrefixes_RootLosesPrefix_ChildrenKeepTheirs
+other node naming a prefix under a rewritten root	other kind	NOT MEASURED no cell
+other node naming a prefix under a rewritten root	with DefaultNamespace or UseDefaultNamespace	NOT MEASURED no cell
+node naming a prefix in an import with settings	none	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUsed_ImportReadsOnlyDefaultNamespaceDocument
+node naming a prefix in an import with settings	any	NOT MEASURED no cell
 export node kind	text element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
 export node kind	table element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
 export node kind	field element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
 export node kind	attribute	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
-import node kind	text element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_Import_SameOutcomeAsWithoutProperty
-import node kind	table element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefix_Import_SameOutcomeAsWithoutProperty
-import node kind	field element	NOT MEASURED no cell imports one
-blank element parent	root itself	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixRoot_WithNamespaces_WrittenWithoutPrefix
-blank element parent	text element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
-blank element parent	table element	NOT MEASURED no cell
-attribute owner	table element below the root	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
-attribute owner	other	NOT MEASURED no cell
+import node kind without settings	text element	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_PrefixOnly_BlankAsOmitted_RootKeepsPrefix
+import node kind without settings	table element	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_TableAndFieldPorts_ImportUnprefixedDocument_WritesRows
+import node kind without settings	field element	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_TableAndFieldPorts_ImportUnprefixedDocument_WritesRows
+import node kind without settings	attribute	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_TableAndFieldPorts_ImportUnprefixedDocument_WritesRows
+import node kind with settings or without Namespaces	text element	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUsed_ImportReadsOnlyDefaultNamespaceDocument
+import node kind with settings or without Namespaces	other kind	NOT MEASURED no cell

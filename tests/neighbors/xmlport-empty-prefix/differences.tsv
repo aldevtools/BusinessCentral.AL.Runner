@@ -1,5 +1,5 @@
 # key	entry
-# Cells of corpus PR 3084 (not in the pinned corpus); main refused the port or, with a "" entry, wrote `<:Name>`.
+# Cells of corpus PR 3084 and corpus PR 3111 (not in the pinned corpus); main refused the port, kept the root prefix or wrote `<:Name>`.
 NB31 Tests::Elements	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
 NB31 Tests::TableAndFields	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
 NB31 Tests::BlankRootText	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
@@ -12,3 +12,69 @@ NB31 Tests::DefaultBlankRoot	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3
 NB31 Tests::EmptyEntryBlankRoot	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3084)
 NB31 Tests::ImportBlankChildBelowPrefixedRoot	REFUSED XmlPort import of a document whose root element is in a namespace
 NB31 Tests::ImportBlankRootAndChild	REFUSED XmlPort import error in a port whose Namespaces no element uses
+NB31 Cells::BothExport	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::BothImportPlainRootPort_PrefixedBoth	REFUSED an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+NB31 Cells::BothImportPlainRootPort_PrefixedRoot	REFUSED an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+NB31 Cells::BothImportPlainRootPort_Unprefixed	REFUSED XmlPort import error in a port whose Namespaces no element uses
+NB31 Cells::BothImportPrefixedRootPort	REFUSED XmlPort import of a document whose root element is in a namespace
+NB31 Cells::ImportDDefault	REFUSED XmlPort import error in a port whose Namespaces no element uses
+NB31 Cells::ImportDNamedUri	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::ImportDNone	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::ImportDOtherUri	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::ImportEDefault	REFUSED XmlPort import of a document whose root element is in a namespace
+NB31 Cells::ImportEEntryUri	REFUSED XmlPort import of a document whose root element is in a namespace
+NB31 Cells::ImportENamedUri	REFUSED XmlPort import of a document whose root element is in a namespace
+NB31 Cells::ImportENone	REFUSED XmlPort import with the empty prefix "" among its Namespaces
+NB31 Cells::ImportGDefault	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::ImportGNamedUri	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::ImportGNone	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::ImportGOtherUri	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::PlainRootD	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::PlainRootE	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PlainRootED	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PlainRootEU	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PlainRootG	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::PlainRootN	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::PlainRootU	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::PrefixedRootEBlank	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PrefixedRootEDBlank	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PrefixedRootEDOmitted	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PrefixedRootEOmitted	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PrefixedRootEUBlank	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PrefixedRootEUOmitted	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PrefixedRootN	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::PrefixedRootU	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::TableBothBlank	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::TableBothExport	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::TableImportBlank	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::TablePrefixedRowBlank	REFUSED an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+NB31 Cells::TableRootD	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::TableRootE	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::TableRootED	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::TableRootEU	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Cells::TableRootG	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::TableRootN	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Cells::TableRootU	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix,xmlport-unused-namespace-prefix (corpus PR 3111)
+NB31 Prefix Cells::EntryUriPrefixedRoot	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Prefix Cells::NoNamespacesDefaultUri	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Prefix Cells::NoNamespacesPrefixedRoot	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Prefix Cells::NoNamespacesUnprefixed	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Prefix Cells::OneUriRootFirst	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Prefix Cells::OneUriRootSecond	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Prefix Cells::TwoUrisRootFirst	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Prefix Cells::TwoUrisRootSecond	ASSUMED xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Tests::ImportBlankTableBelowPrefixedRoot	REFUSED XmlPort import of a document whose root element is in a namespace
+NB31 Tests::NeighborBothText	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Tests::NeighborDefaultAttribute	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Tests::NeighborEmptyEntryWithoutBlankNode	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Tests::NeighborTableImport	REFUSED XmlPort import with a NamespacePrefix on a text or table element
+NB31 Unmeasured::EntryBothBlank	REFUSED xmlport property namespaceprefix = '' with an empty prefix in Namespaces, in this port
+NB31 Unmeasured::EntryNamedTableRoot	REFUSED xmlport property namespaceprefix = '' with an empty prefix in Namespaces, in this port
+NB31 Unmeasured::EntrySeveral	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Unmeasured::EntrySeveralBlank	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Unmeasured::EntryUsedNamedChild	REFUSED xmlport property namespaceprefix = '' with an empty prefix in Namespaces, in this port
+NB31 Unmeasured::EntryUsedOwnText	REFUSED XmlPort export of a container text element with its own text
+NB31 Unmeasured::NoNamespacesImport	ASSUMED ran-after-refused-step,xmlport-empty-namespace-prefix (corpus PR 3111)
+NB31 Unmeasured::SeveralPlainRoot	REFUSED xmlport property namespaceprefix = '' with an empty prefix in Namespaces, in this port
+NB31 Unmeasured::SeveralSharedUri	REFUSED xmlport property namespaceprefix = '' with an empty prefix in Namespaces, in this port
+NB31 Unmeasured::UnusedSeveral	REFUSED xmlport property namespaceprefix = '' with an empty prefix in Namespaces, in this port

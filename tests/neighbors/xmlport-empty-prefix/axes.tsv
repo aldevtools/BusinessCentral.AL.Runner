@@ -2,12 +2,16 @@
 Format	cells	Xml
 Encoding	cells	UTF8
 UseLax, InlineSchema, V11, PreserveWhiteSpace	cells	off
-Direction	cells	Export|Import
-named prefix use	cells	a node names one|none, import
-settings	cells	none|DefaultNamespace|DefaultNamespace and UseDefaultNamespace|UseDefaultNamespace|a "" entry
-root kind	cells	text|table
+Direction	cells	Export|Import|Both
+settings of an export	cells	none|DefaultNamespace|DefaultNamespace and UseDefaultNamespace|UseDefaultNamespace|a "" entry|a "" entry and others
+settings of Direction = Both	cells	none
+settings of an import	cells	none|DefaultNamespace in use|UseDefaultNamespace|a "" entry
+named prefixes	cells	one, own uri|several, "" entry alone|one, uri of the "" entry|none, import without settings
+root under several prefixes	cells	names one
+root kind that names a prefix	cells	text
 root prefix	cells	named|blank|omitted
+other node naming a prefix under a rewritten root	cells	text element
+node naming a prefix in an import with settings	cells	none
 export node kind	cells	text element|table element|field element|attribute
-import node kind	cells	text element
-blank element parent	cells	root itself|text element
-attribute owner	cells	table element below the root
+import node kind without settings	cells	text element|table element|field element|attribute
+import node kind with settings or without Namespaces	cells	text element

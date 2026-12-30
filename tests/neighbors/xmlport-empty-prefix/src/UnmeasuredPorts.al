@@ -123,9 +123,100 @@ xmlport 69310 "NB31 Unused Several"
     }
 }
 
+xmlport 69311 "NB31 Several Plain Root"
+{
+    Format = Xml; Direction = Export; Encoding = UTF8; UseRequestPage = false;
+    Namespaces = "" = 'urn:lt-xn-e', ns1 = 'urn:lt-xn', ns2 = 'urn:lt-xn-2';
+    schema
+    {
+        textelement(Root)
+        {
+            textelement(C) { NamespacePrefix = ''; trigger OnBeforePassVariable() begin C := 'c'; end; }
+            textelement(D) { NamespacePrefix = 'ns2'; trigger OnBeforePassVariable() begin D := 'd'; end; }
+        }
+    }
+}
+
+xmlport 69312 "NB31 Several Shared Uri"
+{
+    Format = Xml; Direction = Export; Encoding = UTF8; UseRequestPage = false;
+    Namespaces = "" = 'urn:lt-xn-e', ns1 = 'urn:lt-xn-e', ns2 = 'urn:lt-xn-2';
+    schema
+    {
+        textelement(Root)
+        {
+            NamespacePrefix = 'ns1';
+            textelement(C) { NamespacePrefix = ''; trigger OnBeforePassVariable() begin C := 'c'; end; }
+        }
+    }
+}
+
+xmlport 69313 "NB31 Used Named Table Root"
+{
+    Format = Xml; Direction = Export; Encoding = UTF8; UseRequestPage = false;
+    Namespaces = ns1 = 'urn:lt-xn';
+    DefaultNamespace = 'urn:lt-xn-d';
+    UseDefaultNamespace = true;
+    schema
+    {
+        tableelement(Root; Integer)
+        {
+            NamespacePrefix = 'ns1'; SourceTableView = where(Number = const(1));
+            fieldelement(F; Root.Number) { NamespacePrefix = ''; }
+        }
+    }
+}
+
+xmlport 69314 "NB31 Used Import Named Root"
+{
+    Format = Xml; Direction = Import; Encoding = UTF8; UseRequestPage = false;
+    Namespaces = ns1 = 'urn:lt-xn';
+    DefaultNamespace = 'urn:lt-xn-d';
+    UseDefaultNamespace = true;
+    schema
+    {
+        textelement(Root)
+        {
+            NamespacePrefix = 'ns1';
+            textelement(C) { NamespacePrefix = ''; trigger OnAfterAssignVariable() begin Error('got %1', C); end; }
+        }
+    }
+}
+
 codeunit 69262 "NB31 Unmeasured"
 {
     Subtype = Test;
+
+    [Test]
+    procedure SeveralPlainRoot()
+    begin
+        Export(Xmlport::"NB31 Several Plain Root", '');
+    end;
+
+    [Test]
+    procedure SeveralSharedUri()
+    begin
+        Export(Xmlport::"NB31 Several Shared Uri", '');
+    end;
+
+    [Test]
+    procedure UsedNamedTableRoot()
+    begin
+        Export(Xmlport::"NB31 Used Named Table Root", '');
+    end;
+
+    [Test]
+    procedure UsedImportNamedRoot()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        OutS.WriteText('<Root><C>x</C></Root>');
+        TempBlob.CreateInStream(InS, TextEncoding::UTF8);
+        Xmlport.Import(Xmlport::"NB31 Used Import Named Root", InS);
+    end;
 
     [Test]
     procedure EntrySeveralBlank()
