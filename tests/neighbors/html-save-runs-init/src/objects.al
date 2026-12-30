@@ -1,0 +1,326 @@
+codeunit 50130 "HSI Log"
+{
+    SingleInstance = true;
+
+    var
+        Txt: Text;
+
+    procedure Add(V: Text)
+    begin
+        Txt += V + ';';
+    end;
+
+    procedure Take(): Text
+    var
+        R: Text;
+    begin
+        R := Txt;
+        Txt := '';
+        exit(R);
+    end;
+}
+
+report 50100 "HSI Rdlc"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add('rec=' + Format(CurrReport.TargetFormat()));
+            end;
+        }
+    }
+
+    rendering
+    {
+        layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        Log.Add('init');
+    end;
+
+    trigger OnPreReport()
+    begin
+        Log.Add('pre=' + Format(CurrReport.TargetFormat()));
+    end;
+
+    trigger OnPreRendering(var RenderingPayload: JsonObject)
+    begin
+        Log.Add('render=' + Format(CurrReport.TargetFormat()));
+    end;
+
+    trigger OnPostReport()
+    begin
+        Log.Add('post=' + Format(CurrReport.TargetFormat()));
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+report 50101 "HSI Legacy"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/rdlc.rdl';
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    trigger OnInitReport()
+    begin
+        Log.Add('init');
+    end;
+
+    trigger OnPreReport()
+    begin
+        Log.Add('pre');
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+report 50102 "HSI RdlcWord"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = R;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(R) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+        layout(W) { Type = Word; LayoutFile = './src/word.docx'; }
+    }
+
+    trigger OnPreReport()
+    begin
+        Log.Add('pre=' + Format(CurrReport.TargetFormat()));
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+report 50103 "HSI RdlcWord Init"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = R;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(R) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+        layout(W) { Type = Word; LayoutFile = './src/word.docx'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        Log.Add('init');
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+report 50104 "HSI Raises"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        Error('boom');
+    end;
+}
+
+report 50105 "HSI Quits"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        CurrReport.Quit();
+    end;
+}
+
+report 50106 "HSI Extended"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        Log.Add('init');
+    end;
+
+    trigger OnPreReport()
+    begin
+        Log.Add('pre=' + Format(CurrReport.TargetFormat()));
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+reportextension 50100 "HSI Ext" extends "HSI Extended"
+{
+    dataset
+    {
+    }
+}
+
+report 50107 "HSI ProcOnly"
+{
+    UseRequestPage = false;
+    ProcessingOnly = true;
+
+    trigger OnInitReport()
+    begin
+        Log.Add('init');
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+report 50108 "HSI RequestInit"
+{
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    requestpage
+    {
+        trigger OnInit()
+        begin
+            Log.Add('rpinit');
+        end;
+    }
+
+    rendering
+    {
+        layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        Log.Add('init');
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+}
+
+report 50109 "HSI NoInit"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+    }
+}
+
+table 50100 "HSI Blob"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Data; Blob) { }
+    }
+    keys
+    {
+        key(PK; "Code") { }
+    }
+}
