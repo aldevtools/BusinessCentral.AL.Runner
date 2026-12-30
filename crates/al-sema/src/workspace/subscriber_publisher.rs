@@ -14,6 +14,7 @@
 use super::{ObjKind, Workspace, eq_ns};
 use al_ir::PublisherRef;
 use al_syntax::ast;
+use al_syntax::scan::ScannedSubscriber;
 
 /// What an `[EventSubscriber]` subscribes with besides the publisher: the part of the subscription that a table twin's pick
 /// depends on (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", their TableSubscriber tests, measure a manual subscriber, an event the table declares with `[IntegrationEvent]`, and an empty element).
@@ -344,13 +345,28 @@ impl Workspace {
         }
     }
 
-    /// The objects whose events a subscriber of a scanned object with publisher name `parts`, written in `file`, is indexed under
-    /// (`Workspace::subscribers_of`, which the subscribers that are not compiled come from). Such a subscriber does not run: an
-    /// event of an object it is indexed under is refused. As the index by written name did, among the visible candidates
-    /// ([`Self::publisher_candidates`]): a plain name or an id under each of them, a qualified name under those of the written
-    /// namespace. No twin is picked here: that a subscriber that does not run leaves the other twins' events alone is not
-    /// measured.
-    pub(super) fn scanned_subscriber_publishers(&self, file: usize, kind: ObjKind, parts: &[String]) -> Vec<usize> {
+    /// The objects whose events the subscriber `sub` of a scanned object, written in `file` with an `ObjectType` of `kind`, is
+    /// indexed under (`Workspace::subscribers_of`): the compile on demand compiles the subscriber when one of these events is
+    /// raised, and a subscriber it did not compile refuses them.
+    ///
+    /// A constant with another kind's word ([`Self::publisher_by_constant`]): the object with the id, and the objects that only have
+    /// the name. The subscriber is not called for the events of those, but it must be compiled for the event load to mark them.
+    ///
+    /// Else the visible candidates ([`Self::publisher_candidates`]): a plain name or an id under each of them, a qualified name
+    /// under those of the written namespace. No twin is picked here: that a subscriber that does not run leaves the other twins'
+    /// events alone is not measured.
+    pub(super) fn scanned_subscriber_publishers(
+        &self,
+        file: usize,
+        kind: ObjKind,
+        sub: &ScannedSubscriber,
+    ) -> Vec<usize> {
+        let parts = sub.publisher.as_slice();
+        if let Some(PublisherRef::ByConstant { object, by_name }) =
+            self.publisher_by_constant(file, kind, parts, &sub.word)
+        {
+            return std::iter::once(object).chain(by_name).map(|o| o as usize).collect();
+        }
         let candidates = self.publisher_candidates(file, kind, parts);
         if parts.len() < 2 {
             return candidates;

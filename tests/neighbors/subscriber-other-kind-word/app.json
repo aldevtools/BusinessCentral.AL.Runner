@@ -8,5 +8,7 @@
   "runtime": "16.0",
   "target": "OnPrem",
   "idRanges": [{ "from": 53900, "to": 53949 }],
-  "dependencies": []
+  "dependencies": [
+    { "id": "7a1f3c20-8557-4a10-9b11-000000000006", "name": "Subscriber Other Kind Word Dep", "publisher": "alrunner", "version": "1.0.0.0" }
+  ]
 }

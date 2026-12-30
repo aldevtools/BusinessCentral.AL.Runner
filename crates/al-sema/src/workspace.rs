@@ -913,7 +913,7 @@ impl Workspace {
             let o = &self.objects[i];
             for (si, sub) in o.subscribers.iter().enumerate() {
                 let kind = ObjKind::from_keyword(&sub.publisher_kind);
-                for p in self.scanned_subscriber_publishers(o.file, kind, &sub.publisher) {
+                for p in self.scanned_subscriber_publishers(o.file, kind, sub) {
                     self.subscribers_by_publisher.entry(p).or_default().push((i, si));
                 }
                 let name = sub.publisher.join(".").to_lowercase();

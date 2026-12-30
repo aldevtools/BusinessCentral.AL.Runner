@@ -435,8 +435,7 @@ fn subscription_row(
         }
         // An event an extension of the publisher declares, in a measured cell (`ext_event_row`; events/extension-events/
         // corpus:"LT EER Rows"): Event Type and Published Function as declared, Active Yes and the blank
-        // Error Information worked out above; in an unpinned cell the same, on the cell's assumption. In the cell only
-        // Microsoft's tests measure, Active and Error Information alone.
+        // Error Information worked out above; in an unpinned cell the same, on the cell's assumption.
         None => {
             match publisher.and_then(|p| super::ext_event_row::measured(c.objects, o, manual, p, &event, &args)) {
                 // corpus:"LT EER Rows" never reads "Number of Calls" (8), and reads "Active Manual Instances" (13)
