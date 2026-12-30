@@ -2145,6 +2145,46 @@ codeunit 72213 "LT P92 SetTable"
         Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
     end;
 
+    [Test]
+    procedure RecordRef_SetTable_FilterBetweenCountedMoves()
+    // CLAIM: Changing the filter during the second Next(1) keeps main's refusal.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PrepareForwardRows(Row, 3);
+        Row.FindFirst();
+        if Row.Next(1) <> 1 then
+            Error('Expected to advance by one row.');
+        Row.SetRange(Id, 7);
+        if Row.Next(1) <> 1 then
+            Error('Expected to advance by one row.');
+        Row.SetRange(Id);
+        if Row.Id <> 7 then
+            Error('Expected the filtered row.');
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=7/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=7/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
+    [Test]
+    procedure RecordRef_SetTable_TransferFieldsFromAssignedPageXRec()
+    // CLAIM: Assigning page xRec to a local before TransferFields keeps main's refusal.
+    var
+        Row: Record "REC SetTable Pair Row";
+        Card: Page "Pair Source Card";
+        Source: Record "REC SetTable Pair Row";
+        Relay: Codeunit "REC SetTable Relay";
+    begin
+        Initialize();
+        PreparePair(Source);
+        Card.TransferAssignedPreviousTo(Row);
+        Row.SetRange(GroupKey, 'A');
+        Row.Validate(Units, 23);
+        Relay.Expect('Rec=4/A/B/3.5/23/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;xRec=4/A/B/3.5/12/2.5/X/OLD/PRIOR/7/13/4.5/BEFORE;');
+    end;
+
     local procedure PrepareForwardRows(var Row: Record "REC SetTable Pair Row"; ExtraRows: Integer)
     var
         Offset: Integer;

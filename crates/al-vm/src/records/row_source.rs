@@ -27,22 +27,29 @@ fn found(r: &Result<Value, Signal>) -> bool {
 /// read no cell has a Next that moves (a Get or Find('<') then Next), so it is `Unmeasured`.
 // Called for the seven reads of [`after_method`] only: GetBySystemId is the one read left for the last arm.
 #[allow(clippy::wildcard_enum_match_arm)]
-fn found_read(method: RecordOp, args: &[Value], prev: RowSource) -> RowSource {
+fn found_read(method: RecordOp, args: &[Value], prev: RowSource, pair_view: bool) -> RowSource {
+    let forward = if pair_view {
+        RowSource::Forward
+    } else {
+        RowSource::ForwardOutsidePair
+    };
     let direction = matches!(args, [Value::Text(w)] if matches!(w.as_str(), "+" | "-" | ">" | "<"));
     match method {
         RecordOp::Get | RecordOp::FindLast => RowSource::Measured,
-        RecordOp::FindFirst => RowSource::Forward,
-        RecordOp::FindSet if args.len() <= 1 => RowSource::Forward,
+        RecordOp::FindFirst => forward,
+        RecordOp::FindSet if args.len() <= 1 => forward,
         RecordOp::Find if matches!(args, [Value::Text(w)] if w.as_str() == "=") => RowSource::ValidationPair,
         RecordOp::Find if direction => RowSource::Measured,
         RecordOp::Next
-            if matches!(prev, RowSource::Forward | RowSource::ForwardValidationPair)
+            if pair_view
+                && matches!(prev, RowSource::Forward | RowSource::ForwardValidationPair)
                 && matches!(args, [Value::Integer(_)]) =>
         {
             RowSource::ForwardValidationPair
         }
-        RecordOp::Next if prev == RowSource::ForwardValidationPair && args.is_empty() => prev,
-        RecordOp::Next if args.is_empty() && prev == RowSource::Forward => RowSource::Forward,
+        RecordOp::Next if pair_view && prev == RowSource::ForwardValidationPair && args.is_empty() => prev,
+        RecordOp::Next if args.is_empty() && prev == RowSource::Forward => forward,
+        RecordOp::Next if args.is_empty() && prev == RowSource::ForwardOutsidePair => prev,
         _ => RowSource::Unmeasured,
     }
 }
@@ -70,7 +77,12 @@ pub(crate) fn after_method(
         | RecordOp::Next
         | RecordOp::GetBySystemId => {
             if found(r) {
-                found_read(method, args, prev)
+                // PR 3078 uses the unfiltered primary ascending view at the initial
+                // read and at every move. A later SetRange before Validate cannot
+                // recover that evidence. Ordinary plain Next still works as on main.
+                let pair_view =
+                    s.filters.is_empty() && !s.marked_only && s.key == 0 && s.ascending && s.field_descending == 0;
+                found_read(method, args, prev, pair_view)
             } else {
                 prev
             }
@@ -177,13 +189,13 @@ impl Session {
     }
 
     /// The source a copy of the record `src` (`:=`, `Record.Copy`, a record passed by value) holds: the source's, except for
-    /// the Rec of a page, whose row a page load or move left: every copy of a page's row is [`RowSource::Unmeasured`]. (No
+    /// the Rec or xRec of a page, whose row a page load or move left: every copy of a page's row is [`RowSource::Unmeasured`]. (No
     /// cell's page passes its Rec on by value: the cells that do call another object, and a page of that shape keeps main,
     /// `hand_on_page_shape.rs`.)
     pub(crate) fn row_source_carried(&self, src: &Rec) -> RowSource {
-        // No page passes: a copy keeps the source only when `src` is the Rec of no page.
+        // No page passes: a copy keeps the source only when `src` is neither Rec nor xRec of a page.
         let no_page_measures_a_copy = |_: &_| false;
-        match self.every_page_holding_rec(src, no_page_measures_a_copy) {
+        match self.every_page_holding_image(src, true, no_page_measures_a_copy) {
             true => src.borrow().row_source,
             false => RowSource::Unmeasured,
         }

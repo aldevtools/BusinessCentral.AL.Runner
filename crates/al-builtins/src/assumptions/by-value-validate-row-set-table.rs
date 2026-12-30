@@ -1,7 +1,7 @@
 ByValueValidateRowSetTable => {
     id: "by-value-validate-row-set-table",
     assumed: "An AL test validates a non-key Integer with an explicit value on a permanent, unextended table without table subscribers. OnValidate passes Rec and xRec together by value to a plain global procedure of the same instance. Each copy keeps its field image with a fresh view. The input has the ascending primary key and one group-zero Code key equality range.",
-    tests: "Corpus PR 3027, recordref-fieldref/recordref/P92SetTable.al. The pair comes from Find('='), an Integer Next that moved after FindFirst or FindSet, Rename of a measured row or same-table TransferFields from a measured permanent source outside a page. Corpus PR 3078 chains counted and plain moves from the same forward read, Rename and TransferFields. A page Rec or xRec cannot supply TransferFields. The subscriber checks both images and their views after RecordRef.SetTable.",
+    tests: "Corpus PR 3027, recordref-fieldref/recordref/P92SetTable.al. The pair comes from Find('='), an Integer Next that moved after FindFirst or FindSet, Rename of a measured row or same-table TransferFields from a measured permanent source outside a page. Corpus PR 3078 chains counted and plain moves in the same unfiltered primary ascending view as the forward read, Rename and TransferFields. A page Rec or xRec, even after assignment or Copy, cannot supply TransferFields. The subscriber checks both images and their views after RecordRef.SetTable.",
     probe: "LT P92 SetTable, RecordRef_SetTable_{FindEqual,NextTwo,FindFirstNext*,FindSetNext*,Rename,TransferFields}_KeepsBothRows.",
     awaiting: Awaiting {
         issues: &[10867],
