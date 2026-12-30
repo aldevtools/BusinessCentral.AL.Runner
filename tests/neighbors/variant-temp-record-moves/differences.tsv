@@ -113,3 +113,12 @@ P Res Tests::NamedFromVariant_GetTable_Filled	ASSUMED variant-move-keeps-table (
 P Res Tests::NamedVar_ByValueParam_NoExit_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
 P Res Tests::TernaryResults_Param_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
 P Res Tests::GetFind_Variable	PINNED corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable the same value as main, whose flag comes from the refused test before it
+P Mov Tests::Iface_Assign_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Mov Tests::Iface_CopyArray_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Mov Tests::Iface_Return_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Mov Tests::Proc_Assign_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Mov Tests::Proc_CopyArray_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Mov Tests::Proc_Element_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Mov Tests::Proc_Return_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Mov Tests::Proc_Untouched_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Mov Tests::Tern_Assign_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
