@@ -1,12 +1,16 @@
 # key	entry
 NB FO Tests::FlowFieldSetBeforeStoredField	ASSUMED filter-list-class-order (corpus PR 3085)
-NB FO Tests::MarkedOnlyWithFilterFindError	ASSUMED filter-list-class-order (corpus PR 3085)
-NB FO Tests::SystemFieldOtherThanSystemId	ASSUMED filter-list-class-order (corpus PR 3085)
+NB FO Tests::MarkedOnlyWithFilterFindError	ASSUMED filter-list-class-order (corpus PR 3097)
+NB FO Tests::SystemFieldOtherThanSystemId	ASSUMED filter-list-class-order (corpus PR 3097)
 NB FO Tests::RecordRefBooleanNumericView	PINNED corpus:"LT FRM Scalar Tests"/Filter_Bool_View
 NB FO Tests::StoredBooleanFalseNumericView	PINNED corpus:"LT FRM Scalar Tests"/Filter_Bool_View
-NB FO Tests::MarkedOnlyFindError	ASSUMED filter-list-class-order (corpus PR 3085)
-NB FO Tests::RowVersionNextToStoredField	ASSUMED filter-list-class-order (corpus PR 3085)
-NB FO Tests::SystemModifiedAtWithExtensionField	ASSUMED filter-list-class-order (corpus PR 3085)
-NB FO Tests::FormulaLessFlowFieldWithFlowFilter	ASSUMED filter-list-class-order (corpus PR 3085)
-NB FO Tests::RowVersionViewRoundTrip	ASSUMED filter-list-class-order (corpus PR 3085)
+NB FO Tests::MarkedOnlyFindError	ASSUMED filter-list-class-order (corpus PR 3097)
+NB FO Tests::RowVersionNextToStoredField	ASSUMED filter-list-class-order (corpus PR 3097)
+NB FO Tests::SystemModifiedAtWithExtensionField	ASSUMED filter-list-class-order (corpus PR 3097)
+NB FO Tests::FormulaLessFlowFieldWithFlowFilter	ASSUMED filter-list-class-order (corpus PR 3097)
+NB FO Tests::RowVersionViewRoundTrip	ASSUMED filter-list-class-order (corpus PR 3097)
+NB FO Tests::BareFlowFieldFindFirst	ASSUMED filter-list-class-order (corpus PR 3097)
+NB FO Tests::BareFlowFieldPairFindLast	ASSUMED filter-list-class-order (corpus PR 3097)
+NB FO Tests::BareFlowFieldMarkedOnlyFindSet	ASSUMED filter-list-class-order (corpus PR 3097)
+NB FO Tests::BareFlowFieldFindGreater	ASSUMED filter-list-class-order (standalone app on a local BC; no corpus case)
 NB FO Tests::UserNameFieldListsWithSystemFields	ASSUMED filter-list-class-order (corpus PR 3097)
