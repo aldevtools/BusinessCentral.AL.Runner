@@ -157,22 +157,21 @@ impl Session {
     /// `Update(false)`, and wrote to the page's table only by `Insert`, `Modify` or `Delete` of a record variable, committed or
     /// not: the page reads the row, fills from it and stays on it (the Add*, ReadRec and UpdateOnly cells of
     /// corpus-pr3052:"HLV Action Tests"; the Commit cells of corpus-pr3080:"HLC Commit Tests"). When it
-    /// deleted that row, the first of the view, the page goes to the next one (its DeleteRow cells). Every other action
+    /// deleted that row, the page goes to the next one (its DeleteRow cells, `reads_per_deletion`). Every other action
     /// has no cell.
     pub(super) fn long_view_after_action(&mut self, st: &St, mut line: FilterLine) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let (mut row, mut deleted) = (None, false);
+        let (mut row, mut deleted) = (None, None);
         if let (Some(start), Some(key)) = (line.at_call.take(), &line.cursor)
             && self.long_view_action_kept(st, &start)?
         {
-            let first_gone = start.first && self.row_by_key(&rec, key)?.is_none();
-            row = self
-                .row_to_stand_on(&rec, key)?
-                .filter(|(_, kept)| *kept || first_gone)
-                .map(|(row, kept)| {
-                    deleted = !kept;
-                    row
-                });
+            let gone = self.row_by_key(&rec, key)?.is_none();
+            if let Some((next, kept)) = self.row_to_stand_on(&rec, key)? {
+                if !kept && gone {
+                    deleted = self.reads_per_deletion(st, &start, key, &next)?;
+                }
+                row = (kept || deleted.is_some()).then_some(next);
+            }
         }
         let Some(row) = row else {
             return unsupported(UPDATE_ON_NO_ROW);
@@ -223,36 +222,59 @@ impl Session {
         (more_after && !line.moved_next && view.at >= least).then_some(ends)
     }
 
-    /// `deleted`: the page stood on the first row, the action deleted it, and `row` is the one after it. The page goes to that
-    /// row, which must be the first now, before it fills. `false`: no rule. The page stays on the row also when
-    /// the loads now reach the end of the view (corpus-pr3080:"HLC Commit Tests", the DeleteLast and DeleteRow cells of 40
-    /// rows).
+    /// The action deleted the row `current` the page stood on, and `next` is the one after it: how often the page goes to `next`
+    /// before it fills. BC applies up to 5 changes one by one, and each deletion of the row the page then stands on moves it to
+    /// the next one, which it reads. From 6 changes on it only fills (assumption `list-filter-refresh-long-view-calls`).
+    ///
+    /// `None`: no rule. The cells delete the first rows of the view in its order, write nothing else, and end on a row the
+    /// page held. Without OnAfterGetCurrRecord the page goes there once, also after other plain writes; those cells stand on
+    /// the first row.
+    fn reads_per_deletion(
+        &self,
+        st: &St,
+        start: &CallStart,
+        current: &Key,
+        next: &Rec,
+    ) -> Result<Option<usize>, Signal> {
+        const ONE_BY_ONE: usize = 5;
+        if !self.runs_row_trigger(st, "onaftergetcurrrecord") {
+            return Ok(start.first.then_some(1));
+        }
+        let Some(gone) = start.watch.as_ref().and_then(|w| w.only_deletes()) else {
+            return Ok(None);
+        };
+        let (held, next) = (held_keys(st), self.row_key(next)?);
+        let first_rows = held.get(gone.len()).is_some_and(|k| Self::same_key(k, &next))
+            && held.iter().zip(&gone).all(|(h, g)| Self::same_key(h, g));
+        let from = gone.iter().position(|k| Self::same_key(k, current));
+        Ok(from.filter(|_| first_rows).map(|from| match gone.len() <= ONE_BY_ONE {
+            true => gone.len() - from,
+            false => 0,
+        }))
+    }
+
+    /// `deleted`: the action deleted the row the page stood on, and `row` is the one after it. The page goes to that row, which
+    /// must be the first now, so many times before it fills (`reads_per_deletion`). `false`: no rule. The page stays on the row
+    /// also when the loads now reach the end of the view (corpus-pr3080:"HLC Commit Tests", the DeleteLast and DeleteRow cells
+    /// of 40 rows).
     fn long_view_read_again(
         &mut self,
         st: &St,
         line: &mut FilterLine,
         row: &Rec,
-        deleted: bool,
+        deleted: Option<usize>,
     ) -> Result<bool, Signal> {
+        // After Next and with this many rows or fewer from the row on, BC loads in blocks no rule is known for: the cells on
+        // rows 21, 22 and 23 of 41, with rows inserted above.
+        const FEW_BELOW: usize = 21;
         let mut view = self.client_view(row)?;
         view.ends = Self::loads_end_above(st, line, &view);
         let at = view.at;
-        if deleted && at > 0 {
+        if (deleted.is_some() && at > 0) || (line.moved_next && view.rows.len() - at <= FEW_BELOW) {
             return Ok(false);
         }
-        // How often the page goes to its new row before the fill: with OnAfterGetCurrRecord once per row the action deleted up
-        // to `row`, measured for 1, 2, 3 and 5 rows, and not at all from 30 rows on. In between BC changes form at a number no
-        // cell has (assumption `list-filter-refresh-long-view-calls`).
-        let mut goes = 1;
-        if deleted && self.runs_row_trigger(st, "onaftergetcurrrecord") {
-            goes = match held_keys(st).iter().position(|k| Self::same_key(k, &view.keys[at])) {
-                Some(gone @ 1..=5) => gone,
-                Some(30..) => 0,
-                _ => return Ok(false),
-            };
-        }
         Self::off_the_line(st);
-        if deleted {
+        if let Some(goes) = deleted {
             for _ in 0..goes {
                 self.client_current(st, line, &view.rows[at])?;
             }

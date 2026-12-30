@@ -41,11 +41,11 @@ impl Session {
         Ok(())
     }
 
-    /// Whether a call after such an error has a rule: a property read, or an action with a trigger, while nothing wrote to the
-    /// page's table since the error.
-    pub(super) fn call_after_error_ruled(&self, line: &FilterLine, control_call: bool) -> bool {
+    /// Whether a call after such an error has a rule: a property read, an action with a trigger, or Close, which runs no row
+    /// trigger (the Shown cells: `4close=`), while nothing wrote to the page's table since the error.
+    pub(super) fn call_after_error_ruled(&self, line: &FilterLine, measured_call: bool) -> bool {
         let untouched = |w: &Rc<TableWatch>| Self::nothing_written(w);
-        control_call && line.after_error.as_ref().is_some_and(untouched)
+        measured_call && line.after_error.as_ref().is_some_and(untouched)
     }
 
     /// Before the next action the page reads itself again as after an action, and only then come the reads that every action

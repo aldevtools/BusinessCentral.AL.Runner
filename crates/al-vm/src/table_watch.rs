@@ -1,12 +1,13 @@
 //! What was written to one table while its reader holds a watch on it, also across a Commit, which clears the write log
 //! (`OpenTx::writes`). A page watches its table while an action runs (`pages/filter_new_line/long_view.rs`). Entry points:
 //! `Session::watch_table`, `Session::note_watched_write` (by the two writers of the log, `records/stale.rs`),
-//! `Session::only_plain_writes`.
+//! `Session::only_plain_writes`, `TableWatch::only_deletes`.
 
 use crate::Session;
 use crate::records::Rec;
 use crate::state::TxWriteKind;
-use std::cell::Cell;
+use al_builtins::value::Value;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 /// One watch: it ends when its holder drops it.
@@ -17,8 +18,17 @@ pub(crate) struct TableWatch {
     own: Weak<std::cell::RefCell<al_builtins::value::RecordState>>,
     plain: Cell<bool>,
     written: Cell<bool>,
+    /// The primary keys of the rows deleted one by one, in that order. `None` once another write came.
+    deletes: RefCell<Option<Vec<Vec<Value>>>>,
     /// `Session::rollbacks_made` when it began.
     rollbacks: u64,
+}
+
+impl TableWatch {
+    /// The keys of the rows deleted since the watch began, in that order. `None`: another write came as well.
+    pub(crate) fn only_deletes(&self) -> Option<Vec<Vec<Value>>> {
+        self.deletes.borrow().clone()
+    }
 }
 
 impl Session {
@@ -29,6 +39,7 @@ impl Session {
             own: Rc::downgrade(own),
             plain: Cell::new(true),
             written: Cell::new(false),
+            deletes: RefCell::new(Some(Vec::new())),
             rollbacks: self.rollbacks_made(),
         });
         self.tx.watches.retain(|w| w.strong_count() > 0);
@@ -36,13 +47,18 @@ impl Session {
         watch
     }
 
-    /// A write of `rec` to the stored table `table`.
-    pub(crate) fn note_watched_write(&self, rec: &Rec, table: u32, kind: TxWriteKind) {
+    /// A write of `rec` to the row `pk` of the stored table `table`; a bulk write has no `pk`.
+    pub(crate) fn note_watched_write(&self, rec: &Rec, table: u32, kind: TxWriteKind, pk: &[Value]) {
         for watch in self.tx.watches.iter().filter_map(Weak::upgrade) {
             if watch.table != table {
                 continue;
             }
             watch.written.set(true);
+            let mut deletes = watch.deletes.borrow_mut();
+            match &mut *deletes {
+                Some(keys) if kind == TxWriteKind::Delete => keys.push(pk.to_vec()),
+                _ => *deletes = None,
+            }
             if !self.is_plain_write(&watch, rec, kind) {
                 watch.plain.set(false);
             }

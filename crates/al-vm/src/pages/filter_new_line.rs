@@ -299,11 +299,16 @@ impl Session {
         let on_control = matches!(control, Some(ControlTarget::Control(_)));
         let property_read = on_control && matches!(call, TestCall::Other(Editable | Enabled | Visible));
         let invokes = on_control && call == TestCall::Other(Invoke);
+        let closes = call == TestCall::Page(Close);
         let after_error_unruled =
-            line.after_error.is_some() && !self.call_after_error_ruled(&line, property_read || invokes);
-        let after_object_unruled = line.ran_object && !property_read && !invokes && call != TestCall::Page(Close);
+            line.after_error.is_some() && !self.call_after_error_ruled(&line, property_read || invokes || closes);
+        let after_object_unruled = line.ran_object && !property_read && !invokes && !closes;
         if (after_error_unruled || after_object_unruled) && !Self::call_reads_row(call) {
             return self.leave_filter_line(st);
+        }
+        // Without the error rule this call had no line to work with.
+        if line.after_error.is_some() {
+            assume(Assumption::ListFilterRefreshLongViewCalls);
         }
         if property_read && self.on_long_view(st, &line)? {
             assume(Assumption::ListFilterRefreshLongViewCalls);
@@ -709,9 +714,8 @@ impl Session {
             let served = self.long_view_filtered_again(st);
             return self.torn_down_on_error(st, served);
         }
-        let after_next = st.borrow().filter_line.as_ref().is_some_and(|l| l.moved_next);
         let measured_view = same_places(false) && now.iter().all(measured);
-        if (rows == 0 && !stays) || (rows > 0 && on_row) || (on_row && after_next) || !measured_view {
+        if (rows == 0 && !stays) || (rows > 0 && on_row) || !measured_view {
             return Ok(false);
         }
         let earlier = st.borrow_mut().filter_line.take();
