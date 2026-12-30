@@ -72,16 +72,39 @@ impl Session {
                 if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run) =>
             {
                 let t = t.to_string();
+                // Only a region set after a language makes a document (corpus PR 3087); one set before keeps main's answers.
+                let language_first = self.report.curr_report_language.is_some();
+                let was_after_language = std::mem::replace(&mut self.report.region_after_language, language_first);
                 match self.report.curr_report_language {
                     None if t == "en-US" => self.report.format_region = None,
                     None => self.report.format_region = Some(t),
                     // `en-US` after 1031, 1036 or 1033: the run goes on, the region reads back empty and Format keeps
                     // following the language (corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1033_EnUS_Run
                     // `after=... language=N region=[]`).
-                    Some(1031 | 1036 | 1033) if t == "en-US" => self.report.format_region = None,
+                    Some(l @ (1031 | 1036 | 1033)) if t == "en-US" => {
+                        // Over a region that a trigger set after a language it reads back `en-US`, every time it is set: the
+                        // region of a document, de-DE under 1031, or an `en-US` kept so (corpus PR 3087, BC 28.5 standalone
+                        // app). `region()` formats as none.
+                        let keeps = was_after_language
+                            && !self.report.region_property
+                            && self.report.format_region.as_deref().is_some_and(|previous| {
+                                al_builtins::format::document_region(previous).is_some()
+                                    || previous == "en-US"
+                                    || (previous == "de-DE" && l == 1031)
+                            });
+                        if keeps {
+                            al_builtins::assumptions::assume(
+                                al_builtins::assumptions::Assumption::ReportDocumentCulturePairs,
+                            );
+                        }
+                        self.report.format_region = keeps.then_some(t);
+                    }
                     // `de-DE` after `CurrReport.Language := 1031` (corpus:report:"LT PnC Rpt Lang"/OnPreReport `region1:de-DE`), and the pairs of
-                    // `language_region_pinned`: the region is kept and reads back.
-                    Some(l) if language_region_pinned(l, &t) => self.report.format_region = Some(t),
+                    // `language_region_pinned` and of `document_pair`: the region is kept and reads back.
+                    Some(l) if language_region_pinned(l, &t) || al_builtins::format::document_pair(l, &t) => {
+                        self.report.format_region = Some(t.clone());
+                        al_builtins::format::in_document(&t, self);
+                    }
                     Some(l) => {
                         return unsupported(format!(
                             "CurrReport.FormatRegion := '{t}' after CurrReport.Language := {l} (only 'en-US' after 1031, 1036 and 1033 and the pairs BdRegionTests.al measures are pinned)"
@@ -134,7 +157,12 @@ impl Session {
                 || (self.report.region_property && self.report.region_in_init.is_none()) =>
             {
                 // `en-US` as the property reads back empty (corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat `region=[]`).
-                let region = self.report.format_region.clone().filter(|r| r != "en-US");
+                let property = self.report.region_property;
+                let region = self
+                    .report
+                    .format_region
+                    .clone()
+                    .filter(|r| !(property && r == "en-US"));
                 Ok(Value::Text(region.unwrap_or_default().into()))
             }
             // The region a SaveAs got from its variable reads back in its triggers (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE

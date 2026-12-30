@@ -6,6 +6,7 @@
 
 mod date_forms;
 mod datetime_forms;
+mod document_date;
 mod duration;
 mod enum_text;
 mod filter_text;
@@ -2310,6 +2311,9 @@ fn evaluate_with_max(
         }
         return crate::json::evaluate_array(c, &mut a[0], &text);
     }
+    if let Some(done) = document_date::read(c, &mut a[0], &text, number, place) {
+        return done;
+    }
     if matches!(&a[0], Value::Date(..))
         && let Some(read) = closing_in_language(c, &text, (a.len() > 2).then_some(number))
     {
@@ -2333,7 +2337,7 @@ fn evaluate_with_max(
         Value::Integer(_) => filter_text::or_rejected(c, place, &text, integer(&text, number))?,
         Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
         Value::Decimal(_) => {
-            let read = decimal(&text, number).map(|read| inside_range(read, &text));
+            let read = document_date::decimal(c, &text, number);
             filter_text::or_rejected(c, place, &text, read)?
         }
         Value::Duration(_) => duration(&text, number, c.language())?,
