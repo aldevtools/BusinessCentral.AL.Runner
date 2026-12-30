@@ -52,6 +52,15 @@ fn keyed(op: Group1Op) -> bool {
     }
 }
 
+/// `expr` filters one value: SetRange with one value and SetRecFilter write a range with two equal ends.
+fn one_value(expr: &FilterExpr) -> bool {
+    match expr {
+        FilterExpr::Eq(_) | FilterExpr::RangeSame(_) => true,
+        FilterExpr::Range(Some(a), Some(b)) => al_builtins::value_codec::same_stored(a, b),
+        _ => false,
+    }
+}
+
 /// `r` holds a row it read, whether the row passes its filters or not. A temporary row has no row version, so there the
 /// Get says it, until a `Clear`.
 fn holds_read_row(r: &RecordState) -> bool {
@@ -203,6 +212,13 @@ impl Session {
             }
             _ => {}
         }
+        if matches!(
+            op,
+            Group1Op::Record(RecordOp::Truncate) | Group1Op::RecordRef("Truncate")
+        ) && !self.truncate_measured(rec, e)
+        {
+            return Some("Truncate under such a filter".to_string());
+        }
         if e.temporary_not_at_clears.is_some() {
             return Some("the filter is the '<>@' a temporary record set".to_string());
         }
@@ -217,6 +233,22 @@ impl Session {
             return Some("CopyFilter in filter group 1 of a field the filter is on".to_string());
         }
         None
+    }
+
+    /// Truncate reads the set `e`: one value on each of its fields, all stored Integer fields (cells T_View_B and T_Range_B of
+    /// issue 12500). BC stops with a CLR exception under a set of another kind (cell Truncate: a stored Enum, a FlowFilter, a
+    /// Lookup and an Exist FlowField set in one test, which does not say which of the four stopped it).
+    fn truncate_measured(&self, rec: &Rec, e: &Entry) -> bool {
+        let Ok(t) = self.table(rec) else {
+            return false;
+        };
+        e.filters.iter().all(|f| {
+            let stored_integer = t
+                .fields
+                .get(f.field)
+                .is_some_and(|d| d.stored && d.ty == RtType::Integer);
+            stored_integer && one_value(&f.expr)
+        })
     }
 
     /// `rec` holds no row that passes its filters, and it is not a measured record: one without filters of its own whose
@@ -428,15 +460,12 @@ impl Session {
     /// `rec`, a database record that did not hold the set of views of its table ([`MadeIn::View`]), ran SetRange or SetFilter
     /// on `field` in group 1, which replaced the filter of that field (cells O_View_*). The set is `rec`'s from now on. The
     /// write is marked where the views left a filter on another field; else the table is as it is without the views.
-    /// A call that took a filter back is not measured there: it ends the set, and every variable keeps its own filters.
-    pub(super) fn field_written_over_views(&mut self, rec: &Rec, table: u32, field: usize) {
-        let (own, filtered) = {
-            let r = rec.borrow();
-            let filtered = r.filters.iter().any(|f| f.group == 1 && f.field == field);
-            (group1_signature(&r), filtered)
-        };
+    /// A call that takes a filter back leaves the filters of the other fields (cell T_RecRemove). Where it took the last one
+    /// back, which is not measured, it ends the set, and every variable keeps its own filters.
+    pub(super) fn field_written_over_views(&mut self, rec: &Rec, table: u32) {
+        let own = group1_signature(&rec.borrow());
         let sets = &mut self.global_group1.filters.by_table;
-        if !filtered {
+        if sets.get(&table).is_some_and(Entry::taken_back) {
             sets.remove(&table);
         } else if let Some(e) = sets.get_mut(&table)
             && e.signature != own

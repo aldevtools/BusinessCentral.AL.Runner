@@ -823,8 +823,8 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
         }
         self.write_group1((table, rec), method, (by_record, by_another), set)?;
-        if over_views && let Group1Set::Field(field) = set {
-            self.field_written_over_views(rec, table, field);
+        if over_views {
+            self.field_written_over_views(rec, table);
         }
         Ok(r)
     }

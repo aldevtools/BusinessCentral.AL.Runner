@@ -632,6 +632,31 @@ codeunit 70963 G
         View(A); C.Copy(A); A.FilterGroup(1); A.SetRange(Id); A.FilterGroup(0);
         B.FilterGroup(1); B.SetRange(Tag, 1); B.FilterGroup(0); exit(Ids() * 10 + A.Count());
     end;
+
+    procedure ViewOfTwoThenOtherTakesOneBack(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetView('where(Id=filter(2..4),Tag=const(1))'); A.FilterGroup(0);
+        B.FilterGroup(1); B.SetRange(Tag); B.FilterGroup(0); exit(Ids() * 10 + B.Count());
+    end;
+
+    procedure TruncateUnderOneInteger(): Integer
+    var R: Record "LT G1 Plain";
+    begin
+        Seed(); SetTag(); R.Truncate(); exit(Left());
+    end;
+
+    procedure TruncateUnderOneIntegerView(): Integer
+    var A: Record "LT G1 Plain"; R: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetView('where(Tag=filter(1))'); A.FilterGroup(0); R.Truncate(); exit(Left());
+    end;
+
+    local procedure Left() N: Integer
+    var R: Record "LT G1 Plain"; I: Integer;
+    begin
+        for I := 1 to 4 do if R.Get(I) then N := N * 10 + I;
+    end;
 }
 "#;
 
@@ -654,13 +679,22 @@ fn a_filter_of_another_variable_joins_a_set_of_views() {
         ("ViewThenOtherSetRange", 31),    // cells O_View_SRother_*
         ("ViewThenOtherSetFilter", 31),   // cells O_View_SFother_*
         ("ViewThenOtherRefSetRange", 31), // cell T_RefSRother
+        // The view has a filter on Id and on Tag; SetRange(Tag) takes back that one only.
+        ("ViewOfTwoThenOtherTakesOneBack", 2343), // cell T_RecRemove
     ] {
         flagged_in_other(p, want);
     }
 }
 
-// SetRange(Field) on a set only views made keeps the runner's old answer: every variable has its own filters again, and
-// the run has no mark.
+// Truncate deletes the rows of a set on one value of a stored Integer field, rows 1 and 3 (cells T_Range_B, T_View_B).
+#[test]
+fn truncate_of_another_variable_deletes_the_rows_of_an_integer_set() {
+    flagged_in_other("TruncateUnderOneInteger", 24);
+    flagged_in_other("TruncateUnderOneIntegerView", 24);
+}
+
+// SetRange(Field) that takes back the last filter of a set only views made keeps the runner's old answer: every variable
+// has its own filters again, and the run has no mark.
 #[test]
 fn a_filter_taken_back_ends_a_set_of_views() {
     for (p, want) in [("ViewThenOtherTakesBack", 12343), ("ViewCopiedThenTakenBack", 132)] {
