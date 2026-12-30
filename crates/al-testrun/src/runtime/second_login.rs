@@ -5,7 +5,7 @@
 //! after the codeunit asks [`keep_first`], which puts the first run's result back for a test whose second run fails it.
 //! Entry points: [`run_codeunit`], [`keep_first`].
 
-use super::run::{Observer, run_codeunit_inner};
+use super::run::{Observer, not_run_reason, run_codeunit_inner};
 use super::{Outcome, Scratch, UnitOutcomes, test_reads::Reads};
 use crate::isolation::TestIsolation;
 use crate::login::LoginRun;
@@ -126,16 +126,19 @@ fn again(first: &Scratch) -> Scratch {
 }
 
 impl Scratch {
-    /// Whether this is the second run of its codeunit.
+    /// Whether this is the second run of its codeunit: it reports no event, coverage or profile, and leaves nothing for a
+    /// later codeunit.
     pub(super) fn is_second(&self) -> bool {
         self.login_run == LoginRun::MicrosoftAfterHolderRefused
     }
 
-    /// Notes test `name`, refused for `why`, when it read a SingleInstance codeunit a partner login subscriber changed.
-    pub(super) fn note_holder_refused(&mut self, name: &str, why: &Refusal) {
+    /// The reason of test `name`, refused for `why` while it ran; noted when the test read a SingleInstance codeunit a
+    /// partner login subscriber changed.
+    pub(super) fn refused_test(&mut self, name: &str, why: Refusal) -> String {
         if why.key() == CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN.key() {
             self.holder_refused.push(name.to_string());
         }
+        not_run_reason(why)
     }
 }
 

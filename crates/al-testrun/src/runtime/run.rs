@@ -1354,8 +1354,7 @@ pub(super) fn run_codeunit_inner(
                             Err(Signal::Unsupported(r)) => {
                                 let part = Part::of_test(case.is_some());
                                 crate::stopped_state::roll_back_refused_test(session, carried, part);
-                                scratch.note_holder_refused(&name, &r);
-                                Outcome::NotRun(not_run_reason(r))
+                                Outcome::NotRun(scratch.refused_test(&name, r))
                             }
                             Err(other) => Outcome::Fail(format!("unexpected signal {}", other.describe())),
                         };
@@ -1591,7 +1590,6 @@ pub(super) fn run_codeunit_inner(
     scratch.note_ended(ends.get());
     scratch.singles_out = ended(&mut session, lowered, object, times, execute, scratch);
     let out = match ran {
-        // Nothing a later codeunit starts from comes from the second run (`second_login.rs`).
         Ok(out) if !scratch.is_second() => out,
         Ok(early) | Err(early) => return early,
     };
@@ -2262,7 +2260,7 @@ fn watched_stops(execute: bool) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
 /// The reason of a test refused with `r`. When the runner stopped this test (`al_vm::STOPPED`): the run's memory limit
 /// when the run stopped there, else "cancelled" when the run was cancelled (al-runner issue 10247). Any other refusal,
 /// a runtime panic among them, keeps its own reason.
-fn not_run_reason(r: Refusal) -> String {
+pub(super) fn not_run_reason(r: Refusal) -> String {
     match crate::events::halted() {
         Some(why) if r == al_vm::STOPPED => why,
         _ if r == al_vm::STOPPED && crate::events::cancelled() => "cancelled".into(),

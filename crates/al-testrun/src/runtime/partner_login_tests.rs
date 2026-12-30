@@ -160,15 +160,24 @@ fn run_apps(sys: &str, partner: &str, tests: &str) -> OutcomesAndHits {
 }
 
 // Al-runner issue 10624, the refused test after and before one that sees nothing of the login: only the refused one takes
-// its result, and the entry, from the second run.
+// its result, and the entry, from the second run, with what the login of that run relied on. The other one keeps the first
+// run's marks: after the refused test, that it ran after it (ADR-083 decision 1).
 #[test]
 fn only_the_test_refused_on_a_partner_holder_comes_from_the_second_run() {
-    for tests in [[READS_NOTHING, READS_LAZY], [READS_LAZY, READS_NOTHING]] {
+    let orders: [(_, &[&str]); 2] = [
+        ([READS_NOTHING, READS_LAZY], &[]),
+        ([READS_LAZY, READS_NOTHING], &[RAN]),
+    ];
+    for (tests, nothing) in orders {
         let (o, hits) = run_lazy("", &tests);
         assert_eq!(o.len(), 2, "{o:?}");
         assert!(o.iter().all(|(_, o)| *o == Outcome::Pass), "{o:?}");
-        assert_eq!(marks(&hits, "Reads"), ["partner-login-through-microsoft"], "{hits:?}");
-        assert!(marks(&hits, "Nothing").is_empty(), "{hits:?}");
+        assert_eq!(
+            marks(&hits, "Reads"),
+            ["install-company-triggers-all-apps", "partner-login-through-microsoft"],
+            "{hits:?}"
+        );
+        assert_eq!(marks(&hits, "Nothing"), nothing, "{hits:?}");
     }
 }
 
