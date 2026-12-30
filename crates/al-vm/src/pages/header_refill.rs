@@ -8,6 +8,12 @@ use super::*;
 /// What a measured header refill was before its OnValidate ran.
 #[derive(Debug, Clone)]
 pub struct HeaderRefill {
+    /// The control the SetValue writes.
+    idx: usize,
+    /// The row the client stood on is read once more before the OnValidate.
+    pre_read: bool,
+    /// Renames of the session when the OnValidate began.
+    renames: u64,
     /// The keys of the rows the client held: the whole view.
     held: Vec<Vec<Value>>,
     /// The row the client stood on, as an index into `held`.
@@ -37,6 +43,11 @@ impl Session {
             || ctl.trigger("onvalidate").is_none()
             || self.in_repeater(st, idx)
             || self.has_tree_repeater(st)
+            // A control the client may not write: the SetValue fails, and what BC reads before that is not measured.
+            || ctl.props.iter().any(|(name, value)| {
+                ["editable", "enabled", "visible"].iter().any(|p| name.eq_ignore_ascii_case(p))
+                    && !matches!(value, ir::PropVal::Lit(v) if v.trim().eq_ignore_ascii_case("true"))
+            })
         {
             return Ok(());
         }
@@ -67,21 +78,44 @@ impl Session {
         let Some(at) = held.iter().position(|k| Self::same_key(k, &now)) else {
             return Ok(());
         };
-        if step == Step::SetFromUnreadNext
-            && held.len() >= 2
+        // Measured places: the first or second row, or the third of three
+        // (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H3_S3_All2_First_UpdF_Shows101Of2Rows). With no test move the
+        // client stands on the first: a row OnOpenPage left Rec on is not measured.
+        let measured = at == 0 || (step != Step::SetFromOpen && (at == 1 || (at == 2 && held.len() == 3)));
+        if !measured {
+            return Ok(());
+        }
+        let pre_read = step == Step::SetFromUnreadNext
+            && at > 0
             && !self.declares(st, "onaftergetcurrrecord")
-            && !self.stands_on_first_held_row(st)?
-        {
+            && !self.stands_on_first_held_row(st)?;
+        let start = HeaderRefill {
+            idx,
+            pre_read,
+            renames: 0,
+            held,
+            at,
+            writes: 0,
+            saves: 0,
+            dropped_update: None,
+        };
+        st.borrow_mut().header_refill = Some(start);
+        Ok(())
+    }
+
+    /// Right before the OnValidate of the control `start_header_refill` noted, the typed value accepted: the read of the
+    /// client's row before it, and what the page held of writes then.
+    pub(super) fn begin_header_refill_trigger(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let Some(mut start) = st.borrow().header_refill.clone().filter(|s| s.idx == idx) else {
+            return Ok(());
+        };
+        if start.pre_read {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
             self.populate_current(st)?;
         }
-        let start = HeaderRefill {
-            held,
-            at,
-            writes: self.write_mark().0,
-            saves: st.borrow().saves_asked,
-            dropped_update: None,
-        };
+        start.writes = self.write_mark().0;
+        start.saves = st.borrow().saves_asked;
+        start.renames = self.xrec_operation.renames;
         st.borrow_mut().header_refill = Some(start);
         Ok(())
     }
@@ -101,9 +135,16 @@ impl Session {
     /// (G_Fld_Edit_AGR_H2_S2_Kept_First_UpdF_Shows20Of2Rows, G_Fld_Edit_AGR_H2_S2_Kept_First_NoUpd_Shows20Of2Rows,
     /// G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT_Shows20Of2Rows), and with `Update(false)` also two with the client on the first
     /// or three with the client on the second (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
-    /// G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows). A trigger that runs `CurrPage.SaveRecord` is read as before.
+    /// G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows). Kept rows only in Edit mode, with both row triggers too
+    /// (corpus-pr3044:"PGWR Gone BOTH Tests" G_Fld_Edit_BOTH_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
+    /// G_Fld_Edit_BOTH_H2_S2_Kept_First_UpdT_Shows20Of2Rows, G_Fld_Edit_BOTH_H3_S2_Kept_First_UpdF_Shows20Of3Rows).
+    /// A trigger that runs `CurrPage.SaveRecord` or renames a row is read as before.
     fn header_refilled_rows(&mut self, st: &St, start: &HeaderRefill) -> Result<Option<RefilledRows>, Signal> {
-        if start.saves != st.borrow().saves_asked || !self.is_plain_refill_worksheet(st)? {
+        // A Rename in the trigger: not measured.
+        if start.saves != st.borrow().saves_asked
+            || start.renames != self.xrec_operation.renames
+            || !self.is_plain_refill_worksheet(st)?
+        {
             return Ok(None);
         }
         let rec = self.page_rec(st);
@@ -122,7 +163,10 @@ impl Session {
         }
         let place = (start.held.len(), start.at);
         let measured = place == (2, 1) || (start.dropped_update == Some(false) && matches!(place, (2, 0) | (3, 1)));
-        let kept = measured && rows.len() == start.held.len() && start.held.iter().all(|k| position(k).is_some());
+        let kept = measured
+            && st.borrow().mode == super::state::PageMode::Edit
+            && rows.len() == start.held.len()
+            && start.held.iter().all(|k| position(k).is_some());
         match position(&start.held[start.at]) {
             Some(at) if kept && self.every_row_written(st, &rows, start.writes)? => Ok(Some((rows, Some(at)))),
             _ => Ok(None),

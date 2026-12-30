@@ -25,3 +25,5 @@ how kept rows are written	modified	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edi
 kept held rows/client row	2/2	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_Kept_First_UpdF_Shows20Of2Rows
 kept held rows/client row	2/1	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows
 kept held rows/client row	3/2	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows
+kept row triggers	AGR	corpus-pr3044:"PGWR Gone AGR Tests"/G_Fld_Edit_AGR_H2_S2_Kept_First_UpdF_Shows20Of2Rows
+kept row triggers	BOTH	corpus-pr3044:"PGWR Gone BOTH Tests"/G_Fld_Edit_BOTH_H2_S2_Kept_First_UpdF_Shows20Of2Rows

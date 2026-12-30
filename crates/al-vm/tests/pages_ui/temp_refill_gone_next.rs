@@ -207,3 +207,75 @@ fn a_header_refill_with_the_same_keys_and_update_true_reads_no_row_twice() {
     let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
     assert_eq!(got.split('|').next(), Some("R20;T;E;R20;R10;"));
 }
+
+/// Three rows written back with the client on the second (corpus-pr3044:"PGWR Gone AGR Tests"
+/// G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows), and without `CurrPage.Update` main's reads.
+#[test]
+fn three_kept_rows_are_served_only_after_update_false() {
+    let three = "Insert(10);\n        Insert(20);\n        Insert(30);";
+    let back = "Insert(10);\n                    Insert(20);\n                    Insert(30);";
+    let src = PAGE
+        .replace("Insert(10);\n        Insert(20);", three)
+        .replace(NEW_KEYS, back)
+        .replace(
+            "        Log.Take();\n        Ws.Zone",
+            "        Ws.Next();\n        Log.Take();\n        Ws.Zone",
+        );
+    let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
+    assert_eq!(got.split('|').next(), Some("R20;T;E;R20;R20;R30;R20;R10;"));
+    let no_update = src.replace("CurrPage.Update(false);", "");
+    let got = al_testkit::text(al_testkit::run_in(&no_update, "C", "Go"));
+    assert_eq!(got.split('|').next(), Some("R20;T;E;"));
+}
+
+/// A row OnOpenPage left Rec on, with no test move: main's reads.
+#[test]
+fn gate_a_client_on_a_row_the_open_positioned_keeps_main() {
+    let got = with_rows(
+        "Insert(10);\n        Insert(20);\n        if Rec.FindLast() then;\n        exit;",
+        "Rec.Reset();\n                    Rec.DeleteAll();\n                    Insert(101);\n                    Insert(102);",
+    );
+    assert_eq!(got, "T;E;R101;");
+}
+
+/// Not measured: main's reads.
+#[test]
+fn gate_a_header_trigger_that_renames_every_row_keeps_main() {
+    let got = with_rows(
+        "Insert(10);\n        Insert(20);",
+        "Rec.Get(10);\n                    Rec.Rename(101);\n                    Rec.Get(20);\n                    Rec.Rename(102);\n                    Rec.FindFirst();",
+    );
+    assert_eq!(got, "T;E;R101;");
+}
+
+/// Not measured: main's reads.
+#[test]
+fn gate_kept_rows_of_a_view_page_keep_main() {
+    let src = PAGE
+        .replace(NEW_KEYS, "Insert(10);\n                    Insert(20);")
+        .replace("Ws.OpenEdit();", "Ws.OpenView();");
+    let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
+    assert_eq!(got.split('|').next(), Some("T;E;R10;"));
+}
+
+/// A SetValue the client may reject reads nothing first: a value that is no Integer, and a control that declares
+/// `Editable = false`.
+#[test]
+fn a_rejected_header_set_from_a_later_row_reads_nothing() {
+    let rejected = PAGE
+        .replace("Ws.Zone.SetValue('X');", "asserterror Ws.Zone.SetValue('X');")
+        .replace(
+            "        Log.Take();\n        asserterror",
+            "        Ws.Next();\n        Log.Take();\n        asserterror",
+        );
+    let typed = rejected.replace("Zone: Code[10];", "Zone: Integer;");
+    let read_only = rejected.replace("asserterror ", "").replace(
+        "field(Zone; Zone)\n            {",
+        "field(Zone; Zone)\n            {\n                Editable = false;",
+    );
+    for src in [typed, read_only] {
+        assert!(src.contains("Ws.Next();") && src != rejected);
+        let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
+        assert!(!got.starts_with("R20;"), "no read before the SetValue: {got}");
+    }
+}

@@ -1053,6 +1053,7 @@ impl Session {
             true => self.stored_before_validation(st, ctl.trigger("onvalidate").is_some()),
             false => Ok(None),
         };
+        self.begin_header_refill_trigger(st, idx)?;
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
         let typed_from = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
