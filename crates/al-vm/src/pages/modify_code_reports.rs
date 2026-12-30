@@ -273,11 +273,30 @@ impl Session {
         // A lock of the test before the action stops the report run, which no cell has.
         let no_report_handler = !answered(&[UiKind::RequestPage, UiKind::Report]) && !self.tx.open.locks.any();
         let no_dialog_handler = !answered(&[UiKind::Message, UiKind::Confirm, UiKind::StrMenu]);
+        let as_named = !self.report_may_be_substituted();
         roots.into_iter().enumerate().all(|(i, root)| {
             let code = engine.modify_code(root);
             // No cell runs a report in a subscriber.
-            code.read && (!code.dialog || no_dialog_handler) && (!code.report || no_report_handler && i < triggers)
+            code.read
+                && (!code.dialog || no_dialog_handler)
+                && (!code.report || no_report_handler && as_named && i < triggers)
         })
+    }
+
+    /// Whether a subscriber can put another report in the place of the one the code names: then the report read is not the
+    /// report that runs. Microsoft's subscriber of `SubstituteReport` (ReportManagement) ran in every cell, and only raises
+    /// its own event.
+    fn report_may_be_substituted(&self) -> bool {
+        let engine = self.engine();
+        let events = &engine.events;
+        let platform = (crate::events::REPORTING_TRIGGERS, "substitutereport".to_string());
+        let management = ("reportmanagement".to_string(), "onaftersubstitutereport".to_string());
+        let can_run = |object: usize, manual: bool| {
+            !self.of_microsoft_app(engine.program.objects[object].app) && (!manual || self.is_bound_object(object))
+        };
+        events.missing.contains_key(&platform)
+            || (events.subscribers.get(&platform).into_iter().flatten()).any(|s| can_run(s.object, s.manual))
+            || (events.unraised.get(&management).into_iter().flatten()).any(|u| can_run(u.object, u.manual))
     }
 
     /// Whether a report start in the save before an action goes on. `modify_code_read` let only these starts through.

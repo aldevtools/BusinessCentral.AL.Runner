@@ -212,6 +212,27 @@ codeunit 50141 "Cut Way Tests"
         Done(Row.Txt);
     end;
 
+    // A subscriber puts another report in the place of the one the modify code names.
+    [Test]
+    procedure SubstitutedReportOnly()
+    var
+        Row: Record "Cut W Subst";
+        P: TestPage "Cut W Subst";
+        O: TestPage "Cut Other Card";
+        Substitute: Codeunit "Cut Substitute";
+    begin
+        BindSubscription(Substitute);
+        Row.Id := 1;
+        Row.Insert();
+        Opened(O);
+        P.OpenEdit();
+        P.TxtF.SetValue('typed');
+        Acted(O);
+        P.Close();
+        Row.Get(1);
+        Done(Row.Txt);
+    end;
+
     [RequestPageHandler]
     procedure CancelRequest(var RequestPage: TestRequestPage "Cut Rep")
     begin
@@ -223,6 +244,58 @@ codeunit 50141 "Cut Way Tests"
     begin
         Report.RunModal(Report::"Cut Rep");
     end;
+}
+
+report 50150 "Cut W Plain"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+}
+
+report 50151 "Cut W Substituting"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    var
+        Ways: Codeunit "Cut Ways";
+    begin
+        Ways.Step('substitute ran');
+    end;
+}
+
+codeunit 50152 "Cut Substitute"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
+    local procedure Substitute(ReportId: Integer; var NewReportId: Integer)
+    begin
+        if ReportId = Report::"Cut W Plain" then
+            NewReportId := Report::"Cut W Substituting";
+    end;
+}
+
+table 50149 "Cut W Subst"
+{
+    fields { field(1; Id; Integer) { } field(2; Txt; Text[30]) { } }
+    keys { key(PK; Id) { } }
+
+    trigger OnModify()
+    var
+        Ways: Codeunit "Cut Ways";
+    begin
+        Ways.Hit();
+        Report.RunModal(Report::"Cut W Plain");
+    end;
+}
+
+page 50149 "Cut W Subst"
+{
+    PageType = Card;
+    SourceTable = "Cut W Subst";
+    layout { area(Content) { field(TxtF; Rec.Txt) { ApplicationArea = All; } } }
 }
 
 table 50141 "Cut W Event"
