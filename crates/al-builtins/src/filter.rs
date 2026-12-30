@@ -421,7 +421,9 @@ fn filter_upper(s: &str) -> Result<String, String> {
     if crate::ops::turkic_code() && s.contains('i') {
         return Err("a Code filter value with `i` under Turkish or Azerbaijani (not pinned)".into());
     }
-    Ok(s.to_uppercase())
+    // As a Code holds it: `ß` stays `ß` in a bound (corpus PR 3114, "Filter Collation Letters" CodeExpansionRanges, assumption
+    // `latin-accent-order`).
+    Ok(crate::ops::upper_code_plain(s))
 }
 
 /// A Duration filter value (al-runner issue 7388; corpus:"Test FieldRef Filter" FieldRef_SetFilter_Zero_Duration,

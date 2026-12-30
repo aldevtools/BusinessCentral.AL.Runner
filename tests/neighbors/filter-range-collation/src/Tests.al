@@ -259,6 +259,19 @@ codeunit 79700 "FRC Tests"
     end;
 
     [Test]
+    procedure RangeSharpS_CodeBoundKeepsSharpS()
+    var
+        R: Record "FRC Row";
+    begin
+        // A Code holds `ß` as `ß`, so a range bound does too; `SS` is another value.
+        Seed('ß|SS');
+        R.SetFilter(C, 'ß..ß');
+        Same('count', Format(R.Count()), '1');
+        R.FindFirst();
+        Same('value', R.C, 'ß');
+    end;
+
+    [Test]
     procedure Operator_AccentsStayRefused()
     var
         A: Text;
