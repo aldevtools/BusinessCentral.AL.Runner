@@ -91,6 +91,7 @@ mod permission_execute_triggers;
 mod permission_license;
 mod permission_no_match_reads;
 mod permission_open_page_named_grant;
+mod permission_page_open_read;
 mod permission_probed_1403;
 mod permission_read_write;
 mod permission_report_after_denial;

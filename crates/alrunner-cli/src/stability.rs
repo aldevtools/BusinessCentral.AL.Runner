@@ -646,7 +646,7 @@ fn xml(s: &str) -> String {
             '>' => o.push_str("&gt;"),
             '"' => o.push_str("&quot;"),
             '\'' => o.push_str("&apos;"),
-            c if (c as u32) < 0x20 && c != '\n' && c != '\t' && c != '\r' => {}
+            c if al_testrun::junit::xml_forbidden(c) => {}
             c => o.push(c),
         }
     }
@@ -765,6 +765,12 @@ mod tests {
     fn plan_of(text: &str) -> Plan {
         let cfg = stability::parse_config(text).unwrap();
         Plan::new(&cfg, "29.0-w1", None, 7, 7, 1000, "sha256:x".into(), "test".into()).unwrap()
+    }
+
+    #[test]
+    fn the_junit_text_drops_what_xml_forbids() {
+        // Issue 8740.
+        assert_eq!(xml("a\u{ffff}b\u{fffe}c\u{1}d\te"), "abcd\te");
     }
 
     #[test]

@@ -578,8 +578,8 @@ items 18-27 except 21's version-specific runtime behavior, see below), unit test
 - **A lone cell always starts**, whatever the free memory: waiting for memory with nothing running would never end,
   and one cell at a time is the run without `--matrix-parallel`. The peak of a cell is the child's `VmHWM` (Linux
   only; the .NET helper is not counted); `ALRUNNER_MATRIX_FREE_MB` replaces the free memory for the tests.
-- **Flagged passes in the JSON.** The v2 document's test rows get `flagged: true` on a pass that ran through an
-  unprobed assumption (additive), so the matrix report can show `PASS*`.
+- **Flagged rows in the JSON.** The v2 document's test rows get `flagged: true` on any test that ran through an
+  unprobed assumption, whatever its outcome (additive), so the matrix report can show `PASS*` for a flagged pass.
 - **"Differs" keys.** A test of the run's own is (codeunit, test); a source test also has the source and, for
   `microsoft`, the test app. Pass versus not run is counted on its own line; failing everywhere with different texts
   differs.
