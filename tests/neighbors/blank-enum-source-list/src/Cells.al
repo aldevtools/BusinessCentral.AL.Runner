@@ -129,6 +129,49 @@ page 77363 "BEPV Card Repeater"
         PlainVar: Enum "BEPV Choice";
 }
 
+page 77364 "BEPV Card Beside Repeater"
+{
+    PageType = Card;
+    SourceTable = "BEPV Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Plain; PlainVar) { }
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { }
+            }
+        }
+    }
+
+    var
+        PlainVar: Enum "BEPV Choice";
+}
+
+report 77360 "BEPV Request Repeater"
+{
+    ProcessingOnly = true;
+
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                repeater(Rows)
+                {
+                    field(Plain; PlainVar) { ApplicationArea = All; }
+                }
+            }
+        }
+    }
+
+    var
+        PlainVar: Enum "BEPV Choice";
+}
+
 codeunit 77360 "BEPV Tests"
 {
     Subtype = Test;
@@ -171,6 +214,20 @@ codeunit 77360 "BEPV Tests"
     begin
         TP.OpenEdit();
         TP.Plain.SetValue(' ');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestHandler')]
+    procedure RequestPageRepeater()
+    begin
+        Report.Run(Report::"BEPV Request Repeater");
+    end;
+
+    [RequestPageHandler]
+    procedure RequestHandler(var Page: TestRequestPage "BEPV Request Repeater")
+    begin
+        Page.Plain.SetValue(' ');
+        Page.OK().Invoke();
     end;
 
     [Test]
@@ -264,6 +321,15 @@ codeunit 77360 "BEPV Tests"
     procedure RepeaterOfACard()
     var
         TP: TestPage "BEPV Card Repeater";
+    begin
+        TP.OpenEdit();
+        TP.Plain.SetValue(' ');
+    end;
+
+    [Test]
+    procedure CardBesideARepeater()
+    var
+        TP: TestPage "BEPV Card Beside Repeater";
     begin
         TP.OpenEdit();
         TP.Plain.SetValue(' ');

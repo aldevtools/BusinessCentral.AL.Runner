@@ -53,9 +53,13 @@ impl Session {
         use al_ir::PageType;
         let hosted = st.borrow().host.is_some();
         let fits = match self.page_type(st) {
-            Some(PageType::Card | PageType::List) => !hosted,
-            Some(PageType::StandardDialog) => !hosted && !self.has_source(st),
-            Some(PageType::Other(t)) if t == "cardpart" || t == "listpart" => hosted && !self.has_source(st),
+            // A repeater is measured on a list with a source table, so a page of another shape with one is refused.
+            Some(PageType::Card) => !hosted && !self.is_list(st),
+            Some(PageType::List) => !hosted && (!self.is_list(st) || self.has_source(st)),
+            Some(PageType::StandardDialog) => !hosted && !self.has_source(st) && !self.is_list(st),
+            Some(PageType::Other(t)) if t == "cardpart" || t == "listpart" => {
+                hosted && !self.has_source(st) && !self.is_list(st)
+            }
             _ => false,
         };
         fits && st.borrow().mode == PageMode::Edit
@@ -129,7 +133,7 @@ impl Session {
         let in_repeater = std::iter::successors(ctl.parent, |&p| page_of(&engine, st).controls[p].parent)
             .any(|p| page_of(&engine, st).controls[p].kind == ir::ControlKind::Repeater);
         let repeater_measured =
-            !in_repeater || (self.page_type(st) == Some(&al_ir::PageType::List) && self.has_source(st));
+            request || !in_repeater || (self.page_type(st) == Some(&al_ir::PageType::List) && self.has_source(st));
         let serves = plain_variable_control(ctl, props)
             && repeater_measured
             && object.enum_captions.iter().any(|(v, c)| *v == member && c == " ")
