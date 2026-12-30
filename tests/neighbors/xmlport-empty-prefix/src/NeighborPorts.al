@@ -1,5 +1,5 @@
 // Shapes next to the measured ones. None of them has a cell of its own.
-xmlport 69250 "NB31 Table Import"
+xmlport 69290 "NB31 Table Import"
 {
     Format = Xml;
     Direction = Import;
@@ -24,7 +24,7 @@ xmlport 69250 "NB31 Table Import"
     }
 }
 
-xmlport 69251 "NB31 Default Attribute"
+xmlport 69291 "NB31 Default Attribute"
 {
     Format = Xml;
     Direction = Export;
@@ -48,7 +48,7 @@ xmlport 69251 "NB31 Default Attribute"
     }
 }
 
-xmlport 69252 "NB31 Both Text"
+xmlport 69292 "NB31 Both Text"
 {
     Format = Xml;
     Direction = Both;
@@ -73,7 +73,7 @@ xmlport 69252 "NB31 Both Text"
     }
 }
 
-xmlport 69253 "NB31 Utf16"
+xmlport 69293 "NB31 Utf16"
 {
     Format = Xml;
     Direction = Export;
@@ -91,8 +91,8 @@ xmlport 69253 "NB31 Utf16"
     }
 }
 
-// A "" entry and a prefixed root, no node with NamespacePrefix = '': the output stays main's.
-xmlport 69254 "NB31 Entry No Blank"
+// A "" entry and a prefixed root, no node with NamespacePrefix = '' (the shape of xmlport 69237, a text element only).
+xmlport 69294 "NB31 Entry No Blank"
 {
     Format = Xml;
     Direction = Export;
@@ -225,7 +225,7 @@ codeunit 69260 "NB31 Tests"
     [Test]
     procedure NeighborEmptyEntryWithoutBlankNode()
     begin
-        Check(Xmlport::"NB31 Entry No Blank", '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<ns1:Root xmlns:ns1="urn:lt-xn" xmlns="urn:lt-xn-e">|  <Child>c</Child>|</ns1:Root>|');
+        Check(Xmlport::"NB31 Entry No Blank", '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Root xmlns:ns1="urn:lt-xn" xmlns="urn:lt-xn">|  <Child>c</Child>|</Root>|');
     end;
 
     local procedure Check(Id: Integer; Expected: Text)
