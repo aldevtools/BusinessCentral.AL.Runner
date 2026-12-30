@@ -1,5 +1,5 @@
 //! A read denial in OnAfterGetRecord while a page opens. Values: corpus-pr3037:"PERM PageOpen Read Denial"
-//! (BC 27.5, 28.5 and 29.0): an `asserterror` above the procedure that opened the page reads `Page <name> has to close.`,
+//! (every supported BC version): an `asserterror` above the procedure that opened the page reads `Page <name> has to close.`,
 //! code `FormAbort:Permission`; an `asserterror` in the frame that opened it reads the read denial itself.
 
 use super::permission_writes::run_main;

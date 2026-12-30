@@ -778,7 +778,14 @@ impl Session {
             st.borrow_mut().open_read = false;
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
-            let loaded = self.page_open_read_denial(st, (mode, test_open), record.is_some(), handler.is_some(), origin.as_deref(), loaded)?;
+            let loaded = self.page_open_read_denial(
+                st,
+                (mode, test_open),
+                record.is_some(),
+                handler.is_some(),
+                origin.as_deref(),
+                loaded,
+            )?;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
             self.client_arithmetic_open_error(st)?;
             self.client_xor_open(st, mode, test_open, true)?;

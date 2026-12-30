@@ -1,9 +1,10 @@
 //! A read denial in OnAfterGetRecord while a page opens (assumption `page-open-read-denial-closes`). BC gives the two
-//! places that catch it two errors (corpus-pr3037:"PERM PageOpen Read Denial", BC 27.5, 28.5 and 29.0): an `asserterror`
-//! in the AL frame that opened the page reads the denial (`DB:ClientReadDenied`, InlineRunExact, ProcAsserterrorInside),
-//! and one in a frame above it reads `Page <name> has to close.` with `FormAbort:Permission` (ExactLocalPageVar,
-//! CodeunitOnRunRun). The open marks the denial ([`Session::page_open_read_denial`]), the `asserterror` decides
-//! ([`Session::close_page_of_read_denial`]). Every other catcher, route and page keeps the denial.
+//! places that catch it two errors (corpus-pr3037:"PERM PageOpen Read Denial", every supported BC version).
+//! An `asserterror` in the AL frame that opened the page reads the denial, `DB:ClientReadDenied`
+//! (SameFrameVarRunReadsTheDenial, AsserterrorInTheOpeningProcedureReadsTheDenial). One in a frame above it reads
+//! `Page <name> has to close.` with `FormAbort:Permission` (ProcedureRunOfOuterPageVarClosesThePage,
+//! CodeunitOnRunRunClosesThePage). The open marks the denial ([`Session::page_open_read_denial`]), the `asserterror`
+//! decides ([`Session::close_page_of_read_denial`]). Every other catcher, route and page keeps the denial.
 
 use super::*;
 use al_builtins::native::{AlError, PageOpenDenial};
@@ -20,10 +21,13 @@ impl Session {
         origin: Option<&str>,
         loaded: Result<(), Signal>,
     ) -> Result<Result<(), Signal>, Signal> {
+        // Set until the open's first OnAfterGetRecord returns: a denial on a later row is not measured.
+        let first_row = std::mem::take(&mut st.borrow_mut().before_first_open_row);
         match loaded {
             Err(Signal::Error(mut e))
                 if e.code == "DB:ClientReadDenied"
                     && origin == Some("onaftergetrecord")
+                    && first_row
                     && !record_handed
                     && !handler_bound
                     && self.measured_denied_open(st, mode, test_open) =>

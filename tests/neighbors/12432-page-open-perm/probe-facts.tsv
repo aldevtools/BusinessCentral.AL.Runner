@@ -1,0 +1,37 @@
+# axis	value	cell
+catcher frame	above the opening frame	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+catcher frame	the opening frame	corpus-pr3037:"PERM PageOpen Read Denial"/SameFrameVarRunReadsTheDenial
+open route	Page.Run	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureStaticRunClosesThePage
+open route	page variable Run	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+open route	OpenView	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureOpenViewClosesThePage
+open route	OpenEdit	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureOpenEditClosesThePage
+open route	RunModal	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
+page type	List	corpus-pr3037:"PERM PageOpen Read Denial"/TwoRowsClosesThePage
+page type	Card	corpus-pr3037:"PERM PageOpen Read Denial"/CardClosesThePage
+page caption	Caption	corpus-pr3037:"PERM PageOpen Read Denial"/ClosedPageTextShowsTheCaption
+page caption	none	corpus-pr3037:"PERM PageOpen Read Denial"/CardClosesThePage
+row count	1	corpus-pr3037:"PERM PageOpen Read Denial"/OneRowProcedureRunClosesThePage
+row count	2	corpus-pr3037:"PERM PageOpen Read Denial"/TwoRowsClosesThePage
+read statement	Get used	corpus-pr3037:"PERM PageOpen Read Denial"/CardClosesThePage
+read statement	Get unused	corpus-pr3037:"PERM PageOpen Read Denial"/GetStatementDenialClosesThePage
+read statement	CalcFields	corpus-pr3037:"PERM PageOpen Read Denial"/CalcFieldsDenialClosesThePage
+read statement	FindSet	corpus-pr3037:"PERM PageOpen Read Denial"/FindSetDenialClosesThePage
+read statement	IsEmpty	corpus-pr3037:"PERM PageOpen Read Denial"/IsEmptyDenialClosesThePage
+catcher TryFunction	yes	NOT MEASURED the probe has no such cell
+catcher Codeunit.Run result used	yes	NOT MEASURED the probe has no such cell
+open route OpenNew	yes	NOT MEASURED the probe has no such cell
+page handler	yes	NOT MEASURED the probe has no such cell
+record handed to the page	yes	NOT MEASURED the probe has no such cell
+another trigger	yes	NOT MEASURED the probe has no such cell
+another page type	yes	NOT MEASURED the probe has no such cell
+page extension	yes	NOT MEASURED the probe has no such cell
+catcher TryFunction	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+catcher Codeunit.Run result used	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+open route OpenNew	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+page handler	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+record handed to the page	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+another trigger	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+another page type	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+page extension	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+denied row	first	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureThatOnlyRunsClosesThePage
+denied row	second	NOT MEASURED every denying probe page denies on its first row

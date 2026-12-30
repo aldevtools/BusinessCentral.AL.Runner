@@ -1,0 +1,4 @@
+# key	entry
+NP Tests::OpenViewFromProcedure	ASSUMED page-open-read-denial-closes
+NP Tests::RunCardFromProcedure	ASSUMED page-open-read-denial-closes
+NP Tests::RunListFromProcedure	ASSUMED page-open-read-denial-closes
