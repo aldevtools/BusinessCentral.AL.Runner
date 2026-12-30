@@ -40,6 +40,37 @@ fn keyed(op: Group1Op) -> bool {
     }
 }
 
+/// The other calls that read no row and give no filter back, so a set of views ([`Session::view_set_use`]) cannot change
+/// their answer: the table's definition, the state of the variable, and the filters it sets on itself.
+fn no_row_no_filter_read(op: Group1Op) -> bool {
+    use RecordOp::*;
+    match op {
+        Group1Op::Record(m) => {
+            is_definition_read(m)
+                || matches!(m, Copy | CopyFilters | Clear | Reset | SetRange | SetFilter)
+                || matches!(m, SetCurrentKey | CurrentKey | Ascending | SetAscending | GetAscending)
+                || matches!(
+                    m,
+                    SetLoadFields | AddLoadFields | SetAutoCalcFields | LockTable | ReadIsolation
+                )
+                || matches!(
+                    m,
+                    IsTemporary | CurrentCompany | ReadPermission | WritePermission | RecordId
+                )
+        }
+        Group1Op::RecordRef(m) => {
+            matches!(
+                m,
+                "Number" | "Name" | "Caption" | "FieldCount" | "KeyCount" | "CurrentKeyIndex"
+            ) || matches!(
+                m,
+                "FieldExist" | "FieldIndex" | "KeyIndex" | "Field" | "Reset" | "Close"
+            ) || matches!(m, "IsTemporary" | "ReadPermission" | "SecurityFiltering" | "RecordId")
+        }
+        Group1Op::Page | Group1Op::RowRead | Group1Op::OwnRead => false,
+    }
+}
+
 /// The filter forms of the cells on the field types [`Session::set_field_rest`] names by form: one value, a range from one
 /// to another, a list of those, and `<>@` where `at_sign` says so. No empty text.
 fn form_measured(expr: &FilterExpr, at_sign: bool) -> bool {
@@ -119,7 +150,7 @@ impl Session {
             Group1Op::Record(RecordOp::SetView | RecordOp::SetRecFilter)
                 | Group1Op::RecordRef("SetView" | "SetRecFilter")
         );
-        let blind = keyed(op) || reads_no_set(op) || matches!(op, Group1Op::Record(m) if is_definition_read(m));
+        let blind = keyed(op) || reads_no_set(op) || no_row_no_filter_read(op);
         if own == e.signature || writes || blind {
             return Group1Use::Own;
         }

@@ -619,10 +619,18 @@ codeunit 70963 G
         View(A); B.FilterGroup(1); B.SetRange(Id); B.FilterGroup(0); exit(Ids() * 10 + A.Count());
     end;
 
-    procedure ViewThenFirstCounts(): Integer
-    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    procedure ViewThenOtherRefSetRange(): Integer
+    var A: Record "LT G1 Plain"; RR: RecordRef; F: FieldRef;
     begin
-        View(A); B.FilterGroup(1); B.SetRange(Tag, 1); B.FilterGroup(0); exit(A.Count());
+        View(A); RR.Open(Database::"LT G1 Plain"); RR.FilterGroup(1); F := RR.Field(2); F.SetRange(1); RR.FilterGroup(0);
+        exit(Ids() * 10 + RR.Count());
+    end;
+
+    procedure ViewCopiedThenTakenBack(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain"; C: Record "LT G1 Plain";
+    begin
+        View(A); C.Copy(A); A.FilterGroup(1); A.SetRange(Id); A.FilterGroup(0);
+        B.FilterGroup(1); B.SetRange(Tag, 1); B.FilterGroup(0); exit(Ids() * 10 + A.Count());
     end;
 }
 "#;
@@ -647,6 +655,8 @@ fn a_filter_of_another_variable_ends_a_set_of_views() {
         ("ViewThenOtherSetRange", 132),
         ("ViewThenOtherSetFilter", 132),
         ("ViewThenOtherTakesBack", 12343),
+        ("ViewThenOtherRefSetRange", 132),
+        ("ViewCopiedThenTakenBack", 132),
     ] {
         al_builtins::assumptions::clear_hits();
         assert_eq!(in_other(p), want, "{p}");
@@ -919,10 +929,59 @@ fn the_holder_of_a_lookup_set_handed_by_value_keeps_the_table_s_set() {
         ("LookupAdds", 11),
         ("LookupTakesBack", 44),
         ("LookupRefReads", 22),
-        ("ExistReads", 4),
+        ("ExistReads", 2),
     ] {
         al_builtins::assumptions::clear_hits();
         let mut b = Built::from_source(FLOW_SET);
+        assert_eq!(int(b.run_in("G", p)), want, "{p}");
+        assert!(!al_builtins::assumptions::take_hits().is_empty(), "{p}");
+    }
+}
+
+const TRIGGERED_VIEW: &str = r#"
+table 50190 "LT G1 Triggered" { fields { field(1; Id; Integer) { } field(2; Tag; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 50191 "LT G1 Trigger Setup"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId <> Database::"LT G1 Triggered" then exit;
+        OnDatabaseModify := true;
+        OnDatabaseDelete := true;
+    end;
+}
+codeunit 50192 G
+{
+    local procedure View()
+    var A: Record "LT G1 Triggered"; I: Integer;
+    begin
+        for I := 1 to 4 do begin A.Id := I; A.Insert(); end;
+        A.FilterGroup(1); A.SetView('where(Id=filter(2..3))'); A.FilterGroup(0);
+    end;
+
+    procedure Deletes() N: Integer
+    var B: Record "LT G1 Triggered"; I: Integer;
+    begin
+        View(); B.DeleteAll(); B.DeleteAll();
+        for I := 1 to 4 do if B.Get(I) then N := N * 10 + I;
+    end;
+
+    procedure Modifies() N: Integer
+    var B: Record "LT G1 Triggered"; I: Integer;
+    begin
+        View(); B.ModifyAll(Tag, 1); B.ModifyAll(Tag, 2);
+        for I := 1 to 4 do begin B.Get(I); N := N * 10 + B.Tag; end;
+    end;
+}
+"#;
+
+// A set only views made: the first and every later DeleteAll and ModifyAll of another variable write its rows only, with the
+// table's global database trigger on too.
+#[test]
+fn delete_all_and_modify_all_read_a_set_of_views_with_the_database_trigger_on() {
+    for (p, want) in [("Deletes", 14), ("Modifies", 220)] {
+        al_builtins::assumptions::clear_hits();
+        let mut b = Built::from_source(TRIGGERED_VIEW);
         assert_eq!(int(b.run_in("G", p)), want, "{p}");
         assert!(!al_builtins::assumptions::take_hits().is_empty(), "{p}");
     }
