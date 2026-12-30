@@ -110,7 +110,9 @@ impl Session {
 
     /// Everything of a run after its request page: the triggers and the data items. A run that renders checks the events BC
     /// raises around the render before the triggers (`run_without_output`) and again after them, where BC raises them: a
-    /// subscriber a trigger bound is seen there (`refuse_rebound_run_events`).
+    /// subscriber a trigger bound is seen there (`refuse_rebound_run_events`). The document event is raised before
+    /// OnPostReport (`hand_over_document`); an error after it of an unmeasured shape is refused here
+    /// (`refuse_unmeasured_post_error`).
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
         let ran = self.report_triggers_and_items(run, schema);

@@ -711,7 +711,8 @@ impl Session {
     /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
     /// output of the save before the error is answered (assumption `saveas-init-and-post-report-error`: the rows of the Xml, and
     /// that the other formats are not empty). An error
-    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no subscriber to
+    /// in an earlier trigger or in a column leaves the stream alone. A document the event served went to its subscriber
+    /// before OnPostReport ran (`hand_over_document`). `standard`: no Custom layout and no subscriber to
     /// OnDocumentReady the test can see. Answers whether the output was written: then the error is answered as those cells
     /// measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file, nothing
     /// is written and the error keeps main's answer.

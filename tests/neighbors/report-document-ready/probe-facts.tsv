@@ -43,10 +43,15 @@ dataset rows	none rdlc save	corpus-pr3091:"Test Report Document Ready"/Rows0_Sav
 dataset rows	none excel save	corpus-pr3091:"Test Report Document Ready"/Rows0_SaveAs_Excel_ExcelLayout_Raised
 OnPostReport error	none	corpus-pr3091:"Test Report Document Ready"/SaveAs_Xml_RdlcLayout_RaisedOnce
 OnPostReport error	literal	corpus-pr3091:"Test Report Document Ready"/PostError_Xml_NoReply
-OnPostReport error on a run	none	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
-OnPostReport error on a run	literal	corpus-pr3091:"Test Report Ready Triggers"/Run_PostReportError_RaisesAfterTheEvent
-report extension on a failed run	false	corpus-pr3091:"Test Report Ready Triggers"/Run_PostReportError_RaisesAfterTheEvent
-report extension on a failed run	true	NOT MEASURED no cell runs an extended report whose OnPostReport fails
+OnPostReport error	none	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
+OnPostReport error	literal	corpus-pr3091:"Test Report Ready Triggers"/Run_PostReportError_RaisesAfterTheEvent
+report extension on a failed report	false	corpus-pr3091:"Test Report Ready Triggers"/Run_PostReportError_RaisesAfterTheEvent
+report extension on a failed report	true	NOT MEASURED no cell runs an extended report whose OnPostReport fails
 run event bound in a trigger of a failed run	false	corpus-pr3091:"Test Report Ready Triggers"/Run_PostReportError_RaisesAfterTheEvent
 run event bound in a trigger of a failed run	true	NOT MEASURED a layout or run-event subscriber bound inside a trigger
-next start after a MaximumDatasetSize cancel	SaveAs Xml of another report, result read, same test, no Commit	corpus-pr3091:"Test Report Ready Triggers"/MaxDataset_NextSaveOfAnotherReport_FailsOnce
+output of a failed save	Xml	corpus-pr3091:"Test Report Document Ready"/PostError_Xml_NoReply
+output of a failed save	Pdf rdlc	corpus-pr2582:"LT MDO Tests"
+output of a failed save	Pdf word	corpus-pr2582:"LT MDO Tests"
+output of a failed save	Word word	corpus-pr2582:"LT MDO Tests"
+output of a failed save	Html word	corpus-pr2582:"LT MDO Tests"
+event against OnPostReport	before	corpus-pr3091:"Test Report Document Ready"/PostError_Xml_NoReply

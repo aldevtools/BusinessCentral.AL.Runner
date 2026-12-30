@@ -13,3 +13,4 @@ subscriber reply	rule
 report extension on a failed report	cells	false
 output of a failed save	cells	Xml|Pdf rdlc|Pdf word|Word word|Html word
 run event bound in a trigger of a failed run	cells	false
+event against OnPostReport	cells	before

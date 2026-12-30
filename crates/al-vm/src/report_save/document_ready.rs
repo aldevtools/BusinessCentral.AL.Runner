@@ -113,7 +113,8 @@ impl Session {
     }
 
     /// The one place of the event: the data items of `run` are through, OnPostReport has not run
-    /// (corpus-pr3091:"Test Report Ready Triggers"). A run that renders without a dataset row makes no document
+    /// (corpus-pr3091:"Test Report Ready Triggers" for an OnPostReport that fails; the successful order was measured in
+    /// standalone probes only, assumption `report-document-ready-event`). A run that renders without a dataset row makes no document
     /// ([`Session::run_without_a_row`]). `at`: the bindings when the run started.
     pub(crate) fn hand_over_document(&mut self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
         if run.dataset {
