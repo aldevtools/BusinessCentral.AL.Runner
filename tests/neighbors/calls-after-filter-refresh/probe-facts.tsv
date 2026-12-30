@@ -56,6 +56,7 @@ rows above the row of a fill	6	corpus-pr3096:"HDF Writes Tests"/InsertFirst_39Ro
 rows the action inserts	40	corpus-pr3096:"HDF Writes Tests"/InsertFirst_21Rows_40NewRows_ShowsK001
 rows the action inserts	60	corpus-pr3096:"HDF Writes Tests"/InsertFirst_41Rows_60NewRows_ShowsK001
 header filters in the session	second, the row gone with rows after it	corpus-pr3096:"HDF Second Tests"/SecondFilterRowGone_0RowsBefore_42RowsAfter_ShowsP001
+rows deleted with OnAfterGetCurrRecord	1	corpus-pr3096:"HDF Writes Tests"/DeleteFirst1_41Rows_CurrRecordTrigger_ShowsK002
 rows deleted with OnAfterGetCurrRecord	3	corpus-pr3096:"HDF Writes Tests"/DeleteFirst3_41Rows_CurrRecordTrigger_ShowsK004
 rows deleted with OnAfterGetCurrRecord	30	corpus-pr3096:"HDF Writes Tests"/DeleteFirst30_71Rows_CurrRecordTrigger_ShowsK031
 call after Next	a value read	corpus-pr3096:"HDF Next Tests"/Next_41Rows_Read_ShowsK002

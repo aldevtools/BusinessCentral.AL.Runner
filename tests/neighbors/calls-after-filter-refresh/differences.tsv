@@ -1,11 +1,11 @@
 # key	entry
 CFR Round2 Tests::ActionAfterNext	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round2 Tests::ActionAfterNextAndPrevious	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
-CFR Round2 Tests::Delete29_WithCurrRecord	REFUSED CurrPage.Update on a page that shows no row
+CFR Round2 Tests::Delete29_WithCurrRecord	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round2 Tests::Delete30_WithCurrRecord	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round2 Tests::Delete30_WithoutCurrRecord	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round2 Tests::Delete3_WithCurrRecord	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
-CFR Round2 Tests::Delete6_WithCurrRecord	REFUSED CurrPage.Update on a page that shows no row
+CFR Round2 Tests::Delete6_WithCurrRecord	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round2 Tests::ErrorAfterNext	REFUSED CurrPage.Update on a page that shows no row
 CFR Round2 Tests::ErrorThenAction_39Rows	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round2 Tests::ErrorThenAction_3Rows	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
@@ -28,6 +28,27 @@ CFR Round2 Tests::RunCardOnRecThenAction_39Rows	ASSUMED list-filter-refresh-long
 CFR Round2 Tests::RunCardThenAction_39Rows	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round2 Tests::RunCardThenAction_3Rows	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Round2 Tests::SetValueAfterRunCard	REFUSED CurrPage.Update on a page that shows no row
+CFR Round3 Tests::Delete1	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::Delete15	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::Delete1_Modify4	REFUSED CurrPage.Update on a page that shows no row
+CFR Round3 Tests::Delete1_Modify6	REFUSED CurrPage.Update on a page that shows no row
+CFR Round3 Tests::Delete31	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::Delete4	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::Delete5	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::Delete6	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::Delete60_NextRowNotHeld	REFUSED CurrPage.Update on a page that shows no row
+CFR Round3 Tests::DeleteThreeFromTheLast	REFUSED CurrPage.Update on a page that shows no row
+CFR Round3 Tests::EmptyViewAfterNext	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
+CFR Round3 Tests::ErrorThenValue_3Rows	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
+CFR Round3 Tests::ErrorValueClose_39Rows	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
+CFR Round3 Tests::ErrorValueClose_3Rows	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
+CFR Round3 Tests::ErrorValueClose_41Rows	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)
+CFR Round3 Tests::ModifyFirst	REFUSED CurrPage.Update on a page that shows no row
+CFR Round3 Tests::Next20ThenInsert6	REFUSED CurrPage.Update on a page that shows no row
+CFR Round3 Tests::NextThenDelete1	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::NextThenDelete2	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::NextThenDelete31	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
+CFR Round3 Tests::NextThenDelete5	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Tests::ActionAddsOne	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Tests::ActionAddsTwo	ASSUMED list-filter-refresh-long-view-calls (corpus PR 3096)
 CFR Tests::ActionAfterRunObject	ASSUMED list-filter-refresh-long-view-calls,ran-after-refused-step (corpus PR 3096)

@@ -325,6 +325,11 @@ page 77410 "CFR Work"
         }
     }
 
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
     trigger OnNewRecord(BelowxRec: Boolean)
     begin
         Rec.Batch := BatchFilter;
