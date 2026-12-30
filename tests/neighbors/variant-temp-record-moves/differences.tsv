@@ -122,3 +122,6 @@ P Mov Tests::Proc_Element_Filled	ASSUMED variant-move-keeps-table (corpus PR 303
 P Mov Tests::Proc_Return_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
 P Mov Tests::Proc_Untouched_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
 P Mov Tests::Tern_Assign_Filled	ASSUMED variant-move-keeps-table (corpus PR 3030)
+P Back::H01_UntouchedParameterHandedBack	ASSUMED error-text-procedure-result,variant-move-keeps-table (corpus PR 3030)
+P Back::H02_TakenRecordHandedBack	ASSUMED error-text-procedure-result,variant-move-keeps-table (corpus PR 3030)
+P Back::H03_EmptyRecordHandedBackThenInserted	ASSUMED error-text-procedure-result,variant-move-keeps-table (corpus PR 3030)
