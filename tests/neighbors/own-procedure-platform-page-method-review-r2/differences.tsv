@@ -3,7 +3,44 @@
 OPR2 Tests::SetTableView_Own0_Arg0	ASSUMED own-procedure-beside-page-method
 OPR2 Tests::SetRecord_Own0_Arg0	ASSUMED own-procedure-beside-page-method
 OPR2 Tests::GetRecord_Own0_Arg0	ASSUMED own-procedure-beside-page-method
-OPR2 Tests::Selection_ZeroAndOneParameterOwn	ASSUMED own-procedure-beside-page-method
 OPR2 Mismatch Tests::Mismatch_CurrPage_Own_Empty	ASSUMED own-procedure-beside-page-method
-# A row on the page is not measured. main ran the own procedure, which BC does not reach here, so the head refuses.
-OPR2 Mismatch Tests::Mismatch_CurrPage_Own_Row	REFUSED Page.SetSelectionFilter into a record of another table
+# On a row the platform method raises the same mismatch error (corpus PR 3022). main ran the own procedure.
+# Served or refused since the round 3 rule rewrite (corpus PR 3022): main ran the own procedure, BC does not.
+OPR2 Mismatch Tests::Mismatch_CurrPage_NoOwn_Empty	ASSUMED own-procedure-beside-page-method
+OPR2 Mismatch Tests::Mismatch_CurrPage_NoOwn_Row	ASSUMED own-procedure-beside-page-method
+OPR2 Mismatch Tests::Mismatch_CurrPage_Own_Row	ASSUMED own-procedure-beside-page-method
+OPR2 Mismatch Tests::Mismatch_PageVariable_NoOwn	ASSUMED own-procedure-beside-page-method
+OPR2 Mismatch Tests::Mismatch_PageVariable_Own	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::Activate_BasePagePublic	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPR2 Tests::Activate_ExtensionInternal	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPR2 Tests::Activate_ExtensionPublic	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPR2 Tests::Activate_HostedPart	REFUSED Page.Activate on a page the test client shows
+OPR2 Tests::GetRecord_GlobalArgument	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPR2 Tests::GetRecord_Own0_Arg1	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::GetRecord_Own0_Arg2	REFUSED Page.GetRecord into a record of another table
+OPR2 Tests::GetRecord_Own0_Arg3	REFUSED Page.GetRecord into a record of another table
+OPR2 Tests::GetRecord_Own1_Arg0	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPR2 Tests::GetRecord_Own1_Arg1	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPR2 Tests::GetRecord_Own2_Arg0	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPR2 Tests::GetRecord_Own2_Arg2	REFUSED Page.GetRecord into a record of another table
+OPR2 Tests::GetRecord_Own3_Arg3	REFUSED Page.GetRecord into a record of another table
+OPR2 Tests::GetRecord_OwnOfAnotherCountOnly	ASSUMED ran-after-refused-step
+OPR2 Tests::GetRecord_ParameterArgument	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPR2 Tests::Selection_ZeroAndOneParameterOwn	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPR2 Tests::Selection_ZeroParameterOwnOnly	ASSUMED ran-after-refused-step
+OPR2 Tests::SetRecord_Own0_Arg1	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetRecord_Own0_Arg2	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetRecord_Own0_Arg3	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetRecord_Own1_Arg0	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetRecord_Own1_Arg1	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetRecord_Own2_Arg0	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetRecord_Own2_Arg2	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetRecord_Own3_Arg3	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetTableView_Own0_Arg1	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetTableView_Own0_Arg2	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetTableView_Own0_Arg3	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetTableView_Own1_Arg0	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetTableView_Own1_Arg1	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetTableView_Own2_Arg0	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetTableView_Own2_Arg2	ASSUMED own-procedure-beside-page-method
+OPR2 Tests::SetTableView_Own3_Arg3	ASSUMED own-procedure-beside-page-method

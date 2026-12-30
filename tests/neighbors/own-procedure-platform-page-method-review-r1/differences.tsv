@@ -1,6 +1,6 @@
 # key	entry
 # Cells of corpus PR 3022, codeunit "OPM2 Own Method Tests": BC runs the platform method. main ran the own procedure or did not run the test.
-# Run/RunModal: BC opens the page a second time, which the runner refuses. Activate keeps main's answer (the own procedure runs; BC raises an unhandled page error).
+# Run/RunModal: BC opens the page a second time, which the runner refuses. Activate under an action runs the platform method.
 OPM2 Own Method Tests::AttributesA	ASSUMED own-procedure-beside-page-method
 OPM2 Own Method Tests::AttributesA_Runs	REFUSED running a page that is already open
 OPM2 Own Method Tests::AttributesB	ASSUMED own-procedure-beside-page-method
@@ -51,5 +51,6 @@ OPM2 Own Method Tests::TwoProcedures	ASSUMED own-procedure-beside-page-method
 OPM2 Own Method Tests::TwoProcedures_Runs	REFUSED running a page that is already open
 OPM3 Own Method Count Tests::PageFive	ASSUMED own-procedure-beside-page-method
 # Activate keeps main's answer: the own procedure runs (BC raises an unhandled page error, so the case fails). main did not run these two because the same object calls Update(false) beside an own Update.
-OPM2 Own Method Tests::BasePageProtected_Activate	ASSUMED ran-after-refused-step
-OPM2 Own Method Tests::Extension_Activate	ASSUMED ran-after-refused-step
+# Served or refused since the round 3 rule rewrite (corpus PR 3022): main ran the own procedure, BC does not.
+OPM2 Own Method Tests::BasePageProtected_Activate	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+OPM2 Own Method Tests::Extension_Activate	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
