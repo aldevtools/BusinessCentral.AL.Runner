@@ -327,20 +327,20 @@ codeunit 50117 "RLN Preview Cell Tests"
 
     [Test]
     [HandlerFunctions('WordPlain')]
-    procedure WordPlain_NotMeasured()
+    procedure WordPlain_ExtRenderingRdlc()
     begin
         Commit();
         Report.Run(Report::"Pc Word Plain");
-        R.Same('not measured', Seen);
+        R.Same('Yes', Seen);
     end;
 
     [Test]
     [HandlerFunctions('ExcelAlone')]
-    procedure ExcelAlone_NotMeasured()
+    procedure ExcelAlone_NoExtension()
     begin
         Commit();
         Report.Run(Report::"Pc Excel Alone");
-        R.Same('not measured', Seen);
+        R.Same('No', Seen);
     end;
 
     [Test]

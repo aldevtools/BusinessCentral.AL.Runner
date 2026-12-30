@@ -68,6 +68,13 @@ report 50402 "RLN Other Rend"
     dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
 }
 
+// DefaultLayout without a layout file, extended by another app with a rendering layout: the cells of Preview are of one app.
+report 50403 "RLN Other NoFile"
+{
+    DefaultLayout = RDLC;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
 // The base report of another app, as the document reports of the Base Application: a request page with SaveValues, a rendering
 // section with several layouts, a Word default.
 report 50400 "RLN Other App"

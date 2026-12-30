@@ -36,8 +36,6 @@ preview: default layout	own Excel rendering default	corpus-pr3053:"XLP Preview T
 preview: default layout	extension RDLC	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
 preview: default layout	extension Word	corpus-pr3053:"XLP Preview Tests"/ExtWord_PreviewIsHidden
 preview: default layout	extension Excel rendering	corpus-pr3053:"XLP Preview Tests"/ExtRenderingExcel_PreviewIsHidden
-preview: default layout	two kinds	NOT MEASURED in the corpus header
-preview: default layout	DefaultLayout Excel	NOT MEASURED
 preview: default layout	extension Word rendering without a property	corpus-pr3053:"XLP Preview Tests"/ExtRenderingWord_PreviewIsHidden
 preview: default layout	extension RDLC rendering without a property	corpus-pr3053:"XLP Preview Tests"/ExtRenderingRdlc_PreviewIsShown
 preview: default layout	own RDLC + extension Word rendering	corpus-pr3053:"XLP Preview Tests"/OwnRdlcAndExtRenderingWord_PreviewIsShown
@@ -84,3 +82,7 @@ excel: route	Execute	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExt
 excel: route	SaveAs Pdf	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
 excel: route	RunModal	corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
 excel: route	variable RunModal	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPageEveryOpener_NoExtension
+preview: declaration of one app	RDLC default kind with an RDLC layout	corpus-pr3053:"XLP Preview Tests"/DefaultRdlcNoFile_ExtRenderingRdlc_VarRun
+preview: declaration of one app	RDLC default kind without an RDLC layout	corpus-pr3053:"XLP Preview Tests"/DefaultRdlcNoFile_ExtRenderingWord_VarRun
+preview: declaration of one app	Word default kind	corpus-pr3053:"XLP Preview Tests"/DefaultWordNoFile_ExtRenderingWord_VarRun
+preview: declaration of one app	Excel default kind	corpus-pr3053:"XLP Preview Tests"/DefaultExcel_ExtRenderingExcel_VarRunModal

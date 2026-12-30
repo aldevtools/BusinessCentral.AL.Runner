@@ -57,7 +57,7 @@ codeunit 50115 "RLN Preview Tests"
     begin
         Commit();
         Report.Run(Report::"Pv Two Kinds");
-        R.Same('not measured', Seen);
+        R.Same('No', Seen);
     end;
 
     [Test]

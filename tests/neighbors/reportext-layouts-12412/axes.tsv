@@ -26,3 +26,5 @@ excel: extensions	cells	none|RDLC and a trigger split over two|RDLC and a trigge
 excel: OnInitReport	rule
 excel: request page	cells	none|OK|Cancel|Preview|Print|return
 excel: route	cells	Run|variable Run|Execute|RunModal|variable RunModal
+# gate: al-ir/src/report_layouts.rs, preview_shown: the rule for one app (BC 28.5, 51 declarations)
+preview: declaration of one app	cells	RDLC default kind with an RDLC layout|RDLC default kind without an RDLC layout|Word default kind|Excel default kind

@@ -89,3 +89,26 @@ RLN Preview Cell Tests::RdlcWord_VariableRun	ASSUMED ran-after-refused-step,repo
 RLN Preview Cell Tests::WordRdlc_VariableRunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Preview Cell Tests::DrRdlcRdlc_VariableRun	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Preview Cell Tests::DrExcelRdlc_VariableRunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::ExcelAlone_NoExtension	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Cell Tests::WordPlain_ExtRenderingRdlc	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Preview Rule Tests::DefaultRdlcNoFile_ExtPropertyExcel	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultRdlcNoFile_ExtPropertyRdlc	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultRdlcNoFile_ExtPropertyWord	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultRdlcNoFile_ExtRenderingRdlc	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultRdlcNoFile_ExtRenderingWord	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultRdlcNoFile_NoExtension	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultRdlcWordLayout_ExtRenderingRdlc	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultWordNoFile_ExtPropertyExcel	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultWordNoFile_ExtPropertyWord	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultWordNoFile_ExtRenderingExcel	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultWordNoFile_ExtRenderingRdlc	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultWordNoFile_ExtRenderingWord	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::DefaultWordNoFile_NoExtension	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::NoLayout_ExtRenderingRdlcAndWord	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::OwnExcelNoDefault_ExtRenderingExcel	ASSUMED report-extension-layout-properties
+RLN Preview Rule Tests::WordLayoutOnly_ExtRenderingRdlc	ASSUMED report-extension-layout-properties
+RLN Preview Tests::ExcelDefault_PrintFromThePage	ASSUMED report-extension-layout-properties
+RLN Preview Tests::ExcelDefault_SplitExecute	ASSUMED report-extension-layout-properties
+RLN Preview Tests::ExcelDefault_SplitRun	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_RunModal	ASSUMED report-extension-layout-properties
+RLN Preview Tests::Preview_TwoKinds	ASSUMED report-extension-layout-properties
