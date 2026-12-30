@@ -14,7 +14,8 @@
 //! (`goto_record_same_link.rs`, the `Lnk_*` cells), and other unchanged links are not measured.
 //!
 //! A host or sibling Update, or a SaveRecord of any of these pages, before the ask is refused here; one after it by
-//! [`Session::refuse_update_after_row_trigger_ask`]: no cell has either.
+//! [`Session::refuse_update_after_row_trigger_ask`]: no cell has either. A hidden part's later Update never gets there
+//! (`hidden_part_update.rs`).
 
 use al_builtins::value::RtType;
 use al_ir::{self as ir, LinkEntry, PartLink};
@@ -238,7 +239,7 @@ impl Session {
     }
 
     /// Refuses a `CurrPage.Update` or `SaveRecord` of the host of a part served above, or of another part of it: no cell has one after the
-    /// part's ask.
+    /// part's ask. A hidden part's `CurrPage.Update` never gets here (`hidden_part_update.rs`).
     pub(in crate::pages) fn refuse_update_after_row_trigger_ask(&self, st: &St) -> Result<(), Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let host = host.as_ref().unwrap_or(st);
