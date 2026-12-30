@@ -30,7 +30,7 @@ codeunit 50100 "NG1 Lib"
         for I := 1 to 5 do begin
             R.Id := I;
             R.Flag := I mod 2 = 0;
-            R.Insert();
+            if not R.Insert() then;
         end;
     end;
 
@@ -43,13 +43,13 @@ codeunit 50100 "NG1 Lib"
         for I := 1 to 5 do begin
             R.Id := I;
             R.Flag := I mod 2 = 0;
-            R.Insert();
+            if not R.Insert() then;
         end;
         Holder.FilterGroup(1);
         Holder.SetRange(Flag, true);
         Holder.FilterGroup(0);
         H.Id := 1;
-        H.Insert();
+        if not H.Insert() then;
         H.CalcFields(Cnt);
         exit(H.Cnt);
     end;

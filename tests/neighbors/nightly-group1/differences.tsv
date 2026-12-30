@@ -1,0 +1,4 @@
+# key	entry
+NG1 B Calls::CallOnAnotherTable	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583)
+NG1 B Calls::ReadsTheMovedSet	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583)
+NG1 C Calls::CallTwoCodeunitsLater	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583)
