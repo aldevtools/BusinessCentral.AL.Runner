@@ -1448,8 +1448,15 @@ the event to the partner subscribers alone, and refuses a test that reads such a
 1. Every test codeunit runs first as before this amendment.
 2. When that run refused at least one test because it read a SingleInstance codeunit of a partner dependency app that
    only that app's own subscribers changed during the login (`partner_login::filled_by_its_own_app`), the codeunit runs once more in
-   a new session, with the login raised through Microsoft's code. A read of a SingleInstance codeunit of Microsoft, of
-   an app under test, or one that a subscriber of another app changed too, stays refused and asks for no second run.
+   a new session, with the login raised through Microsoft's code. A read of a SingleInstance codeunit of Microsoft or of
+   an app under test stays refused and asks for no second run. So does one that a login subscriber of another app changed.
+   A trigger setup subscriber of another app may have changed it too (cell "changed by another app's setup subscriber").
+   After the login of the second run, a separate session at the same start asks the trigger setup of the five tables that
+   BC asks and the runner does not: 2000000073, 472, 2000000175, 2000000184 and 2000000185
+   (`second_login::refuse_counted_asks`). The state before and after these asks is compared by value, for every global of
+   every SingleInstance codeunit; a global without a value to compare counts as changed. A test that reads a SingleInstance
+   codeunit they change is refused again. When they change rows or other session state, or first make a SingleInstance
+   codeunit, or one of them is refused or fails, no result of the second run counts.
 3. Only the tests refused for that reason take their result from the second run. Every one of them carries the assumption
    `partner-login-through-microsoft`, whatever it read.
 4. Every other test keeps its result and its assumption ids from the first run. What a later codeunit starts from is also
@@ -1467,7 +1474,13 @@ the event to the partner subscribers alone, and refuses a test that reads such a
   the second run's result.
 - Accepted limit: coverage of a taken test is partial. It holds only the lines the first run reached before the refusal.
 - Accepted limit: a taken test that fails does not stop the run when the run stops after the first failure.
-- Known gap: before the login a new BC database asks for 16 tables, the runner for 11. A holder that keeps the first table
-  id or the number of asks, or that fills only for a table the runner does not ask, can have another value than on BC.
+- The trigger setup subscribers are compiled whenever the install or login code is, also when no code of the program
+  writes a row, because BC's login asks them all the same (al-sema `reach_install_events`).
+- Known gap: before the login a new BC database asks for 16 tables, the runner for 11. The check of rule 2 makes the five
+  missing asks once, after the login. A holder that counts the asks, or that fills only for one of the five tables, is
+  found and stays refused. A holder that keeps the first table id is not found: BC asks for 2000000073 first, the runner for
+  another table. A holder is not found either when its value depends on another order of the asks, or on state the login
+  changed after them.
+- The check costs lost results: a cache with an entry per table (a Dictionary by table id) also changes and stays refused.
 - End state: corpus tests pin the order and the list of tables asked before a dependency app's login subscriber. The login
   then runs through Microsoft's code in the first run, and this second run and the assumption id are deleted.

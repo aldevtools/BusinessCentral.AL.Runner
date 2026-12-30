@@ -177,6 +177,40 @@ fn a_holder_that_counts_the_setup_asks_keeps_the_first_refusal() {
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
+// The check compares what a holder holds by value, whatever the type of the global: one that every ask changes stays refused,
+// the same one that only the first ask fills is served. A type with no form to compare (an HttpClient) stays refused.
+#[test]
+fn a_holder_is_compared_by_value_for_every_type_of_global() {
+    let [sys, partner] = lazy_apps("");
+    let run = |global: &str, change: &str, guard: &str| {
+        let partner = partner
+            .replace("O: Record Other;", &format!("O: Record Other; {global}; N: Integer;"))
+            .replace(
+                "From := Who; end;",
+                &format!("From := Who; end; procedure Next() begin if {guard} then exit; N := 1; {change} end;"),
+            )
+            .replace("begin L.Fill('ask'); end; }", "begin L.Fill('ask'); L.Next(); end; }")
+            + " enum 60924 Step { value(0; Zero) { } value(1; One) { } }
+                codeunit 60925 Inner { var I: Integer; procedure Up() begin I += 1; end; }";
+        run_apps(&sys, &partner, &lazy_tests(READS_LAZY)).0
+    };
+    for (global, change) in [
+        ("G: List of [Enum Step]", "G.Add(Step::One);"),
+        ("G: Dictionary of [Integer, Text]", "G.Add(G.Count(), 'x');"),
+        ("G: Record Other", "G.SetFilter(No, G.GetFilter(No) + 'X');"),
+        ("G: Record Other temporary", "G.No := G.No + 'X'; G.Insert();"),
+        ("G: Codeunit Inner", "G.Up();"),
+        ("G: array[2] of Integer", "G[2] += 1;"),
+    ] {
+        let o = run(global, change, "false");
+        assert!(not_run_for(&o[0].1, "changed it before the first test"), "{global}: {o:?}");
+        let o = run(global, change, "N = 1");
+        assert_eq!(o[0].1, Outcome::Pass, "{global}: {o:?}");
+    }
+    let o = run("G: HttpClient", "G.Timeout(1000);", "N = 1");
+    assert!(not_run_for(&o[0].1, "changed it before the first test"), "{o:?}");
+}
+
 /// Test codeunit `T` of `tests` with Microsoft's app `sys` and the partner app `partner`.
 fn run_apps(sys: &str, partner: &str, tests: &str) -> OutcomesAndHits {
     outcomes_and_hits_with(

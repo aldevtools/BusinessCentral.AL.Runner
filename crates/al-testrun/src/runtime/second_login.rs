@@ -35,23 +35,32 @@ pub(super) fn refuse_counted_asks(
     const WHO: &str = "the trigger setup asks of BC's login that the runner does not make";
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
     let changed = twin().map(|mut twin| -> Result<_, NotOpened> {
-        let before = twin.left_stamp();
+        let (before, held) = (twin.left_stamp(), twin.single_states());
         let since = twin.store_mut().change_counter();
         crate::install::call_before_first_test(lowered, &mut twin, WHO, |s| {
             ASKED_ON_BC_ONLY.iter().try_for_each(|&table| s.ask_setup_of(table))
         })?;
+        let after = twin.left_stamp();
+        let mut change = before.changed(&after);
+        // The stamp holds a record's filters by their number only: the codeunits are compared by all they hold.
+        change.singles.clear();
         let rows = !twin.store_mut().tables_changed_since(since).is_empty();
-        Ok((rows, before.changed(&twin.left_stamp())))
+        let nothing_else = !rows && change.is_empty() && before.group1_changed(&after).is_empty();
+        let now = twin.single_states();
+        let singles = super::held_login::differing_singles(&held, &now, |o| twin.single_new_state(o));
+        Ok(singles.filter(|_| nothing_else))
     });
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);
     follows.put_back();
-    let (rows, mut change) = changed.unwrap_or_else(|| Err(format!("{WHO}: no session to make them in").into()))?;
-    let marked = std::mem::take(&mut change.singles).into_keys().all(|o| {
-        let name = &lowered.program.objects[o].name;
-        session.mark_single_unmeasured(o, format!("{WHO} change SingleInstance codeunit {name}").into())
+    let singles = changed.unwrap_or_else(|| Err(format!("{WHO}: no session to make them in").into()))?;
+    let marked = singles.is_some_and(|singles| {
+        singles.into_iter().all(|o| {
+            let name = &lowered.program.objects[o].name;
+            session.mark_single_unmeasured(o, format!("{WHO} change SingleInstance codeunit {name}").into())
+        })
     });
-    match marked && !rows && change.is_empty() {
+    match marked {
         true => Ok(()),
         false => Err(format!("{WHO} change more than the SingleInstance codeunits of this session").into()),
     }

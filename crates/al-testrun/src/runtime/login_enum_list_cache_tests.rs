@@ -237,6 +237,18 @@ fn an_enum_list_cache_changed_by_an_earlier_setup_ask_fill_keeps_the_read_refuse
     refused(&o, "its global Modules is of a type other than");
 }
 
+// The same count when no code of the run writes a row: BC's login asks all the same, so the setup-ask subscribers are
+// compiled for the login (al-sema `reach_install_events`) and the check sees the list grow. The sixth Boolean keeps the
+// first run's gate out.
+#[test]
+fn an_enum_list_a_setup_ask_adds_to_keeps_the_read_refused_when_nothing_writes() {
+    let o = run(
+        &partner("U Module", "Sixth: Boolean;", "C.Fill();", "C.Decide();"),
+        "No,No,Yes,0",
+    );
+    refused(&o, "its global Modules is of a type other than");
+}
+
 // H3: the measured global sets by equality. A sixth Boolean, a second and a third list of the closed enum, and a list of
 // an enum declared Extensible = true are no measured set of the gate. Cells "sixth Boolean", "second list", "second and third
 // list", "Extensible = true, not extended" and "no Extensible property", BC 28.5: `No,No,Yes,0` in each.
