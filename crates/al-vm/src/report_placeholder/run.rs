@@ -4,7 +4,8 @@
 //! - RDLC or Word default layout: the run goes on and answers as BC does (reports/runtime/LtTkShowPrintStatus.al:960-984
 //!   Layout_T_Run, _RunModal, _Execute and :1009 Layout_F_*: OnPreReport, the rows, OnPostReport, Yes). BC renders and raises
 //!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); this path raises none
-//!   of them, so a subscriber the test can see refuses the run. Assumption `report-run-without-output`.
+//!   of them, so a subscriber the test can see refuses the run. Assumption `report-run-without-output`. One exception:
+//!   `ReportManagement.OnAfterDocumentReady` (`report_save::document_ready`).
 //! - Excel default layout: BC refuses the operation before OnPreReport (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
 //!   ExcelOnly_Run_RunModal_Execute_Print_SaveAs: `ReportUnsupportedOperation`, no trigger logged). Pinned for a report
 //!   without OnInitReport, request page or reportextension; with one of them, whether it runs first is not pinned.
