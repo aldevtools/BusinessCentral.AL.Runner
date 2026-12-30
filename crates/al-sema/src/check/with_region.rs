@@ -383,7 +383,29 @@ impl<'a> Checker<'a> {
         })?;
         match e {
             E::Callable(cs) => self.without_local_procedures(sc, with, name, cs).map(E::Callable),
-            e => Some(e),
+            e => self.control_member(sc, &with.ty, name, e),
+        }
+    }
+
+    /// `e`, the value `name` of the subject, unless it is a section of the page that a test handle shows and that is no
+    /// member. Measured (standalone cells): a field, an action and a part are members, a repeater is not. Every other
+    /// section kind keeps main's answer.
+    fn control_member(&mut self, sc: &Scope, subject: &Ty, name: &str, e: E) -> Option<E> {
+        let (Ty::TestPage(page) | Ty::TestPart(page)) = subject else {
+            return Some(e);
+        };
+        let section = self
+            .resolve(sc, ObjKind::Page, page)
+            .and_then(|oi| self.named_section(oi, name));
+        match section.map(|s| s.name().to_ascii_lowercase()).as_deref() {
+            Some("repeater") => None,
+            None | Some("field" | "action" | "part") => Some(e),
+            Some(_) => {
+                if let Some(draft) = &mut self.with_draft {
+                    draft.unserved = true;
+                }
+                Some(e)
+            }
         }
     }
 

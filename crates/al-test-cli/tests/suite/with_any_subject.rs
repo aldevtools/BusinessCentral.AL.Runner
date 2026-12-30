@@ -10,6 +10,10 @@ const OBJECTS: &str = "
         keys { key(PK; \"No.\") { } } }
     page 63141 \"W Page\" { PageType = Card; SourceTable = \"W Row\"; Caption = 'PageCap';
         layout { area(Content) { field(NameCtl; Rec.Name) { ApplicationArea = All; } } } }
+    page 63150 \"W Part\" { PageType = ListPart; SourceTable = \"W Row\";
+        layout { area(Content) { repeater(R) { field(PartNo; Rec.\"No.\") { ApplicationArea = All; } } } } }
+    page 63151 \"W Host\" { PageType = Card;
+        layout { area(Content) { part(Sub; \"W Part\") { ApplicationArea = All; } group(Grp) { } } } }
     query 63142 \"W Query\" { elements { dataitem(R; \"W Row\") { column(NoCol; \"No.\") { } } } }
     codeunit 63143 \"W Sub\" {
         var Num: Integer;
@@ -42,6 +46,15 @@ const OBJECTS: &str = "
             Row.DeleteAll(); Row.\"No.\" := 'A'; Row.Name := 'ctlvalue'; Row.Insert(); NameCtl := 'local';
             with S do begin OpenView(); R := NameCtl.Value; Close(); end;
             Want(R, 'ctlvalue');
+        end;
+        [Test] procedure TestPartRepeaterVsLocal() var Row: Record \"W Row\"; P: TestPage \"W Host\"; R: Text; begin
+            Row.DeleteAll(); Row.\"No.\" := 'A'; Row.Insert(); P.OpenEdit();
+            with P.Sub do begin First(); R := PartNo.Value(); end;
+            Want(R, 'A');
+        end;
+        [Test] procedure UnmeasuredGroup() var P: TestPage \"W Host\"; Grp: Text; begin
+            P.OpenEdit();
+            with P do Grp := 'x';
         end;
         [Test] procedure EvalCountCodeunitResult() var R: Integer; begin
             Made := 0;
@@ -88,9 +101,9 @@ const OBJECTS: &str = "
             with Rows[2] do with C do R := Format(GetNum()) + '/' + OnlySub() + '/' + Format(StrLen(\"No.\"));
             Want(R, '3/onlysub3/2');
         end;
-        [Test] procedure UnmeasuredInside() var C: Codeunit \"W Sub\"; P: TestPage \"W Page\"; begin
-            with C do with P.Filter do SetFilter(Name, ''); end;
-        [Test] procedure Unmeasured() var P: TestPage \"W Page\"; begin with P.Filter do SetFilter(Name, ''); end;
+        [Test] procedure UnmeasuredInside() var C: Codeunit \"W Sub\"; X: XmlDocumentType; begin
+            with C do with X do SetName('a'); end;
+        [Test] procedure Unmeasured() var X: XmlDocumentType; begin with X do SetName('a'); end;
         [Test] procedure Other() begin end;
         [Test] procedure ValueSubjects() var V: Text; I: Integer; Info: ErrorInfo; Year: Integer; D: Date; R: Text; begin
             V := 'Ab'; I := 41; Year := 1; D := 20240315D;
@@ -163,13 +176,14 @@ fn a_with_over_any_measured_subject_gives_bc_s_result() {
             "{name}: {marks:?}"
         );
         match &*name {
-            "Unmeasured" => assert!(
-                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type TestFilter")),
+            // The refusal names the statement that has no pin, not the codeunit around it.
+            "Unmeasured" | "UnmeasuredInside" => assert!(
+                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type XmlDocumentType")),
                 "{name}: {outcome:?}"
             ),
-            // The refusal names the statement that has no pin, not the codeunit around it.
-            "UnmeasuredInside" => assert!(
-                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type TestFilter")),
+            // A repeater is no member (standalone cell T15); a group was not measured.
+            "UnmeasuredGroup" => assert!(
+                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type TestPage")),
                 "{name}: {outcome:?}"
             ),
             _ => assert_eq!(outcome, Outcome::Pass, "{name}"),
