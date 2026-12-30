@@ -9,8 +9,8 @@ use crate::table_watch::TableWatch;
 impl Session {
     /// The trigger of an action on the line or on that row raised an error. The page keeps Rec and its place and reads nothing;
     /// the next action first reads the page again (`filter_line_reload_after_error`). That is measured for code that before the
-    /// error called nothing of `CurrPage`, left Rec and its filters alone and wrote only plain writes, committed or not. After
-    /// any other error the call stays without a rule, so the next call leaves the line.
+    /// error called nothing of `CurrPage`, left Rec and its filters alone, deleted nothing and wrote only plain writes,
+    /// committed or not. After any other error the call stays without a rule, so the next call leaves the line.
     pub(in crate::pages) fn filter_line_action_failed(&mut self, st: &St) -> Result<(), Signal> {
         let Some(line) = st.borrow().filter_line.clone() else {
             return Ok(());
@@ -27,7 +27,8 @@ impl Session {
                     && start.watch.as_ref().is_some_and(|w| self.only_plain_writes(w))
             }
         };
-        if !kept {
+        // No cell has a delete before an error.
+        if !kept || !self.deletes_ruled(st, &line, start, false) {
             return Ok(());
         }
         let rec = self.page_rec(st);

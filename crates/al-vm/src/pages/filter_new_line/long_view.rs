@@ -154,20 +154,21 @@ impl Session {
     }
 
     /// After that trigger, when its code left Rec and its filters as they were, called nothing of `CurrPage` but
-    /// `Update(false)`, and wrote to the page's table only by `Insert`, `Modify` or `Delete` of a record variable, committed or
+    /// `Update(false)`, and wrote to the page's table only by `Insert` or `Modify` of a record variable, committed or
     /// not: the page reads the row, fills from it and stays on it (the Add*, ReadRec and UpdateOnly cells of
-    /// corpus-pr3052:"HLV Action Tests"; the Commit cells of corpus-pr3080:"HLC Commit Tests"). When it
-    /// deleted that row, the page goes to the next one (its DeleteRow cells, `reads_per_deletion`). Every other action
-    /// has no cell.
+    /// corpus-pr3052:"HLV Action Tests"; the Commit cells of corpus-pr3080:"HLC Commit Tests"). When instead it only
+    /// deleted that row and the rows after it, the page goes to the next one (the DeleteRow cells, `deletes_ruled`,
+    /// `reads_per_deletion`). Every other action has no cell.
     pub(super) fn long_view_after_action(&mut self, st: &St, mut line: FilterLine) -> Result<AfterFilterLine, Signal> {
         let rec = self.page_rec(st);
         let (mut row, mut deleted) = (None, None);
         if let (Some(start), Some(key)) = (line.at_call.take(), &line.cursor)
             && self.long_view_action_kept(st, &start)?
-            && self.deletes_ruled(st, &line, &start)
         {
             let gone = self.row_by_key(&rec, key)?.is_none();
-            if let Some((next, kept)) = self.row_to_stand_on(&rec, key)? {
+            if let Some((next, kept)) = self.row_to_stand_on(&rec, key)?
+                && self.deletes_ruled(st, &line, &start, !kept && gone)
+            {
                 if !kept && gone {
                     deleted = self.reads_per_deletion(st, &start, key, &next)?;
                 }
@@ -235,14 +236,17 @@ impl Session {
         view.at + load_size() < view.rows.len() + usize::from(line.on_row())
     }
 
-    /// Whether an action that deleted rows has a rule, when it did delete one: it began on the first row of the view, in the
-    /// ascending primary key without MarkedOnly, on the rows of the header filter's first fill, and deleted 1 to 39 rows
-    /// (assumption `list-filter-refresh-long-view-calls`).
-    fn deletes_ruled(&self, st: &St, line: &FilterLine, start: &CallStart) -> bool {
+    /// Whether what an action deleted has a rule, for an action that returns and for one that raised an error. No delete
+    /// always has one. A delete has one only when `current_deleted` (the action returned, and the row the page stood on is
+    /// gone): it began on the first row of the view, in the ascending primary key without MarkedOnly, on the rows of the
+    /// header filter's first fill, and deleted 1 to 39 rows (assumption `list-filter-refresh-long-view-calls`).
+    /// `reads_per_deletion` then asks which rows those were.
+    pub(super) fn deletes_ruled(&self, st: &St, line: &FilterLine, start: &CallStart, current_deleted: bool) -> bool {
         // The window of 40 rows holds the row after 39 deleted ones.
         const MOST: usize = 39;
         let rows = start.watch.as_ref().map_or(0, |w| w.rows_deleted());
-        rows == 0 || (rows <= MOST && start.first && !line.refilled && self.in_plain_primary_key(st))
+        let ruled = || rows <= MOST && start.first && !line.refilled && self.in_plain_primary_key(st);
+        rows == 0 || (current_deleted && ruled())
     }
 
     /// The action deleted the row `current` the page stood on, and `next` is the one after it: how often the page goes to `next`
