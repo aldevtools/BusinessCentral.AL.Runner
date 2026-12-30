@@ -13,3 +13,5 @@ subscriber reply	rule
 OnPostReport error on a run	cells	none|literal
 report extension on a failed run	cells	false
 run event bound in a trigger of a failed run	cells	false
+# gate: al-vm/src/reports/dataset_limit.rs, save_after_cancel
+next start after a MaximumDatasetSize cancel	cells	SaveAs Xml of another report, result read, same test, no Commit

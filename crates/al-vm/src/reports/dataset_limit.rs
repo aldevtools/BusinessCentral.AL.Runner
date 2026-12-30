@@ -25,6 +25,11 @@ pub(crate) struct CancelLeft {
 /// The refusal of a limit in a shape without a cell (the text main answers for the property).
 const REFUSED: &str = "report property maximumdatasetsize is not supported yet";
 
+/// The refusal of what follows a cancel and was not measured.
+const AFTER_CANCEL: &str =
+    "the first report run or save after a MaximumDatasetSize cancel under a subscriber to ReportManagement's \
+     onafterdocumentready, other than a SaveAs as Xml of another report with its result read (not pinned)";
+
 impl Session {
     /// Marks a use of `inst`, a report with the property ([`Session::report_property_uses_assumed`]).
     pub(super) fn dataset_limit_assumed(&self, inst: &super::Inst) {
@@ -111,25 +116,27 @@ impl Session {
     /// The SaveAs that BC fails once after a cancel: `Report.SaveAs(Id, '', ReportFormat::Xml, OutStream)` of another
     /// report, its result read, in the test of the cancel, with no Commit since and no rollback but the one that caught the
     /// cancel of a save (corpus-pr3091:"Test Report Ready Triggers"). It answers false with the cancel text and nothing of
-    /// the report runs (whether BC runs its triggers was not measured). Every other next run or save is left to
-    /// [`Session::refuse_after_cancel`].
+    /// the report runs (whether BC runs its triggers was not measured). Every other SaveAs to a stream is refused here,
+    /// every other run or save in [`Session::refuse_after_cancel`]; both take the cancel.
     pub(super) fn save_after_cancel(&mut self, number: Option<&Value>, xml: bool) -> Option<Result<Value, Signal>> {
-        let number = match number {
-            Some(Value::Integer(n)) if xml && self.ret_used => *n,
-            _ => return None,
+        let left = self.report.cancel_left.get_mut().take()?;
+        let report = match number {
+            Some(Value::Integer(n)) if xml && self.ret_used => {
+                super::report_numbered(&self.engine.program.objects, *n)
+            }
+            _ => None,
         };
-        let report = super::report_numbered(&self.engine.program.objects, number)?;
-        let declared = self.engine.program.objects[report].report.as_ref();
-        if declared.is_none_or(|r| r.processing_only) {
-            return None;
-        }
-        let since = (self.pages.test_methods_started, self.commits);
-        let left = self.report.cancel_left.get_mut().take_if(|left| {
-            left.of_save && left.report != report && left.since == since && left.rollbacks + 1 == self.rollbacks
-        })?;
-        if !self.after_document_ready_is_seen(self.bound_at()) {
-            *self.report.cancel_left.get_mut() = Some(left);
-            return None;
+        let measured = report.is_some_and(|report| {
+            let declared = self.engine.program.objects[report].report.as_ref();
+            declared.is_some_and(|r| !r.processing_only)
+                && left.report != report
+                && left.of_save
+                && left.since == (self.pages.test_methods_started, self.commits)
+                && left.rollbacks + 1 == self.rollbacks
+                && self.after_document_ready_is_seen(self.bound_at())
+        });
+        if !measured {
+            return Some(Err(Signal::unsupported(AFTER_CANCEL)));
         }
         assumptions::assume(Assumption::ReportDocumentReadyEvent);
         Some(match cancel(left.limit) {
@@ -138,15 +145,11 @@ impl Session {
         })
     }
 
-    /// At the start of every report run and save: the first one after a cancel, other than the measured save
-    /// ([`Session::save_after_cancel`]), is refused, once.
+    /// At the start of every report run and save: the first one after a cancel is refused, once.
     pub(super) fn refuse_after_cancel(&mut self) -> Result<(), Signal> {
         match self.report.cancel_left.get_mut().take() {
             None => Ok(()),
-            Some(_) => Err(Signal::unsupported(
-                "the first report run or save after a MaximumDatasetSize cancel under a subscriber to ReportManagement's \
-                 onafterdocumentready, other than a SaveAs as Xml of another report with its result read (not pinned)",
-            )),
+            Some(_) => Err(Signal::unsupported(AFTER_CANCEL)),
         }
     }
 

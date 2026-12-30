@@ -49,3 +49,18 @@ P Ready Zero Tests::Z_RunModal	ASSUMED report-document-ready-event,report-run-wi
 P Ready Zero Tests::E_Execute	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Zero Tests::E_Run	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Zero Tests::E_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Cancel Tests::C_Save_FailsOnce	ASSUMED report-document-ready-event,report-maximum-dataset-size
+P Ready Cancel Tests::C_NoSubscriber_Save	ASSUMED report-maximum-dataset-size
+P Ready Cancel Tests::Refused_C_Commit	REFUSED the first report run or save after a MaximumDatasetSize cancel
+P Ready Cancel Tests::Refused_C_LaterTest_2	REFUSED the first report run or save after a MaximumDatasetSize cancel
+P Ready Cancel Tests::Refused_C_Rollback	REFUSED the first report run or save after a MaximumDatasetSize cancel
+P Ready Cancel Tests::Refused_C_SameReport	REFUSED the first report run or save after a MaximumDatasetSize cancel
+P Ready Cancel Tests::Refused_C_Statement	REFUSED the first report run or save after a MaximumDatasetSize cancel
+P Ready Cancel Tests::Refused_C_RunCancel	REFUSED the first report run or save after a MaximumDatasetSize cancel
+P Ready Zero Tests::X_Base_Execute	REFUSED a run of report
+P Ready Zero Tests::X_Base_Run	REFUSED a run of report
+P Ready Zero Tests::X_Base_RunModal	REFUSED a run of report
+P Ready Zero Tests::X_Ext_Execute	REFUSED a run of report
+P Ready Zero Tests::X_Ext_Run	REFUSED a run of report
+P Ready Zero Tests::X_Ext_RunModal	REFUSED a run of report
+P Ready Zero Tests::X_Rebound_Run	REFUSED a run of report

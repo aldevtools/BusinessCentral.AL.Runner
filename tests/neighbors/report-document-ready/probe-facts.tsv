@@ -49,3 +49,5 @@ report extension on a failed run	false	corpus-pr3091:"Test Report Ready Triggers
 report extension on a failed run	true	NOT MEASURED no cell runs an extended report whose OnPostReport fails
 run event bound in a trigger of a failed run	false	corpus-pr3091:"Test Report Ready Triggers"/Run_PostReportError_RaisesAfterTheEvent
 run event bound in a trigger of a failed run	true	NOT MEASURED a layout or run-event subscriber bound inside a trigger
+next start after a MaximumDatasetSize cancel	cells	SaveAs Xml of another report, result read, same test, no Commit
+next start after a MaximumDatasetSize cancel	SaveAs Xml of another report, result read, same test, no Commit	corpus-pr3091:"Test Report Ready Triggers"/MaxDataset_NextSaveOfAnotherReport_FailsOnce
