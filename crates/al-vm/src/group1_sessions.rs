@@ -432,7 +432,8 @@ impl Session {
         let views = (self.global_group1.filters.by_table.get(&table)).is_some_and(|e| e.by_view() && !e.taken_back());
         self.note_group1((table, rec), (by_record, by_another), set)?;
         let changed = held(self) != before;
-        if changed && views {
+        let read_on = (self.global_group1.filters).exports_read_on(table, method, !before.is_empty());
+        if changed && (views || read_on) {
             self.views_changed_in_export(table);
         } else if changed {
             self.group1_changed_in_export(table, method)?;

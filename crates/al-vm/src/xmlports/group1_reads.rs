@@ -18,8 +18,9 @@ impl Session {
         if !self.take_export_reread() {
             return Ok(false);
         }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneSetEveryCall);
         self.group1_export_view(rec)?;
-        let row = rec.borrow().fields.clone();
+        let row =rec.borrow().fields.clone();
         *more = Some(self.xp_row_position(inst, n, &row)?);
         Ok(true)
     }
