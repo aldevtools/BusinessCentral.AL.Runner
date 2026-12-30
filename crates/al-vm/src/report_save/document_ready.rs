@@ -33,6 +33,15 @@ pub(super) fn renders_a_document(facts: &Facts) -> bool {
         )
 }
 
+/// Whether BC produces a document for this save, and raises the event for it.
+fn save_makes_a_document(schema: &Schema, save: &SaveDocument) -> bool {
+    match &save.output {
+        SaveOutput::Dataset => save.plain && !schema.report().processing_only,
+        SaveOutput::Rendered(plan) => renders_a_document(&plan.facts),
+        SaveOutput::Discard => false,
+    }
+}
+
 impl SaveOutput {
     /// How `Session::write_save_output` writes this output to a stream, and the `documenttype` of its document
     /// (`Discard` makes none).
@@ -158,12 +167,7 @@ impl Session {
 
     /// Whether the document of the save goes to a subscriber ([`Session::hand_over_save`]).
     fn save_goes_to_subscriber(&self, schema: &Schema, save: &SaveDocument, at: BoundAt) -> Result<bool, Signal> {
-        let raised = match &save.output {
-            SaveOutput::Dataset => save.plain && !schema.report().processing_only,
-            SaveOutput::Rendered(plan) => renders_a_document(&plan.facts),
-            SaveOutput::Discard => false,
-        };
-        if !raised || !self.after_document_ready_is_seen(at) {
+        if !save_makes_a_document(schema, save) || !self.after_document_ready_is_seen(at) {
             return Ok(false);
         }
         if !save.plain {
@@ -176,8 +180,20 @@ impl Session {
         Ok(true)
     }
 
+    /// Whether this run has a document for the event and no subscriber for it yet. One that is bound later (in
+    /// OnPostReport) is never called (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled).
+    pub(crate) fn document_without_subscriber(&self, run: &Run, schema: &Schema, at: BoundAt) -> bool {
+        let made = if run.dataset {
+            let save = self.report.dataset.as_ref().and_then(|d| d.document.as_ref());
+            save.is_some_and(|save| save.plain && save_makes_a_document(schema, save))
+        } else {
+            run.wrote_row.get() && self.run_makes_a_document(schema)
+        };
+        made && !self.after_document_ready_is_seen(at)
+    }
+
     /// The one place of the event, called by `Session::end_of_run`: who is bound now is called, a later binding never
-    /// (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled). A run that renders without a dataset row
+    /// (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled).A run that renders without a dataset row
     /// makes no document ([`Session::run_without_a_row`]). `at`: the bindings when the run started.
     pub(crate) fn hand_over_document(&mut self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
         if run.dataset {

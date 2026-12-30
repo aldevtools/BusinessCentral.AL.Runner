@@ -62,14 +62,43 @@ P Order Tests::O_Pdf_BoundInPost	ASSUMED report-document-ready-event,report-pdf-
 P Order Tests::O_Run	ASSUMED report-document-ready-event,report-run-without-output
 P Order Tests::O_RunModal	ASSUMED report-document-ready-event,report-run-without-output
 P Order Tests::O_Run_Error	ASSUMED report-document-ready-event,report-run-without-output
-P Ready Zero Tests::X_Base_Execute	REFUSED an error in OnPostReport of report
-P Ready Zero Tests::X_Base_Run	REFUSED an error in OnPostReport of report
-P Ready Zero Tests::X_Base_RunModal	REFUSED an error in OnPostReport of report
-P Ready Zero Tests::X_Base_Xml	REFUSED an error in OnPostReport of report
-P Ready Zero Tests::X_Ext_Execute	REFUSED an error in OnPostReport of report
-P Ready Zero Tests::X_Ext_Pdf	REFUSED an error in OnPostReport of report
-P Ready Zero Tests::X_Ext_Run	REFUSED an error in OnPostReport of report
-P Ready Zero Tests::X_Ext_RunModal	REFUSED an error in OnPostReport of report
-P Ready Zero Tests::Refused_E_Word	REFUSED an error in OnPostReport of report
 P Ready Neighbors::N_Rdlc_Pdf_Parameters_AssertError	REFUSED Report.SaveAs of report
 P Ready Neighbors::N_Rdlc_Pdf_Record_AssertError	REFUSED Report.SaveAs of report
+# run of a Word or RDLC layout raises the event once with a PDF placeholder (corpus PR 3091)
+P Order Tests::O_Run	ASSUMED binding-after-failed-test,report-document-ready-event,report-run-without-output
+P Ready Neighbors::N_Word_Run	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+P St Tests::Word_Execute	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+P St Tests::Word_Run	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+P St Tests::Word_Zero_Run	REFUSED a run of report "P St Word Zero" without a dataset row, with a Word layout or an error in OnPostReport, and a subscriber
+# error in OnPostReport: event first, then the error (corpus PR 3091)
+P Ready Zero Tests::Refused_E_Word	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Zero Tests::X_Base_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Base_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Base_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Base_Xml	ASSUMED report-document-ready-event
+P Ready Zero Tests::X_Ext_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Ext_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Zero Tests::X_Ext_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Ext_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+# bound in OnPostReport: not called (corpus PR 3091 Matrix BoundInOnPostReport_IsNotCalled)
+P St Tests::Bound_Xml_Static	ASSUMED report-document-ready-event
+P St Tests::Bound_Xml_Variable	ASSUMED report-document-ready-event
+# save as Xml: the event before OnPostReport; an unpinned session language stays refused
+P St Tests::Extended_Xml	ASSUMED report-document-ready-event
+P St Tests::Language_Xml	REFUSED Report.SaveAs with the session language 1030, the report variable's Language not set and FormatRegion not set
+P St Tests::Platform_Error_Used	ASSUMED ran-after-refused-step,report-document-ready-event
+P St Tests::Platform_Xml	ASSUMED ran-after-refused-step,report-document-ready-event
+# same answer as main, only the order flag of the runner differs
+P St Tests::Platform_Parameters	ASSUMED ran-after-refused-step
+# save with an error in OnPostReport, rendered output of an RDLC layout
+P St Tests::PostError_Excel	ASSUMED ran-after-refused-step,report-document-ready-event,report-excel-placeholder
+P St Tests::PostError_Word_Rdlc	ASSUMED ran-after-refused-step,report-document-ready-event,report-word-placeholder
+# Quit in OnPostReport: the event is already over (corpus PR 3091)
+P St Tests::Quit_Base_Xml	ASSUMED report-document-ready-event
+P St Tests::Quit_Extended_Xml	ASSUMED report-document-ready-event
+# subscriber error with a report extension ends the start (corpus PR 3091)
+P St Tests::SubError_Ext_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P St Tests::SubError_Ext_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P St Tests::SubError_Ext_Run	ASSUMED report-document-ready-event,report-run-without-output
+P St Tests::SubError_Ext_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P St Tests::SubError_Ext_Xml	ASSUMED report-document-ready-event

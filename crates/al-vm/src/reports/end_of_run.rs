@@ -10,6 +10,7 @@ impl Session {
     /// `at`: the bindings when the run started. An error the subscriber of the event raises ends the run at the first step:
     /// `items_done` is not set, so nobody takes it for an error of OnPostReport.
     pub(super) fn end_of_run(&mut self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+        let unheard = self.document_without_subscriber(run, schema, at);
         self.hand_over_document(run, schema, at)?;
         self.save_items_done(run);
         if let Some(r) = schema.report().on_post {
@@ -26,6 +27,11 @@ impl Session {
             if let Some(r) = run.ext_ir(k).and_then(|x| x.on_post) {
                 self.call_ext_post_report(*e, r, ext_inst.clone())?;
             }
+        }
+        // A subscriber bound since the event's place: not called, which only the assumption measures
+        // (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled).
+        if unheard && self.after_document_ready_is_seen(at) {
+            assume(Assumption::ReportDocumentReadyEvent);
         }
         Ok(())
     }
