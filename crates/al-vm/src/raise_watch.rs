@@ -27,8 +27,13 @@
 //! where it was made (`WatchNotes::made`): the partner login gate tells a cache whose code first ran in the setup ask of
 //! the write that filled it from one some code ran earlier in the login.
 //!
+//! Whose app's code changed a codeunit is the child module `holder_watch`.
+//!
 //! Entry points: `Session::watch_global_trigger_changes`, `Session::take_global_trigger_changes`; globaltriggers.rs
 //! `raise_global` calls `raise_watch_boundary`, dispatch.rs `raise_to_subscribers` calls `raise_watch_subscriber`.
+
+mod holder_watch;
+pub use holder_watch::Changer;
 
 use crate::Session;
 use crate::state_stamp::{FreshGlobals, Single, singles_changed};
@@ -87,7 +92,7 @@ pub(crate) struct RaiseWatch {
     open: Vec<(String, usize)>,
     /// The subscriber routines whose calls run now, outermost first.
     subs: Vec<(usize, usize)>,
-    pub(crate) holders: crate::holder_watch::HolderWatch,
+    holders: holder_watch::HolderWatch,
     pub(crate) noted: WatchNotes,
 }
 

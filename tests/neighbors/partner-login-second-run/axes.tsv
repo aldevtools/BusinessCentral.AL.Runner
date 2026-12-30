@@ -1,9 +1,9 @@
 # gate: al-testrun/src/partner_login.rs, filled_by_its_own_app; al-testrun/src/runtime/second_login.rs, run_codeunit
-# ONE VALUE MORE THAN THIS TABLE: a holder that only a setup subscriber of another app changed is served too (test
-# HolderAlsoChangedByAnotherAppsSetupSubscriber). The evidence is a standalone run, not a corpus case: corpus issue 3110.
-# A holder that an own ask fills and another app's setup subscriber also changes stays refused (test
-# HolderAnAskFillsAlsoChangedByAnotherAppsSetupSubscriber).
+# ONE VALUE MORE THAN THIS TABLE: a holder that only setup subscribers of other apps changed is served too (test
+# HolderAlsoChangedByAnotherAppsSetupSubscriber; corpus PR 3102, "LFC T Login Holders", T01). With any code of its own
+# app too it stays refused (test HolderAnAskFillsAlsoChangedByAnotherAppsSetupSubscriber).
 what the ask does with the holder	rule
 holder global types	rule
 app of the ask subscriber that changes the holder	cells	the holder's own
 app of the login subscribers that change the holder	cells	the holder's own
+code of another app that changes the holder	cells	none

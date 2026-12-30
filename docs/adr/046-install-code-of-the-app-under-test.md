@@ -1448,12 +1448,15 @@ the event to the partner subscribers alone, and refuses a test that reads such a
 **Rule.**
 1. Every test codeunit runs first as before this amendment.
 2. When that run refused at least one test because it read a SingleInstance codeunit of a partner dependency app that
-   only that app's own subscribers changed during the login (`partner_login::filled_by_its_own_app`), the codeunit runs once more in
-   a new session, with the login raised through Microsoft's code. A read of a SingleInstance codeunit of Microsoft or of
-   an app under test stays refused and asks for no second run. So does one that a login subscriber of another app changed.
-   A codeunit that only a trigger setup subscriber of another app changed is served too (cell "changed by another app's
-   setup subscriber": one local run on the 28 series, no corpus case, corpus issue 3110). One that a setup ask of its own
-   app fills and a setup subscriber of another app also changes is refused.
+   no code of another app changed during the login, whatever way that code was reached: a login, setup or other event
+   subscriber, an interface, `Codeunit.Run` (`partner_login::filled_by_its_own_app`, al-vm `holder_watch`), the codeunit
+   runs once more in a new session, with the login raised through Microsoft's code. A read of a SingleInstance codeunit of
+   Microsoft or of an app under test stays refused and asks for no second run. One exception to the rule: a codeunit that
+   only trigger setup subscribers of other apps changed, and no code of its own app, is served too (cell "changed by
+   another app's setup subscriber": corpus PR 3102, "LFC T Login Holders", T01).
+   The second run also refuses what the first run refused for another reason: the same partner tables, the same group 1
+   filters and the same SingleInstance codeunits (`PartnerLogin::refuse_again`). When its login made no instance of one of
+   those codeunits, the second run does not open.
    After the login of the second run, a separate session at the same start asks the trigger setup of the five tables that
    BC asks and the runner does not: 2000000073, 472, 2000000175, 2000000184 and 2000000185
    (`second_login::refuse_counted_asks`). The state before and after these asks is compared by value, for every global of

@@ -86,4 +86,52 @@ codeunit 60952 "PL Tests"
     procedure ReadsNoHolder()
     begin
     end;
+
+    [Test]
+    procedure HolderAlsoChangedByAnotherAppsModifyEvent()
+    var
+        ByModify: Codeunit "PL By Modify";
+    begin
+        if ByModify.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderAlsoChangedByAnotherAppsIntegrationEvent()
+    var
+        ByEvent: Codeunit "PL By Event";
+    begin
+        if ByEvent.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure ServedHolderThenOneAnotherAppChanged()
+    var
+        Lazy: Codeunit "PL Lazy";
+        Two: Codeunit "PL Two Logins";
+    begin
+        if Lazy.Get() + Two.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure ServedHolderThenOneThatStaysRefused()
+    var
+        Lazy: Codeunit "PL Lazy";
+        Both: Codeunit "PL Lazy Both";
+    begin
+        if Lazy.Get() + Both.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure ServedHolderThenThePartnerTable()
+    var
+        Lazy: Codeunit "PL Lazy";
+        T: Record "PL Tab";
+    begin
+        if (Lazy.Get() = '') or T.IsEmpty() then
+            Error('empty');
+    end;
 }

@@ -15,6 +15,9 @@
 //! state and its own login (ADR-066 amendment 12); in BC's order the single instances moved in from the codeunit before
 //! replace the ones this login made (`Session::adopt_single_instances`; corpus:"LT PL Login Singles B"/PlB_T1_FirstRead_SecondCodeunit).
 //!
+//! Which refused codeunits a second run of the codeunit may serve is `By::own_app_only` and `filled_by_its_own_app`
+//! (ADR-046 amendment 12; `runtime/second_login.rs`).
+//!
 //! The partner dependency apps' "System Initialization" `OnAfterLogin` subscribers in the test
 //! session (al-runner issue 8115; pinned corpus:"LT G1S Install Session Tests", corpus:"LT PL Login Singles A", corpus:"LT PL Login Singles B"): which run
 //! (`subscribers`: off the Raise path, a session with a client and Codeunit isolation, a dependency
@@ -157,7 +160,7 @@ fn routines(notes: Option<&BTreeMap<usize, BTreeSet<(usize, usize)>>>, g: usize)
 impl By<'_> {
     /// Whether SingleInstance codeunit `memo` is of the subscriber's app and no other app's code changed it while the
     /// subscriber ran, whatever way that code was reached; or only setup subscribers of other apps did, and no code of its
-    /// own app: BC's login makes the same asks (one standalone run, no corpus case: corpus issue 3110).
+    /// own app: BC's login makes the same asks (corpus PR 3102, T01_ChangedOnlyByAnotherAppsSetupSubscriber).
     fn own_app_only(&self, lowered: &Lowered, memo: usize) -> bool {
         use al_vm::Changer::{OtherSetupSubscriber, Own};
         let by = |who| self.changers.is_some_and(|c| c.iter().eq([&who]));

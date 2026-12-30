@@ -149,12 +149,16 @@ codeunit 60925 "PL Asks"
         Counter: Codeunit "PL Counter";
         PerTable: Codeunit "PL Per Table";
         Both: Codeunit "PL Lazy Both";
+        ByModify: Codeunit "PL By Modify";
+        ByEvent: Codeunit "PL By Event";
     begin
         // Only for tables asked in the login or by the check of the missing asks (2000000073, 472): a later ask that
         // read a refused holder would stop the whole codeunit.
         if TableId = 154 then begin // "Sys Log", which the platform stand-in writes before the raise
             Lazy.Fill('ask');
             Both.Fill('ask');
+            ByModify.Fill('ask');
+            ByEvent.Fill('ask');
         end;
         if TableId in [154, 2000000073] then
             Counter.Add(1);
@@ -174,13 +178,76 @@ codeunit 60926 "PL Login"
         PerTable: Codeunit "PL Per Table";
         Two: Codeunit "PL Two Logins";
         Both: Codeunit "PL Lazy Both";
+        ByModify: Codeunit "PL By Modify";
+        ByEvent: Codeunit "PL By Event";
     begin
         T.K := 1;
         if T.Insert() then;
         Lazy.Fill('login');
         Both.Fill('login');
+        ByModify.Fill('login');
+        ByEvent.Fill('login');
+        T.Modify();
+        OnPartnerLogged();
         Counter.Add(100);
         PerTable.See(0);
         Two.Fill('dep');
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPartnerLogged()
+    begin
+    end;
+}
+
+// Filled by its own app's ask and login; a table modify event subscriber of the second app changes it.
+codeunit 60928 "PL By Modify"
+{
+    SingleInstance = true;
+
+    var
+        From: Text;
+        O: Record "PL Other";
+
+    procedure Fill(Who: Text)
+    begin
+        if From = '' then
+            From := Who;
+    end;
+
+    procedure Change()
+    begin
+        From += '+';
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(From);
+    end;
+}
+
+// Filled by its own app's ask and login; a subscriber of this app's integration event in the second app changes it.
+codeunit 60929 "PL By Event"
+{
+    SingleInstance = true;
+
+    var
+        From: Text;
+        O: Record "PL Other";
+
+    procedure Fill(Who: Text)
+    begin
+        if From = '' then
+            From := Who;
+    end;
+
+    procedure Change()
+    begin
+        From += '+';
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(From);
     end;
 }

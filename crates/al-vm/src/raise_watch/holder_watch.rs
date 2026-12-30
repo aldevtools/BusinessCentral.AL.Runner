@@ -7,7 +7,7 @@
 //! belongs to it. The codeunits are stamped where such a stretch begins and ends, so the cost grows with those stretches
 //! and not with the calls of the login.
 //!
-//! Entry points: `Session::watch_holders`; `Session::call_inner` calls `holder_frame_enter` and `holder_frame_leave`.
+//! Entry points: `Session::watch_holders`; `Session::call_inner` calls `frame_watch_enter` and `frame_watch_leave`.
 
 use crate::Session;
 use crate::raise_watch::RaiseWatch;
@@ -53,11 +53,27 @@ impl Session {
         }
     }
 
-    /// A frame of `object` begins while a watch runs. Whether it opens a stretch of another app; the caller then calls
-    /// [`Session::holder_frame_leave`] when the frame ends.
+    /// The frame of a call of `object` begins: the profiler's frame, and the holder watch when a watch runs. The result
+    /// goes to [`Session::frame_watch_leave`] when the frame ends.
+    #[inline(always)]
+    pub(crate) fn frame_watch_enter(&mut self, object: usize, routine: usize) -> bool {
+        self.profile_enter(object, routine, false);
+        self.events.raise_watch.is_some() && self.holder_frame_enter(object, routine)
+    }
+
+    /// The frame [`Session::frame_watch_enter`] began ends, normally or by an error.
+    #[inline(always)]
+    pub(crate) fn frame_watch_leave(&mut self, other_app: bool) {
+        self.profile_leave();
+        if other_app {
+            self.holder_frame_leave();
+        }
+    }
+
+    /// A frame of `object` begins while a watch runs. Whether it opens a stretch of another app.
     #[cold]
     #[inline(never)]
-    pub(crate) fn holder_frame_enter(&mut self, object: usize, routine: usize) -> bool {
+    fn holder_frame_enter(&mut self, object: usize, routine: usize) -> bool {
         let app = self.engine.program.objects[object].app;
         let opens = |w: &RaiseWatch| w.holders.running.is_none() && w.holders.others.contains(&app);
         let Some(mut w) = self.events.raise_watch.take_if(|w| opens(w)) else {
@@ -75,7 +91,7 @@ impl Session {
     /// The frame that opened the stretch ends.
     #[cold]
     #[inline(never)]
-    pub(crate) fn holder_frame_leave(&mut self) {
+    fn holder_frame_leave(&mut self) {
         if let Some(mut w) = self.events.raise_watch.take() {
             self.note_holders(&mut w);
             w.holders.running = None;
