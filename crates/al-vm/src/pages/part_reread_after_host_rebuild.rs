@@ -258,22 +258,22 @@ impl Session {
         // were asked in (`Many_ThreeFurtherPartsAskedBackwards`).
         for (other, other_part, _, other_written) in &touched {
             if other.index == b.index {
-                self.reread_rebuilt_part(part, stood_below)?;
+                self.reread_rebuilt_part(part, stood_below, host.borrow().tree_calls.len())?;
                 if keys_before.is_empty() && !keys_after.is_empty() {
                     self.stand_on_new_line_again(part)?;
                 }
-            // A further part only asked reads its rows again when it stands on its first row of at most one read, unlinked,
+            // A further part only asked reads its rows again when it holds one or two rows and stands on the first, unlinked,
             // unextended and of the measured shape (`Many_TwoRowFurtherPartAsked`); any other keeps main's path.
             } else if !*other_written
                 && other.keys.as_ref().is_some_and(|k| {
-                    k.len() <= CLIENT_ROWS && k.first().is_some_and(|first| Self::same_key(first, &other.standing))
+                    k.len() <= 2 && k.first().is_some_and(|first| Self::same_key(first, &other.standing))
                 })
                 && self.plain_part(host, other.index, other_part)
                 && self.rebuild_part_measured(host, other.index, other_part)
                 // The OnValidate left it on that row.
                 && Self::same_key(&self.row_key(&self.page_rec(other_part))?, &other.standing)
             {
-                self.reread_rebuilt_part(other_part, false)?;
+                self.reread_rebuilt_part(other_part, false, 0)?;
                 // No cell moves in a further part before the close.
                 let mut p = other_part.borrow_mut();
                 p.host_refill = HostRefill::None;
@@ -283,19 +283,20 @@ impl Session {
         Ok(())
     }
 
-    /// An action of `host` drops the close read a rebuild left on its parts: after an action BC reads the standing row at
-    /// other places than the runner does (`OpenCard_*ThenActionThenClose`, `OpenCard_*ThenRefillThenClose`), so the close
-    /// keeps main's path.
-    pub(super) fn drop_rebuild_close_reads(host: &St) {
-        let parts = host.borrow().parts.clone();
-        for (_, part) in parts {
-            let mut p = part.borrow_mut();
-            // Only a rebuild's read sets `reread_at_changes`; the other refills after an OnValidate keep theirs.
-            if p.reread_at_changes.is_some() && matches!(p.host_refill, HostRefill::Done(RefillFrom::Validate, _)) {
-                p.host_refill = HostRefill::None;
-                p.reread_at_changes = None;
-            }
-        }
+    /// Whether the calls on `host` since a rebuild, `mark` calls in, are ones the cells made before the close: values read,
+    /// another control set, `First` and `Next` of a part (`OpenCard_RebuildThenOtherSet_ReadsNothingMore`,
+    /// `OpenCard_NextAfterRebuildThenOtherSet_ReadsRowTwoAtClose`, `OpenCard_OnThirdRow_StaysOnIt`). After any other call, an
+    /// action among them (`OpenCard_NextAfterRebuildThenAction_ReadsRowTwoAtClose`), the close keeps main's path.
+    pub(super) fn calls_since_rebuild_measured(host: &St, mark: usize) -> bool {
+        let h = host.borrow();
+        super::pinned_shape::tree_calls_all_kept(&h)
+            && h.tree_calls.iter().skip(mark).all(|c| match (c.part, c.call) {
+                (_, TestCall::Read) | (None, TestCall::Write(_)) => true,
+                (None, TestCall::Page(PageMethod::Close)) => true,
+                (Some(_), TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
+                (_, TestCall::Other(m)) => m == PageMethod::AssertEquals || Self::field_read(m),
+                _ => false,
+            })
     }
 
     /// A part that had no row stays on its new line when it reads the rows it got: the value shown is the default until a
@@ -462,7 +463,7 @@ impl Session {
     /// more first and steps back over the rows above it after the window (`OpenCard_OnSecondRow_StaysOnIt`
     /// `R2=202;R2=202;R3=203;R2=202;R1=201;`). A view with no row reads nothing
     /// (`OpenCard_OneRowBecomesNone_ShowsNoRow`).
-    fn reread_rebuilt_part(&mut self, part: &St, stood_below: bool) -> Result<(), Signal> {
+    fn reread_rebuilt_part(&mut self, part: &St, stood_below: bool, calls: usize) -> Result<(), Signal> {
         part.borrow_mut().refresh.cancel();
         let rec = self.page_rec(part);
         let used = self.ret_used;
@@ -512,7 +513,7 @@ impl Session {
         p.window.from_start = true;
         // With more than one row the host's close reads the row the part stands on (`OpenCard_ThreeRows_ReadsAllThenTheFirst`
         // `close` `R2=202;`); with one row it reads nothing.
-        p.reread_at_changes = Some((self.store_changes(&rec), stood_below));
+        p.reread_at_changes = Some((self.store_changes(&rec), stood_below, calls));
         // Having stood below the first row, the close reads the row it stands on even with one row left
         // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`).
         p.host_refill = if r.is_ok() && (p.window.len() > 1 || stood_below) {

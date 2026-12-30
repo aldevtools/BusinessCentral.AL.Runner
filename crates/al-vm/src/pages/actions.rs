@@ -906,7 +906,6 @@ impl Session {
         }
         let engine = self.engine();
         let no_edit = Self::holds_no_edit(st);
-        Self::drop_rebuild_close_reads(st);
         self.save_before_action(st, idx)?;
         // A client sends the row it stands on to the server before it runs an action (corpus
         // testpage/TestPageAutoSplitKey_Tests.al:TestPage_ActionInvoke_OnANewSubpageRow_*).
