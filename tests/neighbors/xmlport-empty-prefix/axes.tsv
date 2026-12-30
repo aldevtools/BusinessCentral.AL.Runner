@@ -1,17 +1,15 @@
 # gate: al-sema/src/xmlports/empty_prefix.rs, serve
+# Import edges inside al-vm/src/xmlports/namespace_rule.rs (three declarations before xmlns, two prefixes on the used
+# default uri, the later sibling the reader names) are measured only by the matrix, not by a corpus test yet; see the entry.
 Format	cells	Xml
 Encoding	cells	UTF8
 UseLax, InlineSchema, V11, PreserveWhiteSpace	cells	off
-Direction	cells	Export|Import|Both
-settings of an export	cells	none|DefaultNamespace|DefaultNamespace and UseDefaultNamespace|UseDefaultNamespace|a "" entry|a "" entry and others
-settings of Direction = Both	cells	none|UseDefaultNamespace|a "" entry
-settings of an import	cells	none|DefaultNamespace in use|UseDefaultNamespace|a "" entry
-named prefixes	cells	one, own uri|several, own uris|several with one uri|one, uri of the "" entry|none, import without settings
-root under several prefixes	cells	names one|unprefixed
-root kind that names a prefix	cells	text|table
-root prefix	cells	named|blank|omitted
-other node naming a prefix under a rewritten root	cells	text element|table element|field element|with DefaultNamespace or UseDefaultNamespace
-node naming a prefix in an import with settings	cells	none
-export node kind	cells	text element|table element|field element|attribute
-import node kind without settings	cells	text element|table element|field element|attribute
-import node kind with settings or without Namespaces	cells	text element
+MinOccurs	cells	Once
+node kind	cells	text element|table element|field element|attribute
+named prefixes	cells	0|1|2|3
+Direction	rule
+default namespace	rule
+a "" entry	rule
+uris	rule
+NamespacePrefix of a node	rule
+why the port takes the rules	cells	a '' node|a "" entry and a prefix on the root|used default, equal uris, a prefix named
