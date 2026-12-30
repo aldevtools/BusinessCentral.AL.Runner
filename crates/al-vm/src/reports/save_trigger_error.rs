@@ -154,6 +154,12 @@ fn literal_error(e: &AlError) -> bool {
     e.code == "Dialog" && e.exception == ExceptionKind::Dialog
 }
 
+/// Whether the answer of a SaveAs whose OnPostReport failed with `e`, once its output was written, is measured
+/// ([`Session::false_or_raise`]; assumptions `saveas-init-and-post-report-error`, `report-document-ready-event`).
+pub(super) fn answered_after_output(e: &AlError) -> bool {
+    is_cancel(&e.code) || literal_error(e)
+}
+
 /// The outputs of the OnPostReport cells of `saveas-init-and-post-report-error`: the Xml dataset (no layout and an RDLC, a Word
 /// and an Excel layout, with and without an extension; corpus PR 2582 MDO_Excel_Xml_Post, MDO_ExcelExt_Xml_Post for Excel),
 /// Word, Pdf and Html of a report with a Word layout (Word also
@@ -696,6 +702,7 @@ impl Session {
     /// Before the OnPostReport of `run` and of its extensions. Only a run that writes the dataset of a SaveAs counts, not a
     /// report that a trigger of it runs.
     pub(super) fn save_items_done(&mut self, run: &Run) {
+        run.items_done.set(true);
         if let Some(dataset) = self.report.dataset.as_mut().filter(|_| run.dataset) {
             dataset.items_done = true;
         }
@@ -719,10 +726,8 @@ impl Session {
         let Some(dataset) = written.filter(|d| d.items_done) else {
             return Ok(false);
         };
-        let measured = standard
-            && call.plain_stream
-            && measured_output(e, schema, call.format)
-            && (is_cancel(&e.code) || literal_error(e));
+        let measured =
+            standard && call.plain_stream && measured_output(e, schema, call.format) && answered_after_output(e);
         if !measured {
             return Ok(false);
         }

@@ -175,6 +175,7 @@ codeunit 50128 "P Order Tests"
         TempBlob: Codeunit "Temp Blob";
         O: OutStream;
     begin
+        Clear(Sub);
         Log.Reset(4);
         TempBlob.CreateOutStream(O);
         Report.SaveAs(50126, '', ReportFormat::Pdf, O);

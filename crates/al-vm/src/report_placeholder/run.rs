@@ -120,14 +120,14 @@ impl Session {
         match ran {
             Ok(done) => {
                 self.refuse_rebound_run_events(schema, at)?;
-                if done {
-                    self.raise_run_document(schema, run.wrote_row.get(), at)?;
+                if done && !run.wrote_row.get() {
+                    self.run_without_a_row(schema, false, at)?;
                 }
                 Ok(done)
             }
             // Past the items only OnPostReport is left.
-            Err(Signal::Error(e)) if run.items_done.get() => {
-                self.raise_run_document_of_post_error(schema, &e, run.wrote_row.get(), at)?;
+            Err(Signal::Error(e)) if run.items_done.get() && !run.wrote_row.get() => {
+                self.run_without_a_row(schema, true, at)?;
                 Err(Signal::Error(e))
             }
             failed => failed,

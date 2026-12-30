@@ -1,5 +1,6 @@
 //! `ReportManagement.OnAfterDocumentReady`: which documents raise it, and what its subscriber does to the output. The one
-//! owner of the rule: BC raises it once for every document it produces, whatever the format or layout. Base Application
+//! owner of the rule: BC raises it once for every document it produces, whatever the format or layout, after the data items
+//! and before OnPostReport (`Session::hand_over_document`), so an error or Quit there comes after it. Base Application
 //! raises it from the platform's `OnDocumentReady`, so this module raises that one (`Session::raise_document_ready`).
 //! Assumption `report-document-ready-event`; a shape its entry does not list keeps the older answer (`events`).
 
@@ -7,10 +8,10 @@ use super::Format;
 use super::facts::{Facts, Kind, Target};
 use crate::dispatch::BoundAt;
 use crate::report_placeholder::SaveOutput;
-use crate::reports::{SaveTarget, Schema, literal_error};
+use crate::reports::{Run, SaveTarget, Schema};
 use crate::{Session, Signal};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::{AlError, unsupported};
+use al_builtins::native::unsupported;
 use al_builtins::stream::BlobRef;
 use al_builtins::stream_borrowed::{Route, write_routed};
 use al_builtins::value::Value;
@@ -53,6 +54,30 @@ pub(crate) fn object_payload(documenttype: Option<&str>) -> Value {
     al_builtins::json::partial_object("the ObjectPayload of OnDocumentReady is not pinned", known.as_slice())
 }
 
+/// What `Session::hand_over_document` did with the document of a save.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Handed {
+    /// Nothing: the save writes its output after the run.
+    No,
+    /// The save is written, or has no document to write.
+    Done,
+    /// The subscriber raised an error: the save writes nothing.
+    SubscriberFailed,
+}
+
+/// The save to a stream of the dataset that holds it, for the event before OnPostReport.
+#[derive(Clone)]
+pub(crate) struct SaveDocument {
+    pub(crate) output: SaveOutput,
+    pub(crate) target: BlobRef,
+    pub(crate) call: Option<crate::report_render::SaveCall>,
+    /// No parameters and no record.
+    pub(crate) plain: bool,
+    /// The bindings when the run started.
+    pub(crate) at: BoundAt,
+    pub(crate) handed: Handed,
+}
+
 /// A document the event is raised for.
 #[derive(Clone, Copy)]
 pub(crate) struct Document<'a> {
@@ -67,24 +92,17 @@ impl Session {
         report.default_layout_kind == "rdlc" && report.use_request_page == Some(false)
     }
 
-    /// Whether the document of the save goes to a subscriber before it goes to `target` ([`Session::save_to_subscriber`]).
-    /// `at`: the bindings when the run started; `plain`: no parameters and no record.
-    pub(crate) fn save_goes_to_subscriber(
-        &self,
-        schema: &Schema,
-        (target, output): (&SaveTarget, &SaveOutput),
-        plain: bool,
-        at: BoundAt,
-    ) -> Result<bool, Signal> {
-        let raised = match output {
-            SaveOutput::Dataset => plain && !schema.report().processing_only,
+    /// Whether the document of the save goes to a subscriber ([`Session::hand_over_save`]).
+    fn save_goes_to_subscriber(&self, schema: &Schema, save: &SaveDocument) -> Result<bool, Signal> {
+        let raised = match &save.output {
+            SaveOutput::Dataset => save.plain && !schema.report().processing_only,
             SaveOutput::Rendered(plan) => renders_a_document(&plan.facts),
             SaveOutput::Discard => false,
         };
-        if !raised || !matches!(target, SaveTarget::Stream(_)) || !self.after_document_ready_is_seen(at) {
+        if !raised || !self.after_document_ready_is_seen(save.at) {
             return Ok(false);
         }
-        if !plain {
+        if !save.plain {
             return unsupported(format!(
                 "Report.SaveAs of report \"{}\" with parameters or a record and a subscriber to ReportManagement's \
                  {SERVED} (not pinned)",
@@ -94,51 +112,68 @@ impl Session {
         Ok(true)
     }
 
-    /// Writes the output of a save [`Session::save_goes_to_subscriber`] names and gives the save's answer. A document
-    /// goes to the subscriber first; a save of an RDLC layout without a dataset row makes none: nothing is written, no
-    /// event.
-    pub(crate) fn save_to_subscriber(
-        &mut self,
-        schema: &Schema,
-        target: &BlobRef,
-        output: SaveOutput,
-        (dataset, rows, render): (&[u8], usize, Option<crate::report_render::RenderInputs>),
-    ) -> Result<bool, Signal> {
-        let (route, documenttype) = output.delivery();
-        let rendered = match &output {
-            SaveOutput::Rendered(plan) => Some(plan.facts.kind),
-            SaveOutput::Dataset | SaveOutput::Discard => None,
+    /// The one place of the event: the data items of `run` are through, OnPostReport has not run
+    /// (corpus-pr3091:"Test Report Ready Triggers"). A run that renders without a dataset row makes no document
+    /// ([`Session::run_without_a_row`]). `at`: the bindings when the run started.
+    pub(crate) fn hand_over_document(&mut self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+        if run.dataset {
+            let Some(mut save) = self.report.dataset.as_mut().and_then(|d| d.document.take()) else {
+                return Ok(());
+            };
+            let handed = self.hand_over_save(schema, &mut save);
+            if let Some(dataset) = self.report.dataset.as_mut() {
+                dataset.document = Some(save);
+            }
+            return handed;
+        }
+        if !run.wrote_row.get() || !self.run_document_is_seen(schema, at) {
+            return Ok(());
+        }
+        self.refuse_rebound_run_events(schema, at)?;
+        self.raise_run_document(schema)
+    }
+
+    /// Hands the document of a save to the subscriber and writes the target. A save of an RDLC layout without a dataset row
+    /// makes none: nothing is written, no event. A save that cannot write its output is left alone: it gives that answer
+    /// after OnPostReport, as without a subscriber (a Word layout without a row: `cells_items`).
+    fn hand_over_save(&mut self, schema: &Schema, save: &mut SaveDocument) -> Result<(), Signal> {
+        if !self.save_goes_to_subscriber(schema, save)? {
+            return Ok(());
+        }
+        let Some(dataset) = self.report.dataset.clone() else {
+            return Ok(());
+        };
+        let made = self
+            .dataset_header(schema)
+            .and_then(|header| dataset.finish_counted(&header));
+        let Ok((bytes, rows, kinds)) = made else {
+            return Ok(());
         };
         let blob = al_builtins::stream::new_blob();
-        if !self.write_save_output(SaveTarget::Stream(blob.clone()), output, schema, dataset, rows, render)? {
-            return Ok(false);
+        let render = save
+            .call
+            .map(|call| crate::report_render::RenderInputs { call, kinds: &kinds });
+        let target = SaveTarget::Stream(blob.clone());
+        match self.write_save_output(target, save.output.clone(), schema, &bytes, rows, render) {
+            Ok(true) => {}
+            Ok(false) | Err(Signal::Error(_)) => return Ok(()),
+            Err(refused) => return Err(refused),
         }
         assume(Assumption::ReportDocumentReadyEvent);
-        // Without a dataset row: an RDLC layout makes no document, an Excel layout saved as Excel one as with rows; a
-        // Word layout answers false or raises before this (`cells_items`).
-        if rows == 0 && rendered == Some(Kind::Rdlc) {
-            return Ok(true);
+        save.handed = Handed::Done;
+        if rows == 0 && matches!(&save.output, SaveOutput::Rendered(plan) if plan.facts.kind == Kind::Rdlc) {
+            return Ok(());
         }
+        let (route, documenttype) = save.output.delivery();
         let document = Document {
             blob: &blob,
             documenttype,
         };
-        self.deliver_document(schema, document, target, route)?;
-        Ok(true)
-    }
-
-    /// The answer for a save whose OnPostReport failed with an error, or in an output, no cell measures: an Xml save keeps
-    /// the answer without the event, a rendering one is refused.
-    pub(crate) fn unmeasured_post_error_document(&self, schema: &Schema, output: &SaveOutput) -> Result<bool, Signal> {
-        match output {
-            SaveOutput::Rendered(plan) => unsupported(format!(
-                "Report.SaveAs as {} of report \"{}\" with this error in OnPostReport and a subscriber to \
-                 ReportManagement's {SERVED} (not pinned)",
-                plan.facts.format.name(),
-                schema.name()
-            )),
-            SaveOutput::Dataset | SaveOutput::Discard => Ok(false),
+        let delivered = self.deliver_document(schema, document, &save.target, route);
+        if delivered.is_err() {
+            save.handed = Handed::SubscriberFailed;
         }
+        delivered
     }
 
     /// Raises the event for `document` and writes to `target` what the save then gives: the subscriber's text when it set
@@ -164,50 +199,32 @@ impl Session {
         Ok(())
     }
 
-    /// Whether an `Error('literal')` in OnPostReport still delivers the RDLC Pdf to a subscriber, of a SaveAs and of a
-    /// run: measured without a reportextension only (assumption `report-document-ready-event`).
-    pub(crate) fn post_error_delivers_rdlc(&self, schema: &Schema) -> bool {
-        let report = schema.report();
-        report.default_layout_kind == "rdlc" && report.extensions.is_empty()
+    fn run_document_is_seen(&self, schema: &Schema, at: BoundAt) -> bool {
+        self.run_makes_a_document(schema) && self.after_document_ready_is_seen(at)
     }
 
-    /// A run whose OnPostReport failed with `e`: as of a save, the document is delivered first and the error is raised after
-    /// (assumption `report-document-ready-event`). Another error than an `Error('literal')`, a report with a
-    /// reportextension, or no dataset row, has no measurement: refused. So is a layout or run-event subscriber bound inside a
-    /// trigger, as without the error.
-    pub(crate) fn raise_run_document_of_post_error(
-        &mut self,
-        schema: &Schema,
-        e: &AlError,
-        rows: bool,
-        at: BoundAt,
-    ) -> Result<(), Signal> {
-        if !self.run_makes_a_document(schema) || !self.after_document_ready_is_seen(at) {
+    /// The end of a run that renders and gave no dataset row: no document, no event, and the "report was empty" error
+    /// (assumption `report-document-ready-event`). `failed`: OnPostReport raised an error; which of the two errors BC gives
+    /// is not measured, so that is refused.
+    pub(crate) fn run_without_a_row(&self, schema: &Schema, failed: bool, at: BoundAt) -> Result<(), Signal> {
+        if !self.run_document_is_seen(schema, at) {
             return Ok(());
         }
-        self.refuse_rebound_run_events(schema, at)?;
-        if !rows || !literal_error(e) || !self.post_error_delivers_rdlc(schema) {
+        if failed {
             return unsupported(format!(
-                "a run of report \"{}\" with this error in OnPostReport and a subscriber to ReportManagement's {SERVED} \
-                 (not pinned)",
+                "a run of report \"{}\" without a dataset row, with an error in OnPostReport and a subscriber to \
+                 ReportManagement's {SERVED} (not pinned)",
                 schema.name()
             ));
         }
-        self.raise_run_document(schema, rows, at)
+        assume(Assumption::ReportDocumentReadyEvent);
+        let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
+        Err(Signal::Error(Box::new(empty)))
     }
 
-    /// The event of a run that renders, once its triggers ran: the document is a PDF placeholder whose content is refused,
-    /// and the run writes no output, so a subscriber's Success changes nothing. Without a dataset row (`rows`) BC makes no
-    /// document, raises no event and raises the "report was empty" error (assumption `report-document-ready-event`).
-    pub(crate) fn raise_run_document(&mut self, schema: &Schema, rows: bool, at: BoundAt) -> Result<(), Signal> {
-        if !self.run_makes_a_document(schema) || !self.after_document_ready_is_seen(at) {
-            return Ok(());
-        }
-        if !rows {
-            assume(Assumption::ReportDocumentReadyEvent);
-            let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
-            return Err(Signal::Error(Box::new(empty)));
-        }
+    /// The event of a run that renders: the document is a PDF placeholder whose content is refused, and the run writes no
+    /// output, so a subscriber's Success changes nothing.
+    fn raise_run_document(&mut self, schema: &Schema) -> Result<(), Signal> {
         let document = al_builtins::stream::new_blob();
         write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured);
         let mark = al_builtins::placeholder_output::mark(Format::Pdf.name(), schema.name());

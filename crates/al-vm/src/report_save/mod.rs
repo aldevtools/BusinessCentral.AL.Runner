@@ -31,7 +31,7 @@ mod cells_decl;
 mod cells_items;
 mod cells_platform_first;
 mod cells_rgba_trees;
-mod document_ready;
+pub(crate) mod document_ready;
 mod errors;
 mod events;
 mod fact_report;
@@ -373,6 +373,10 @@ impl Session {
     fn check_render_events(&self, schema: &Schema, facts: &Facts, events: Events, at: BoundAt) -> Result<(), Signal> {
         match events {
             Events::NotRaised([]) if document_ready::renders_a_document(facts) => {
+                if self.after_document_ready_is_seen(at) {
+                    use al_builtins::assumptions::{Assumption, assume};
+                    assume(Assumption::ReportDocumentReadyEvent);
+                }
                 self.check_events(schema, facts, Events::NotRaised(&[document_ready::SERVED]), at)
             }
             _ => self.check_events(schema, facts, events, at),

@@ -1540,7 +1540,6 @@ impl Session {
         record_ref: Option<Value>,
         start: UnshownStart,
     ) -> Result<bool, Signal> {
-        self.refuse_after_cancel()?;
         if self.report_body_starts(inst, schema, shows_page, save_as.is_some())? {
             return Ok(true);
         }
@@ -1672,6 +1671,7 @@ impl Session {
 
     /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
     pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+        let at = self.bound_at();
         self.report.quit_at_pre_rendering = None;
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
@@ -1733,6 +1733,7 @@ impl Session {
             return Ok(false);
         }
         self.save_items_done(run);
+        self.hand_over_document(run, schema, at)?;
         if let Some(r) = report.on_post {
             self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::PostReport)?;
         }
@@ -2154,6 +2155,7 @@ impl<'a> ItemTree<'a> {
 
 use crate::report_placeholder::SaveOutput;
 use crate::report_render::{RenderInputs, SaveCall};
+use crate::report_save::document_ready::{Handed, SaveDocument};
 
 /// Where a rendering save puts its output.
 pub(crate) enum SaveTarget {
@@ -2237,10 +2239,6 @@ impl Session {
         };
         let record_ref = args.get(at + 3);
         let call = self.save_call(at == 1, !parameters.is_empty(), record_ref.is_some(), &blob, encoding);
-        let plain = at == 1 && parameters.is_empty() && record_ref.is_none();
-        if let Some(answer) = self.save_after_cancel(args.first().filter(|_| plain), format == "Xml") {
-            return answer;
-        }
         let target = SaveTarget::Stream(blob);
         self.report_save_core(
             id,
@@ -2490,7 +2488,7 @@ impl Session {
         };
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
-        let plain_call = parameters.is_empty() && record_ref.is_none();
+        let plain = parameters.is_empty() && record_ref.is_none();
         let mut kind = dataset::SaveKind::of(schema.report(), id, &format, &target, &parameters, record_ref.is_some());
         if matches!(kind, dataset::SaveKind::WordPdfRecordRef)
             && !self.word_pdf_input(schema.object, schema.report(), record_ref)
@@ -2521,6 +2519,16 @@ impl Session {
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
+        if let (Some(dataset), None, SaveTarget::Stream(blob)) = (&mut self.report.dataset, &custom, &target) {
+            dataset.document = Some(SaveDocument {
+                output: output.clone(),
+                target: blob.clone(),
+                call: save_call,
+                plain,
+                at: bound,
+                handed: Handed::No,
+            });
+        }
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
             s.report_body(&inst, &schema, false, Some(&parameters), deferred, call.start())
         });
@@ -2532,7 +2540,17 @@ impl Session {
         self.report.report_preview_pinned.pop();
         self.pop_format();
         let written = std::mem::replace(&mut self.report.dataset, outer);
+        let document = written.as_ref().and_then(|d| d.document.as_ref());
+        let handed = document.map_or(Handed::No, |d| d.handed);
         match ran {
+            Ok(true) if handed == Handed::Done => Ok(Value::Boolean(true)),
+            // A statement raises the error of the subscriber or of OnPostReport, a read result is false.
+            Err(Signal::Error(e))
+                if handed == Handed::SubscriberFailed
+                    || handed == Handed::Done && save_trigger_error::answered_after_output(&e) =>
+            {
+                self.false_or_raise(e, result_used)
+            }
             Ok(true) => {
                 let header = self.dataset_header(&schema)?;
                 let (bytes, rows, kinds) = written.expect("a SaveAs run has a dataset").finish_counted(&header)?;
@@ -2545,28 +2563,21 @@ impl Session {
                     return self.render_custom_layout(&schema, &format, layout, bytes, &blob, filter_views);
                 }
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
-                if let SaveTarget::Stream(blob) = &target {
-                    if self.save_goes_to_subscriber(&schema, (&target, &output), plain_call, bound)? {
-                        // A subscriber's error: a statement raises it, a read result is false (assumption
-                        // `report-document-ready-event`).
-                        return match self.save_to_subscriber(&schema, blob, output, (&bytes, rows, render)) {
-                            Err(Signal::Error(e)) => self.false_or_raise(e, result_used),
-                            saved => saved.map(Value::Boolean),
-                        };
-                    }
-                    if document_ready && let Some(document) = self.raise_document_ready(&schema, None)? {
-                        write_routed(blob, &document, Route::Unmeasured);
-                        return Ok(Value::Boolean(true));
-                    }
+                if document_ready
+                    && let SaveTarget::Stream(blob) = &target
+                    && let Some(document) = self.raise_document_ready(&schema, None)?
+                {
+                    write_routed(blob, &document, Route::Unmeasured);
+                    return Ok(Value::Boolean(true));
                 }
                 let saved = self.write_save_output(target, output, &schema, &bytes, rows, render)?;
                 Ok(Value::Boolean(saved))
             }
             Ok(false) => self.quit_during_save(&inst),
-            Err(Signal::Error(mut e)) => {
+            Err(Signal::Error(e)) => {
                 let failed = failed.after((&output, layout), changes);
-                let standard = custom.is_none().then_some((document_ready || format != "Xml", bound));
-                if self.save_output_of_post_error(&mut e, &schema, &failed, (target, standard), written)? {
+                let standard = custom.is_none() && !(document_ready && self.document_ready_is_seen(bound));
+                if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
                     return self.false_or_raise(e, result_used);
                 }
                 self.save_trigger_error(e, &schema, failed)
@@ -3618,13 +3629,12 @@ mod request_flag;
 pub(crate) mod request_handler;
 mod run_request_page;
 use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON, REQUEST_PAGE_UNPINNED_GETTER};
-pub(crate) mod dataset_limit;
+mod dataset_limit;
 mod request_unshown;
 pub(crate) mod running;
 use running::Started;
 mod save_processing_only;
 mod save_trigger_error;
-pub(crate) use save_trigger_error::literal_error;
 pub(crate) mod transaction_world;
 use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;

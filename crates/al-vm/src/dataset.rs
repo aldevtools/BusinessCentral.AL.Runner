@@ -463,7 +463,7 @@ pub(crate) enum DataFileText {
 pub(crate) mod word_global;
 
 /// The two SaveAs call shapes that admit line breaks in dataset columns.
-#[derive(Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) enum SaveKind {
     #[default]
     Other,
@@ -511,8 +511,10 @@ pub(crate) fn row_counts(only_if_detail: bool, detail_rows: bool) -> bool {
 }
 
 /// A dataset being written: the DataItems block, and who is open.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Dataset {
+    /// The save this dataset is written for, when `report_save::document_ready` may hand its document to a subscriber.
+    pub(crate) document: Option<crate::report_save::document_ready::SaveDocument>,
     body: String,
     save_kind: SaveKind,
     /// For every open `DataItem`: whether its own `DataItems` element is open.
@@ -608,6 +610,7 @@ impl Dataset {
 }
 
 /// A row of a data item for a .NET DataSet (`Dataset::finish_data_set`).
+#[derive(Clone)]
 struct FlatRow {
     /// 0 for a top-level data item, one more for each level of nesting.
     depth: usize,
@@ -636,6 +639,7 @@ pub(crate) struct DeclaredItem {
     pub columns: Vec<(String, Option<&'static str>)>,
 }
 
+#[derive(Clone)]
 struct FlatCol {
     name: String,
     /// The XML Schema type, for the column types that are pinned.
@@ -648,6 +652,7 @@ struct FlatCol {
 }
 
 /// The dataset as it was before a row began.
+#[derive(Clone)]
 struct Mark {
     body: usize,
     flat: usize,
