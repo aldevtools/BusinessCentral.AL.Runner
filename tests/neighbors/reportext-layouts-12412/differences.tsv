@@ -52,3 +52,6 @@ RLN Preview R7 Tests::RenderingRdlc_ExtPropertyWord	ASSUMED report-extension-lay
 RLN Preview R7 Tests::RenderingWord_ExtPropertyExcel	ASSUMED report-extension-layout-properties
 RLN Preview R7 Tests::RenderingWord_ExtPropertyRdlc	ASSUMED report-extension-layout-properties
 RLN Preview R7 Tests::RenderingWord_ExtPropertyWord	ASSUMED report-extension-layout-properties
+# Review round 9: the two pairs with ExcelLayout are cells of codeunit 60703 (corpus pull request 3053).
+RLN Preview R9 Tests::OwnRdlcOwnExcel_ExtPropertyWord	ASSUMED report-extension-layout-properties,ran-after-refused-step
+RLN Preview R9 Tests::OwnWordOwnExcel_ExtPropertyRdlc	ASSUMED report-extension-layout-properties,ran-after-refused-step

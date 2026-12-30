@@ -99,3 +99,6 @@ preview: declaration with another app's layout property	rendering default Excel	
 preview: declaration with another app's layout property	other mix of kinds	NOT MEASURED keeps the refusal
 preview: extension properties of the report's app beside another app's	none	corpus-pr3053:"XLPX Preview Tests"/RenderingWord_OtherAppLayoutProperty
 preview: extension properties of the report's app beside another app's	any	NOT MEASURED keeps the refusal
+preview: reportextensions of a report with another app's property	one of another app	corpus-pr3053:"XLPX Preview Tests"/NoDeclaration_OtherAppLayoutProperty
+preview: reportextensions of a report with another app's property	two of one other app	NOT MEASURED keeps the refusal
+preview: reportextensions of a report with another app's property	of two or more other apps	NOT MEASURED keeps the refusal

@@ -31,7 +31,9 @@ pub(super) fn apply(
     let mut changes_a_run = false;
     let mut rendering_in_report_app = true;
     let (mut same_app_properties, mut other_app_properties) = (Vec::new(), Vec::new());
+    let mut extensions = 0;
     for &e in ws.extensions_of(oi).iter().filter(|&&e| usable(e)) {
+        extensions += 1;
         let ext = ws.object_ast(e);
         let other_app = ws.objects[e].app != ws.objects[oi].app;
         let own = layout_property_files(|n| object_property(&ext, n));
@@ -71,6 +73,7 @@ pub(super) fn apply(
             &declared,
             &own_rendering,
             ExtensionProperties {
+                extensions,
                 same_app: &same_app_properties,
                 other_app: &other_app_properties,
             },

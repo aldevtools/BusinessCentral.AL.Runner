@@ -30,5 +30,6 @@ excel: route	cells	Run|variable Run|Execute|RunModal|variable RunModal
 preview: declaration of one app	cells	RDLC default kind with an RDLC layout|RDLC default kind without an RDLC layout|Word default kind|Excel default kind
 # gate: al-ir/src/report_layouts.rs, preview_shown and cell_of_another_app_property
 preview: declaration with another app's layout property	cells	no layout file of its own|one own layout property|two own layout properties|rendering default RDLC|rendering default Word|rendering default Excel
-# gate: al-ir/src/report_layouts.rs, preview_shown (added_alone): the cells of another app's property have none from the report's app
+# gate: al-ir/src/report_layouts.rs, preview_shown (cell_property): the cells of another app's property have one reportextension, of another app
 preview: extension properties of the report's app beside another app's	cells	none
+preview: reportextensions of a report with another app's property	cells	one of another app
