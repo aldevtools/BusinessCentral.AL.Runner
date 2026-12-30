@@ -61,6 +61,7 @@ report 50981 "DR Run"
                         if Ok and (DT = CreateDateTime(DMY2Date(5, 3, 2024), 143000T)) then Log.Add('14:30') else Log.Add('other');
                     end;
                 Step = 'H': Read(Log, Format(Dec));
+                Step = 'X': Log.Add(Format(Dec, 0, 9));
                 Step.StartsWith('K'): Read(Log, Step.Substring(2));
                 Step = '9':
                     begin
@@ -243,6 +244,15 @@ fn evaluate_of_a_decimal_in_a_document_reads_as_without_a_region() {
         ] {
             assert_eq!(text(show(&script)), "false;12345;false;1234.5;", "{script}");
         }
+    }
+}
+
+/// Format 9 writes plain digits, as without a region (BC standalone app: `Format(Back, 0, 9)` in these documents).
+#[test]
+fn a_decimal_in_format_9_writes_plain_digits_in_a_document() {
+    for (document, _, _) in DOCUMENTS {
+        let script = format!("{document} X");
+        assert_eq!(text(show(&script)), "1234.5;", "{script}");
     }
 }
 

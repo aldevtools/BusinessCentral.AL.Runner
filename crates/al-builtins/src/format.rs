@@ -212,8 +212,9 @@ fn format_in_region(
             }
         }
         Value::Option(..) | Value::Enum(..) if standard == 0 && document => format_value(v, 0, standard, &plain)?,
-        // `Format(CurrReport.Language, 0, 9)`, and a Boolean and a Date in format 9 (corpus PR 3087).
-        Value::Integer(_) | Value::Boolean(_) | Value::Date(..) if standard == 9 && document => {
+        // `Format(CurrReport.Language, 0, 9)`, and a Boolean and a Date in format 9 (corpus PR 3087); a Decimal writes plain
+        // digits there too (BC 28 series, standalone app).
+        Value::Integer(_) | Value::Decimal(_) | Value::Boolean(_) | Value::Date(..) if standard == 9 && document => {
             format_value(v, 0, standard, &plain)?
         }
         // `bool=Yes` under de-DE, fr-FR and da-DK (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat).

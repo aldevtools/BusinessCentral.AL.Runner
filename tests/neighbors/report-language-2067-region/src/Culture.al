@@ -52,6 +52,8 @@ report 78901 "NB Culture Run"
         Dec: Decimal;
         Int: Integer;
         Ok: Boolean;
+        DT: DateTime;
+        Number: Decimal;
     begin
         D := DMY2Date(5, 3, 2024);
         Dec := 1234.5;
@@ -80,6 +82,23 @@ report 78901 "NB Culture Run"
                     Log.Add(Format(Int, 0, '<Integer Thousand>'));
                 Step = 'Nine':
                     Log.Add(Format(D, 0, 9));
+                Step = 'n':
+                    Log.Add(Format(Int, 0, '<integer thousand>'));
+                Step = 'X':
+                    Log.Add(Format(Dec, 0, 9));
+                Step = 'W':
+                    begin
+                        Ok := Evaluate(DT, Format(CreateDateTime(D, 143000T)));
+                        if Ok and (DT = CreateDateTime(D, 143000T)) then
+                            Log.Add('5 March 14:30')
+                        else
+                            Log.Add('other');
+                    end;
+                Step.StartsWith('V'):
+                    begin
+                        Ok := Evaluate(Number, Step.Substring(2));
+                        Log.Add(Format(Ok, 0, 9) + '|' + Format(Number, 0, 9));
+                    end;
                 Step = 'Nested':
                     begin
                         Log.Next('Rde-CH L2055 G Dec');
@@ -132,8 +151,8 @@ codeunit 78903 "NB Culture Tests"
 {
     Subtype = Test;
 
-    // Kept as main has it: nobody measured a grouped Integer under a region set first. These two stand before the first
-    // refused test, so that no refusal of another test flags them.
+    // A grouped Integer under a region set first takes the region's separators. These two stand before the first refused
+    // test, so that no refusal of another test flags them.
     [Test]
     procedure GroupedInteger_RegionFirst()
     begin
@@ -288,6 +307,55 @@ codeunit 78903 "NB Culture Tests"
     procedure Evaluate_RegionFirst()
     begin
         Show('Rnl-BE L2067 E05/03/24');
+    end;
+
+    [Test]
+    procedure ReadBack_EnUS_SetTwice()
+    begin
+        Show('L2067 Rnl-BE L1033 Ren-US G L1033 Ren-US G');
+    end;
+
+    [Test]
+    procedure ReadBack_deDE_Then1031_EnUS()
+    begin
+        Show('L1031 Rde-DE L1031 Ren-US G');
+    end;
+
+    [Test]
+    procedure GroupedInteger_Lowercase()
+    begin
+        Show('L2067 Rnl-BE n');
+    end;
+
+    // Refused: the language is changed to one that is no pair and keeps no region.
+    [Test]
+    procedure GroupedInteger_Lowercase_Then1036()
+    begin
+        Show('L2067 Rnl-BE L1036 n');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal()
+    begin
+        Show('L2067 Rnl-BE V1234,5 V1.234,5 V1234.5');
+    end;
+
+    [Test]
+    procedure Decimal_Format9()
+    begin
+        Show('L2067 Rnl-BE X');
+    end;
+
+    [Test]
+    procedure Evaluate_DateTime_RegionFirst()
+    begin
+        Show('Rnl-BE L2067 W');
+    end;
+
+    [Test]
+    procedure Evaluate_DateTime_deDE_NoLanguage()
+    begin
+        Show('Rde-DE W');
     end;
 
     local procedure Show(Script: Text)
