@@ -669,7 +669,8 @@ impl Lowerer<'_> {
                             continue;
                         }
                         let place = self.argument_place(receiver_kind, object, routine);
-                        out.push(ir::Arg::Value(self.converted_arg(place, &p.ty, a, value)?));
+                        let value = self.converted_arg(place, &p.ty, a, value)?;
+                        out.push(ir::Arg::Value(super::convert::checked_store(value)));
                     }
                 }
                 self.calls.push((object, routine));

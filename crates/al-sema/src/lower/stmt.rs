@@ -1584,6 +1584,7 @@ impl Lowerer<'_> {
                     self.declared_in_both_proc(self.oi, *offset)?;
                     let value = self.expr(&kids[1])?;
                     let value = self.convert_to(&params[0].ty, self.ty_ref(&kids[1]), value)?;
+                    let value = super::convert::checked_store(value);
                     self.calls.push((self.oi, routine));
                     let try_call = self.routine_has_attribute(self.oi, routine, &["tryfunction"]);
                     return Ok(ir::Stmt::Expr(ir::Expr::Call {
@@ -1846,6 +1847,11 @@ impl Lowerer<'_> {
             _ if variant_into_text_field || byte_into_text_char => value,
             Some(SyntaxKind::Assign) | None => self.converted_assigned(&place, &target_ty, &kids[1], value)?,
             Some(_) => self.compound_value(&place, &target_ty, value)?,
+        };
+        // A table field is the only assigned destination with a length that a `SkuId` is measured into.
+        let value = match place {
+            ir::Place::Field(..) => super::convert::checked_store(value),
+            _ => value,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
         if let Some((l, flag)) = self.qcp_ret {
