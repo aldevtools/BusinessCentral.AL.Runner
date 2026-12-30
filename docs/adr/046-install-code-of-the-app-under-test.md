@@ -1435,9 +1435,10 @@ Probe: corpus PR 2614 (`IsInstallOrderNames.al`, codeunit 61376 of `Y8XaInstallO
 5. As for amendment 3, the order is the same for every app (`install.rs` `plan`), and the flags are worked out for the
    apps under test only (Step A as built, item 2).
 
-## Amendment 11 (Proposed, 2026-12-30): a second run of a codeunit for the tests refused on a partner login holder (al-runner issue 10624)
+## Amendment 12 (Proposed, 2026-12-30): a second run of a codeunit for the tests refused on a partner login holder (al-runner issue 10624)
 
-Status: Proposed. The owner has not accepted the text yet.
+Status: Proposed. Text accepted by the supervisor on 2026-12-30; becomes Accepted when corpus 3102 and 2996 are green on
+27, 28 and 29 and the runner CI is green. (Amendment 11 is the install time stamps one, al-runner pull request 11541.)
 
 **Context.** BC runs a dependency app's `OnAfterLogin` subscriber inside Microsoft's login code. That code writes rows
 first, and those writes ask every app's `GetDatabaseTableTriggerSetup` subscribers. A SingleInstance codeunit that fills
@@ -1450,7 +1451,9 @@ the event to the partner subscribers alone, and refuses a test that reads such a
    only that app's own subscribers changed during the login (`partner_login::filled_by_its_own_app`), the codeunit runs once more in
    a new session, with the login raised through Microsoft's code. A read of a SingleInstance codeunit of Microsoft or of
    an app under test stays refused and asks for no second run. So does one that a login subscriber of another app changed.
-   A trigger setup subscriber of another app may have changed it too (cell "changed by another app's setup subscriber").
+   A codeunit that only a trigger setup subscriber of another app changed is served too (cell "changed by another app's
+   setup subscriber": one local run on the 28 series, no corpus case, corpus issue 3110). One that a setup ask of its own
+   app fills and a setup subscriber of another app also changes is refused.
    After the login of the second run, a separate session at the same start asks the trigger setup of the five tables that
    BC asks and the runner does not: 2000000073, 472, 2000000175, 2000000184 and 2000000185
    (`second_login::refuse_counted_asks`). The state before and after these asks is compared by value, for every global of

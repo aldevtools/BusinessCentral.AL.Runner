@@ -1,5 +1,5 @@
 //! The second run of a test codeunit whose tests were refused on a SingleInstance codeunit a partner login subscriber
-//! changed (ADR-046 amendment 11; assumption `partner-login-through-microsoft`): the login runs through Microsoft's own
+//! changed (ADR-046 amendment 12; assumption `partner-login-through-microsoft`): the login runs through Microsoft's own
 //! code (`login::LoginRun::MicrosoftAfterHolderRefused`), and only the refused tests take their result from it. Nothing
 //! a later codeunit starts from comes from the second run, and its reads are never added to the first run's: a check made
 //! after the codeunit asks [`keep_first`], which puts the first run's result back for a test whose second run fails it.

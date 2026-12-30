@@ -113,6 +113,33 @@ codeunit 60924 "PL Two Logins"
     end;
 }
 
+// Filled by its own app's setup ask, and changed by a setup subscriber of the app under test too.
+codeunit 60927 "PL Lazy Both"
+{
+    SingleInstance = true;
+
+    var
+        From: Text;
+        Bumps: Integer;
+        O: Record "PL Other";
+
+    procedure Fill(Who: Text)
+    begin
+        if From = '' then
+            From := Who;
+    end;
+
+    procedure Bump()
+    begin
+        Bumps += 1;
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(From);
+    end;
+}
+
 codeunit 60925 "PL Asks"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
@@ -121,11 +148,14 @@ codeunit 60925 "PL Asks"
         Lazy: Codeunit "PL Lazy";
         Counter: Codeunit "PL Counter";
         PerTable: Codeunit "PL Per Table";
+        Both: Codeunit "PL Lazy Both";
     begin
         // Only for tables asked in the login or by the check of the missing asks (2000000073, 472): a later ask that
         // read a refused holder would stop the whole codeunit.
-        if TableId = 154 then // "Sys Log", which the platform stand-in writes before the raise
+        if TableId = 154 then begin // "Sys Log", which the platform stand-in writes before the raise
             Lazy.Fill('ask');
+            Both.Fill('ask');
+        end;
         if TableId in [154, 2000000073] then
             Counter.Add(1);
         if TableId in [154, 472] then
@@ -143,10 +173,12 @@ codeunit 60926 "PL Login"
         Counter: Codeunit "PL Counter";
         PerTable: Codeunit "PL Per Table";
         Two: Codeunit "PL Two Logins";
+        Both: Codeunit "PL Lazy Both";
     begin
         T.K := 1;
         if T.Insert() then;
         Lazy.Fill('login');
+        Both.Fill('login');
         Counter.Add(100);
         PerTable.See(0);
         Two.Fill('dep');

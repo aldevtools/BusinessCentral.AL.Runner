@@ -100,7 +100,7 @@ pub(crate) enum LoginRun {
     /// The open again after Microsoft's login code refused (`install::NotOpened::retry_own_login`).
     OwnAfterMicrosoftRefused,
     /// The codeunit's second run, for its tests refused on a SingleInstance codeunit a partner login subscriber changed
-    /// (`runtime/second_login.rs`, ADR-046 amendment 11).
+    /// (`runtime/second_login.rs`, ADR-046 amendment 12).
     MicrosoftAfterHolderRefused,
 }
 

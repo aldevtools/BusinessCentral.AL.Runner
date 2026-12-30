@@ -1,4 +1,4 @@
-//! The second run of a test codeunit (al-testrun `runtime/second_login.rs`, ADR-046 amendment 11) next to other codeunits:
+//! The second run of a test codeunit (al-testrun `runtime/second_login.rs`, ADR-046 amendment 12) next to other codeunits:
 //! what a later codeunit gets, and where the first run's result comes back. Every test here compares with
 //! [`Login::Stops`]: Microsoft's login code that the runner refuses, so no second run opens and every test has the result
 //! it has without this amendment. The rules for one codeunit alone are in `runtime/partner_login_tests.rs`.

@@ -445,8 +445,8 @@ fn refuse_reads(lowered: &Lowered, session: &mut Session, memo: usize, what: &st
 }
 
 /// Whether SingleInstance codeunit `memo` is one of a partner dependency app and only subscribers of that same app are in
-/// `changes`: the holder ADR-046 amendment 11 covers. A codeunit of Microsoft, of an app under test, or one that a
-/// subscriber of another app changed, is not.
+/// `changes`: the holder ADR-046 amendment 12 covers. A codeunit of Microsoft, of an app under test, or one that a
+/// login subscriber of another app changed, is not (setup subscribers of another app: rule 2 there).
 fn filled_by_its_own_app(lowered: &Lowered, memo: usize, changes: &[Change]) -> bool {
     lowered.dependency[memo] && changes.iter().all(|c| c.own_app)
 }

@@ -15,9 +15,12 @@ codeunit 60951 "PL App Subscribers"
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
     var
         Bumped: Codeunit "PL Lazy Bumped";
+        Both: Codeunit "PL Lazy Both";
     begin
-        if TableId = Database::"PL Tab" then
+        if TableId = Database::"PL Tab" then begin
             Bumped.Bump();
+            Both.Bump();
+        end;
     end;
 }
 
@@ -41,6 +44,15 @@ codeunit 60952 "PL Tests"
     begin
         if Bumped.Get() <> '1,ASKED' then
             Error('from %1', Bumped.Get());
+    end;
+
+    [Test]
+    procedure HolderAnAskFillsAlsoChangedByAnotherAppsSetupSubscriber()
+    var
+        Both: Codeunit "PL Lazy Both";
+    begin
+        if Both.Get() <> 'ask' then
+            Error('from %1', Both.Get());
     end;
 
     [Test]
