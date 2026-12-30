@@ -654,7 +654,7 @@ impl Session {
         owner: Option<usize>,
         routine: usize,
     ) -> Result<Value, Signal> {
-        let Some((field, key, repeat_key))= self.inserted_assist_key(st, control, method) else {
+        let Some((field, key, repeat_key)) = self.inserted_assist_key(st, control, method) else {
             return self.owner_routine(st, owner, routine).map(|_| Value::Null);
         };
         let rec = self.page_rec(st);
