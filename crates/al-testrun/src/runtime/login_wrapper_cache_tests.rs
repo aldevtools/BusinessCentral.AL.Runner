@@ -140,36 +140,35 @@ fn a_wrapper_cache_with_an_empty_setup_keeps_what_the_login_left_flagged() {
     assert!(marks(&hits, "ReadsNothing").is_empty(), "{hits:?}");
 }
 
-// A neighbor: the wrapper's setup subscriber runs a statement before it hands the ask on (cell W1's wrapper only hands it
-// on). The gate does not hold; the read is refused as on main (the cache's temporary records are of a type the memo rules do
-// not measure), and the test that reads nothing passes.
-#[test]
-fn a_wrapper_that_does_more_than_hand_the_ask_on_keeps_the_read_refused() {
-    let busy = format!("if TableId = 0 then exit; {PASS_ON}");
-    let (o, hits) = run(&busy, WRITES);
-    let refused =
-        |x: &Outcome| matches!(x, Outcome::NotRun(r) if r.contains("its global TempSetup is of a type other than"));
-    assert!(refused(&o[0].1), "{o:?}");
-    // ADR-083 decision 1: the test after the refused one runs, flagged.
-    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert_eq!(hits, [(o[1].0.clone(), vec!["ran-after-refused-step"])], "{hits:?}");
+/// The gate refuses the read, so the test takes its result from the codeunit's second run, with the login through Microsoft's
+/// code (`second_login.rs`), and it is BC's: each caller names its cell of the standalone apps of al-runner issue 10624,
+/// read on BC 28.5.
+fn from_the_second_run((o, hits): &OutcomesAndHits) {
+    assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
+    assert_eq!(
+        marks(hits, "ReadsCache"),
+        ["partner-login-through-microsoft"],
+        "{hits:?}"
+    );
+    // ADR-083 decision 1: in the first run the test after the refused one runs, flagged.
+    assert_eq!(marks(hits, "ReadsNothing"), ["ran-after-refused-step"], "{hits:?}");
 }
 
-// A neighbor (review round 1 of PR 9703): the login subscriber reads the cache before its write fills it. In the measured
-// sessions where Microsoft's login code writes "User Login" first, BC loads the cache before any login subscriber runs,
-// so that read would see it loaded; the runner never measured this read. The gate does not hold; the read is refused as
-// on main.
+// A neighbor: the wrapper's setup subscriber runs a statement before it hands the ask on (cell W1's wrapper only hands it
+// on). Cell "wrapper that does more", BC 28.5: `Yes,No,Yes,No;0;0;Company Name: ''`.
 #[test]
-fn a_cache_read_in_the_login_before_its_fill_keeps_the_read_refused() {
+fn a_wrapper_that_does_more_than_hand_the_ask_on_comes_from_the_second_run() {
+    let busy = format!("if TableId = 0 then exit; {PASS_ON}");
+    from_the_second_run(&run(&busy, WRITES));
+}
+
+// A neighbor (review round 1 of PR 9703): the login subscriber reads the cache before its write. Cell "cache read before its
+// fill", BC 28.5: `Yes,No,Yes,No;0;0;Company Name: ''`, in the test and in that read: Microsoft's login writes filled it.
+#[test]
+fn a_cache_read_in_the_login_before_its_fill_comes_from_the_second_run() {
     let peek = "var C: Codeunit \"W Cache\"; S: Text; G: Record WLog;
         begin S := C.State(); G.K := Format(G.Count()); if G.Insert() then; end;";
-    let (o, hits) = run(PASS_ON, peek);
-    let refused =
-        |x: &Outcome| matches!(x, Outcome::NotRun(r) if r.contains("its global TempSetup is of a type other than"));
-    assert!(refused(&o[0].1), "{o:?}");
-    // ADR-083 decision 1: the test after the refused one runs, flagged.
-    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert_eq!(hits, [(o[1].0.clone(), vec!["ran-after-refused-step"])], "{hits:?}");
+    from_the_second_run(&run(PASS_ON, peek));
 }
 
 // A neighbor (review round 7 of PR 10503): the login subscriber sets a range on the cache's temporary record and resets it. The

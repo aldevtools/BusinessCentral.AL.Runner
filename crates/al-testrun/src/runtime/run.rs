@@ -800,7 +800,7 @@ pub(super) fn run_codeunit_inner(
         baseline,
         login_run: Default::default(),
     };
-    let mut opened = start.open(&mut session, scratch, &perturb, scratch.login_run);
+    let mut opened = start.open_run(&mut session, scratch, &perturb);
     // Microsoft's login code refused where only System Application's login memos made it decide (`login::decide`): the
     // codeunit starts again from a new session, with the apps under test's own login.
     if opened.as_ref().is_err_and(|not| not.retry_own_login) {
@@ -1976,6 +1976,22 @@ impl Start<'_> {
         // From here on the codeunit's own run: its OnRun, its tests and their handlers (`Scratch::storage_calls`).
         session.start_counting_storage_calls();
         Ok((skipped, opened))
+    }
+
+    /// [`Start::open`] of the codeunit's run. A second run's session then gets the marks of the holders that depend on
+    /// the number of setup asks (`second_login.rs` `refuse_counted_asks`).
+    fn open_run(
+        &self,
+        session: &mut Session,
+        scratch: &Scratch,
+        perturb: &crate::stability::Perturb,
+    ) -> Result<Opened, crate::install::NotOpened> {
+        let opened = self.open(session, scratch, perturb, scratch.login_run)?;
+        if scratch.is_second() {
+            let twin = || self.scratch(scratch, perturb).map(|(twin, _)| twin);
+            super::second_login::refuse_counted_asks(self.steps.lowered, session, twin)?;
+        }
+        Ok(opened)
     }
 
     /// The baseline the check's twin runs the install code on ([`Steps::twin`]): only where the session ran it on its

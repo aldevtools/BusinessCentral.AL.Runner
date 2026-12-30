@@ -144,6 +144,39 @@ fn run_lazy(stop: &str, tests: &[&str]) -> OutcomesAndHits {
     run_apps(&sys, &partner, &lazy_tests(&tests.concat()))
 }
 
+// A holder that depends on the number of setup asks before the login keeps the first refusal, although the second run opens:
+// BC asks for more tables than the runner (`second_login::refuse_counted_asks`; 17 on BC 28.5 where the runner counts 8,
+// `login_enum_list_cache_tests.rs` an_enum_list_cache_changed_by_an_earlier_setup_ask_fill_keeps_the_read_refused). So does
+// every test when an ask writes a row or first makes a holder. A holder an ask fills for a table both ask is served.
+#[test]
+fn a_holder_that_counts_the_setup_asks_keeps_the_first_refusal() {
+    let [sys, partner] = lazy_apps("");
+    let log = "table 60922 \"Ask Log\" { fields { field(1; No; Integer) { AutoIncrement = true; } } }
+        codeunit 60923 Late { SingleInstance = true; var On: Boolean; procedure Set() begin On := true; end; }";
+    let run = |ask: &str| {
+        let partner = partner
+            .replace(
+                "From := Who; end;",
+                "From := Who; end; procedure Add() begin From += 'x'; end;",
+            )
+            .replace(
+                "var L: Codeunit Lazy; begin L.Fill('ask'); end; }",
+                &format!("var L: Codeunit Lazy; G: Record \"Ask Log\"; T: Codeunit Late; begin {ask} end; }} {log}"),
+            );
+        run_apps(&sys, &partner, &lazy_tests(READS_LAZY)).0
+    };
+    for ask in [
+        "L.Fill('ask'); L.Add();",
+        "L.Fill('ask'); if TableId <> 60922 then G.Insert();",
+        "L.Fill('ask'); if TableId = 472 then T.Set();",
+    ] {
+        let o = run(ask);
+        assert!(not_run_for(&o[0].1, "changed it before the first test"), "{ask}: {o:?}");
+    }
+    let o = run("if TableId = 154 then L.Fill('ask');");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+}
+
 /// Test codeunit `T` of `tests` with Microsoft's app `sys` and the partner app `partner`.
 fn run_apps(sys: &str, partner: &str, tests: &str) -> OutcomesAndHits {
     outcomes_and_hits_with(

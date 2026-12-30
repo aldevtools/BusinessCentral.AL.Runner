@@ -207,21 +207,7 @@ impl Session {
         // Y79_PerDatabase_NoTriggerSubscriberAsked; corpus:"LT UG Install Tests"/TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart).
         let no_company = self.cx.company.is_empty();
         if !no_company && self.engine.events.is_subscribed(key, "getglobaltabletriggermask") {
-            let mut args = [Value::Integer(id), Value::Integer(0)];
-            let n = names(&["TableID", "TableTriggerMask"]);
-            let call = EventCall {
-                object: key,
-                event: "getglobaltabletriggermask",
-                element: None,
-                isolated: false,
-                names: &n,
-                sender: None,
-            };
-            self.raise_global(&call, &mut args)?;
-            let mask = match &args[1] {
-                Value::Integer(m) => *m,
-                other => return unsupported(format!("Global Triggers: mask {}", other.describe())),
-            };
+            let mask = self.raise_mask_ask(id)?;
             // The bits 16, 32, 64 and 128 raise nothing (corpus:"LT Y79 Install Unrelated"/Clean,
             // corpus:"LT Y79 Install Unrelated"/Verdicts: tables whose subscriber adds one of them); of the low four only 0, 15 and, for deletes, 4
             // are pinned.
@@ -240,47 +226,75 @@ impl Session {
             }
         }
         if !no_company && self.engine.events.is_subscribed(key, SETUP_ASK) {
-            let mut args = [
-                Value::Integer(id),
-                Value::Boolean(false),
-                Value::Boolean(false),
-                Value::Boolean(false),
-                Value::Boolean(false),
-            ];
-            let n = names(&[
-                "TableId",
-                "OnDatabaseInsert",
-                "OnDatabaseModify",
-                "OnDatabaseDelete",
-                "OnDatabaseRename",
-            ]);
-            let call = EventCall {
-                object: key,
-                event: SETUP_ASK,
-                element: None,
-                isolated: false,
-                names: &n,
-                sender: None,
-            };
-            let outer = self.events.db_setup_ask.replace(self.frames.len());
-            let raised = self.raise_global(&call, &mut args);
-            self.events.db_setup_ask = outer;
-            match raised {
+            [setup.insert, setup.modify, setup.delete, setup.rename] = match self.raise_setup_ask(id) {
                 // The subscribers of corpus:"DRO Probe" raise no error: what the write does with one is not measured.
                 Err(Signal::Error(_)) if setup.delete_mask => return Err(Self::unmeasured_delete_mask(t)),
                 other => other?,
-            }
-            let on = |v: &Value| matches!(v, Value::Boolean(true));
-            setup.insert = on(&args[1]);
-            setup.modify = on(&args[2]);
-            setup.delete = on(&args[3]);
-            setup.rename = on(&args[4]);
+            };
         }
         let delete_only = [setup.insert, setup.modify, setup.delete, setup.rename] == [false, false, true, false];
         if setup.delete_mask && !delete_only {
             return Err(Self::unmeasured_delete_mask(t));
         }
         Ok(setup)
+    }
+
+    /// The table trigger mask the subscribers of `GetGlobalTableTriggerMask` answer for table id `id`.
+    fn raise_mask_ask(&mut self, id: i32) -> Result<i32, Signal> {
+        let mut args = [Value::Integer(id), Value::Integer(0)];
+        let n = names(&["TableID", "TableTriggerMask"]);
+        let call = EventCall {
+            object: self.engine.events.global_key,
+            event: "getglobaltabletriggermask",
+            element: None,
+            isolated: false,
+            names: &n,
+            sender: None,
+        };
+        self.raise_global(&call, &mut args)?;
+        match &args[1] {
+            Value::Integer(m) => Ok(*m),
+            other => unsupported(format!("Global Triggers: mask {}", other.describe())),
+        }
+    }
+
+    /// The database events (insert, modify, delete, rename) the subscribers of [`SETUP_ASK`] turn on for table id `id`.
+    fn raise_setup_ask(&mut self, id: i32) -> Result<[bool; 4], Signal> {
+        let off = || Value::Boolean(false);
+        let mut args = [Value::Integer(id), off(), off(), off(), off()];
+        let n = names(&[
+            "TableId",
+            "OnDatabaseInsert",
+            "OnDatabaseModify",
+            "OnDatabaseDelete",
+            "OnDatabaseRename",
+        ]);
+        let call = EventCall {
+            object: self.engine.events.global_key,
+            event: SETUP_ASK,
+            element: None,
+            isolated: false,
+            names: &n,
+            sender: None,
+        };
+        let outer = self.events.db_setup_ask.replace(self.frames.len());
+        let raised = self.raise_global(&call, &mut args);
+        self.events.db_setup_ask = outer;
+        raised?;
+        Ok([1, 2, 3, 4].map(|i| matches!(args[i], Value::Boolean(true))))
+    }
+
+    /// Raises both asks of a table's first write for table id `id`, which need not be a table of the program, and keeps no
+    /// answer: al-testrun `second_login.rs` compares what the subscribers hold before and after.
+    pub fn ask_setup_of(&mut self, id: i32) -> Result<(), Signal> {
+        let subscribed = |s: &Self, event| s.engine.events.is_subscribed(s.engine.events.global_key, event);
+        if subscribed(self, "getglobaltabletriggermask") {
+            self.raise_mask_ask(id)?;
+        }
+        if subscribed(self, SETUP_ASK) {
+            self.raise_setup_ask(id)?;
+        }
+        Ok(())
     }
 
     /// Whether `t` is a table an app declares, of the normal TableType: the tables whose row code corpus:"DRO Probe" measures.

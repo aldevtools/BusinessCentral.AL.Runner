@@ -90,6 +90,20 @@ fn refused(o: &OutcomesAndHits, why: &str) {
     assert_eq!(hits, &[(o[1].0.clone(), vec!["ran-after-refused-step"])], "{hits:?}");
 }
 
+/// The gate refuses the read, so the test takes its result from the codeunit's second run, with the login through Microsoft's
+/// code (`second_login.rs`), and it is BC's: each caller names its cell of the standalone apps of al-runner issue 10624,
+/// read on BC 28.5.
+fn from_the_second_run(o: &OutcomesAndHits) {
+    let (o, hits) = o;
+    assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
+    assert_eq!(
+        marks(hits, "ReadsCache"),
+        ["partner-login-through-microsoft"],
+        "{hits:?}"
+    );
+    assert_eq!(marks(hits, "ReadsNothing"), ["ran-after-refused-step"], "{hits:?}");
+}
+
 // Cell "LT UL XA Filter": the login sets one Boolean and leaves the List of [Enum] untouched; the test reads Decided true and
 // an empty list, flagged with the entry.
 #[test]
@@ -108,21 +122,21 @@ fn a_filled_enum_list_keeps_what_the_login_left_flagged() {
     assert_eq!(marks(&hits, "ReadsCache"), [ENTRY], "{hits:?}");
 }
 
-// Neighbor: the list's enum is of another app (the probe's enums are of the cache's own app): refused as on main.
+// Neighbor: the list's enum is of another app (the probe's enums are of the cache's own app). Cell "enum of another app"
+// (Base Application's "Sales Document Type"), BC 28.5: `No,No,Yes,0`.
 #[test]
-fn an_enum_list_of_another_apps_enum_keeps_the_read_refused() {
-    let o = run(&partner("Sys Kind", "", "", "C.Decide();"), "No,No,Yes,0");
-    refused(&o, "its global Modules is of a type other than");
+fn an_enum_list_of_another_apps_enum_comes_from_the_second_run() {
+    from_the_second_run(&run(&partner("Sys Kind", "", "", "C.Decide();"), "No,No,Yes,0"));
 }
 
 // Neighbor: a global of another type next to the list (the probe's codeunits hold Booleans, the lists and a locked Label).
+// Cell "extra Integer", BC 28.5: `No,No,Yes,0`.
 #[test]
-fn an_integer_next_to_an_enum_list_keeps_the_read_refused() {
-    let o = run(
+fn an_integer_next_to_an_enum_list_comes_from_the_second_run() {
+    from_the_second_run(&run(
         &partner("U Module", "Count: Integer;", "", "C.Decide();"),
         "No,No,Yes,0",
-    );
-    refused(&o, "its global Modules is of a type other than");
+    ));
 }
 
 // Neighbor: the Boolean changes in the setup ask of the login subscriber's write (the probe changes it outside any raise).
@@ -142,9 +156,9 @@ fn a_change_in_the_setup_ask_keeps_mains_setup_ask_entry() {
 }
 
 // Neighbor: the list's enum is extensible and the app under test extends it (the probe's enums have no enumextension in
-// the run): refused as on main.
+// the run). Cell "extended enum", BC 28.5: `No,No,Yes,0`.
 #[test]
-fn an_enum_list_of_an_extended_enum_keeps_the_read_refused() {
+fn an_enum_list_of_an_extended_enum_comes_from_the_second_run() {
     let partner_app = partner("U Module", "", "", "C.Decide();").replace("Extensible = false", "Extensible = true");
     let main = format!(
         "{} enumextension 60933 \"U Module Ext\" extends \"U Module\" {{ value(60933; Extra) {{ }} }}",
@@ -160,7 +174,7 @@ fn an_enum_list_of_an_extended_enum_keeps_the_read_refused() {
         "T",
         TestIsolation::Codeunit,
     );
-    refused(&o, "its global Modules is of a type other than");
+    from_the_second_run(&o);
 }
 
 /// [`run`] with the app under test `main`, through test runner codeunit `runner` of it when given (ADR-066 decision 1).
@@ -209,7 +223,8 @@ const DECIDED: &str = "No,No,Yes,0";
 
 // Review round 1 of PR 9727, H1: login subscriber S1 writes a row, the cache's own setup-ask subscriber fills the list in
 // that ask, then login subscriber S2 sets Decided outside any raise. The gate's probe measured no change before the
-// subscriber's: main's refusal.
+// subscriber's: main's refusal. The second run does not lift it: every ask adds to the list, and BC asks for more tables than
+// the runner (cell "earlier setup ask fill", BC 28.5: `No,No,Yes,17`; `second_login::refuse_counted_asks`).
 #[test]
 fn an_enum_list_cache_changed_by_an_earlier_setup_ask_fill_keeps_the_read_refused() {
     let partner_app = format!(
@@ -223,9 +238,10 @@ fn an_enum_list_cache_changed_by_an_earlier_setup_ask_fill_keeps_the_read_refuse
 }
 
 // H3: the measured global sets by equality. A sixth Boolean, a second and a third list of the closed enum, and a list of
-// an enum declared Extensible = true are no measured set: main's refusal.
+// an enum declared Extensible = true are no measured set of the gate. Cells "sixth Boolean", "second list", "second and third
+// list", "Extensible = true, not extended" and "no Extensible property", BC 28.5: `No,No,Yes,0` in each.
 #[test]
-fn an_enum_list_cache_of_another_global_set_keeps_the_read_refused() {
+fn an_enum_list_cache_of_another_global_set_comes_from_the_second_run() {
     let open = |p: String| p.replace("Extensible = false", "Extensible = true");
     for partner_app in [
         partner("U Module", "Sixth: Boolean;", "", DECIDE),
@@ -239,8 +255,7 @@ fn an_enum_list_cache_of_another_global_set_keeps_the_read_refused() {
         open(partner("U Module", "", "", DECIDE)),
         partner("U Open", "", "", DECIDE),
     ] {
-        let o = run(&partner_app, DECIDED);
-        refused(&o, "its global Modules is of a type other than");
+        from_the_second_run(&run(&partner_app, DECIDED));
     }
 }
 

@@ -7,15 +7,55 @@
 
 use super::run::{Observer, not_run_reason, run_codeunit_inner};
 use super::{Outcome, Scratch, UnitOutcomes, test_reads::Reads};
+use crate::install::NotOpened;
 use crate::isolation::TestIsolation;
 use crate::login::LoginRun;
 use al_builtins::assumptions::Assumption;
 use al_builtins::refusal::{Refusal, keys::CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN};
 use al_sema::lower::Lowered;
-use al_vm::Engine;
+use al_vm::{Engine, Session};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::Duration;
+
+/// The tables BC asks the trigger setup of before a dependency app's login subscriber runs, on the first login of a
+/// database, and the runner does not (assumption `partner-login-through-microsoft`).
+const ASKED_ON_BC_ONLY: [i32; 5] = [2000000073, 472, 2000000175, 2000000184, 2000000185];
+
+/// Refuses in `session`, a second run's after its login, the reads of every SingleInstance codeunit that the asks of
+/// [`ASKED_ON_BC_ONLY`] would still change: BC made those asks, so what it holds there is not BC's value (a holder that
+/// counts its asks: 17 on BC, 8 here). They are made in `twin`, another session at the same start, so `session` keeps its
+/// state. `Err` when they leave anything else behind, or change a codeunit `session` has no instance of: no result of the
+/// second run counts then.
+pub(super) fn refuse_counted_asks(
+    lowered: &Lowered,
+    session: &mut Session,
+    twin: impl FnOnce() -> Option<Session>,
+) -> Result<(), NotOpened> {
+    const WHO: &str = "the trigger setup asks of BC's login that the runner does not make";
+    let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
+    let changed = twin().map(|mut twin| -> Result<_, NotOpened> {
+        let before = twin.left_stamp();
+        let since = twin.store_mut().change_counter();
+        crate::install::call_before_first_test(lowered, &mut twin, WHO, |s| {
+            ASKED_ON_BC_ONLY.iter().try_for_each(|&table| s.ask_setup_of(table))
+        })?;
+        let rows = !twin.store_mut().tables_changed_since(since).is_empty();
+        Ok((rows, before.changed(&twin.left_stamp())))
+    });
+    al_builtins::assumptions::clear_hits();
+    al_builtins::assumptions::add_hit_bits(marks);
+    follows.put_back();
+    let (rows, mut change) = changed.unwrap_or_else(|| Err(format!("{WHO}: no session to make them in").into()))?;
+    let marked = std::mem::take(&mut change.singles).into_keys().all(|o| {
+        let name = &lowered.program.objects[o].name;
+        session.mark_single_unmeasured(o, format!("{WHO} change SingleInstance codeunit {name}").into())
+    });
+    match marked && !rows && change.is_empty() {
+        true => Ok(()),
+        false => Err(format!("{WHO} change more than the SingleInstance codeunits of this session").into()),
+    }
+}
 
 /// A second run whose tests `taken` were exchanged with the first run's: it holds the first run's rows of those tests.
 pub(crate) struct Second {
