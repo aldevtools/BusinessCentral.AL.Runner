@@ -194,8 +194,9 @@ codeunit 79870 "NB G1 Review Four Tests"
         for I := 1 to 6 do begin
             A.Id := I;
             A.Tag := 1 + (I - 1) div 3;
-            if I <> 3 then
-                A.Big := 500;
+            A.Big := 500;
+            if I = 3 then
+                A.Big := 0;
             A.Insert();
         end;
         A.FilterGroup(1);
