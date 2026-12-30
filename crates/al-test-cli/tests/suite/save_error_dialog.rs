@@ -320,8 +320,13 @@ codeunit 51533 "SD Tests"
 
     [Test]
     procedure RunInACodeunitRunOtherPage()
+    var
+        P: TestPage "SD Card";
+        O: TestPage "SD Other Card";
     begin
-        CheckWaitsForClose(9, 'modify;action;action;');
+        O.OpenEdit();
+        Edit(P, 9);
+        CheckHeld(P, O);
     end;
 
     [Test]
@@ -507,14 +512,14 @@ fn a_request_page_nobody_handles_is_held_before_another_pages_action() {
     check(&["RequestPageBeforeAWriteOtherPage"]);
 }
 
-/// Cells RunModalStateCleared and RunModalAlways.
+/// Cells RunModalStateCleared, RunModalAlways and, for `Report.Run(Id)` behind a Codeunit.Run, RunInCuCleared and RunInCuAlways.
 #[test]
 fn a_run_modal_nobody_handles_is_held_before_another_pages_action() {
-    check(&["ReportRunModalOtherPage"]);
+    check(&["ReportRunModalOtherPage", "RunInACodeunitRunOtherPage"]);
 }
 
-/// No cell: a bound request page handler, a static Report.Run. The edit is not saved beside the action and waits for the Close, so the
-/// modify code runs once. A run behind a Codeunit.Run is found only as it runs.
+/// No cell: a bound request page handler, a static Report.Run in the modify code itself. The edit is not saved beside the action and
+/// waits for the Close, so the modify code runs once.
 #[test]
 fn an_unmeasured_report_run_leaves_the_edit_for_the_close() {
     let all = al_testkit::outcomes_and_marks_alone_in(SRC, "SD Tests");
@@ -523,7 +528,6 @@ fn an_unmeasured_report_run_leaves_the_edit_for_the_close() {
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
         assert!(marks.is_empty(), "{name}: {marks:?}");
     }
-    check(&["RunInACodeunitRunOtherPage"]);
 }
 
 /// Cells M02CardTestField and M05ListTestField.

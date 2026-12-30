@@ -43,10 +43,11 @@ part link on the List's table	cells	No.=field(No.)|other field
 unlinked own parts	no-shape	a part on the List's own table without a link is refused (main's answer), whatever the number
 unlinked lines part	cells	its row stays
 # gate: al-vm/src/pages/modify_code_reports.rs, the report runs the modify code can reach
-report in modify code	cells	RunModal|RunRequestPage
+report in modify code	cells	RunModal|RunRequestPage|Run(Id) behind a Codeunit.Run
 report call at the Close	no-shape	the walk reads the code before anything runs
 report call at the first save	no-shape	the walk reads the code, not whether the call runs
 state kept in	no-shape	the gate does not read where the code keeps state
 other page actions	no-shape	the gate does not read the actions of the other page
 page closed by	no-shape	the gate does not read how the page is closed
 modify code in	cells	page OnModifyRecord
+SetValue after the held save	no-shape	the gate has no condition on a later SetValue

@@ -1,0 +1,212 @@
+// Kind 1: Report.RunModal. 2: RunRequestPage. 3: Codeunit.Run of Report.Run. 4: Codeunit.Run of Report.RunModal. 5: Error().
+codeunit 50120 "R5 State"
+{
+    SingleInstance = true;
+
+    var
+        Kind: Integer;
+        On: Boolean;
+        ClearIt: Boolean;
+        Modifies: Integer;
+        Acted: Integer;
+        Steps: Text;
+
+    procedure Arm(K: Integer; Clear: Boolean)
+    begin
+        Kind := K;
+        On := true;
+        ClearIt := Clear;
+        Modifies := 0;
+        Acted := 0;
+        Steps := '';
+    end;
+
+    procedure Modify()
+    begin
+        if Kind = 0 then
+            exit;
+        Modifies += 1;
+        if not On then
+            exit;
+        case Kind of
+            1:
+                Report.RunModal(Report::"R5 Rep");
+            2:
+                if Report.RunRequestPage(Report::"R5 Rep") = '' then;
+            3:
+                Codeunit.Run(Codeunit::"R5 Run");
+            4:
+                Codeunit.Run(Codeunit::"R5 RunModal");
+            5:
+                Error('boom');
+        end;
+    end;
+
+    procedure Act()
+    begin
+        Acted += 1;
+        if ClearIt then
+            On := false;
+    end;
+
+    procedure Counts(): Text
+    begin
+        exit(StrSubstNo('modify=%1 acted=%2', Modifies, Acted));
+    end;
+
+    procedure Step(S: Text)
+    begin
+        Steps += S + '; ';
+    end;
+
+    procedure AllSteps(): Text
+    begin
+        exit(Steps);
+    end;
+
+    procedure Disarm()
+    begin
+        Kind := 0;
+    end;
+}
+
+codeunit 50121 "R5 Run"
+{
+    trigger OnRun()
+    begin
+        Report.Run(Report::"R5 Rep");
+    end;
+}
+
+codeunit 50122 "R5 RunModal"
+{
+    trigger OnRun()
+    begin
+        Report.RunModal(Report::"R5 Rep");
+    end;
+}
+
+report 50120 "R5 Rep"
+{
+    ProcessingOnly = true;
+    requestpage { layout { area(Content) { } } }
+}
+
+table 50120 "R5 Rec"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Txt; Text[30]) { }
+    }
+    keys { key(PK; Id) { } }
+
+    trigger OnModify()
+    var
+        State: Codeunit "R5 State";
+    begin
+        State.Modify();
+    end;
+}
+
+table 50121 "R5 Other"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+
+page 50120 "R5 Card"
+{
+    PageType = Card;
+    SourceTable = "R5 Rec";
+    layout { area(Content) { field(IdF; Rec.Id) { ApplicationArea = All; } field(TxtF; Rec.Txt) { ApplicationArea = All; } } }
+}
+
+page 50121 "R5 Other Card"
+{
+    PageType = Card;
+    SourceTable = "R5 Other";
+    layout { area(Content) { field(IdF; Rec.Id) { ApplicationArea = All; } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(Ping)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    State: Codeunit "R5 State";
+                begin
+                    State.Act();
+                end;
+            }
+        }
+    }
+}
+
+codeunit 50123 "R5 Tests"
+{
+    Subtype = Test;
+
+    var
+        State: Codeunit "R5 State";
+
+    local procedure Drive(K: Integer; Clear: Boolean; SetAgain: Boolean)
+    var
+        Row: Record "R5 Rec";
+        P: TestPage "R5 Card";
+        O: TestPage "R5 Other Card";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Txt := 'a';
+        Row.Insert();
+        Commit();
+        State.Disarm();
+        O.OpenEdit();
+        P.OpenEdit();
+        P.GoToKey(1);
+        P.TxtF.SetValue('typed');
+        State.Arm(K, Clear);
+        ClearLastError();
+        asserterror
+        begin
+            O.Ping.Invoke();
+            Row.Get(1);
+            State.Step(StrSubstNo('act %1 vec=%2 stored=%3', State.Counts(), P.ValidationErrorCount(), Row.Txt));
+            if SetAgain then begin
+                P.TxtF.SetValue('again');
+                Row.Get(1);
+                State.Step(StrSubstNo('set %1 vec=%2 stored=%3 shown=%4', State.Counts(), P.ValidationErrorCount(), Row.Txt, P.TxtF.Value));
+            end;
+            P.Close();
+            Row.Get(1);
+            State.Step(StrSubstNo('closed %1 stored=%2', State.Counts(), Row.Txt));
+            Error('NOERR');
+        end;
+        Row.Get(1);
+        Error('%1err=%2 end %3 after=%4', State.AllSteps(), GetLastErrorText(), State.Counts(), Row.Txt);
+    end;
+
+    [Test]
+    procedure SetRunModalAlways() begin Drive(1, false, true); end;
+    [Test]
+    procedure SetRunModalCleared() begin Drive(1, true, true); end;
+    [Test]
+    procedure SetRequestPageAlways() begin Drive(2, false, true); end;
+    [Test]
+    procedure SetRequestPageCleared() begin Drive(2, true, true); end;
+    [Test]
+    procedure SetErrorAlways() begin Drive(5, false, true); end;
+    [Test]
+    procedure SetErrorCleared() begin Drive(5, true, true); end;
+    [Test]
+    procedure RunInCuAlways() begin Drive(3, false, false); end;
+    [Test]
+    procedure RunInCuCleared() begin Drive(3, true, false); end;
+    [Test]
+    procedure RunModalInCuAlways() begin Drive(4, false, false); end;
+    [Test]
+    procedure RunModalInCuCleared() begin Drive(4, true, false); end;
+}

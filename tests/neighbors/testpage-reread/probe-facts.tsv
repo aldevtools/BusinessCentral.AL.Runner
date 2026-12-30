@@ -128,6 +128,8 @@ state kept in	table row	corpus-pr3074:"local BC cells, test not yet in the pull 
 other page actions	2	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateClearedTwoActions
 page closed by	OK action	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateClearedOk
 modify code in	page OnModifyRecord	corpus-pr3074:"local BC cells, test not yet in the pull request"/PageTriggerStateCleared
-report in modify code	Report.Run or a report variable	NOT MEASURED no cell; main answers
+report in modify code	Run(Id) behind a Codeunit.Run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunInCuCleared
+report in modify code	Report.Run in the modify code itself or a report variable	NOT MEASURED no cell; main answers
 report in modify code	bound request page handler	NOT MEASURED no cell; main answers
 unlinked own parts	3 or more	NOT MEASURED no cell; refused
+SetValue after the held save	shown only, nothing saved	corpus-pr3074:"local BC cells, test not yet in the pull request"/SetRunModalCleared
