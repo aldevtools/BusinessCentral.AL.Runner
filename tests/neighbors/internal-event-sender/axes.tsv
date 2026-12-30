@@ -1,0 +1,12 @@
+# gate: al-vm/src/platform/ext_event_row.rs, measured
+publisher kind	cells	Table|Page|Report
+access modifier	rule
+IncludeSender	rule
+subscriber app	rule
+base object app	rule
+event type	cells	Integration|Business
+skip flags	cells	both false|both true
+manual subscriber	cells	no|yes
+GlobalVarAccess	cells	false
+base page type	cells	Card|List
+report extension, other than one app and local	no-shape	not served: refused as on main

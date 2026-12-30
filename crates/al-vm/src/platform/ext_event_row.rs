@@ -1,11 +1,15 @@
 //! The Event Subscription row of a subscriber to an event that an extension of the publisher object declares
-//! (al-runner issue 8060). The corpus pins that such a subscriber, bound to the base object, fires
-//! (corpus:"Test Extension Declared Events"/PageExtEvent_SubscriberBoundToBasePage_FiresOnceWithArgument), and its whole row in the cells of [`ROW_CELLS`]
-//! (corpus:"LT EER Rows"). The whole row in the cells corpus PR 1947 measures
-//! ([`ASSUMED_ROW_CELLS`]) and Active and Error Information alone in the cell only Microsoft's Tests-Misc codeunit 134299
-//! measures ([`ACTIVE_CELLS`]) rest on assumption `extension-event-subscriber-active`. Every other cell is refused.
+//! (al-runner issues 8060 and 8557). The corpus pins that such a subscriber, bound to the base object, fires
+//! (corpus:"Test Extension Declared Events"/PageExtEvent_SubscriberBoundToBasePage_FiresOnceWithArgument).
+//!
+//! One rule: the row follows from the base object, the event's type, the subscriber's Skip flags and whether its codeunit is
+//! manual ([`Cell`]). The event procedure's access modifier, IncludeSender, the subscriber's app and the base object's app
+//! do not change it (corpus PR 2787, assumption `extension-event-row-of-any-app`; a report's event is not served that
+//! way). The shapes corpus:"LT EER Rows" pins pass clean; the shapes of corpus PR 1947 and the cell only Microsoft's
+//! Tests-Misc codeunit 134299 measures rest on assumption `extension-event-subscriber-active`. Every other shape is refused.
 
 use super::objects::prop;
+use al_builtins::assumptions::Assumption;
 use al_ir::{ObjKind, ObjectFacts, ObjectHead, PageType};
 
 /// The base object as the measured cells hold it, each fact by its one measured value.
@@ -40,160 +44,71 @@ impl Base {
     }
 }
 
-/// Where the base object sits against the extension that declares the event, whose app is the subscriber's app in every
-/// measured cell.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Placement {
-    /// The base object, the extension and the subscriber codeunit are in one app.
-    OneApp,
-    /// The extension and the subscriber codeunit are in one app, the base object in another.
-    BaseInAnotherApp,
-}
-
-/// The event attribute of the extension's routine, with its arguments as written.
+/// The Event Type of the extension's event attribute.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum EventAttr {
-    /// `[IntegrationEvent(false, false)]`.
+    /// `[IntegrationEvent(_, false)]`, with or without IncludeSender.
     Integration,
-    /// `[IntegrationEvent(true, false)]`.
-    IntegrationWithSender,
     /// `[BusinessEvent(false)]`.
     Business,
 }
 
-/// A measured cell: the base object (the extension kind is its pair), the event attribute, the subscriber's
-/// SkipOnMissingLicense and SkipOnMissingPermission, whether its codeunit is EventSubscriberInstance = Manual, and the
-/// placement. In every cell exactly one extension of the publisher declares the event, as a `local` procedure, under the name
-/// the subscriber writes; the subscriber's element is '' and its codeunit states neither Subtype nor SingleInstance
-/// (ExtensionEventSubscriptionRows.al:52-150; the Base Application objects of [`ACTIVE_CELLS`]).
-type Cell = (Base, EventAttr, bool, bool, bool, Placement);
+/// The facts that decide a row: the base object (the extension kind is its pair), the Event Type, the subscriber's
+/// SkipOnMissingLicense and SkipOnMissingPermission, and whether its codeunit is EventSubscriberInstance = Manual. In
+/// every cell exactly one extension of the publisher declares the event under the name the subscriber writes; the
+/// subscriber's element is '' and its codeunit states neither Subtype nor SingleInstance.
+type Cell = (Base, EventAttr, bool, bool, bool);
 
-/// The cells of corpus:"LT EER Rows" (identical on BC 27.5, 28.5 and 29.0): Event Type Integration or Business as declared, Publisher Object Type and ID of the base object,
-/// Published Function the event's name, Active Yes, Error Information blank.
+/// A table's integration event, both Skip flags false, not manual: the one cell corpus:"LT EER Rows" also holds with
+/// IncludeSender (:190-198) and with the base table in another app (:254-264).
+const TABLE_CELL: Cell = (Base::Table, EventAttr::Integration, false, false, false);
+
+/// The cells of corpus:"LT EER Rows" (ExtensionEventSubscriptionRows.al:52-150, identical on every measured series): Event
+/// Type Integration or Business as declared, Publisher Object Type and ID of the base object, Published Function the
+/// event's name, Active Yes, Error Information blank.
 const ROW_CELLS: &[Cell] = &[
     // corpus:"LT EER Rows"/EER_TableExtIntegration_SameApp
-    (
-        Base::Table,
-        EventAttr::Integration,
-        false,
-        false,
-        false,
-        Placement::OneApp,
-    ),
-    // :190-198
-    (
-        Base::Table,
-        EventAttr::IntegrationWithSender,
-        false,
-        false,
-        false,
-        Placement::OneApp,
-    ),
+    TABLE_CELL,
     // :200-208
-    (Base::Table, EventAttr::Business, false, false, false, Placement::OneApp),
+    (Base::Table, EventAttr::Business, false, false, false),
     // :210-218
-    (
-        Base::Table,
-        EventAttr::Integration,
-        true,
-        true,
-        false,
-        Placement::OneApp,
-    ),
+    (Base::Table, EventAttr::Integration, true, true, false),
     // :220-230
-    (
-        Base::CardPage,
-        EventAttr::Integration,
-        false,
-        false,
-        false,
-        Placement::OneApp,
-    ),
+    (Base::CardPage, EventAttr::Integration, false, false, false),
     // :232-242
-    (
-        Base::ProcessingOnlyReport,
-        EventAttr::Integration,
-        false,
-        false,
-        false,
-        Placement::OneApp,
-    ),
+    (Base::ProcessingOnlyReport, EventAttr::Integration, false, false, false),
     // :244-252
-    (
-        Base::Table,
-        EventAttr::Integration,
-        false,
-        false,
-        true,
-        Placement::OneApp,
-    ),
-    // :254-264 (the reporter's shape: a table extension of System Application's "Retention Policy Setup")
-    (
-        Base::Table,
-        EventAttr::Integration,
-        false,
-        false,
-        false,
-        Placement::BaseInAnotherApp,
-    ),
+    (Base::Table, EventAttr::Integration, false, false, true),
 ];
 
 /// The cell only Microsoft's tests measure, Active Yes and a blank Error Information and nothing else (Tests-Misc codeunit
 /// 134299 "Test Partner Integration Event", TestPartnerIntegrationEvent.Codeunit.al:157-191, TestAllSubscriptionsAreActive and
-/// TestSubscriptionTableHasNoErrors; the facts are alike in the BC 27.5, 28.5 and 29.0 sources): Base Application's "Serv.
+/// TestSubscriptionTableHasNoErrors; the facts are alike in every measured series): Base Application's "Serv.
 /// Integration Mgt".SetIsDocumentArchiveTable_OnAfterSetIsDocumentArchiveTable on System Application's "Retention Policy Setup
 /// Lines", pageextension 3997 "Reten. Pol. Setup Lines Ext.". Its other Tests-Misc cell, "Check Dimensions".OnOpenRelatedRecord
 /// on "Error Messages" (pageextension 705, all in Base Application), is the first of [`ASSUMED_ROW_CELLS`]. Assumption
 /// `extension-event-subscriber-active`.
-const ACTIVE_CELLS: &[Cell] = &[(
-    Base::ListPartPage,
-    EventAttr::Integration,
-    true,
-    true,
-    false,
-    Placement::BaseInAnotherApp,
-)];
+const ACTIVE_CELLS: &[Cell] = &[(Base::ListPartPage, EventAttr::Integration, true, true, false)];
 
-/// The cells corpus PR 1947 measures as a whole row (events/extension-events/ExtensionEventSubscriptionList.al:115-119, alike on
-/// BC 27.5, 28.5 and 29.0): a List of the subscriber's app with both Skip flags false (the "Error Messages" cell of Tests-Misc
-/// and SShadowS's al-runner issue 9625) and true, a ListPart of the subscriber's app with both false. Assumption
-/// `extension-event-subscriber-active` until a corpus bump pins them.
+/// The cells corpus PR 1947 measures as a whole row (events/extension-events/ExtensionEventSubscriptionList.al:115-119, alike
+/// on every measured series): a List with both Skip flags false (the "Error Messages" cell of Tests-Misc and SShadowS's
+/// al-runner issue 9625) and true, a ListPart with both false. Assumption `extension-event-subscriber-active` until a corpus
+/// bump pins them.
 const ASSUMED_ROW_CELLS: &[Cell] = &[
-    (
-        Base::ListPage,
-        EventAttr::Integration,
-        false,
-        false,
-        false,
-        Placement::OneApp,
-    ),
-    (
-        Base::ListPage,
-        EventAttr::Integration,
-        true,
-        true,
-        false,
-        Placement::OneApp,
-    ),
-    (
-        Base::ListPartPage,
-        EventAttr::Integration,
-        false,
-        false,
-        false,
-        Placement::OneApp,
-    ),
+    (Base::ListPage, EventAttr::Integration, false, false, false),
+    (Base::ListPage, EventAttr::Integration, true, true, false),
+    (Base::ListPartPage, EventAttr::Integration, false, false, false),
 ];
 
 /// What a measured cell knows of the row.
 pub(super) enum Measured<'a> {
-    /// The whole row ([`ROW_CELLS`]): the routine's name as declared (the Published Function) and the Event Type's option
-    /// value (1 Business, 2 Integration, as `metadata::subscription_row` numbers a declared event); `assumed` for a cell of
-    /// [`ASSUMED_ROW_CELLS`].
+    /// The whole row: the routine's name as declared (the Published Function), the Event Type's option value (1 Business, 2
+    /// Integration, as `metadata::subscription_row` numbers a declared event), the assumption the row rests on (none for a
+    /// pinned shape) and a second one for a [`ASSUMED_ROW_CELLS`] cell served by the rule of any app.
     Row {
         published: String,
         event_type: i32,
-        assumed: bool,
+        assumed: Option<(Assumption, Option<Assumption>)>,
     },
     /// Active and Error Information only ([`ACTIVE_CELLS`]).
     ActiveOnly { extension: &'a ObjectHead },
@@ -227,37 +142,47 @@ pub(super) fn measured<'a>(
         Some((ext, routine, attribute))
     });
     let (ext, routine, attribute) = declaring.next()?;
-    let measured = declaring.next().is_none() && subscriber.app == ext.app && routine.name == event && routine.local;
-    measured.then_some(())?;
-    let published = routine.name.clone();
+    (declaring.next().is_none() && routine.name == event).then_some(())?;
     let attr_args: Vec<Option<bool>> = crate::events::split_args(&attribute.text)
         .iter()
         .map(|a| flag(a))
         .collect();
-    let attr = match (attribute.name.to_ascii_lowercase().as_str(), attr_args.as_slice()) {
-        ("integrationevent", [Some(false), Some(false)]) => EventAttr::Integration,
-        ("integrationevent", [Some(true), Some(false)]) => EventAttr::IntegrationWithSender,
-        ("businessevent", [Some(false)]) => EventAttr::Business,
+    let (attr, sender) = match (attribute.name.to_ascii_lowercase().as_str(), attr_args.as_slice()) {
+        ("integrationevent", [Some(sender), Some(false)]) => (EventAttr::Integration, *sender),
+        ("businessevent", [Some(false)]) => (EventAttr::Business, false),
         _ => return None,
     };
-    let placement = if publisher.app == ext.app {
-        Placement::OneApp
+    let cell = (base, attr, license, permission, manual);
+    // What corpus:"LT EER Rows" and corpus PR 1947 measure: the extension's app subscribes to its `local` event.
+    let of_extension = subscriber.app == ext.app && routine.local;
+    let one_app = publisher.app == ext.app;
+    let pinned = of_extension
+        && ROW_CELLS.contains(&cell)
+        && if sender {
+            one_app && cell == TABLE_CELL
+        } else {
+            one_app || cell == TABLE_CELL
+        };
+    let list_cell = ASSUMED_ROW_CELLS.contains(&cell);
+    let listed = of_extension && one_app && !sender && list_cell;
+    // Corpus PR 2787's rule; it measures no report extension.
+    let any_app = base != Base::ProcessingOnlyReport && (ROW_CELLS.contains(&cell) || list_cell);
+    let assumed = if pinned {
+        None
+    } else if listed {
+        Some((Assumption::ExtensionEventSubscriberActive, None))
+    } else if any_app {
+        let also = list_cell.then_some(Assumption::ExtensionEventSubscriberActive);
+        Some((Assumption::ExtensionEventRowOfAnyApp, also))
     } else {
-        Placement::BaseInAnotherApp
+        let active_only = of_extension && !one_app && !sender && ACTIVE_CELLS.contains(&cell);
+        return active_only.then_some(Measured::ActiveOnly { extension: ext });
     };
-    let cell = (base, attr, license, permission, manual, placement);
-    let assumed = ASSUMED_ROW_CELLS.contains(&cell);
-    if ROW_CELLS.contains(&cell) || assumed {
-        let event_type = if attr == EventAttr::Business { 1 } else { 2 };
-        return Some(Measured::Row {
-            published,
-            event_type,
-            assumed,
-        });
-    }
-    ACTIVE_CELLS
-        .contains(&cell)
-        .then_some(Measured::ActiveOnly { extension: ext })
+    Some(Measured::Row {
+        published: routine.name.clone(),
+        event_type: if attr == EventAttr::Business { 1 } else { 2 },
+        assumed,
+    })
 }
 
 /// The extensions of `publisher` of its paired kind: table extensions of a table, page extensions of a page, report
@@ -275,7 +200,10 @@ fn extensions_of<'a>(
     };
     match publisher.kind {
         ObjKind::Table => Some(listed(&publisher.table.as_ref()?.extensions, ObjKind::TableExtension)),
-        ObjKind::Page => Some(listed(&publisher.page_extensions, ObjKind::PageExtension)),
+        // Not `ObjectHead::page_extensions`: that list is filled when the page is lowered, which a row does not wait for.
+        ObjKind::Page => Some(Box::new(objects.iter().filter(move |e| {
+            e.kind == ObjKind::PageExtension && e.extends_id == publisher.id && e.extends_app == Some(publisher.app)
+        }))),
         ObjKind::Report => {
             let index = objects.iter().position(|o| std::ptr::eq(o, publisher))?;
             Some(Box::new(objects.iter().filter(move |e| {

@@ -1,0 +1,26 @@
+# axis	value	cell
+publisher kind	Table	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+publisher kind	Page	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaPage_Local_Active
+publisher kind	Report	corpus:"LT EER Rows"/EER_ReportExtIntegration_SameApp
+access modifier	local	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+access modifier	internal	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Internal_Active
+access modifier	public	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Public_Active
+IncludeSender	false	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+IncludeSender	true	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Sender_Active
+subscriber app	other	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+subscriber app	extension	corpus:"LT EER Rows"/EER_TableExtIntegration_SameApp
+base object app	extension	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+base object app	other	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XbTable_Local_Active
+base object app	Base Application	corpus-pr2787:"EVT ESX Row Tests"/EventRow_BaseTable_Local_AllParams_Active
+event type	Integration	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+event type	Business	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Business_Active
+skip flags	both false	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+skip flags	both true	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_SkipFlags_Active
+skip flags	mixed	NOT MEASURED no cell has one flag true and one false
+manual subscriber	no	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+manual subscriber	yes	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Manual_Active
+GlobalVarAccess	false	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+GlobalVarAccess	true	NOT MEASURED no cell
+base page type	Card	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaPage_Local_Active
+base page type	List	corpus-pr2787:"EVT ESX Row Tests"/EventRow_BasePage_Local_AllParams_Active
+report extension, other than one app and local	public	NOT MEASURED corpus PR 2787 measures no report extension
