@@ -198,7 +198,7 @@ codeunit 79852 "NB G1 Tests"
     end;
 
     [Test]
-    procedure ByValue_Exist_Refused()
+    procedure ByValue_Exist_Reads()
     var
         H: Record "NB G1 Row";
     begin
@@ -207,6 +207,98 @@ codeunit 79852 "NB G1 Tests"
         H.SetRange("Has Parent", true);
         H.FilterGroup(0);
         Check(CountOf(H), '3');
+    end;
+
+    [Test]
+    procedure ByValue_Count_Reads()
+    var
+        H: Record "NB G1 Row";
+    begin
+        TakeBack();
+        H.FilterGroup(1);
+        H.SetRange("Parent Count", 1);
+        H.FilterGroup(0);
+        Check(CountOf(H), '3');
+    end;
+
+    [Test]
+    procedure ByValue_Sum_Reads()
+    var
+        H: Record "NB G1 Row";
+    begin
+        TakeBack();
+        H.FilterGroup(1);
+        H.SetRange("Parent Sum", 1);
+        H.FilterGroup(0);
+        Check(CountOf(H), '3');
+    end;
+
+    // SetFilter with values, the same filter as the set's, by a variable that does not hold the set.
+    [Test]
+    procedure Write_SameFilterValues_Decimal()
+    var
+        H: Record "NB G1 Row";
+        R: Record "NB G1 Row";
+    begin
+        TakeBack();
+        H.FilterGroup(1);
+        H.SetFilter(Rate, '%1|%2', 2.5, 3.5);
+        H.FilterGroup(0);
+        R.FilterGroup(1);
+        R.SetFilter(Rate, '%1|%2', 2.5, 3.5);
+        Expect('23');
+    end;
+
+    // A range with two equal ends on a key field of another type.
+
+    [Test]
+    procedure Write_CopyFilter_CodeKey()
+    var
+        A: Record "NB G1 Code Key";
+        B: Record "NB G1 Code Key";
+        S: Record "NB G1 Code Key";
+    begin
+        A.K := 'K1';
+        A.Insert();
+        A.K := 'K2';
+        A.Insert();
+        S.SetRange(K, 'K2');
+        A.FilterGroup(1);
+        S.CopyFilter(K, A.K);
+        Check(Format(B.Count()), '1');
+    end;
+
+    [Test]
+    procedure Write_SetRecFilter_TextKey()
+    var
+        A: Record "NB G1 Text Key";
+        B: Record "NB G1 Text Key";
+    begin
+        A.K := 'K1';
+        A.Insert();
+        A.K := 'K2';
+        A.Insert();
+        A.FilterGroup(1);
+        A.SetRecFilter();
+        Check(Format(B.Count()), '1');
+    end;
+
+    [Test]
+    procedure Write_TempSetRecFilter_GuidKey()
+    var
+        A: Record "NB G1 Guid Key";
+        T: Record "NB G1 Guid Key" temporary;
+        B: Record "NB G1 Guid Key";
+    begin
+        A.K := CreateGuid();
+        A.Insert();
+        T.K := A.K;
+        T.Insert();
+        A.K := CreateGuid();
+        A.Insert();
+        T.FilterGroup(1);
+        T.SetRecFilter();
+        Check(Format(B.Count()), '1');
     end;
 
     [Test]
@@ -273,6 +365,9 @@ codeunit 79852 "NB G1 Tests"
         R.SetRange(Kind);
         R.SetRange("Lookup Kind");
         R.SetRange("Has Parent");
+        R.SetRange("Parent Count");
+        R.SetRange("Parent Sum");
+        R.SetRange(Rate);
         R.FilterGroup(0);
         P.DeleteAll();
         R.DeleteAll();
@@ -283,6 +378,7 @@ codeunit 79852 "NB G1 Tests"
             R.Id := I;
             R.Tag := I;
             R.Kind := I mod 2;
+            R.Rate := I + 0.5;
             R.Insert();
         end;
     end;

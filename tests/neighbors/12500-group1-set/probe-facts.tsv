@@ -3,7 +3,6 @@ kind of field in the set	stored field	corpus-pr3070:"REC G1C Calls Tests"/Reads_
 kind of field in the set	FlowFilter	corpus-pr3070:"REC G1C Calls Tests"/Reads_FlowFilterSet
 kind of field in the set	Lookup FlowField	corpus-pr3070:"REC G1C Calls Tests"/Reads_LookupSet
 kind of field in the set	Exist FlowField	corpus-pr3070:"REC G1C Calls Tests"/Reads_ExistSet
-kind of field in the set	other FlowField	NOT MEASURED no cell has a Sum, Count, Min, Max or Average filter
 caller of a read	database record	corpus-pr3070:"REC G1C Calls Tests"/Reads_StoredSet
 caller of a read	temporary record	corpus-pr3070:"REC G1C Calls Tests"/Temporary_StoredSet
 variable that writes	holder	corpus-pr3071:"REC G1T Stored Set"/Record_SetViewInGroup1_BySettingVariable_AddsToStoredSet
@@ -15,5 +14,15 @@ writing call	SetRecFilter	corpus-pr3071:"REC G1T Stored Set"/Record_SetRecFilter
 writing call	CopyFilter	corpus-pr3071:"REC G1T Stored Set"/Record_CopyFilter_IntoGroup1_NoSetYet_CreatesSet_StoredRun
 set of a holder handed by value	stored field	corpus-pr3071:"REC G1T Stored Set"/Record_ByValue_Callee_SeesStoredSet
 set of a holder handed by value	Lookup FlowField	corpus-pr3071:"REC G1T Lookup Set"/Record_ByValue_Callee_SeesLookupSet
-set of a holder handed by value	Exist FlowField	NOT MEASURED the second cells have a stored and a lookup set only
+set of a holder handed by value	Exist FlowField	NOT MEASURED measured on a local BC container only, no corpus test yet
 set of a holder handed by value	FlowFilter	NOT MEASURED the second cells have a stored and a lookup set only
+temporary view writer	SetView	corpus-pr3088:"REC G1R Stored Set"/TempSetViewNoSet
+temporary view writer	SetRecFilter	corpus-pr3088:"REC G1R Stored Set"/TempSetRecFilterNoSet
+temporary view writer	CopyFilter	corpus-pr3088:"REC G1R Stored Set"/TempCopyFilterNoSet
+kind of field in the set	Sum or Count FlowField	NOT MEASURED measured on a local BC container only (2026-12-29), no corpus test yet
+kind of field in the set	Min, Max or Average FlowField	NOT MEASURED no cell has such a filter
+kind of field in the set	Lookup FlowField of a type other than the pinned one	NOT MEASURED measured on a local BC container only (2026-12-29), no corpus test yet
+kind of field in the set	Decimal, Text or Duration stored field	NOT MEASURED measured on a local BC container only (2026-12-29), no corpus test yet
+kind of field in the set	key field of type Code, Text or Guid	NOT MEASURED measured on a local BC container only (2026-12-29), no corpus test yet
+variable that writes	another variable after a set of views	NOT MEASURED B.SetRange or B.SetFilter on another field after A.SetView in group 1; main and head keep the filter of B only
+writing call	DeleteAll or ModifyAll under a set of views with a global database trigger	NOT MEASURED corpus PR 2953 has the trigger writes over SetRange sets only

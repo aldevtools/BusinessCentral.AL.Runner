@@ -1,6 +1,7 @@
 # gate: al-vm/src/group1_sessions/every_call.rs, every_call, group1_write, holds_flow_filter
 kind of field in the set	cells	stored field|FlowFilter|Lookup FlowField|Exist FlowField
 caller of a read	rule
-variable that writes	rule
+variable that writes	cells	holder|reader|no set yet|temporary record
 writing call	cells	SetView|SetRecFilter|CopyFilter
 set of a holder handed by value	cells	stored field|Lookup FlowField
+temporary view writer	cells	SetView|SetRecFilter|CopyFilter
