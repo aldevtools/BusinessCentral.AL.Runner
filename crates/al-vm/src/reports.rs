@@ -2683,7 +2683,8 @@ impl Session {
     /// the dataset (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second). ObjectId is the report that ran (corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport) and Success is false on entry
     /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
     /// without Success.
-    /// `made`: the document and `documenttype` of a save that `report_save::document_ready` serves; the last three are answered then.
+    /// `made`: the document and `documenttype` of a save that `report_save::document_ready` serves. Then DocumentStream,
+    /// a TargetStream written without Success and `documenttype` of ObjectPayload are answered.
     pub(crate) fn raise_document_ready(
         &mut self,
         schema: &Schema,
