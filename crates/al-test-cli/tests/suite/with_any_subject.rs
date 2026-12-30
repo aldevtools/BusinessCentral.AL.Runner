@@ -139,8 +139,16 @@ const OBJECTS: &str = "
         [Test] procedure ThisLocalProcedure() var C: Codeunit \"W This\"; begin Want(C.LocalProcVsLocal(), 'local/lproc'); end;
         [Test] procedure ThisGlobalProcedure() var C: Codeunit \"W This\"; begin Want(C.GlobalProcVsLocal(), 'gproc/this'); end;
         [Test] procedure ThisInsideOuter() var C: Codeunit \"W This\"; begin Want(C.InsideOuter(), 'outer/7/this'); end;
+        [Test] procedure CurrPageInsideWith() var P: Page \"W Held\"; begin Want(Format(P.Nested()), '5'); end;
+        [Test] procedure ParenthesizedCodeunit()var C: Codeunit \"W Sub\"; begin with (C) do SetNum(1); end;
     }
-    page 63148 \"W Base\" { PageType = Card; protected var Items: List of [Integer]; }
+    page 63154 \"W Held\" { PageType = Card; protected var Held: Codeunit \"W Sub\";
+        procedure Nested() R: Integer var C: Codeunit \"W Sub2\"; begin
+            Held.SetNum(5);
+            with C do with CurrPage.Held do R := GetNum();
+        end;
+    }
+    page 63148\"W Base\" { PageType = Card; protected var Items: List of [Integer]; }
     pageextension 63149 \"W Base Ext\" extends \"W Base\" {
         procedure BaseList() R: Text var Count: Integer; begin
             Count := 99;
@@ -189,6 +197,11 @@ fn a_with_over_any_measured_subject_gives_bc_s_result() {
             // The refusal names the statement that has no pin, not the codeunit around it.
             "Unmeasured" | "UnmeasuredInside" => assert!(
                 matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type XmlDocumentType")),
+                "{name}: {outcome:?}"
+            ),
+            // No cell measured a subject in parentheses that is no record.
+            "ParenthesizedCodeunit" => assert!(
+                matches!(&outcome, Outcome::NotRun(why) if why.contains("with on a value of type codeunit")),
                 "{name}: {outcome:?}"
             ),
             // A repeater is no member (standalone cell T15); a group was not measured.

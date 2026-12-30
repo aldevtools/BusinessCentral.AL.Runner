@@ -192,6 +192,14 @@ codeunit 63210 "NW Tests"
     end;
 
     [Test]
+    procedure CurrPageSubjectInsideWith()
+    var
+        P: Page "NW Protected";
+    begin
+        Want(Format(P.NestedCurrPage()), '5');
+    end;
+
+    [Test]
     procedure RecordFunctionResultWrite()
     begin
         with MakeRow() do

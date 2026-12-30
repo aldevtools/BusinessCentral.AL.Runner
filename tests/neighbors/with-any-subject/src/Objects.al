@@ -91,6 +91,16 @@ page 63232 "NW Protected"
 
     protected var
         Held: Codeunit "NW Sub";
+
+    procedure NestedCurrPage() R: Integer
+    var
+        C: Codeunit "NW Sub";
+    begin
+        Held.SetNum(5);
+        with C do
+            with CurrPage.Held do
+                R := GetNum();
+    end;
 }
 
 pageextension 63233 "NW Protected Ext" extends "NW Protected"

@@ -63,6 +63,15 @@ codeunit 63234 "NW Refused Tests"
         N := P.ThroughCurrPage();
     end;
 
+    [Test]
+    procedure RefusedCodeunitInParentheses()
+    var
+        C: Codeunit "NW Sub";
+    begin
+        with (C) do
+            SetNum(1);
+    end;
+
     // Same names as members of the refused subjects, so that main compiles the app.
     local procedure SetName(Name: Text)
     begin

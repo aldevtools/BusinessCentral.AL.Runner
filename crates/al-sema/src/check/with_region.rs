@@ -102,6 +102,8 @@ pub(crate) struct WithDraft {
     /// Whether a subject in it has a type whose members the runner does not know, or one BC was not measured with
     /// ([`measured_subject`]): the statement gets no region, and the lowering refuses it.
     unserved: bool,
+    /// The `CurrPage.X` subjects of the statements in it, which the region writes out again.
+    currpage: Vec<String>,
 }
 
 /// A `with` statement around the code being checked.
@@ -600,7 +602,12 @@ impl<'a> Checker<'a> {
             self.with_draft = Some(WithDraft::default());
         }
         let named = self.currpage_subjects.len();
-        self.currpage_subjects.extend(self.currpage_variable(sc, &subject));
+        if let Some(key) = self.currpage_variable(sc, &subject) {
+            if let Some(draft) = &mut self.with_draft {
+                draft.currpage.push(key.clone());
+            }
+            self.currpage_subjects.push(key);
+        }
         let (source, t) = self.with_subject(sc, &subject);
         let is_record = matches!(t, Ty::Record { .. });
         let own_region =
@@ -637,6 +644,7 @@ impl<'a> Checker<'a> {
             && let Some(draft) = self.with_draft.take()
             && !draft.unserved
         {
+            self.currpage_subjects.extend_from_slice(&draft.currpage);
             self.check_region(sc, node, &draft, raised);
         }
         self.currpage_subjects.truncate(named);
