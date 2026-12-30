@@ -68,3 +68,12 @@ page variable a mismatched SetSelectionFilter is called on	never opened	corpus-p
 page variable a mismatched SetSelectionFilter is called on	closed	corpus-pr3022:"OPM Own Method Tests"/ClO
 mismatch error an action wraps	RecordRef.SetTable	corpus-pr3022:"OPM Own Method Tests"/U3
 mismatch error an action wraps	SetTableView	corpus-pr3022:"OPM Own Method Tests"/OpV
+trigger Activate on a shown page is called from	OnAction	corpus-pr3022:"OPM Own Method Tests"/HoP
+trigger Activate on a shown page is called from	OnOpenPage	corpus-pr3022:"OPM Own Method Tests"/OoOpenP
+route of the SetTableView mismatch	OnOpenPage, OpenView	corpus-pr3022:"OPM Own Method Tests"/OpV
+route of the SetTableView mismatch	OnOpenPage, OpenEdit	corpus-pr3022:"OPM Own Method Tests"/OpE
+route of the SetTableView mismatch	OnOpenPage, OpenNew	corpus-pr3022:"OPM Own Method Tests"/OpN
+route of the SetTableView mismatch	action on a stored row, OpenView	corpus-pr3022:"OPM Own Method Tests"/I2
+close of the MarkedOnly page before a mismatched SetSelectionFilter	LookupOK	corpus-pr3022:"OPM Own Method Tests"/MkO
+Activate in extension code	without parentheses	corpus-pr3022:"OPM Own Method Tests"/A4N
+Activate in extension code	true	corpus-pr3022:"OPM Own Method Tests"/A6T

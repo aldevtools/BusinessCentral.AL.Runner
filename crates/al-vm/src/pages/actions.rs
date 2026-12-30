@@ -1131,6 +1131,13 @@ impl Session {
                 (other, _) => other,
             };
             return match run {
+                // The code of a page method's table mismatch is measured where it leaves OnAction, not RunObject.
+                Err(Signal::Error(mut e))
+                    if e.code_read_hit == Some(al_builtins::assumptions::Assumption::OwnProcedureBesidePageMethod) =>
+                {
+                    e.code = al_builtins::native::UNPINNED_ERROR.into();
+                    Err(Signal::Error(e))
+                }
                 Err(Signal::Error(mut e)) if e.code.as_str() == "Dialog" && ro.kind == ir::RunKind::Codeunit => {
                     e.code = "TestWrapped:Dialog".into();
                     Err(Signal::Error(e))

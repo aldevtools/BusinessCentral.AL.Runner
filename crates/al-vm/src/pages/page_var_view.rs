@@ -9,13 +9,20 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022, cells
-    /// E5_View:122, I2, OpV). Every other page keeps the view it is handed.
+    /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022): in OnOpenPage of
+    /// each open mode (cells OpV, OpE, OpN), and in an action on a stored row after OpenView (cells E5_View:122, I2). Every
+    /// other route keeps the view it is handed.
     fn view_of_another_table(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
-        let object = st.borrow().object as usize;
-        let shown = st.borrow().open && st.borrow().opened_by_test && st.borrow().host.is_none();
-        let card = self.engine.object_facts[object].page_type == Some(al_ir::PageType::Card);
-        if !(shown && card && self.has_source(st)) {
+        let measured = {
+            let s = st.borrow();
+            let card = self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Card);
+            let on_stored_row = s.test_open_view() && s.cursor == Cursor::Row && !s.draft;
+            card && s.opened_by_test
+                && s.host.is_none()
+                && (self.innermost_trigger_is(st, TriggerKind::OpenPage)
+                    || (on_stored_row && self.innermost_trigger_is(st, TriggerKind::Action)))
+        };
+        if !(measured && self.has_source(st)) {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -29,6 +36,7 @@ impl Session {
                 "Copying all filters at once can only be done between records that belong to the same table.\\\\Table: {page} <-- {other}\\\\Copy the necessary filters individually."
             ),
             code: "DB:Ok".into(),
+            code_read_hit: Some(Assumption::OwnProcedureBesidePageMethod),
             exception: al_builtins::native::ExceptionKind::CopyAllFilters,
             ..Default::default()
         })))
@@ -435,7 +443,7 @@ impl Session {
         }
         let plain = {
             let d = dst.borrow();
-            d.filters.is_empty() && d.marks.is_empty() && !d.marked_only && d.table == rec.borrow().table
+            d.filters.is_empty() && d.marks.is_empty() && !d.marked_only
         };
         if !plain || result.as_deref() != Some("LookupOK") {
             return unsupported(
@@ -444,6 +452,10 @@ impl Session {
         }
         let r = rec.borrow();
         let mut d = dst.borrow_mut();
+        if d.table != r.table {
+            // The caller raises the table mismatch (corpus PR 3022, cell MkO).
+            return Ok(false);
+        }
         d.filters.assign(r.filters.clone());
         d.filter_generation.bump();
         d.marks = r.marks.clone();

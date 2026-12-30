@@ -1257,8 +1257,6 @@ pub struct PageState {
     pub update_kept_line: bool,
     /// OnInit/OnOpenPage are running, and `CurrPage.Editable(false)` has been called in them.
     pub opening: bool,
-    /// The OnOpenPage trigger itself is running (`activate_shown`).
-    pub in_on_open_page: bool,
     pub editable_off: bool,
     /// `editable_off` came from `CurrPage.Editable(false)` in OnInit/OnOpenPage (not from a preset): its effect depends on
     /// the open mode (see `PageOps::page_editable`).

@@ -1137,7 +1137,12 @@ impl Session {
                 if src.borrow().table != dst.borrow().table {
                     // On `CurrPage` and on a page variable, on a row and on none (corpus PR 3022).
                     assume(Assumption::OwnProcedureBesidePageMethod);
-                    return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
+                    return Err(Signal::Error(Box::new(al_builtins::native::AlError {
+                        message: "The table IDs do not match.".into(),
+                        code: "TableIdMismatch".into(),
+                        code_read_hit: Some(Assumption::OwnProcedureBesidePageMethod),
+                        ..Default::default()
+                    })));
                 }
                 crate::records::write_call_xrec::note_buffer_read(&src, None);
                 // A part on no row whose Rec holds the values its SubPageLink set selects that record: a filter on its key and a
@@ -1408,9 +1413,11 @@ impl Session {
                 if !open && !typed {
                     return Ok(Value::Boolean(true));
                 }
-                let no_triggers = !(typed || self.is_hidden_part(st)) && self.activate_shown(st, refresh)?;
+                if !(typed || self.is_hidden_part(st)) {
+                    self.activate_shown(st, refresh)?;
+                    return Ok(Value::Boolean(true));
+                }
                 if refresh
-                    && !no_triggers
                     && [
                         "onaftergetrecord",
                         "onaftergetcurrrecord",

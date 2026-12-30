@@ -27,3 +27,7 @@ SetTableView mismatch code read	cells	caught directly|after the action
 argument of Activate beside an own Activate()	cells	false|a variable
 page variable a mismatched SetSelectionFilter is called on	cells	never opened|closed
 mismatch error an action wraps	cells	RecordRef.SetTable|SetTableView
+trigger Activate on a shown page is called from	cells	OnAction|OnOpenPage
+route of the SetTableView mismatch	cells	OnOpenPage, OpenView|OnOpenPage, OpenEdit|OnOpenPage, OpenNew|action on a stored row, OpenView
+close of the MarkedOnly page before a mismatched SetSelectionFilter	cells	LookupOK
+Activate in extension code	cells	without parentheses|true

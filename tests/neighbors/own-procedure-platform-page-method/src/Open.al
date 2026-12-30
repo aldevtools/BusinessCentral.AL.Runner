@@ -178,8 +178,11 @@ codeunit 50130 "NB12339 Open Tests"
     [Test]
     procedure SetTableViewMismatchCaughtInTheAction()
     var
+        Row: Record "NB12339 Open Row";
         Card: TestPage "NB12339 Filter Code";
     begin
+        Row.PK := 1;
+        if Row.Insert() then;
         Card.OpenView();
         Card.Caught.Invoke();
     end;

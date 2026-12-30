@@ -3421,7 +3421,7 @@ pageextension 50998 "Own Beside Ext" extends "Own Beside Page" {{
 }}
 codeunit 50997 T {{
     Subtype = Test;
-    [Test] procedure CurrPageCall() var P: TestPage "Own Beside Page";
+    [Test] procedure CurrPageCall() var P: TestPage "Own Beside Page"; Src: Record "Own Src";
     begin
         P.OpenView();
         {test}
@@ -3543,9 +3543,90 @@ fn set_table_view_of_another_table_has_the_code_of_where_it_is_caught() {
             "asserterror P.Check.Invoke(); if GetLastErrorCode() <> 'TestWrapped:CSide' then Error(GetLastErrorCode());",
         ),
     ] {
-        let (outcome, marks) = own_method_outcome(action, "", test);
+        let test = format!("P.Close(); Src.PK := 1; Src.Insert(); P.OpenView(); {test}");
+        let (outcome, marks) = own_method_outcome(action, "", &test);
         assert!(matches!(outcome, Outcome::Pass), "{action}: {outcome:?}");
         assert_eq!(marks.len(), 1, "{marks:?}");
+    }
+}
+
+/// al-runner issue 12339: no cell measured `SetTableView` with another table in an action on a new row, so the call keeps
+/// the view it is handed and marks nothing.
+#[test]
+fn set_table_view_of_another_table_on_a_new_row_carries_no_mark() {
+    let (outcome, marks) = own_method_outcome(
+        "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetTableView(R); end;",
+        "",
+        "P.Close(); P.OpenNew(); P.Check.Invoke();",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert!(marks.is_empty(), "{marks:?}");
+}
+
+/// al-runner issue 12339: `SetSelectionFilter` into another table raises the mismatch after a page on MarkedOnly closed with
+/// LookupOK (corpus PR 3022, cell MkO); `Activate(true)` in the row trigger of a hosted part has no cell; and the code of the
+/// mismatch is not measured where it leaves a RunObject codeunit.
+#[test]
+fn page_method_routes_beside_the_measured_ones() {
+    let source = r#"
+table 50995 "Own Src" { fields { field(1; PK; Integer) { } } keys { key(PK; PK) { } } }
+table 50994 "Own Other" { fields { field(1; PK; Integer) { } } keys { key(PK; PK) { } } }
+page 50996 "Own List" {
+    PageType = List;
+    SourceTable = "Own Src";
+    layout { area(Content) { repeater(R) { field(PK; Rec.PK) { } } } }
+}
+page 50993 "Own Lines" {
+    PageType = ListPart;
+    SourceTable = "Own Src";
+    layout { area(Content) { repeater(R) { field(PK; Rec.PK) { } } } }
+    trigger OnAfterGetRecord() begin CurrPage.Activate(true); end;
+}
+page 50992 "Own Host" {
+    PageType = Card;
+    layout { area(Content) { part(Lines; "Own Lines") { ApplicationArea = All; } } }
+}
+page 50991 "Own Card" {
+    PageType = Card;
+    actions { area(Processing) { action(Go) { ApplicationArea = All; RunObject = codeunit "Own Selection"; } } }
+}
+codeunit 50998 "Own Selection" {
+    trigger OnRun() var Other: Record "Own Other"; L: Page "Own List"; begin L.SetSelectionFilter(Other); end;
+}
+codeunit 50997 T {
+    Subtype = Test;
+    local procedure Seed() var Src: Record "Own Src"; begin Src.PK := 1; Src.Insert(); Commit(); end;
+    [Test] [HandlerFunctions('Choose')]
+    procedure ClosedMarkedOnly() var Src: Record "Own Src"; Other: Record "Own Other"; L: Page "Own List";
+    begin
+        Seed();
+        Src.Get(1);
+        Src.Mark(true);
+        Src.MarkedOnly(true);
+        L.SetTableView(Src);
+        L.LookupMode(true);
+        if L.RunModal() = Action::LookupOK then;
+        asserterror L.SetSelectionFilter(Other);
+        if GetLastErrorText() + GetLastErrorCode() <> 'The table IDs do not match.TableIdMismatch' then Error(GetLastErrorText());
+    end;
+    [Test] procedure RowTriggerOfAPart() var H: TestPage "Own Host"; begin Seed(); H.OpenView(); H.Lines.First(); end;
+    [Test] procedure RunObjectCode() var C: TestPage "Own Card";
+    begin
+        C.OpenView();
+        asserterror C.Go.Invoke();
+        if GetLastErrorCode() = 'TableIdMismatch' then;
+    end;
+    [ModalPageHandler] procedure Choose(var L: TestPage "Own List") begin L.OK().Invoke(); end;
+}
+"#;
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(source, "T");
+    let outcome = |name: &str| {
+        let found = outcomes.iter().find(|(n, ..)| n.ends_with(name));
+        &found.unwrap_or_else(|| panic!("{name}: {outcomes:?}")).1
+    };
+    assert!(matches!(outcome("ClosedMarkedOnly"), Outcome::Pass), "{outcomes:?}");
+    for refused in ["RowTriggerOfAPart", "RunObjectCode"] {
+        assert!(matches!(outcome(refused), Outcome::NotRun(_)), "{outcomes:?}");
     }
 }
 

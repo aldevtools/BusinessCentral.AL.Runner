@@ -415,10 +415,8 @@ impl Session {
                 s.lookup
             }
         };
-        st.borrow_mut().in_on_open_page = true;
         let opened = self.page_trigger(st, "onopenpage", vec![]);
         let mut s = st.borrow_mut();
-        s.in_on_open_page = false;
         s.lookup_before_open_trigger = (s.lookup != opened_in).then_some(opened_in);
         opened
     }
