@@ -67,3 +67,15 @@ RLN Preview Cell Tests::RendRdlc_Run	ASSUMED report-extension-layout-properties
 RLN Preview Cell Tests::RunRequestPage_Preview	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Preview Cell Tests::WordRdlc_Run	ASSUMED ran-after-refused-step,report-extension-layout-properties
 RLN Preview Tests::Preview_RunModal	ASSUMED ran-after-refused-step,report-extension-layout-properties
+RLN Mix Tests::Mix_InOne_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_InOne_VariableRun	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_Quiet_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_RdlcRdlc_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_RdlcRdlc_VariableRun	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_RdlcRdlc_VariableRunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
+RLN Mix Tests::Mix_RdlcWord_VariableRun	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_WordWord_Run	REFUSED Visible of the Preview action on the request page of a report with a layout (not pinned)
+RLN Mix Tests::Mix_WordWord_VariableRunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
+RLN Mix Tests::Mix_Quiet_VariableRunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
+RLN Mix Tests::Mix_RdlcRdlc_RunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)
+RLN Mix Tests::Mix_RdlcWord_RunModal	REFUSED the Preview action on the request page of a report started by RunModal (not pinned)

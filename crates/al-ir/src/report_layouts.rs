@@ -86,6 +86,11 @@ pub fn preview_visible(
     extensions: &[&'static str],
     ext_rendering: &[&str],
 ) -> Option<PreviewVisible> {
+    // No cell has a layout property of an extension next to a rendering layout of an extension, of the same one or of
+    // another, under any way to run.
+    if !extensions.is_empty() && !ext_rendering.is_empty() {
+        return None;
+    }
     let without_property = extensions.is_empty() && !ext_rendering.is_empty();
     let declares_none = own.default_rendering.is_none()
         && own.default_layout.is_none()
@@ -111,7 +116,7 @@ fn preview_shown(
     let all: Vec<&str> = [own.properties, rendering, extensions, ext_rendering].concat();
     let only = |kind| all.iter().all(|k| *k == kind);
     // Rendering layouts of extensions that give no layout property, next to the report's own layout property.
-    let bare = own.default_rendering.is_none() && extensions.is_empty() && !ext_rendering.is_empty();
+    let bare = own.default_rendering.is_none() && !ext_rendering.is_empty();
     let added = |kind| ext_rendering.iter().all(|k| *k == kind);
     if own.default_layout == Some("excel") {
         return (bare && own.properties == ["excel"] && added("excel")).then_some(false);
@@ -249,6 +254,10 @@ mod tests {
         assert_eq!(bare(&declared(None, &["word"]), &["rdlc"]), None);
         assert_eq!(bare(&rdlc, &["word", "excel"]), None);
         assert_eq!(bare(&none, &["custom"]), None);
+        // A layout property of an extension next to a rendering layout of an extension.
+        for (property, rendering) in [("rdlc", "rdlc"), ("word", "word"), ("rdlc", "word")] {
+            assert_eq!(visible(&none, &[], &[property], &[rendering]), None);
+        }
     }
 
     #[test]

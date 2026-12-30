@@ -518,7 +518,10 @@ impl Session {
                             .map(|(v, _)| *v)
                     });
                 if let Some(v) = blank {
-                    if !pinned_card && !pinned_list_not_blank {
+                    if !pinned_card
+                        && !pinned_list_not_blank
+                        && !self.request_variable_takes_spaces(st, idx, (*id, v), from_variant)
+                    {
                         return unsupported(
                             "SetValue of a blank text on an Enum control with a blank caption on a list or a page without a row (not pinned)",
                         );
