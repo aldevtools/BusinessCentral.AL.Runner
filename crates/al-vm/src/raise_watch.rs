@@ -65,7 +65,8 @@ pub struct WatchNotes {
     /// insert raise that is the innermost raise. No entry for an instance the session held when the watch began, nor for
     /// one never made.
     pub made: BTreeMap<usize, (String, Option<(usize, usize)>)>,
-    /// SingleInstance codeunit (object index) of [`Session::watch_holders`] -> whose code changed it.
+    /// SingleInstance codeunit (object index) of [`Session::watch_holders`] -> whose code changed it; no entry for one
+    /// that did not change.
     pub changers: BTreeMap<usize, BTreeSet<crate::Changer>>,
 }
 

@@ -420,8 +420,10 @@ fn run_login(
         moved_in: moved,
     };
     let gate = crate::login_start::run_gate(facts);
+    // A replay runs no code: a second run has nothing to judge its holders on then (`partner_login::watched_login`).
+    let replays = !check && !scratch.is_second();
     let replayed =
-        (key.as_ref().filter(|_| !check)).and_then(|key| crate::login_start::replay(&engine, key, session, gate));
+        (key.as_ref().filter(|_| replays)).and_then(|key| crate::login_start::replay(&engine, key, session, gate));
     let (wrote, hits) = match replayed {
         Some(opened) => opened,
         None => {
@@ -435,9 +437,10 @@ fn run_login(
             // Base Application's login code sets WorkDate when the session opens the company (`install::login_work_date`).
             // It runs before the workspace's own Company Triggers subscribers: the order of the two is not pinned
             // (docs/probes-needed.md, WorkDate row).
-            crate::install::login_work_date(&engine, lowered, session)?;
-            let wrote =
-                crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, login_run)?;
+            let wrote = crate::partner_login::watched_login(lowered, session, login_run, |s| {
+                crate::install::login_work_date(&engine, lowered, s)?;
+                crate::install::test_session_company_open(lowered, s, disabled, skipped_installs, login_run)
+            })?;
             session.commit_transaction();
             let hits = session.take_kept_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {
@@ -1991,7 +1994,8 @@ impl Start<'_> {
         if scratch.is_second() {
             let twin = || self.scratch(scratch, perturb).map(|(twin, _)| twin);
             super::second_login::refuse_counted_asks(self.steps.lowered, session, twin)?;
-            opened.1.0.partner_login = scratch.first_login.refuse_again(session)?;
+            let login = &mut opened.1.0.partner_login;
+            *login = (scratch.first_login).refuse_again(self.steps.lowered, session, login)?;
         }
         Ok(opened)
     }

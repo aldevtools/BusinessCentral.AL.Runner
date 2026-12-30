@@ -16,11 +16,23 @@ codeunit 60951 "PL App Subscribers"
     var
         Bumped: Codeunit "PL Lazy Bumped";
         Both: Codeunit "PL Lazy Both";
+        LateAsk: Codeunit "PL Late Ask";
     begin
         if TableId = Database::"PL Tab" then begin
             Bumped.Bump();
             Both.Bump();
         end;
+        // Asked only where the login is raised through the platform's code: in the second run.
+        if TableId = Database::"Sys Log" then
+            LateAsk.Add('asked');
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure CompanyOpen()
+    var
+        ByCompanyOpen: Codeunit "PL By Company Open";
+    begin
+        ByCompanyOpen.Add('open');
     end;
 }
 
@@ -102,6 +114,42 @@ codeunit 60952 "PL Tests"
         ByEvent: Codeunit "PL By Event";
     begin
         if ByEvent.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderChangedInAnAskOnlyTheRaisedLoginMakes()
+    var
+        LateAsk: Codeunit "PL Late Ask";
+    begin
+        if LateAsk.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderChangedByAnotherAppsCompanyOpenCompleted()
+    var
+        ByCompleted: Codeunit "PL By Completed";
+    begin
+        if ByCompleted.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderChangedByAnAppUnderTestsCompanyOpen()
+    var
+        ByCompanyOpen: Codeunit "PL By Company Open";
+    begin
+        if ByCompanyOpen.Get() = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure HolderChangedByAnUnrelatedAppThatRunsAnId()
+    var
+        ById: Codeunit "PL By Id";
+    begin
+        if ById.Get() = '' then
             Error('empty');
     end;
 

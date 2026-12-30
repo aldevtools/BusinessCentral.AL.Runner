@@ -28,4 +28,13 @@ codeunit 60931 "PL Other Ways Two"
     begin
         ByEvent.Change();
     end;
+
+    // Runs only in the second run: the first one runs the apps under test's own subscribers of this event alone.
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure Completed()
+    var
+        ByCompleted: Codeunit "PL By Completed";
+    begin
+        ByCompleted.Add('completed');
+    end;
 }
