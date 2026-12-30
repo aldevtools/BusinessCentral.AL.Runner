@@ -1169,6 +1169,38 @@ fn al0305_permission_set_limit_only_when_assignable_true() {
     }
 }
 
+// al-runner issue 12597: alc compiles a CDS table whose name is longer than 30 characters, up to 118 quoted
+// characters (AL0304 from 119, which this runner does not judge). No other TableType is exempt, nor is an extension.
+#[test]
+fn al0305_a_cds_table_name_may_be_long() {
+    let table = |table_type: &str, len: usize| {
+        format!(
+            "table 50001 \"{}\" {{ TableType = {table_type}; fields {{ field(1; Id; Guid) {{ }} }} }}",
+            "N".repeat(len)
+        )
+    };
+    for ok in [table("CDS", 31), table("cds", 36), table("CDS", 118)] {
+        assert!(codes(&[&ok]).iter().all(|c| c != "AL0305"), "{ok}");
+    }
+    for bad in [
+        table("CDS", 119),
+        table("CRM", 31),
+        table("ExternalSQL", 31),
+        table("Exchange", 31),
+        table("MicrosoftGraph", 31),
+        table("Temporary", 31),
+        table("Normal", 31),
+    ] {
+        assert!(codes(&[&bad]).iter().any(|c| c == "AL0305"), "{bad}");
+    }
+    let extension = format!(
+        "tableextension 50002 \"{}\" extends Base {{ }}",
+        "X".repeat(31)
+    );
+    let base = "table 50001 Base { TableType = CDS; fields { field(1; Id; Guid) { } } }";
+    assert!(codes(&[base, &extension]).iter().any(|c| c == "AL0305"));
+}
+
 // must-not-compile 0055: AL0305 for an object name of 37 characters (al-runner issue 5845).
 #[test]
 fn al0305_an_object_name_too_long() {
