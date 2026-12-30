@@ -194,7 +194,7 @@ fn a_header_refill_from_a_later_row_of_a_page_with_both_triggers_reads_the_new_r
     assert_eq!(got.split('|').next(), Some("T;E;R101;R102;R101;R101;C101;"));
 }
 
-/// corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT.
+/// corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT_Shows20Of2Rows.
 #[test]
 fn a_header_refill_with_the_same_keys_and_update_true_reads_no_row_twice() {
     let src = PAGE.replace("CurrPage.Update(false);", "CurrPage.Update(true);");

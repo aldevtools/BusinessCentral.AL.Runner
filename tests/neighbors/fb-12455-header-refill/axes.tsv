@@ -6,3 +6,6 @@ held row count	rule	1|2|20
 client row position	rule	1|2|3
 new row count	rule	1|2|20
 keys after the trigger	cells	all new|same
+kept CurrPage.Update	rule
+how kept rows are written	rule
+kept held rows/client row	cells	2/2|2/1|3/2

@@ -95,8 +95,8 @@ impl Session {
 
     /// The rows to read after the OnValidate, Rec left on the first of them, up to a load: every held row replaced by new
     /// keys (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows), or held rows
-    /// written back under their keys: two with the client on the second (G_Fld_Edit_AGR_H2_S2_Kept_First_NoUpd,
-    /// G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT), and with `Update(false)` also two with the client on the first or three with
+    /// written back under their keys (G_Fld_Edit_AGR_H2_S2_Touched_First_UpdF_Shows20Of2Rows: modified in place): two with the client on the second (G_Fld_Edit_AGR_H2_S2_Kept_First_NoUpd_Shows20Of2Rows,
+    /// G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT_Shows20Of2Rows), and with `Update(false)` also two with the client on the first or three with
     /// the client on the second (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
     /// G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows). A trigger that runs `CurrPage.SaveRecord` is read as before.
     fn header_refilled_rows(&mut self, st: &St, start: &HeaderRefill) -> Result<Option<RefilledRows>, Signal> {
@@ -166,7 +166,7 @@ impl Session {
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
         // Replaced rows are read as after a new row, and so are kept rows after `Update(true)`
-        // (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT).
+        // (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT_Shows20Of2Rows).
         match at {
             Some(at) if start.dropped_update != Some(true) => self.read_refilled_rows(st, &rows, at)?,
             _ => self.read_part_rows_after_new_row(st, &rows, at.unwrap_or(0), "=>")?,
