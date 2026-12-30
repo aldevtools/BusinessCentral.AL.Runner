@@ -65,6 +65,12 @@ impl Session {
     ) -> Result<Option<usize>, Signal> {
         match self.view_field(t, name) {
             Ok(p) => Ok(Some(p)),
+            // `timestamp` and `Field0` are what GetView writes for SystemRowVersion (`crate::filter_order`), so a condition on
+            // one sets that field again.
+            Err(_) if crate::filter_order::row_version_of_view_name(name).is_some() => Ok(t
+                .fields
+                .iter()
+                .position(|f| f.id == crate::hostvalues::SYSTEM_ROW_VERSION)),
             // The user-name system FlowFields are fields of every table on BC 29: a condition on one is kept and filters
             // (al-runner issue 6645; corpus branch al-runtime-rs-staging-y64 85d86e7b, record/system-fields/
             // corpus:"LT Y64 UN Filter Tests"/Y64_UserNameFields_ReporterLoopOverFieldRows). A table whose schema holds them (al-sema `USER_NAME_FIELDS`) found the field above; a

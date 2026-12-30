@@ -54,8 +54,9 @@ pub(crate) enum FiltersOf {
     Record,
     /// `RecordRef.GetFilters`.
     RecordRef,
-    /// The text of a Find error.
-    FindError,
+    /// The text of a Find error. `hides_lone_mark`: the Find form is one whose error was measured on a record with
+    /// MarkedOnly and no field filter (FindFirst, FindLast, FindSet, `Find` with `=`, `-` or `+`).
+    FindError { hides_lone_mark: bool },
 }
 
 impl Session {
@@ -606,27 +607,31 @@ impl Session {
     /// `GetFilters`: `Caption: filter` pairs joined by `, ` (docs/probes-needed.md), in the order `get_filters_order` gives
     /// (`reader`). The text of a Find error keeps the source captions: no probe measured it.
     pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Result<String, Signal> {
-        let in_force = reader != FiltersOf::FindError;
+        let in_force = !matches!(reader, FiltersOf::FindError { .. });
         let filters = self.get_filters_order(rec, t, reader);
         let mut parts = Vec::new();
         // A record on MarkedOnly names it first (corpus:"LT P128 Sel Tests" `marked A only`,
         // corpus:"LT P135 Sel Filter Tests"/P135_SelFilter_GroupMarkedPresetTwice `filters=[Marked: Yes]` with no other filter).
-        // A Find error leaves it out next to other filters (corpus PR 3085, assumption `filter-list-class-order`); alone it stays.
+        // A Find error never names it: next to other filters, and alone for the forms measured (corpus PR 3085, assumption
+        // `filter-list-class-order`).
         if rec.borrow().marked_only {
-            if reader == FiltersOf::FindError && !filters.is_empty() {
-                crate::filter_order::mark();
-            } else {
-                parts.push("Marked: Yes".to_string());
+            match reader {
+                FiltersOf::FindError { hides_lone_mark } if hides_lone_mark || !filters.is_empty() => {
+                    crate::filter_order::mark();
+                }
+                _ => parts.push("Marked: Yes".to_string()),
             }
         }
         for f in filters {
             self.enum_ml_filter_check(t, &f)?;
-            let (caption, text) = match in_force {
-                true => (self.filter_field_caption(t, f.field), self.filter_text_in_force(t, &f)?),
-                false => (
-                    self.field_caption(t, f.field),
-                    self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
-                ),
+            let text = match in_force {
+                true => self.filter_text_in_force(t, &f)?,
+                false => self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
+            };
+            let caption = match crate::filter_order::shown_row_version(t.fields[f.field].id) {
+                Some((name, _)) => name.to_string(),
+                None if in_force => self.filter_field_caption(t, f.field),
+                None => self.field_caption(t, f.field),
             };
             parts.push(format!("{caption}: {text}"));
         }
@@ -776,6 +781,15 @@ impl Session {
         let filters = self.where_clause_filters(rec, t, by_class);
         if !filters.is_empty() {
             let mut items = Vec::new();
+            // A FilterPageBuilder's view (not `by_class`) keeps SystemRowVersion's own name: not measured.
+            let where_name = |pos: usize| match by_class
+                .then(|| crate::filter_order::shown_row_version(t.fields[pos].id))
+                .flatten()
+            {
+                Some((shown, _)) if use_names => shown.to_string(),
+                Some((_, number)) => format!("Field{number}"),
+                None => name(pos),
+            };
             for f in &filters {
                 // The numeric form of a record writes an Option filter as its ordinal (record/keys-sorting/
                 // corpus:"LT Y43 SA FlowField Tests"/Y43_G415_SetAscendingFalse_FindSetOrder `WHERE(Field1=1(1))`), and an Enum filter too, from a Record and a RecordRef
@@ -801,9 +815,9 @@ impl Session {
                 };
                 // The numeric form writes the kind as a number: FILTER is 1, CONST is 0.
                 items.push(if use_names || !record_form {
-                    format!("{}=FILTER({text})", name(f.field))
+                    format!("{}=FILTER({text})", where_name(f.field))
                 } else {
-                    format!("{}=1({text})", name(f.field))
+                    format!("{}=1({text})", where_name(f.field))
                 });
             }
             out.push_str(&format!(" WHERE({})", items.join(",")));
