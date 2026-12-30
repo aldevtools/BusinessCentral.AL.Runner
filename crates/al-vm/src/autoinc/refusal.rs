@@ -78,6 +78,18 @@ impl Refusal {
 
 impl Session {
     /// The first reason BC has to refuse a `Truncate` of `rec` on `t`, if any.
+    ///
+    /// The order when two hold (a temporary record comes before all; a virtual table was not measured against the rest):
+    /// used TryFunction before every other reason,
+    /// corpus-pr3113:"LT TRF Pair Tests"/StatementInUsedTry_MediaAndStaticSubscriber,
+    /// corpus-pr3113:"LT TRF Pair Tests"/UsedInUsedTry_FlowFilter;
+    /// then the delete subscriber, static or manual,
+    /// corpus-pr3113:"LT TRF Pair Tests"/MediaAndStaticSubscriber_Statement,
+    /// corpus-pr3113:"LT TRF Pair Tests"/MediaSetAndStaticSubscriber_Statement,
+    /// corpus-pr3113:"LT TRF Pair Tests"/MediaAndManualSubscriber_Statement,
+    /// corpus-pr3113:"LT TRF Pair Tests"/FlowFilterAndManualSubscriber_Statement;
+    /// then Media or MediaSet before the FlowField filter,
+    /// corpus-pr3113:"LT TRF Media Tests"/MediaFieldAndFlowFilter_Used_NamesTheMediaField.
     pub(crate) fn truncate_refusal(&mut self, t: &TableDef, rec: &Rec) -> Result<Option<Refusal>, Signal> {
         let refusal = |reason, assumed| Ok(Some(Refusal { reason, assumed }));
         if rec.borrow().temporary {

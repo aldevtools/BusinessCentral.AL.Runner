@@ -22,10 +22,30 @@ call route	Record	corpus-pr3113:"LT TRF Subscriber Tests"/ManualBefore_NotBound_
 call route	RecordRef	corpus-pr3113:"LT TRF Subscriber Tests"/RecordRef_Used
 rows stored	none	corpus-pr3113:"LT TRF Subscriber Tests"/ManualAfter_EmptyTable_Used
 rows stored	one	corpus-pr3113:"LT TRF Subscriber Tests"/ManualBefore_NotBound_Used
-# Write state after a refused used call: measured after the subscriber reason only. Media and FlowFilter
-# compose it with their own reason cell (media field, FlowField filter rows above).
 write start after	refused	corpus-pr3113:"LT TRF Try Tests"/CodeunitRunAfterARefusedUsedTruncate
+write start after	refused	corpus-pr3113:"LT TRF Pair Tests"/CodeunitRunAfterARefusedUsedTruncate_MediaTable
+write start after	refused	corpus-pr3113:"LT TRF Pair Tests"/CodeunitRunAfterARefusedUsedTruncate_FlowFilter
+write start after	refused	corpus-pr3113:"LT TRF Pair Tests"/CodeunitRunAfterARefusedUsedTruncate_InUsedTry
 OnDatabaseDelete event enabled	no	corpus-pr3113:"LT TRF FlowFilter Tests"/FlowFilter_Used
 OnDatabaseDelete event enabled	yes	NOT MEASURED a FlowField filter with the event enabled
 table kind	application	corpus-pr3113:"LT TRF Subscriber Tests"/ManualBefore_NotBound_Used
 table kind	virtual	NOT MEASURED a virtual table inside a TryFunction or before a Codeunit.Run
+reasons that hold	try+subscriber	corpus-pr3113:"LT TRF Pair Tests"/UsedInUsedTry_StaticSubscriber
+reasons that hold	try+subscriber	corpus-pr3113:"LT TRF Pair Tests"/StatementInUsedTry_StaticSubscriber
+reasons that hold	try+Media	corpus-pr3113:"LT TRF Pair Tests"/StatementInUsedTry_MediaTable
+reasons that hold	try+FlowFilter	corpus-pr3113:"LT TRF Pair Tests"/UsedInUsedTry_FlowFilter
+reasons that hold	try+FlowFilter	corpus-pr3113:"LT TRF Pair Tests"/StatementInUsedTry_FlowFilter
+reasons that hold	try+Media+subscriber	corpus-pr3113:"LT TRF Pair Tests"/UsedInUsedTry_MediaAndStaticSubscriber
+reasons that hold	try+Media+subscriber	corpus-pr3113:"LT TRF Pair Tests"/StatementInUsedTry_MediaAndStaticSubscriber
+reasons that hold	subscriber+Media	corpus-pr3113:"LT TRF Pair Tests"/MediaAndStaticSubscriber_Used
+reasons that hold	subscriber+Media	corpus-pr3113:"LT TRF Pair Tests"/MediaAndStaticSubscriber_Statement
+reasons that hold	subscriber+Media	corpus-pr3113:"LT TRF Pair Tests"/MediaAndManualSubscriber_Statement
+reasons that hold	subscriber+MediaSet	corpus-pr3113:"LT TRF Pair Tests"/MediaSetAndStaticSubscriber_Used
+reasons that hold	subscriber+MediaSet	corpus-pr3113:"LT TRF Pair Tests"/MediaSetAndStaticSubscriber_Statement
+reasons that hold	subscriber+FlowFilter	corpus-pr3113:"LT TRF Pair Tests"/FlowFilterAndStaticSubscriber_Statement
+reasons that hold	subscriber+FlowFilter	corpus-pr3113:"LT TRF Pair Tests"/FlowFilterAndManualSubscriber_Used
+reasons that hold	subscriber+FlowFilter	corpus-pr3113:"LT TRF Pair Tests"/FlowFilterAndManualSubscriber_Statement
+reasons that hold	subscriber+Media+FlowFilter	corpus-pr3113:"LT TRF Pair Tests"/MediaFlowFilterAndStaticSubscriber_Used
+reasons that hold	subscriber+Media+FlowFilter	corpus-pr3113:"LT TRF Pair Tests"/MediaFlowFilterAndStaticSubscriber_Statement
+reasons that hold	subscriber+Media	corpus-pr3113:"LT TRF Media Tests"/MediaFieldAndSubscriber_Used_NamesTheSubscriber
+reasons that hold	Media+FlowFilter	corpus-pr3113:"LT TRF Media Tests"/MediaFieldAndFlowFilter_Used_NamesTheMediaField

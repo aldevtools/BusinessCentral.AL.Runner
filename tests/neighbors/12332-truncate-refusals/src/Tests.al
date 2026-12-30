@@ -643,4 +643,245 @@ codeunit 50150 "TR Tests"
         Ok := R.Truncate();
         Check(Format(Ok, 0, 9), 'false');
     end;
+
+    // Which text wins when more than one reason holds: the cells of codeunit "LT TRF Pair Tests", corpus PR 3113.
+    [Test]
+    procedure P01_MediaStatic_Used()
+    var
+        R: Record "TR MediaStatic";
+        Ok: Boolean;
+    begin
+        ClearLastError();
+        Ok := R.Truncate();
+        Used(Ok, 0, false, SubTxt, 0);
+    end;
+
+    [Test]
+    procedure P02_MediaStatic_Stmt()
+    var
+        R: Record "TR MediaStatic";
+    begin
+        asserterror R.Truncate();
+        Raised(SubTxt);
+    end;
+
+    [Test]
+    procedure P03_SetStatic_Used()
+    var
+        R: Record "TR SetStatic";
+        Ok: Boolean;
+    begin
+        ClearLastError();
+        Ok := R.Truncate();
+        Used(Ok, 0, false, SubTxt, 0);
+    end;
+
+    [Test]
+    procedure P04_SetStatic_Stmt()
+    var
+        R: Record "TR SetStatic";
+    begin
+        asserterror R.Truncate();
+        Raised(SubTxt);
+    end;
+
+    [Test]
+    procedure P05_MediaManual_Stmt()
+    var
+        R: Record "TR MediaSub";
+    begin
+        asserterror R.Truncate();
+        Raised(SubTxt);
+    end;
+
+    [Test]
+    procedure P06_FlowStatic_Stmt()
+    var
+        R: Record "TR FlowSub";
+    begin
+        R.SetRange(Total, 5);
+        asserterror R.Truncate();
+        Raised(SubTxt);
+    end;
+
+    [Test]
+    procedure P07_FlowManual_Used()
+    var
+        R: Record "TR FlowManual";
+        Ok: Boolean;
+    begin
+        R.SetRange(Total, 5);
+        ClearLastError();
+        Ok := R.Truncate();
+        Used(Ok, 0, false, SubTxt, 0);
+    end;
+
+    [Test]
+    procedure P08_FlowManual_Stmt()
+    var
+        R: Record "TR FlowManual";
+    begin
+        R.SetRange(Total, 5);
+        asserterror R.Truncate();
+        Raised(SubTxt);
+    end;
+
+    [Test]
+    procedure P09_MediaFlowStatic_Used()
+    var
+        R: Record "TR MFStatic";
+        Ok: Boolean;
+    begin
+        R.SetRange(Total, 5);
+        ClearLastError();
+        Ok := R.Truncate();
+        Used(Ok, 0, false, SubTxt, 0);
+    end;
+
+    [Test]
+    procedure P10_MediaFlowStatic_Stmt()
+    var
+        R: Record "TR MFStatic";
+    begin
+        R.SetRange(Total, 5);
+        asserterror R.Truncate();
+        Raised(SubTxt);
+    end;
+
+    [TryFunction]
+    local procedure TryStmtMedia()
+    var
+        R: Record "TR Media";
+    begin
+        R.Truncate();
+    end;
+
+    [Test]
+    procedure P11_Try_Media_Stmt()
+    begin
+        ClearLastError();
+        Check(Format(TryStmtMedia(), 0, 9), 'false');
+        Raised(TryTxt);
+    end;
+
+    [TryFunction]
+    local procedure TryUsedFlow(var Ok: Boolean)
+    var
+        R: Record "TR Flow";
+    begin
+        R.SetRange(Total, 5);
+        Ok := R.Truncate();
+    end;
+
+    [Test]
+    procedure P12_Try_Flow_Used()
+    var
+        Ok, Outer : Boolean;
+    begin
+        ClearLastError();
+        Ok := true;
+        Outer := TryUsedFlow(Ok);
+        Check(Format(Outer, 0, 9), 'true');
+        Used(Ok, 0, false, TryTxt, 0);
+    end;
+
+    [TryFunction]
+    local procedure TryStmtFlow()
+    var
+        R: Record "TR Flow";
+    begin
+        R.SetRange(Total, 5);
+        R.Truncate();
+    end;
+
+    [Test]
+    procedure P13_Try_Flow_Stmt()
+    begin
+        ClearLastError();
+        Check(Format(TryStmtFlow(), 0, 9), 'false');
+        Raised(TryTxt);
+    end;
+
+    [TryFunction]
+    local procedure TryUsedStatic(var Ok: Boolean)
+    var
+        R: Record "TR Static";
+    begin
+        Ok := R.Truncate();
+    end;
+
+    [Test]
+    procedure P14_Try_Static_Used()
+    var
+        Ok, Outer : Boolean;
+    begin
+        ClearLastError();
+        Ok := true;
+        Outer := TryUsedStatic(Ok);
+        Check(Format(Outer, 0, 9), 'true');
+        Used(Ok, 0, false, TryTxt, 0);
+    end;
+
+    [TryFunction]
+    local procedure TryStmtStatic()
+    var
+        R: Record "TR Static";
+    begin
+        R.Truncate();
+    end;
+
+    [Test]
+    procedure P15_Try_Static_Stmt()
+    begin
+        ClearLastError();
+        Check(Format(TryStmtStatic(), 0, 9), 'false');
+        Raised(TryTxt);
+    end;
+
+    [TryFunction]
+    local procedure TryUsedMediaStatic(var Ok: Boolean)
+    var
+        R: Record "TR MediaStatic";
+    begin
+        Ok := R.Truncate();
+    end;
+
+    [Test]
+    procedure P16_Try_MediaStatic_Used()
+    var
+        Ok, Outer : Boolean;
+    begin
+        ClearLastError();
+        Ok := true;
+        Outer := TryUsedMediaStatic(Ok);
+        Check(Format(Outer, 0, 9), 'true');
+        Used(Ok, 0, false, TryTxt, 0);
+    end;
+
+    [TryFunction]
+    local procedure TryStmtMediaStatic()
+    var
+        R: Record "TR MediaStatic";
+    begin
+        R.Truncate();
+    end;
+
+    [Test]
+    procedure P17_Try_MediaStatic_Stmt()
+    begin
+        ClearLastError();
+        Check(Format(TryStmtMediaStatic(), 0, 9), 'false');
+        Raised(TryTxt);
+    end;
+
+    [Test]
+    procedure P18_TryRefusal_RunAfter()
+    var
+        Ok, Outer, Ran : Boolean;
+    begin
+        Commit();
+        Outer := TryUsedStatic(Ok);
+        Ran := Codeunit.Run(Codeunit::"TR Noop");
+        Check(Format(Outer, 0, 9) + ',' + Format(Ok, 0, 9) + ',' + Format(Ran, 0, 9), 'true,false,true');
+    end;
 }

@@ -119,4 +119,57 @@ codeunit 50103 "TR Sub Static"
     local procedure F(var Rec: Record "TR FlowSub")
     begin
     end;
+
+    [EventSubscriber(ObjectType::Table, Database::"TR MediaStatic", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure MS(var Rec: Record "TR MediaStatic")
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"TR SetStatic", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure SS(var Rec: Record "TR SetStatic")
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"TR MFStatic", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure MF(var Rec: Record "TR MFStatic")
+    begin
+    end;
+}
+table 50113 "TR MediaStatic" { fields { field(1; Id; Integer) { } field(2; Pic; Media) { } } keys { key(PK; Id) { } } }
+table 50114 "TR SetStatic" { fields { field(1; Id; Integer) { } field(2; Pics; MediaSet) { } } keys { key(PK; Id) { } } }
+table 50115 "TR FlowManual"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Total; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("TR Before");
+        }
+    }
+    keys { key(PK; Id) { } }
+}
+table 50116 "TR MFStatic"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+        field(3; Total; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("TR Before");
+        }
+    }
+    keys { key(PK; Id) { } }
+}
+codeunit 50104 "TR Sub Flow Manual"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Table, Database::"TR FlowManual", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure S(var Rec: Record "TR FlowManual")
+    begin
+    end;
 }
