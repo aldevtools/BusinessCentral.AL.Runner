@@ -37,3 +37,13 @@ HFN Tests::MovedThenNew_Previous_Main	REFUSED CurrPage.Update on a page that sho
 HFN Tests::EmptyThenNew_Main	REFUSED CurrPage.Update on a page that shows no row
 HFN Tests::MovedThenType_Main	REFUSED CurrPage.Update on a page that shows no row
 HFN Tests::KeptThenNew_Main	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Row Rule Tests::Header_FirstRow	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
+HFN Row Rule Tests::List_GoToKeyThenFilter	ASSUMED list-filter-refresh-opened-row (corpus PR 3115)
+HFN Row Rule Tests::List_NoRow	ASSUMED list-filter-refresh-opened-row (corpus PR 3115)
+HFN Row Rule Tests::List_SameValueThenNoRow	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
+HFN Row Rule Tests::Sheet_DateRange	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
+HFN Row Rule Tests::Sheet_DateThenDocument	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
+HFN Row Rule Tests::Sheet_FilterRemoved_Main	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
+HFN Row Rule Tests::Sheet_NoRow	ASSUMED list-filter-refresh-opened-row (corpus PR 3115)
+HFN Row Rule Tests::Sheet_SecondDocument	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
+HFN Tests::CurrPageReadOnly	ASSUMED list-filter-refresh-opened-row (corpus PR 3115)

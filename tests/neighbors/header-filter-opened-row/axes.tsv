@@ -7,11 +7,13 @@ DelayedInsert	rule
 row triggers	cells	OnNewRecord+OnAfterGetRecord|OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord|OnNewRecord+OnAfterGetCurrRecord|OnAfterGetRecord
 save calls	cells	Update(false)|Update(true)|SaveRecord+Update(false)
 open mode	cells	edit|view
-opened on	cells	first
+opened on	cells	first|GoToKey
 source	rule
 page type	cells	List|Worksheet
-filter value	cells	single value|alternatives
-filtered field	cells	outside the primary key|only key field
+filter value	cells	single value|alternatives|range
+filtered field	cells	outside the primary key|only key field|second of three key fields
+filter change	cells	same fields|added|removed on the view without rows
+Blob field of the row	rule
 filter group	cells	0|2|4|10
 save calls on the modal sheet	cells	Update(false)
 key order	cells	ascending primary key
@@ -24,6 +26,6 @@ OnFindRecord and OnNextRecord	cells	none
 row triggers of others	cells	none
 row trigger reads xRec	cells	no
 OnValidate writes the page table	cells	no
-Editable	cells	true|false
+Editable	cells	true|false|CurrPage.Editable := true|CurrPage.Editable := false|Editable(true) on the page variable
 move after the filter	no-shape	on a kept row main answers it; after the page left its row only a value read, a control property, an action, Close and a SetValue on the view without rows are answered
 page handle	rule

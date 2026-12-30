@@ -53,7 +53,19 @@ OnFindRecord and OnNextRecord	none	corpus-pr3099:"LT ORF Tests"/Base03_Next
 row triggers of others	none	corpus-pr3099:"LT ORF Tests"/Base03_Next
 row trigger reads xRec	no	corpus-pr3099:"LT ORF Tests"/Base03_Next
 OnValidate writes the page table	no	corpus-pr3099:"LT ORF Tests"/Base03_Next
-filtered field	primary key field	NOT MEASURED no cell
+filtered field	first or last of several key fields	NOT MEASURED no cell
+filtered field	second of three key fields	corpus-pr3115:"LT ORW Tests"/L_d_next_3
+opened on	GoToKey	corpus-pr3115:"LT ORW Tests"/L_d_next_3
+filter value	range	corpus-pr3115:"LT ORW Tests"/W_t_next_3
+filter change	same fields	corpus-pr3099:"LT ORF Tests"/Base03_Next
+filter change	added	corpus-pr3115:"LT ORW Tests"/W_d_next_3
+filter change	removed on the view without rows	corpus-pr3099:"LT ORT Tests"/ModalFirst03_AllMoves
+Blob field of the row	empty	corpus-pr3115:"LT ORW Tests"/B_d_next_3
+Blob field of the row	filled	corpus-pr3115:"LT ORW Tests"/C_d_next_3
+Editable	CurrPage.Editable := true	corpus-pr3115:"LT ORW Tests"/L_d_next_3_M1
+Editable	CurrPage.Editable := false	corpus-pr3115:"LT ORW Tests"/L_d_next_3_M3
+Editable	Editable(true) on the page variable	corpus-pr3115:"LT ORW Tests"/W_d_next_3_M1P
+opened on	later row (not served)	corpus-pr3115:"LT ORW Tests"/W_d_kept_3
 filter group	2	corpus-pr3099:"LT ORP Tests"/Group2List03_EmptyBack
 filter group	4	corpus-pr3099:"LT ORP Tests"/Group4List03_EmptyBack
 filter group	10	corpus-pr3099:"LT ORP Tests"/Group10List03_EmptyBack
@@ -70,5 +82,4 @@ source	Worksheet over a database table	corpus-pr3099:"LT ORT Tests"/DbSheet03_Al
 source	List over a temporary table	corpus-pr3099:"LT ORT Tests"/TempList03_AllMoves
 Editable	true	corpus-pr3099:"LT ORF Tests"/Base03_Next
 Editable	false	corpus-pr3099:"LT ORP Tests"/NoEdit03_Empty
-Editable	CurrPage.Editable(false)	NOT MEASURED no cell; the gate refuses it
 move after the filter	New() after the page left its row	NOT MEASURED no cell; the gate refuses it
