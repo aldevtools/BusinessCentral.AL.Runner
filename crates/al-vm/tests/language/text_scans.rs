@@ -73,7 +73,10 @@ fn appending_to_a_text_builder_does_not_count_the_whole_text_each_time() {
     let before = al_builtins::text::unit_counts();
     let got = al_testkit::run_in(src, "C", "F");
     let counts = al_builtins::text::unit_counts() - before;
-    assert!(matches!(&got, Ok(Value::Text(t)) if t.to_string() == "3000,4096"), "{got:?}");
+    assert!(
+        matches!(&got, Ok(Value::Text(t)) if t.to_string() == "3000,4096"),
+        "{got:?}"
+    );
     assert!(counts < 100, "{counts} full counts for 3000 appends");
 }
 
@@ -98,9 +101,8 @@ fn the_length_of_a_text_builder_follows_every_change_of_its_text() {
     ]
     .map(|op| format!("{op}; {step}"))
     .concat();
-    let src = format!(
-        "codeunit 50100 C {{ procedure F(): Text var B: TextBuilder; R: Text; begin {body} exit(R); end; }}"
-    );
+    let src =
+        format!("codeunit 50100 C {{ procedure F(): Text var B: TextBuilder; R: Text; begin {body} exit(R); end; }}");
     let got = al_testkit::run_in(&src, "C", "F");
     let want = "12/16 15/16 20/32 23/32 39/64 40/64 36/64 37/64 10/64 11/64 0/64 3/64 ";
     assert!(matches!(&got, Ok(Value::Text(t)) if t.to_string() == want), "{got:?}");
