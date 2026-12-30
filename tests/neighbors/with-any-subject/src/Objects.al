@@ -56,6 +56,52 @@ xmlport 63204 "NW Port"
     end;
 }
 
+page 63230 "NW Part"
+{
+    PageType = ListPart;
+    SourceTable = "NW Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(PartNo; Rec."No.") { }
+            }
+        }
+    }
+}
+
+page 63231 "NW Host"
+{
+    PageType = Card;
+    layout
+    {
+        area(Content)
+        {
+            part(Sub; "NW Part") { }
+            group(Grp) { }
+        }
+    }
+}
+
+page 63232 "NW Protected"
+{
+    PageType = Card;
+
+    protected var
+        Held: Codeunit "NW Sub";
+}
+
+pageextension 63233 "NW Protected Ext" extends "NW Protected"
+{
+    procedure ThroughCurrPage(): Integer
+    begin
+        with CurrPage.Held do
+            exit(GetNum());
+    end;
+}
+
 interface "NW IFace"
 {
     procedure Four(): Integer;

@@ -192,9 +192,17 @@ fn measured(form: Form, receiver: &str) -> bool {
         .any(|(f, types)| *f == form && types.iter().any(|t| t.eq_ignore_ascii_case(receiver)))
 }
 
+/// The name [`SUBJECTS`] has for type `t`. The catalog has no receiver for an interface.
+fn subject_receiver(t: &Ty) -> Option<String> {
+    match t {
+        Ty::Object(ObjKind::Interface, _) => Some("Interface".into()),
+        t => receiver_of(t),
+    }
+}
+
 /// Whether BC was measured with a value of type `t` as the subject of a `with` statement, in some form.
 pub(crate) fn measured_subject(t: &Ty) -> bool {
-    !no_with_subject(t) && receiver_of(t).is_some_and(|r| SUBJECTS.iter().any(|(f, _)| measured(*f, &r)))
+    !no_with_subject(t) && subject_receiver(t).is_some_and(|r| SUBJECTS.iter().any(|(f, _)| measured(*f, &r)))
 }
 
 /// The types the AL compiler rejects as a subject (AL0140): the names of such a statement stay unresolved.
@@ -598,7 +606,7 @@ impl<'a> Checker<'a> {
         if no_with_subject(t) {
             return false;
         }
-        let Some(receiver) = receiver_of(t) else {
+        let Some(receiver) = subject_receiver(t) else {
             return false;
         };
         if self.is_variable(sc, subject) {

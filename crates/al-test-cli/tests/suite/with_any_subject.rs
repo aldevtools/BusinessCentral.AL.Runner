@@ -28,6 +28,8 @@ const OBJECTS: &str = "
         procedure GetNum(): Integer begin exit(Num); end;
         procedure Only2(): Text begin exit('only2'); end;
     }
+    interface \"W IFace\" { procedure Four(): Integer; }
+    codeunit 63152 \"W Impl\" implements \"W IFace\" { procedure Four(): Integer begin exit(4); end; }
     codeunit 63145 T { Subtype = Test;
         var Made: Integer; NoCol: Text;
 
@@ -60,6 +62,14 @@ const OBJECTS: &str = "
             Made := 0;
             with MakeSub() do begin SetNum(1); SetNum(GetNum() + 1); R := GetNum(); end;
             Want(Format(R) + '/' + Format(Made), '0/4');
+        end;
+        local procedure MakeIFace() I: Interface \"W IFace\"; var C: Codeunit \"W Impl\"; begin I := C; end;
+        [Test] procedure InterfaceSubjects() var I: Interface \"W IFace\"; A: array[1] of Interface \"W IFace\"; R: Text; begin
+            I := MakeIFace(); A[1] := I;
+            with I do R := Format(Four());
+            with MakeIFace() do R += Format(Four());
+            with A[1] do R += Format(Four());
+            Want(R, '444');
         end;
         [Test] procedure EvalEmptyBlock() begin
             Made := 0;
