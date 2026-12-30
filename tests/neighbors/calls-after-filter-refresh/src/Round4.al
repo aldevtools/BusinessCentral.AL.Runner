@@ -76,6 +76,19 @@ codeunit 77405 "CFR Round4 Tests"
         P.BatchCtl.SetValue(1);
         P.Work.Invoke();
     end;
+
+    // The rows come from the second filter's fill: the delete has no rule.
+    [Test]
+    procedure DeleteAfterSecondFilter()
+    var
+        P: TestPage "CFR Current";
+    begin
+        Seed(41);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.BatchCtl.SetValue(1);
+        P.RemoveThree.Invoke();
+    end;
 }
 
 page 77411 "CFR Work Note"
