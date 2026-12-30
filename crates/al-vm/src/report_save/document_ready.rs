@@ -129,7 +129,11 @@ impl Session {
 
     /// The `OnDocumentReady` of an Xml save with parameters or a record: no cell measures its place against OnPostReport,
     /// so it is raised after the run. `true`: a subscriber set Success, and what it wrote is the output.
-    pub(crate) fn raise_document_ready_after_run(&mut self, schema: &Schema, target: &SaveTarget) -> Result<bool, Signal> {
+    pub(crate) fn raise_document_ready_after_run(
+        &mut self,
+        schema: &Schema,
+        target: &SaveTarget,
+    ) -> Result<bool, Signal> {
         let SaveTarget::Stream(blob) = target else {
             unreachable!("only a stream target raises the events")
         };
