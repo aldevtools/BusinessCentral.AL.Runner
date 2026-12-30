@@ -41,7 +41,7 @@ impl Session {
         if kind == crate::state::TxWriteKind::Insert {
             self.note_row_version_buffer(rec, t.object, &company);
         }
-        self.note_watched_write(rec, t.object, kind);
+        self.note_watched_write(rec, t.object, kind, pk);
         self.push_write(t, company, kind, pk, before, (Default::default(), by, changed));
         // After a page-with-code save only (`OpenTx::writers_kept`), a Modify keeps its record, for
         // `extra_coded_other_row_modified` to tell two records from one (review of al-runner PR 9721, 2026-11-30 16:19Z): no walk of
@@ -391,7 +391,7 @@ impl Session {
                 argument,
             }
         };
-        self.note_watched_write(rec, t.object, kind);
+        self.note_watched_write(rec, t.object, kind, &[]);
         self.push_write(t, company, kind, &[], now, (bulk_shape, by, Vec::new()));
         Some(BulkMark {
             at: self.tx.open.writes.len() - 1,
