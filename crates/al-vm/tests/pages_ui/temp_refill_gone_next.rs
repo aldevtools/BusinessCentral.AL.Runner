@@ -312,3 +312,34 @@ fn gate_a_page_that_is_not_editable_keeps_main() {
     let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
     assert_eq!(got.split('|').next(), Some("T;E;R101;"));
 }
+
+/// Not measured: a page OnOpenPage or the header trigger locked by `CurrPage.Editable(false)`.
+#[test]
+fn gate_a_page_locked_by_code_keeps_main() {
+    let later = |src: &str| {
+        src.replace(
+            "        Log.Take();\n        Ws.Zone",
+            "        Ws.Next();\n        Log.Take();\n        Ws.Zone",
+        )
+    };
+    let at_open = later(PAGE).replace(
+        "Insert(20);\n        if Rec.FindFirst() then;",
+        "Insert(20);\n        if Rec.FindFirst() then;\n        CurrPage.Editable(false);",
+    );
+    let in_trigger = PAGE.replace(
+        "Log.Add('T');",
+        "Log.Add('T');\n                    CurrPage.Editable(false);",
+    );
+    assert!(at_open.contains("CurrPage.Editable(false)") && in_trigger.contains("CurrPage.Editable(false)"));
+    for src in [
+        at_open.replace("Ws.Zone.SetValue('X');", "asserterror Ws.Zone.SetValue('X');"),
+        in_trigger,
+    ] {
+        let got = al_testkit::run_in(&src, "C", "Go");
+        let got = format!("{got:?}");
+        assert!(
+            !got.contains("R20;T") && !got.contains("R102;R101;"),
+            "main's reads: {got}"
+        );
+    }
+}

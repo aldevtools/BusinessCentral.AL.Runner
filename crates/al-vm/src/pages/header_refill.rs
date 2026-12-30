@@ -44,7 +44,7 @@ impl Session {
             || self.in_repeater(st, idx)
             || self.has_tree_repeater(st)
             || !client_writable(page_of(&engine, st), idx)
-            || !page_editable(&engine.program.objects[st.borrow().object as usize].properties)
+            || !self.page_writable(st)
         {
             return Ok(());
         }
@@ -117,6 +117,15 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the page says no `Editable = false`, by its property, a preset, a lookup lock or `CurrPage.Editable`: no
+    /// header SetValue is measured on a page that does, nor after a later `CurrPage.Editable` call.
+    fn page_writable(&self, st: &St) -> bool {
+        self.editable_as_a_whole(st) && {
+            let s = st.borrow();
+            !s.editable_off && !s.editable_set_after_open
+        }
+    }
+
     fn is_plain_refill_worksheet(&mut self, st: &St) -> Result<bool, Signal> {
         Ok(self.temp_refill_shape_any_current(st)
             && self.is_worksheet(st)
@@ -140,6 +149,7 @@ impl Session {
     fn header_refilled_rows(&mut self, st: &St, start: &HeaderRefill) -> Result<Option<RefilledRows>, Signal> {
         // A Rename in the trigger: not measured.
         if start.saves != st.borrow().saves_asked
+            || !self.page_writable(st)
             || start.renames != self.xrec_operation.renames
             || !self.is_plain_refill_worksheet(st)?
         {
@@ -233,11 +243,4 @@ fn client_writable(page: &ir::Page, idx: usize) -> bool {
                 || matches!(value, ir::PropVal::Lit(v) if v.trim().eq_ignore_ascii_case("true"))
         })
     })
-}
-
-/// Whether the page declares no `Editable` other than `true`: a header SetValue on a page that does is not measured.
-fn page_editable(properties: &[(String, String)]) -> bool {
-    properties
-        .iter()
-        .all(|(name, value)| !name.eq_ignore_ascii_case("editable") || value.trim().eq_ignore_ascii_case("true"))
 }

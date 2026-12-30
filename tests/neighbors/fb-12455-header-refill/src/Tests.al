@@ -1492,4 +1492,62 @@ codeunit 54560 "N55 Tests"
         Got += Format(Ws.Next()) + Ws.RowKey.Value() + '|';
         Error(Got + Log.Take());
     end;
+
+    [Test]
+    procedure Locked_Replaced_Row1_Set()
+    var
+        Ws: TestPage "N55 Locked";
+        Got: Text;
+    begin
+        Log.Set('Replaced');
+        Ws.OpenEdit();
+        Log.Take();
+        Ws.Zone.SetValue('X');
+        Got := Log.Take() + '|' + Ws.RowKey.Value() + '|';
+        Error(Got);
+    end;
+
+    [Test]
+    procedure Locked_Replaced_Row2_Set()
+    var
+        Ws: TestPage "N55 Locked";
+        Got: Text;
+    begin
+        Log.Set('Replaced');
+        Ws.OpenEdit();
+        Ws.Next();
+        Log.Take();
+        Ws.Zone.SetValue('X');
+        Got := Log.Take() + '|' + Ws.RowKey.Value() + '|';
+        Error(Got);
+    end;
+
+    [Test]
+    procedure Locked_Kept_Row1_Set()
+    var
+        Ws: TestPage "N55 Locked";
+        Got: Text;
+    begin
+        Log.Set('Kept');
+        Ws.OpenEdit();
+        Log.Take();
+        Ws.Zone.SetValue('X');
+        Got := Log.Take() + '|' + Ws.RowKey.Value() + '|';
+        Error(Got);
+    end;
+
+    [Test]
+    procedure Locked_Kept_Row2_Set()
+    var
+        Ws: TestPage "N55 Locked";
+        Got: Text;
+    begin
+        Log.Set('Kept');
+        Ws.OpenEdit();
+        Ws.Next();
+        Log.Take();
+        Ws.Zone.SetValue('X');
+        Got := Log.Take() + '|' + Ws.RowKey.Value() + '|';
+        Error(Got);
+    end;
 }
