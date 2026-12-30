@@ -46,6 +46,17 @@ impl al_builtins::format::FormatCtx for Session {
         let region = self.report.format_region.as_deref();
         self.report.region_after_language && region.and_then(al_builtins::format::document_region).is_some()
     }
+    fn region_set_first(&self) -> bool {
+        self.report.report_preview_pinned.last() == Some(&ReportStart::Run)
+            && !self.report.region_property
+            && !self.report.variable_region
+            && !self.report.region_after_language
+            && self.report.run_language.is_none()
+            && matches!(
+                (self.report.format_region.as_deref(), self.report.curr_report_language),
+                (Some("nl-BE"), Some(2067)) | (Some("de-DE"), None | Some(1031))
+            )
+    }
     fn document_language(&self) -> Option<i32> {
         let region = self.report.format_region.as_deref()?;
         self.report

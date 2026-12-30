@@ -81,21 +81,23 @@ impl Session {
                     // `en-US` after 1031, 1036 or 1033: the run goes on, the region reads back empty and Format keeps
                     // following the language (corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1033_EnUS_Run
                     // `after=... language=N region=[]`).
-                    Some(1031 | 1036 | 1033) if t == "en-US" => {
-                        // After the region of a document it reads back `en-US` (corpus PR 3087); `region()` formats as none.
-                        let after_document = was_after_language
-                            && self
-                                .report
-                                .format_region
-                                .as_deref()
-                                .and_then(al_builtins::format::document_region)
-                                .is_some();
-                        if after_document {
+                    Some(l @ (1031 | 1036 | 1033)) if t == "en-US" => {
+                        // Over a region that a trigger set after a language it reads back `en-US`, every time it is set: the
+                        // region of a document, de-DE under 1031, or an `en-US` kept so (corpus PR 3087, BC 28.5 standalone
+                        // app). `region()` formats as none.
+                        let keeps = was_after_language
+                            && !self.report.region_property
+                            && self.report.format_region.as_deref().is_some_and(|previous| {
+                                al_builtins::format::document_region(previous).is_some()
+                                    || previous == "en-US"
+                                    || (previous == "de-DE" && l == 1031)
+                            });
+                        if keeps {
                             al_builtins::assumptions::assume(
                                 al_builtins::assumptions::Assumption::ReportDocumentCulturePairs,
                             );
                         }
-                        self.report.format_region = after_document.then_some(t);
+                        self.report.format_region = keeps.then_some(t);
                     }
                     // `de-DE` after `CurrReport.Language := 1031` (corpus:report:"LT PnC Rpt Lang"/OnPreReport `region1:de-DE`), and the pairs of
                     // `language_region_pinned` and of `document_pair`: the region is kept and reads back.

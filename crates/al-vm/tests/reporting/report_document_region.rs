@@ -45,6 +45,23 @@ report 50981 "DR Run"
                 Step = 'C': Log.Add(Format(Dec, 0, '<Integer Thousand><Decimals><Comma,.>'));
                 Step = 'I': Log.Add(Format(Int, 0, '<Integer Thousand><Decimals>'));
                 Step = 'N': Log.Add(Format(Int, 0, '<Integer Thousand>'));
+                Step = 'V': Log.Add(Format(Dec));
+                Step = 'M': Log.Add(Format(Int, 0, '<integer thousand>'));
+                Step = 'Y':
+                    begin
+                        Ok := Evaluate(D, Format(DMY2Date(5, 3, 2024)));
+                        if Ok and (D = DMY2Date(5, 3, 2024)) then
+                            Log.Add('5 March')
+                        else
+                            Log.Add('other');
+                    end;
+                Step = 'W':
+                    begin
+                        Ok := Evaluate(DT, Format(CreateDateTime(DMY2Date(5, 3, 2024), 143000T)));
+                        if Ok and (DT = CreateDateTime(DMY2Date(5, 3, 2024), 143000T)) then Log.Add('14:30') else Log.Add('other');
+                    end;
+                Step = 'H': Read(Log, Format(Dec));
+                Step.StartsWith('K'): Read(Log, Step.Substring(2));
                 Step = '9':
                     begin
                         Ok := Evaluate(D, '2024-03-05', 9);
@@ -75,6 +92,22 @@ report 50981 "DR Run"
                     end;
                 Step.StartsWith('R'): CurrReport.FormatRegion := Step.Substring(2);
             end;
+    end;
+
+    local procedure Read(var Log: Codeunit "DR Log"; Source: Text)
+    var
+        Back: Decimal;
+    begin
+        if not Evaluate(Back, Source) then
+            Log.Add('false')
+        else
+            if Back = 12345 then
+                Log.Add('12345')
+            else
+                if Back = 1234.5 then
+                    Log.Add('1234.5')
+                else
+                    Log.Add('other');
     end;
 }
 
@@ -149,18 +182,78 @@ fn a_format_string_keeps_the_region_when_the_language_becomes_german() {
 }
 
 #[test]
-fn a_format_string_in_a_language_or_type_that_is_not_measured_is_refused() {
+fn en_us_reads_back_every_time_it_is_set_after_a_document() {
+    // BC 28.5, standalone app: the value stays `en-US` whatever number of times it is set and whatever document was before.
     for (document, _, _) in DOCUMENTS {
-        refused(&format!("{document} L1030 S"));
-        refused(&format!("{document} N"));
+        for language in ["L1033", "L1031", "L1036"] {
+            let script = format!("{document} {language} Ren-US G Ren-US G Ren-US G V");
+            assert_eq!(text(show(&script)), "[en-US];[en-US];[en-US];1,234.5;", "{script}");
+        }
+    }
+    assert_eq!(
+        text(show("L2067 Rnl-BE L1033 Ren-US G L2060 Rfr-BE G L1033 Ren-US G V")),
+        "[en-US];[fr-BE];[en-US];1,234.5;"
+    );
+    assert_eq!(
+        text(show("L2067 Rnl-BE L1033 Ren-US L1031 Ren-US G L1036 G Ren-US G")),
+        "[en-US];[en-US];[en-US];"
+    );
+    assert_eq!(text(show("L1031 Rde-DE Ren-US G Ren-US G")), "[en-US];[en-US];");
+    // No region before: it stays empty.
+    for language in ["L1031", "L1033"] {
+        assert_eq!(text(show(&format!("{language} Ren-US G Ren-US G"))), "[];[];");
     }
 }
 
 #[test]
-fn a_grouped_integer_after_a_region_set_first_keeps_the_en_us_separators() {
-    // Nobody measured it: main's answer. The Decimal beside it is measured (corpus PR 3087,
-    // `Docs_RegionFirst_Run_AsLanguageFirst`).
-    assert_eq!(text(show("Rnl-BE L2067 N S")), "1,234,567;1.234,5;");
+fn a_grouped_integer_takes_the_regions_separator_in_any_spelling() {
+    for (document, group, _) in DOCUMENTS {
+        for script in [format!("{document} N M"), format!("{document} L1031 N M")] {
+            let n = format!("1{group}234{group}567;");
+            assert_eq!(text(show(&script)), format!("{n}{n}"), "{script}");
+        }
+    }
+    assert_eq!(text(show("L2067 Rnl-BE L1030 M V")), "1.234.567;1.234,5;");
+    assert_eq!(text(show("Rnl-BE L2067 N M S")), "1.234.567;1.234.567;1.234,5;");
+}
+
+#[test]
+fn a_format_string_in_a_language_that_is_not_measured_is_refused() {
+    for (document, _, _) in DOCUMENTS {
+        refused(&format!("{document} L1044 S"));
+        refused(&format!("{document} L1044 M"));
+        refused(&format!("{document} L1044 N"));
+    }
+}
+
+#[test]
+fn a_decimal_keeps_the_regions_separators_after_the_language_changed() {
+    for (document, group, point) in DOCUMENTS {
+        let script = format!("{document} L1031 V");
+        assert_eq!(text(show(&script)), format!("1{group}234{point}5;"), "{script}");
+    }
+}
+
+#[test]
+fn evaluate_of_a_decimal_in_a_document_reads_as_without_a_region() {
+    for (document, _, _) in DOCUMENTS {
+        for script in [
+            format!("{document} H K1234,5 K1.234,5 K1234.5"),
+            format!("{document} L1031 H K1234,5 K1.234,5 K1234.5"),
+        ] {
+            assert_eq!(text(show(&script)), "false;12345;false;1234.5;", "{script}");
+        }
+    }
+}
+
+#[test]
+fn a_date_under_a_region_set_before_the_language_reads_back() {
+    for script in ["Rnl-BE L2067 Y W", "Rde-DE L1031 Y W", "Rde-DE Y W", "Ren-US L1033 Y W"] {
+        assert_eq!(text(show(script)), "5 March;14:30;", "{script}");
+    }
+    // Another text or region: main's answer, the month first.
+    assert_eq!(text(show("Rde-DE E05/03/24")), "3 May;");
+    assert_eq!(text(show("Rde-CH E05/03/24")), "3 May;");
 }
 
 #[test]

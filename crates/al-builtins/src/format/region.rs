@@ -31,13 +31,21 @@ pub fn document_region(name: &str) -> Option<Region> {
 }
 
 /// Why the format string `template` on the number `v` is not measured in a report document (`FormatCtx::region_of_document`), else
-/// None. Measured: a Decimal while the language is the document's, and after a trigger changed only the language to 1031.
+/// None. A Decimal, and an Integer that the codes group, take the region's separators while the language is the document's and
+/// after [`region_kept`]; in another language they are not measured.
 pub(crate) fn document_string_unmeasured(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<String> {
-    let whole = matches!(v, Value::Integer(_) | Value::BigInteger(_)) && template.contains("Thousand");
-    let decimal = matches!(v, Value::Decimal(_))
-        && ctx.document_language().is_none()
-        && ctx.language() != LANGUAGE_AFTER_DOCUMENT;
-    (ctx.region_of_document() && (whole || decimal)).then(|| {
+    if !ctx.region_of_document() || ctx.document_language().is_some() || region_kept(ctx) {
+        return None;
+    }
+    let grouped = match v {
+        Value::Decimal(_) => true,
+        Value::Integer(_) | Value::BigInteger(_) => {
+            let canonical = crate::formatstr::canonical_template(template, false);
+            canonical.as_deref().unwrap_or(template).contains("Thousand")
+        }
+        _ => false,
+    };
+    grouped.then(|| {
         format!(
             "format string `{template}` on {} in a report document under language {} (not measured)",
             v.describe(),
@@ -46,9 +54,11 @@ pub(crate) fn document_string_unmeasured(v: &Value, template: &str, ctx: &dyn Fo
     })
 }
 
-/// The language a trigger changed a report document to, with the region kept, in the cells of [`document_string_unmeasured`]
-/// and of the format strings (assumption report-document-culture-pairs).
-pub(super) const LANGUAGE_AFTER_DOCUMENT: i32 = 1031;
+/// Whether a trigger changed only the language of a report document to one that keeps the region's separators: 1031, and 1030
+/// (assumption report-document-culture-pairs, corpus PR 3087 and BC 28.5 standalone app).
+pub(super) fn region_kept(ctx: &dyn FormatCtx) -> bool {
+    ctx.region_of_document() && matches!(ctx.language(), 1031 | 1030)
+}
 
 /// The format regions whose texts the corpus pins (exact spelling; any other region is refused).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

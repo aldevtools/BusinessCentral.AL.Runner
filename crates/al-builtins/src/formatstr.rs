@@ -88,7 +88,7 @@ fn is_short_filler(name: &str) -> bool {
 /// the code invalid (`< Sign >`, `<Sign ><Integer >`, `<Sign , 1>`), which is left for the code to reject
 /// (corpus:"LT P144 Format Codes"/P144_Int_SignInteger, P144_Int_Precision, P144_Dec_*).
 /// A leading part of `Filler Character` stands for it (`is_short_filler`); `None` when the template needs no change.
-fn canonical_template(template: &str, decimal: bool) -> Option<String> {
+pub(crate) fn canonical_template(template: &str, decimal: bool) -> Option<String> {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
     let mut changed = false;
