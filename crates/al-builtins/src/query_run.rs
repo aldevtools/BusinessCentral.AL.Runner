@@ -23,6 +23,9 @@ pub struct QueryRun {
     /// The filters the first `Read` found rest on assumption `query-column-filter-removal`: each row and column value read
     /// marks it.
     pub removal_assumed: bool,
+    /// The first of `rows`, or their end, that rests on assumption `query-outer-join-column-filter` (al-vm `query_join`): that
+    /// row and each later one read marks it.
+    pub differs_from: Option<usize>,
     /// What al-vm `query_reopen` keeps of the `Open`.
     pub opened_at: QueryOpenedAt,
     /// The store's change counter at the last `Read` that returned a row (al-vm `query_reopen`).
@@ -49,6 +52,7 @@ impl QueryRun {
             returned: 0,
             stamps: Vec::new(),
             removal_assumed: false,
+            differs_from: None,
             opened_at,
             read_at: 0,
             saved_as: false,
