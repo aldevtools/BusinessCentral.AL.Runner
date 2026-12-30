@@ -54,6 +54,7 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.key = k;
             r.adhoc = (k == base).then_some((base, fields));
+            r.get_table_lookup_key = false;
             return Ok(Value::Integer(i as i32));
         }
         let r = rec.borrow();
