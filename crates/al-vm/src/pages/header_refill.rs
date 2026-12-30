@@ -15,8 +15,9 @@ pub struct HeaderRefill {
     /// The write mark and `saves_asked` when the OnValidate began.
     writes: i64,
     saves: u32,
-    /// The trigger's `CurrPage.Update` was dropped: the reads follow also on a page with OnAfterGetCurrRecord.
-    update_dropped: bool,
+    /// The trigger's `CurrPage.Update` that was dropped, `true` for `Update(true)`: the reads follow also on a page with
+    /// OnAfterGetCurrRecord.
+    dropped_update: Option<bool>,
 }
 
 /// The new view, and the row of it a client that keeps its row reads from (`None`: every held row was replaced).
@@ -79,7 +80,7 @@ impl Session {
             at,
             writes: self.write_mark().0,
             saves: st.borrow().saves_asked,
-            update_dropped: false,
+            dropped_update: None,
         };
         st.borrow_mut().header_refill = Some(start);
         Ok(())
@@ -93,8 +94,10 @@ impl Session {
     }
 
     /// The rows to read after the OnValidate, Rec left on the first of them, up to a load: every held row replaced by new
-    /// keys (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows), or two or three
-    /// held rows put back under their keys, the client on the second, or on the first of two (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
+    /// keys (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_All20_First_UpdF_Shows101Of20Rows), or held rows
+    /// written back under their keys: two with the client on the second (G_Fld_Edit_AGR_H2_S2_Kept_First_NoUpd,
+    /// G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT), and with `Update(false)` also two with the client on the first or three with
+    /// the client on the second (G_Fld_Edit_AGR_H2_S1_Kept_First_UpdF_Shows10Of2Rows,
     /// G_Fld_Edit_AGR_H3_S2_Kept_First_UpdF_Shows20Of3Rows). A trigger that runs `CurrPage.SaveRecord` is read as before.
     fn header_refilled_rows(&mut self, st: &St, start: &HeaderRefill) -> Result<Option<RefilledRows>, Signal> {
         if start.saves != st.borrow().saves_asked || !self.is_plain_refill_worksheet(st)? {
@@ -114,10 +117,9 @@ impl Session {
         if start.held.iter().all(|k| position(k).is_none()) {
             return Ok(Some((rows, None)));
         }
-        let kept = (2..=3).contains(&start.held.len())
-            && (start.at == 1 || (start.at == 0 && start.held.len() == 2))
-            && rows.len() == start.held.len()
-            && start.held.iter().all(|k| position(k).is_some());
+        let place = (start.held.len(), start.at);
+        let measured = place == (2, 1) || (start.dropped_update == Some(false) && matches!(place, (2, 0) | (3, 1)));
+        let kept = measured && rows.len() == start.held.len() && start.held.iter().all(|k| position(k).is_some());
         match position(&start.held[start.at]) {
             Some(at) if kept && self.every_row_written(st, &rows, start.writes)? => Ok(Some((rows, Some(at)))),
             _ => Ok(None),
@@ -138,34 +140,36 @@ impl Session {
 
     /// At the OnValidate's `CurrPage.Update`: whether `read_header_refill` reads the rows, the update then dropped.
     pub(super) fn header_refill_reads_after_update(&mut self, st: &St) -> Result<bool, Signal> {
-        let Some(start) = st.borrow().header_refill.clone() else {
+        let Some(mut start) = st.borrow().header_refill.clone() else {
             return Ok(false);
         };
+        start.dropped_update = Some(!st.borrow().refresh.asked_by_update_false());
         if self.header_refilled_rows(st, &start)?.is_none() {
             return Ok(false);
         }
         let mut s = st.borrow_mut();
         s.refresh.cancel();
         s.filters_before_validate = None;
-        if let Some(start) = &mut s.header_refill {
-            start.update_dropped = true;
-        }
+        s.header_refill = Some(start);
         Ok(true)
     }
 
     /// After the SetValue: reads the refilled rows, and says whether it did. A page with OnAfterGetCurrRecord whose trigger
     /// asked no `CurrPage.Update` is read as before.
     pub(super) fn read_header_refill(&mut self, st: &St, start: HeaderRefill) -> Result<bool, Signal> {
-        if st.borrow().refresh.asked() || (!start.update_dropped && self.declares(st, "onaftergetcurrrecord")) {
+        if st.borrow().refresh.asked() || (start.dropped_update.is_none() && self.declares(st, "onaftergetcurrrecord"))
+        {
             return Ok(false);
         }
         let Some((rows, at)) = self.header_refilled_rows(st, &start)? else {
             return Ok(false);
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+        // Replaced rows are read as after a new row, and so are kept rows after `Update(true)`
+        // (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H2_S2_Kept_First_UpdT).
         match at {
-            Some(at) => self.read_refilled_rows(st, &rows, at)?,
-            None => self.read_part_rows_after_new_row(st, &rows, 0, "=>")?,
+            Some(at) if start.dropped_update != Some(true) => self.read_refilled_rows(st, &rows, at)?,
+            _ => self.read_part_rows_after_new_row(st, &rows, at.unwrap_or(0), "=>")?,
         }
         Ok(true)
     }
