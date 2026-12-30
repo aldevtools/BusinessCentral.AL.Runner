@@ -32,3 +32,21 @@ save before the action: UI handler	cells	StrMenu without handler|StrMenu handler
 save before the action: page subscriber	cells	passes|Error|TestField|Error('')
 gone list row: rows the parts stand on	cells	another row, one part|the list's gone row
 save error before the action: page opened by	cells	OpenEdit|Trap|PageHandler
+# gate: al-vm/src/pages/read_page_again.rs, parts_beside_gone_row and move_list_from_gone_row
+content parts on another table	rule	0|2|4
+switch	cells	View|Edit after View
+gone row position	cells	middle|last
+part's old link	cells	row exists|no row
+part's new link	cells	no row
+parts mixed	cells	lines then own-linked|own-linked then lines
+part link on the List's table	cells	No.=field(No.)|other field
+unlinked own parts	no-shape	a part on the List's own table without a link is refused (main's answer), whatever the number
+unlinked lines part	cells	its row stays
+# gate: al-vm/src/pages/modify_code_reports.rs, the report runs the modify code can reach
+report in modify code	cells	RunModal|RunRequestPage
+report call at the Close	no-shape	the walk reads the code before anything runs
+report call at the first save	no-shape	the walk reads the code, not whether the call runs
+state kept in	no-shape	the gate does not read where the code keeps state
+other page actions	no-shape	the gate does not read the actions of the other page
+page closed by	no-shape	the gate does not read how the page is closed
+modify code in	cells	page OnModifyRecord

@@ -95,3 +95,39 @@ save before the action: page subscriber	Error('')	corpus-pr3074:"RVQ S Tests"/M0
 save error before the action: page opened by	OpenEdit	corpus-pr3074:"RVQ S Tests"/E09OpenedCardFieldError
 save error before the action: page opened by	Trap	corpus-pr3074:"RVQ S Tests"/E01TrapCardFieldError
 save error before the action: page opened by	PageHandler	corpus-pr3074:"RVQ S Tests"/E05HandlerCardFieldError
+content parts on another table	0	corpus-pr3074:"local BC cells, test not yet in the pull request"/V0Mid
+content parts on another table	1	corpus-pr3074:"local BC cells, test not yet in the pull request"/V1Mid
+content parts on another table	2	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+content parts on another table	3	corpus-pr3074:"local BC cells, test not yet in the pull request"/V3Mid
+content parts on another table	4	corpus-pr3074:"local BC cells, test not yet in the pull request"/V4Mid
+switch	View	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+switch	Edit after View	corpus-pr3074:"local BC cells, test not yet in the pull request"/E2Mid
+gone row position	middle	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+gone row position	last	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Last
+row lost by	deleted	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+row lost by	left the view	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Out
+part's old link	row exists	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+part's old link	no row	corpus-pr3074:"local BC cells, test not yet in the pull request"/NoLines2V
+part's new link	no row	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2MidTargetWithoutLines
+parts mixed	lines then own-linked	corpus-pr3074:"local BC cells, test not yet in the pull request"/MixV
+parts mixed	own-linked then lines	corpus-pr3074:"local BC cells, test not yet in the pull request"/MixRevV
+part link on the List's table	No.=field(No.)	corpus-pr3074:"local BC cells, test not yet in the pull request"/LinkNoV
+part link on the List's table	other field	corpus-pr3074:"local BC cells, test not yet in the pull request"/LinkGrpE
+part link on the List's table	none, part on the gone row	corpus-pr3074:"local BC cells, test not yet in the pull request"/UnlinkedOnRowV
+part link on the List's table	none, part on another row	corpus-pr3074:"local BC cells, test not yet in the pull request"/UnlinkedOtherRowV
+unlinked own parts	2	corpus-pr3074:"local BC cells, test not yet in the pull request"/TwoUnlinkedFirstV
+unlinked lines part	its row stays	corpus-pr3074:"local BC cells, test not yet in the pull request"/LinesFreeOtherRowV
+unlinked lines part	its row deleted	corpus-pr3074:"local BC cells, test not yet in the pull request"/LinesFreeOnRowNoLinesV
+report in modify code	RunModal	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateCleared
+report in modify code	RunRequestPage	corpus-pr3074:"local BC cells, test not yet in the pull request"/RequestPageStateCleared
+report call at the Close	would still run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalAlways
+report call at the Close	would not run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateCleared
+report call at the first save	not run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalNever
+state kept in	SingleInstance variable	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateCleared
+state kept in	table row	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalDbStateCleared
+other page actions	2	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateClearedTwoActions
+page closed by	OK action	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateClearedOk
+modify code in	page OnModifyRecord	corpus-pr3074:"local BC cells, test not yet in the pull request"/PageTriggerStateCleared
+report in modify code	Report.Run or a report variable	NOT MEASURED no cell; main answers
+report in modify code	bound request page handler	NOT MEASURED no cell; main answers
+unlinked own parts	3 or more	NOT MEASURED no cell; refused
