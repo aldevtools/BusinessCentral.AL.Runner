@@ -1,0 +1,9 @@
+# axis	value	cell
+reader	GetFilters	corpus-pr3085:"GFO Filter Order Tests"/OneFilterTwoFields_GetFilters
+reader	GetView names	corpus-pr3085:"GFO Filter Order Tests"/OneFilterTwoFields_GetView
+reader	GetView numbers	corpus-pr3085:"GFO Filter Order Tests"/OneFilterTwoFields_GetView
+field class	stored	corpus-pr3085:"GFO Filter Order Tests"/OneFilterTwoFields_GetFilters
+field class	FlowFilter	corpus-pr3085:"GFO Filter Order Tests"/LowFilterFirst_GetFilters
+field class	FlowField	corpus-pr3085:"GFO Filter Order Tests"/LowFilterFirst_GetFilters
+set order	low first	corpus-pr3085:"GFO Filter Order Tests"/LowFilterFirst_GetFilters
+set order	low last	corpus-pr3085:"GFO Filter Order Tests"/LowFilterLast_GetFilters

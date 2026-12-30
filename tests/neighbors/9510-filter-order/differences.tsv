@@ -1,0 +1,6 @@
+# key	entry
+NB FO Tests::FlowFieldSetBeforeStoredField	ASSUMED filter-list-class-order (corpus PR 3085)
+NB FO Tests::MarkedOnlyWithFilterFindError	ASSUMED filter-list-class-order (corpus PR 3085)
+NB FO Tests::SystemFieldOtherThanSystemId	ASSUMED filter-list-class-order (corpus PR 3085)
+NB FO Tests::RecordRefBooleanNumericView	PINNED corpus:"LT FRM Scalar Tests"/Filter_Bool_View
+NB FO Tests::StoredBooleanFalseNumericView	PINNED corpus:"LT FRM Scalar Tests"/Filter_Bool_View
