@@ -5,3 +5,8 @@ CSN Shape Tests::Array_SharedChild	ASSUMED clear-all-shared-instance (corpus PR 
 CSN Extension Tests::TableExt_ArrayShared	ASSUMED clear-all-shared-instance (corpus PR 3072)
 CSN Shape Tests::TableOtherPart_UnmeasuredKind	REFUSED ClearAll of a global codeunit variable whose instance another variable shares, in a shape the corpus does not pin
 CSN Tests::TableNo_TempOnly_OuterHolder	ASSUMED clear-all-store-global-kinds (corpus PR 1650)
+CSN Bound Holder Tests::Holder_BoundChild_Unshared	ASSUMED clear-all-shared-instance (corpus PR 3068)
+CSN Shape Tests::Bound_Child	ASSUMED clear-all-shared-instance (corpus PR 3068)
+CSN Tests::TableNo_Bound_OuterHolder	ASSUMED clear-all-shared-instance (corpus PR 3068)
+CSN Bound Part Tests::TableOtherPart_BoundUnmeasuredKind	REFUSED ClearAll of a global codeunit variable whose bound instance has a global that is not Text (not pinned)
+CSN Temp Part Tests::TableOtherPart_TempRowsUnmeasuredKind	REFUSED ClearAll of a global codeunit variable whose instance holds temporary rows, in a shape the corpus does not pin

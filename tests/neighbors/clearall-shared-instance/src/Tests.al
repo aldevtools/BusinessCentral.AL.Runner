@@ -100,18 +100,6 @@ codeunit 79911 "CSN Shape Tests"
     end;
 
     [Test]
-    procedure PageExt_CodeunitArray()
-    var
-        P: Page "CSN Value Page";
-        X: Codeunit "CSN Plain Value";
-    begin
-        X.Put(5);
-        P.Set(X);
-        P.Wipe();
-        Obs(Format(X.Get()));
-    end;
-
-    [Test]
     procedure Bound_Child()
     var
         P: Page "CSN Bound Page";
@@ -121,6 +109,18 @@ codeunit 79911 "CSN Shape Tests"
         P.Set(X);
         P.Wipe();
         Obs('ran');
+    end;
+
+    [Test]
+    procedure PageExt_CodeunitArray()
+    var
+        P: Page "CSN Value Page";
+        X: Codeunit "CSN Plain Value";
+    begin
+        X.Put(5);
+        P.Set(X);
+        P.Wipe();
+        Obs(Format(X.Get()));
     end;
 
     [Test]
