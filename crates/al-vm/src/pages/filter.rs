@@ -339,10 +339,7 @@ impl Session {
             s.test_open_view() && s.parts.is_empty() && s.hidden_parts.is_empty()
         } && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
             && self.page_property_is(st, "editable", "false")
-            && !self.engine().program.objects[object]
-                .properties
-                .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+            && self.source_table_view_only_sorts(object)
             && Self::calls_before(st, PageMethod::SetFilter).is_some_and(|calls| {
                 calls.iter().all(|c| {
                     matches!(
@@ -356,9 +353,9 @@ impl Session {
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onnextrecord")
             && !self.declares(st, "onaftergetcurrrecord")
-            && self.find_record_only_finds(st)
+            && self.find_record_only_finds_past_calls(st)
             && !self.has_tree_repeater(st)
-            && !self.row_trigger_sets_rec_or_header_value(st);
+            && !self.row_trigger_sets(st, true);
         if !page {
             return Ok(false);
         }
@@ -381,7 +378,38 @@ impl Session {
             return Ok(false);
         };
         let table = self.table(&rec)?;
-        Ok(!table.keys[0].contains(&field) && Self::group_0_on_stored_fields(&table, &rec.borrow().filters))
+        let served = !table.keys[0].contains(&field) && Self::group_0_on_stored_fields(&table, &rec.borrow().filters);
+        if served
+            && (self.page_has_source_table_view(object)
+                || !self.find_record_only_finds(st)
+                || self.row_trigger_sets_rec_or_header_value(st))
+        {
+            assume(Assumption::TestfilterFindTempListViewOrRecCopy);
+        }
+        Ok(served)
+    }
+
+    pub(super) fn page_has_source_table_view(&self, object: usize) -> bool {
+        let engine = self.engine();
+        let properties = &engine.program.objects[object].properties;
+        properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+    }
+
+    /// No SourceTableView, or one with a `sorting` alone (the probe's `sorting` names the primary key, and
+    /// `primary_key_view` keeps the gate to that).
+    pub(super) fn source_table_view_only_sorts(&self, object: usize) -> bool {
+        let engine = self.engine();
+        let properties = &engine.program.objects[object].properties;
+        properties
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+            .all(|(_, v)| {
+                let v = v.to_ascii_lowercase();
+                let v = v.trim();
+                v.starts_with("sorting") && v.ends_with(')') && v.matches('(').count() == 1
+            })
     }
 
     /// The page reads its rows again after the filter or the key changed, and stands on the first

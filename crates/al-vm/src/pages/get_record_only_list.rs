@@ -31,7 +31,13 @@ struct PageVars {
 impl PageVars {
     /// The uses in the routines `follow` (object, routine) of page `page` or of its extensions, and in every procedure of the
     /// page and its extensions they call.
-    fn of(program: &ir::Program, page: usize, mut follow: Vec<(usize, usize)>) -> PageVars {
+    fn of(program: &ir::Program, page: usize, follow: Vec<(usize, usize)>) -> PageVars {
+        Self::scan(program, page, follow, false)
+    }
+
+    /// `of`; with `rec_copies_read`, a load of Rec as a whole (handed on by value) only reads it: the callee holds a copy.
+    fn scan(program: &ir::Program, page: usize, mut follow: Vec<(usize, usize)>, rec_copies_read: bool) -> PageVars {
+        let copy_of_rec = program.objects[page].rec_slot.filter(|_| rec_copies_read);
         let mut out = PageVars::default();
         let mut seen = HashSet::new();
         let extensions = program.objects[page].page.as_ref().map_or(&[][..], |p| &p.extensions);
@@ -69,8 +75,9 @@ impl PageVars {
                         out.reads_shared_of_extension |= shared_of_extension(p);
                         // A field of a record is loaded as a value of its own.
                         let whole = !matches!(p, Place::Field(..));
-                        out.set
-                            .extend(var(p).filter(|n| whole && shares_object(&globals[*n].ty)));
+                        out.set.extend(
+                            var(p).filter(|n| whole && Some(*n) != copy_of_rec && shares_object(&globals[*n].ty)),
+                        );
                     }
                     Expr::Call {
                         object: called,
@@ -178,13 +185,18 @@ impl Session {
     /// - A field of Rec that the trigger sets is in no measured cell. The reads of this cell leave it blank after a refresh, for
     ///   a control in the repeater too.
     pub(super) fn row_trigger_sets_rec_or_header_value(&self, st: &St) -> bool {
+        self.row_trigger_sets(st, false)
+    }
+
+    /// `row_trigger_sets_rec_or_header_value`; with `rec_copies_read`, handing Rec on by value does not set it.
+    pub(super) fn row_trigger_sets(&self, st: &St, rec_copies_read: bool) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
         let Some((_, trigger)) = page.triggers.iter().find(|(n, _)| n == "onaftergetrecord") else {
             return false;
         };
-        let row = PageVars::of(&engine.program, object, vec![(object, *trigger)]);
+        let row = PageVars::scan(&engine.program, object, vec![(object, *trigger)], rec_copies_read);
         let sets_rec = engine.program.objects[object]
             .rec_slot
             .is_none_or(|rec| row.set.contains(&rec));

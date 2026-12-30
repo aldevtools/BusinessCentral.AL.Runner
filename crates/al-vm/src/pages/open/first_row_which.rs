@@ -449,7 +449,12 @@ impl Session {
     /// Whether every path of OnFindRecord answers what `Find(Which)` on Rec answers and reads no field of Rec, calling no other
     /// object (`first_find_body.rs`): what Rec held before the ask cannot be observed.
     pub(in crate::pages) fn find_record_only_finds(&self, st: &St) -> bool {
-        self.find_record_finds_on(st, "-", true)
+        self.find_record_finds_on(st, "-", true, false)
+    }
+
+    /// `find_record_only_finds`, where a call that hands another object's variable values only may come first (a logging call).
+    pub(in crate::pages) fn find_record_only_finds_past_calls(&self, st: &St) -> bool {
+        self.find_record_finds_on(st, "-", true, true)
     }
 
     /// Whether every path of OnFindRecord answers what `Find(Which)` on Rec answers for each Which the client may ask a
@@ -457,10 +462,10 @@ impl Session {
     pub(in crate::pages) fn find_record_answers_as_find(&self, st: &St) -> bool {
         ["=", "-", "+", "=>", "=><"]
             .iter()
-            .all(|which| self.find_record_finds_on(st, which, false))
+            .all(|which| self.find_record_finds_on(st, which, false, true))
     }
 
-    fn find_record_finds_on(&self, st: &St, which: &str, no_rec_read: bool) -> bool {
+    fn find_record_finds_on(&self, st: &St, which: &str, no_rec_read: bool, past_foreign_calls: bool) -> bool {
         use super::first_find_body::{Answer, Reads, read_outcomes};
         let engine = self.engine();
         let page = st.borrow().object as usize;
@@ -472,7 +477,7 @@ impl Session {
         let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
             return false;
         };
-        read_outcomes(&engine.program, page, routine, rec_slot, which, !no_rec_read).is_ok_and(|read| {
+        read_outcomes(&engine.program, page, routine, rec_slot, which, past_foreign_calls).is_ok_and(|read| {
             (!no_rec_read || read.rec_fields.is_empty())
                 && read
                     .outcomes
