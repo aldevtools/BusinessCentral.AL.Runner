@@ -1,6 +1,7 @@
 //! The arguments of `Report.Execute` and `Report.SaveAs`: the parameters string and the RecordRef.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 /// What the request page variables of a run without its page start from, when an earlier run stored other values.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -124,10 +125,10 @@ impl Session {
     ///
     /// Pinned for the static Execute in every shape above; for the static SaveAs a filter on the first item's table and the
     /// second item's table (:556-575, :598-617); for the variable's Execute and SaveAs a filter on the first item's table only
-    /// (:514-554, :577-596), each with a filter, the primary key and ascending order. Refused: other shapes of those calls
-    /// (another key, descending, no filter), a RecordRef not open outside the static Execute, a table two data items read
-    /// and a table only a reportextension's item reads (not pinned). Returns the RecordRef whose view the run applies, or
-    /// none for an unopened one.
+    /// (:514-554, :577-596), each with a filter, the primary key and ascending order. Every other view of the RecordRef gives
+    /// those three calls the rows of the static Execute under assumption `report-recordref-view-over-parameters`. Refused: a
+    /// RecordRef not open outside the static Execute, a table two data items read and a table only a reportextension's item
+    /// reads (not pinned). Returns the RecordRef whose view the run applies, or none for an unopened one.
     fn record_ref_with_parameters(
         &mut self,
         schema: &Schema,
@@ -150,9 +151,7 @@ impl Session {
                     && !r.marked_only
                     && !r.filters.is_empty();
                 if call != RefCall::StaticExecute && !filter_shape {
-                    return not_pinned(
-                        "with a view other than a filter on the primary key in ascending order, outside a static Execute,",
-                    );
+                    assume(Assumption::ReportRecordRefViewOverParameters);
                 }
                 r.table
             }
@@ -213,8 +212,40 @@ impl Session {
         self.apply_request_parameters(inst, &exts, schema.object, xml, call)?;
         // The RecordRef's view replaces the data item's once the parameters are applied (`record_ref_with_parameters`).
         match record_ref {
-            Some(rr) => self.report_set_view(inst, schema, Some(&rr)),
+            Some(rr) => {
+                self.report_set_view(inst, schema, Some(&rr))?;
+                self.item_view_over_record_ref(run, &rr)
+            }
             None => Ok(()),
         }
+    }
+
+    /// The `DataItemTableView` of the data item over the table of `rr` stays in force over the RecordRef's view: its filters
+    /// always, over the RecordRef's filters in group 2 on the same fields, its key and direction when it declares a sorting
+    /// (assumption `report-recordref-view-over-parameters`).
+    fn item_view_over_record_ref(&mut self, run: &Run, rr: &Value) -> Result<(), Signal> {
+        let Value::Library(_, h) = rr else { return Ok(()) };
+        let table = match &*h.borrow() {
+            al_builtins::value::LibraryValue::RecordRef(rec) => rec.borrow().table as usize,
+            _ => return Ok(()),
+        };
+        let items = &run.report().items;
+        let Some(i) = items.iter().position(|i| i.table == Some(table)) else {
+            return Ok(());
+        };
+        if items[i].view.is_none() {
+            return Ok(());
+        }
+        assume(Assumption::ReportRecordRefViewOverParameters);
+        let item = ItemRef::Base(i);
+        self.apply_item_view(run, item, true)?;
+        let rec = self.report_item_record(run, item)?;
+        let mut r = rec.borrow_mut();
+        let own: Vec<usize> = (r.filters.iter())
+            .filter(|f| f.group == ITEM_VIEW_GROUP)
+            .map(|f| f.field)
+            .collect();
+        r.filters.retain(|f| f.group != 2 || !own.contains(&f.field));
+        Ok(())
     }
 }
