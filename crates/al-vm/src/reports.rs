@@ -2417,20 +2417,7 @@ impl Session {
         // 854-930, writer RB). Pinned: en-US; GlobalLanguage 1031 (:870); Language := 1031 on the variable (:893); FormatRegion :=
         // 'de-DE' on the variable (:912). The language changes the dataset's language and Format, not the column values; the
         // region changes both. Every other combination is refused.
-        let (variable_language, variable_region) = match self.variable_culture_of(&inst) {
-            Some((i, language, region)) => {
-                if self.report.variable_culture[i].ran {
-                    return unsupported(
-                        "SaveAs of a report variable whose Language a Run or Execute used (not measured)",
-                    );
-                }
-                if language.is_some() || region.is_some() {
-                    self.report.variable_culture[i].spent = true;
-                }
-                (language, region)
-            }
-            None => (None, None),
-        };
+        let (variable_language, variable_region) = self.save_variable_culture(&inst)?;
         let language = variable_language.unwrap_or(self.global_language());
         let saved = (format.as_str(), custom.is_some());
         self.save_culture_refusals(&schema, saved, variable_language, variable_region.as_deref())?;

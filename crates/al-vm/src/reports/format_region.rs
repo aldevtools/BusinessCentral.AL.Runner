@@ -320,6 +320,20 @@ impl Session {
         Ok(language)
     }
 
+    /// The `Language` and `FormatRegion` a report variable gives its SaveAs, which uses them up.
+    pub(super) fn save_variable_culture(&mut self, inst: &Inst) -> Result<(Option<i32>, Option<String>), Signal> {
+        let Some((i, language, region)) = self.variable_culture_of(inst) else {
+            return Ok((None, None));
+        };
+        if self.report.variable_culture[i].ran {
+            return unsupported("SaveAs of a report variable whose Language a Run or Execute used (not measured)");
+        }
+        if language.is_some() || region.is_some() {
+            self.report.variable_culture[i].spent = true;
+        }
+        Ok((language, region))
+    }
+
     /// After its Run the variable holds `fresh` instead of `old`. What its Language is then is not measured, so `fresh` counts
     /// as run too.
     pub(super) fn variable_culture_ran(&mut self, old: &Inst, fresh: &Inst) {
