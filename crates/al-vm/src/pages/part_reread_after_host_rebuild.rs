@@ -149,7 +149,7 @@ impl Session {
 
     /// After the OnValidate of control `idx` of `host` returned: the one part it wrote, or else the only one it asked
     /// (`part_updates`), reads its rows again when it is of the measured shape (`Rebuild::measured`), and then each further
-    /// part only asked. `host_refreshed`: the OnValidate asked for the host's own refresh or saved it; that, a second written
+    /// part only asked that is of the measured shape. `host_refreshed`: the OnValidate asked for the host's own refresh or saved it; that, a second written
     /// part, and every other shape keep main's path.
     pub(super) fn reread_rebuilt_parts(
         &mut self,
@@ -236,14 +236,9 @@ impl Session {
         if !shape.measured() || !self.rebuild_part_measured(host, b.index, part) {
             return Ok(());
         }
-        // A further part was measured only on the Full card, whose rebuilt part is extended: empty, or one row of the
-        // measured shape, unlinked and unextended.
-        let others_measured = touched.iter().filter(|t| t.0.index != b.index).all(|(o, p, _, _)| {
-            o.keys.as_ref().is_some_and(|k| k.len() <= 1)
-                && self.plain_part(host, o.index, p)
-                && self.rebuild_part_measured(host, o.index, p)
-        });
-        if touched.len() > 1 && !(shape.extended && others_measured) {
+        // A further part was asked only on the Full card, whose rebuilt part is extended. The rebuilt part read first
+        // whatever that part was (`Full_*OtherPartAsked*`, `Full_*InfoPartAsked`).
+        if touched.len() > 1 && !shape.extended {
             return Ok(());
         }
         // With the standing row gone and several left, the part was measured only with the fill leaving `Rec` on the first;
@@ -263,9 +258,16 @@ impl Session {
         if keys_before.is_empty() && !keys_after.is_empty() {
             self.stand_on_new_line_again(part)?;
         }
-        // Then each part only asked reads its row again, a part without rows nothing.
-        for (other, other_part, _, _) in &touched {
-            if other.index != b.index && other.keys.as_ref().is_some_and(|k| k.len() == 1) {
+        // Then each part only asked reads its one row again when it is empty or holding one row, unlinked, unextended and of
+        // the measured shape; a part without rows reads nothing, and any other further part keeps main's path (a CardPart,
+        // which BC reads again, is not served).
+        for (other, other_part, _, other_written) in &touched {
+            if other.index != b.index
+                && !*other_written
+                && other.keys.as_ref().is_some_and(|k| k.len() == 1)
+                && self.plain_part(host, other.index, other_part)
+                && self.rebuild_part_measured(host, other.index, other_part)
+            {
                 self.reread_rebuilt_part(other_part, false)?;
             }
         }
