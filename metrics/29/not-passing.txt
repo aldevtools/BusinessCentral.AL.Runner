@@ -5534,8 +5534,6 @@
 94588 Y86_OtherLayoutStatements_OnRdlcReport
 94588 Y86_RdlcLayout_NoSuchReport
 94588 Y86_RdlcLayout_SecondReadAndTwoStreams
-94595 Y86_NoSourcePage_EnumAndOptionBlank
-94595 Y86_SourceList_EnumAndOptionBlank
 94645 Y87_ABCDEL_HostNext
 94645 Y87_ABCDEL_NextOtherA
 94645 Y87_ABCDEL_NextResources
