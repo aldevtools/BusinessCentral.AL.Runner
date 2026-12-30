@@ -126,8 +126,8 @@ page 77442 "HFN Lines"
     trigger OnAfterGetRecord()
     begin
         Chosen := TempChosen.Get(Rec."Doc Type", Rec."Doc No.", Rec."Line No.");
-        if Log.GetMode() <> 'silent' then
-            Log.Add(Rec.Short());
+        // Fields, not Rec.Short(): a call on Rec counts as one that may change Rec.
+        Log.Add(Rec."Doc No." + '-' + Format(Rec."Line No."));
     end;
 
     procedure SetLines(var Lines: Record "HFN Line" temporary)
@@ -199,13 +199,15 @@ page 77443 "HFN Lines Header"
 
     trigger OnOpenPage()
     begin
-        Rec.Get(1, 'D1', 3);
+        CurrPage.Editable := true;
+        if Log.GetMode() = 'later' then
+            Rec.Get(1, 'D1', 3);
     end;
 
     trigger OnAfterGetRecord()
     begin
         LastRead := Rec.Short();
-        Log.Add(Rec.Short());
+        Log.Add(LastRead);
     end;
 
     procedure SetLines(var Lines: Record "HFN Line" temporary)
@@ -318,6 +320,14 @@ codeunit 77442 "HFN Row Rule Tests"
         RunLines('date', '', 1, true);
     end;
 
+    // The same, opened on the last row, which the range drops: the page goes to the row before.
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure Sheet_DateRange_LastRow()
+    begin
+        RunLines('date', 'last', 1, true);
+    end;
+
     // The date range, then the document: a second filter on another field.
     [Test]
     [HandlerFunctions('LinesHandler')]
@@ -371,14 +381,29 @@ codeunit 77442 "HFN Row Rule Tests"
     [HandlerFunctions('HeaderHandler')]
     procedure Header_LaterRow_Main()
     begin
-        RunHeader('doc');
+        RunHeader('doc', 'later', true);
     end;
 
     [Test]
     [HandlerFunctions('HeaderHandler')]
     procedure Header_LaterRow_ActionFirst_Main()
     begin
-        RunHeader('act');
+        RunHeader('act', 'later', true);
+    end;
+
+    // The same page on its first row: served, whatever OnAfterGetRecord sets.
+    [Test]
+    [HandlerFunctions('HeaderHandler')]
+    procedure Header_FirstRow()
+    begin
+        RunHeader('doc', '', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('HeaderHandler')]
+    procedure Header_FirstRow_PresetNotEditable_Main()
+    begin
+        RunHeader('doc', '', false);
     end;
 
     // The page opens on the saved value; the same value again, then a value without rows.
@@ -423,6 +448,9 @@ codeunit 77442 "HFN Row Rule Tests"
         Step := NewStep;
         Log.Start(0, Mode);
         TempLine.Fill(Docs);
+        // Rec.Copy hands on the row too: the first one, or the last one.
+        if Mode <> 'last' then
+            TempLine.FindFirst();
         P.LookupMode(true);
         P.SetLines(TempLine);
         P.Editable(Preset);
@@ -430,15 +458,17 @@ codeunit 77442 "HFN Row Rule Tests"
         Done();
     end;
 
-    local procedure RunHeader(NewStep: Text)
+    local procedure RunHeader(NewStep: Text; Mode: Text; Preset: Boolean)
     var
         TempLine: Record "HFN Line" temporary;
         P: Page "HFN Lines Header";
     begin
         Step := NewStep;
-        Log.Start(0, '');
+        Log.Start(0, Mode);
         TempLine.Fill(2);
+        TempLine.FindFirst();
         P.SetLines(TempLine);
+        P.Editable(Preset);
         P.RunModal();
         Done();
     end;
@@ -466,7 +496,9 @@ codeunit 77442 "HFN Row Rule Tests"
         Note(P.DocNoCtl.Value() + '-' + P.LineCtl.Value());
         P.Act.Invoke();
         Note(P.DocNoCtl.Value() + '-' + P.LineCtl.Value());
-        P.OK().Invoke();
+        // On the view without rows the page in lookup mode offers no OK, on main too.
+        if Step <> 'none' then
+            P.OK().Invoke();
     end;
 
     [ModalPageHandler]

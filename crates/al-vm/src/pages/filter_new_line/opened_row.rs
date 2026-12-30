@@ -1,6 +1,6 @@
-//! A header control's filter with `CurrPage.Update` while the page stands on the row it opened on, the first of its view
-//! (`FilterLine::opened`). A later row, and one the test went to with GoToKey, keep the answer without these rules: BC runs
-//! the row triggers there in another order. The page takes the
+//! A header control's filter with `CurrPage.Update` while the page stands on the row it opened on (`FilterLine::opened`):
+//! the first of its view, the row a GoToKey of a List went to, or a later row a modal Worksheet opened on
+//! (`opened_row_has_cell`). A List that opened on a later row keeps the answer without these rules. The page takes the
 //! rules of a filter from the row of a long view (`long_view_filtered_again`): it stays on the row, else goes to the next
 //! one, else to the one before. A view without rows shows the new-row line (a page that can insert), else no row
 //! (`EmptyView`), and the opening view then fills from the row the page stood on (`client_refresh`, `client_after_save`).
@@ -205,6 +205,10 @@ impl Session {
     /// The page and the OnValidate of the cells: the filters of Rec, all in filter groups 0, 2, 4 or 10, changed in their
     /// values alone, on normal fields outside the primary key, or stayed as they were; or the modal temporary Worksheet
     /// with its one filter on the key, changed in its value alone, and `CurrPage.Update(false)` alone.
+    ///
+    /// Two sets of conditions, because neither probe measures the other's pages: corpus PR 3099 (`values_changed`) has every
+    /// row trigger set and save call but filters that only change their value, corpus PR 3115 (`row_rule`) has every filter
+    /// change but OnAfterGetRecord and `CurrPage.Update(false)` alone.
     fn opened_row_filter(&self, st: &St, start: &ValidateStart) -> Option<FilterShape> {
         use CurrPageSave::{SaveRecord, Update};
         let ran = start.ran.as_ref()?;
@@ -320,7 +324,8 @@ impl Session {
     /// The modal Worksheet opens on a row other than the first of its view and runs OnAfterGetRecord alone: after the rows from
     /// that row on and the row itself it reads the rows above and stops; the row is read again before the first SetValue
     /// (corpus PR 3115, "LT ORW Tests": W_d_kept_3 `R2-3;R2;R1;` then `R2;V2x2`; al-runner issue 12563). `walked`: the rows read
-    /// after that row. More rows above than one load have no cell.
+    /// after that row. More rows above than one load have no cell. Any other page keeps its order at the open, and its header
+    /// filter is refused on a later row (`opened_row_has_cell`).
     pub(in crate::pages) fn sheet_opens_on_later_row(&mut self, st: &St, walked: usize) -> Result<bool, Signal> {
         let shape = self.is_modal_sheet(st)
             && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == [false, true, false]
