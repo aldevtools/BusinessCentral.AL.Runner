@@ -1,5 +1,5 @@
 //! `Evaluate` while a report's `FormatRegion` that a trigger set is in force (assumption `report-document-culture-pairs`,
-//! corpus PR 3087 and BC 28.5 standalone apps), without a format number or with 0, into a variable.
+//! corpus PR 3103 and BC 28.5 standalone apps), without a format number or with 0, into a variable.
 //! - A region set after the language (`FormatCtx::region_of_document`): the short date that `Format` writes there, day before
 //!   month, reads back into a Date; every other Date or DateTime text is refused. A Decimal reads as without a region.
 //! - A region set before any language (`FormatCtx::region_set_first`): the text that `Format` writes for a Date or a DateTime

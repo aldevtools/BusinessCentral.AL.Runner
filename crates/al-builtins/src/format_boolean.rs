@@ -55,7 +55,7 @@ pub(crate) fn own_word(b: bool, language: i32) -> Option<&'static str> {
 }
 
 /// The word `Format` writes in a report document (`format::in_document`): also the words of 2060, 4108 and 2055, which are
-/// measured there only (assumption `report-document-culture-pairs`, corpus PR 3087). `Evaluate`, the filters and
+/// measured there only (assumption `report-document-culture-pairs`, corpus PR 3103). `Evaluate`, the filters and
 /// GlobalLanguage read [`own_words`], which does not have them.
 pub(crate) fn document_word(b: bool, language: i32) -> Option<&'static str> {
     let words_of = match language {
