@@ -714,9 +714,7 @@ impl Session {
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
         // corpus:"LT PartView Filter"/OpenEdit_GreaterThanTenView_ReadsAtOpen#'open-ConstTen' `open-ConstTen` = `AGR(H1/10)` once).
         let one_row_read_once = walked == 0 && !agcr && end_reached;
-        let row_unread = moved_open && end_reached && self.sheet_opens_on_later_row(st, walked)?;
-        st.borrow_mut().opened_row_unread = row_unread;
-        if (walked > 0 || self.reads_as_part(st)) && (!single || row_unread) && !one_row_read_once {
+        if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
@@ -733,7 +731,6 @@ impl Session {
         if (end_reached || (opening && self.declares(st, "onaftergetcurrrecord")))
             && !self.reads_as_part(st)
             && !one_row_read_once
-            && !row_unread
             && !st.borrow().lookup_left.next_plain()
             && !self.get_record_only_filter_refill(st, opening)?
             && !st.borrow().part_row_read_deferred

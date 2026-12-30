@@ -64,8 +64,6 @@ impl Session {
             // A part on the row its OnOpenPage left Rec on: the read of the row after the rows above comes at its next
             // read or its host's close (probe PR 2119 pages/parts/PartOpenOnGetRowShapes.al
             // `OpenEdit_ListPlus_NoAsk_PlainPartGetDay2` `open` ends `P2;P1;`, `close` `P2;`).
-        } else if st.borrow().opened_row_unread {
-            // The next SetValue reads it (`sheet_opens_on_later_row`).
         } else {
             self.populate_current_pair_first(st)?;
         }

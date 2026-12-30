@@ -91,7 +91,6 @@ closed_check! {
     landed_from_view_start: !*landed_from_view_start,
     find_window_at_view_start: !*find_window_at_view_start,
     open_reads_above: !*open_reads_above,
-    opened_row_unread: !*opened_row_unread,
     opened_on_moved_rec: !*opened_on_moved_rec,
     refreshed_after_gone_move: !*refreshed_after_gone_move,
     action_ran: !*action_ran,

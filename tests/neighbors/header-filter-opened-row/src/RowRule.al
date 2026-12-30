@@ -344,7 +344,7 @@ codeunit 77442 "HFN Row Rule Tests"
         RunLines('none', '', 2, true);
     end;
 
-    // OnOpenPage leaves Rec on the third row.
+    // OnOpenPage leaves Rec on the third row: main's order at the open and main's answer to the filter.
     [Test]
     [HandlerFunctions('LinesHandler')]
     procedure Sheet_LaterRow()
@@ -360,7 +360,7 @@ codeunit 77442 "HFN Row Rule Tests"
         RunLines('act', 'later', 2, true);
     end;
 
-    // The first call after such an open is Close.
+    // The first call after such an open is Close: a clean pass on main, and it stays one.
     [Test]
     [HandlerFunctions('LinesHandler')]
     procedure Sheet_LaterRow_CloseFirst()
@@ -376,7 +376,7 @@ codeunit 77442 "HFN Row Rule Tests"
         RunLines('doc', '', 2, false);
     end;
 
-    // OnAfterGetRecord sets a value of the header: the open keeps main's order.
+    // OnAfterGetRecord sets a value of the header and the page opens on a later row: the filter is refused, as on main.
     [Test]
     [HandlerFunctions('HeaderHandler')]
     procedure Header_LaterRow_Main()
@@ -417,6 +417,21 @@ codeunit 77442 "HFN Row Rule Tests"
     procedure List_NoRow()
     begin
         LicensedList(false);
+    end;
+
+    // A List with OnAfterGetRecord alone, on a row the test went to: the filter drops that row.
+    [Test]
+    procedure List_GoToKeyThenFilter()
+    var
+        P: TestPage "HFN NoNew";
+    begin
+        Log.Start(3, '');
+        P.OpenEdit();
+        P.GoToKey('K002');
+        Note(P.NoCtl.Value());
+        P.SelCtl.SetValue(3);
+        Note(P.NoCtl.Value());
+        Done();
     end;
 
     local procedure LicensedList(SameFirst: Boolean)

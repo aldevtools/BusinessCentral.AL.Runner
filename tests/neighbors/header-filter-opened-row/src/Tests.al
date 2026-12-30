@@ -305,7 +305,7 @@ codeunit 77431 "HFN Tests"
     end;
 
     [Test]
-    procedure CurrPageReadOnly_Main()
+    procedure CurrPageReadOnly()
     var
         P: TestPage "HFN ReadOnlyRun";
     begin

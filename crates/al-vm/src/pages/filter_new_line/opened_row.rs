@@ -1,6 +1,6 @@
 //! A header control's filter with `CurrPage.Update` while the page stands on the row it opened on (`FilterLine::opened`):
-//! the first of its view, the row a GoToKey of a List went to, or a later row a modal Worksheet opened on
-//! (`opened_row_has_cell`). A List that opened on a later row keeps the answer without these rules. The page takes the
+//! the first of its view, or the row a GoToKey of a List went to (`opened_row_has_cell`). A page that opened on a later
+//! row keeps the answer without these rules. The page takes the
 //! rules of a filter from the row of a long view (`long_view_filtered_again`): it stays on the row, else goes to the next
 //! one, else to the one before. A view without rows shows the new-row line (a page that can insert), else no row
 //! (`EmptyView`), and the opening view then fills from the row the page stood on (`client_refresh`, `client_after_save`).
@@ -321,36 +321,9 @@ impl Session {
             && self.page_rec(st).borrow().temporary
     }
 
-    /// The modal Worksheet opens on a row other than the first of its view and runs OnAfterGetRecord alone: after the rows from
-    /// that row on and the row itself it reads the rows above and stops; the row is read again before the first SetValue
-    /// (corpus PR 3115, "LT ORW Tests": W_d_kept_3 `R2-3;R2;R1;` then `R2;V2x2`; al-runner issue 12563). `walked`: the rows read
-    /// after that row. More rows above than one load have no cell. Any other page keeps its order at the open, and its header
-    /// filter is refused on a later row (`opened_row_has_cell`).
-    pub(in crate::pages) fn sheet_opens_on_later_row(&mut self, st: &St, walked: usize) -> Result<bool, Signal> {
-        let shape = self.is_modal_sheet(st)
-            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == [false, true, false]
-            && !["onfindrecord", "onnextrecord"]
-                .iter()
-                .any(|t| self.declares_or_ext_declares(st, t))
-            && !self.others_run_row_triggers(st)
-            && st.borrow().parts.is_empty()
-            && self.in_plain_primary_key(st)
-            && self.fn_log_controls(st).is_empty()
-            // The owner of the late read: without it the page would read one row too few.
-            && self.get_record_only_cell(st)?;
-        let above = match shape {
-            true => (self.view_row_count(st)? as usize).saturating_sub(walked + 1),
-            false => 0,
-        };
-        let served = above > 0 && !is_a_load(above);
-        if served {
-            assume(Assumption::ListFilterRefreshOpenedRow);
-        }
-        Ok(served)
-    }
-
-    /// The row the page stands on has cells for a filter of `shape`: the first of the opening view; the row a GoToKey of a List
-    /// went to; the row a modal Worksheet opened on (`sheet_opens_on_later_row`).
+    /// The row the page stands on has cells for a filter of `shape`: the first of the opening view, or the row a GoToKey of a
+    /// List went to. On a later row the page opened on, the answer without these rules stays: BC reads the rows of that open
+    /// in another order (al-runner issue 12563).
     fn opened_row_has_cell(&mut self, st: &St, start: &ValidateStart, shape: FilterShape) -> Result<bool, Signal> {
         let calls = match shape.row_rule && !st.borrow().modal {
             true => MoreCalls::GoToKeyFirst,
@@ -360,7 +333,7 @@ impl Session {
             return Ok(false);
         }
         let went = !self.stands_where_opened(st, MoreCalls::OtherTableDeleted);
-        Ok(went || shape.row_rule && st.borrow().opened_row_unread || self.opened_on_first_row(st, start)?)
+        Ok(went || self.opened_on_first_row(st, start)?)
     }
 
     /// An action starts on a row a served filter kept or went to: `long_view_before_action` reads that row when the server
