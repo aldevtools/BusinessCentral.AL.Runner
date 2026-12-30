@@ -160,6 +160,18 @@ impl Session {
         if !self.top_level(st) {
             return None;
         }
+        // A TestField error held before an action left the edit for this Close: its save fails once more and the error is dropped,
+        // as at the second Close after a failed one (`close_after_failed_save`; cells M02CardTestField and M05ListTestField).
+        if code == "TestField" && st.borrow().save_failed_beside_action && self.measured_state(st).is_some() {
+            assume(Assumption::TestPageRowReread);
+            assume(Assumption::CloseSaveErrorPageTypes);
+            {
+                let mut s = st.borrow_mut();
+                (s.dirty, s.save_failed_beside_action) = (false, false);
+            }
+            self.mark_closed_by_test(st);
+            return Some(Ok(Value::Null));
+        }
         let object = st.borrow().object as usize;
         let engine = self.engine();
         let page_type = engine.object_facts[object].page_type_lower();
