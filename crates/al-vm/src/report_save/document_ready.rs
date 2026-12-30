@@ -28,6 +28,16 @@ pub(super) fn renders_a_document(facts: &Facts) -> bool {
         )
 }
 
+impl SaveOutput {
+    /// How `Session::write_save_output` writes this output to a stream.
+    pub(crate) fn document_route(&self) -> Route {
+        match self {
+            SaveOutput::Dataset => Route::Stays,
+            SaveOutput::Rendered(_) | SaveOutput::Discard => Route::Unmeasured,
+        }
+    }
+}
+
 impl Session {
     /// Whether a Run, RunModal or Execute of the report raises the event for its PDF.
     pub(super) fn run_makes_a_document(&self, schema: &Schema) -> bool {

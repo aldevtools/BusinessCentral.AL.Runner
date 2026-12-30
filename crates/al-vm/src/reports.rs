@@ -2520,17 +2520,12 @@ impl Session {
                 }
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
                 if let SaveTarget::Stream(blob) = &target {
-                    if let Some(document) =
-                        self.document_for_subscriber(&schema, (&target, &output), plain_call, bound)?
-                    {
-                        let route = match output {
-                            SaveOutput::Dataset => Route::Stays,
-                            _ => Route::Unmeasured,
-                        };
-                        let made = SaveTarget::Stream(document.clone());
+                    if let Some(doc) = self.document_for_subscriber(&schema, (&target, &output), plain_call, bound)? {
+                        let route = output.document_route();
+                        let made = SaveTarget::Stream(doc.clone());
                         let saved = self.write_save_output(made, output, &schema, &bytes, rows, render)?;
                         if saved {
-                            self.deliver_document(&schema, &document, blob, route)?;
+                            self.deliver_document(&schema, &doc, blob, route)?;
                         }
                         return Ok(Value::Boolean(saved));
                     }
