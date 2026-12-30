@@ -524,6 +524,16 @@ impl Session {
     /// instance (`Session::page_states_with_instance`). False when the state of one of them cannot be read now (code is
     /// changing it).
     pub(crate) fn every_page_holding_rec(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
+        self.every_page_holding_image(rc, false, measured)
+    }
+
+    /// The same check for TransferFields also considers the page's previous record.
+    pub(crate) fn every_page_holding_image(
+        &self,
+        rc: &Rec,
+        include_previous: bool,
+        measured: impl Fn(&PageState) -> bool,
+    ) -> bool {
         let objects = &self.engine.program.objects;
         self.page_states_with_instance().all(|st| {
             let Ok(s) = st.try_borrow() else {
@@ -535,7 +545,8 @@ impl Session {
             let Ok(inst) = inst.try_borrow() else {
                 return false;
             };
-            let holds = matches!(inst.globals.get(slot), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            let same = |i| matches!(inst.globals.get(i), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            let holds = same(slot) || (include_previous && objects[s.object as usize].xrec_slot.is_some_and(same));
             !holds || measured(&s)
         })
     }
