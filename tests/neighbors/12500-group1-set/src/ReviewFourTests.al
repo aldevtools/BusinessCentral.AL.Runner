@@ -163,7 +163,7 @@ codeunit 79870 "NB G1 Review Four Tests"
 {
     Subtype = Test;
 
-    // BC stops the Truncate with a CLR exception (local BC): no run may pass it, whichever variable calls it.
+    // No cell has a Truncate under a FlowFilter set that SetView made: it deletes the rows, the answer without the set.
     [Test]
     procedure Truncate_FlowFilterView_Fresh()
     var
@@ -176,6 +176,8 @@ codeunit 79870 "NB G1 Review Four Tests"
         A.SetView('WHERE(Field3=FILTER(1))');
         Clear(B);
         B.Truncate();
+        Clear(B);
+        Check(B.Count(), 0);
     end;
 
     [Test]
@@ -188,6 +190,10 @@ codeunit 79870 "NB G1 Review Four Tests"
         A.FilterGroup(1);
         A.SetView('WHERE(Field3=FILTER(1))');
         A.Truncate();
+        A.Reset();
+        A.FilterGroup(1);
+        A.SetRange(FF);
+        Check(A.Count(), 0);
     end;
 
     [Test]
@@ -203,6 +209,8 @@ codeunit 79870 "NB G1 Review Four Tests"
         A.SetView('WHERE(Field2=FILTER(1),Field3=FILTER(1))');
         Clear(B);
         B.Truncate();
+        Clear(B);
+        Check(B.Count(), 0);
     end;
 
     // A lookup of its own table has no cell under a set: every variable keeps its own filters, as without the set.
@@ -253,7 +261,7 @@ codeunit 79870 "NB G1 Review Four Tests"
             Error('exported %1', X.Exported());
     end;
 
-    // No cell rewrites the set of an export with a Code filter: the export stops, it never reads on in the old set.
+    // No cell rewrites the set of an export with a Code filter: the rows after the first are read without the set.
     [Test]
     procedure Export_ViewSetRewritten_Code()
     var
@@ -274,6 +282,8 @@ codeunit 79870 "NB G1 Review Four Tests"
         Target.Bl.CreateOutStream(Out);
         X.SetDestination(Out);
         X.Export();
+        if X.Exported() <> '123456' then
+            Error('exported %1', X.Exported());
     end;
 
     local procedure RunBig(var X: XmlPort "NB G1 Rewrite Big")

@@ -41,4 +41,37 @@ codeunit 79871 "NB G1 Review Four Keep Tests"
         if X.Exported() <> '123' then
             Error('exported %1', X.Exported());
     end;
+
+    // No cell merges a lookup of its own table into a set of SetRange: the set stays as SetRange left it.
+    [Test]
+    procedure SetView_UnservedOverSetRange_KeepsTheSet()
+    var
+        A: Record "NB G1 Range Lookup";
+        I: Integer;
+    begin
+        for I := 1 to 3 do begin
+            A.Id := I;
+            A.Tag := I div 2;
+            A.Grp := 7;
+            A.Insert();
+        end;
+        A.FilterGroup(1);
+        A.SetRange(Tag, 1);
+        A.SetView('WHERE(Field4=FILTER(1))');
+        A.FilterGroup(0);
+        if A.Count() <> 2 then
+            Error('count %1', A.Count());
+    end;
+}
+
+table 79877 "NB G1 Range Lookup"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Tag; Integer) { }
+        field(3; Grp; Integer) { }
+        field(4; FLook; Integer) { FieldClass = FlowField; CalcFormula = lookup("NB G1 Range Lookup".Id where(Grp = field(Grp))); }
+    }
+    keys { key(PK; Id) { } }
 }
