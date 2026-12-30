@@ -1728,19 +1728,18 @@ pub(crate) struct HeldMarks {
 /// All of it runs with the tables of `skipped` watched (`runtime::skipped_install_tables`): code that reads or writes the
 /// rows of install code that did not run to its end refuses the codeunit (review of al-runner PR 8119, probes n15, n16).
 ///
-/// `after_refusal`: the second open of a codeunit whose first one ended with [`NotOpened::retry_own_login`]
-/// (`login::decide`).
+/// `login_run`: which run of the codeunit opens the company (`login::decide`).
 pub(crate) fn test_session_company_open(
     lowered: &Lowered,
     session: &mut Session,
     disabled: bool,
     skipped: &[al_vm::SkippedInstall],
-    after_refusal: bool,
+    login_run: crate::login::LoginRun,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
         s.opening_company = true;
         s.group1_part_begins(al_vm::group1_sessions::Part::Open);
-        let opened = al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, after_refusal));
+        let opened = al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, login_run));
         s.opening_company = false;
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.
@@ -1764,7 +1763,7 @@ fn open_test_session_company(
     lowered: &Lowered,
     session: &mut Session,
     disabled: bool,
-    after_refusal: bool,
+    login_run: crate::login::LoginRun,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     let engine = session.engine.clone();
     let mut wrote = CompanyOpenWrites::default();
@@ -1774,7 +1773,7 @@ fn open_test_session_company(
     // pin does not cover (`login::decide`).
     let watched = crate::login::watched(session, disabled);
     let mut decision = session.test_object_by_content().map_or(crate::login::Login::None, |t| {
-        crate::login::decide(&engine, lowered, t, watched, after_refusal)
+        crate::login::decide(&engine, lowered, t, watched, login_run)
     });
     // Microsoft's code raises OnRegisterAssistedSetup only while the checklist is not set up (the pin measured a session
     // where it was not, the file header of corpus:"LGN Login Checklist Tests", corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw): when it is, Microsoft's code decides (review of al-runner

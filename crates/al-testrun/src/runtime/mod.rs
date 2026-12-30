@@ -938,6 +938,8 @@ pub(crate) struct Scratch {
     pub(crate) after_refused: Vec<(String, Vec<after_refused::Step>)>,
     /// Where each refused test was refused (`refusal_sites.rs`), moved onto `TestResult::refusal`.
     pub(crate) refusal_sites: refusal_sites::RefusalSites,
+    /// Which run of the codeunit this is (`login::decide`).
+    login_run: crate::login::LoginRun,
 }
 
 /// How the tests of a codeunit ended (`Scratch::note_ended`).
@@ -953,6 +955,7 @@ impl Scratch {
     pub(crate) fn new(clock: crate::host::RunClock) -> Scratch {
         Scratch {
             clock,
+            login_run: Default::default(),
             capture: Default::default(),
             order: Default::default(),
             messages: Default::default(),

@@ -15,7 +15,7 @@ fn saw_in_the_company_open_step(install_session: bool) -> bool {
     let (l, engine) = super::tests::engine_for(SRC);
     let mut session = Session::new(engine);
     session.set_install_without_client(install_session);
-    crate::install::test_session_company_open(&l, &mut session, false, &[], false).expect("the step runs");
+    crate::install::test_session_company_open(&l, &mut session, false, &[], Default::default()).expect("the step runs");
     session.set_install_without_client(false);
     let reader = (l.program.objects.iter()).position(|o| o.name == "Reader").unwrap();
     let inst = session.instance(reader);

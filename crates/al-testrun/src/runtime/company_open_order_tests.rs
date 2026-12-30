@@ -76,7 +76,7 @@ fn open(apps: &[App<'_>]) -> Result<(al_sema::lower::Lowered, Session, crate::in
     // As a test codeunit under Disabled isolation enters it (`enter_test_codeunit`): StartSession starts a session there.
     session.in_test_codeunit = true;
     session.hub_disabled = true;
-    let wrote = crate::install::test_session_company_open(&l, &mut session, true, &[], false).map_err(|not| not.why)?;
+    let wrote = crate::install::test_session_company_open(&l, &mut session, true, &[], Default::default()).map_err(|not| not.why)?;
     Ok((l, session, wrote))
 }
 
