@@ -1193,10 +1193,7 @@ fn al0305_a_cds_table_name_may_be_long() {
     ] {
         assert!(codes(&[&bad]).iter().any(|c| c == "AL0305"), "{bad}");
     }
-    let extension = format!(
-        "tableextension 50002 \"{}\" extends Base {{ }}",
-        "X".repeat(31)
-    );
+    let extension = format!("tableextension 50002 \"{}\" extends Base {{ }}", "X".repeat(31));
     let base = "table 50001 Base { TableType = CDS; fields { field(1; Id; Guid) { } } }";
     assert!(codes(&[base, &extension]).iter().any(|c| c == "AL0305"));
 }
