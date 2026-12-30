@@ -423,6 +423,13 @@ struct BookOut {
 }
 
 impl StreamBook {
+    /// Marks what this call made when it was built on a report's own PDF (`pdf_attachments::manager_bytes`).
+    fn mark_report_manager(&self, made: &Value) {
+        if self.ins.iter().any(|(.., own)| own.is_some()) {
+            crate::reports::pdf_attachments::mark_manager(made);
+        }
+    }
+
     /// The empty book of one call, with `fresh_ok` and `update4_utf8` read from the call (`zip_blob_writes::fresh_update_ctor`).
     fn for_call(clr_type: &str, construct: bool, values: &[Value]) -> Self {
         let fresh_ok = zip_blob_writes::fresh_update_ctor(clr_type, construct, values);
@@ -837,9 +844,7 @@ impl Session {
                 one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
                 gzip_read::note_stream_reader(&clr_type, &member, &recv, &values, &v);
-                if book.ins.iter().any(|(.., own)| own.is_some()) {
-                    crate::reports::pdf_attachments::mark_manager(&v);
-                }
+                book.mark_report_manager(&v);
                 let v = self.datetime_reply_text(&target, kind, &member, &values, v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
@@ -862,8 +867,7 @@ impl Session {
                     &e,
                 )?;
                 let streams = book.ins.len() + book.outs.len();
-                let own = crate::reports::pdf_attachments::is_report_manager(&recv);
-                if let Some(error) = invoke_exception::signal(kind, &target, &clr_type, &member, streams, own, &e) {
+                if let Some(error) = invoke_exception::signal(kind, &target, &clr_type, &member, streams, &recv, &e) {
                     return Err(error);
                 }
                 let inner: String = e.inner.iter().map(|(t, m)| format!(" <- {t}: {m}")).collect();
