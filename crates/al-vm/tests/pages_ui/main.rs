@@ -194,6 +194,7 @@ mod subpageview_cross_enum;
 mod table_field_values_allowed;
 mod temp_list_gone_middle_row;
 mod temp_list_refill_unpinned;
+mod temp_refill_gone_next;
 mod temp_refill_to_fewer_rows;
 mod temp_refill_to_one_row;
 mod temp_refill_without_update;

@@ -199,13 +199,12 @@ fn format_field_string(
     if pinned_standard && (unpadded || (len == 0 && crate::format::region_in_force(ctx).is_none())) {
         return unmeasured_length("a Decimal field with places", pinned_text(), len);
     }
-    let language = ctx.language();
     let places = (min, negative_zero, unpadded);
     let (out, mut marks) = with_marks_apart(|| {
         let value = Value::Decimal(rounded);
         format_string_out(
             crate::formatstr::format_with_field_places(&value, len, template, places, ctx),
-            language,
+            ctx,
         )
     });
     // The unit amount keeps the error, its answer before the field's rule.
@@ -269,7 +268,7 @@ fn keep_unit_amount_refusal(ctx: &mut dyn Ctx, kind: FieldKind, template: &str, 
     match crate::formatstr::region::refusal_the_region_answers(value, std, ctx) {
         Some(refusal) => {
             let refusal = Err(format!("format string `{template}`: {refusal}"));
-            format_string_out(refusal, ctx.language()).map(|_| ())
+            format_string_out(refusal, ctx).map(|_| ())
         }
         None => Ok(()),
     }
@@ -597,24 +596,19 @@ pub(super) fn format_2(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
 /// The `<Sign><Standard Format,M>` answer of [`sign_before_standard`], in English only: the error text in another language is
 /// not measured.
 fn no_number_behind_sign(ctx: &mut dyn Ctx, value: &Value, len: i32, template: &str) -> Option<Result<Value, Signal>> {
-    let language = ctx.language();
-    if language != 1033 {
+    if ctx.language() != 1033 {
         return None;
     }
-    sign_before_standard(value, len, template, ctx).map(|out| format_string_out(out, language))
+    sign_before_standard(value, len, template, ctx).map(|out| format_string_out(out, ctx))
 }
 
 /// The format string carried out as on a variable.
 fn format_by_string(ctx: &mut dyn Ctx, args: &mut [Value]) -> Result<Value, Signal> {
     let len = int_arg(args, 1).unwrap_or(0) as i32;
     let template = text_arg(args, 2)?;
-    let language = ctx.language();
     let of_field = decimal_of_fieldref(ctx, &args[0], &template);
     let value = of_field.as_ref().unwrap_or(&args[0]);
-    let out = format_string_out(
-        crate::formatstr::format_with_string(value, len, &template, ctx),
-        language,
-    );
+    let out = format_string_out(crate::formatstr::format_with_string(value, len, &template, ctx), ctx);
     if of_field.is_some() && error_of_the_variable_only(&template, &out) {
         return Err(unpinned_field_string(&template));
     }
@@ -646,7 +640,20 @@ fn decimal_of_fieldref(ctx: &mut dyn Ctx, value: &Value, template: &str) -> Opti
 /// The result of a format string: the text, or the error or refusal `formatstr` marks in its `Err`.
 /// The invalid-format error is in German under GlobalLanguage 1031 (corpus:"LT FCM Tests"
 /// Format_CommaAfterIntegerAndThousandChar_De, corpus PR 1247); other languages than English are not pinned.
-pub(super) fn format_string_out(r: Result<String, String>, language: i32) -> Result<Value, Signal> {
+/// In a report document it is in English, measured for these languages (assumption `report-document-culture-pairs`, corpus
+/// PR 3087).
+pub(super) fn format_string_out(
+    r: Result<String, String>,
+    ctx: &dyn crate::format::FormatCtx,
+) -> Result<Value, Signal> {
+    let invalid = matches!(&r, Err(e) if e.starts_with(crate::formatstr::INVALID_FORMAT_MARK));
+    let language = match ctx.language() {
+        1031 | 2055 | 2060 | 2067 | 4108 if invalid && ctx.region_of_document() => {
+            assume(Assumption::ReportDocumentCulturePairs);
+            1033
+        }
+        language => language,
+    };
     r.map(|s| Value::Text(s.into()))
         .map_err(|e| match e.strip_prefix(crate::formatstr::INVALID_FORMAT_MARK) {
             Some(template) if language == 1031 => Signal::Error(Box::new(AlError {

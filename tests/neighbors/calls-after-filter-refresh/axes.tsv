@@ -1,0 +1,29 @@
+# gate: al-vm/src/pages/filter_new_line/long_view.rs and long_view_steps.rs, on_long_view and long_view_after_action
+page type	cells	List
+DelayedInsert	cells	true
+open mode	cells	edit
+rows in the view	rule	39|40|55
+row triggers	cells	OnNewRecord+OnAfterGetRecord|OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord
+row trigger declared by	cells	the page
+row trigger reads xRec	rule
+view order	cells	ascending primary key|secondary key
+call	cells	property read|action
+CurrPage call of the action	cells	none|Update(false)
+write of the action	cells	none|Insert of a record variable|Modify of a record variable|Delete of a record variable
+rows the action inserts	no-shape	the gate reads the kind of each write, not how many; 0, 1, 2, 10, 19, 20, 40 and 60 are measured, no cap (decision recorded in the entry)
+MarkedOnly	rule
+marks without MarkedOnly	rule
+SourceTableView where filter	rule
+action declared by	rule
+extension action triggers	rule
+action event subscribers	rule
+action kind	cells	OnAction|RunObject page|RunObject page with RunPageOnRec
+action outcome	cells	returns|error
+header filters in the session	cells	first|second to a view without rows|second keeping the row|second, every row sorts before the row|second, the row gone with rows after it
+rows above the row of a fill	cells	1|2|5|6|10|20
+rows deleted with OnAfterGetCurrRecord	rule	1|5|6|30|39
+rows an action deletes	cells	the current row and the rows after it in order
+action that deletes	cells	returns
+call after Next	cells	a value read
+call after a RunObject action	cells	an action
+call after an error	cells	an action
