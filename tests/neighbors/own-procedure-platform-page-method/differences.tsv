@@ -29,3 +29,7 @@ NB12339 Tests::Measured_ExtensionCallsInternalBase	ASSUMED own-procedure-beside-
 NB12339 Tests::Measured_ExtensionCallsPublicBase	ASSUMED own-procedure-beside-page-method
 NB12339 Tests::Measured_ExtensionOwnPublic	ASSUMED own-procedure-beside-page-method
 NB12339 Tests::Measured_TwoProcedures	ASSUMED own-procedure-beside-page-method
+# Review round 4 (cells OoOpenT, HtT, I2): measured on a local container, tests join corpus PR 3022 later.
+NB12339 Open Tests::ActivateInOnOpenPage	ASSUMED own-procedure-beside-page-method
+NB12339 Open Tests::ActivateRefreshOnAHostedPartWithRowTriggers	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+NB12339 Open Tests::SetTableViewMismatchCaughtInTheAction	ASSUMED own-procedure-beside-page-method
