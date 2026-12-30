@@ -18,6 +18,7 @@
 use crate::Session;
 use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
+use al_builtins::refusal::Refusal;
 use al_builtins::value::{Instance, SingleMark, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -37,9 +38,9 @@ pub struct MarkedUses {
 
 impl Session {
     /// Marks the single instance of codeunit `object`, if the session has one: what it holds is not BC's value, for `why`.
-    pub fn mark_single_unmeasured(&mut self, object: usize, why: Rc<str>) {
+    pub fn mark_single_unmeasured(&mut self, object: usize, why: Refusal) {
         if let Some(inst) = self.singletons.get(&object) {
-            inst.borrow_mut().unmeasured = Some(SingleMark::Refused(why));
+            inst.borrow_mut().unmeasured = Some(SingleMark::Refused(why.into()));
         }
     }
 
@@ -269,8 +270,8 @@ impl Session {
 
     /// Marks the single instance of codeunit `object` refused for `why`, if the session has one and its mark is exactly
     /// entry `from`: code no entry covers changed what it holds (al-testrun `suite_rows::write`).
-    pub fn refuse_single_assumed(&mut self, object: usize, from: Assumption, why: Rc<str>) {
-        self.swap_single_assumed(object, from, SingleMark::Refused(why));
+    pub fn refuse_single_assumed(&mut self, object: usize, from: Assumption, why: Refusal) {
+        self.swap_single_assumed(object, from, SingleMark::Refused(why.into()));
     }
 
     fn swap_single_assumed(&mut self, object: usize, from: Assumption, to: SingleMark) {
@@ -301,7 +302,7 @@ pub(crate) fn unread_value(v: &Value) -> bool {
 /// A read of a global of a marked single instance: refused, or the assumption entry marked.
 pub(crate) fn read(mark: &SingleMark) -> Result<(), Signal> {
     match mark {
-        SingleMark::Refused(why) => Err(Signal::unsupported(why.to_string())),
+        SingleMark::Refused(why) => Err(Signal::Unsupported((**why).clone())),
         SingleMark::Assumed(a) | SingleMark::AssumedInTest(a) => {
             al_builtins::assumptions::assume(*a);
             Ok(())

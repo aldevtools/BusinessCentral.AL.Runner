@@ -411,13 +411,16 @@ pub(crate) fn raise(
 }
 
 /// Marks SingleInstance codeunit `memo`, which a partner login subscriber changed, so that every read of one of its
-/// globals refuses, for `what`, the fact no probe measured.
+/// globals refuses, for `what`, the fact no probe measured. The key makes the codeunit run a second time
+/// (`runtime/second_login.rs`).
 fn refuse_reads(lowered: &Lowered, session: &mut Session, memo: usize, what: &str) {
-    let why = format!(
+    let why = al_builtins::refuse!(
+        al_builtins::refusal::keys::CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN,
         "a read of a global of SingleInstance codeunit {}: OnAfterLogin raised to the login subscribers of the partner dependency apps changed it before the first test, and {what}: what BC leaves there is not pinned",
-        lowered.program.objects[memo].name
+        lowered.program.objects[memo].name,
+        what = what
     );
-    session.mark_single_unmeasured(memo, why.into());
+    session.mark_single_unmeasured(memo, why);
 }
 
 /// After a login step of the apps under test's own subscribers (`install::own_login`) that changed `singles` (codeunit ->

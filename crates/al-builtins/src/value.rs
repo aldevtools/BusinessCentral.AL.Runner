@@ -2260,8 +2260,9 @@ pub struct Instance {
 /// The mark of a single instance whose state the run found somewhere no pin covers ([`Instance::unmeasured`]).
 #[derive(Debug, Clone)]
 pub enum SingleMark {
-    /// What it holds is not BC's value: every read of one of its globals is refused with this reason.
-    Refused(Rc<str>),
+    /// What it holds is not BC's value: every read of one of its globals is refused with this refusal, its key
+    /// included.
+    Refused(Rc<crate::refusal::Refusal>),
     /// What it holds is BC's value by this assumption entry: every read of one of its globals marks it.
     Assumed(crate::assumptions::Assumption),
     /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;

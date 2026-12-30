@@ -85,10 +85,10 @@ impl Session {
 
     /// Marks the single instances of `objects`, so that a read of their globals refuses with `why`; gives the marks they had.
     fn refuse_singles(&mut self, objects: &BTreeSet<usize>, why: &Signal) -> Vec<(usize, Option<SingleMark>)> {
-        let why: Rc<str> = match why {
-            Signal::Unsupported(text) => text.to_string().into(),
+        let why: Rc<al_builtins::refusal::Refusal> = Rc::new(match why {
+            Signal::Unsupported(refusal) => refusal.clone(),
             _ => ORDER.into(),
-        };
+        });
         (objects.iter())
             .filter_map(|o| {
                 let mark = Some(SingleMark::Refused(why.clone()));
