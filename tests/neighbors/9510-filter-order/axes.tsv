@@ -1,6 +1,8 @@
 # gate: al-vm/src/filter_order.rs, listed
 # The user-name system fields are also served (rank of the system fields), see probe-facts.tsv. The Find forms over a FlowField
-# without a formula have their own predicate, views.rs formula_less_find_error.
+# without a formula have their own predicate, views.rs formula_less_find.
 reader	cells	GetFilters|GetView names|GetView numbers|Find error
 field class	cells	stored|FlowFilter|FlowField|FlowField without formula|SystemRowVersion|system field
 set order	cells	low first|low last
+Find form class	cells	> < => =< =><|>= <=|=|+ - First Last Set
+one record fixed or MarkedOnly	cells	neither|one record fixed|MarkedOnly

@@ -291,6 +291,18 @@ codeunit 77302 "NB FO Tests"
         Head.FindFirst();
     end;
 
+    // Not measured: a key filter set by a filter text keeps main's answer. It stands before the two
+    // tests that main refuses, so that main's run does not flag it.
+    [Test]
+    procedure BareKeyTextFilterFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Bare, 1);
+        Head.SetFilter(Id, '>%1', 5);
+        Head.FindFirst();
+    end;
+
     [Test]
     procedure BareKeyValueFindNotBefore()
     var
@@ -309,17 +321,6 @@ codeunit 77302 "NB FO Tests"
         Head.SetRange(Bare, 1);
         Head.MarkedOnly(true);
         Head.Find('=>');
-    end;
-
-    // Not measured: a key filter set by a filter text keeps main's answer.
-    [Test]
-    procedure BareKeyTextFilterFindFirst()
-    var
-        Head: Record "NB FO Head";
-    begin
-        Head.SetRange(Bare, 1);
-        Head.SetFilter(Id, '>%1', 5);
-        Head.FindFirst();
     end;
 
     // Main refuses a list with the pair.
