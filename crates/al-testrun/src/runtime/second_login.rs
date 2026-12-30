@@ -201,8 +201,11 @@ impl Second {
 
 /// Exchanges the rows of `a` and `b` that `of_test` names.
 fn swap_rows<T>(a: &mut Vec<T>, b: &mut Vec<T>, of_test: impl Fn(&T) -> bool) {
-    let from_a: Vec<T> = a.extract_if(.., |r| of_test(r)).collect();
-    a.extend(b.extract_if(.., |r| of_test(r)));
+    let (from_a, rest_a): (Vec<T>, Vec<T>) = std::mem::take(a).into_iter().partition(&of_test);
+    let (from_b, rest_b): (Vec<T>, Vec<T>) = std::mem::take(b).into_iter().partition(&of_test);
+    *a = rest_a;
+    a.extend(from_b);
+    *b = rest_b;
     b.extend(from_a);
 }
 
