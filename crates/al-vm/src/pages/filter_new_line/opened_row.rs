@@ -63,7 +63,7 @@ impl Session {
         }
     }
 
-    /// The cells' pages: `Editable` absent or a literal, and no `CurrPage.Editable`, page variable preset or lookup lock.
+    /// The cells' pages: `Editable` absent or a literal, nothing at run time that makes the page read-only, and no lookup lock.
     fn editable_has_cell(&self, st: &St) -> bool {
         let property = !self.engine().program.objects[st.borrow().object as usize]
             .properties
@@ -74,10 +74,12 @@ impl Session {
                 .any(|v| self.page_property_is(st, "Editable", v));
         let s = st.borrow();
         let untouched = !s.editable_off
-            && s.open_editable == OpenEditable::Unset
+            // `CurrPage.Editable := true` in OnOpenPage, and `P.Editable(true)` before RunModal, change nothing (corpus PR 3115,
+            // "LT ORW Tests": the cells ending in _m1, _m2 and _m1_p).
+            && matches!(s.open_editable, OpenEditable::Unset | OpenEditable::InOpenPage(true))
             && !s.editable_set_after_open
             && s.editable_set_later.is_none()
-            && s.editable_preset.is_none();
+            && (s.editable_preset.is_none() || s.modal && s.editable_preset == Some(true));
         drop(s);
         property && untouched && matches!(self.lookup_lock(st), Some(LookupLock::Nothing) | None)
     }

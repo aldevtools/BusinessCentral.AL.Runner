@@ -416,8 +416,12 @@ pub(crate) fn changed(t: &al_data::TableDef, stored: &[Value], buffer: &[Value])
 
 /// Whether the values `a` and `b` of one field are the same, for a page that compares its row and for a `Modify` that compares the
 /// record with the stored row. A placeholder's size and its copy are (ADR-040, accepted 2026-12-24: `unknown_number::same_number`);
-/// any other unknown pair has no answer, and the comparison refuses the test (`placeholder_output::size_order`).
+/// any other unknown pair has no answer, and the comparison refuses the test (`placeholder_output::size_order`). Two Blobs are
+/// the same when their bytes are: AL has no order for them, so `compare` has no answer.
 pub(crate) fn same_value(a: &Value, b: &Value) -> bool {
+    if let (Value::Blob(a), Value::Blob(b)) = (a, b) {
+        return std::sync::Arc::ptr_eq(a, b) || a.borrow().bytes == b.borrow().bytes;
+    }
     al_builtins::unknown_number::same_number(a, b) || al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq())
 }
 
