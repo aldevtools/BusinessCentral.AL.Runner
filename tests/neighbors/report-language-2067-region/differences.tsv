@@ -2,3 +2,13 @@
 NB Culture Tests::NestedRun_InnerRegionFirst_OuterKeepsItsPair	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
 NB Culture Tests::NextDocument_LanguageOnly_KeepsRegion	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
 NB Culture Tests::Pair_2067_nlBE	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::Words_2060_frBE	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::Words_2055_deCH	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::ReadBack_deCH_Then1033_EnUS	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::String_2067_nlBE_Then1031	ASSUMED format-length-number-string,report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::IntegerDecimals_LanguageFirst	ASSUMED format-length-number-string,report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::Evaluate_ShortDate	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::Evaluate_RegionFirst	ASSUMED report-document-culture-pairs,ran-after-refused-step (corpus PR 3087)
+NB Culture Tests::String_2067_nlBE_Then1030	REFUSED format string `<Integer Thousand><Decimals>` on Decimal
+NB Culture Tests::GroupedInteger_LanguageFirst	REFUSED format string `<Integer Thousand>` on Integer
+NB Culture Tests::Evaluate_AnotherDateText	REFUSED Evaluate of `05.03.24`
