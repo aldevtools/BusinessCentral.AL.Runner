@@ -79,3 +79,7 @@ PAG OpenNew Assist Tests::AssistEdit_GoToKeyThenDeleteEmptyFirstThenKey	ASSUMED 
 PAG OpenNew Assist Tests::MarkerEmptyFirstPartNextDropsLink	ASSUMED opennew-document-linked-assist-edit (measured setup, main trigger after link drop)
 PAG OpenNew Assist Tests::MarkerEmptyFirstHostWalkDropsLink	ASSUMED opennew-document-linked-assist-edit (measured setup, main trigger after link drop)
 PAG OpenNew Assist Tests::MarkerReinsertDuplicateDropsLink	ASSUMED opennew-document-linked-assist-edit (measured setup, main trigger after link drop)
+PAG OpenNew Assist Tests::AssistEdit_MarkerThenFirstThenTwoReplacements	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerThenGoToKeyThenTwoReplacementsDeleteAll	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerThenHostRoundTripThenTwoReplacements	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)
+PAG OpenNew Assist Tests::AssistEdit_MarkerThenTwoReplacements_StaysBlank	ASSUMED opennew-document-linked-assist-edit (corpus PR 3104)

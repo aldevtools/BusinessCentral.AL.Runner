@@ -1470,6 +1470,85 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         CheckKeyAfterRemoval(Host, true);
     end;
 
+    [Test]
+    procedure AssistEdit_MarkerThenFirstThenTwoReplacements()
+    // CLAIM: After Marker then First, a second Delete and Key shows DETAIL-A, 1 and LOCAL again.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        ReplaceShownRow(Host, false, 2);
+        ReplaceShownRow(Host, false, 1);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenGoToKeyThenTwoReplacementsDeleteAll()
+    // CLAIM: After Marker then GoToKey, a second DeleteAll and Key shows DETAIL-A, 1 and LOCAL again.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        if not Host.Detail.GoToKey('DETAIL-A') then
+            Error('GoToKey did not find the linked detail.');
+        ReplaceShownRow(Host, true, 2);
+        ReplaceShownRow(Host, true, 1);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenHostRoundTripThenTwoReplacements()
+    // CLAIM: After Marker then a host round trip, a second Delete and Key shows DETAIL-A, 1 and LOCAL again.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Header: Record "PAG ON Assist Header";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        Header.Id := 2;
+        Header."Detail Code" := 'DETAIL-B';
+        Header.Insert();
+        if not Host.GoToKey(2) then
+            Error('The second header was not found.');
+        if not Host.GoToKey(1) then
+            Error('The first header was not found.');
+        ReplaceShownRow(Host, false, 2);
+        ReplaceShownRow(Host, false, 1);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenTwoReplacements_StaysBlank()
+    // CLAIM: After Marker without positioning, two Delete and Key rounds both leave the controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        RemovePositionedDetail(false, 2);
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, '', '', '');
+        RemovePositionedDetail(false, 1);
+        CheckKeyAfterRemoval(Host, false);
+    end;
+
+    local procedure ReplaceShownRow(var Host: TestPage "PAG ON Assist Document"; AllRows: Boolean; ExpectedMarker: Integer)
+    begin
+        RemovePositionedDetail(AllRows, ExpectedMarker);
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, 'DETAIL-A', '1', 'LOCAL');
+    end;
+
     local procedure DeleteAfterMarker(var Host: TestPage "PAG ON Assist Document")
     begin
         Initialize();

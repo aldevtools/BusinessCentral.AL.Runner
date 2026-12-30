@@ -248,8 +248,9 @@ pub(crate) enum AssistPosition {
 }
 
 impl AssistPosition {
-    // PRs 2428 and 3065 measure a blank display after an empty First or a
-    // replacement. Neither operation erases the preceding Marker.
+    // PRs 2428, 3065 and 3104 measure a blank display after an empty First, and
+    // after a replacement that follows a Marker without positioning. Neither
+    // operation erases the preceding Marker.
     fn blank_after(self, otherwise: Self) -> Self {
         match self {
             Self::Marker(id) | Self::Positioned(id) => Self::Marker(id),
@@ -417,13 +418,17 @@ impl Session {
             {
                 st.borrow_mut().cursor = Cursor::Row;
                 self.set_xrec_fields(st, stored);
-            } else if result.is_err() {
-                rec.borrow_mut().fields = empty;
             } else {
-                self.finish_empty_card_part_assist_edit(st, Some(seed), true)?;
+                if result.is_err() {
+                    rec.borrow_mut().fields = empty;
+                } else {
+                    self.finish_empty_card_part_assist_edit(st, Some(seed), true)?;
+                }
+                // Only a blank replacement changes the position: corpus PR 3104
+                // measures that a shown one is shown again after another delete.
+                let mut state = st.borrow_mut();
+                state.assist_position = state.assist_position.blank_after(AssistPosition::Initial);
             }
-            let mut state = st.borrow_mut();
-            state.assist_position = state.assist_position.blank_after(AssistPosition::Initial);
             return result.map(|_| Value::Null);
         };
         rec.borrow_mut().fields = row.into();
