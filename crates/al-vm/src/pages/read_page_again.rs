@@ -503,7 +503,7 @@ impl Session {
     /// nothing: the action runs and the typed value stays shown (cells H_TableModify_Card to H_ExtAfter_List). With an Error text, the page counts one validation error
     /// and the edit is not saved again. A TestField error (one validation error) and Error('') (none) leave the edit for the
     /// close, and the next action does not save it (H_TestField_Card, H_EmptyError_Card). Every other error is held as Error() is
-    /// (cells CO_, LO_ and DO_), also the one of a UI handler that fails or is missing: the test passes (G_CO_MsgNone, G_CO_MsgErr).
+    /// (cells CO_, LO_ and DO_), also the one of a missing UI handler: the test passes (G_CO_MsgNone). Code with a dialog and a bound handler is not saved here.
     /// An OnModifyRecordEvent subscriber of the page raises as the table's modify code does (M01CardError to M06ListErrorEmpty).
     fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
         page.borrow_mut().save_before_action_depth = Some(self.frames.len());

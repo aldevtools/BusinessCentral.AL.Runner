@@ -42,8 +42,8 @@ parts mixed	cells	lines then own-linked|own-linked then lines
 part link on the List's table	cells	No.=field(No.)|other field
 unlinked own parts	no-shape	a part on the List's own table without a link is refused (main's answer), whatever the number
 unlinked lines part	cells	its row stays
-# gate: al-vm/src/pages/modify_code_reports.rs, the report runs the modify code can reach
-report in modify code	cells	RunModal|RunRequestPage|Run(Id) behind a Codeunit.Run|Run(Id, true) behind a Codeunit.Run|report variable behind a Codeunit.Run|RunModal(Id) behind a Codeunit.Run with a request page handler|Run(Id) behind a Codeunit.Run with a request page handler|RunModal(Id) behind a Codeunit.Run with a report handler|Run(Id) behind a Codeunit.Run with a report handler
+# gate: al-vm/src/pages/modify_code_reports.rs, modify_code_read (Engine::read_code): a value behind a Codeunit.Run is not read, main answers
+report in modify code	cells	RunModal|RunRequestPage
 report call at the Close	no-shape	the walk reads the code before anything runs
 report call at the first save	no-shape	the walk reads the code, not whether the call runs
 state kept in	no-shape	the gate does not read where the code keeps state

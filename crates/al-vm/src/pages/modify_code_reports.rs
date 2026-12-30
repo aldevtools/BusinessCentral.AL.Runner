@@ -5,8 +5,8 @@
 //! record reads, row writes of a table with no trigger and no subscriber, a dialog no handler answers, and with no handler bound the
 //! static `Report.RunModal(Id)` and `Report.RunRequestPage(Id)` with a constant id in the modify trigger or a procedure it calls
 //! (cells RunModalStateCleared, RR_N_O_nowrite). Everything else (an event with a subscriber, Validate or `Insert(true)` that runs
-//! a trigger, Codeunit.Run, an interface, a TryFunction, a RecordRef, any other report run) is not read: nothing is saved before the
-//! action, and the edit waits for its next save as in a runner that saves nothing beside the action.
+//! a trigger, Codeunit.Run, an interface, a TryFunction, a RecordRef, a report while a subscriber can substitute it, a dialog
+//! with a handler bound, any other report run) is not read: nothing is saved before the action, and the edit waits for its next save as in a runner that saves nothing beside the action.
 
 use super::*;
 use crate::effects::class_method;
