@@ -90,8 +90,8 @@ part with parts of its own	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_
 hidden part	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 host is itself a part or a request page	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 close call	left open at test end	corpus-pr2985:"LT MXR Close Routes"/LeftCard_2_Read
-repeater of the page at GetRecord after a part error or veto	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (host 1, a Card without a repeater, no changed value)
-repeater of the page at GetRecord after a part error or veto	yes	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (BC gives another row than the current one)
+repeater of the page at GetRecord after a part error or veto	no	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (host 1, a Card: the current row; no changed value)
+repeater of the page at GetRecord after a part error or veto	yes	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V, PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (host 5, a List: another row; refused)
 what ended the OK, at GetRecord	trigger false, no error or veto shown	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (main's answer kept, wrong with a repeater: runner issue 12511)
-what ended the OK, at GetRecord	part or subscriber error	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (refused)
-what ended the OK, at GetRecord	subscriber veto	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_R (refused)
+what ended the OK, at GetRecord	part or subscriber error	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_TS_MH, PageLookup_SA_MH, PageLookup_SR_MH (refused with a repeater, current row without)
+what ended the OK, at GetRecord	subscriber veto	corpus-pr2985:"LT MXS Close Matrix"/PageLookup_V (refused with a repeater, current row without)

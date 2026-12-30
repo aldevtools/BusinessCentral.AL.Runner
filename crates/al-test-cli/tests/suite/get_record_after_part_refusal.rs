@@ -1,6 +1,6 @@
-//! Page.GetRecord after a part ended a ModalPageHandler's OK (al-vm `pages/page_get_record.rs`): a refusal after a part's
-//! error, a subscriber's error or a subscriber's veto. BC hands back another row there on a page with a repeater (runner
-//! issue 12511), and nobody measured a page without one.
+//! Page.GetRecord after a part ended a ModalPageHandler's OK (al-vm `pages/page_get_record.rs`): the row the page is on,
+//! and a refusal on a page with a repeater after a part's error, a subscriber's error or a subscriber's veto. BC hands
+//! back another row there (runner issue 12511).
 
 use al_test_cli::report::Outcome;
 use al_testkit::outcomes_in;
@@ -81,9 +81,7 @@ codeunit 50102 "GR Tests"
     [Test] [HandlerFunctions('HList')] procedure List_RefuseThenSubscriberRaisesEmpty() begin List('refuseempty'); end;
     [Test] [HandlerFunctions('HList')] procedure List_RefuseThenSubscriberVetoes() begin List('refuseveto'); end;
     [Test] [HandlerFunctions('HCard')] procedure Card_Refuse() begin Card('refuse'); end;
-    [Test] [HandlerFunctions('HCardChanged')] procedure Card_RaiseChanged() begin Card('raise'); end;
-    [ModalPageHandler] procedure HCardChanged(var P: TestPage "GR Card")
-    begin P.GoToKey(4); P.Name.SetValue('x'); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
+    [Test] [HandlerFunctions('HCard')] procedure Card_RefuseThenSubscriberRaises() begin Card('refuseraise'); end;
     [ModalPageHandler] procedure HList(var P: TestPage "GR List")
     begin P.GoToKey(4); asserterror begin P.OK().Invoke(); Error('returned'); end; end;
     [ModalPageHandler] procedure HCard(var P: TestPage "GR Card")
@@ -93,16 +91,18 @@ codeunit 50102 "GR Tests"
 "#;
 
 #[test]
-fn get_record_is_refused_after_a_part_error_or_veto_ended_the_ok() {
+fn get_record_is_refused_only_on_a_repeater_page_after_a_part_error_or_veto() {
     let outcomes = outcomes_in(SRC, "GR Tests");
     assert_eq!(outcomes.len(), 12);
     let mut wrong = Vec::new();
     for (name, outcome) in outcomes {
-        // A trigger's false answer, alone or followed by what the handler never sees, keeps main's answer.
-        let refused = !matches!(
-            name.as_str(),
-            "List_Refuse" | "Card_Refuse" | "List_RefuseThenSubscriberRaisesEmpty" | "List_RefuseThenSubscriberVetoes"
-        );
+        // A Card keeps the current row. On a List a trigger's false answer, alone or followed by what the handler never
+        // sees, keeps main's answer too.
+        let refused = name.starts_with("List_")
+            && !matches!(
+                name.as_str(),
+                "List_Refuse" | "List_RefuseThenSubscriberRaisesEmpty" | "List_RefuseThenSubscriberVetoes"
+            );
         let ok = if refused {
             matches!(&outcome, Outcome::NotRun(why) if format!("{why:?}").contains("GetRecord"))
         } else {

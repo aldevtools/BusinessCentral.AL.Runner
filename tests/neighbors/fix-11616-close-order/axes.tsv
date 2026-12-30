@@ -31,5 +31,5 @@ hidden part	cells	no
 host is itself a part or a request page	cells	no
 declared PageType omitted	no-shape	a page that declares no PageType is a Card, the gate reads it as one
 app of a part or subscriber	no-shape	the gate does not read the app (CLAUDE.md rule 3)
-repeater of the page at GetRecord after a part error or veto	no-shape	GetRecord refuses with and without one, the gate does not read it
+repeater of the page at GetRecord after a part error or veto	cells	no
 what ended the OK, at GetRecord	cells	trigger false, no error or veto shown

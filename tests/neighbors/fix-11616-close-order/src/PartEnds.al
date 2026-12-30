@@ -206,7 +206,7 @@ codeunit 78751 "NPC End Tests"
             Error('row %1', Row.Id);
     end;
 
-    // Refused after a part's error on a page without a repeater too. Main does not run it.
+    // A page without a repeater keeps the row it is on. Main does not run it; no cell measures the handler's changed value.
     [Test]
     [HandlerFunctions('PickCard')]
     procedure GetRecord_CardAfterRaise()
@@ -218,6 +218,35 @@ codeunit 78751 "NPC End Tests"
         Card.LookupMode(true);
         Card.RunModal();
         Card.GetRecord(Row);
+        if Row.Id <> 2 then
+            Error('row %1', Row.Id);
+    end;
+
+    // The Card twin of GetRecord_AfterRefusalThenSubscriberRaise. Main passes it, so the head must too.
+    [Test]
+    [HandlerFunctions('PickCardUnchanged')]
+    procedure GetRecord_CardAfterRefusalThenSubscriberRaise()
+    var
+        Card: Page "NPC End Card";
+        Row: Record "NPC End Row";
+    begin
+        Arm('refuseraise');
+        Card.LookupMode(true);
+        Card.RunModal();
+        Card.GetRecord(Row);
+        if Row.Id <> 2 then
+            Error('row %1', Row.Id);
+    end;
+
+    [ModalPageHandler]
+    procedure PickCardUnchanged(var Card: TestPage "NPC End Card")
+    begin
+        Card.GoToKey(2);
+        asserterror
+        begin
+            Card.OK().Invoke();
+            Error('returned');
+        end;
     end;
 
     [ModalPageHandler]
