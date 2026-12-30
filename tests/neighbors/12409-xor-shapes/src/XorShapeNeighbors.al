@@ -863,7 +863,49 @@ page 60524 "XS DocumentSource"
         VarText: Text[30];
 }
 
-page 60525 "XS TwoFields"
+page 60525 "XS FactBoxGroup"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(FactBoxes)
+        {
+            group(Grp)
+            {
+                field(Ctl; VarText) { ApplicationArea = All; Enabled = VarA xor VarB; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarText: Text[30];
+}
+
+page 60526 "XS TwoFields"
 {
     PageType = Card;
 
@@ -903,7 +945,7 @@ page 60525 "XS TwoFields"
         VarText: Text[30];
 }
 
-page 60526 "XS BasicEnabledSource"
+page 60527 "XS BasicEnabledSource"
 {
     PageType = Card;
     SourceTable = "XS Row";
@@ -944,7 +986,7 @@ page 60526 "XS BasicEnabledSource"
         VarText: Text[30];
 }
 
-page 60527 "XS WithOr"
+page 60528 "XS WithOr"
 {
     PageType = Card;
     SourceTable = "XS Row";
@@ -1183,6 +1225,15 @@ codeunit 60599 "XS Tests"
     procedure DocumentWithSource()
     var
         P: TestPage "XS DocumentSource";
+    begin
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure GroupInFactBoxes()
+    var
+        P: TestPage "XS FactBoxGroup";
     begin
         P.OpenEdit();
         P.Close();

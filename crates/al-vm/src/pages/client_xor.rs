@@ -100,7 +100,8 @@ impl Session {
 
     /// The `xor` property of the one field of page `st`. Measured for every property (pages 89780-89783, `base`): a
     /// TestPage's OpenEdit of a Card with no source table, one field directly in the content area with
-    /// `ApplicationArea = All`, one action with OnAction, and OnOpenPage `A := true` for the expression `A xor B`. Each
+    /// `ApplicationArea = All`, one action with OnAction (none on HideValue's),
+    /// and OnOpenPage `A := true` for the expression `A xor B`. Each
     /// fact of the page varied by itself (pages 89920-89935 for Editable; XorCtl_* for Visible, Enabled, Editable and
     /// HideValue): a source table (0, 1, 2 and 5 rows) or a temporary one; a Document; a field in a group; a List repeater;
     /// OpenView and OpenNew; no action. For Editable alone also: `ApplicationArea = Basic`; two actions; the other forms
@@ -222,9 +223,11 @@ impl Session {
             }
             _ => forms && actions.len() <= 1,
         };
+        // A field in area(FactBoxes) keeps main's way but where main answered it: `base`, and an Editable.
+        let in_factbox = !c.factbox || editable || (base && prop != "hidevalue");
         let measured = (base || (message.is_some() && varied))
+            && in_factbox
             && placed
-            // No cell has a field in area(FactBoxes) (no parent either): main answers it as one in the content area; kept.
             && others_are_actions
             && measured_props
             && c.owner.is_none()
