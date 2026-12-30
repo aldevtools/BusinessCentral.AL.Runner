@@ -42,6 +42,12 @@ page 63229 "NW Paren Page"
         with (CurrPage.Held) do
             R := Four();
     end;
+
+    // Same name as the member of the subject, so that main compiles the app.
+    local procedure Four(): Integer
+    begin
+        exit(40);
+    end;
 }
 
 codeunit 63235 "NW Paren Tests"
@@ -55,6 +61,11 @@ codeunit 63235 "NW Paren Tests"
     begin
         if Got <> Expected then
             Error('got %1, want %2', Got, Expected);
+    end;
+
+    // Same name as the member of the list, so that main compiles the app.
+    local procedure Add(Value: Text)
+    begin
     end;
 
     local procedure Make(): Codeunit "NW Paren"
