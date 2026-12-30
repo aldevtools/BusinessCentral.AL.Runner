@@ -5,10 +5,13 @@ publisher kind	Report	corpus:"LT EER Rows"/EER_ReportExtIntegration_SameApp
 access modifier	local	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 access modifier	internal	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Internal_Active
 access modifier	public	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Public_Active
+access modifier	protected	corpus-pr3116:"EVT EVR Row Tests"/EventRow_Card_OwnApp_EightEventsActive
 IncludeSender	false	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 IncludeSender	true	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Sender_Active
 subscriber app	other	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 subscriber app	extension	corpus:"LT EER Rows"/EER_TableExtIntegration_SameApp
+subscriber app	friend	corpus-pr3116:"EVT EVR Row Tests"/EventRow_Card_FriendApp_EightEventsActive
+subscriber app	third	corpus-pr3116:"EVT EVR Row Tests"/EventRow_Card_ThirdApp_EightEventsActive
 base object app	extension	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 base object app	other	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XbTable_Local_Active
 base object app	Base Application	corpus-pr2787:"EVT ESX Row Tests"/EventRow_BaseTable_Local_AllParams_Active
@@ -23,11 +26,12 @@ GlobalVarAccess	false	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_A
 GlobalVarAccess	true	NOT MEASURED no cell
 base page type	Card	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaPage_Local_Active
 base page type	List	corpus-pr2787:"EVT ESX Row Tests"/EventRow_BasePage_Local_AllParams_Active
+base page type	ListPart	corpus-pr3116:"EVT EVR Row Tests"/EventRow_ListPart_OwnApp_EightEventsActive
 report extension, other than one app and local	public	NOT MEASURED corpus PR 2787 measures no report extension
-# Standalone apps on a local BC, no corpus case yet (assumption extension-event-row-of-any-app). Comment rows: a data row takes a corpus citation only.
-# Page extension events, 78 subscribers, all fired and all rows alike:
+# Also measured with standalone apps on a local BC (assumption extension-event-row-of-any-app). Comment rows: a data row takes a corpus citation only.
+# 72 page extension rows and 6 protected table extension rows, all fired and all rows alike:
 # base page type	Card, List, ListPart
-# access modifier	local, internal, public, protected (protected also on a table extension)
+# access modifier	local, internal, public, protected
 # IncludeSender	false, true (page extensions)
 # subscriber app	the extension's app, an internalsVisibleTo friend, a third app
 # base object app	the extension's app, another app

@@ -8,6 +8,5 @@ event type	cells	Integration|Business
 skip flags	cells	both false|both true
 manual subscriber	cells	no|yes
 GlobalVarAccess	cells	false
-base page type	cells	Card|List
+base page type	cells	Card|List|ListPart
 report extension, other than one app and local	no-shape	not served: refused as on main
-# ListPart, protected, and IncludeSender on a page event are served too; they are measured on a local BC only (comment rows of probe-facts.tsv).
