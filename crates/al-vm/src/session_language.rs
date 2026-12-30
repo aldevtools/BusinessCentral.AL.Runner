@@ -183,6 +183,11 @@ impl Session {
         Some(set.map_or_else(started_with, |(_, language)| *language))
     }
 
+    /// Whether `GlobalLanguage(n)` replaced the session language while the running report had `language` too.
+    pub(crate) fn report_language_replaced(&self, language: i32) -> bool {
+        self.global_language.replaced_in_report == Some(language)
+    }
+
     /// The languages in which a caption of the app is searched, first one first: the running report's, then the session's.
     /// `Err` where the report variable sets the language (`SaveAs`), and where `GlobalLanguage(n)` replaced the language that the
     /// report had too.

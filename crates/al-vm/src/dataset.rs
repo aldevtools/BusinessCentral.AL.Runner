@@ -473,6 +473,11 @@ pub(crate) struct Dataset {
     root: bool,
     /// The save is `ReportFormat::Pdf`.
     pub pdf: bool,
+    /// The save is `ReportFormat::Xml`.
+    pub xml: bool,
+    /// The language a trigger set is served without a region (`reports/format_region.rs` `language_alone_served`), so
+    /// `language_wants_region` does not refuse the dataset.
+    pub language_alone: bool,
     /// The report's `FormatRegion` property: the `formatRegion` of the top data items and the culture of the columns
     /// (reports/runtime/YReportPropsTests.al:34-148). `None`: the session's en-US.
     pub region: Option<(String, al_builtins::format::Region)>,
@@ -529,6 +534,7 @@ impl Dataset {
                 && matches!(target, crate::reports::SaveTarget::Stream(_))
                 && plain_call,
             pdf: format == "Pdf",
+            xml: format == "Xml",
             region,
             language: (language == 1031).then(|| "de-DE".to_string()),
             ..Self::default()
@@ -965,11 +971,11 @@ impl Dataset {
     /// The bytes of the whole dataset: the byte order mark, the header, the data items.
     pub(crate) fn finish(self, header: &Header) -> Result<Vec<u8>, Signal> {
         debug_assert!(self.open.is_empty());
-        if let Some(why) = self
-            .labels_unpinned
-            .or(self.culture_unpinned)
-            .or(self.language_wants_region)
-        {
+        let mut wants_region = self.language_wants_region;
+        if self.language_alone && wants_region.take().is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        }
+        if let Some(why) = self.labels_unpinned.or(self.culture_unpinned).or(wants_region) {
             return Err(Signal::unsupported(why));
         }
         let mut out = String::new();

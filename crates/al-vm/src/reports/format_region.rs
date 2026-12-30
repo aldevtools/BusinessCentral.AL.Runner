@@ -145,7 +145,13 @@ impl Session {
             Some(Value::Text(t) | Value::Code(t)) if t.as_str() != "en-US" => unsupported(format!(
                 "CurrReport.FormatRegion := '{t}' in a report not started by Run (its formats and dataset in that region are not built)"
             )),
-            Some(Value::Text(_) | Value::Code(_)) => Ok(Value::Null),
+            Some(Value::Text(_) | Value::Code(_)) => {
+                // `en-US` after a language set alone is a pair nobody measured: the dataset keeps its refusal.
+                if let Some(ds) = self.report.dataset.as_mut() {
+                    ds.language_alone = false;
+                }
+                Ok(Value::Null)
+            }
             None if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run)
                 || (self.report.region_property && self.report.region_in_init.is_none()) =>
             {
@@ -178,6 +184,7 @@ impl Session {
         if self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::SaveAs) {
             return Ok(());
         }
+        let alone = self.language_alone_served(n);
         let schema = self.report_schema(running)?;
         let labels = !schema.report().labels.is_empty()
             || schema
@@ -212,6 +219,7 @@ impl Session {
                 .then(|| format!("CurrReport.Language := {n} after the dataset's first data item was written"))
         } else {
             ds.language = target.map(str::to_string);
+            ds.language_alone = alone;
             ds.language_wants_region = (n != 1031 && n != 2067 && target.is_some()).then(|| {
                 format!("the SaveAs dataset after CurrReport.Language := {n} without a FormatRegion set after it (not pinned)")
             });
@@ -250,6 +258,20 @@ fn region_setter_error(t: &str) -> Option<Signal> {
 /// The culture name a dataset writes for language `n` set by a trigger, for the languages pinned only together with a region set
 /// after them (reports/runtime/BdRegionTests.al: :1086 `language="da-DK"`, :1350 `es-ES` for 1034, :1388 `en-GB`, :1422 `nl-NL`,
 /// :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
+impl Session {
+    /// Whether `CurrReport.Language := n` with no FormatRegion is served here: session en-US and a language measured alone
+    /// (corpus PR 2444 "LT RLN Tests" RLN_Alone{SaveAs,Run}_*, corpus PR 3091 "Test Report Language Scope") in a SaveAs Xml or
+    /// Pdf, in OnInitReport, or in an Execute (composed with the 2067 Execute cell).
+    pub(crate) fn language_alone_served(&self, n: i32) -> bool {
+        let start = match self.report.report_preview_pinned.last() {
+            Some(ReportStart::SaveAs) => self.report.dataset.as_ref().is_some_and(|d| d.xml || d.pdf),
+            Some(ReportStart::Execute | ReportStart::Init) => true,
+            _ => false,
+        };
+        start && self.global_language() == 1033 && matches!(n, 1031 | 2057 | 3079) && !self.report_language_replaced(n)
+    }
+}
+
 fn language_culture(n: i32) -> Option<&'static str> {
     Some(match n {
         1030 => "da-DK",

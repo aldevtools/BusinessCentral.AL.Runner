@@ -131,6 +131,10 @@ impl al_builtins::format::FormatCtx for Session {
                     && self.report.report_preview_pinned.last() != Some(&ReportStart::Run)
                     && !self.region_language_pinned_for(n) =>
             {
+                if self.language_alone_served(n) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+                    return None;
+                }
                 Some(format!(
                     "after CurrReport.Language := {n} in a report not started by Run (the formats in that language are not built)"
                 ))
