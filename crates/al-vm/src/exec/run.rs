@@ -619,6 +619,7 @@ impl Session {
                 self.restore_language_set_by_call(language_before);
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
+                self.close_page_of_read_denial(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
