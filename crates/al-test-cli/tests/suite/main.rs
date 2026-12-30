@@ -130,6 +130,7 @@ mod group1_runtime_reads;
 mod handed_card_row;
 mod held_page_part_after_close;
 mod held_row_read_neighbors;
+mod hidden_part_update;
 mod http_handlers;
 mod http_windows_auth;
 mod inconsistent_at_test_end;
