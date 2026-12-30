@@ -134,7 +134,8 @@ fn preview_shown(
 }
 
 /// Whether a cell has the declaration where an extension of another app than the report adds the rendering layouts
-/// (corpus pull request 3053, codeunit 98354). The cells of [`preview_shown`]'s rule are of one app.
+/// (corpus pull request 3053, codeunit 98354). The cells of [`preview_shown`]'s rule are of one app, and of extensions
+/// in another app that have a layout property (standalone apps, `tests/neighbors/reportext-layouts-12412/`).
 fn cell_of_another_app(own: &OwnLayouts, all: &[&str], ext_rendering: &[&str]) -> bool {
     let only = |kind| all.iter().all(|k| *k == kind);
     let added = |kind| ext_rendering.iter().all(|k| *k == kind);

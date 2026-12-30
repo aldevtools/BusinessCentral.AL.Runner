@@ -75,6 +75,55 @@ report 50403 "RLN Other NoFile"
     dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
 }
 
+// Review round 6: reports that another app extends with a layout property. DefaultLayout without a layout file.
+report 50411 "RLN DR ExtRdlc"
+{
+    DefaultLayout = RDLC;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+report 50412 "RLN DR ExtWord"
+{
+    DefaultLayout = RDLC;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+report 50413 "RLN DR ExtExcel"
+{
+    DefaultLayout = RDLC;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+report 50414 "RLN DW ExtRdlc"
+{
+    DefaultLayout = Word;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+report 50415 "RLN DW ExtWord"
+{
+    DefaultLayout = Word;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+report 50416 "RLN DW ExtExcel"
+{
+    DefaultLayout = Word;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+report 50417 "RLN No ExtRdlc"
+{
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
+report 50418 "RLN Excel ExtRdlc"
+{
+    DefaultLayout = Excel;
+    ExcelLayout = './l/b418.xlsx';
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+}
+
 // The base report of another app, as the document reports of the Base Application: a request page with SaveValues, a rendering
 // section with several layouts, a Word default.
 report 50400 "RLN Other App"

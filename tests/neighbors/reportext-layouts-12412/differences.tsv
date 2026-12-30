@@ -108,3 +108,17 @@ RLN Preview Tests::ExcelDefault_SplitExecute	ASSUMED report-extension-layout-pro
 RLN Preview Tests::ExcelDefault_SplitRun	ASSUMED report-extension-layout-properties
 RLN Preview Tests::Preview_RunModal	ASSUMED report-extension-layout-properties
 RLN Preview Tests::Preview_TwoKinds	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::OtherAppDefaultRdlcNoFile_ExtPropertyRdlc	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::OtherAppDefaultRdlcNoFile_ExtPropertyWord	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::OtherAppDefaultRdlcNoFile_ExtPropertyExcel	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::OtherAppDefaultWordNoFile_ExtPropertyRdlc	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::OtherAppDefaultWordNoFile_ExtPropertyWord	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::OtherAppDefaultWordNoFile_ExtPropertyExcel	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::OtherAppNoLayout_ExtPropertyRdlc	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::OtherAppDefaultExcel_ExtPropertyRdlc	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::DefaultExcel_ExtRenderingRdlc	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::DefaultExcel_OwnRdlcProperty	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::DefaultExcel_ExtPropertyRdlc	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::DefaultExcel_ExtRenderingWord	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::DefaultExcel_OwnWordProperty	ASSUMED report-extension-layout-properties
+RLN Preview R6 Tests::DefaultExcel_ExtPropertyWord	ASSUMED report-extension-layout-properties

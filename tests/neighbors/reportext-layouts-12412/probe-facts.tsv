@@ -85,4 +85,7 @@ excel: route	variable RunModal	corpus-pr3053:"XLP Excel Default Tests"/NoRequest
 preview: declaration of one app	RDLC default kind with an RDLC layout	corpus-pr3053:"XLP Preview Tests"/DefaultRdlcNoFile_ExtRenderingRdlc_VarRun
 preview: declaration of one app	RDLC default kind without an RDLC layout	corpus-pr3053:"XLP Preview Tests"/DefaultRdlcNoFile_ExtRenderingWord_VarRun
 preview: declaration of one app	Word default kind	corpus-pr3053:"XLP Preview Tests"/DefaultWordNoFile_ExtRenderingWord_VarRun
-preview: declaration of one app	Excel default kind	corpus-pr3053:"XLP Preview Tests"/DefaultExcel_ExtRenderingExcel_VarRunModal
+preview: declaration of one app	Excel default kind	corpus-pr3053:"XLP Preview Tests"/OwnExcelExtRenderingExcel_VarRun
+# Review round 6, standalone apps on a local BC (the 28 series, minor 5), no corpus test: tests of "RLN Preview R6 Tests".
+# A layout property of an extension in another app (21 cells), and DefaultLayout = Excel next to an RDLC or Word layout
+# (7 cells): Visible = Yes exactly for an RDLC default kind with an RDLC layout, the four starts alike.
