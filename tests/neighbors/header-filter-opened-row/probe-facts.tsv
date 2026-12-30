@@ -62,7 +62,6 @@ save calls on the modal sheet	Update(false)	corpus-pr3099:"LT ORP Tests"/Group2M
 save calls on the modal sheet	Update(true)	corpus-pr3099:"LT ORP Tests"/Group2SaveModal03_EmptyBack
 key order	descending or another key	NOT MEASURED no cell
 move after the filter	test moves	corpus-pr3099:"LT ORM Tests"/First03_RowsBelow
-value read before the SetValue	none	corpus-pr3099:"LT ORM Tests"/NoRead03_RowKept
 filter value	alternatives	corpus-pr3099:"LT ORM Tests"/RangeOrValue03
 rows in the view	22	corpus-pr3099:"LT ORM Tests"/RowCount22_EmptyBack
 page handle	Trap	corpus-pr3099:"LT ORT Tests"/TrapList03_AllMoves
