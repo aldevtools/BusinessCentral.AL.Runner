@@ -22,7 +22,7 @@ Four groups of entry points are added. They replace the lists of refused entry p
 | Execute by id, empty parameters | `Report.Execute(Id, '')` | S11_Execute |
 | SaveAsXml of the handler | under RunModal | S13_RunModalPageSaveAsXml |
 
-
+## Context
 
 A report extension can introduce a data item. A downstream extension in an app
 that depends on its owner can refer to that item. The neutral repro in runner
