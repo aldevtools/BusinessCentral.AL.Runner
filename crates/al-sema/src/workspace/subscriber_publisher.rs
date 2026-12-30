@@ -500,6 +500,39 @@ mod tests {
         }
     }
 
+    /// corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_TwinName_CodeunitWithTheReportIdIsThePublisher: `Report::Rep`
+    /// under ObjectType Codeunit is the codeunit with the report's id, not the codeunit `Rep`. The own word, a word no cell
+    /// measures (Query), a number after the word and a report whose id no codeunit has keep the lookup by name.
+    #[test]
+    fn a_constant_with_another_kinds_word_is_only_an_id() {
+        let objects = "codeunit 10 Pub { }\ncodeunit 20 Rep { }\ncodeunit 30 Alone { }\nreport 10 Rep { }\n\
+                       report 40 Alone { }\nquery 10 Rep { }\n";
+        let ws = Workspace::load_apps(
+            vec![app("s", &[], &[("s.al", objects)])],
+            vec![AppKind::Workspace],
+            &Default::default(),
+        );
+        let codeunit = |id: u32| {
+            let found = ws
+                .objects
+                .iter()
+                .position(|o| o.kind == ObjKind::Codeunit && o.id == Some(id));
+            found.unwrap() as u32
+        };
+        for (word, name, want) in [
+            ("Report", "Rep", PublisherRef::ByConstant(codeunit(10))),
+            ("report", "Rep", PublisherRef::ByConstant(codeunit(10))),
+            ("Codeunit", "Rep", PublisherRef::Only(codeunit(20))),
+            ("Query", "Rep", PublisherRef::Only(codeunit(20))),
+            ("Report", "10", PublisherRef::Only(codeunit(10))),
+            ("Report", "Alone", PublisherRef::Only(codeunit(30))),
+        ] {
+            let sub = Subscription { word, ..PING };
+            let got = ws.subscriber_publisher(0, ObjKind::Codeunit, &[name.to_string()], &sub);
+            assert_eq!(got, want, "{word}::{name}");
+        }
+    }
+
     /// Twin access cells, corpus PR 2560: beyond the pin, so through the assumption.
     #[test]
     fn a_qualified_name_in_a_file_without_a_namespace_picks_the_named_twin() {

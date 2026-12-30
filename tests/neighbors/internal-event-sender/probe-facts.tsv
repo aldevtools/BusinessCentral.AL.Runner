@@ -19,15 +19,27 @@ event type	Integration	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_
 event type	Business	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Business_Active
 skip flags	both false	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 skip flags	both true	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_SkipFlags_Active
-skip flags	mixed	NOT MEASURED no cell has one flag true and one false
-manual subscriber	no	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
-manual subscriber	yes	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Manual_Active
+skip flags	mixed	NOT MEASURED in the corpus; a standalone app on a local BC did (last lines)
+subscriber codeunit	plain	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
+subscriber codeunit	manual	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Manual_Active
+subscriber codeunit	SingleInstance	corpus-pr3117:"EVT EPK Row Tests"/EventRow_DocumentPage_Sender_SingleInstance_Active
+subscriber codeunit	manual and SingleInstance	NOT MEASURED no cell
+base of a business event	Table	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Business_Active
+base of a business event	Page	NOT MEASURED no cell
 GlobalVarAccess	false	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 GlobalVarAccess	true	NOT MEASURED no cell
 base page type	Card	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaPage_Local_Active
 base page type	List	corpus-pr2787:"EVT ESX Row Tests"/EventRow_BasePage_Local_AllParams_Active
 base page type	ListPart	corpus-pr3116:"EVT EVR Row Tests"/EventRow_ListPart_OwnApp_EightEventsActive
-report extension, other than one app and local	public	NOT MEASURED corpus PR 2787 measures no report extension
+base page type	Document	corpus-pr3117:"EVT EPK Row Tests"/EventRow_DocumentPage_Local_Plain_Active
+base page type	Worksheet	corpus-pr3117:"EVT EPK Row Tests"/EventRow_WorksheetPage_Local_Plain_Active
+base page type	ListPlus	corpus-pr3117:"EVT EPK Row Tests"/EventRow_ListPlusPage_Local_Plain_Active
+base page type	CardPart	corpus-pr3117:"EVT EPK Row Tests"/EventRow_CardPartPage_Local_Plain_Active
+base page type	StandardDialog	corpus-pr3117:"EVT EPK Row Tests"/EventRow_StandardDialogPage_Local_Plain_Active
+base page type	NavigatePage	corpus-pr3117:"EVT EPK Row Tests"/EventRow_NavigatePagePage_Local_Plain_Active
+base page type	not stated	NOT MEASURED no cell
+ProcessingOnly of a base report	true	corpus-pr3117:"EVT EPK Row Tests"/EventRow_Report_Local_Plain_Active
+ProcessingOnly of a base report	not stated	NOT MEASURED in the corpus; a local BC gives the same row for a report without a layout, a report with a layout has no cell
 # Also measured with standalone apps on a local BC (assumption extension-event-row-of-any-app). Comment rows: a data row takes a corpus citation only.
 # 72 page extension rows and 6 protected table extension rows, all fired and all rows alike:
 # base page type	Card, List, ListPart
@@ -36,3 +48,6 @@ report extension, other than one app and local	public	NOT MEASURED corpus PR 278
 # subscriber app	the extension's app, an internalsVisibleTo friend, a third app
 # base object app	the extension's app, another app
 # Pairwise, not the full cross product.
+# Standalone cells next to corpus PR 3117, alike:
+# base page type	RoleCenter, ConfirmationDialog, HeadlinePart
+# skip flags	mixed
