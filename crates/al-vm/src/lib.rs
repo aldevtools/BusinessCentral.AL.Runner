@@ -47,6 +47,7 @@ mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
 mod storage_kind;
+pub use holder_watch::Changer;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
@@ -135,6 +136,7 @@ mod flowfields;
 mod geturl;
 mod globaltriggers;
 pub mod group1_sessions;
+mod holder_watch;
 mod hostvalues;
 mod http;
 mod http_prompt;
@@ -2780,6 +2782,7 @@ impl Session {
             serial: self.calls_made,
         });
         self.profile_enter(object, routine, false);
+        let other_app = self.events.raise_watch.is_some() && self.holder_frame_enter(object, routine);
         if self.capture.is_some() {
             self.cap_enter_frame(object, routine, r, &frame.locals);
         }
@@ -2823,6 +2826,9 @@ impl Session {
             self.add_leaving_frame(e, object, top);
         }
         self.profile_leave();
+        if other_app {
+            self.holder_frame_leave();
+        }
         self.call_stack.pop();
         if let Some(scope) = test_scope {
             self.coverage_leave(scope);

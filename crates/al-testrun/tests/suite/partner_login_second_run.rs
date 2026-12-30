@@ -48,6 +48,108 @@ const PARTNER: &str = "table 60900 Other { fields { field(1; No; Code[20]) { } }
 
 const INSTALL: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }";
 
+/// More of the app of [`PARTNER`]: a second login subscriber that fills a holder per way another app can change one, and
+/// then takes that way. `Asked` is changed by none of its own app's code.
+const MORE_HOLDERS: &str = "table 60902 Row { fields { field(1; No; Integer) { } field(2; T; Text[10]) { } } }
+    interface IWay { procedure Go(); }
+    enum 60903 Way implements IWay { Extensible = true; value(0; Own) { Implementation = IWay = \"Own Way\"; } }
+    codeunit 60904 \"Own Way\" implements IWay { procedure Go() begin end; }
+    codeunit 60905 \"By Modify\" { SingleInstance = true; var From: Text; O: Record Other;
+        procedure Add(Who: Text) begin From += Who; end; procedure Get(): Text begin exit(From); end; }
+    codeunit 60906 \"By Event\" { SingleInstance = true; var From: Text; O: Record Other;
+        procedure Add(Who: Text) begin From += Who; end; procedure Get(): Text begin exit(From); end; }
+    codeunit 60907 \"By Interface\" { SingleInstance = true; var From: Text; O: Record Other;
+        procedure Add(Who: Text) begin From += Who; end; procedure Get(): Text begin exit(From); end; }
+    codeunit 60908 \"Asked\" { SingleInstance = true; var From: Text; O: Record Other;
+        procedure Add(Who: Text) begin From := Who; end; procedure Get(): Text begin exit(From); end; }
+    codeunit 60909 MoreLogin {
+        [IntegrationEvent(false, false)] local procedure OnMore() begin end;
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
+        local procedure L() var M: Codeunit \"By Modify\"; E: Codeunit \"By Event\"; I: Codeunit \"By Interface\"; R: Record Row;
+            W: Interface IWay; N: Integer;
+        begin
+            M.Add('login'); E.Add('login'); I.Add('login');
+            R.No := 1; if R.Insert() then; R.T := 'x'; R.Modify();
+            OnMore();
+            foreach N in Enum::Way.Ordinals() do begin W := Enum::Way.FromInteger(N); W.Go(); end;
+        end; }";
+
+/// The subscribers and the interface code of the app under test that change the holders of [`MORE_HOLDERS`].
+const OTHER_APP: &str = "enumextension 60940 MoreWay extends Way { value(60940; Mine) { Implementation = IWay = \"My Way\"; } }
+    codeunit 60941 \"My Way\" implements IWay { procedure Go() var I: Codeunit \"By Interface\"; begin I.Add('other'); end; }
+    codeunit 60942 Subs {
+        [EventSubscriber(ObjectType::Table, Database::Row, 'OnAfterModifyEvent', '', false, false)]
+        local procedure Modified(var Rec: Record Row) var M: Codeunit \"By Modify\"; begin M.Add('other'); end;
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::MoreLogin, 'OnMore', '', false, false)]
+        local procedure More() var E: Codeunit \"By Event\"; begin E.Add('other'); end;
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+        local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+        var A: Codeunit Asked; begin if TableId = Database::Row then A.Add('asked'); end; }";
+
+/// The ways of [`MORE_HOLDERS`]: the holder and a test name.
+const WAYS: [(&str, &str); 3] = [("By Modify", "M"), ("By Event", "E"), ("By Interface", "I")];
+
+fn reads(name: &str, before: &str, holder: &str, want: &str) -> String {
+    format!(
+        "[Test] procedure {name}() var L: Codeunit Lazy; H: Codeunit \"{holder}\"; R: Record Row;
+        begin {before} if H.Get() <> '{want}' then Error('from %1', H.Get()); end;"
+    )
+}
+
+// Whatever way another app's code gets to change a holder its own app's login subscriber filled, no probe has it: the
+// first refusal stands. A holder that only another app's setup subscriber changed is served (corpus issue 3110).
+#[test]
+fn a_holder_another_app_changed_during_the_login_keeps_the_first_refusal() {
+    let tests: String = (WAYS.iter())
+        .map(|(holder, name)| reads(name, "", holder, "loginother"))
+        .collect();
+    let tests = format!(
+        "{OTHER_APP} codeunit 60951 A {{ Subtype = Test; {tests} {} {} }}",
+        reads("OnlyAsked", "", "Asked", "asked"),
+        reads_lazy("OwnApp", "")
+    );
+    let (rows, without) = both(&tests, &RunOptions::default());
+    for (_, test) in WAYS {
+        kept(&rows, &without, test);
+    }
+    taken(&rows, "OnlyAsked");
+    taken(&rows, "OwnApp");
+}
+
+// Without the other app's code the same holders are their own app's.
+#[test]
+fn a_holder_only_its_own_app_changed_comes_from_the_second_run() {
+    let tests: String = (WAYS.iter())
+        .map(|(holder, name)| reads(name, "", holder, "login"))
+        .collect();
+    let (rows, _) = both(
+        &format!("codeunit 60951 A {{ Subtype = Test; {tests} }}"),
+        &RunOptions::default(),
+    );
+    for (_, test) in WAYS {
+        taken(&rows, test);
+    }
+}
+
+// The second run refuses what the first one refuses for another reason than a holder it serves.
+#[test]
+fn a_test_that_reads_a_served_holder_and_then_a_refused_one_keeps_the_first_result() {
+    let lazy = "if L.Get() = '' then;";
+    let tests: String = (WAYS.iter())
+        .map(|(holder, name)| reads(name, lazy, holder, "loginother"))
+        .collect();
+    let tests = format!(
+        "{OTHER_APP} codeunit 60951 A {{ Subtype = Test; {tests} {} {} }}",
+        reads("TableAfter", &format!("{lazy} if R.FindFirst() then;"), "Lazy", "ask"),
+        reads_lazy("OwnApp", "")
+    );
+    let (rows, without) = both(&tests, &RunOptions::default());
+    for test in ["M", "E", "I", "TableAfter"] {
+        kept(&rows, &without, test);
+    }
+    taken(&rows, "OwnApp");
+}
+
 /// The body of a test that reads the holder and then runs `more`.
 fn reads_lazy(name: &str, more: &str) -> String {
     format!(
@@ -65,7 +167,7 @@ fn run(login: Login, tests: &str, opts: &RunOptions) -> Rows {
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
             app("main", &["dep2"], &format!("{INSTALL}\n{tests}")),
-            app("dep2", &["dep"], PARTNER),
+            app("dep2", &["dep"], &format!("{PARTNER}\n{MORE_HOLDERS}")),
             app("dep", &[], &sys(login)),
         ],
         vec![Workspace, Dependency, Dependency],

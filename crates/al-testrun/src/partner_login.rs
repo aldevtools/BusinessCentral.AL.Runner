@@ -95,7 +95,7 @@ struct Change {
     outside_only: bool,
     /// [`kept`] judged it a setup-ask cache fill (`login_ask_cache::changed_in_own_ask`).
     in_ask: bool,
-    /// Only code of the codeunit's own app changed it ([`By::own_app_only`]).
+    /// [`By::own_app_only`].
     own_app: bool,
 }
 
@@ -121,6 +121,30 @@ pub(crate) struct By<'a> {
     /// Where the watch first saw the codeunit's instance and the subscriber running there (al-vm `WatchNotes::made`);
     /// `None` when the session held it before this subscriber ran.
     pub made: Option<&'a (String, Option<(usize, usize)>)>,
+    /// Whose code changed it (al-vm `WatchNotes::changers`); `None` for a codeunit that is not one of [`own_holders`].
+    pub changers: Option<&'a BTreeSet<al_vm::Changer>>,
+}
+
+/// The SingleInstance codeunits of app `app`, with all their globals, and the other apps whose code can name them: those
+/// that depend on it (al-vm `Session::watch_holders`).
+fn own_holders(lowered: &Lowered, session: &Session, app: u32) -> (Singles, BTreeSet<u32>) {
+    let program = &lowered.program;
+    let single = |o: &usize| {
+        let obj = &program.objects[*o];
+        obj.app == app
+            && obj.is_kind(al_ir::ObjKind::Codeunit)
+            && al_ir::ObjectFacts::of_properties(&obj.properties).single_instance
+    };
+    let holders = (0..program.objects.len()).filter(single);
+    let depends = |a: u32| (session.engine.events.apps).answer(|graph| graph.depends(a as usize, app as usize));
+    (
+        holders
+            .map(|o| (o, (0..program.objects[o].globals.len()).collect()))
+            .collect(),
+        (0..program.apps.len() as u32)
+            .filter(|&a| a != app && depends(a))
+            .collect(),
+    )
 }
 
 /// The routines `notes` holds for global `g`.
@@ -129,16 +153,13 @@ fn routines(notes: Option<&BTreeMap<usize, BTreeSet<(usize, usize)>>>, g: usize)
 }
 
 impl By<'_> {
-    /// Whether the subscriber, and every setup-ask and insert-event subscriber that changed SingleInstance codeunit `memo`
-    /// while it ran, is of the codeunit's own app.
+    /// Whether SingleInstance codeunit `memo` is of the subscriber's app and no other app's code changed it while the
+    /// subscriber ran, whatever way that code was reached; or only setup subscribers of other apps did, and no code of its
+    /// own app: BC's login makes the same asks (one standalone run, no corpus case: corpus issue 3110).
     fn own_app_only(&self, lowered: &Lowered, memo: usize) -> bool {
-        let app_of = |o: usize| lowered.program.objects[o].app;
-        let raised = [self.askers, self.inserters].into_iter().flatten();
-        self.app == app_of(memo)
-            && raised
-                .flat_map(BTreeMap::values)
-                .flatten()
-                .all(|r| app_of(r.0) == self.app)
+        use al_vm::Changer::{OtherSetupSubscriber, Own};
+        let by = |who| self.changers.is_some_and(|c| c.iter().eq([&who]));
+        self.app == lowered.program.objects[memo].app && (by(Own) || by(OtherSetupSubscriber))
     }
 
     /// Where global `g` changed; empty for a codeunit or global the watch did not stamp.
@@ -357,6 +378,8 @@ pub(crate) fn raise(
         let mut at = s.left_stamp();
         for sub in order {
             s.watch_global_trigger_changes(watched.clone());
+            let (holders, others) = own_holders(lowered, s, lowered.program.objects[sub.0].app);
+            s.watch_holders(holders, others);
             let raised = s.raise_to(po, pr, &[sub]);
             let raises = s.take_global_trigger_changes();
             raised?;
@@ -400,6 +423,7 @@ pub(crate) fn raise(
                 nested_by: raises.nested_by.get(o),
                 inserters: raises.inserters.get(o),
                 made: raises.made.get(o),
+                changers: raises.changers.get(o),
             };
             let verdict = kept(lowered, session, step, *o, &by, singles.len(), earlier);
             earlier.push(Change {
