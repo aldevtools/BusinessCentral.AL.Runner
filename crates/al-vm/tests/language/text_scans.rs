@@ -73,10 +73,7 @@ fn appending_to_a_text_builder_does_not_count_the_whole_text_each_time() {
     let before = al_builtins::text::unit_counts();
     let got = al_testkit::run_in(src, "C", "F");
     let counts = al_builtins::text::unit_counts() - before;
-    assert!(
-        matches!(&got, Ok(Value::Text(t)) if *t == "3000,4096"),
-        "{got:?}"
-    );
+    assert!(matches!(&got, Ok(Value::Text(t)) if *t == "3000,4096"), "{got:?}");
     assert!(counts < 100, "{counts} full counts for 3000 appends");
 }
 
