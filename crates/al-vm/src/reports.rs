@@ -2480,6 +2480,7 @@ impl Session {
         };
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
+        let plain_call = parameters.is_empty() && record_ref.is_none();
         let mut kind = dataset::SaveKind::of(schema.report(), id, &format, &target, &parameters, record_ref.is_some());
         if matches!(kind, dataset::SaveKind::WordPdfRecordRef)
             && !self.word_pdf_input(schema.object, schema.report(), record_ref)
@@ -2688,60 +2689,6 @@ impl Session {
         match args[4] {
             Value::Integer(n) => Ok(n),
             ref other => unsupported(format!("SubstituteReport set NewReportId to {}", other.describe())),
-        }
-    }
-
-    /// Raises `OnDocumentReady(ObjectId, ObjectPayload, DocumentStream, var TargetStream, var Success)` once the Xml
-    /// dataset is made, and answers what a subscriber that set Success wrote to TargetStream: SaveAs saves that instead of
-    /// the dataset (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second). ObjectId is the report that ran (corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport) and Success is false on entry
-    /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
-    /// without Success.
-    /// `made`: a document `report_save::document_ready` serves. Then DocumentStream, `documenttype` of ObjectPayload and a
-    /// TargetStream written without Success are answered.
-    pub(crate) fn raise_document_ready(
-        &mut self,
-        schema: &Schema,
-        made: Option<crate::report_save::Document<'_>>,
-    ) -> Result<Option<Vec<u8>>, Signal> {
-        use al_builtins::stream::{Encoding, InState};
-        use al_builtins::value::LibraryValue;
-        let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
-        let document = made.map(|d| d.blob.clone()).unwrap_or_else(|| {
-            let unread = al_builtins::stream::new_blob();
-            unread.borrow_mut().put_mark(schema.name().into());
-            unread
-        });
-        let output = al_builtins::stream::new_blob();
-        let names: Vec<String> = ["ObjectId", "ObjectPayload", "DocumentStream", "TargetStream", "Success"]
-            .iter()
-            .map(|n| n.to_string())
-            .collect();
-        let source = LibraryValue::InStream(InState::live(document, Encoding::Utf8));
-        let target = LibraryValue::report_event_stream(output.clone());
-        let mut args = vec![
-            Value::Integer(self.object_id_of(schema.object as u32)? as i32),
-            crate::report_save::object_payload(made.map(|d| d.documenttype)),
-            stream("InStream", source),
-            stream("OutStream", target),
-            Value::Boolean(false),
-        ];
-        let call = crate::dispatch::EventCall {
-            object: crate::events::REPORTING_TRIGGERS,
-            event: "ondocumentready",
-            element: None,
-            isolated: false,
-            names: &names,
-            sender: None,
-        };
-        self.raise(&call, &mut args)?;
-        let written = output.borrow().written;
-        match args[4] {
-            Value::Boolean(true) => Ok(Some(output.borrow().bytes.clone())),
-            Value::Boolean(false) if !written || made.is_some() => Ok(None),
-            _ => unsupported(format!(
-                "OnDocumentReady of report \"{}\": a subscriber wrote TargetStream without setting Success (not pinned)",
-                schema.name()
-            )),
         }
     }
 
