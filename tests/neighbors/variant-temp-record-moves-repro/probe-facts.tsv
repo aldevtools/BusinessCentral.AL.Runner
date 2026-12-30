@@ -4,6 +4,8 @@ what put the record into the source Variant	record variable as Variant argument	
 what put the record into the source Variant	record variable as Variant result	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
 what put the record into the source Variant	var Record parameter over an assigned Variant	corpus-pr3030:"LT VTM Assigned Tests"/AssignedRecordThenRecordParameterOrResult
 what put the record into the source Variant	move out of an assigned Variant	corpus-pr3030:"LT VTM Assigned Tests"/MovedAssignedRecordHasItsOwnTable
+what put the record into the source Variant	assignment of the object's own Rec, or xRec outside a page	corpus-pr3030:"LT VTM Src Tests"/S13_1
+what put the record into the source Variant	assignment of the xRec of a page	corpus-pr3030:"LT VTM Src Tests"/XRecOfPage_1
 source expression	local Variant	corpus-pr3030:"LT VTM Move Tests"/SourceLocalAndGlobalVariant
 source expression	global Variant	corpus-pr3030:"LT VTM Move Tests"/SourceLocalAndGlobalVariant
 source expression	by-value Variant parameter	corpus-pr3030:"LT VTM Move Tests"/SourceByValueAndVarParameter
