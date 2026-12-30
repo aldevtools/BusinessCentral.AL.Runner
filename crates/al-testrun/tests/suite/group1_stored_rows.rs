@@ -28,7 +28,7 @@ codeunit 60010 "GSR First"
         end;
         Holder.FilterGroup(1); Holder.SetRange(Flag, true); Holder.FilterGroup(0);
         H.Id := 1; H.Insert();
-        H.CalcFields(Cnt); H.Kept := H.Cnt;
+        H.CalcFields(Cnt); H.Kept := 7;
         H.Modify();
         Commit();
     end;
@@ -43,7 +43,7 @@ codeunit 60011 "GSR Second"
         H.Get(1);
         Holder.FilterGroup(1); Holder.SetRange(Flag, true); Holder.FilterGroup(0);
         if Other.Count() <> 2 then Error('count');
-        if H.Kept <> 5 then Error('kept %1', H.Kept);
+        if H.Kept <> 7 then Error('kept %1', H.Kept);
     end;
 }
 "#;
@@ -78,8 +78,10 @@ fn outcomes_with(objects: &str, opts: &RunOptions) -> Vec<(Outcome, bool)> {
         .collect()
 }
 
+/// What the read gave is not asserted: BC applies the set to a FlowField count over the table (probe cells
+/// B_FlowCount_*, measured on the 28 series); al-runner answers that read without the set (issue 12500).
 #[test]
-fn a_later_codeunit_s_call_is_served_beside_a_stored_value_read_past_the_set() {
+fn a_later_codeunit_s_call_is_served_after_a_read_past_the_set() {
     let o = outcomes(OBJECTS);
     assert_eq!(o.len(), 2, "{o:?}");
     assert_eq!(o[0].0, Outcome::Pass, "{o:?}");
@@ -170,13 +172,71 @@ fn a_read_past_the_set_counts_for_the_later_tests_of_its_codeunit_only() {
     assert_eq!(o[2], (Outcome::Pass, true), "{o:?}");
 }
 
-/// The same rows with a stored value that no read past the set gave: the call is served, flagged.
+/// The same rows and stored value without the read past the set: the call is served, flagged.
 #[test]
 fn a_later_codeunit_s_call_is_served_when_nothing_was_read_past_the_set() {
-    let plain = OBJECTS.replace("H.CalcFields(Cnt); H.Kept := H.Cnt;", "H.Kept := 5;");
+    let plain = OBJECTS.replace("H.CalcFields(Cnt); ", "");
     assert_ne!(plain, OBJECTS);
     let o = outcomes(&plain);
     assert_eq!(o.len(), 2, "{o:?}");
     assert_eq!(o[0].0, Outcome::Pass, "{o:?}");
     assert_eq!(o[1], (Outcome::Pass, true), "{o:?}");
+}
+
+/// Install code reads past the set, in the codeunit's own session: the read came with the rows that codeunit hands on.
+const INSTALL_READS: &str = r#"
+table 60000 "GSR Row" { fields { field(1; Id; Integer) { } field(2; Flag; Boolean) { } } keys { key(PK; Id) { } } }
+table 60001 "GSR Host"
+{
+    fields { field(1; Id; Integer) { } field(3; Cnt; Integer) { FieldClass = FlowField; CalcFormula = count("GSR Row"); } }
+    keys { key(PK; Id) { } }
+}
+codeunit 60005 "GSI Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var R, Holder : Record "GSR Row"; H: Record "GSR Host"; I: Integer;
+    begin
+        for I := 1 to 5 do begin
+            R.Id := I; R.Flag := I mod 2 = 0; R.Insert();
+        end;
+        Holder.FilterGroup(1); Holder.SetRange(Flag, true); Holder.FilterGroup(0);
+        H.Id := 1; H.Insert();
+        H.CalcFields(Cnt);
+    end;
+}
+codeunit 60010 "GSI First"
+{
+    Subtype = Test;
+    [Test]
+    procedure Nothing()
+    begin
+    end;
+}
+codeunit 60011 "GSI Second"
+{
+    Subtype = Test;
+    [Test]
+    procedure Calls()
+    var Holder, Other : Record "GSR Row";
+    begin
+        Holder.FilterGroup(1); Holder.SetRange(Flag, true); Holder.FilterGroup(0);
+        if Other.Count() <> 2 then Error('count');
+    end;
+}
+"#;
+
+#[test]
+fn a_read_of_install_code_in_the_codeunit_s_session_reaches_the_next_codeunit() {
+    for trace in [false, true] {
+        let opts = RunOptions {
+            isolation: Some(TestIsolation::Disabled),
+            trace,
+            ..Default::default()
+        };
+        let o = outcomes_with(INSTALL_READS, &opts);
+        assert_eq!(o.len(), 2, "{o:?}");
+        assert_eq!(o[0].0, Outcome::Pass, "{o:?}");
+        assert!(matches!(o[1].0, Outcome::NotRun(_)), "trace {trace}: {o:?}");
+    }
 }

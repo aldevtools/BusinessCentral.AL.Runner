@@ -2164,6 +2164,7 @@ impl Session {
     pub fn mark_install_end(&mut self) {
         self.install_row_version = self.next_row_version;
         self.reset_query_cache();
+        self.global_group1.install_ended();
     }
 
     /// The `SessionId()` this session answers: an install session's own id, else the host's.

@@ -128,6 +128,12 @@ impl Group1Filters {
         }
     }
 
+    /// The session enters its test codeunit: fact B that holds now came with the rows the codeunit starts from, as it
+    /// is install code's where that ran in this session.
+    pub(crate) fn install_ended(&self) {
+        self.restored_rows(self.kept_rows());
+    }
+
     /// The session starts from stored rows that came with fact B, or without it.
     pub(crate) fn restored_rows(&self, kept: bool) {
         if kept {
