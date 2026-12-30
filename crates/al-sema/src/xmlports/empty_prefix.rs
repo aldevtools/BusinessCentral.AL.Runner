@@ -30,7 +30,8 @@ pub(super) fn serve(layout: &mut Layout, settings: Settings) {
         layout.default_ns_declared = settings.default_namespace.is_some();
     } else if !layout.namespace_rule && writes_a_blank_name(layout) {
         layout.run_reasons.push(
-            "xmlport property namespaceprefix = '' with an empty prefix in Namespaces, in this port (not pinned)".into(),
+            "xmlport property namespaceprefix = '' with an empty prefix in Namespaces, in this port (not pinned)"
+                .into(),
         );
     }
 }
@@ -47,10 +48,13 @@ fn names_a_prefix(layout: &Layout, i: usize) -> bool {
 
 /// Zero to three named prefixes and at most one `""` entry, each declared once, every uri set; every prefix a node names is
 /// declared. Equal uris, a uri equal to the default namespace, the order of the entries, and which node names which prefix are
-/// axes with all their values in the cells.
+/// axes with all their values in the cells. An optional node (`MinOccurs = Zero`) is in no cell.
 fn measured(layout: &Layout, settings: Settings) -> bool {
     let ns = &layout.namespaces;
-    let once = ns.iter().enumerate().all(|(i, (p, _))| ns[..i].iter().all(|(q, _)| q != p));
+    let once = ns
+        .iter()
+        .enumerate()
+        .all(|(i, (p, _))| ns[..i].iter().all(|(q, _)| q != p));
     layout.format == ir::XmlFormat::Xml
         && settings.utf8
         && !(layout.use_lax || layout.inline_schema || layout.xml_v11 || layout.preserve_whitespace)
@@ -67,7 +71,10 @@ fn measured(layout: &Layout, settings: Settings) -> bool {
                     | ir::XmlNodeKind::Field
                     | ir::XmlNodeKind::TextAttr
                     | ir::XmlNodeKind::FieldAttr
-            ) && prefix_of(layout, i).is_none_or(|p| p.is_empty() || ns.iter().any(|(q, _)| *q == p))
+            ) && layout
+                .property(i, "MinOccurs")
+                .is_none_or(|v| v.trim().eq_ignore_ascii_case("once"))
+                && prefix_of(layout, i).is_none_or(|p| p.is_empty() || ns.iter().any(|(q, _)| *q == p))
         })
 }
 
@@ -96,7 +103,9 @@ fn writes_a_blank_name(layout: &Layout) -> bool {
         && layout.direction != ir::XmlDirection::Import
         && layout.namespaces.iter().any(|(p, _)| p.is_empty())
         && (0..layout.nodes.len()).any(|i| {
-            !matches!(layout.nodes[i].kind, ir::XmlNodeKind::TextAttr | ir::XmlNodeKind::FieldAttr)
-                && prefix_of(layout, i).as_deref() == Some("")
+            !matches!(
+                layout.nodes[i].kind,
+                ir::XmlNodeKind::TextAttr | ir::XmlNodeKind::FieldAttr
+            ) && prefix_of(layout, i).as_deref() == Some("")
         })
 }

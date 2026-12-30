@@ -81,7 +81,7 @@ fn own_text_pinned(schema: &Schema, c: usize) -> bool {
         && xp.xml_utf8
         && xp.default_ns.is_some()
         && xp.default_ns_declared
-        && !(xp.inline_schema || xp.use_lax || xp.xml_v11 || xp.preserve_whitespace)
+        && !(xp.inline_schema || xp.use_lax || xp.xml_v11 || xp.preserve_whitespace || xp.udn_root_prefix)
         && parent_is_root
         && schema.children(c).iter().all(|&k| match schema.node(k).kind {
             ir::XmlNodeKind::TextAttr => true,
@@ -111,16 +111,12 @@ impl Session {
             Some(Flow::Quit) | None => {}
             Some(_) => return unsupported("Break in OnBeforePassVariable of a container text element (not pinned)"),
         }
-        if !own.is_empty() && !own_text_pinned(schema, node) {
+        if !own.is_empty() && !own_text_pinned(schema, node) && !namespace_rule::applies(schema.xp()) {
             return unsupported("XmlPort export of a container text element with its own text (not pinned)");
         }
         let mut written = self.xp_export_container(inst, schema, node)?;
         if !own.is_empty() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportContainerOwnText);
-            if schema.xp().udn_root_prefix {
-                // Under a root written without its prefix (XpBlankNsBodyPorts.al 69380, 69381, 69383).
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportEmptyNamespacePrefix);
-            }
             // The own text follows the last child (corpus PR 2280 XpNestedNsOwnTextTests.al XNS_O1_Export, XNS_O4_Export); the
             // writer escapes it (XNS_O6_Export) and writes a container whose children are all left out as `<Status>grp</Status>`
             // (XNS_O3_Export).

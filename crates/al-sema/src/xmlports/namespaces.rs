@@ -258,9 +258,6 @@ pub(super) fn resolve(
 /// The `NamespacePrefix` an element is written with: its own property, else for a text element below the root of a port
 /// whose `Namespaces` no element uses, the prefix of the uri that equals the DefaultNamespace (`resolve`).
 pub(super) fn element_ns_prefix(layout: &Layout, i: usize, kind: ir::XmlNodeKind) -> Option<String> {
-    if layout.nodes[i].parent.is_none() && layout.empty_prefix.is_some_and(|e| e.unprefixed_root) {
-        return None;
-    }
     layout
         .property(i, "NamespacePrefix")
         .map(|v| crate::scan::unquote_xmlport(&v))
@@ -280,6 +277,6 @@ pub(super) fn port_assumes(layout: &Layout) -> Vec<al_builtins::assumptions::Ass
         .unused_prefixes
         .as_ref()
         .map(|_| Assumption::XmlportUnusedNamespacePrefix);
-    let empty = layout.empty_prefix.map(|_| Assumption::XmlportEmptyNamespacePrefix);
-    unused.into_iter().chain(empty).collect()
+    let rule = layout.namespace_rule.then_some(Assumption::XmlportEmptyNamespacePrefix);
+    unused.into_iter().chain(rule).collect()
 }

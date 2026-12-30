@@ -3,10 +3,10 @@
 //! nodes' prefixes (assumption `xmlport-empty-namespace-prefix`; al-sema `xmlports/empty_prefix.rs` decides which ports).
 
 use super::{Elem, prefixed_import, schema_error, xerr};
+use crate::Signal;
 use al_builtins::assumptions::Assumption;
 use al_builtins::xmlport::{Node, ReadFailure};
 use al_ir as ir;
-use al_rt::Signal;
 
 /// The port takes this rule.
 pub(super) fn applies(xp: &ir::XmlPort) -> bool {
@@ -108,7 +108,10 @@ impl<'a> Port<'a> {
     fn elements(&self, parent: usize) -> impl Iterator<Item = usize> + '_ {
         (0..self.xp.nodes.len()).filter(move |&i| {
             self.xp.nodes[i].parent == Some(parent)
-                && !matches!(self.xp.nodes[i].kind, ir::XmlNodeKind::TextAttr | ir::XmlNodeKind::FieldAttr)
+                && !matches!(
+                    self.xp.nodes[i].kind,
+                    ir::XmlNodeKind::TextAttr | ir::XmlNodeKind::FieldAttr
+                )
         })
     }
 
@@ -140,7 +143,10 @@ impl<'a> Port<'a> {
         let (written, local, ns) = (e.name.clone(), local_name(&e.name).to_string(), e.ns.clone());
         for c in e.children.iter_mut() {
             let Node::Elem(c) = c else { continue };
-            let Some(&node) = nodes.iter().find(|&&n| self.xp.nodes[n].xml_name == local_name(&c.name)) else {
+            let Some(&node) = nodes
+                .iter()
+                .find(|&&n| self.xp.nodes[n].xml_name == local_name(&c.name))
+            else {
                 continue;
             };
             let (uri, name) = (self.uri(node), &self.xp.nodes[node].xml_name);
@@ -165,7 +171,9 @@ impl<'a> Port<'a> {
                     false => &c.name,
                 };
                 let error = xerr(
-                    format!("The Element <{name}> is expected by Min Occurs value: Once. Element received: <{received}>."),
+                    format!(
+                        "The Element <{name}> is expected by Min Occurs value: Once. Element received: <{received}>."
+                    ),
                     "XmlPortMetadata",
                 );
                 stop_at(c, error);

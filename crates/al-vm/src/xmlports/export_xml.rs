@@ -93,6 +93,9 @@ impl Session {
 
     /// The namespace declarations of an exported root (`declare_namespaces`, or `declare_udn_namespaces` for its shape).
     fn xp_declare(root: &mut Elem, xp: &ir::XmlPort) {
+        if namespace_rule::applies(xp) {
+            return namespace_rule::declare(root, xp);
+        }
         match (xp.udn_root_prefix, xp.default_ns.as_deref()) {
             (true, Some(port_ns)) => declare_udn_namespaces(root, &xp.namespaces, port_ns),
             _ => declare_namespaces(root, &xp.namespaces, xp.default_ns.as_deref()),

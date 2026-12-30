@@ -67,8 +67,8 @@ pub struct Layout {
     pub object_triggers: Vec<String>,
     /// The port is a measured one whose Namespaces no element uses (`namespaces::resolve`).
     pub unused_prefixes: Option<namespaces::UnusedPrefixes>,
-    /// The port's `NamespacePrefix = ''` nodes are read as nodes without the property (`empty_prefix::serve`).
-    pub empty_prefix: Option<empty_prefix::EmptyPrefix>,
+    /// The port takes the measured namespace rule (`empty_prefix::serve`); a `NamespacePrefix = ''` is then the omitted property.
+    pub namespace_rule: bool,
 }
 
 mod containers;
@@ -234,7 +234,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
         object_properties: Vec::new(),
         object_triggers: obj.triggers().map(|t| t.name().to_ascii_lowercase()).collect(),
         unused_prefixes: None,
-        empty_prefix: None,
+        namespace_rule: false,
     };
     let (mut default_namespace, mut use_default_namespace) = (None::<String>, Some(false));
     let mut bc_namespace = false;
@@ -481,10 +481,16 @@ pub fn layout(obj: &ast::Object) -> Layout {
     }
     empty_prefix::serve(
         &mut out,
-        default_namespace.as_deref(),
-        use_default_namespace == Some(true),
-        utf8,
+        empty_prefix::Settings {
+            default_namespace: default_namespace.as_deref(),
+            used: use_default_namespace == Some(true),
+            utf8,
+            id: obj.id(),
+        },
     );
+    if out.namespace_rule {
+        return out;
+    }
     out.unused_prefixes = namespaces::resolve(
         &out,
         default_namespace.as_deref(),
@@ -709,7 +715,7 @@ impl Layout {
             .find(|p| p.name().eq_ignore_ascii_case(name))
             .map(|p| p.value_text())
             .filter(|v| {
-                !(self.empty_prefix.is_some()
+                !(self.namespace_rule
                     && name.eq_ignore_ascii_case("NamespacePrefix")
                     && crate::scan::unquote_xmlport(v).is_empty())
             })
@@ -1249,7 +1255,9 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         nodes.push(node);
     }
     reasons.extend(layout.reasons.iter().cloned());
-    namespaces::namespace_reasons(layout, &nodes, &mut run_reasons);
+    if !layout.namespace_rule {
+        namespaces::namespace_reasons(layout, &nodes, &mut run_reasons);
+    }
     ir::XmlPort {
         direction: layout.direction,
         format: layout.format,

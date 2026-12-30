@@ -237,6 +237,11 @@ impl Session {
             return self.xp_import_text(inst, schema, top, &text);
         }
 
+        if namespace_rule::applies(xp) {
+            if let Some(root) = namespace_rule::document(xp, top, &text)? {
+                return self.xp_import_read(inst, schema, top, &root);
+            }
+        }
         if let Some(layout) = prefixed_import::layout(xp) {
             if let Some(result) = self.xp_import_prefixed(inst, schema, top, &text, layout) {
                 return result;
@@ -376,18 +381,24 @@ impl Session {
         if root.name != xp.nodes[top].xml_name {
             return Err(schema_error(format!("The '{}' element is not declared.", root.name)));
         }
-        // A table element as the root is one row: its fields are validated and the row is inserted, an empty element
-        // fails the schema check (corpus:"LT AG XP Import"/QX_RootTableElement_Import).
-        if nested_root {
-            return self.xp_import_root_holding_table(inst, schema, top, &root);
+        self.xp_import_read(inst, schema, top, &root)
+    }
+
+    /// Imports a read document whose root is the port's: a table element as the root is one row (its fields are validated and
+    /// the row is inserted, an empty element fails the schema check, corpus:"LT AG XP Import"/QX_RootTableElement_Import), else
+    /// the root's children in order.
+    fn xp_import_read(&mut self, inst: &Inst, schema: &Schema, top: usize, root: &Elem) -> Result<(), Signal> {
+        let xp = schema.xp();
+        if root_holding_table(schema, top) {
+            return self.xp_import_root_holding_table(inst, schema, top, root);
         }
-        if table_root {
+        if root_table_element(schema, top) || plain_tree_root(schema, top) {
             return self
-                .xp_import_record(inst, schema, top, &root, RowAt::new(true))
+                .xp_import_record(inst, schema, top, root, RowAt::new(true))
                 .map(|_| ());
         }
         let root_triggers = Self::xp_root_triggers_pinned(schema, top)?;
-        let walked = self.xp_import_container(inst, schema, top, &root);
+        let walked = self.xp_import_container(inst, schema, top, root);
         if unused_prefix_port(xp) && matches!(walked, Err(Signal::Error(_))) {
             return unsupported("XmlPort import error in a port whose Namespaces no element uses (not pinned)");
         }
@@ -400,7 +411,7 @@ impl Session {
                     "Break or Quit in an import with an OnAfterAssignVariable on the root text element (not pinned)",
                 );
             }
-            self.xp_container_assigned(inst, schema, top, &root)?;
+            self.xp_container_assigned(inst, schema, top, root)?;
         }
         Ok(())
     }
