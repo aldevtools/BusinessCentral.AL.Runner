@@ -258,6 +258,7 @@ mod held_above;
 mod held_above_close;
 mod held_above_quiet_close;
 mod param_read;
+mod part_close_order;
 mod part_tree_typed;
 mod part_unsettled;
 mod part_view_host_new;

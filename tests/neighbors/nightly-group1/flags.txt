@@ -1,0 +1,2 @@
+# The test codeunits share one session, as in Business Central.
+--strict-order
