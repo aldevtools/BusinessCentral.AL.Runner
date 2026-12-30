@@ -46,8 +46,8 @@ fn names_a_prefix(layout: &Layout, i: usize) -> bool {
     prefix_of(layout, i).is_some_and(|p| !p.is_empty())
 }
 
-/// Zero to three named prefixes and at most one `""` entry, each declared once, every uri set; every prefix a node names is
-/// declared. Equal uris, a uri equal to the default namespace, the order of the entries, and which node names which prefix are
+/// Any number of named prefixes (the cells have none to five) and at most one `""` entry, each declared once, every uri set;
+/// every prefix a node names is declared. Equal uris, a uri equal to the default namespace, the order of the entries, and which node names which prefix are
 /// axes with all their values in the cells. An optional node (`MinOccurs = Zero`) is in no cell.
 fn measured(layout: &Layout, settings: Settings) -> bool {
     let ns = &layout.namespaces;
@@ -61,7 +61,6 @@ fn measured(layout: &Layout, settings: Settings) -> bool {
         && settings.default_namespace.is_none_or(|d| !d.is_empty())
         && (!settings.used || settings.default_namespace.is_some() || settings.id.is_some())
         && once
-        && ns.iter().filter(|(p, _)| !p.is_empty()).count() <= 3
         && ns.iter().all(|(p, u)| !u.is_empty() && p != "xml" && p != "xmlns")
         && layout.nodes.iter().enumerate().all(|(i, n)| {
             matches!(

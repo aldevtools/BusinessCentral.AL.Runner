@@ -14,6 +14,8 @@ named prefixes	0	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_ImportWithoutNamespa
 named prefixes	1	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
 named prefixes	2	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_TwoNamedPrefixes_RootLosesPrefix_ChildrenKeepTheirs
 named prefixes	3	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_SeveralPrefixes_BlankRoot_DeclaresEntryNamespace
+named prefixes	4	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_FourNamedPrefixes_RootLosesPrefix_ChildrenKeepTheirs
+named prefixes	5	corpus-pr3111:"LT XNR Tests"/Import_Schema_PrefixReturnsToRoot_EqualUris
 Direction	Export	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
 Direction	Import	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUsed_ImportReadsOnlyDefaultNamespaceDocument
 Direction	Both	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_TableAndFieldPorts_DirectionBoth_ExportWritesNoPrefix

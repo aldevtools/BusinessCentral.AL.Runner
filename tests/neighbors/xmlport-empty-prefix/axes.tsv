@@ -1,12 +1,13 @@
 # gate: al-sema/src/xmlports/empty_prefix.rs, serve
-# Import edges inside al-vm/src/xmlports/namespace_rule.rs (three declarations before xmlns, two prefixes on the used
-# default uri, the later sibling the reader names) are measured only by the matrix, not by a corpus test yet; see the entry.
+# Import: al-vm/src/xmlports/namespace_import.rs `document` leaves main's answer for another root name, an unreadable
+# document, missing, repeated or reordered elements, text before or between child elements, a prefixed attribute, a ""
+# entry after a named one, and the one unexplained matrix shape (a table element with a child of its own name).
 Format	cells	Xml
 Encoding	cells	UTF8
 UseLax, InlineSchema, V11, PreserveWhiteSpace	cells	off
 MinOccurs	cells	Once
 node kind	cells	text element|table element|field element|attribute
-named prefixes	cells	0|1|2|3
+named prefixes	rule	0|3|5
 Direction	rule
 default namespace	rule
 a "" entry	rule
