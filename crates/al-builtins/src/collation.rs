@@ -374,8 +374,8 @@ fn compare_levels(a: &str, b: &str, rule: Rule) -> Result<Ordering, String> {
             return Ok(if x.upper { Ordering::Greater } else { Ordering::Less });
         }
     }
-    // Texts that are the same once spelled tie; the primary key then decides (corpus:"Filter Collation Nordic"/
-    // SortOrder_Database_TextAndCodeKey: `Straße` before `Strasse`, `ÆRØ` before `AERØ`).
+    // Texts that are the same once spelled tie; the primary key then decides: `Straße` before `Strasse`, `ÆRØ` before
+    // `AERØ` (corpus:"Filter Collation Nordic"/SortOrder_Database_TextAndCodeKey).
     Ok(spelling(a).cmp(spelling(b)))
 }
 
