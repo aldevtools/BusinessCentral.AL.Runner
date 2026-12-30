@@ -222,17 +222,6 @@ codeunit 77302 "NB FO Tests"
     end;
 
     [Test]
-    procedure BareFlowFieldPairFindLast()
-    var
-        Head: Record "NB FO Head";
-    begin
-        Head.SetFilter(Total, '1');
-        Head.SetRange("Late Filter", 2);
-        Head.SetFilter(Bare, '1');
-        Head.FindLast();
-    end;
-
-    [Test]
     procedure BareFlowFieldFindGreater()
     var
         Head: Record "NB FO Head";
@@ -289,5 +278,17 @@ codeunit 77302 "NB FO Tests"
     begin
         Head.MarkedOnly(true);
         Head.Find('=>');
+    end;
+
+    // Main refuses this list, so it stands behind every other test.
+    [Test]
+    procedure BareFlowFieldPairFindLast()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetFilter(Total, '1');
+        Head.SetRange("Late Filter", 2);
+        Head.SetFilter(Bare, '1');
+        Head.FindLast();
     end;
 }
