@@ -432,48 +432,32 @@ impl Session {
     /// `BindSubscription`. Real BC keeps the bound instance in the variable and its binding, and resets the instance's own
     /// globals (the file header of corpus:"EVT BindSub ClearAll Tests", ClearAll_HolderWithBoundGlobal_Binding corpus:"EVT BindSub ClearAll Tests"/ClearAll_HolderWithBoundGlobal_Binding and
     /// ClearAll_TestCodeunitWithBoundGlobal_Binding corpus:"EVT BindSub ClearAll Tests"/ClearAll_TestCodeunitWithBoundGlobal_Binding; al-runner issue 6974).
-    /// Pinned only for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
-    /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, corpus:"LT BSK Manual").
-    /// Everything else is refused: an array of codeunits, a page extension's global (`owner` None), a bound instance with
-    /// a TableNo record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...);
-    /// one whose temporary table holds rows names its shape (`Session::bound_temp_rows_refusal`).
+    /// Pinned here for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
+    /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, corpus:"LT BSK Manual"). Any other shape goes
+    /// to the one rule (`clear_all_shared_instance`); where that does not cover it, [`Session::bound_text_only`] refuses.
     fn clear_all_bound_globals(
         &mut self,
         globals: &[Value],
         keep: &[usize],
         owner: Option<usize>,
     ) -> Result<Vec<usize>, Signal> {
-        let refuse = || {
-            Err(Signal::Unsupported(
-                "ClearAll of this global codeunit variable whose instance is bound by BindSubscription (not pinned)"
-                    .into(),
-            ))
-        };
         let mut kept = Vec::new();
         for (i, v) in globals.iter().enumerate() {
             if keep.contains(&i) || !self.holds_bound_codeunit(v) {
                 continue;
             }
-            let Value::Codeunit(rc) = v else { return refuse() };
-            let Some(owner) = owner else { return refuse() };
-            if let Some(refusal) = self.bound_temp_rows_refusal(owner, i, v) {
-                return Err(refusal);
-            }
-            let object = rc.borrow().object as usize;
+            let rc = match self.bound_text_only(owner, i, v) {
+                Ok(rc) => rc,
+                Err(refusal) => match owner {
+                    Some(owner) if self.clear_all_shared_instance(owner, i, v)? => {
+                        kept.push(i);
+                        continue;
+                    }
+                    _ => return Err(refusal),
+                },
+            };
             let engine = self.engine.clone();
-            let o = &engine.program.objects[object];
-            if o.rec_slot.is_some() {
-                return Err(Signal::Unsupported(
-                    "ClearAll of a global codeunit variable whose bound instance has a TableNo record (not pinned)"
-                        .into(),
-                ));
-            }
-            if o.globals.iter().any(|g| !matches!(g.ty, RtType::Text(_))) {
-                return Err(Signal::Unsupported(
-                    "ClearAll of a global codeunit variable whose bound instance has a global that is not Text (not pinned)"
-                        .into(),
-                ));
-            }
+            let o = &engine.program.objects[rc.borrow().object as usize];
             let fresh = self.cleared_slot_defaults(&o.globals);
             let mut b = rc.borrow_mut();
             for (k, nv) in fresh.into_iter().enumerate() {
@@ -484,6 +468,32 @@ impl Session {
             kept.push(i);
         }
         Ok(kept)
+    }
+
+    /// The bound instance of `v`, global `i` of `owner`, when it has the pinned shape of
+    /// [`Session::clear_all_bound_globals`], else the refusal that names what it has instead.
+    fn bound_text_only(&self, owner: Option<usize>, i: usize, v: &Value) -> Result<Rc<RefCell<Instance>>, Signal> {
+        let refuse = |why: &'static str| Err(Signal::Unsupported(why.into()));
+        let unpinned =
+            "ClearAll of this global codeunit variable whose instance is bound by BindSubscription (not pinned)";
+        let (Value::Codeunit(rc), Some(owner)) = (v, owner) else {
+            return refuse(unpinned);
+        };
+        if let Some(refusal) = self.bound_temp_rows_refusal(owner, i, v) {
+            return Err(refusal);
+        }
+        let o = &self.engine.program.objects[rc.borrow().object as usize];
+        if o.rec_slot.is_some() {
+            return refuse(
+                "ClearAll of a global codeunit variable whose bound instance has a TableNo record (not pinned)",
+            );
+        }
+        if o.globals.iter().any(|g| !matches!(g.ty, RtType::Text(_))) {
+            return refuse(
+                "ClearAll of a global codeunit variable whose bound instance has a global that is not Text (not pinned)",
+            );
+        }
+        Ok(rc.clone())
     }
 
     /// The rest of `ClearAll()` in a table or a table extension: the globals of the other instances of the record

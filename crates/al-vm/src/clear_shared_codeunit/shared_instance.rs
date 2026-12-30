@@ -87,7 +87,10 @@ impl Session {
             return false;
         }
         let reach = self.reach(v);
-        reach.interface || self.shared_outside(v, &reach)
+        // A fresh value would also drop the binding of a bound instance (cells BD05 and BD09b).
+        reach.interface
+            || reach.reset.iter().chain(&reach.left).any(|rc| self.is_bound(rc))
+            || self.shared_outside(v, &reach)
     }
 
     /// Whether a variable outside `v` and the instances its reset reaches holds one of them. The instance `v` itself is, is
@@ -134,18 +137,18 @@ impl Session {
     }
 
     /// Whether the rule covers `v`: it holds an instance, every instance the reset reaches has only globals of a measured
-    /// kind, no record outside shares a temporary table in it, and none of them is bound by BindSubscription, at any depth.
-    /// A routine of an instance that runs goes on with the reset instance (cells D01 to D03).
+    /// kind and no record outside shares a temporary table in it. A binding made by BindSubscription stays with its instance
+    /// (cells BD01 to BD10d), except that a bound SingleInstance codeunit is not measured. A routine of an instance that
+    /// runs goes on with the reset instance (cells D01 to D03).
     fn reset_measured(&self, v: &Value, reach: &Reach) -> bool {
         let own_tables = |v: &Value| matches!(self.temp_hold(v), TempHold::Empty | TempHold::Rows);
-        let mut reached = reach.reset.iter().chain(&reach.left).peekable();
-        reached.peek().is_some()
+        !(reach.reset.is_empty() && reach.left.is_empty())
             && !reach.unmeasured
             && match v {
                 Value::Array(items) => items.borrow().iter().all(own_tables),
                 _ => own_tables(v),
             }
-            && !reached.any(|rc| self.is_bound(rc))
+            && !(reach.left.iter()).any(|rc| !self.plain_codeunit(rc.borrow().object as usize) && self.is_bound(rc))
     }
 
     /// Resets instance `rc` in place, as `ClearAll()` in a measured owner does to a store global: its globals go back to
