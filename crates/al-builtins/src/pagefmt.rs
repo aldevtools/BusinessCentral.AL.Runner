@@ -508,7 +508,10 @@ fn parse_typed(
             if t.is_empty() {
                 Value::Time(0)
             } else {
-                Value::Time(parse_time(t)? + 1)
+                Value::Time(match parse_time(t) {
+                    Some(ms) => ms + 1,
+                    None => entry_clock(t, f)?,
+                })
             }
         }
         T::DateTime if t.is_empty() => Value::DateTime(0),
@@ -533,6 +536,17 @@ fn parse_typed(
         }
         _ => return None,
     })
+}
+
+/// A clock text a control's own readers leave out, as a `Value::Time`: read by the reader of Evaluate
+/// (assumption testpage-typed-clock-text). en-US only; other languages keep the refusal.
+fn entry_clock(t: &str, f: &ControlFormat) -> Option<i64> {
+    if !matches!(f.language, None | Some(1033)) {
+        return None;
+    }
+    let time = crate::evaluate::time_of_clock_text(t)?;
+    crate::assumptions::assume(crate::assumptions::Assumption::TestPageTypedClockText);
+    Some(time)
 }
 
 /// `2:30:00 PM` / `2:30 PM` as milliseconds since midnight.

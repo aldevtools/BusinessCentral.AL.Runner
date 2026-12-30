@@ -1120,6 +1120,15 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
     time_reading(text, number, number == 0)
 }
 
+/// The `Value::Time` that Evaluate with format number 0 reads `text` as, for a TestPage entry. `None`: a text Evaluate
+/// rejects, refuses or leaves empty, and the entry keeps its own answer.
+pub(crate) fn time_of_clock_text(text: &str) -> Option<i64> {
+    match time(text, 0) {
+        Ok(Parsed::Value(Value::Time(ms))) if ms > 0 => Some(ms),
+        _ => None,
+    }
+}
+
 /// [`time`], with `separated` whether the forms of `separated_time` may be read.
 fn time_reading(text: &str, number: i64, separated: bool) -> Result<Parsed, Signal> {
     let t = text.trim_matches(' ');

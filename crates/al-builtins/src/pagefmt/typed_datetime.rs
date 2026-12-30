@@ -143,7 +143,7 @@ fn classify_measured(t: &str, f: &ControlFormat) -> (Typed, bool) {
     let (Some((day, year_as_shown)), Some((clock, clock_as_shown))) = (day(date, f), clock) else {
         return match shown_form_with_other_blanks(date, rest, f) {
             Some(v) => (Typed::Value(v), true),
-            None => (super::other_datetime::outcome(t, f), false),
+            None => (with_evaluate_clock(date, time, f, super::other_datetime::outcome(t, f)), false),
         };
     };
     let typed = match (day, clock) {
@@ -157,6 +157,18 @@ fn classify_measured(t: &str, f: &ControlFormat) -> (Typed, bool) {
         (Day::Is(day), Clock::Is(ms)) => Typed::Value(moment(day, ms)),
     };
     (typed, year_as_shown && clock_as_shown && rest.len() == time.len())
+}
+
+/// `outcome`, or for a text no other reader models (`NotModelled`) the date `m/d/y` with a clock Evaluate reads. A
+/// measured outcome of the control always wins.
+fn with_evaluate_clock(date: &str, time: &str, f: &ControlFormat, outcome: Typed) -> Typed {
+    if outcome != Typed::NotModelled || !date.contains('/') {
+        return outcome;
+    }
+    match (day(date, f), super::entry_clock(time, f)) {
+        (Some((Day::Is(day), _)), Some(clock)) => Typed::Value(moment(day, clock - 1)),
+        _ => outcome,
+    }
 }
 
 /// `Value::DateTime` of `ms` milliseconds after the midnight of `day`.
