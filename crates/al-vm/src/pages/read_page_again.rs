@@ -463,8 +463,7 @@ impl Session {
     /// An OnModifyRecordEvent subscriber of the page raises as the table's modify code does (M01CardError to M06ListErrorEmpty).
     fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
         page.borrow_mut().save_before_action_depth = Some(self.frames.len());
-        let no_handler = self.no_report_handler();
-        let outer = std::mem::replace(&mut self.pages.saving_beside_action, no_handler);
+        let outer = std::mem::replace(&mut self.pages.saving_beside_action, true);
         let saved = self.save_row(page);
         self.pages.saving_beside_action = outer;
         page.borrow_mut().save_before_action_depth = None;

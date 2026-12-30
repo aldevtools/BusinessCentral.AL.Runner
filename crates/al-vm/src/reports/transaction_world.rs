@@ -361,8 +361,10 @@ impl Session {
             // The save of a page before an action of another page, with no row written yet: the report shows its page, of
             // `Report.RunModal(Id)` and `Report.RunRequestPage(Id)` in the modify code itself (cells RunModalStateCleared,
             // RR_N_O_nowrite) and of any report start behind a Codeunit.Run (cells RunInCuCleared, RunModalInCuCleared,
-            // VarRunInCuCleared, RunArgsInCuCleared, VarRunModalInCuCleared, VarRequestPageInCuCleared). Only the page's own
-            // Modify started the write; the transaction goes on.
+            // VarRunInCuCleared, RunArgsInCuCleared, VarRunModalInCuCleared, VarRequestPageInCuCleared), also with a request page
+            // handler or report handler bound, which is then called (RunModalInCuRequestHandled, RunInCuRequestHandled,
+            // RunModalInCuReportHandled, RunInCuReportHandled). Only the page's own Modify started the write; the transaction
+            // goes on.
             if self.pages.saving_beside_action && unwritten && !differs && !self.tx.open.locks.any() {
                 return Ok(false);
             }

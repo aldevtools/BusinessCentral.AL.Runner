@@ -132,6 +132,10 @@ report in modify code	Run(Id) behind a Codeunit.Run	corpus-pr3074:"local BC cell
 report in modify code	Run(Id, true) behind a Codeunit.Run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunArgsInCuCleared
 report in modify code	report variable behind a Codeunit.Run	corpus-pr3074:"local BC cells, test not yet in the pull request"/VarRunInCuCleared
 report in modify code	Report.Run or a report variable in the modify code itself	NOT MEASURED no cell; main answers
-report in modify code	bound request page handler	NOT MEASURED no cell; main answers
+report in modify code	RunModal(Id) behind a Codeunit.Run with a request page handler	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalInCuRequestHandled
+report in modify code	Run(Id) behind a Codeunit.Run with a request page handler	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunInCuRequestHandled
+report in modify code	RunModal(Id) behind a Codeunit.Run with a report handler	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalInCuReportHandled
+report in modify code	Run(Id) behind a Codeunit.Run with a report handler	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunInCuReportHandled
+report in modify code	bound handler, report call in the modify code itself	NOT MEASURED no cell; main answers
 unlinked own parts	3 or more	NOT MEASURED no cell; refused
 SetValue after the held save	shown only, nothing saved	corpus-pr3074:"local BC cells, test not yet in the pull request"/SetRunModalCleared

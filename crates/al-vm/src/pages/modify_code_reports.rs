@@ -3,8 +3,10 @@
 //! `Report.RunRequestPage(Id)` with no handler bound for the page or the report. Code that can reach another report run with a request
 //! page is not saved there: the edit waits for its next save, so the modify code runs once. The answer comes from the code alone,
 //! before anything runs. Code the walk does not see (a `Codeunit.Run`, a global or database trigger subscriber) is decided as it
-//! runs: any report start with no handler is held there too, static or of a variable (cells RunInCuAlways, RunModalInCuAlways,
-//! VarRunInCuCleared, RunArgsInCuCleared, VarRunModalInCuCleared, VarRequestPageInCuCleared).
+//! runs: any report start is held there too, static or of a variable (cells RunInCuAlways, RunModalInCuAlways,
+//! VarRunInCuCleared, RunArgsInCuCleared, VarRunModalInCuCleared, VarRequestPageInCuCleared), and with a handler bound the handler is
+//! called and the save goes on (cells RunModalInCuRequestHandled, RunInCuRequestHandled, RunModalInCuReportHandled,
+//! RunInCuReportHandled).
 
 use super::*;
 use al_builtins::builtin_id::ids;
@@ -64,12 +66,6 @@ impl crate::Engine {
 }
 
 impl Session {
-    /// Whether no handler answers a request page or a report run, as in every cell with a report.
-    pub(super) fn no_report_handler(&self) -> bool {
-        use crate::ui::UiKind::{Report, RequestPage};
-        !self.has_ui_handler(RequestPage) && !self.has_ui_handler(Report)
-    }
-
     /// Whether the save of `page` can reach no report run but the measured ones: its OnModifyRecord, the table's modify triggers, those of
     /// their extensions, and the subscribers of their modify events.
     pub(super) fn modify_code_reports_measured(&self, page: &St) -> bool {
@@ -96,7 +92,9 @@ impl Session {
             let subscribers = engine.events.subscribers.get(&(publisher, event.to_string()));
             roots.extend(subscribers.into_iter().flatten().map(|s| (s.object, s.routine)));
         }
-        let no_handler = self.no_report_handler();
+        use crate::ui::UiKind::{Report, RequestPage};
+        // The direct calls in the cells ran with no handler bound for the page or the report.
+        let no_handler = !self.has_ui_handler(RequestPage) && !self.has_ui_handler(Report);
         roots.into_iter().all(|root| {
             let runs = engine.report_runs(root);
             !runs.other && (!runs.measured || no_handler)

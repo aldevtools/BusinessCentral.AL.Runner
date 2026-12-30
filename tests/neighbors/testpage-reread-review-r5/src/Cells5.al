@@ -50,6 +50,21 @@ codeunit 50120 "R5 State"
         end;
     end;
 
+    procedure ModifyBehindCu()
+    begin
+        if Kind = 0 then
+            exit;
+        Modifies += 1;
+        if not On then
+            exit;
+        case Kind of
+            3:
+                Codeunit.Run(Codeunit::"R5 Run");
+            4:
+                Codeunit.Run(Codeunit::"R5 RunModal");
+        end;
+    end;
+
     procedure Act()
     begin
         Acted += 1;
@@ -263,4 +278,95 @@ codeunit 50123 "R5 Tests"
     procedure VarRunModalInCuCleared() begin Drive(8, true, false); end;
     [Test]
     procedure VarRequestPageInCuCleared() begin Drive(9, true, false); end;
+}
+
+// A request page handler or report handler is bound. The modify code of "R5 Rec2" holds no report call of its own.
+table 50122 "R5 Rec2"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Txt; Text[30]) { }
+    }
+    keys { key(PK; Id) { } }
+
+    trigger OnModify()
+    var
+        State: Codeunit "R5 State";
+    begin
+        State.ModifyBehindCu();
+    end;
+}
+
+page 50122 "R5 Card2"
+{
+    PageType = Card;
+    SourceTable = "R5 Rec2";
+    layout { area(Content) { field(IdF; Rec.Id) { ApplicationArea = All; } field(TxtF; Rec.Txt) { ApplicationArea = All; } } }
+}
+
+codeunit 50128 "R5 Handled Tests"
+{
+    Subtype = Test;
+
+    var
+        State: Codeunit "R5 State";
+
+    local procedure Drive(K: Integer)
+    var
+        Row: Record "R5 Rec2";
+        P: TestPage "R5 Card2";
+        O: TestPage "R5 Other Card";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Txt := 'a';
+        Row.Insert();
+        Commit();
+        State.Disarm();
+        O.OpenEdit();
+        P.OpenEdit();
+        P.GoToKey(1);
+        P.TxtF.SetValue('typed');
+        State.Arm(K, true);
+        ClearLastError();
+        asserterror
+        begin
+            O.Ping.Invoke();
+            Row.Get(1);
+            State.Step(StrSubstNo('act %1 vec=%2 stored=%3', State.Counts(), P.ValidationErrorCount(), Row.Txt));
+            P.Close();
+            Row.Get(1);
+            State.Step(StrSubstNo('closed %1 stored=%2', State.Counts(), Row.Txt));
+            Error('NOERR');
+        end;
+        Row.Get(1);
+        Error('%1err=%2 end %3 after=%4', State.AllSteps(), GetLastErrorText(), State.Counts(), Row.Txt);
+    end;
+
+    [Test]
+    [HandlerFunctions('CancelRequest')]
+    procedure RunModalInCuRequestHandled() begin Drive(4); end;
+    [Test]
+    [HandlerFunctions('CancelRequest')]
+    procedure RunInCuRequestHandled() begin Drive(3); end;
+    [Test]
+    [HandlerFunctions('TakeReport')]
+    procedure RunModalInCuReportHandled() begin Drive(4); end;
+    [Test]
+    [HandlerFunctions('TakeReport')]
+    procedure RunInCuReportHandled() begin Drive(3); end;
+
+    [RequestPageHandler]
+    procedure CancelRequest(var RequestPage: TestRequestPage "R5 Rep")
+    begin
+        State.Step('request page');
+        RequestPage.Cancel().Invoke();
+    end;
+
+    [ReportHandler]
+    procedure TakeReport(var Rep: Report "R5 Rep")
+    begin
+        State.Step('report handler');
+    end;
 }
