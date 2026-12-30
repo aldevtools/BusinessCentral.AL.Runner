@@ -62,12 +62,17 @@ fn other_kind_word(kind: ObjKind, word: &str) -> Option<ObjKind> {
     .then_some(named)
 }
 
+/// The one pair of `ObjectType` and another kind's word for which an id no object has is measured to name nothing:
+/// `ObjectType::Codeunit` with `Report::` (must-not-compile 6331-event-subscriber-report-constant-as-codeunit-id.al;
+/// corpus PR 3116). The other pairs of [`other_kind_word`] keep the lookup by name there.
+fn name_never_used(kind: ObjKind, word: &str) -> bool {
+    kind == ObjKind::Codeunit && word.eq_ignore_ascii_case("report")
+}
+
 impl Workspace {
-    /// The publisher of a subscriber whose constant uses the word of another kind than its `ObjectType` ([`other_kind_word`]): the
-    /// constant is only an id, so the one visible object of `kind` with the id of the one visible object the constant names.
-    /// `None`: another pair of kinds, a number after the word, not exactly one object of either, or the name and the id are one
-    /// object.
-    fn publisher_by_constant(&self, file: usize, kind: ObjKind, parts: &[String], word: &str) -> Option<PublisherRef> {
+    /// The id a constant with the word of another kind than the `ObjectType` stands for ([`other_kind_word`]): that of the one
+    /// visible object the constant names. `None`: another pair of kinds, a number after the word, or not exactly one object.
+    fn constant_id(&self, file: usize, kind: ObjKind, parts: &[String], word: &str) -> Option<u32> {
         let named_kind = other_kind_word(kind, word)?;
         if parts.last()?.parse::<u32>().is_ok() {
             return None;
@@ -75,9 +80,18 @@ impl Workspace {
         let &[named] = self.publisher_candidates(file, named_kind, parts).as_slice() else {
             return None;
         };
-        let id = self.objects[named].id?.to_string();
-        let &[publisher] = self.publisher_candidates(file, kind, &[id]).as_slice() else {
-            return None;
+        self.objects[named].id
+    }
+
+    /// The publisher of a subscriber whose constant is only an id ([`Self::constant_id`]): the one visible object of `kind` with
+    /// that id, and [`PublisherRef::NotVisible`] where there is none and [`name_never_used`]. `None`: the lookup by name
+    /// answers (no such constant, the name and the id are one object, several objects of the id, or an unmeasured pair).
+    fn publisher_by_constant(&self, file: usize, kind: ObjKind, parts: &[String], word: &str) -> Option<PublisherRef> {
+        let id = self.constant_id(file, kind, parts, word)?.to_string();
+        let publisher = match self.publisher_candidates(file, kind, &[id]).as_slice() {
+            &[publisher] => publisher,
+            [] if name_never_used(kind, word) => return Some(PublisherRef::NotVisible),
+            _ => return None,
         };
         let by_name = self.publisher_candidates(file, kind, parts);
         // Name and id are one object: both readings agree, so the lookup by name answers.
@@ -85,6 +99,22 @@ impl Workspace {
             object: publisher as u32,
             by_name: by_name.iter().map(|&o| o as u32).collect(),
         })
+    }
+
+    /// The id of a constant that names no object of `kind` although BC needs one ([`name_never_used`]): alc's AL0185. `None`
+    /// also where the object may be elsewhere: a dependency or the platform app is not loaded, a package's objects cannot be
+    /// listed, or a package without AL source declares it.
+    pub(crate) fn id_no_object_has(&self, file: usize, kind: ObjKind, parts: &[String], word: &str) -> Option<u32> {
+        let id = self.constant_id(file, kind, parts, word)?;
+        let absent = name_never_used(kind, word)
+            && self.publisher_candidates(file, kind, &[id.to_string()]).is_empty()
+            && self.no_app_absent(self.files[file].app)
+            && self.unsourced.unlisted.is_empty()
+            && self
+                .unsourced
+                .name_of(|o| o.kind == kind && i64::from(o.id) == i64::from(id))
+                .is_none();
+        absent.then_some(id)
     }
 
     /// What the publisher name `parts` (namespace segments and name, or one numeric id) of kind `kind` names from `file`, as indexes
@@ -351,6 +381,7 @@ impl Workspace {
     ///
     /// A constant with another kind's word ([`Self::publisher_by_constant`]): the object with the id, and the objects that only have
     /// the name. The subscriber is not called for the events of those, but it must be compiled for the event load to mark them.
+    /// A constant that names no object ([`name_never_used`]): none.
     ///
     /// Else the visible candidates ([`Self::publisher_candidates`]): a plain name or an id under each of them, a qualified name
     /// under those of the written namespace. No twin is picked here: that a subscriber that does not run leaves the other twins'
@@ -362,10 +393,12 @@ impl Workspace {
         sub: &ScannedSubscriber,
     ) -> Vec<usize> {
         let parts = sub.publisher.as_slice();
-        if let Some(PublisherRef::ByConstant { object, by_name }) =
-            self.publisher_by_constant(file, kind, parts, &sub.word)
-        {
-            return std::iter::once(object).chain(by_name).map(|o| o as usize).collect();
+        match self.publisher_by_constant(file, kind, parts, &sub.word) {
+            Some(PublisherRef::ByConstant { object, by_name }) => {
+                return std::iter::once(object).chain(by_name).map(|o| o as usize).collect();
+            }
+            Some(PublisherRef::NotVisible) => return Vec::new(),
+            _ => {}
         }
         let candidates = self.publisher_candidates(file, kind, parts);
         if parts.len() < 2 {
@@ -524,11 +557,14 @@ mod tests {
 
     /// corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_TwinName_CodeunitWithTheReportIdIsThePublisher: `Report::Rep`
     /// under ObjectType Codeunit is the codeunit with the report's id, not the codeunit `Rep`. The own word, a word no cell
-    /// measures (Query), a number after the word and a report whose id no codeunit has keep the lookup by name.
+    /// measures (Query) and a number after the word keep the lookup by name; a report whose id no codeunit has names nothing
+    /// (corpus-pr3116:"EVT EVR Row Tests"/EventSubscriber_ReportConstantAsCodeunit_BindsDependencyCodeunitOfThatId), and for
+    /// the other pairs, which no cell measures, keeps the lookup by name.
     #[test]
     fn a_constant_with_another_kinds_word_is_only_an_id() {
         let objects = "codeunit 10 Pub { }\ncodeunit 20 Rep { }\ncodeunit 30 Alone { }\nreport 10 Rep { }\n\
-                       report 40 Alone { }\nquery 10 Rep { }\ncodeunit 50 Same { }\nreport 50 Same { }\n";
+                       report 40 Alone { }\nquery 10 Rep { }\ncodeunit 50 Same { }\nreport 50 Same { }\n\
+                       codeunit 70 Sheet { }\npage 80 Sheet { }\n";
         let ws = Workspace::load_apps(
             vec![app("s", &[], &[("s.al", objects)])],
             vec![AppKind::Workspace],
@@ -553,12 +589,24 @@ mod tests {
             ("Codeunit", "Rep", PublisherRef::Only(codeunit(20))),
             ("Query", "Rep", PublisherRef::Only(codeunit(20))),
             ("Report", "10", PublisherRef::Only(codeunit(10))),
-            ("Report", "Alone", PublisherRef::Only(codeunit(30))),
+            ("Report", "Alone", PublisherRef::NotVisible),
+            // A report of that name only, for a pair no cell measures: the codeunit of the name, as before.
+            ("Page", "Sheet", PublisherRef::Only(codeunit(70))),
         ] {
             let sub = Subscription { word, ..PING };
             let got = ws.subscriber_publisher(0, ObjKind::Codeunit, &[name.to_string()], &sub);
             assert_eq!(got, want, "{word}::{name}");
         }
+        // The scan index follows: no object is demanded for a constant that names no object.
+        let scanned = |name: &str| ScannedSubscriber {
+            publisher: vec![name.to_string()],
+            word: "report".into(),
+            publisher_kind: "codeunit".into(),
+            event: "OnX".into(),
+            element: String::new(),
+            offset: 0,
+        };
+        assert!(ws.scanned_subscriber_publishers(0, ObjKind::Codeunit, &scanned("Alone")).is_empty());
     }
 
     /// Twin access cells, corpus PR 2560: beyond the pin, so through the assumption.
