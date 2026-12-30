@@ -641,6 +641,7 @@ impl<'a> Compiler<'a> {
                     try_call: *try_call,
                     field_reads: self.field_reads(args),
                     local_values: self.local_values(args),
+                    record_params: self.record_params(args),
                 });
                 let s = (self.chunk.calls.len() - 1) as u32;
                 self.emit(Op::Call { s, d });
@@ -744,6 +745,7 @@ impl<'a> Compiler<'a> {
                     recv,
                     arg_regs: Vec::new(),
                     args: Vec::new(),
+                    record_params: self.record_params(args),
                 });
                 let s = (self.chunk.ifaces.len() - 1) as u32;
                 if !plain {
@@ -1757,6 +1759,11 @@ impl<'a> Compiler<'a> {
                 ir::Arg::Ref(_) => None,
             })
             .collect()
+    }
+
+    /// `CallSite::record_params` of a call with `args`.
+    fn record_params(&self, args: &'a [ir::Arg]) -> Box<[(u16, crate::variant_copy::RecordArg)]> {
+        crate::variant_copy::record_params(self.program, args, &self.locals_ty, self.params, self.by_var)
     }
 
     /// The by-value arguments of a call that are a plain local Record variable of this routine, not a parameter
