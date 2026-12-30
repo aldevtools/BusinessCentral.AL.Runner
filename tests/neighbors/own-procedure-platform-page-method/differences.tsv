@@ -1,0 +1,39 @@
+# key	entry
+# Measured by a corpus pull request, codeunit "OPM Own Method Tests": BC runs the platform method. main ran the page's own procedure, or refused.
+NB12339 Run Tests::Extension_07_CurrPage_Run	REFUSED running a page that is already open
+NB12339 Run Tests::Local_06_CurrPage_Run	REFUSED running a page that is already open
+NB12339 Run Tests::Local_07_CurrPage_RunModal	REFUSED running a page that is already open
+NB12339 Tests::Access_Internal_CurrPage_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Access_Protected_CurrPage_SetSelectionFilter	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Access_Public_CurrPage_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_01_CurrPage_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_02_CurrPage_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_03_CurrPage_UpdateFalse	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_04_CurrPage_Close	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_05_CurrPage_SetSelectionFilter	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Extension_06_CurrPage_ObjectId	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_01_CurrPage_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_02_CurrPage_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_03_CurrPage_UpdateFalse	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_04_CurrPage_SetSelectionFilter	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_05_CurrPage_ObjectId	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Local_14_Bare_UpdateFalse	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::NoParentheses_ObjectId	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::NoParentheses_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::NoParentheses_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::ProtectedBase_CurrPage_Close	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::ProtectedBase_CurrPage_SaveRecord	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::ProtectedBase_CurrPage_Update	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_AttributedProcedure	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_ExtensionCallsInternalBase	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_ExtensionCallsPublicBase	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_ExtensionOwnPublic	ASSUMED own-procedure-beside-page-method
+NB12339 Tests::Measured_TwoProcedures	ASSUMED own-procedure-beside-page-method
+# Review round 4 (cells OoOpenT, HtT, I2): measured on a local container, tests join corpus PR 3022 later.
+NB12339 Open Tests::ActivateInOnOpenPage	ASSUMED own-procedure-beside-page-method
+NB12339 Open Tests::ActivateRefreshOnAHostedPartWithRowTriggers	ASSUMED own-procedure-beside-page-method,ran-after-refused-step
+NB12339 Open Tests::SetTableViewMismatchCaughtInTheAction	ASSUMED own-procedure-beside-page-method
+# Review round 5 (cells MkO, A4N). The code after a RunObject codeunit is not measured: main refused the call, head the read.
+NB12339 Marked Mismatch Tests::SelectionMismatchAfterAMarkedOnlyLookupOk	ASSUMED own-procedure-beside-page-method
+NB12339 Round 5 Tests::ExtensionActivateWithoutParentheses	ASSUMED own-procedure-beside-page-method
+NB12339 Round 5 Tests::RunObjectSelectionMismatchCode	REFUSED GetLastErrorCode

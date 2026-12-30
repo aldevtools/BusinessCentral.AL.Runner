@@ -38,7 +38,7 @@ impl Session {
     }
 
     /// `temp_refill_shape`, with or without OnAfterGetCurrRecord.
-    fn temp_refill_shape_any_current(&mut self, st: &St) -> bool {
+    pub(super) fn temp_refill_shape_any_current(&mut self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         if (engine.object_facts[object].page_type != Some(al_ir::PageType::Worksheet)
@@ -477,7 +477,7 @@ impl Session {
 
     /// The reads from row `at` of `rows` (the view from its start), then OnAfterGetCurrRecord on it; the client then holds the
     /// rows it read.
-    fn read_refilled_rows(&mut self, st: &St, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
+    pub(super) fn read_refilled_rows(&mut self, st: &St, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
         self.read_refilled_rows_as(st, rows, at, Walk::Plain)
     }
 
@@ -520,15 +520,15 @@ impl Session {
 
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
         let part = walk != Walk::Plain;
-        // `drives`: the walk in which OnNextRecord steps, and which without OnAfterGetCurrRecord ends before the two reads of the
-        // row; Rec is put back on it unread.
+        // `drives`: the walk in which OnNextRecord steps. Without OnAfterGetCurrRecord it and a `Plain` walk
+        // (`header_refill.rs`) end before the two reads of the row; Rec is put back on it unread.
         let (which, drives) = match walk {
             Walk::Plain | Walk::Part => ("=>", false),
             Walk::NewRow(which) => (which, true),
             Walk::OtherPart => ("=>", true),
         };
         let steps = drives && self.declares(st, "onnextrecord");
-        let ends_unread = drives && !self.declares(st, "onaftergetcurrrecord");
+        let ends_unread = walk != Walk::Part && !self.declares(st, "onaftergetcurrrecord");
         st.borrow_mut().reread_at_close = false;
         let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);
