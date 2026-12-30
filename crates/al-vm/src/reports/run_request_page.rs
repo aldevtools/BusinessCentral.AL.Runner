@@ -70,7 +70,7 @@ impl Session {
         };
         // RunRequestPage always shows the page, so it always enters a transaction world
         // (corpus:"Test TxModel Report Exec"/TxReportExec_Test02_RunRequestPageWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test03_StaticRunRequestPageWithPendingWriteIsRefused, Test02 and Test03).
-        let enters = self.report_enter_world(&schema, true, super::ReportCall::Other)?;
+        let enters = self.report_enter_world(&schema, true, super::ReportCall::RequestPage)?;
         let call = PageCall {
             seed,
             form: match id {

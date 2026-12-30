@@ -729,6 +729,8 @@ pub(crate) struct PageClients {
     /// The page save that runs now, or ran last, was stopped at a request page with no row written before it
     /// (`Session::stopped_before_any_write`).
     pub(crate) stopped_before_any_write: bool,
+    /// A page's save before an action of another page runs now (`Session::save_beside_action`).
+    pub(crate) saving_beside_action: bool,
     /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
     /// (`pages/card_insert_xrec.rs`).
     pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,

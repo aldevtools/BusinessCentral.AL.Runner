@@ -763,7 +763,7 @@ impl Session {
         let changed = !Self::same_but_unwritten_blobs(&self.page_rec(st).borrow().fields, before);
         let mut s = st.borrow_mut();
         s.set_value_changed_rec = changed || (dirty_before && s.set_value_changed_rec);
-        (s.save_failed_beside_action, s.page_subscriber_failed_save) = (false, false);
+        (s.save_failed_beside_action, s.save_stopped_beside_action) = (false, false);
         s.test_field_holds_actions = false;
     }
 
@@ -894,7 +894,7 @@ impl Session {
                 return unsupported(ROW_CHANGED_UNDER_PAGE);
             }
         }
-        if !self.modify_record_event(st)? {
+        if !self.page_event(st, "onmodifyrecordevent", Some(true), None)? {
             st.borrow_mut().modify_vetoed = Some(rec.borrow().fields.to_vec());
             return Ok(None);
         }

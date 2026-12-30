@@ -101,7 +101,9 @@ pub(crate) struct Moment {
 pub(crate) enum ReportCall {
     VariableRun,
     VariableRunModal,
-    /// Any other call: a static Run, RunModal, Execute, SaveAs or Print, RunRequestPage.
+    /// RunRequestPage, of a variable or static.
+    RequestPage,
+    /// Any other call: a static Run, RunModal, Execute, SaveAs or Print.
     Other,
 }
 
@@ -345,7 +347,18 @@ impl Session {
         // A run with the request page after an uncommitted insert raises before the page opens (reports/bare-report-member/
         // corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow, Report.Run(Id, true) in a test; the handler is not called).
         if self.in_write_transaction()? {
-            self.pages.stopped_before_any_write = !self.store.has_uncommitted();
+            let unwritten = !self.store.has_uncommitted();
+            // The save of a page before an action of another page, with no row written yet: `Report.RunRequestPage` shows the page
+            // (cell RR_N_O_nowrite). Only the page's own Modify started the write; the transaction goes on.
+            if self.pages.saving_beside_action
+                && unwritten
+                && call == ReportCall::RequestPage
+                && !differs
+                && !self.tx.open.locks.any()
+            {
+                return Ok(false);
+            }
+            self.pages.stopped_before_any_write = unwritten;
             return Err(self.transaction_stopped());
         }
         // Inside a TryFunction, with nothing to commit, the run goes on as outside one (misc/lt-y14-triage/

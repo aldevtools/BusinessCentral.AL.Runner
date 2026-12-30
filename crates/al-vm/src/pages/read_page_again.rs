@@ -436,7 +436,7 @@ impl Session {
             if !page.borrow().dirty
                 || page.borrow().save_failed
                 || page.borrow().save_failed_beside_action
-                || page.borrow().page_subscriber_failed_save
+                || page.borrow().save_stopped_beside_action
                 || !self.has_source(&page)
                 || self.page_rec(&page).borrow().temporary
             {
@@ -462,32 +462,29 @@ impl Session {
         Ok(())
     }
 
-    /// OnModifyRecordEvent of a page's save. One that raises in the save before an action is marked (`save_beside_action`).
-    pub(super) fn modify_record_event(&mut self, st: &St) -> Result<bool, Signal> {
-        let answer = self.page_event(st, "onmodifyrecordevent", Some(true), None);
-        if answer.is_err() && self.saves_before_action(st) {
-            st.borrow_mut().page_subscriber_failed_save = true;
-        }
-        answer
-    }
-
     /// The save of `save_typed_beside_action` (assumption `testpage-row-reread`). An AL error of the modify code raises
     /// nothing: the action runs and the typed value stays shown (cells H_TableModify_Card to H_ExtAfter_List). With an Error text, the page counts one validation error
     /// and the edit is not saved again. A TestField error (one validation error) and Error('') (none) leave the edit for the
     /// close, and the next action does not save it (H_TestField_Card, H_EmptyError_Card). Every other error is held as Error() is
     /// (cells CO_, LO_ and DO_), also the one of a UI handler that fails or is missing: the test passes (G_CO_MsgNone, G_CO_MsgErr).
+    /// An OnModifyRecordEvent subscriber of the page raises as the table's modify code does (M01CardError to M06ListErrorEmpty).
     fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
         page.borrow_mut().save_before_action_depth = Some(self.frames.len());
+        let outer = std::mem::replace(&mut self.pages.saving_beside_action, true);
         let saved = self.save_row(page);
+        self.pages.saving_beside_action = outer;
         page.borrow_mut().save_before_action_depth = None;
         let e = match saved {
-            Err(Signal::Error(e)) if !self.stopped_before_any_write(&e.code) => e,
+            Err(Signal::Error(e)) => e,
             other => return other,
         };
-        // No cell raises in the page's own modify subscriber: the error is dropped and the edit waits for the close, which
-        // raises it as a save without this one would.
-        if page.borrow().page_subscriber_failed_save {
-            page.borrow_mut().dirty = true;
+        // A report the runner cannot run here (`stopped_before_any_write`): the action runs and the edit waits for the close.
+        if self.stopped_before_any_write(&e.code) {
+            {
+                let mut s = page.borrow_mut();
+                s.dirty = true;
+                s.save_stopped_beside_action = true;
+            }
             self.clear_trigger_origin();
             return Ok(());
         }
@@ -599,10 +596,47 @@ impl Session {
         Ok(None)
     }
 
+    /// What the content parts of the list `st`, whose row is gone, show. `None`: not measured.
+    pub(super) fn parts_beside_gone_row(&mut self, st: &St) -> Result<Option<PartsOfGoneRow>, Signal> {
+        let content = self.content_parts(st);
+        let list = self.page_rec(st);
+        let list_row = (list.borrow().table, self.row_key(&list)?);
+        let mut on_list_row = 0;
+        for part in &content {
+            let rec = self.page_rec(part);
+            let part_row = (rec.borrow().table, self.row_key(&rec)?);
+            if part_row.0 == list_row.0 && Self::same_key(&part_row.1, &list_row.1) {
+                on_list_row += 1;
+            }
+        }
+        if on_list_row == 0 {
+            // The order in which several parts follow is measured on the list's own row only.
+            return Ok((content.len() <= 1).then_some(PartsOfGoneRow::OwnRows));
+        }
+        let only_these = {
+            let s = st.borrow();
+            s.parts.len() == content.len() && s.hidden_parts.is_empty()
+        };
+        let measured = on_list_row == content.len()
+            && only_these
+            && content.iter().all(|p| self.shows_list(p))
+            && self.stored_row(&list)?.is_none();
+        Ok(measured.then_some(PartsOfGoneRow::ListRow))
+    }
+
     /// The list `st` whose row is gone moves to `row` and reads it twice, with one OnAfterGetCurrRecord (C_List_View_Deleted,
-    /// C_List_Edit_OutOfView). Its content part reads the row it showed again, then all parts follow the list as on any move
-    /// (A_Middle_Deleted, A_Modal_Filtered, A_Open_Deleted).
-    pub(super) fn move_list_from_gone_row(&mut self, st: &St, row: Vec<Value>) -> Result<(), Signal> {
+    /// C_List_Edit_OutOfView). A content part with rows of its own reads the row it showed again, then all parts follow the list
+    /// as on any move (A_Middle_Deleted, A_Modal_Filtered, A_Open_Deleted). Parts that showed the gone row itself run
+    /// OnAfterGetCurrRecord on it when the list goes to edit, follow the list, and the list then reads its row once more per part
+    /// (G01MiddleGone2PartsView to G05MiddleGone1PartView, G07LastDeleted1Part, G08LastDeleted2Parts, G10LastDeleted3PartsEdit,
+    /// G12LastOutOfView1Part).
+    pub(super) fn move_list_from_gone_row(
+        &mut self,
+        st: &St,
+        row: Vec<Value>,
+        parts: PartsOfGoneRow,
+        edit: bool,
+    ) -> Result<(), Signal> {
         assume(Assumption::TestPageRowReread);
         let rec = self.page_rec(st);
         {
@@ -614,10 +648,25 @@ impl Session {
         self.populate_current(st)?;
         self.current_record_trigger(st, None)?;
         self.list_settled_on_row(st)?;
-        for part in self.content_parts(st) {
-            self.read_current_row_again(&part, RowGoneBy::View)?;
+        let content = self.content_parts(st);
+        for part in &content {
+            match parts {
+                PartsOfGoneRow::OwnRows => {
+                    self.read_current_row_again(part, RowGoneBy::View)?;
+                }
+                PartsOfGoneRow::ListRow if edit => self.current_record_trigger(part, None)?,
+                PartsOfGoneRow::ListRow => {}
+            }
         }
-        self.sync_parts_after_move(st, false)
+        self.sync_parts_after_move(st, false)?;
+        if parts == PartsOfGoneRow::ListRow {
+            for _ in &content {
+                self.populate_current(st)?;
+                self.current_record_trigger(st, None)?;
+            }
+            self.shown_refresh(st);
+        }
+        Ok(())
     }
 
     fn list_settled_on_row(&mut self, st: &St) -> Result<(), Signal> {
@@ -628,6 +677,15 @@ impl Session {
         self.shown_refresh(st);
         Ok(())
     }
+}
+
+/// What the content parts of a list show when the list's row is gone (`Session::parts_beside_gone_row`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PartsOfGoneRow {
+    /// Rows other than the list's row, or there is no content part.
+    OwnRows,
+    /// Every part is a list on the gone row itself.
+    ListRow,
 }
 
 /// A page and the stored row it stood on.

@@ -15,6 +15,7 @@
 //! (assumption `list-reopen-after-mode-switch`, `reopen_after_switch_measured`).
 
 use super::pinned_body::{Callees, Names, callees_are_or_trace, page_is, table_is};
+use super::read_page_again::PartsOfGoneRow;
 use super::state::ListViewSwitch;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -64,8 +65,8 @@ enum ListSwitchRow {
     Current,
     /// None: View of a list in LookupMode.
     Unread,
-    /// That row is gone: this one beside it (`row_beside_gone_row`).
-    Beside(Vec<Value>),
+    /// That row is gone: this one beside it (`row_beside_gone_row`), and what the content parts showed.
+    Beside(Vec<Value>, PartsOfGoneRow),
 }
 
 impl Session {
@@ -170,25 +171,29 @@ impl Session {
         if lookup && to_view {
             return Ok(Some(ListSwitchRow::Unread));
         }
-        let with_parts = !st.borrow().parts.is_empty();
-        if back_to_edit && !modal && !temporary && !with_parts {
-            return Ok(None);
-        }
         // A content part without rows is measured on a Card only (C_List, C_ListPart).
         let content = self.content_parts(st);
         if content.iter().any(|p| p.borrow().cursor != Cursor::Row) {
             return Ok(None);
         }
+        let with_parts = !st.borrow().parts.is_empty();
         if self.page_row_in_view(st)? {
-            return Ok(Some(ListSwitchRow::Current));
+            let measured = to_view || modal || temporary || with_parts;
+            return Ok(measured.then_some(ListSwitchRow::Current));
         }
         // C_List_View_Deleted, _OutOfView, C_List_Edit_Deleted, _OutOfView; with parts A_Modal_Deleted, A_Lookup_Deleted,
-        // A_Open_Deleted. Not measured: a list whose last row is gone, the order in which several content parts follow.
-        let measured_open = modal || st.borrow().opened_by_test;
-        if !measured_open || temporary || content.len() > 1 || self.declares(st, "onfindrecord") {
+        // A_Open_Deleted; the last row G06LastDeleted0Parts, G09LastDeleted0PartsEdit, G11LastOutOfView0Parts.
+        let (measured_open, stored) = {
+            let s = st.borrow();
+            (modal || s.opened_by_test, !temporary)
+        };
+        if !measured_open || !stored || self.declares(st, "onfindrecord") {
             return Ok(None);
         }
-        Ok(self.row_beside_gone_row(st)?.map(ListSwitchRow::Beside))
+        let Some(parts) = self.parts_beside_gone_row(st)? else {
+            return Ok(None);
+        };
+        Ok((self.row_beside_gone_row(st)?).map(|row| ListSwitchRow::Beside(row, parts)))
     }
 
     /// The View or Edit of a list whose read of the row can be seen.
@@ -209,9 +214,9 @@ impl Session {
                 assume(Assumption::TestPageRowReread);
                 self.switch_mode(st, mode)
             }
-            ListSwitchRow::Beside(row) => {
+            ListSwitchRow::Beside(row, parts) => {
                 let v = self.switch_mode(st, mode)?;
-                self.move_list_from_gone_row(st, row)?;
+                self.move_list_from_gone_row(st, row, parts, edit)?;
                 Ok(v)
             }
         }
