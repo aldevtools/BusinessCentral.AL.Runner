@@ -9,6 +9,6 @@ media field	rule
 FlowField filter	rule
 inside a used TryFunction	rule
 rows stored	rule	none|one
-write start after	cells	refused-subscriber|refused-media|refused-flowfilter
+write start after	cells	refused
 OnDatabaseDelete event enabled	cells	no
 table kind	cells	application

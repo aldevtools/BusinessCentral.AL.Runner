@@ -1,5 +1,5 @@
 # key	entry
-# Cells measured by a standalone app (runner issue 12332); main answered otherwise or had no assumption id.
+# Cells measured by a standalone app (runner issue 12332), asserted in corpus PR 3113 (open); main answered otherwise or had no assumption id.
 TR Tests::C01_ManualBefore_Unbound_Used	ASSUMED truncate-refusal-answers-false
 TR Tests::C02_ManualBefore_Unbound_Stmt	ASSUMED truncate-refusal-answers-false
 TR Tests::C03_ManualAfter_Unbound_Used	ASSUMED truncate-refusal-answers-false
