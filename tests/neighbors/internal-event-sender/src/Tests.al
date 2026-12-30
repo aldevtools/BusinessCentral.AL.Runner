@@ -63,6 +63,48 @@ codeunit 53810 "NB Row Tests"
     end;
 
     [Test]
+    procedure EventRow_Card_Sender_Active()
+    begin
+        Row(53805, 'XaCardSender', 'Integration;Page;53850;OnCardSender;Yes;');
+    end;
+
+    [Test]
+    procedure EventRow_Card_Protected_Active()
+    begin
+        Row(53805, 'XaCardProtected', 'Integration;Page;53850;OnCardProtected;Yes;');
+    end;
+
+    [Test]
+    procedure EventRow_Part_Sender_Active()
+    begin
+        Row(53805, 'XaPartSender', 'Integration;Page;53851;OnPartSender;Yes;');
+    end;
+
+    [Test]
+    procedure EventRow_Part_Protected_Active()
+    begin
+        Row(53805, 'XaPartProtected', 'Integration;Page;53851;OnPartProtected;Yes;');
+    end;
+
+    [Test]
+    procedure EventRow_Part_OtherExtInternalSender_Active()
+    begin
+        Row(53872, 'XbPartInternalSender', 'Integration;Page;53851;OnPartOtherSender;Yes;');
+    end;
+
+    [Test]
+    procedure EventRow_OwnPart_InternalSender_Active()
+    begin
+        Row(53805, 'OwnPartSender', 'Integration;Page;53806;OnOwnPartSender;Yes;');
+    end;
+
+    [Test]
+    procedure EventRow_Table_ProtectedSender_Active()
+    begin
+        Row(53805, 'XaTableProtected', 'Integration;Table;53850;OnTableProtected;Yes;');
+    end;
+
+    [Test]
     procedure EventRow_XaPage_Local_Active()
     begin
         Row(53802, 'XaPageLocal', 'Integration;Page;53850;OnCardLocal;Yes;');

@@ -24,3 +24,11 @@ GlobalVarAccess	true	NOT MEASURED no cell
 base page type	Card	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaPage_Local_Active
 base page type	List	corpus-pr2787:"EVT ESX Row Tests"/EventRow_BasePage_Local_AllParams_Active
 report extension, other than one app and local	public	NOT MEASURED corpus PR 2787 measures no report extension
+# Standalone apps on a local BC, no corpus case yet (assumption extension-event-row-of-any-app). Comment rows: a data row takes a corpus citation only.
+# Page extension events, 78 subscribers, all fired and all rows alike:
+# base page type	Card, List, ListPart
+# access modifier	local, internal, public, protected (protected also on a table extension)
+# IncludeSender	false, true (page extensions)
+# subscriber app	the extension's app, an internalsVisibleTo friend, a third app
+# base object app	the extension's app, another app
+# Pairwise, not the full cross product.

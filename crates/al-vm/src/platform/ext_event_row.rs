@@ -4,8 +4,8 @@
 //!
 //! One rule: the row follows from the base object, the event's type, the subscriber's Skip flags and whether its codeunit is
 //! manual ([`Cell`]). The event procedure's access modifier, IncludeSender, the subscriber's app and the base object's app
-//! do not change it (corpus PR 2787, assumption `extension-event-row-of-any-app`; a report's event is not served that
-//! way). The shapes corpus:"LT EER Rows" pins pass clean; the shapes of corpus PR 1947 and the cell only Microsoft's
+//! do not change it (corpus PR 2787, and a local probe for `protected`, IncludeSender on a page and ListPart: assumption
+//! `extension-event-row-of-any-app`; a report's event is not served that way).The shapes corpus:"LT EER Rows" pins pass clean; the shapes of corpus PR 1947 and the cell only Microsoft's
 //! Tests-Misc codeunit 134299 measures rest on assumption `extension-event-subscriber-active`. Every other shape is refused.
 
 use super::objects::prop;

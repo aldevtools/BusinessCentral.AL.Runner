@@ -10,3 +10,4 @@ manual subscriber	cells	no|yes
 GlobalVarAccess	cells	false
 base page type	cells	Card|List
 report extension, other than one app and local	no-shape	not served: refused as on main
+# ListPart, protected, and IncludeSender on a page event are served too; they are measured on a local BC only (comment rows of probe-facts.tsv).

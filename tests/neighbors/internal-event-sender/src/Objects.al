@@ -117,3 +117,37 @@ codeunit 53804 "NB Other Sub"
     [EventSubscriber(ObjectType::Table, Database::"NB Row", 'OnPublic', '', true, false)]
     local procedure MixedFlags(Txt: Text) begin end;
 }
+
+page 53806 "NB Own Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB Own Row";
+    layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } } } }
+}
+
+pageextension 53806 "NB Own Part Ext" extends "NB Own Part"
+{
+    [IntegrationEvent(true, false)]
+    internal procedure OnOwnPartSender(Txt: Text) begin end;
+}
+
+codeunit 53805 "NB Part Sub"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB Card", 'OnCardSender', '', false, false)]
+    local procedure XaCardSender(var Sender: Page "NB Card"; Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Card", 'OnCardProtected', '', false, false)]
+    local procedure XaCardProtected(Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Part", 'OnPartSender', '', false, false)]
+    local procedure XaPartSender(var Sender: Page "NB Part"; Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Part", 'OnPartProtected', '', false, false)]
+    local procedure XaPartProtected(Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Own Part", 'OnOwnPartSender', '', false, false)]
+    local procedure OwnPartSender(var Sender: Page "NB Own Part"; Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NB Row", 'OnTableProtected', '', false, false)]
+    local procedure XaTableProtected(var Sender: Record "NB Row"; Txt: Text) begin end;
+}
