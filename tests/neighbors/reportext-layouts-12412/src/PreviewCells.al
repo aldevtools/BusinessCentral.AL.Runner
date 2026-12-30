@@ -175,7 +175,7 @@ codeunit 50117 "RLN Preview Cell Tests"
     begin
         Commit();
         Rep.Run();
-        R.Same('No,Yes', Seen);
+        R.Same('not measured', Seen);
     end;
 
     [Test]
@@ -186,7 +186,67 @@ codeunit 50117 "RLN Preview Cell Tests"
     begin
         Commit();
         Rep.RunModal();
+        R.Same('not measured', Seen);
+    end;
+
+    // The report declares a layout next to the rendering layout of its app's extension: a variable run answers as the
+    // static one.
+    [Test]
+    [HandlerFunctions('RdlcWord')]
+    procedure RdlcWord_VariableRun()
+    var
+        Rep: Report "Pc Rdlc Word";
+    begin
+        Commit();
+        Rep.Run();
+        R.Same('Yes,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('WordRdlc')]
+    procedure WordRdlc_VariableRunModal()
+    var
+        Rep: Report "Pc Word Rdlc";
+    begin
+        Commit();
+        Rep.RunModal();
         R.Same('No,Yes', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('DrRdlcRdlc')]
+    procedure DrRdlcRdlc_VariableRun()
+    var
+        Rep: Report "Pc Dr Rdlc";
+    begin
+        Commit();
+        Rep.Run();
+        R.Same('Yes,Yes', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure DrRdlcRdlc(var P: TestRequestPage "Pc Dr Rdlc")
+    begin
+        Seen := Format(P.Preview().Visible()) + ',' + Format(P.Preview().Enabled());
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('DrExcelRdlc')]
+    procedure DrExcelRdlc_VariableRunModal()
+    var
+        Rep: Report "Pc Dr Excel";
+    begin
+        Commit();
+        Rep.RunModal();
+        R.Same('No,Yes', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure DrExcelRdlc(var P: TestRequestPage "Pc Dr Excel")
+    begin
+        Seen := Format(P.Preview().Visible()) + ',' + Format(P.Preview().Enabled());
+        P.Cancel().Invoke();
     end;
 
     [RequestPageHandler]

@@ -162,7 +162,7 @@ impl Session {
         }
     }
 
-    /// Whether `start` of report `object` runs (ADR-075, amendment of 2026-12-24). A report whose extensions name no data item
+    /// Whether `start` of report `object` runs (ADR-075, amendment of 2026-12-29). A report whose extensions name no data item
     /// of another extension starts as every report does.
     /// The static SaveAs is pinned (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem,
     /// corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem). Every other start rests on

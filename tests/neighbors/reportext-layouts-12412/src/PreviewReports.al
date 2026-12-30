@@ -90,3 +90,28 @@ reportextension 50146 "x Pv Two Kinds" extends "Pv Two Kinds"
 {
     RDLCLayout = './l/px146.rdlc';
 }
+
+// Review round 4: a rendering default next to a rendering layout of an extension, run by variable.
+report 50230 "Pc Dr Rdlc"
+{
+    DefaultRenderingLayout = PcOwn;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(PcOwn) { Type = RDLC; LayoutFile = './l/pc230.rdlc'; } }
+}
+
+reportextension 50230 "x Pc Dr Rdlc" extends "Pc Dr Rdlc"
+{
+    rendering { layout(PcL5) { Type = RDLC; LayoutFile = './l/px230.rdlc'; } }
+}
+
+report 50231 "Pc Dr Excel"
+{
+    DefaultRenderingLayout = PcOwn;
+    dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(Number; Number) { } } }
+    rendering { layout(PcOwn) { Type = Excel; LayoutFile = './l/pc231.xlsx'; } }
+}
+
+reportextension 50231 "x Pc Dr Excel" extends "Pc Dr Excel"
+{
+    rendering { layout(PcL6) { Type = RDLC; LayoutFile = './l/px231.rdlc'; } }
+}
