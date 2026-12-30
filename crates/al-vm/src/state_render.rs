@@ -27,6 +27,7 @@
 //! (`shared <n>`). No form: a .NET object of the process, a SQL counter value, a placeholder output's size, a test page
 //! or control, SecretText, HttpClient, File, an open InStream or OutStream, a CRM record, a temporary record whose rows
 //! are not measured. Entry points: `Render::new`, `Render::value`, `content`.
+//! The second mode, what a SingleInstance codeunit holds at two moments of one session, is in `state_render/held.rs`.
 
 use crate::Session;
 use al_builtins::library_kind::LibraryKind;

@@ -190,10 +190,10 @@ impl Session {
 
     /// Makes the declared values of `object` for `declared`, once.
     pub(crate) fn declare(&mut self, object: usize, declared: &mut Declared) {
-        if !declared.contains_key(&object) {
+        declared.entry(object).or_insert_with(|| {
             let engine = self.engine.clone();
-            declared.insert(object, self.slot_defaults(&engine.program.objects[object].globals));
-        }
+            self.slot_defaults(&engine.program.objects[object].globals)
+        });
     }
 }
 

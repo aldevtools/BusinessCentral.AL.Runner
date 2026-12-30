@@ -1,4 +1,6 @@
 # key	entry
-PL Tests::HolderAnAskFills	ASSUMED company-open-pending-transaction,install-company-triggers-all-apps,partner-login-through-microsoft (corpus PR 2996, open)
-PL Tests::HolderAlsoChangedByAnotherAppsSetupSubscriber	ASSUMED company-open-pending-transaction,install-company-triggers-all-apps,partner-login-through-microsoft (corpus PR 3102, open)
-PL Tests::HolderAnotherAppOnlyReads	ASSUMED company-open-pending-transaction,install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
+PL Tests::HolderAnAskFills	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft (corpus PR 2996, open)
+PL Tests::HolderAlsoChangedByAnotherAppsSetupSubscriber	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft (corpus PR 3102, open)
+PL Tests::HolderAnotherAppOnlyReads	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
+PL Tests::HolderAnotherAppFirstReads	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
+PL Tests::HolderWithAGotRowWhileAnotherAppInsertsElsewhere	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
