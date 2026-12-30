@@ -10,7 +10,7 @@ NB FO Tests::SystemModifiedAtWithExtensionField	ASSUMED filter-list-class-order 
 NB FO Tests::FormulaLessFlowFieldWithFlowFilter	ASSUMED filter-list-class-order (corpus PR 3097)
 NB FO Tests::RowVersionViewRoundTrip	ASSUMED filter-list-class-order (corpus PR 3097)
 NB FO Tests::BareFlowFieldFindFirst	ASSUMED filter-list-class-order,missing-object-emit-version-from-artifact (corpus PR 3097)
-NB FO Tests::BareFlowFieldPairFindLast	ASSUMED filter-list-class-order,missing-object-emit-version-from-artifact (corpus PR 3097)
+NB FO Tests::BareFlowFieldPairFindLast	ASSUMED filter-list-class-order,missing-object-emit-version-from-artifact,ran-after-refused-step (corpus PR 3097)
 NB FO Tests::BareFlowFieldMarkedOnlyFindSet	ASSUMED filter-list-class-order (corpus PR 3097)
 NB FO Tests::BareFlowFieldFindGreater	ASSUMED filter-list-class-order,missing-object-emit-version-from-artifact (standalone app on a local BC; no corpus case)
 NB FO Tests::UserNameFieldListsWithSystemFields	ASSUMED filter-list-class-order (corpus PR 3097)
