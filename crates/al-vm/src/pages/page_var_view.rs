@@ -8,6 +8,28 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// The code of a table mismatch error that leaves an OnAction trigger through the test page's `Invoke`. Measured for the
+/// mismatch errors of the `CurrPage` methods (corpus PR 3022): a reader of the code marks it.
+pub(super) fn mismatch_leaving_on_action(e: &mut al_builtins::native::AlError) {
+    let filters = e.exception == al_builtins::native::ExceptionKind::CopyAllFilters;
+    if filters || e.code == "TableIdMismatch" {
+        let code = if filters { "CSide" } else { "TableIdMismatch" };
+        e.code = format!("TestWrapped:{code}");
+        e.code_read_hit = Some(Assumption::OwnProcedureBesidePageMethod);
+    }
+}
+
+/// Whether the error is a table mismatch of a page method, whose code a reader marks.
+pub(super) fn marked_mismatch(e: &al_builtins::native::AlError) -> bool {
+    e.code_read_hit == Some(Assumption::OwnProcedureBesidePageMethod)
+}
+
+/// The same error leaving a codeunit that `RunObject` started: its code there is not measured, so reading it is refused.
+pub(super) fn mismatch_leaving_run_object(mut e: Box<al_builtins::native::AlError>) -> Signal {
+    e.code = al_builtins::native::UNPINNED_ERROR.into();
+    Signal::Error(e)
+}
+
 impl Session {
     /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022): in OnOpenPage of
     /// each open mode (cells OpV, OpE, OpN), and in an action on a stored row after OpenView (cells E5_View:122, I2). Every
