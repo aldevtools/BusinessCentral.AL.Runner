@@ -137,6 +137,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
 - `instance_cycles.rs`: Frees the object instances only a reference cycle…
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
+- `temp_table.rs`: The identity of a temporary record's table and the notes on it. Entry: `TempId`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088).
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
 - `load_write_mark.rs`: whether AL wrote to a record variable. Entry: `WriteMark`.
@@ -223,7 +224,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `effect_log.rs`: Effect log (ADR-087). Entry: `EffectLog`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable.
-- `clear_shared_codeunit/` (5 files): by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
+- `clear_shared_codeunit/` (6 files): by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`, `shared_instance.rs` (`ClearAll()` resets a held instance in place)
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
