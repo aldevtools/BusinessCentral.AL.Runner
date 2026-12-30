@@ -9,7 +9,7 @@
 
 use super::*;
 
-/// Where a fill ends that has rows above its row and more rows after its first load than that load read.
+/// Where a fill with rows above its row ends when its first load was full.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum EndsAbove {
     /// With the first load above.
@@ -217,14 +217,15 @@ impl Session {
             true => (5, EndsAbove::FirstLoad),
             false => (6, EndsAbove::SecondLoad),
         };
-        let more_after = view.at + load_size() < view.rows.len();
+        // From a row a first load that is just full counts as well; from the line it does not.
+        let more_after = view.at + load_size() < view.rows.len() + usize::from(line.on_row());
         (more_after && !line.moved_next && view.at >= least).then_some(ends)
     }
 
     /// `deleted`: the page stood on the first row, the action deleted it, and `row` is the one after it. The page goes to that
-    /// row, which must be the first now, before it fills. `false`: no rule. When the loads now reach the end of
-    /// the view the page stays on the row too, but the calls after that have no cell (corpus-pr3080:"HLC Commit Tests", the
-    /// DeleteLast and DeleteRow cells of 40 rows).
+    /// row, which must be the first now, before it fills. `false`: no rule. The page stays on the row also when
+    /// the loads now reach the end of the view (corpus-pr3080:"HLC Commit Tests", the DeleteLast and DeleteRow cells of 40
+    /// rows).
     fn long_view_read_again(
         &mut self,
         st: &St,
@@ -238,17 +239,20 @@ impl Session {
         if deleted && at > 0 {
             return Ok(false);
         }
-        // How many rows the action deleted up to `row`: with OnAfterGetCurrRecord the page reads its new row once more after
-        // two (assumption `list-filter-refresh-long-view-calls`); three or more have no cell there.
-        let place = held_keys(st).iter().position(|k| Self::same_key(k, &view.keys[at]));
-        let more_reads = deleted && place != Some(1) && self.runs_row_trigger(st, "onaftergetcurrrecord");
-        if more_reads && place != Some(2) {
-            return Ok(false);
+        // How often the page goes to its new row before the fill: with OnAfterGetCurrRecord once per row the action deleted up
+        // to `row`, measured for 1, 2, 3 and 5 rows, and not at all from 30 rows on. In between BC changes form at a number no
+        // cell has (assumption `list-filter-refresh-long-view-calls`).
+        let mut goes = 1;
+        if deleted && self.runs_row_trigger(st, "onaftergetcurrrecord") {
+            goes = match held_keys(st).iter().position(|k| Self::same_key(k, &view.keys[at])) {
+                Some(gone @ 1..=5) => gone,
+                Some(30..) => 0,
+                _ => return Ok(false),
+            };
         }
         Self::off_the_line(st);
         if deleted {
-            self.client_current(st, line, &view.rows[at])?;
-            if more_reads {
+            for _ in 0..goes {
                 self.client_current(st, line, &view.rows[at])?;
             }
             self.client_stand(st, line, &mut view, at)?;
@@ -258,7 +262,8 @@ impl Session {
             }
             view.held[at] = Some(self.client_read(st, line, &view.rows[at])?);
         }
-        line.long_view = !self.client_fill(st, line, &mut view, true)?;
+        self.client_fill(st, line, &mut view, true)?;
+        line.long_view = true;
         self.client_current(st, line, &view.rows[at])?;
         st.borrow_mut().refresh.cancel();
         Ok(true)

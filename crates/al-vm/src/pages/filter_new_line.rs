@@ -69,7 +69,7 @@ pub struct FilterLine {
     moved_next: bool,
     /// An action raised an error and the page has not read itself again since; watches its table.
     after_error: Option<Rc<crate::table_watch::TableWatch>>,
-    /// An action with RunObject ran a page. Only reads and Close have a cell after it, and none of them clears this.
+    /// An action with RunObject ran a page. Only reads, Close and an action have a cell after it; the action clears this.
     ran_object: bool,
     /// The page after the last action that stored the line (`left_rows.rs`).
     stored_at: Option<StoredAt>,
@@ -301,7 +301,7 @@ impl Session {
         let invokes = on_control && call == TestCall::Other(Invoke);
         let after_error_unruled =
             line.after_error.is_some() && !self.call_after_error_ruled(&line, property_read || invokes);
-        let after_object_unruled = line.ran_object && !property_read && call != TestCall::Page(Close);
+        let after_object_unruled = line.ran_object && !property_read && !invokes && call != TestCall::Page(Close);
         if (after_error_unruled || after_object_unruled) && !Self::call_reads_row(call) {
             return self.leave_filter_line(st);
         }
@@ -398,6 +398,7 @@ impl Session {
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
             line.long_view_at_call(call);
+            line.ran_object &= !invokes;
             line.running = change;
             line.at_call = matches!(call, TestCall::Write(_)).then(|| CallStart::of(&rec));
         }

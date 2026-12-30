@@ -19,7 +19,7 @@ impl Session {
             return Ok(());
         };
         let kept = match line.on_row() {
-            true => self.long_view_action_kept(st, start)?,
+            true => !line.moved_next && self.long_view_action_kept(st, start)?,
             false => {
                 !st.borrow().window.is_empty()
                     && self.has_long_view_row_triggers(st)
@@ -74,7 +74,7 @@ impl Session {
             .borrow()
             .filter_line
             .as_ref()
-            .is_some_and(|l| l.running && l.after_error.is_none() && (l.long_view || !l.on_row()));
+            .is_some_and(|l| l.running && l.after_error.is_none() && !l.moved_next && (l.long_view || !l.on_row()));
         running
             && !st.borrow().window.is_empty()
             && self.has_long_view_row_triggers(st)
@@ -97,8 +97,8 @@ impl Session {
         Ok(())
     }
 
-    /// After it: the page reads nothing and stays where it is, and only reads and Close have a rule
-    /// (`FilterLine::ran_object`): after an error the next action showed state that no read had shown. A target that wrote to the page's table has no rule.
+    /// After it: the page reads nothing and stays where it is, and only reads, Close and an action have a rule
+    /// (`FilterLine::ran_object`). A target that wrote to the page's table has no rule.
     pub(in crate::pages) fn filter_line_run_object_ends(&self, st: &St, ro: &ir::RunObject) -> Result<(), Signal> {
         if !self.run_object_ruled(st, ro) {
             return Ok(());
