@@ -12,7 +12,7 @@ use super::*;
 use al_builtins::builtin_id::ids;
 use std::collections::HashSet;
 
-/// The report runs some code can reach.
+/// The report runs some code can reach. `Engine::modify_report_runs` keeps them per (object, routine).
 #[derive(Clone, Copy, Default)]
 pub(crate) struct ReportRuns {
     /// `Report.RunModal(Id)` or `Report.RunRequestPage(Id)`.
