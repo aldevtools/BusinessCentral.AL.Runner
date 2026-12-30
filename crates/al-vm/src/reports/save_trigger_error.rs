@@ -150,7 +150,7 @@ fn cells_insert(t: &TxWrite) -> bool {
 
 /// An `Error('literal')`: code Dialog, of the Dialog kind (the error the cells raise in their triggers, handlers and
 /// SetupPrinters subscriber).
-pub(crate) fn literal_error(e: &AlError) -> bool {
+fn literal_error(e: &AlError) -> bool {
     e.code == "Dialog" && e.exception == ExceptionKind::Dialog
 }
 
@@ -696,7 +696,6 @@ impl Session {
     /// Before the OnPostReport of `run` and of its extensions. Only a run that writes the dataset of a SaveAs counts, not a
     /// report that a trigger of it runs.
     pub(super) fn save_items_done(&mut self, run: &Run) {
-        run.items_done.set(true);
         if let Some(dataset) = self.report.dataset.as_mut().filter(|_| run.dataset) {
             dataset.items_done = true;
         }
@@ -705,33 +704,26 @@ impl Session {
     /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
     /// output of the save before the error is answered (assumption `saveas-init-and-post-report-error`: the rows of the Xml, and
     /// that the other formats are not empty). An error
-    /// in an earlier trigger or in a column leaves the stream alone. `standard`: `None` for a Custom layout, else whether a
-    /// subscriber to OnDocumentReady keeps the output away, and the bindings when the run started. A subscriber to
-    /// OnAfterDocumentReady gets the document before the error is answered (`report_save::document_ready`), also the Pdf of an
-    /// RDLC layout after an `Error('literal')`. Answers whether the output was written: then the error is answered as those
-    /// cells measured it ([`Session::false_or_raise`]). An error of that subscriber takes the place of `e`
-    /// (assumption `report-document-ready-event`). Where the content has no cell, or cannot be written, and for a file,
-    /// nothing is written and the error keeps main's answer.
+    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no subscriber to
+    /// OnDocumentReady the test can see. Answers whether the output was written: then the error is answered as those cells
+    /// measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file, nothing
+    /// is written and the error keeps main's answer.
     pub(super) fn save_output_of_post_error(
         &mut self,
-        e: &mut AlError,
+        e: &AlError,
         schema: &Schema,
         call: &FailedSave<'_>,
-        (target, standard): (SaveTarget, Option<(bool, crate::dispatch::BoundAt)>),
+        (target, standard): (SaveTarget, bool),
         written: Option<Dataset>,
     ) -> Result<bool, Signal> {
-        let Some((dataset, (kept_away, at))) = written.filter(|d| d.items_done).zip(standard) else {
+        let Some(dataset) = written.filter(|d| d.items_done) else {
             return Ok(false);
         };
-        let to_subscriber = self.save_goes_to_subscriber(schema, (&target, call.output), call.plain_stream, at)?;
-        let own_error = is_cancel(&e.code) || literal_error(e);
-        let measured = call.plain_stream && own_error && measured_output(e, schema, call.format);
-        if to_subscriber {
-            let rdlc_pdf = call.format == "Pdf" && self.post_error_delivers_rdlc(schema);
-            if !measured && !(own_error && rdlc_pdf) {
-                return self.unmeasured_post_error_document(schema, call.output);
-            }
-        } else if !measured || (kept_away && self.document_ready_is_seen(at)) {
+        let measured = standard
+            && call.plain_stream
+            && measured_output(e, schema, call.format)
+            && (is_cancel(&e.code) || literal_error(e));
+        if !measured {
             return Ok(false);
         }
         let output = self
@@ -740,18 +732,8 @@ impl Session {
         let Ok((bytes, rows, _)) = output else {
             return Ok(false);
         };
-        if measured {
-            assumptions::assume(Assumption::SaveasInitAndPostReportError);
-        }
-        match target {
-            SaveTarget::Stream(blob) if to_subscriber => {
-                match self.save_to_subscriber(schema, &blob, call.output.clone(), (&bytes, rows, None)) {
-                    Err(Signal::Error(subscribers)) => *e = *subscribers,
-                    saved => _ = saved?,
-                }
-            }
-            target => _ = self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?,
-        };
+        assumptions::assume(Assumption::SaveasInitAndPostReportError);
+        self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?;
         Ok(true)
     }
 
