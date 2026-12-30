@@ -203,7 +203,10 @@ fn a_holder_is_compared_by_value_for_every_type_of_global() {
         ("G: array[2] of Integer", "G[2] += 1;"),
     ] {
         let o = run(global, change, "false");
-        assert!(not_run_for(&o[0].1, "changed it before the first test"), "{global}: {o:?}");
+        assert!(
+            not_run_for(&o[0].1, "changed it before the first test"),
+            "{global}: {o:?}"
+        );
         let o = run(global, change, "N = 1");
         assert_eq!(o[0].1, Outcome::Pass, "{global}: {o:?}");
     }

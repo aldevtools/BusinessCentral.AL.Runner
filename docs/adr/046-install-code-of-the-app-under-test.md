@@ -1455,8 +1455,8 @@ the event to the partner subscribers alone, and refuses a test that reads such a
    BC asks and the runner does not: 2000000073, 472, 2000000175, 2000000184 and 2000000185
    (`second_login::refuse_counted_asks`). The state before and after these asks is compared by value, for every global of
    every SingleInstance codeunit; a global without a value to compare counts as changed. A test that reads a SingleInstance
-   codeunit they change is refused again. When they change rows or other session state, or first make a SingleInstance
-   codeunit, or one of them is refused or fails, no result of the second run counts.
+   codeunit they change is refused again. When they change rows or other session state, or make a SingleInstance codeunit
+   that does not hold its start values, or one of them is refused or fails, no result of the second run counts.
 3. Only the tests refused for that reason take their result from the second run. Every one of them carries the assumption
    `partner-login-through-microsoft`, whatever it read.
 4. Every other test keeps its result and its assumption ids from the first run. What a later codeunit starts from is also
