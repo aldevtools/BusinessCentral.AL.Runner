@@ -1,13 +1,6 @@
 # key	entry
-# RunInCuCancel is the measured control. The next five differ from main only in that the modify code up to the report
-# runs once more before the close; error and stored row are the same.
-Cut Report Tests::RunInCuCancel	ASSUMED testpage-row-reread
-Cut Report Tests::SubscriberCancel	ASSUMED testpage-row-reread
-Cut Report Tests::ValidateCancel	ASSUMED testpage-row-reread
-Cut Report Tests::InsertTriggerCancel	ASSUMED testpage-row-reread
-Cut Report Tests::VarRunInCuCancel	ASSUMED testpage-row-reread
-Cut Report Tests::RequestPageInCuCancel	ASSUMED testpage-row-reread
-Cut Report Tests::RunInCuOk	REFUSED a report handler in the modify code of a save before another page
-Cut Report Tests::RunInCuHandlerRaises	REFUSED a report handler in the modify code of a save before another page
 # Main refuses the View before the row is gone; head serves it and refuses the Edit (followed row without part rows).
 Cut Part Tests::TargetWithoutLinesEdit	REFUSED TestAction.Invoke of the built-in Edit of a list without a card
+# A Message handler and a report in the modify code: nothing is saved before the action, as on main. The failed Close is
+# held as every other save error of a changed row is (cells DM_C), so the head flags it.
+Cut Way Tests::MessageHandlerOnly	ASSUMED close-save-error-page-types,testpage-row-reread (corpus PR 3074)

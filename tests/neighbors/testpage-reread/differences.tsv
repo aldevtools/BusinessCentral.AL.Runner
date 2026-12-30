@@ -44,8 +44,6 @@ RH Tests::H_TestField_Card	ASSUMED ran-after-refused-step,testpage-row-reread (c
 RH Tests::H_TestField_List	ASSUMED ran-after-refused-step,testpage-row-reread (corpus PR 3047)
 RH Tests::H_EmptyError_Card	ASSUMED ran-after-refused-step,testpage-row-reread (corpus PR 3047)
 RH Tests::H_EmptyError_List	ASSUMED ran-after-refused-step,testpage-row-reread (corpus PR 3047)
-RH Tests::H_PageValidate_Card	REFUSED a Validate of the page's Rec while OnModifyRecord runs
-RH Tests::H_PageValidate_List	REFUSED a Validate of the page's Rec while OnModifyRecord runs
 RW Review Tests::LookupList_ViewDeleted_ReadsNothing	ASSUMED testpage-row-reread (corpus PR 3047)
 RW Review Tests::ModalList_EditChanged_Reads	ASSUMED testpage-row-reread (corpus PR 3047)
 RW Review Tests::ModalList_ViewDeleted_MovesToNext	ASSUMED testpage-row-reread (corpus PR 3047)
@@ -54,11 +52,6 @@ RW Review Tests::TypedValue_AllHooks_SavedBeforeAction	ASSUMED testpage-row-rere
 RG Tests::CardWithFind_RowDeleted_StaysOpen	ASSUMED ran-after-refused-step,testpage-row-reread (corpus PR 3074)
 RG Tests::ContentPart_RowDeleted_MovesToPrevious	ASSUMED testpage-row-reread (corpus PR 3074)
 RG Tests::DialogWithoutHandler_OtherPageAction	ASSUMED ran-after-refused-step,testpage-row-reread (corpus PR 3074)
-RH Tests::H_DuplicateInsertAfter_Card	ASSUMED testpage-row-reread (corpus PR 3047)
-RH Tests::H_DuplicateInsert_Card	ASSUMED testpage-row-reread (corpus PR 3047)
-RH Tests::H_DuplicateInsert_List	ASSUMED testpage-row-reread (corpus PR 3047)
-RH Tests::H_FieldError_Card	ASSUMED testpage-row-reread (corpus PR 3047)
-RH Tests::H_MissingRow_Card	ASSUMED testpage-row-reread (corpus PR 3047)
 RH Tests::H_PageModify_Card	ASSUMED testpage-row-reread (corpus PR 3047)
 RH Tests::H_Same_DuplicateInsert	ASSUMED testpage-row-reread (corpus PR 3047)
 RH Tests::H_Same_DuplicateInsertAfter	ASSUMED testpage-row-reread (corpus PR 3047)

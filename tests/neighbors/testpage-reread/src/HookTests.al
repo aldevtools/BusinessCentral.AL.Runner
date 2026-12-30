@@ -210,12 +210,6 @@ codeunit 86667 "RH Tests"
     end;
 
     [Test]
-    procedure H_Same_MissingRow()
-    begin
-        Check(RunSame(11), NotRun(' subBefore OnModify(st=a) noerror st=a', 'The RH Row does not exist. Identification fields and values: Line No.=''999'''));
-    end;
-
-    [Test]
     procedure H_Same_FieldError()
     begin
         Check(RunSame(12), NotRun(' subBefore OnModify(st=a) noerror st=a', 'Description is wrong in RH Row Line No.=''10000''.'));
@@ -321,5 +315,13 @@ codeunit 86667 "RH Tests"
     procedure H_EmptyError_List()
     begin
         Check(RunList(8), SavedAtClose('0'));
+    end;
+
+    // Last in this codeunit: main refuses it, and a refusal marks every later test of the codeunit
+    // `ran-after-refused-step`, which would differ from the head for no reason of their own.
+    [Test]
+    procedure H_Same_MissingRow()
+    begin
+        Check(RunSame(11), NotRun(' subBefore OnModify(st=a) noerror st=a', 'The RH Row does not exist. Identification fields and values: Line No.=''999'''));
     end;
 }
