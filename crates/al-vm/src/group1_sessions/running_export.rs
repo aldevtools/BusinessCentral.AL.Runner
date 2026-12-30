@@ -1,6 +1,7 @@
 //! The passes of XmlPort table elements that run now, and what a change of their table's group 1 set does to them. A pass reads
-//! its rows in the set (assumption `group-one-filter-forms-other-variable`) only while the set stays as it was when the pass
-//! began. Any change, from a trigger, code it calls, a subscriber or a second export, also one that is taken back later:
+//! its rows in the set (assumption `group-one-filter-forms-other-variable`). A set of views is read as it is at each row
+//! (assumption `group-one-set-every-call`). Any other set counts only while it stays as it was when the pass began. Any change
+//! of it, from a trigger, code it calls, a subscriber or a second export, also one that is taken back later:
 //! a change of a variable that does not hold the set is refused as without the assumption ([`Session::group1_set`]); after
 //! any other change the pass is refused where its rows came from the set, or goes on with the record's own filters and says so
 //! ([`Session::group1_changed_in_export`], [`Session::keep_main_rows`]).
@@ -16,6 +17,8 @@ pub(super) struct RunningExport {
     reads_set: bool,
     /// The set changed since the pass began.
     changed: bool,
+    /// A set of views was written since the pass read its rows ([`Session::take_export_reread`]).
+    reread: bool,
 }
 
 impl Filters {
@@ -32,7 +35,21 @@ impl Session {
             table,
             reads_set: false,
             changed: false,
+            reread: false,
         });
+    }
+
+    /// A write changed the set of views of `table` ([`MadeIn::View`]): a running pass reads its next row in the new set.
+    pub(super) fn views_changed_in_export(&mut self, table: u32) {
+        for pass in self.global_group1.filters.exports.iter_mut() {
+            pass.reread |= pass.table == table;
+        }
+    }
+
+    /// Whether the set of views of the pass begun last was written since it last asked.
+    pub(crate) fn take_export_reread(&mut self) -> bool {
+        let pass = self.global_group1.filters.exports.last_mut();
+        pass.is_some_and(|p| std::mem::take(&mut p.reread))
     }
 
     /// The pass begun last ends.
@@ -56,14 +73,6 @@ impl Session {
             pass.reads_set |= from_set;
         }
         Ok(())
-    }
-
-    /// A write changed the set of views of `table` ([`MadeIn::View`]). Every later call reads the new set, also in the trigger
-    /// that wrote it (cells X_*). A running pass goes on with the filters its record holds, which is not measured.
-    pub(super) fn views_changed_in_export(&mut self, table: u32) {
-        for pass in self.global_group1.filters.exports.iter_mut() {
-            pass.changed |= pass.table == table;
-        }
     }
 
     /// `method` changed the set of `table`. Refused where a running pass got its rows from the set as it was: without the

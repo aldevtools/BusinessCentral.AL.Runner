@@ -313,17 +313,18 @@ codeunit 79852 "NB G1 Tests"
     end;
 
     [Test]
-    procedure Truncate_Refused()
+    procedure Truncate_CountSet_Error()
     var
         H: Record "NB G1 Row";
         R: Record "NB G1 Row";
     begin
-        // A Count FlowField set: no cell truncates under one.
         TakeBack();
         H.FilterGroup(1);
         H.SetRange("Parent Count", 1);
         H.FilterGroup(0);
-        R.Truncate();
+        asserterror R.Truncate();
+        Check(GetLastErrorText(), 'Truncate does not support filters on FlowFields.');
+        TakeBack();
     end;
 
     local procedure CountOf(X: Record "NB G1 Row"): Text
