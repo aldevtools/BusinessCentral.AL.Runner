@@ -534,6 +534,7 @@ impl Session {
             s.agr_xrec = None;
             s.agcr_xrec = None;
             s.row_vars = Default::default();
+            s.header_vars_live = false;
             s.row_exprs = Default::default();
             s.row_exprs_live = false;
             s.row_prop_vars = Default::default();

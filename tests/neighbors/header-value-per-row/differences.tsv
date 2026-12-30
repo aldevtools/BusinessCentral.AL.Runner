@@ -1,0 +1,4 @@
+# key	entry
+NB HV Tests::CardTempModalMoves	ASSUMED page-header-variable-per-row (corpus PR 2703)
+NB HV Tests::ListPlusTempModalMoves	ASSUMED page-header-variable-per-row (corpus PR 2703)
+NB HV Tests::FunctionWritesVariableOnRead	ASSUMED page-header-variable-per-row,page-expression-control-live-read-after-next-filter-activate (corpus PR 2703; the value before the function writes is the current row's)

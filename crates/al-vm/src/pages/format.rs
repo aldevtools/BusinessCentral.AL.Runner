@@ -73,6 +73,7 @@ impl Session {
             }
             let inst = self.owner_instance(st, owner);
             let v = Self::var_or_element(&inst.borrow().globals[slot], element);
+            let v = self.header_var_of_row(st, idx, &v)?.unwrap_or(v);
             return Ok(self.shown_var(st, idx, v));
         }
         match page_of(&engine, st).controls[idx].binding.clone() {

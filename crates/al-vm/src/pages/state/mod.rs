@@ -1281,6 +1281,8 @@ pub struct PageState {
     /// Code of another page called a procedure of this page through a `Page` value since the page last noted `row_vars`
     /// (`row_var_outside_call.rs`).
     pub row_vars_behind_outside_call: bool,
+    /// Since the page read its rows only calls ran after which a control outside the repeater shows `row_vars` (`header_row_vars.rs`).
+    pub header_vars_live: bool,
     /// Per row of a repeater (its key): the page variables the Editable and Enabled expressions of its controls read, as the
     /// row's OnAfterGetRecord left them: (global slot, value) (writer RT's corpus:"LT RT Ed Tests").
     pub row_prop_vars: RowKeyed<RowVars>,

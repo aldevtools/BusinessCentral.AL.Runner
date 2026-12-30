@@ -127,6 +127,7 @@ impl Session {
             root.borrow_mut().lookup_left.lookup_started();
         }
         self.pages.shown_frames.push((Rc::as_ptr(&root), Vec::new()));
+        Self::header_vars_call(st, method, target);
         let r = f(self);
         let notes = self.pages.shown_frames.pop().map(|(_, n)| n).unwrap_or_default();
         let tree = shown_tree(&root);

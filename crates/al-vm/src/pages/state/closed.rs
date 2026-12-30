@@ -328,6 +328,7 @@ closed_check! {
     agr_rows: agr_rows.is_empty(),
     row_vars: row_vars.is_empty(),
     row_vars_behind_outside_call: !*row_vars_behind_outside_call,
+    header_vars_live: !*header_vars_live,
     row_prop_vars: row_prop_vars.is_empty(),
     agr_xrec: agr_xrec.is_none(),
     agcr_xrec: agcr_xrec.is_none(),
