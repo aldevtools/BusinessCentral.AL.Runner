@@ -238,7 +238,10 @@ mod tests {
         let excel = declared(Some("excel"), &["excel"]);
         let of = |own: &OwnLayouts, kinds: &[&str], in_app| preview_visible(own, &[], &[], kinds, in_app);
         // In the report's app a run on a report variable answers as the static one.
-        assert_eq!(of(&none, &["rdlc"], true).map(|p| (p.visible, p.by_variable)), Some((true, true)));
+        assert_eq!(
+            of(&none, &["rdlc"], true).map(|p| (p.visible, p.by_variable)),
+            Some((true, true))
+        );
         let by_variable = |own: &OwnLayouts, kinds: &[&str]| of(own, kinds, false).map(|p| p.by_variable);
         // Of another app, codeunit 98354 opens only the Excel one on a report without a layout from a report variable.
         assert_eq!(by_variable(&none, &["excel"]), Some(true));
