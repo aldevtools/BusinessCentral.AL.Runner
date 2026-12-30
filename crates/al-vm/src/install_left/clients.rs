@@ -73,6 +73,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         // Read only while the save that sets it is handled; the next save clears it.
         stopped_before_any_write: _,
         saving_beside_action,
+        leaving_gone_row,
         card_insert,
         modify_record_xrec,
         curr_field_no,
@@ -133,6 +134,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && page_xrec.is_none()
         && page_save.is_none()
         && !saving_beside_action
+        && !leaving_gone_row
         && card_insert.is_none()
         && modify_record_xrec.is_empty()
         && weaks.none(curr_field_no, |(w, _)| reads::lives(w))

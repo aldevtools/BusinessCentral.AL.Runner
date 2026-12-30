@@ -608,40 +608,64 @@ impl Session {
         Ok(None)
     }
 
-    /// What the content parts of the list `st`, whose row is gone, show. `None`: not measured.
+    /// The content parts of the list `st`, whose row is gone, and what each finds under its old link. `None`: BC does something
+    /// else for one of them, or it is not measured.
     pub(super) fn parts_beside_gone_row(&mut self, st: &St) -> Result<Option<PartsOfGoneRow>, Signal> {
         let content = self.content_parts(st);
-        let list = self.page_rec(st);
-        let list_row = (list.borrow().table, self.row_key(&list)?);
-        let mut on_list_row = 0;
-        for part in &content {
-            let rec = self.page_rec(part);
-            let part_row = (rec.borrow().table, self.row_key(&rec)?);
-            if part_row.0 == list_row.0 && Self::same_key(&part_row.1, &list_row.1) {
-                on_list_row += 1;
-            }
-        }
-        if on_list_row == 0 {
-            // The order in which several parts follow is measured on the list's own row only.
-            return Ok((content.len() <= 1).then_some(PartsOfGoneRow::OwnRows));
-        }
-        let only_these = {
+        let alone = content.len() == 1;
+        let only_content = {
             let s = st.borrow();
             s.parts.len() == content.len() && s.hidden_parts.is_empty()
         };
-        let measured = on_list_row == content.len()
-            && only_these
-            && content.iter().all(|p| self.shows_list(p))
-            && self.stored_row(&list)?.is_none();
-        Ok(measured.then_some(PartsOfGoneRow::ListRow))
+        let list = self.page_rec(st);
+        let (list_table, list_key) = (list.borrow().table, self.row_key(&list)?);
+        let list_row_stored = self.stored_row(&list)?.is_some();
+        let mut on_list_table = 0;
+        let mut parts = Vec::new();
+        for part in content {
+            let typed = {
+                let s = part.borrow();
+                s.draft || s.dirty
+            };
+            if typed || self.declares(&part, "onfindrecord") {
+                return Ok(None);
+            }
+            let old_link = if self.page_row_in_view(&part)? {
+                OldLink::Row
+            } else if self.shows_list(&part) && self.view_row_count(&part)? == 0 {
+                OldLink::NoRow
+            } else {
+                return Ok(None);
+            };
+            let linked = self.part_is_linked(st, &part);
+            let rec = self.page_rec(&part);
+            let served = if rec.borrow().table == list_table {
+                on_list_table += 1;
+                // The part stands on the list's gone row (LinkNoV, LinkGrpV). Without a link it reads other rows (UnlinkedOnRowV,
+                // UnlinkedOtherRowV, TwoUnlinkedFirstV), and so does the list when the row only left the view (OutLinkNoV).
+                linked
+                    && only_content
+                    && old_link == OldLink::NoRow
+                    && !list_row_stored
+                    && Self::same_key(&self.row_key(&rec)?, &list_key)
+            } else {
+                // Without a link the part reads its row and does not move (LinesFreeOnRowV); one whose row is gone moves
+                // (LinesFreeOnRowNoLinesV).
+                linked || alone && old_link == OldLink::Row
+            };
+            if !served {
+                return Ok(None);
+            }
+            parts.push((part, old_link));
+        }
+        Ok(Some(PartsOfGoneRow { parts, on_list_table }))
     }
 
     /// The list `st` whose row is gone moves to `row` and reads it twice, with one OnAfterGetCurrRecord (C_List_View_Deleted,
-    /// C_List_Edit_OutOfView). A content part with rows of its own reads the row it showed again, then all parts follow the list
-    /// as on any move (A_Middle_Deleted, A_Modal_Filtered, A_Open_Deleted). Parts that showed the gone row itself run
-    /// OnAfterGetCurrRecord on it when the list goes to edit, follow the list, and the list then reads its row once more per part
-    /// (G01MiddleGone2PartsView to G05MiddleGone1PartView, G07LastDeleted1Part, G08LastDeleted2Parts, G10LastDeleted3PartsEdit,
-    /// G12LastOutOfView1Part).
+    /// C_List_Edit_OutOfView). Then every content part, in page order, reads its old link: the row it shows (A_Middle_Deleted,
+    /// V4Mid), or without a row OnAfterGetCurrRecord on a blank Rec when the list goes to edit (NoLines4E) and nothing when it goes
+    /// to view (NoLines4V). Then every part, in page order, follows the list as on any move (V4Mid, MixRevE). Last the list reads its
+    /// row once more per part on its own table (G01MiddleGone2PartsView to G05MiddleGone1PartView, G10LastDeleted3PartsEdit, MixV).
     pub(super) fn move_list_from_gone_row(
         &mut self,
         st: &St,
@@ -660,25 +684,37 @@ impl Session {
         self.populate_current(st)?;
         self.current_record_trigger(st, None)?;
         self.list_settled_on_row(st)?;
-        let content = self.content_parts(st);
-        for part in &content {
-            match parts {
-                PartsOfGoneRow::OwnRows => {
+        for (part, old_link) in &parts.parts {
+            match old_link {
+                OldLink::Row => {
                     self.read_current_row_again(part, RowGoneBy::View)?;
                 }
-                PartsOfGoneRow::ListRow if edit => self.current_record_trigger(part, None)?,
-                PartsOfGoneRow::ListRow => {}
+                OldLink::NoRow if edit => self.empty_view_trigger(part)?,
+                OldLink::NoRow => {}
             }
         }
-        self.sync_parts_after_move(st, false)?;
-        if parts == PartsOfGoneRow::ListRow {
-            for _ in &content {
-                self.populate_current(st)?;
-                self.current_record_trigger(st, None)?;
-            }
+        let outer = std::mem::replace(&mut self.pages.leaving_gone_row, true);
+        let moved = self.sync_parts_after_move(st, false);
+        self.pages.leaving_gone_row = outer;
+        moved?;
+        for _ in 0..parts.on_list_table {
+            self.populate_current(st)?;
+            self.current_record_trigger(st, None)?;
+        }
+        if parts.on_list_table > 0 {
             self.shown_refresh(st);
         }
         Ok(())
+    }
+
+    /// OnAfterGetCurrRecord of a part whose view has no row: Rec is blank but for the key fields its link sets (LinkGrpE: a link
+    /// on another field leaves the key blank; LinkNoE, NoLines1E).
+    fn empty_view_trigger(&mut self, part: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(part);
+        let blank = self.initial_fields(rec.borrow().table as usize);
+        rec.borrow_mut().fields = blank;
+        self.stamp_from_filters(part, false)?;
+        self.current_record_trigger(part, None)
     }
 
     fn list_settled_on_row(&mut self, st: &St) -> Result<(), Signal> {
@@ -691,13 +727,20 @@ impl Session {
     }
 }
 
-/// What the content parts of a list show when the list's row is gone (`Session::parts_beside_gone_row`).
+/// What a content part finds under its link to the list's gone row (`Session::parts_beside_gone_row`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum PartsOfGoneRow {
-    /// Rows other than the list's row, or there is no content part.
-    OwnRows,
-    /// Every part is a list on the gone row itself.
-    ListRow,
+pub(super) enum OldLink {
+    /// The row the part shows.
+    Row,
+    /// No row, the part's own row is gone too.
+    NoRow,
+}
+
+/// The content parts of a list whose row is gone, in page order.
+pub(super) struct PartsOfGoneRow {
+    parts: Vec<(St, OldLink)>,
+    /// How many of them show the list's own table.
+    on_list_table: usize,
 }
 
 /// A page and the stored row it stood on.
