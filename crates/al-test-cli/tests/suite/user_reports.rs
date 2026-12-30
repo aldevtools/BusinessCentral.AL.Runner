@@ -3563,6 +3563,23 @@ fn set_table_view_of_another_table_on_a_new_row_carries_no_mark() {
     assert!(marks.is_empty(), "{marks:?}");
 }
 
+/// al-runner issue 12339: the raise in an action is measured on a Card still in the mode it opened in, so a Card switched
+/// to View mode keeps the view it is handed and marks nothing.
+#[test]
+fn set_table_view_of_another_table_after_a_mode_switch_carries_no_mark() {
+    for open in
+        ["P.OpenEdit(); P.View().Invoke();", "P.OpenView(); P.Edit().Invoke(); P.View().Invoke();", "P.OpenNew(); P.View().Invoke();"]
+    {
+        let (outcome, marks) = own_method_outcome(
+            "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetTableView(R); end;",
+            "",
+            &format!("P.Close(); Src.PK := 1; Src.Insert(); {open} P.Check.Invoke();"),
+        );
+        assert!(matches!(outcome, Outcome::Pass), "{open}: {outcome:?}");
+        assert!(marks.is_empty(), "{open}: {marks:?}");
+    }
+}
+
 /// al-runner issue 12339: `SetSelectionFilter` into another table raises the mismatch after a page on MarkedOnly closed with
 /// LookupOK (corpus PR 3022, cell MkO); `Activate(true)` in the row trigger of a hosted part has no cell; and the code of the
 /// mismatch is not measured where it leaves a RunObject codeunit.
