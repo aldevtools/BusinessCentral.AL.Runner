@@ -1587,11 +1587,13 @@ impl Session {
         let auto_calc_caller = from_codeunit
             || (pinned_codeunit && self.own_item_view_handed(source))
             || (measured == Some(Evidence::Assumed(Assumption::ByValueTableProcOtherTable)) && from_third_table_insert);
-        // No SetAutoCalcFields cell hands the record to a report's procedure, and those with a SetLoadFields hand it to a
-        // codeunit's.
+        // A report's procedure drops it where the report itself calls it (cells `o1s0`, `o2s0`, `o4s0`); no cell hands the
+        // record to another report's procedure. Those with a SetLoadFields hand it to a codeunit's.
+        let own_report_procedure = call.dispatch == Dispatch::Direct
+            && callee_kind == ObjKind::Report
+            && self.frames.last() == Some(&call.callee);
         let auto_calc_dropped = measured.is_some()
-            && auto_calc_caller
-            && callee_kind != ObjKind::Report
+            && (own_report_procedure || (auto_calc_caller && callee_kind != ObjKind::Report))
             && s.unpinned_buffer.is_none()
             && (s.load.list.request().is_none() || (load_row && pinned_codeunit))
             && self.measured_auto_calc(&s);
