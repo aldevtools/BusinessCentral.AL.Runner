@@ -1000,6 +1000,9 @@ impl Session {
             r?;
             st.borrow_mut().refresh.cancel();
         }
+        if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            self.filter_line_reload_after_error(st)?;
+        }
         // The client reads the row it stands on before an action runs (corpus
         // corpus:"PC Reads Probe"/Card_ReadsAfterEachAction and List_ReadsAfterEachAction: one
         // OnAfterGetRecord before the action's own trigger, only when the row is not dirty, which has
@@ -1189,6 +1192,9 @@ impl Session {
                 }
                 other => other,
             };
+            if matches!(r, Err(Signal::Error(_))) && empty == Some(EmptyShape::FilterLine) {
+                self.filter_line_action_failed(st)?;
+            }
             r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
             self.page_code_ran(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
@@ -1536,7 +1542,7 @@ impl Session {
     /// new-row line, a list or a card opened for view that shows nothing (corpus:"LT PnG Show Row", corpus:"W1 Show Row Tests").
     /// A page with OnFindRecord or OnNextRecord, a part, a host of parts, and a page with an edit pending are not this shape.
     fn empty_page_shape(&mut self, st: &St) -> Result<Option<EmptyShape>, Signal> {
-        if self.on_filter_line(st) {
+        if self.on_filter_line(st) || Self::on_long_view_call(st) {
             return Ok(Some(EmptyShape::FilterLine));
         }
         let shape = {
