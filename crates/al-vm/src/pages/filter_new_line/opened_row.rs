@@ -22,11 +22,18 @@ enum EmptyView {
     Nothing,
 }
 
+/// The row triggers a page runs, in the order of `ROW_TRIGGERS`: OnAfterGetCurrRecord, OnAfterGetRecord, OnNewRecord.
+const READS_ROWS: [bool; 3] = [false, true, false];
+const READS_AND_NEW: [bool; 3] = [false, true, true];
+const READS_AND_CURRENT: [bool; 3] = [true, true, false];
+
 /// What `opened_row_filter` found: a page, an OnValidate and filters with cells.
 #[derive(Clone, Copy)]
 struct FilterShape {
-    /// The filters and the page have the cells of corpus PR 3115, which also measure a later row and a second filter.
+    /// The filters and the page have the cells of corpus PR 3115, which also measure a GoToKey and a second filter.
     row_rule: bool,
+    /// The page of `row_rule` runs OnAfterGetRecord alone: its cells also open on a later row.
+    any_row: bool,
     /// The OnValidate removed the filter of a field.
     removes: bool,
 }
@@ -81,16 +88,21 @@ impl Session {
             || ["true", "false"]
                 .iter()
                 .any(|v| self.page_property_is(st, "Editable", v));
+        let runs = ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t));
         let s = st.borrow();
         // `CurrPage.Editable := ` a value in OnOpenPage, and `P.Editable(true)` before RunModal, change nothing (corpus PR 3115,
-        // "LT ORW Tests": the cells ending in _m1, _m2, _m3 and _p). `false` there is served on the pages of `row_rule` alone,
-        // which are the measured ones; a view without rows has no cell with it.
-        let untouched = (!s.editable_off || row_rule && s.open_editable == OpenEditable::InOpenPage(false))
-            && (matches!(s.open_editable, OpenEditable::Unset | OpenEditable::InOpenPage(true))
-                || row_rule && s.open_editable == OpenEditable::InOpenPage(false))
+        // "LT ORW Tests": the cells ending in _m1, _m2, _m3 and _p; `true` with the other trigger sets: "LT ORZ Tests", the
+        // `E_` and `J_NGEdit_` cells). `false` there is served with the filters of `row_rule` on a page with OnAfterGetRecord
+        // alone; a view without rows has no cell with it.
+        let off = row_rule && runs == READS_ROWS && s.open_editable == OpenEditable::InOpenPage(false);
+        let untouched = (!s.editable_off || off)
+            && (off
+                || s.open_editable == OpenEditable::Unset
+                || s.open_editable == OpenEditable::InOpenPage(true)
+                    && [READS_ROWS, READS_AND_NEW, READS_AND_CURRENT].contains(&runs))
             && !s.editable_set_after_open
             && s.editable_set_later.is_none()
-            && (s.editable_preset.is_none() || s.modal && s.editable_preset == Some(true));
+            && (s.editable_preset.is_none() || s.modal && runs == READS_ROWS && s.editable_preset == Some(true));
         drop(s);
         property && untouched && matches!(self.lookup_lock(st), Some(LookupLock::Nothing) | None)
     }
@@ -125,18 +137,10 @@ impl Session {
             return Ok(false);
         };
         // A second filter on a row has a rule while the view is the opening one (the same value again, or back). A different
-        // one after a filter that kept the row: the modal Worksheet alone (corpus PR 3115, "LT ORW Tests": the `W_dt` and
-        // `W_td` cells).
-        let sheet = shape.row_rule && self.is_modal_sheet(st);
-        let moved = |l: &FilterLine| {
-            l.on_row()
-                && !crate::records::same_filters(&l.opening_filters, &start.filters)
-                && !(sheet && l.kept_opened_row())
-        };
-        // A filter goes away on the modal Worksheet's view without rows alone (corpus PR 3099, "LT ORT Tests":
-        // `ModalFirst03_AllMoves`, the last move).
-        let on_empty = |l: &FilterLine| sheet && !l.on_row();
-        if earlier.as_ref().is_some_and(moved) || shape.removes && !earlier.as_ref().is_some_and(on_empty) {
+        // one, and a filter that goes away, have the cells of `row_rule` (corpus PR 3115, "LT ORZ Tests": the `H_`, `K_` and
+        // `M_` cells).
+        let moved = |l: &FilterLine| l.on_row() && !crate::records::same_filters(&l.opening_filters, &start.filters);
+        if !shape.row_rule && (shape.removes || earlier.as_ref().is_some_and(moved)) {
             return Ok(false);
         }
         let mut line = match earlier.clone() {
@@ -148,9 +152,11 @@ impl Session {
         if rows == 0 && st.borrow().open_editable == OpenEditable::InOpenPage(false) {
             return Ok(false);
         }
-        // The way back from a view without rows is measured to the opening view alone.
-        let back =
-            line.on_row() || crate::records::same_filters(&line.opening_filters, &self.page_rec(st).borrow().filters);
+        // From a view without rows: back to the opening view, and with the cells of `row_rule` to any other one (corpus PR
+        // 3115, "LT ORZ Tests": `K_L_from_empty`, `K_W_from_empty`).
+        let back = line.on_row()
+            || shape.row_rule
+            || crate::records::same_filters(&line.opening_filters, &self.page_rec(st).borrow().filters);
         if rows > 0 && !back {
             return Ok(false);
         }
@@ -262,31 +268,48 @@ impl Session {
                 .all(|a| start.filters.iter().any(|b| a.group == b.group && a.field == b.field));
         let values_changed =
             same_places && (modal_sheet || (!modal && !r.filters.is_empty() && r.filters.iter().all(one_of)));
-        // Corpus PR 3115, "LT ORW Tests": a filter set or changed on a field outside the key or in the middle of it, of a List
-        // and of the modal Worksheet that run OnAfterGetRecord alone, and `CurrPage.Update(false)`. A filter that changes its
-        // group has no cell.
-        let measured = |f: &FieldFilter| {
+        // Corpus PR 3115, "LT ORW Tests" and "LT ORZ Tests": a filter of any form set, changed or removed on a field outside the
+        // key or in the middle of it, or no filter at all. A filter on the last field of the key is measured where it stays
+        // (`D_added_*`). A filter that changes its group has no cell.
+        let field_ok = |f: &FieldFilter| {
             header_filter_group(f)
                 && facts[f.field].class == al_ir::FieldClass::Normal
                 && ![key.first(), key.last()].contains(&Some(&f.field))
-                && (one_value(&f.expr) || matches!(f.expr, FilterExpr::Or(..) | FilterExpr::Range(..)))
         };
+        let stays = |f: &FieldFilter, others: &[FieldFilter]| {
+            header_filter_group(f)
+                && key.last() == Some(&f.field)
+                && key.len() > 1
+                && others
+                    .iter()
+                    .any(|o| crate::records::same_filters(std::slice::from_ref(o), std::slice::from_ref(f)))
+        };
+        let measured = |f: &FieldFilter, others: &[FieldFilter]| field_ok(f) || stays(f, others);
         let group_kept =
             |a: &FieldFilter| same_places || !start.filters.iter().any(|b| a.field == b.field && a.group != b.group);
-        let row_rule = runs == [false, true, false]
-            && matches!(ran.saves.as_slice(), [Update(false)])
-            && (sheet || (!modal && matches!(page_type, Some(al_ir::PageType::List))))
-            && r.filters.iter().all(|f| measured(f) && group_kept(f))
-            && start.filters.iter().all(measured);
+        let list = !modal && matches!(page_type, Some(al_ir::PageType::List));
+        // The pages: the List and the modal Worksheet with OnAfterGetRecord alone and `CurrPage.Update(false)`; the List also
+        // with the two other save calls (`E_update_*`, `E_save_*`), and opened for edit with OnNewRecord or
+        // OnAfterGetCurrRecord beside it (`E_onnew_*`, `J_NG_*`, `E_curr_*`).
+        let update_only = matches!(ran.saves.as_slice(), [Update(false)]);
+        let page_measured = match runs {
+            READS_ROWS => list || sheet && update_only,
+            READS_AND_NEW | READS_AND_CURRENT => list && update_only && st.borrow().mode == PageMode::Edit,
+            _ => false,
+        };
+        let row_rule = page_measured
+            && r.filters.iter().all(|f| measured(f, &start.filters) && group_kept(f))
+            && start.filters.iter().all(|f| measured(f, &r.filters));
         let served = page_ok
             && self.editable_has_cell(st, row_rule)
             && matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet))
             && self.has_source(st)
             && !engine.object_facts[object].has_source_table_view
             && !self.page_property_true(st, "AutoSplitKey")
-            // [OnAfterGetCurrRecord, OnAfterGetRecord, OnNewRecord]
-            && matches!(runs, [_, true, true] | [true, false, true] | [false, true, false])
-            && !["onfindrecord", "onnextrecord"].iter().any(|t| self.declares_or_ext_declares(st, t))
+            && (row_rule || matches!(runs, [_, true, true] | [true, false, true] | READS_ROWS))
+            && !["onfindrecord", "onnextrecord"]
+                .iter()
+                .any(|t| self.declares_or_ext_declares(st, t))
             && !self.others_run_row_triggers(st)
             && !self.row_triggers_read_xrec(st)
             && self.in_plain_primary_key(st)
@@ -297,23 +320,34 @@ impl Session {
                 .is_some_and(|w| self.only_single_inserts(w, ran.changes))
             && source_ok
             && (values_changed || row_rule)
-            && Self::same_with_blob_bytes(&start.fields, &r.fields);
+            && Self::rec_untouched(&start.fields, &r.fields, row_rule, runs == READS_ROWS && update_only);
         let removes = !start
             .filters
             .iter()
             .all(|b| r.filters.iter().any(|a| a.field == b.field));
-        served.then_some(FilterShape { row_rule, removes })
+        served.then_some(FilterShape {
+            row_rule,
+            any_row: row_rule && runs == READS_ROWS,
+            removes,
+        })
     }
 
-    /// `same_values`, where two Blobs are equal when their bytes are (corpus PR 3115, "LT ORW Tests": the `B_` and `C_` cells).
-    fn same_with_blob_bytes(a: &[Value], b: &[Value]) -> bool {
-        a.len() == b.len()
-            && a.iter().zip(b).all(|pair| match pair {
-                (Value::Blob(x), Value::Blob(y)) => {
-                    std::sync::Arc::ptr_eq(x, y) || x.borrow().bytes == y.borrow().bytes
-                }
-                (x, y) => Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y)),
-            })
+    /// The code left the values of Rec alone. A Blob has cells with `row_rule` where no stream wrote it (corpus PR 3115, "LT ORZ
+    /// Tests": the `E_` cells); with `blob_writes` also where the OnValidate wrote it without Modify, which changes nothing
+    /// (the same codeunit: the `F_` cells).
+    fn rec_untouched(before: &[Value], now: &[Value], row_rule: bool, blob_writes: bool) -> bool {
+        let but_blobs = || {
+            before.len() == now.len()
+                && before.iter().zip(now).all(|(x, y)| {
+                    matches!((x, y), (Value::Blob(_), Value::Blob(_)))
+                        || Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y))
+                })
+        };
+        match (row_rule, blob_writes) {
+            (true, true) => but_blobs(),
+            (true, false) => Self::same_but_unwritten_blobs(now, before),
+            (false, _) => Self::same_values(before, now),
+        }
     }
 
     /// The modal Worksheet of the cells: over a temporary table, editable, without inserts.
@@ -332,9 +366,10 @@ impl Session {
             && self.page_rec(st).borrow().temporary
     }
 
-    /// The row the page stands on has cells for a filter of `shape`: the first of the opening view, or the row a GoToKey of a
-    /// List went to. On a later row the page opened on, the answer without these rules stays: BC reads the rows of that open
-    /// in another order (al-runner issue 12563).
+    /// The row the page stands on has cells for a filter of `shape`: the first of the opening view, the row a GoToKey of a
+    /// List went to, or with `any_row` the later row the page opened on (corpus PR 3115, "LT ORZ Tests": the `C_` cells). The
+    /// other pages keep the answer without these rules there: BC reads the rows of that open in another order (al-runner
+    /// issue 12563).
     fn opened_row_has_cell(&mut self, st: &St, start: &ValidateStart, shape: FilterShape) -> Result<bool, Signal> {
         let calls = match shape.row_rule && !st.borrow().modal {
             true => MoreCalls::GoToKeyFirst,
@@ -344,7 +379,7 @@ impl Session {
             return Ok(false);
         }
         let went = !self.stands_where_opened(st, MoreCalls::OtherTableDeleted);
-        Ok(went || self.opened_on_first_row(st, start)?)
+        Ok(went || shape.any_row || self.opened_on_first_row(st, start)?)
     }
 
     /// An action starts on a row a served filter kept or went to: `long_view_before_action` reads that row when the server
@@ -358,8 +393,9 @@ impl Session {
         st.borrow().cursor == Cursor::Row && !st.borrow().draft && self.var_control_written_after(st, false, more)
     }
 
-    /// `SetSelectionFilter` of that Worksheet, or of a List on its new-row line, after a served filter left the view without
-    /// rows selects no row (corpus PR 3115, "LT ORW Tests": the cells with `empty`, `sel=;`).
+    /// `SetSelectionFilter` of that Worksheet, or of a List on its new-row line or opened for view, after a served filter left
+    /// the view without rows selects no row (corpus PR 3115, "LT ORW Tests": the cells with `empty`, `sel=;`; "LT ORZ Tests":
+    /// `D_*_none`, and `I_*_none` for the filters of the destination, after each save call).
     pub(in crate::pages) fn selection_after_opened_row_left(&self, st: &St) -> bool {
         let left = (st.borrow().filter_line.as_ref()).is_some_and(|l| l.opened_row_left() && !l.on_row());
         let object = st.borrow().object as usize;
@@ -368,8 +404,11 @@ impl Session {
             Some(al_ir::PageType::List)
         );
         let served = left
-            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == [false, true, false]
-            && (self.is_modal_sheet(st) || list && !st.borrow().modal && self.empty_view_shows(st) == EmptyView::Line);
+            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
+            && (self.is_modal_sheet(st)
+                || list
+                    && !st.borrow().modal
+                    && (st.borrow().mode == PageMode::View || self.empty_view_shows(st) == EmptyView::Line));
         if served {
             assume(Assumption::ListFilterRefreshOpenedRow);
         }
@@ -435,7 +474,7 @@ impl Session {
         let kept = match self.empty_view_shows(st) == EmptyView::Line {
             true => self.line_as_before_call(st, start)?,
             false => {
-                Self::same_with_blob_bytes(&start.fields, &rec.borrow().fields)
+                Self::same_but_unwritten_blobs(&rec.borrow().fields, &start.fields)
                     && crate::records::same_filters(&start.filters, &rec.borrow().filters)
             }
         };
