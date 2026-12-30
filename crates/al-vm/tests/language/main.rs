@@ -50,6 +50,8 @@ mod clear_shared_codeunit_tree;
 mod clear_shared_codeunit_uncalled;
 mod clear_shared_codeunit_unused;
 mod clear_shared_codeunit_why;
+mod clear_shared_instance;
+mod clear_shared_reach;
 mod clear_version;
 mod code_compare;
 mod codeunit_index;
