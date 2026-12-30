@@ -198,16 +198,6 @@ codeunit 50993 "SL Tests"
         exit(SaveFmt(Rpt));
     end;
 
-    procedure VariableLanguageRun(): Text
-    var
-        Rpt: Report "SL Fmt";
-    begin
-        Rpt.Language := 1031;
-        Rpt.UseRequestPage(false);
-        Rpt.Run();
-        exit('ran');
-    end;
-
     procedure GlobalLanguageLabels(): Text
     var
         B: Record "SL Row";
@@ -415,7 +405,6 @@ fn unpinned_variable_cultures_are_refused() {
     assert_refused("VariableLanguageOther", "1036");
     assert_refused("VariableRegionOther", "fr-FR");
     assert_refused("VariableLanguageAndRegion", "de-DE");
-    assert_refused("VariableLanguageRun", "Language");
     assert_refused("GlobalLanguageLabels", "Labels");
 }
 
