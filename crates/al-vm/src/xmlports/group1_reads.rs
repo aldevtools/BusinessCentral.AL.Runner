@@ -19,7 +19,7 @@ impl Session {
             return Ok(false);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneSetEveryCall);
-        self.group1_export_view(rec)?;
+        self.group1_export_reread(rec)?;
         let row = rec.borrow().fields.clone();
         *more = Some(self.xp_row_position(inst, n, &row)?);
         Ok(true)

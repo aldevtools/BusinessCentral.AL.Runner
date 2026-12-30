@@ -9,6 +9,7 @@
 //! The passes are part of [`Filters`]: a started session and a page background task's worker have sets of their own.
 //! Entry points: `Session::enter_export_pass`, `leave_export_pass`, `group1_export_view`.
 
+use super::every_call::SetUse;
 use super::*;
 
 /// One pass that runs.
@@ -102,6 +103,31 @@ impl Session {
         };
         if let Some(pass) = self.global_group1.filters.exports.last_mut() {
             pass.reads_set |= from_set;
+        }
+        Ok(())
+    }
+
+    /// The pass begun last dropped the rows it read ahead because its set was written: its record `rec` gets the set as it is
+    /// now. Refused where no cell has an export read on in such a set ([`SetUse::ExportReread`]): the rows of the old set
+    /// would be wrong.
+    pub(crate) fn group1_export_reread(&mut self, rec: &Rec) -> Result<(), Signal> {
+        let table = rec.borrow().table;
+        let filters = &self.global_group1.filters;
+        let entry = filters.by_table.get(&table).filter(|e| !e.taken_back());
+        let (Some(e), false) = (entry, filters.exports.last().is_some_and(|p| p.changed)) else {
+            return self.group1_export_view(rec);
+        };
+        let view = !rec.borrow().temporary && primary_order(&rec.borrow());
+        if !view || self.set_is_measured(rec, &e.filters, SetUse::ExportReread).is_err() {
+            return self.group1_refusal(false, Group1Op::RowRead);
+        }
+        let mut r = rec.borrow_mut();
+        r.filters.retain(|f| f.group != 1);
+        r.filters.extend(e.filters.iter().cloned());
+        r.filters.group1_from_set = Some(e.signature.as_str().into());
+        drop(r);
+        if let Some(pass) = self.global_group1.filters.exports.last_mut() {
+            pass.reads_set = true;
         }
         Ok(())
     }

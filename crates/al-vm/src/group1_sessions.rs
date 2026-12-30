@@ -77,6 +77,9 @@ struct Entry {
     /// The set holds filters of more than one write, or one a view replaced: a call that reads it is marked
     /// ([`Session::mark_merged_set`]), the write is not.
     merged: bool,
+    /// The set replaced one of views that filtered a FlowFilter and has no cell with it ([`Session::set_over_views`]): BC
+    /// still stops a Truncate.
+    lost_flow_filter: bool,
     /// A second variable changed the set, or an earlier test codeunit left it: every call that reads it runs through the
     /// assumption `group-one-filter-forms-other-variable`.
     by_rule: bool,
@@ -326,6 +329,7 @@ impl Group1Filters {
                     worker: e.worker,
                     marks: HitBits::EMPTY,
                     merged: false,
+                    lost_flow_filter: false,
                     by_rule: e.by_rule,
                     field_written: e.field_written,
                     cleared_by_another: e.cleared_by_another,
@@ -499,6 +503,10 @@ impl Session {
                 self.worker_reads(rec, &filters, setter)
             },
             merged: !filters.is_empty() && old.is_some_and(|e| e.merged),
+            lost_flow_filter: old.is_some_and(|e| {
+                let replaced = matches!(set, Group1Set::Setter) && e.by_view() && e.signature != signature_of(&filters, 1);
+                e.lost_flow_filter || replaced && self.filters_flow_filter(rec, &e.filters)
+            }),
             signature: signature_of(&filters, 1),
             filters,
             setter,
@@ -553,6 +561,7 @@ impl Session {
                 made_in: MadeIn::Session,
                 marks: e.marks,
                 merged: false,
+                lost_flow_filter: e.lost_flow_filter,
             };
             true
         });
@@ -595,6 +604,14 @@ pub(crate) enum RowReader {
     Page,
     /// A report's data item or an XmlPort's table element.
     ItemOrElement,
+}
+
+/// Refuses `method`, which sets a filter of a temporary record in group 1 in a way no test measured.
+fn temporary_refusal<T>(method: RecordOp) -> Result<T, Signal> {
+    unsupported(format!(
+        "{} in filter group 1 (the global group) on a temporary record (how BC scopes it is not pinned)",
+        method.name()
+    ))
 }
 
 /// The filters of a record in filter group 1, as text to compare.
@@ -824,9 +841,17 @@ impl Session {
         self.global_group1.note_worker_session(table);
         self.global_group1.note_worker_filter(table);
         let over_views = self.writes_over_views(rec, table);
-        let set = self.group1_set(rec, table, method, args)?;
+        let mut set = self.group1_set(rec, table, method, args)?;
         let by_record = self.is_al_record_call(method, rec);
+        // What a temporary record may do where the table has no set (`group1_set`).
+        let alone = !rec.borrow().temporary || method == RecordOp::SetRange && self.integer_value(rec, args);
         let r = self.record_op(method, rec, args)?;
+        if let (true, Group1Set::Field(field)) = (over_views, &set) {
+            let Some(over) = self.set_over_views(rec, table, *field, alone) else {
+                return temporary_refusal(method);
+            };
+            set = over;
+        }
         let by_another = matches!(set, Group1Set::Field(_)) && !over_views;
         if by_another {
             self.serve_refused_call(Group1Op::Record(method))?;
@@ -834,8 +859,9 @@ impl Session {
         if matches!(set, Group1Set::TemporaryNotAtSet) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
         }
+        let merges = matches!(set, Group1Set::Field(_));
         self.write_group1((table, rec), method, (by_record, by_another), set)?;
-        if over_views {
+        if over_views && merges {
             self.field_written_over_views(rec, table);
         }
         Ok(r)
@@ -960,10 +986,7 @@ impl Session {
                 if self.temporary_not_at_clear(rec, method, args, e) {
                     return Ok(Group1Set::TemporaryNotAtClear);
                 }
-                return unsupported(format!(
-                    "{} in filter group 1 (the global group) on a temporary record (how BC scopes it is not pinned)",
-                    method.name()
-                ));
+                return temporary_refusal(method);
             }
         }
         let starts_set = || !temporary || set_range && self.integer_value(rec, args);
@@ -998,10 +1021,7 @@ impl Session {
         };
         match measured {
             Some(field) => Ok(Group1Set::Field(field)),
-            None if temporary => unsupported(format!(
-                "{} in filter group 1 (the global group) on a temporary record (how BC scopes it is not pinned)",
-                method.name()
-            )),
+            None if temporary => temporary_refusal(method),
             None => self.group1_refusal(entry.is_some_and(|e| e.signature.is_empty()), Group1Op::Record(method)),
         }
     }
@@ -1127,6 +1147,12 @@ impl Session {
         let Some(entry) = self.global_group1.filters.read(table) else {
             return Ok(Group1Use::Own);
         };
+        if matches!(
+            op,
+            Group1Op::Record(RecordOp::Truncate) | Group1Op::RecordRef("Truncate")
+        ) {
+            self.truncate_refused(rec, entry)?;
+        }
         self.mark_merged_set(rec, entry, op);
         if entry.by_view() {
             return Ok(self.view_set_use(rec, (table, entry), op, args));
