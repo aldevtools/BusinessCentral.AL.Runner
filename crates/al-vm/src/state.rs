@@ -763,6 +763,11 @@ pub(crate) struct PageClients {
     pub(crate) early_stored_hosts: Vec<crate::pages::EarlyStoredHost>,
     /// The open that starts next is a TestPage's own OpenEdit, OpenView or OpenNew (taken by `open_page_as`).
     pub(crate) test_open: bool,
+    /// How many page opens have started: an open that sees it move during its first-row load opened another page there
+    /// (`pages/open/read_denial.rs`).
+    pub(crate) opens_started: u64,
+    /// The page open's read denial that is on its way out, if any (`pages/open/read_denial.rs`).
+    pub(crate) read_denial: Option<crate::pages::PageOpenDenial>,
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open
     /// (`PageState::opened_in_test_method`).
     pub(crate) test_methods_started: u32,
@@ -993,6 +998,8 @@ pub(crate) struct ReportState {
     pub(crate) curr_report_language: Option<i32>,
     /// `CurrReport.FormatRegion` of the report started by `Run` or `RunModal` (empty text until a trigger sets it).
     pub(crate) format_region: Option<String>,
+    /// A trigger of this run set `format_region` after `CurrReport.Language`.
+    pub(crate) region_after_language: bool,
     /// `Language` and `FormatRegion` set on a report variable outside a run, by variable (`reports.rs` `variable_culture`):
     /// the language, the region, and whether a SaveAs already used them.
     pub(crate) variable_culture: Vec<VariableCulture>,

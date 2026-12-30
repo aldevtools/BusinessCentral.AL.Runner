@@ -153,12 +153,7 @@ impl Lowerer<'_> {
 
     /// The bare field name `a` in the code of a table names a field of its own record, not one a `with` supplies.
     fn own_field_of_table(&self, a: &SyntaxNode) -> bool {
-        let with = self
-            .checked
-            .resolutions
-            .get(&key(self.file, a))
-            .and_then(Res::with_stmt);
-        self.in_table_code() && with.is_none()
+        self.in_table_code() && !self.supplied_by_with(a)
     }
 
     /// `a` names a variable the object declares in its own `var` sections, not an implicit one (`Rec`, `xRec`, a data item).

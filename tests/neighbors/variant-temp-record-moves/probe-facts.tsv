@@ -1,0 +1,53 @@
+# axis	value	cell
+what put the record into the source Variant	assignment of a record variable	corpus-pr3030:"LT VTM Assigned Tests"/AssignedRecordByValueAndByVarSeeDifferentRows
+what put the record into the source Variant	record variable as Variant argument	corpus-pr3030:"LT VTM State Tests"/RecordVariableToVariantParameterSharesTheTable
+what put the record into the source Variant	record variable as Variant result	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
+what put the record into the source Variant	var Record parameter over an assigned Variant	corpus-pr3030:"LT VTM Assigned Tests"/AssignedRecordThenRecordParameterOrResult
+what put the record into the source Variant	move out of an assigned Variant	corpus-pr3030:"LT VTM Assigned Tests"/MovedAssignedRecordHasItsOwnTable
+what put the record into the source Variant	assignment of the object's own Rec, or xRec outside a page	corpus-pr3030:"LT VTM Src Tests"/S13_1
+what put the record into the source Variant	assignment of the xRec of a page	corpus-pr3030:"LT VTM Src Tests"/XRecOfPage_1
+source expression	local Variant	corpus-pr3030:"LT VTM Move Tests"/SourceLocalAndGlobalVariant
+source expression	global Variant	corpus-pr3030:"LT VTM Move Tests"/SourceLocalAndGlobalVariant
+source expression	by-value Variant parameter	corpus-pr3030:"LT VTM Move Tests"/SourceByValueAndVarParameter
+source expression	var Variant parameter	corpus-pr3030:"LT VTM Move Tests"/SourceByValueAndVarParameter
+source expression	array element	corpus-pr3030:"LT VTM Move Tests"/SourceArrayElementAndTernary
+source expression	ternary of Variants	corpus-pr3030:"LT VTM Move Tests"/SourceArrayElementAndTernary
+source expression	procedure result	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
+source expression	interface method result	corpus-pr3030:"LT VTM Move Tests"/SourceInterfaceAndNamedReturnValue
+source expression	ternary with one Variant arm	corpus-pr3030:"LT VTM Base Tests"/TernaryWithOneVariantArm
+source expression	ternary of two records	corpus-pr3030:"LT VTM Base Tests"/TernaryOfAssignedVariantAndOfTwoRecords
+source expression	protected Variant of the base page or table	corpus-pr3030:"LT VTM Base Tests"/PageVariantReadInExtension
+source expression	protected Variant of another extension	corpus-pr3030:"LT VTM Base Tests"/ExtensionVariantReadInOtherExtension
+taker	assignment to a local	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
+taker	assignment to a global	corpus-pr3030:"LT VTM Move Tests"/TargetArrayElementAndGlobal
+taker	assignment to an array element	corpus-pr3030:"LT VTM Move Tests"/TargetArrayElementAndGlobal
+taker	assignment to a parameter	corpus-pr3030:"LT VTM Move Tests"/TargetParameterAndNamedReturnValue
+taker	assignment to a named return value	corpus-pr3030:"LT VTM Move Tests"/TargetParameterAndNamedReturnValue
+taker	by-value parameter of a procedure	corpus-pr3030:"LT VTM Move Tests"/SourceByValueAndVarParameter
+taker	by-value parameter of an event	corpus-pr3030:"LT VTM Assigned Tests"/ByValueEventParameterSharesTheTable
+taker	Variant result	corpus-pr3030:"LT VTM Move Tests"/SourceExitOfAParameter
+taker	array of Variant by value	corpus-pr3030:"LT VTM Array Tests"/ByValueArrayElementSharesTheTable
+taker	CopyArray	corpus-pr3030:"LT VTM Array Tests"/ElementIntoLocalVariantAndCopyArrayShareTheTable
+taker	var Variant parameter	corpus-pr3030:"LT VTM Array Tests"/VarArrayAndOtherObjectShareTheTable
+content of the target before	nothing	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
+content of the target before	another value	corpus-pr3030:"LT VTM Move Tests"/TargetAlreadyHoldsAnotherValue
+rows of the table	never written	corpus-pr3030:"LT VTM Assigned Tests"/ResultOfAnEmptyTemporaryRecordSharesTheTable
+rows of the table	some	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
+rows of the table	written and deleted	corpus-pr3030:"LT VTM Move Tests"/SourceReassignedRowsDeletedAndHolderCleared
+record state	filter	corpus-pr3030:"LT VTM State Tests"/EventFilterAndPositionStayInOneHolder
+record state	filter group, key, sort order and marks	corpus-pr3030:"LT VTM State Tests"/FilterGroupKeyOrderAndMarksTravel
+record state	current filter group and ReadIsolation	corpus-pr3030:"LT VTM State Tests"/CurrentFilterGroupAndReadIsolationTravel
+temporary by	variable	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
+temporary by	TableType Temporary	corpus-pr3030:"LT VTM State Tests"/TableTypeTemporary
+object that runs the move	codeunit	corpus-pr3030:"LT VTM Move Tests"/SourceProcedureResult
+object that runs the move	single instance codeunit	corpus-pr3030:"LT VTM Move Tests"/HolderSingleInstanceCodeunit
+object that runs the move	page	corpus-pr3030:"LT VTM Move Tests"/HolderPageProcedure
+object that runs the move	report	corpus-pr3030:"LT VTM Move Tests"/HolderReportProcedure
+object that runs the move	report trigger	corpus-pr3030:"LT VTM Move Tests"/HolderReportTrigger
+object that runs the move	table trigger	corpus-pr3030:"LT VTM Move Tests"/HolderTableTrigger
+argument of a by-value Variant parameter	procedure result	corpus-pr3030:"LT VTM Src Tests"/ProcResult_Param_Filled
+argument of a by-value Variant parameter	codeunit method result	corpus-pr3030:"LT VTM Src Tests"/CodeunitResult_Param_Filled
+argument of a by-value Variant parameter	interface method result	corpus-pr3030:"LT VTM Src Tests"/IfaceParam_Filled
+argument of a by-value Variant parameter	ternary of record results	corpus-pr3030:"LT VTM Src Tests"/TernaryResults_Param_Filled
+argument of a by-value Variant parameter	ternary of record variables	corpus-pr3030:"LT VTM Src Tests"/TernaryRecords_Param_Filled
+named return value used directly	with and without exit	corpus-pr3030:"LT VTM Src Tests"/NamedVar_GetTable_NoExit_Filled
