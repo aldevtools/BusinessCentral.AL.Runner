@@ -73,8 +73,7 @@ impl Rebuild<'_> {
             (0, 0) => false,
             // Any other row counts: `OpenCard_TwoRows_ReadsBothThenTheFirst`, `OpenCard_SixtyRows_ReadsTwentyThenTheFirst`,
             // `OpenCard_OnRow22_ReadsFromItBothWays`, `OpenCard_NoRowBecomesTwo_ReadsBothInSetValue` and their siblings.
-            // Several rows with `Update(true)` or a second call keep main's path.
-            _ => self.written && self.open_edit && plain && matches!(self.asks, [] | [false]),
+            _ => self.written && self.open_edit && plain,
         }
     }
 }
@@ -131,7 +130,7 @@ impl Session {
     }
 
     /// Whether the rebuild left the keys as the cells do: each row that stays keeps its key and place, and `Rec` stands on a
-    /// row that stays or, with that one gone and one row left, on it (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`,
+    /// row that stays or, with that one gone, on the first (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`,
     /// `OpenCard_OnThirdRow_StaysOnIt`). A new key was not measured.
     fn keys_as_measured(
         &mut self,
@@ -148,10 +147,10 @@ impl Session {
             && (after.iter().any(|k| Self::same_key(k, &standing)) || Self::same_key(&standing, stood_on)))
     }
 
-    /// After the OnValidate of control `idx` of `host` returned: when it wrote or asked (`part_updates`) exactly one part, and
-    /// that part is of the measured shape, the part reads its rows again (`Rebuild::measured`). `host_refreshed`: the
-    /// OnValidate asked for the host's own refresh or saved it; that, a second written or asked part, and every other shape
-    /// keep main's path.
+    /// After the OnValidate of control `idx` of `host` returned: the one part it wrote, or else the only one it asked
+    /// (`part_updates`), reads its rows again when it is of the measured shape (`Rebuild::measured`), and then each further
+    /// part only asked. `host_refreshed`: the OnValidate asked for the host's own refresh or saved it; that, a second written
+    /// part, and every other shape keep main's path.
     pub(super) fn reread_rebuilt_parts(
         &mut self,
         host: &St,
@@ -180,8 +179,13 @@ impl Session {
                 touched.push((b.clone(), part.clone(), asks, written));
             }
         }
-        let [(b, part, asks, written)] = &touched[..] else {
-            return Ok(());
+        // The part the change is about: the one written, or else the only one asked. A further part only asked is measured
+        // beside it (`Full_EmptyOtherPartAsked_ReadsOnlyTheRebuiltPart`, `Full_FilledOtherPartAsked_ReadsBothParts`).
+        let written_parts: Vec<_> = touched.iter().filter(|t| t.3).collect();
+        let (b, part, asks, written) = match (&written_parts[..], &touched[..]) {
+            ([one], _) => *one,
+            ([], [one]) => one,
+            _ => return Ok(()),
         };
         let Some(keys_before) = &b.keys else {
             return Ok(());
@@ -190,7 +194,11 @@ impl Session {
         if self.store.change_counter() != b.database {
             return Ok(());
         }
-        if part_updates.iter().any(|(i, _)| *i != b.index) {
+        // An asked part that is not temporary was not measured.
+        if part_updates
+            .iter()
+            .any(|(i, _)| !touched.iter().any(|t| t.0.index == *i))
+        {
             return Ok(());
         }
         let rec = self.page_rec(part);
@@ -202,9 +210,7 @@ impl Session {
         let variable_run = host.borrow().trapped_run_after_view_and_record();
         // Rec left on another row than the part stood on was not measured, unless that row is gone.
         let kept = keys_after.iter().any(|k| Self::same_key(k, &b.standing));
-        // With that row gone, only one row left was measured (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`).
-        let moved_off = kept && !Self::same_key(&standing, &b.standing);
-        if !keys_before.is_empty() && (moved_off || !kept && keys_after.len() > 1) {
+        if !keys_before.is_empty() && kept && !Self::same_key(&standing, &b.standing) {
             return Ok(());
         }
         let shape = Rebuild {
@@ -230,12 +236,38 @@ impl Session {
         if !shape.measured() || !self.rebuild_part_measured(host, b.index, part) {
             return Ok(());
         }
+        // A further part was measured only on the Full card, whose rebuilt part is extended: empty, or one row of the
+        // measured shape, unlinked and unextended.
+        let others_measured = touched.iter().filter(|t| t.0.index != b.index).all(|(o, p, _, _)| {
+            o.keys.as_ref().is_some_and(|k| k.len() <= 1)
+                && self.plain_part(host, o.index, p)
+                && self.rebuild_part_measured(host, o.index, p)
+        });
+        if touched.len() > 1 && !(shape.extended && others_measured) {
+            return Ok(());
+        }
+        // With the standing row gone and several left, the part was measured only with the fill leaving `Rec` on the first;
+        // the runner shows the gone row there, or that first one.
+        let on_gone_or_first =
+            Self::same_key(&standing, &b.standing) || keys_after.first().is_some_and(|k| Self::same_key(k, &standing));
+        if !kept && keys_after.len() > 1 && !on_gone_or_first {
+            return Ok(());
+        }
         assume(Assumption::PartRereadAfterHostVariableRebuild);
-        let stood_below =
-            !keys_before.is_empty() && keys_after.first().is_some_and(|k| !Self::same_key(k, &b.standing));
+        // With the standing row gone, only a part left with one row reads it again at the close
+        // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`).
+        let stood_below = !keys_before.is_empty()
+            && (kept || keys_after.len() == 1)
+            && keys_after.first().is_some_and(|k| !Self::same_key(k, &b.standing));
         self.reread_rebuilt_part(part, stood_below)?;
         if keys_before.is_empty() && !keys_after.is_empty() {
             self.stand_on_new_line_again(part)?;
+        }
+        // Then each part only asked reads its row again, a part without rows nothing.
+        for (other, other_part, _, _) in &touched {
+            if other.index != b.index && other.keys.as_ref().is_some_and(|k| k.len() == 1) {
+                self.reread_rebuilt_part(other_part, false)?;
+            }
         }
         Ok(())
     }
@@ -287,6 +319,13 @@ impl Session {
             && h.cursor == Cursor::Row
             && !h.draft
             && !h.dirty
+    }
+
+    /// A part without a `SubPageLink` or page extensions.
+    fn plain_part(&self, host: &St, part_idx: usize, part: &St) -> bool {
+        let engine = self.engine();
+        let link = &page_of(&engine, host).controls[part_idx].part_link;
+        link.as_ref().is_none_or(|l| l.entries.is_empty()) && page_of(&engine, part).extensions.is_empty()
     }
 
     /// An open ListPart over a temporary table with OnAfterGetRecord and without OnFindRecord, OnNextRecord and

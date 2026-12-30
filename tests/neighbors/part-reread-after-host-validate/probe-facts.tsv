@@ -49,3 +49,5 @@ Update calls of the part	two true	corpus-pr3010:"PAG VR Tests"/OpenCard_UpdateTr
 rows after the change	25	corpus-pr3010:"PAG VR Tests"/OpenCard_OnRow22_ReadsFromItBothWays
 rows before the change	25	corpus-pr3010:"PAG VR Tests"/OpenCard_OnRow22_ReadsFromItBothWays
 part stands	on a row that goes	corpus-pr3010:"PAG VR Tests"/OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow
+other part on the host	an empty part asked	corpus-pr3010:"PAG VR Tests"/Full_EmptyOtherPartAsked_ReadsOnlyTheRebuiltPart
+other part on the host	a one-row part asked	corpus-pr3010:"PAG VR Tests"/Full_FilledOtherPartAsked_ReadsBothParts
