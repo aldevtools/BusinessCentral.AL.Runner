@@ -509,7 +509,7 @@ impl Session {
     fn save_beside_action(&mut self, page: &St) -> Result<(), Signal> {
         page.borrow_mut().save_before_action_depth = Some(self.frames.len());
         let running = self.beside_action();
-        let outer = std::mem::replace(&mut self.pages.beside_action, Some(running));
+        let outer = self.pages.beside_action.replace(running);
         let saved = self.save_row(page);
         let beside = std::mem::replace(&mut self.pages.beside_action, outer);
         page.borrow_mut().save_before_action_depth = None;
