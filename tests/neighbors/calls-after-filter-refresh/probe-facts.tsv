@@ -62,3 +62,8 @@ rows deleted with OnAfterGetCurrRecord	30	corpus-pr3096:"HDF Writes Tests"/Delet
 call after Next	a value read	corpus-pr3096:"HDF Next Tests"/Next_41Rows_Read_ShowsK002
 call after a RunObject action	an action	corpus-pr3096:"HDF RunObject Tests"/RunCard_39Rows_ThenAction_ShowsNewLine
 call after an error	an action	corpus-pr3096:"HDF Errors Tests"/Error_39Rows_ThenAction_ShowsNewLine
+rows deleted with OnAfterGetCurrRecord	5	corpus-pr3096:"HDF Writes Tests"/DeleteFirst5_71Rows_CurrRecordTrigger_ShowsK006
+rows deleted with OnAfterGetCurrRecord	6	corpus-pr3096:"HDF Writes Tests"/DeleteFirst6_71Rows_CurrRecordTrigger_ShowsK007
+rows deleted with OnAfterGetCurrRecord	39	corpus-pr3096:"HDF Writes Tests"/DeleteFirst39_71Rows_CurrRecordTrigger_ShowsK040
+rows an action deletes	the current row and the rows after it in order	corpus-pr3096:"HDF Writes Tests"/DeleteFirst2_41Rows_ByAction_ShowsK003
+action that deletes	returns	corpus-pr3096:"HDF Writes Tests"/DeleteFirst2_41Rows_ByAction_ShowsK003
