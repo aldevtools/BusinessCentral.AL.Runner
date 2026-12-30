@@ -77,9 +77,6 @@ struct Entry {
     /// The set holds filters of more than one write, or one a view replaced: a call that reads it is marked
     /// ([`Session::mark_merged_set`]), the write is not.
     merged: bool,
-    /// The set replaced one of views that filtered a FlowFilter and has no cell with it ([`Session::set_over_views`]): BC
-    /// still stops a Truncate.
-    lost_flow_filter: bool,
     /// A second variable changed the set, or an earlier test codeunit left it: every call that reads it runs through the
     /// assumption `group-one-filter-forms-other-variable`.
     by_rule: bool,
@@ -102,8 +99,8 @@ enum MadeIn {
     /// Elsewhere in an app's install session: it ends too, through the assumption.
     Install,
     /// By SetView, SetRecFilter or CopyFilter on a table with no set ([`Session::group1_written`]): a call no rule serves
-    /// reads its variable's own filters and is not refused, but for a Truncate under a FlowFilter
-    /// ([`Session::truncate_refused`]). A SetRange or SetFilter of another variable merges into the set
+    /// reads its variable's own filters and is not refused ([`Session::truncate_refused`] has the one exception). A
+    /// SetRange or SetFilter of another variable merges into the set
     /// ([`Session::field_written_over_views`]).
     View,
 }
@@ -330,7 +327,6 @@ impl Group1Filters {
                     worker: e.worker,
                     marks: HitBits::EMPTY,
                     merged: false,
-                    lost_flow_filter: false,
                     by_rule: e.by_rule,
                     field_written: e.field_written,
                     cleared_by_another: e.cleared_by_another,
@@ -462,21 +458,7 @@ impl Session {
                 .and_then(|(owner, left)| (*left > 1).then(|| (owner.clone(), left - 1))),
             _ => None,
         };
-        let own = rec.borrow();
-        let own = own.filters.iter().filter(|f| f.group == 1);
-        let filters: Vec<FieldFilter> = match set {
-            Group1Set::Field(field) => (old.iter().flat_map(|e| &e.filters))
-                .filter(|f| f.field != field)
-                .chain(own.filter(|f| f.field == field))
-                .cloned()
-                .collect(),
-            Group1Set::View => {
-                let own: Vec<FieldFilter> = own.cloned().collect();
-                let kept = (old.iter().flat_map(|e| &e.filters)).filter(|f| own.iter().all(|o| o.field != f.field));
-                kept.cloned().chain(own.iter().cloned()).collect()
-            }
-            _ => own.cloned().collect(),
-        };
+        let filters = set_after(old, &rec.borrow(), set);
         // A set of views hands no mark to the set that follows it.
         let real = old.filter(|e| !e.by_view());
         let by_rule = by_another || real.is_some_and(|e| e.by_rule);
@@ -504,11 +486,6 @@ impl Session {
                 self.worker_reads(rec, &filters, setter)
             },
             merged: !filters.is_empty() && old.is_some_and(|e| e.merged),
-            lost_flow_filter: old.is_some_and(|e| {
-                let replaced =
-                    matches!(set, Group1Set::Setter) && e.by_view() && e.signature != signature_of(&filters, 1);
-                e.lost_flow_filter || replaced && self.filters_flow_filter(rec, &e.filters)
-            }),
             signature: signature_of(&filters, 1),
             filters,
             setter,
@@ -563,7 +540,6 @@ impl Session {
                 made_in: MadeIn::Session,
                 marks: e.marks,
                 merged: false,
-                lost_flow_filter: e.lost_flow_filter,
             };
             true
         });
@@ -619,6 +595,25 @@ fn temporary_refusal<T>(method: RecordOp) -> Result<T, Signal> {
 /// The filters of a record in filter group 1, as text to compare.
 pub(crate) fn group1_signature(r: &RecordState) -> String {
     signature_of(&r.filters, 1)
+}
+
+/// The filters of the table's set after `set` of `rec` over the entry `old`.
+fn set_after(old: Option<&Entry>, rec: &RecordState, set: Group1Set) -> Vec<FieldFilter> {
+    let own = rec.filters.iter().filter(|f| f.group == 1);
+    let old = old.iter().flat_map(|e| &e.filters);
+    match set {
+        Group1Set::Field(field) => old
+            .filter(|f| f.field != field)
+            .chain(own.filter(|f| f.field == field))
+            .cloned()
+            .collect(),
+        Group1Set::View => {
+            let own: Vec<FieldFilter> = own.cloned().collect();
+            let kept = old.filter(|f| own.iter().all(|o| o.field != f.field));
+            kept.cloned().chain(own.iter().cloned()).collect()
+        }
+        _ => own.cloned().collect(),
+    }
 }
 
 /// The filters of `group` in `filters`, as text to compare.

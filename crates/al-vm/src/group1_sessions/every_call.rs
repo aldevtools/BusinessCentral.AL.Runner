@@ -244,23 +244,24 @@ impl Session {
         None
     }
 
-    /// Refuses the Truncate of `rec` under the set `e` where BC does not delete rows and where no cell says what it does. A
-    /// FlowFilter in the set stops BC with a CLR exception (cell X_FlowFilter_B), also for the variable that holds the set.
-    /// Under another set of views without a cell, a variable that does not hold it would delete every row; the holder reads
-    /// its own filters.
+    /// Refuses the Truncate of `rec` under the set `e` where BC does not delete rows. A FlowFilter in a set of SetRange stops
+    /// BC with a CLR exception (cells X_FlowFilter_A and X_FlowFilter_B), also for the variable that holds the set. No cell
+    /// has a set of views with a FlowFilter: the call runs as without the set. Under another set of views without a cell, a
+    /// variable that does not hold it would delete every row; the holder reads its own filters.
     pub(super) fn truncate_refused(&self, rec: &Rec, e: &Entry) -> Result<(), Signal> {
         let (temporary, holds) = {
             let r = rec.borrow();
             (r.temporary, group1_signature(&r) == e.signature)
         };
         let Err(why) = self.set_is_measured(rec, &e.filters, SetUse::Truncate) else {
-            return match e.lost_flow_filter && !temporary {
-                true => self.group1_refusal(false, Group1Op::Record(RecordOp::Truncate)),
-                false => Ok(()),
-            };
+            return Ok(());
         };
-        let flow_filter = e.lost_flow_filter || self.filters_flow_filter(rec, &e.filters);
-        if temporary || !flow_filter && (holds || !e.by_view()) {
+        let flow_filter = self.filters_flow_filter(rec, &e.filters);
+        let runs = match e.by_view() {
+            true => holds || flow_filter,
+            false => !flow_filter,
+        };
+        if temporary || runs {
             return Ok(());
         }
         unsupported(format!(
@@ -522,6 +523,14 @@ impl Session {
             if views && g.worker_parked.is_some() {
                 return Ok(());
             }
+            // Over a set of SetRange BC adds the filters to it (cell V_VD_A). No cell has a merged set that
+            // [`Session::set_is_measured`] does not serve: the holder's write leaves the set as it was.
+            if !views && w.holds {
+                let set = set_after(old, &w.target.borrow(), w.set);
+                if signature_of(&set, 1) != left && self.set_is_measured(&w.target, &set, SetUse::Read).is_err() {
+                    return Ok(());
+                }
+            }
             let changed = self.write_group1((w.table, &w.target), w.method, (w.by_record, !w.holds), w.set)?;
             if let Some(e) = self.global_group1.filters.by_table.get_mut(&w.table) {
                 e.merged |= changed && !views && !e.filters.is_empty();
@@ -529,8 +538,8 @@ impl Session {
                     e.made_in = MadeIn::View;
                 }
             }
-            // A set without a cell: no variable reads one of views, `w.target` included; over a set of SetRange BC adds the
-            // filters to it (cell V_VD_A), so the write is refused where that is not what the variable holds.
+            // A set without a cell: no variable reads one of views, `w.target` included; a variable that did not hold a set
+            // of SetRange keeps its refusal where the merged set is not what it holds.
             if let Some(e) = self.global_group1.filters.by_table.get(&w.table)
                 && e.signature != left
                 && self.set_is_measured(&w.target, &e.filters, SetUse::Read).is_err()

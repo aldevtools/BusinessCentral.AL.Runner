@@ -108,11 +108,8 @@ impl Session {
     }
 
     /// The pass begun last dropped the rows it read ahead because its set was written: its record `rec` gets the set as it is
-    /// now. `false`: the pass keeps the rows it read ahead, because no cell has an export read on in this set
-    /// ([`SetUse::ExportReread`]) and the pass never read under a set.
-    ///
-    /// # Errors
-    /// The same set where the pass read under a set: without the set it would return the rows the set excludes.
+    /// now. Where no cell has an export read on in this set ([`SetUse::ExportReread`]), a pass that never read under a set
+    /// keeps the rows it read ahead (`false`), and one that did reads the rows after its key without the set.
     pub(crate) fn group1_export_reread(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let table = rec.borrow().table;
         let filters = &self.global_group1.filters;
@@ -124,10 +121,21 @@ impl Session {
         };
         let database = !rec.borrow().temporary && primary_order(&rec.borrow());
         if !database || self.set_is_measured(rec, &e.filters, SetUse::ExportReread).is_err() {
-            if pass.is_some_and(|p| p.reads_set) {
-                self.group1_refusal(false, Group1Op::RowRead)?;
+            if !pass.is_some_and(|p| p.reads_set) {
+                return Ok(false);
             }
-            return Ok(false);
+            let mut r = rec.borrow_mut();
+            // Marked as from the set, so the pass gives the record its own filters back when it ends.
+            if r.filters.group1_from_set.is_some() {
+                r.filters.retain(|f| f.group != 1);
+                r.filters.group1_from_set = Some("".into());
+            }
+            drop(r);
+            if let Some(pass) = self.global_group1.filters.exports.last_mut() {
+                pass.changed = true;
+                pass.reads_set = false;
+            }
+            return Ok(true);
         }
         let mut r = rec.borrow_mut();
         r.filters.retain(|f| f.group != 1);
