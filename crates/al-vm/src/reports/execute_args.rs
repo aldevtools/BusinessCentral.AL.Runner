@@ -243,7 +243,7 @@ impl Session {
         // What the RecordRef's view alone leaves, the run's view before this rule.
         let alone = {
             let r = rec.borrow();
-            let order = (r.key, r.adhoc.clone(), r.ascending, r.field_descending.clone());
+            let order = (r.key, r.adhoc.clone(), r.ascending, r.field_descending);
             (order, r.filters.clone())
         };
         self.apply_item_view(run, item, true)?;
@@ -253,7 +253,7 @@ impl Session {
             .map(|f| f.field)
             .collect();
         r.filters.retain(|f| f.group != 2 || !own.contains(&f.field));
-        let order = (r.key, r.adhoc.clone(), r.ascending, r.field_descending.clone());
+        let order = (r.key, r.adhoc.clone(), r.ascending, r.field_descending);
         // The run is flagged only when the item's view changes the order, takes a filter away or narrows the rows. A filter
         // of the item's view that the RecordRef's view already has changes none of these.
         // `where(F = const(A))` is what `SetRange(F, A)` sets.
