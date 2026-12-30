@@ -1,0 +1,23 @@
+# key	entry
+HFN Tests::Move_Kept	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Move_Next	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Move_Previous	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Move_Both	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::SameValueFirst	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::NoDelayedInsert	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::CurrRecordAdded	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::CurrRecordOnly	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::OpenedOnMiddleRow	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::WorksheetTemporary	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Move_Empty	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Saved_Empty	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::NoOnNewRecord	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Back_3Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::Back_41Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::SaveRecordFirst	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::UpdateTrue	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::OpenedForView	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::GoToKeyFirst	ASSUMED go-to-key-then-variable-set-value,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Back_30Rows_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::Back_OtherView_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::SecondFilterAfterMove_Main	REFUSED CurrPage.Update on a page that shows no row

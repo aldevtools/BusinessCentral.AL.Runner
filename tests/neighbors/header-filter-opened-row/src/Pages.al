@@ -1,0 +1,544 @@
+page 77430 "HFN Base"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        if Log.GetMode() = 'saverec' then
+                            CurrPage.SaveRecord();
+                        CurrPage.Update(Log.GetMode() = 'updtrue');
+                        Log.Add('v');
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('A' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Apply(Rec, Sel);
+        if Log.GetMode() = 'mid' then
+            Rec.Get(Log.Code3('K', (Log.Rows() + 1) div 2));
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+page 77431 "HFN Saved"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+    DelayedInsert = true;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('A' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        if Sel = 0 then
+            Sel := 1;
+        Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+// No DelayedInsert.
+page 77432 "HFN NoDI"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('A' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+// OnAfterGetCurrRecord added.
+page 77433 "HFN Curr"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('A' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."No.");
+    end;
+}
+
+// OnAfterGetCurrRecord and OnNewRecord.
+page 77434 "HFN CurrOnly"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('A' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."No.");
+    end;
+}
+
+// OnAfterGetRecord alone.
+page 77435 "HFN NoNew"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('A' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+page 77436 "HFN Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "HFN Row";
+    SourceTableTemporary = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('A' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Fill(Rec, Log.Rows());
+        Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+// Keeps main's answer: InsertAllowed = false.
+page 77437 "HFN NoInsert"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+    InsertAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+// Keeps main's answer: SourceTableView.
+page 77438 "HFN Viewed"
+{
+    PageType = List;
+    SourceTable = "HFN Row";
+    SourceTableView = sorting("No.");
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(SelCtl; Sel)
+                {
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Log.Apply(Rec, Sel);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HFN Log";
+        Sel: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Sel := 1;
+        Log.Apply(Rec, Sel);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
