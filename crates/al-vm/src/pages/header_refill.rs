@@ -31,7 +31,7 @@ type RefilledRows = (Vec<Vec<Value>>, Option<usize>);
 
 impl Session {
     /// Before a SetValue: notes in `PageState::header_refill` a header field (a page variable outside the repeater) on a
-    /// plain temporary Worksheet the test opened, holding its whole view, up to a load, with no move or after `Next`
+    /// plain temporary Worksheet the test opened, holding its whole view, up to a load, with no move or after `Next` alone
     /// (corpus-pr3044:"PGWR Gone AGR Tests" G_Fld_Edit_AGR_H1_S1_All2_First_UpdF_Shows101Of2Rows,
     /// G_Fld_Edit_AGR_H20_S2_All3_First_UpdF_Shows101Of3Rows). On a later row of a page without OnAfterGetCurrRecord the
     /// server first reads that row once more (G_Fld_Edit_AGR_H3_S3_All2_First_UpdF_Shows101Of2Rows).
@@ -54,7 +54,11 @@ impl Session {
             Step::SetFromReadNext => self.declares(st, "onaftergetcurrrecord"),
             _ => false,
         };
-        if !arrived || !st.borrow().opened_by_test || !self.is_plain_refill_worksheet(st)? {
+        if !arrived
+            || st.borrow().client_arrival.first_called
+            || !st.borrow().opened_by_test
+            || !self.is_plain_refill_worksheet(st)?
+        {
             return Ok(());
         }
         let rec = self.page_rec(st);

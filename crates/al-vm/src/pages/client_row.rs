@@ -12,6 +12,7 @@ impl Session {
     pub(super) fn note_client_move(st: &St, method: PageMethod, triggers_before: u64, moved: bool) {
         let mut s = st.borrow_mut();
         let quiet = s.triggers_run == triggers_before;
+        s.client_arrival.first_called |= method == PageMethod::First;
         s.client_arrival.step = match (method, s.client_arrival.step) {
             (PageMethod::First, Step::None | Step::First) => Step::First,
             (PageMethod::Next, Step::None | Step::First | Step::UnreadNext) if quiet && moved => Step::UnreadNext,

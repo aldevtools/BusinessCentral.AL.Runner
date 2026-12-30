@@ -343,3 +343,14 @@ fn gate_a_page_locked_by_code_keeps_main() {
         );
     }
 }
+
+/// Not measured: `First` before the `Next`.
+#[test]
+fn gate_a_header_set_after_first_and_next_keeps_main() {
+    let src = PAGE.replace(
+        "        Log.Take();\n        Ws.Zone",
+        "        Ws.First();\n        Ws.Next();\n        Log.Take();\n        Ws.Zone",
+    );
+    let got = al_testkit::text(al_testkit::run_in(&src, "C", "Go"));
+    assert_eq!(got.split('|').next(), Some("T;E;R101;"));
+}
