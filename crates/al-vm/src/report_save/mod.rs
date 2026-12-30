@@ -321,9 +321,15 @@ impl Session {
                 BeforeRun::Discard => SaveOutput::Discard,
                 // A statement raises the error (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Excel).
                 BeforeRun::False(e, after_init) => {
-                    if after_init {
-                        self.init_before_format_error(schema, inst, call)?;
-                    }
+                    let error = if after_init {
+                        self.init_before_format_error(schema, inst, call, e)?
+                    } else {
+                        Some(e)
+                    };
+                    // `CurrReport.Quit` in OnInitReport: false, and the last error stays as it was.
+                    let Some(e) = error else {
+                        return Ok(Err(self.last_error.clone()));
+                    };
                     if answer == AnswerForm::Statement {
                         return Err(Signal::Error(e));
                     }

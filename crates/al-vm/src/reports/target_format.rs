@@ -72,6 +72,12 @@ impl Session {
             .is_some_and(|r| r.layout == al_ir::ReportLayout::Rdlc && r.extensions.is_empty())
     }
 
+    /// OnInitReport before the Html save that the layout cannot give reads `None`, under `report-target-format`
+    /// (corpus-pr3119:"H8 Html Save Tests"/Rdlc_Stream_Html). No other save pushes an assumed-only `None`.
+    pub(crate) fn push_html_init_format(&mut self, inst: &Inst) {
+        self.push_format(inst, Some(NONE), true);
+    }
+
     fn push_format(&mut self, inst: &Inst, format: Option<i32>, assumed_only: bool) {
         self.report.target_formats.push(RunFormat {
             inst: Rc::downgrade(inst),
@@ -83,7 +89,7 @@ impl Session {
         });
     }
 
-    pub(super) fn pop_format(&mut self) {
+    pub(crate) fn pop_format(&mut self) {
         self.report.target_formats.pop();
     }
 
@@ -142,7 +148,8 @@ impl Session {
         let measured = match kind {
             Some(TrigKind::Pre | TrigKind::PreRendering) => true,
             Some(TrigKind::Row | TrigKind::PostReport) => !extension,
-            _ => ext_post,
+            // OnInitReport before a failing Html save (`push_html_init_format`).
+            _ => ext_post || run.is_some_and(|run| run.assumed_only && run.format == Some(NONE)),
         };
         // Pinned in the merged corpus: the report's own `OnPreReport`, not under a variable's `SaveAs` or a save to a file.
         let pinned = !extension && kind == Some(TrigKind::Pre) && run.is_some_and(|run| !run.assumed_only);
