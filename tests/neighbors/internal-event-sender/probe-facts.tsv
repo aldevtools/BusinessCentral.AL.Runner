@@ -14,6 +14,8 @@ subscriber app	friend	corpus-pr3116:"EVT EVR Row Tests"/EventRow_Card_FriendApp_
 subscriber app	third	corpus-pr3116:"EVT EVR Row Tests"/EventRow_Card_ThirdApp_EightEventsActive
 base object app	extension	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 base object app	other	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XbTable_Local_Active
+base object app	extension	corpus-pr3116:"EVT EVR Row Tests"/EventRow_List_OwnAppOwnBase_EightEventsActive
+base object app	extension	corpus-pr3116:"EVT EVR Row Tests"/EventRow_ListPart_OwnAppOwnBase_EightEventsActive
 base object app	Base Application	corpus-pr2787:"EVT ESX Row Tests"/EventRow_BaseTable_Local_AllParams_Active
 event type	Integration	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 event type	Business	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Business_Active
