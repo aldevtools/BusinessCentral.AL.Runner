@@ -1,0 +1,13 @@
+# al-runner 12252: saves under "Design-time Report Selection".
+# Same as main (kept refused): SelectedExtensionLayout, SelectedWordLayout, UnknownNameWithPreReportTrigger, UnknownNameOnExtendedReport,
+# UnknownNameWithColumnCall, WithoutRecordRef, SelectedWithHiddenLayoutCodeSubscriber, SelectedHtmlIsUnsupported, UnknownNameHtml.
+# ran-after-refused-step: the test runs after a refused test of the same codeunit; main does not run it at all.
+NB Selected Layout Tests::SelectedWithAppId	ASSUMED report-selected-declared-layout,report-pdf-placeholder (corpus PR 2975)
+NB Selected Layout Tests::SelectedOverBrokenDefault	ASSUMED report-selected-declared-layout,report-pdf-placeholder (corpus PR 2975)
+NB Selected Layout Tests::SelectedNoAppId	ASSUMED report-selected-declared-layout,report-pdf-placeholder (corpus PR 2975)
+NB Selected Layout Tests::SelectedWordAndExcelFormat	ASSUMED report-selected-declared-layout,report-word-placeholder,report-excel-placeholder (corpus PR 2975)
+NB Selected Layout Tests::XmlKeepsTheSelection	ASSUMED report-selected-declared-layout,report-pdf-placeholder,ran-after-refused-step (corpus PR 2975)
+NB Selected Layout Tests::UnknownName	ASSUMED report-selected-declared-layout,ran-after-refused-step (corpus PR 2975)
+NB Selected Layout Tests::OtherLetterCase	ASSUMED report-selected-declared-layout,ran-after-refused-step (corpus PR 2975)
+NB Selected Layout Tests::OtherAppId	ASSUMED report-selected-declared-layout,ran-after-refused-step (corpus PR 2975)
+NB Selected Layout Tests::SelectedWithBuiltinTypeSubscriber	ASSUMED report-selected-declared-layout,report-pdf-placeholder,ran-after-refused-step (corpus PR 2975)

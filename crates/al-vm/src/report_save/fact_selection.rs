@@ -93,6 +93,9 @@ enum Select {
     Nothing,
     /// Success with a layout name and LayoutType None.
     Named(String),
+    /// Success with a layout name and an app id (`name::app`) and LayoutType None: "Design-time Report Selection" holds
+    /// both (corpus pull request 2975).
+    NamedOfApp(String, String),
     /// Any other answer.
     Other,
 }
@@ -135,10 +138,8 @@ impl Session {
             Select::Named(_) if tenant.is_some() => Ok(unknown),
             Select::Named(name) if held => {
                 if !self.user_word_layout(schema, &name)? {
-                    return Ok(SelectionFacts {
-                        selection: Selection::DesignTimeHeld,
-                        ..unknown
-                    });
+                    let selection = self.declared_selection(schema, &name, None)?;
+                    return Ok(SelectionFacts { selection, ..unknown });
                 }
                 Ok(SelectionFacts {
                     selection: Selection::TempWord,
@@ -158,11 +159,15 @@ impl Session {
                 };
                 Ok(SelectionFacts { stored, ..unknown })
             }
-            Select::Other if held => Ok(SelectionFacts {
+            Select::NamedOfApp(name, app) if held && tenant.is_none() => {
+                let selection = self.declared_selection(schema, &name, Some(&app))?;
+                Ok(SelectionFacts { selection, ..unknown })
+            }
+            Select::Other | Select::NamedOfApp(..) if held => Ok(SelectionFacts {
                 selection: Selection::DesignTimeHeld,
                 ..unknown
             }),
-            Select::Other => Ok(unknown),
+            Select::Other | Select::NamedOfApp(..) => Ok(unknown),
             Select::Nothing | Select::NotRaised => {
                 let builtin = self.builtin_layout_type(schema)?;
                 let property_rdlc = save == Some(Declares::WordAndRdlcProperties);
@@ -284,9 +289,10 @@ impl Session {
         self.raise_to_report_management("selectreportlayoutcode", to, &names, &mut args)?;
         Ok(match (text(&args[1]), ordinal(&args[2]), &args[3]) {
             (_, _, Value::Boolean(false)) => Select::Nothing,
-            (Some(name), Some(NONE), Value::Boolean(true)) if !name.is_empty() && !name.contains("::") => {
-                Select::Named(name.to_string())
-            }
+            (Some(name), Some(NONE), Value::Boolean(true)) if !name.is_empty() => match name.split_once("::") {
+                None => Select::Named(name.to_string()),
+                Some((name, app)) => Select::NamedOfApp(name.to_string(), app.to_string()),
+            },
             _ => Select::Other,
         })
     }
@@ -324,7 +330,7 @@ impl Session {
 
     /// The one subscriber the registry holds for `event` of Reporting Triggers in `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`
     /// (it registers Base Application's ReportManagement only, `events::Registry::build`).
-    fn report_management_subscriber(&self, event: &str) -> Option<(usize, usize)> {
+    pub(super) fn report_management_subscriber(&self, event: &str) -> Option<(usize, usize)> {
         let subs = self
             .engine
             .events
@@ -396,7 +402,7 @@ impl Session {
 
     /// Whether no Tenant Report Layout row (of any report) has the name `name`, compared ignoring case
     /// (RxLayoutSelectionTests.al:746, :771; :697: one that it names renders).
-    fn no_tenant_layout_named(&self, name: &str) -> Result<bool, Signal> {
+    pub(super) fn no_tenant_layout_named(&self, name: &str) -> Result<bool, Signal> {
         let cx = self.cx.clone();
         let Some(t) = self
             .table_def(TENANT_REPORT_LAYOUT)
