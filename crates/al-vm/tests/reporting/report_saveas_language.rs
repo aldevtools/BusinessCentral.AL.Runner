@@ -332,17 +332,22 @@ fn assert_refused(routine: &str, needle: &str) {
     }
 }
 
-/// W3ReportObjectIdPreviewLanguage.al:546-570: a SaveAs in another language changes its formats and dataset, which is not built
-/// and stays refused. The region setter in a SaveAs is built (corpus:"BD Region Tests"/BdSetter_EnGB, corpus:"BD Region Tests"/BdSetter_JaJP, corpus:"BD Region Tests"/BdSetter_NlNL, corpus:"BD Region Tests"/BdSetter_DeCH, corpus:"BD Region Tests"/BdSetter_ItIT, corpus:"BD Region Tests"/BdSetter_SvSE, corpus:"BD Region Tests"/BdSetter_EnUS, corpus:"BD Region Tests"/BdSetter_EnUS_Run, corpus:"BD Region Tests"/BdSetter_ZzZZ, corpus:"BD Region Tests"/BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_DeDE, corpus:"BD Region Tests"/BdSetter_FrFR, corpus:"BD Region Tests"/BdSetter_DaDK, corpus:"BD Region Tests"/BdSetter_Lower, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_*): the
+/// W3ReportObjectIdPreviewLanguage.al:546-570: a SaveAs in another language changes the words of its formats and its dataset.
+/// The region setter in a SaveAs is built (corpus:"BD Region Tests"/BdSetter_EnGB, corpus:"BD Region Tests"/BdSetter_JaJP, corpus:"BD Region Tests"/BdSetter_NlNL, corpus:"BD Region Tests"/BdSetter_DeCH, corpus:"BD Region Tests"/BdSetter_ItIT, corpus:"BD Region Tests"/BdSetter_SvSE, corpus:"BD Region Tests"/BdSetter_EnUS, corpus:"BD Region Tests"/BdSetter_EnUS_Run, corpus:"BD Region Tests"/BdSetter_ZzZZ, corpus:"BD Region Tests"/BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_DeDE, corpus:"BD Region Tests"/BdSetter_FrFR, corpus:"BD Region Tests"/BdSetter_DaDK, corpus:"BD Region Tests"/BdSetter_Lower, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_*): the
 /// run goes on and the log reads `before=1033`. The language itself is kept (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack reads
 /// 1031 back).
 #[test]
-fn another_language_in_a_saveas_is_refused_and_a_region_is_accepted() {
+fn another_language_in_a_saveas_and_a_region_are_accepted() {
     assert_eq!(
         text(al_testkit::run_in(FIXTURE, "SL Tests", "OtherLanguage")),
         "before=1033;"
     );
-    assert_refused("OtherLanguageFormat", "CurrReport.Language := 1031");
+    // The language changes the words, not the decimal format (corpus PR 3091 "Test Report Language Scope",
+    // SaveAsXml_1033To1031_SetInOnAfterGetRecord `n=1,234,567.89`).
+    assert_eq!(
+        text(al_testkit::run_in(FIXTURE, "SL Tests", "OtherLanguageFormat")),
+        "before=1033;1,234.5;"
+    );
     assert_eq!(
         text(al_testkit::run_in(FIXTURE, "SL Tests", "OtherRegion")),
         "before=1033;"
