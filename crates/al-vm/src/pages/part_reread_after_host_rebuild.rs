@@ -284,14 +284,17 @@ impl Session {
     }
 
     /// Whether the calls on `host` since a rebuild, `mark` calls in, are ones the cells made before the close: values read,
-    /// another control set, `First` and `Next` of a part (`OpenCard_RebuildThenOtherSet_ReadsNothingMore`,
+    /// another page-variable control set, `First` and `Next` of a part (`OpenCard_RebuildThenOtherSet_ReadsNothingMore`,
     /// `OpenCard_NextAfterRebuildThenOtherSet_ReadsRowTwoAtClose`, `OpenCard_OnThirdRow_StaysOnIt`). After any other call, an
     /// action among them (`OpenCard_NextAfterRebuildThenAction_ReadsRowTwoAtClose`), the close keeps main's path.
-    pub(super) fn calls_since_rebuild_measured(host: &St, mark: usize) -> bool {
+    pub(super) fn calls_since_rebuild_measured(&self, host: &St, mark: usize) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, host);
         let h = host.borrow();
         super::pinned_shape::tree_calls_all_kept(&h)
             && h.tree_calls.iter().skip(mark).all(|c| match (c.part, c.call) {
-                (_, TestCall::Read) | (None, TestCall::Write(_)) => true,
+                (_, TestCall::Read) => true,
+                (None, TestCall::Write(i)) => matches!(page.controls[i].binding, ir::Binding::Var(_)),
                 (None, TestCall::Page(PageMethod::Close)) => true,
                 (Some(_), TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
                 (_, TestCall::Other(m)) => m == PageMethod::AssertEquals || Self::field_read(m),

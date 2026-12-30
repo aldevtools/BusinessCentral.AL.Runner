@@ -1041,7 +1041,7 @@ impl Session {
             // (`OpenCard_RebuildThenRefill_ReadsNothingAtClose`).
             let reread_at = part.borrow_mut().reread_at_changes.take();
             if let Some((at, _, calls)) = reread_at
-                && (self.store_changes(&self.page_rec(&part)) != at || !Self::calls_since_rebuild_measured(host, calls))
+                && (self.store_changes(&self.page_rec(&part)) != at || !self.calls_since_rebuild_measured(host, calls))
             {
                 continue;
             }
