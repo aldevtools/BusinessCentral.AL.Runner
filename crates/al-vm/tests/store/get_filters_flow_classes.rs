@@ -471,11 +471,18 @@ fn one_value_fixes_the_record_and_a_range_or_at_sign_does_not() {
         ("Code[10]", "Row.SetFilter(Id, '@AB');", false),
     ];
     for (key, filters, fixed) in cases {
-        let want = if fixed { "DB:NothingInsideFilter" } else { "AL:MetadataNotFound" };
+        let want = if fixed {
+            "DB:NothingInsideFilter"
+        } else {
+            "AL:MetadataNotFound"
+        };
         assert_eq!(bare_find_keyed(key, filters, "First").0, want, "{key} {filters}");
     }
     // `=` next to `@AB` depends on what ran before on BC: the answer stays.
-    assert_eq!(bare_find_keyed("Code[10]", "Row.SetFilter(Id, '@AB');", "=").0, "DB:RecordNotFound");
+    assert_eq!(
+        bare_find_keyed("Code[10]", "Row.SetFilter(Id, '@AB');", "=").0,
+        "DB:RecordNotFound"
+    );
 }
 
 /// corpus PR 3097, "GFS Key Find Form Tests"/CurrentKeyAndDirection: the key text lists the current key, then the primary
@@ -490,7 +497,11 @@ fn the_key_text_lists_the_current_key_before_the_primary_key() {
             "{form}"
         );
     }
-    assert!(bare_find(filters, ">").1.ends_with("Identification fields and values:\\\\Id='0'"));
+    assert!(
+        bare_find(filters, ">")
+            .1
+            .ends_with("Identification fields and values:\\\\Id='0'")
+    );
 }
 
 /// corpus PR 3097, "GFS Key Find Form Tests"/MarkedOnly_MatchingRow: a marked row that meets the stored filters raises the
@@ -504,7 +515,10 @@ fn a_marked_row_that_meets_the_filters_is_not_fixed_by_marked_only() {
     assert_ne!(bare_find(marked, "=").0, "AL:MetadataNotFound");
     let fixed = format!("{marked} Row.SetRange(Id, 55);");
     let (_, kept) = bare_find(&fixed, "First");
-    assert_eq!(kept, "You must define a CalcFormula for the Bare FlowField in the BareKeyed table.");
+    assert_eq!(
+        kept,
+        "You must define a CalcFormula for the Bare FlowField in the BareKeyed table."
+    );
     // The row is marked, but the stored filters leave it out: not measured, the answer stays.
     let outside = format!("{marked} Row.SetRange(\"Stored Code\", 'S');");
     assert_eq!(bare_find(&outside, "First").0, "DB:NothingInsideFilter");

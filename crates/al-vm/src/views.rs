@@ -130,7 +130,10 @@ impl Session {
         fields: &[al_ir::Field],
     ) -> Result<bool, Signal> {
         let mut copy: RecordState = rec.borrow().clone();
-        for f in filters.iter().filter(|f| crate::filter_order::formula_less(&fields[f.field])) {
+        for f in filters
+            .iter()
+            .filter(|f| crate::filter_order::formula_less(&fields[f.field]))
+        {
             copy.filters.remove_key(f.field, f.group);
         }
         Ok(self.scan(&Rc::new(RefCell::new(copy)), t, true, None)?.is_some())
