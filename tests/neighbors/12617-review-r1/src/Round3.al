@@ -330,7 +330,7 @@ codeunit 80602 "NB SR Round 3 Tests"
         Host.Lines.GoToKey(30);
         Log.Take();
         Host.GoToKey('D2');
-        Check('', Log.Take(), '', Host.Lines."Line No.".Value());
+        Check('CD1 CD2 r15 r25 r15 r15 c15', Log.Take(), '15', Host.Lines."Line No.".Value());
     end;
 
     [Test]
@@ -359,7 +359,9 @@ codeunit 80602 "NB SR Round 3 Tests"
         Host.Lines.GoToKey(250);
         Log.Take();
         Host.GoToKey('D2');
-        Check('', Log.Take(), '', Host.Lines."Line No.".Value());
+        Check(
+            'CD1 CD2 r15 r25 r35 r45 r55 r65 r75 r85 r95 r105 r115 r125 r135 r145 r155 r165 r175 r185 r195 r205 r15 c15',
+            Log.Take(), '15', Host.Lines."Line No.".Value());
     end;
 
     // VW_a00_b00
@@ -377,9 +379,10 @@ codeunit 80602 "NB SR Round 3 Tests"
         Check('A E r10 r10 r10 r10 c10', Log.Take(), '10', Host.Lines."Line No.".Value());
     end;
 
-    // P_desc: the Provider part in a descending view answers as main. The Lines part keeps its line, as BC does.
+    // P_desc: the Lines part keeps its line, as BC does. The Provider part in a descending view shows main's line (issue
+    // 12648; BC shows another line in the P_desc cells).
     [Test]
-    procedure DescendingProviderPart_Action_AsMain()
+    procedure DescendingProviderPart_Action_SubAsMain()
     var
         Host: TestPage "NB SR Provider Doc";
     begin
@@ -389,7 +392,7 @@ codeunit 80602 "NB SR Round 3 Tests"
         Host.Lines.GoToKey(20);
         Log.Take();
         Host.Act.Invoke();
-        Check('', Log.Take(), '', Host.Sub."Line No.".Value());
+        Check('A E r20 r30 r20 r10 r20 r20 c20', Log.Take(), '10', Host.Sub."Line No.".Value());
     end;
 
     local procedure Check(Trace: Text; ActualTrace: Text; LineNo: Text; ActualLineNo: Text)
