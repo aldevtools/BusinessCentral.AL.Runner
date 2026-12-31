@@ -649,6 +649,7 @@ mod bare_report_name;
 mod blob_length_sign;
 mod call;
 mod compile;
+mod control_add_in;
 mod conv_matrix;
 mod convert;
 mod copy_array;
