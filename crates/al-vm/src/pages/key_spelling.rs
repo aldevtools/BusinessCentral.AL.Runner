@@ -26,7 +26,7 @@ pub(crate) struct KeySpelling {
     kept: Vec<Kept>,
     /// The row versions a record that held them wrote into a temporary table (`Session::note_temporary_write`).
     through_temporary: std::collections::BTreeSet<i64>,
-    /// The row versions of queued Inserts sent by a statement BC may not send at (`Session::note_unsure_send`).
+    /// The row versions of queued Inserts sent by a statement BC may not send at (`Session::send_queue_unsure`).
     unsure: std::collections::BTreeSet<i64>,
 }
 

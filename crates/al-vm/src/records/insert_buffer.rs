@@ -106,42 +106,9 @@ pub(crate) struct InsertQueue {
     /// record/crud/FailedInsertBatchShapes.al). The imported rows are not in `keys`: whether one brings a pending duplicate out is
     /// not measured.
     batched: usize,
-    /// The row version that a send BC may not have made left unsure ([`SendStep`]), until a send that BC makes settles it. A row
-    /// that joins the queue before that leaves it unsure.
+    /// The row version that a send BC may not have made left unsure (`Session::send_queue_unsure`), until a send that BC is
+    /// measured to make settles it (`Session::settle_queue`). A row that joins the queue before that leaves it unsure.
     unsure: Option<i64>,
-}
-
-/// A step the runner sends the queue at although BC may not (al-runner issue 12689).
-#[derive(Clone, Copy)]
-pub(crate) enum SendStep<'a> {
-    /// A `Get`. BC sends nothing where a full `Get` read the row before (partial.rs `FullGetRows`).
-    Get { read_before: bool },
-    /// A `CalcFields` over another table: one over the record's own table has sent by its own read already.
-    CalcFields,
-    /// A TableRelation check, with the key of the row it looks up. BC sends nothing where that row is stored.
-    Relation { found: Option<&'a [Value]> },
-}
-
-impl SendStep<'_> {
-    /// May BC not have sent the queue here, whose rows in the store have the keys `held`? These are the steps that corpus PR 3114
-    /// ("Write Collation Sends") shows to send nothing: GetOfARowReadBeforeTheInsertsDoesNotSend,
-    /// CalcFieldsOnAnotherTableDoesNotSend and ValidateOfARelationOnAnotherTableDoesNotSend.
-    fn may_not_send(self, held: &[Vec<Value>]) -> bool {
-        match self {
-            SendStep::Get { read_before } => read_before,
-            SendStep::CalcFields => true,
-            SendStep::Relation { found } => found.is_some_and(|k| !held.iter().any(|h| crate::records::same_key(h, k))),
-        }
-    }
-}
-
-/// A queue as it waits before a send: what [`Session::note_unsure_send`] needs once the step is known.
-pub(crate) struct Waiting {
-    /// Its place in `TxState::insert_buffer`.
-    queue: usize,
-    /// The row version of its last row, the one whose variable BC gives it at a send.
-    last: i64,
-    held: Vec<Vec<Value>>,
 }
 
 impl InsertQueue {
@@ -624,21 +591,31 @@ impl Session {
         read: &str,
     ) -> Result<(), Signal> {
         let worker = self.pages.bg_worker.is_some();
-        let name = &self.engine.program.objects[table].name;
-        for q in self
-            .tx
-            .open
-            .insert_buffer
-            .iter_mut()
-            .filter(|q| q.table as usize == table && q.company.as_deref() == company && q.waits())
-        {
-            if !worker {
-                q.send(&mut self.tx.followed);
-                q.restarted_by = Some(Assumption::BgTaskInsertQueue);
-            } else if !view && !q.keys.is_empty() {
-                return unsupported(format!(
-                    "{read} of {name} by a page background task's worker while the test session's insert queue holds rows of it (not measured)"
-                ));
+        for i in 0..self.tx.open.insert_buffer.len() {
+            let q = &self.tx.open.insert_buffer[i];
+            if q.table as usize != table || q.company.as_deref() != company {
+                continue;
+            }
+            if q.waits() {
+                if !worker {
+                    // BC may send nothing at a TableRelation check (`!view`).
+                    if view {
+                        self.tx.open.insert_buffer[i].send(&mut self.tx.followed);
+                    } else {
+                        self.send_queue_unsure(i);
+                    }
+                    let q = &mut self.tx.open.insert_buffer[i];
+                    q.restarted_by = Some(Assumption::BgTaskInsertQueue);
+                } else if !view && !q.keys.is_empty() {
+                    let name = &self.engine.program.objects[table].name;
+                    return unsupported(format!(
+                        "{read} of {name} by a page background task's worker while the test session's insert queue holds rows of it (not measured)"
+                    ));
+                }
+            }
+            // A FlowField, query, CountApprox or GetBySystemId read is a send BC makes, also of a queue an earlier step sent.
+            if view && !worker {
+                self.settle_queue(i);
             }
         }
         // Whether such a read sends the rows of the table that wait for other companies, as a record method does (O1 and O2 of corpus
@@ -741,44 +718,28 @@ impl Session {
         self.tx.queue_counted.push(own);
     }
 
-    /// The queue of `table` while it counts a waiting row and its batch of five is not full: a full one BC has sent.
-    pub(crate) fn waiting_rows(&self, table: u32, company: &Option<String>) -> Option<Waiting> {
-        let queue = (self.tx.open.insert_buffer.iter()).position(|q| q.table == table && q.company == *company)?;
-        let q = &self.tx.open.insert_buffer[queue];
-        let (_, last) = q.versions.filter(|_| (1..SEND_AT).contains(&q.batched))?;
-        Some(Waiting {
-            queue,
-            last,
-            held: q.hidden.clone(),
-        })
-    }
-
-    /// The runner sends the rows that waited as `waiting` at `step`. Where BC may not have, whether the last row's variable got
-    /// its row version is unknown, so a Modify through another spelling keeps main's answer.
-    pub(crate) fn note_unsure_send(&mut self, waiting: Waiting, step: SendStep) {
-        if step.may_not_send(&waiting.held) {
-            self.tx.open.insert_buffer[waiting.queue].unsure = Some(waiting.last);
-            self.pages.spelling.note_unsure(waiting.last);
+    /// Sends the insert queue at `i` at a read that BC may serve without sending it: a `Get`, `LoadFields`, `CalcFields` or
+    /// TableRelation check. While rows wait in an unfinished batch (a full one BC has sent), whether the last row's variable got
+    /// its row version is then unknown, so a Modify through another spelling keeps main's answer. Which of these reads do send
+    /// is al-runner issue 12689.
+    fn send_queue_unsure(&mut self, i: usize) {
+        let q = &mut self.tx.open.insert_buffer[i];
+        if let Some((_, last)) = q.versions.filter(|_| (1..SEND_AT).contains(&q.batched)) {
+            q.unsure = Some(last);
+            self.pages.spelling.note_unsure(last);
         }
+        q.send(&mut self.tx.followed);
     }
 
-    /// Sends the insert queue at `i` at `step`, `None` for a step BC sends at.
-    fn send_queue_at(&mut self, i: usize, step: Option<SendStep>) {
-        // A `Get` and a `CalcFields` do not ask for the held keys.
-        let Some(step) = step.filter(|s| s.may_not_send(&[])) else {
-            return self.send_queue(i);
-        };
-        let q = &self.tx.open.insert_buffer[i];
-        if let Some(waiting) = self.waiting_rows(q.table, &q.company) {
-            self.note_unsure_send(waiting, step);
-        }
-        self.tx.open.insert_buffer[i].send(&mut self.tx.followed);
-    }
-
-    /// Sends the insert queue at `i` as BC does: the last row's variable has its row version again where an earlier step left it
-    /// unsure and no row joined since (corpus PR 3114, "Write Collation Sends": CountSendsAndOnlyTheLastRowKeeps).
+    /// Sends the insert queue at `i` at a step BC sends at.
     fn send_queue(&mut self, i: usize) {
         self.tx.open.insert_buffer[i].send(&mut self.tx.followed);
+        self.settle_queue(i);
+    }
+
+    /// BC makes a send of the queue at `i`: the last row's variable has its row version again where an earlier read left it
+    /// unsure and no row joined since (corpus PR 3114, "Write Collation Sends": CountSendsAndOnlyTheLastRowKeeps).
+    fn settle_queue(&mut self, i: usize) {
         if let Some(version) = self.tx.open.insert_buffer[i].unsure.take() {
             self.pages.spelling.settle(version);
         }
@@ -904,7 +865,6 @@ impl Session {
             }
             None => false,
         };
-        let got_row_again = std::mem::take(&mut self.tx.got_row_again);
         // A worker of a page background task runs in a session of its own: its reads send nothing of the test session's queue
         // (pages/background-tasks/BgTaskInsertQueue.al:412).
         if self.pages.bg_worker.is_some() {
@@ -948,16 +908,12 @@ impl Session {
         if insert != InsertKind::Queued || r.is_err() {
             // A read or a write of the table sends what is queued, with a row or without one, through a Record or a RecordRef (corpus PR 2314
             // N1 to N6 and H1 to H7, corpus PR 2316), and so does a guarded Insert or a failed one.
-            // BC sends nothing at some of these (al-runner issue 12689).
-            let step = match method {
-                RecordOp::Get => Some(SendStep::Get {
-                    read_before: got_row_again,
-                }),
-                RecordOp::CalcFields => Some(SendStep::CalcFields),
-                _ => None,
-            };
+            // BC may send nothing at a Get, LoadFields or CalcFields (`send_queue_unsure`).
             if let Some(i) = self.tx.open.insert_buffer.iter().position(of_table) {
-                self.send_queue_at(i, step);
+                match method {
+                    RecordOp::Get | RecordOp::LoadFields | RecordOp::CalcFields => self.send_queue_unsure(i),
+                    _ => self.send_queue(i),
+                }
             }
             return r;
         }
