@@ -30,8 +30,10 @@ impl Session {
         if view.rows.len() - view.at > load_size() && self.view_rows(&left, 1)?.is_empty() {
             return Ok(None);
         }
-        // What the page read before this fill: the rows of its open, of each GoToKey and of earlier fills.
-        line.held_end |= st.borrow().window.has_read_end();
+        // What the page read before this fill: the rows of its open, of each GoToKey and of earlier fills. A page on a row
+        // that fewer rows than a load follow has read them, also where `eof` does not say so (a short view).
+        line.held_end |= st.borrow().window.has_read_end()
+            || self.rows_from(&left, 1, load_size() + 1)?.len() <= load_size();
         // The count holds the row itself.
         let above_before = self.rows_from(&left, -1, load_size() + 1)?.len().saturating_sub(1);
         line.above_before = Some(above_before);
