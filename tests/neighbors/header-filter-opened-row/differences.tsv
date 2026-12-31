@@ -80,3 +80,4 @@ HFN Edge Read Tests::Modal_LoadPastTheLastRowHeld	ASSUMED list-filter-refresh-lo
 # BC's value for HFN Inserted Row Tests::Opened20_InsertAfterView is R11;=; -> R11-30;R11;R30;R50;R101-119;=; after the filter, topic of issue 12704 (corpus PR 3115, "LT ORX Tests": Opened20_FilterRemoved_InsertAfterView).
 # BC's value for HFN Inserted Row Tests::Opened20_InsertAtTableEnd is R11-30;R11;R30;R101-120;=; after the filter, topic of issue 12704 (same codeunit: Opened20_FilterRemoved_InsertAtTableEnd).
 # BC's value for HFN Inserted Row Tests::Opened20_InsertBeforeFirst is R11-30;R11;R5;R11;R30;R101-120;=; after the filter, topic of issue 12704 (same codeunit: Opened20_FilterRemoved_InsertBeforeFirst).
+HFN Inserted Row Tests::Opened20_NoInsert	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3115)
