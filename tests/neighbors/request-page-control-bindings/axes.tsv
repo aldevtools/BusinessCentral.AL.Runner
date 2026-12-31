@@ -1,0 +1,16 @@
+# gate: al-vm/src/pages/request_binding.rs, request_control_open, place_of and check_section_variables
+# Enabled = true has no probe cell: the gate reads it as the property default, the same as absent.
+binding	cells	report variable|record field|array element|requestpage variable|reportextension variable
+type	cells	Text|Code|Integer|BigInteger|Decimal|Boolean|Date|Time|DateTime|Duration|Guid|DateFormula|Option|Enum
+enum entry	rule
+group	rule
+OnValidate	rule
+record	rule
+table field OnValidate	rule
+SaveValues	rule
+object	cells	report
+ProcessingOnly	no-shape	the gate does not read it; it decides the report output after the request page closed
+source table on request page	cells	none
+property	rule
+Editable	cells	true
+Visible	cells	true

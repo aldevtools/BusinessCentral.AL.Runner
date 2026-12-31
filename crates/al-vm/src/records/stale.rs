@@ -562,13 +562,16 @@ impl Session {
             _ => None,
         };
         match unchanged {
-            Some(old) if !self.bulk_modify => {
+            Some(old) if self.bulk_modify.is_none() => {
                 if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
                     rec.borrow_mut().fields[i] = old[i].clone();
                 }
                 None
             }
             _ => {
+                if unchanged.is_some() && self.bulk_modify == Some(true) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BulkWriteRouteStaleBuffer);
+                }
                 let old = self.bump_row_version(t, rec);
                 self.note_modify_of_followed(t, rec, stored);
                 old
@@ -587,7 +590,7 @@ impl Session {
         let (Some(&Value::BigInteger(stored)), &Value::BigInteger(now)) = (stored.map(|s| &s[i]), &r.fields[i]) else {
             return;
         };
-        if self.bulk_modify && !r.temporary && self.batched_row(t.object, &r.company, stored) {
+        if self.bulk_modify.is_some() && !r.temporary && self.batched_row(t.object, &r.company, stored) {
             self.note_followed_row_kept(t.object, &r.company, (stored, now));
         }
     }
@@ -597,6 +600,7 @@ impl Session {
         // Two temporary branches differ in what they keep of main. A temporary record of a table with an SQLTimestamp field takes
         // no version and leaves no mark (pinned, `temp_never_stamps`); this early return is main's.
         if rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty() {
+            self.note_temporary_write(t, rec);
             return None;
         }
         self.next_row_version += 1;
@@ -608,6 +612,7 @@ impl Session {
         // Any other temporary record counts a version and marks its row (`marked`) as on main (unmeasured, so main's result stays),
         // but the buffer keeps its own version (pinned, `temp_never_stamps`).
         if self.temp_never_stamps(rec) {
+            self.note_temporary_write(t, rec);
             return Some((i, rec.borrow().fields[i].clone()));
         }
         let old = std::mem::replace(

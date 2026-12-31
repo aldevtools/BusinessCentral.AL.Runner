@@ -158,6 +158,13 @@ pub(crate) struct EventPublisher {
     item_row: bool,
 }
 
+impl EventPublisher {
+    /// The publisher's object and routine.
+    pub(crate) fn routine_ids(&self) -> (usize, usize) {
+        (self.object, self.routine)
+    }
+}
+
 /// Where the Record arguments of one publisher call come from (`Session::raise_args`, asked by `finish_call`).
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct RaiseArgs {
@@ -1685,6 +1692,14 @@ impl Session {
                 c.view_assumptions = load_read
                     .then_some(Assumption::ByValueLoadFieldsAfterRead)
                     .into_iter()
+                    .chain(measured.and_then(Evidence::assumption))
+                    .collect();
+            }
+            // Rec in the OnOpenPage of a page an action opened with a RunPageView, whose filters stand in group 3
+            // (`run_page_link_open/action_open.rs`).
+            None if measured.is_some() && measured_state(&s) && self.action_open_rec_unchanged(source) => {
+                fresh_copy(&mut c);
+                c.view_assumptions = std::iter::once(Assumption::RunPageActionOpenReads)
                     .chain(measured.and_then(Evidence::assumption))
                     .collect();
             }

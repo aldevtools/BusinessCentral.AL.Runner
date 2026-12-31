@@ -470,6 +470,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         lock_timeout: _,
         lock_timeout_duration: _,
         committed_row_version: _,
+        set_versions: _,
         commit_counter: _,
         // Read only against the counts a record's version entry noted (`version_entry.rs`), and no record outlives the
         // install code: any value.
