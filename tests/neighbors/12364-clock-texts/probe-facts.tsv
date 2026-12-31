@@ -1,0 +1,47 @@
+# axis	value	cell
+page: session language	1033	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardTimeControl_SetValue_ClockForms_Accepted
+page: session language	1031	NOT MEASURED the probe measures 1033 only
+page: control type	Time	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardTimeControl_SetValue_ClockForms_Accepted
+page: control type	DateTime	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: date written before the clock	m/d/y	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: date written before the clock	none	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: where the control lies	card field	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardTimeControl_SetValue_ClockForms_Accepted
+page: where the control lies	page variable	corpus-pr3118:"CTX TestPage Clock Text Tests"/VariableTimeControl_SetValue_ClockForms_Accepted
+page: where the control lies	part	corpus-pr3118:"CTX TestPage Clock Text Tests"/PartTimeControl_SetValue_ClockForms_Accepted
+page: where the control lies	list	corpus-pr3118:"CTX Clock Route Tests"/ListRepeater_DateAndClockTexts
+page: where the control lies	request page	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_DateAndClockTexts
+fieldref: session language	1033	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: value type	Text	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: value type	Code	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: field type	Time	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: field type	DateTime	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: field type	Date	corpus:"LT Y67 FV Tests"/Validate_Into_D_B1
+fieldref: method	Value	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: method	Validate	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: BC major	28	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: BC major	29	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: BC major	27	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: what the text says	a dot clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: what the text says	a suffix clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+fieldref: what the text says	a date and a clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
+page: date written before the clock	ISO	corpus-pr3118:"CTX Clock Route Tests"/CardField_DateAndClockTexts
+lookup: session language	1033	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
+lookup: control type	Time	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
+lookup: control type	DateTime	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
+lookup: page	request page	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
+page: date written before the clock	short form (one blank, clock 12.34 only)	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_AnyBlankCountAndDateForm
+page: blanks before the clock	any number	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_AnyBlankCountAndDateForm
+page: blanks before the clock	one blank then one tab	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_AnyBlankCountAndDateForm
+page: blanks before the clock	tab alone	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_TabAlone
+page: blanks before the clock	none	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_NoBlankAndNoSuchDate
+page: time bounds	h 0-23, m 0-59, s 0-59, three decimals	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_TimeBounds
+lookup: page	variable in a list repeater	corpus-pr3118:"CTX Clock Route Tests"/ListRepeaterVariable_LookupTextRefused
+lookup: page	card	NOT MEASURED by a test: .NET InvalidCast, untrappable (standalone observation)
+lookup: page	list	NOT MEASURED by a test: .NET InvalidCast, untrappable (standalone observation)
+lookup: page	part record field	NOT MEASURED by a test: .NET InvalidCast, untrappable (standalone observation)
+page: clock without a date	one or two digits	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_TimeBoundsWithoutDate
+page: clock without a date	colon forms	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_TimeBoundsWithoutDate
+page: clock without a date	dot, four and six digit forms	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_TimeBoundsWithoutDate
+page: blanks before the clock	two tabs, blank after the tab, tab after two blanks	NOT MEASURED: keeps the earlier answer
+page: date before a tab alone	slash m/d/y, ISO	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_TabAlone
+page: date before a tab alone	dash, dot, t, w, short forms	NOT MEASURED: keeps the earlier answer
