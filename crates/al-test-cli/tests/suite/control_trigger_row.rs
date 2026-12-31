@@ -414,6 +414,14 @@ const GO: &str = r#"
                 'CLOSE': P.Close();
                 'RAISE': begin asserterror P.Close(); Out += GetLastErrorText() + ' '; end;
                 'ERR': Out += GetLastErrorCode() + ' ';
+                'OK': P.OK().Invoke();
+                'EDIT': P.Edit().Invoke();
+                'NEW': P.New();
+                'KEY': P.Filter.SetCurrentKey("No.");
+                'GF': Out += '<' + P.Filter.GetFilter("No.") + '> ';
+                'VC': Out += Format(P.ValidationErrorCount()) + ' ';
+                'GE': Out += '<' + P.GetValidationError() + '> ';
+                'FVC': Out += Format(P.Status.ValidationErrorCount()) + ' ';
                 else begin Evaluate(K, S.Substring(2)); Out += Format(P.GoToKey(K)) + ' '; end;
             end;
         Error('OBS<%1/ %2>', Out, L.Take());
@@ -687,7 +695,122 @@ fn a_move_that_finds_no_row_keeps_the_changed_row() {
     }
 }
 
-/// Cells TS_Assign_Next, TS_Assign_Last, TS_Assign_Prev, TX_Assign_Next, TX_Assign_Last, TX_Assign_Prev, CX_Assign_EdgeNext,
+/// Last of a Card on its last row, corpus PR 3177 CrMoveTests.al. After `Last()` it answers No and asks for no save
+/// (CS_Edge_Last_LL, CX_Edge_Last_LL, CR_Edge_Last_LL); after GoToKey or Next it is a move like any other (CS_Edge_Last,
+/// CX_Edge_Last_K3, CX_Edge_Last_NN).
+#[test]
+fn last_of_a_card_asks_for_a_save_unless_last_reached_the_row() {
+    let records = "ModifyAllowed = false; InsertAllowed = false;";
+    let refuses = "ModifyAllowed = false;";
+    let saved = "TM3=x|TM3=x|1=n1 2=n2 3=x |";
+    let once = "TM3=x|1=n1 2=n2 3=x |";
+    for (properties, steps, expected) in [
+        ("", "LAST DD LAST SHOW CLOSE", format!("Yes No 3:x / {saved}")),
+        ("", "K3 DD LAST SHOW CLOSE", format!("Yes Yes 3:x / {saved}")),
+        ("", "NEXT NEXT DD LAST SHOW CLOSE", format!("Yes Yes Yes 3:x / {saved}")),
+        (
+            records,
+            "LAST DD LAST SHOW CLOSE ERR",
+            format!("Yes No 3:x SaveAbort / {once}"),
+        ),
+        (
+            refuses,
+            "LAST DD LAST ERR SHOW RAISE",
+            "Yes No 3:x Page cannot be saved. / TM3=x|".into(),
+        ),
+        (
+            refuses,
+            "K3 DD LAST ERR SHOW CLOSE",
+            "Yes Yes SaveAbort 3:x / TM3=x|".into(),
+        ),
+        // A read between Last() and the drill-down changes nothing (CR_Rd_VC).
+        (
+            refuses,
+            "LAST VC DD LAST SHOW RAISE",
+            "Yes 0 No 3:x Page cannot be saved. / TM3=x|".into(),
+        ),
+    ] {
+        let page = temporary_page("Card", "SV Row", properties, "");
+        steps_end_with(&page, "MODIFY", steps, &expected);
+    }
+    // Nothing differs from the page without the held row, so no id.
+    let page = temporary_page("Card", "SV Row", records, "");
+    for (steps, answers) in [("K3", "Yes"), ("NEXT NEXT", "Yes Yes")] {
+        let seen = observed_with(
+            &page,
+            GO,
+            &format!("begin Go('MODIFY', '{steps} DD LAST SHOW CLOSE ERR'); end;"),
+        );
+        assert_eq!(seen, (format!("OBS<{answers} Yes 3:x  / {once}>"), false), "{steps}");
+    }
+}
+
+/// No cell reaches the last row another way: Last then does what the page does without the held row.
+#[test]
+fn last_of_a_card_that_reached_the_row_another_way_keeps_mains_answer() {
+    for properties in ["", "ModifyAllowed = false;"] {
+        let page = temporary_page("Card", "SV Row", properties, "");
+        for (steps, answers) in [("LAST NEXT", "Yes No"), ("LAST NEW LAST KEY", "Yes Yes")] {
+            let seen = observed_with(
+                &page,
+                GO,
+                &format!("begin Go('MODIFY', '{steps} DD LAST SHOW CLOSE'); end;"),
+            );
+            let expected = format!("OBS<{answers} Yes 3:x / TM3=x|1=n1 2=n2 3=x |>");
+            assert_eq!(seen, (expected, false), "{properties} {steps}");
+        }
+    }
+}
+
+/// Cells {LR,CR}_Ref_OK, _Ref_OKOpen, _Ref_New and _Ref_Key: the page stays open on its row and OnClosePage never runs.
+#[test]
+fn after_a_refused_move_ok_new_and_a_sort_key_do_nothing() {
+    for page_type in ["List", "Card"] {
+        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
+        for step in ["OK", "NEW", "KEY"] {
+            steps_end_with(
+                &page,
+                "MODIFY",
+                &format!("DD NEXT {step} SHOW NEXT SHOW CLOSE"),
+                "No 1:x No 1:x / TM1=x|",
+            );
+        }
+        // BC itself crashes at Edit there: no result to give.
+        let edit = std::panic::catch_unwind(|| {
+            observed_with(&page, GO, "begin Go('MODIFY', 'DD NEXT EDIT SHOW CLOSE'); end;")
+        });
+        assert!(edit.is_err(), "{page_type}: {edit:?}");
+    }
+}
+
+/// Cells {LS,LR,LX,CS,CR,CX}_Rd_{GF,VC,GE,FVC}: Close does what it does without the read.
+#[test]
+fn a_read_of_a_filter_or_a_validation_error_keeps_the_changed_row() {
+    let stored = "TM1=x|1=x 2=n2 3=n3 |";
+    for page_type in ["List", "Card"] {
+        for (properties, close, expected) in [
+            ("", "CLOSE", format!("/ TM1=x|{stored}")),
+            ("ModifyAllowed = false;", "RAISE", "Page cannot be saved. / TM1=x|".into()),
+            (
+                "ModifyAllowed = false; InsertAllowed = false;",
+                "CLOSE ERR",
+                format!("SaveAbort / {stored}"),
+            ),
+        ] {
+            let page = temporary_page(page_type, "SV Row", properties, "");
+            for (read, answer) in [("GF", "<>"), ("VC", "0"), ("GE", "<>"), ("FVC", "0")] {
+                steps_end_with(
+                    &page,
+                    "MODIFY",
+                    &format!("DD {read} {close}"),
+                    &format!("{answer} {expected}"),
+                );
+            }
+        }
+    }
+}
+
+/// Cells TS_Assign_Next, TS_Assign_Last,TS_Assign_Prev, TX_Assign_Next, TX_Assign_Last, TX_Assign_Prev, CX_Assign_EdgeNext,
 /// CX_Assign_Prev, CX_Assign_Last, CX_Edge_Prev, CX_Edge_Last: a row only assigned is held like a stored one, and Last of a card
 /// that records answers No.
 #[test]
