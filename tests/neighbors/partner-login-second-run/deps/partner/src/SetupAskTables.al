@@ -1,12 +1,14 @@
 // Holders that an ask for one table and the partner login both fill, the first one wins (invented code). BC asks before the
 // login runs, about the tables its installed Microsoft apps write there: 9150 only with the Base Application, 9008 also
-// with the System Application alone. This program has no Base Application.
+// with the System Application alone. This program has no Base Application. A record global makes each change one the
+// first run refuses.
 codeunit 60904 "PL Base Table Fill"
 {
     SingleInstance = true;
 
     var
         Value: Text;
+        O: Record "PL Other";
 
     procedure Fill(NewValue: Text)
     begin
@@ -26,6 +28,7 @@ codeunit 60905 "PL Short List Fill"
 
     var
         Value: Text;
+        O: Record "PL Other";
 
     procedure Fill(NewValue: Text)
     begin

@@ -1,11 +1,17 @@
 // The holder of ../../../partner-login-second-run's "PL Base Table Fill", here in a program with the Base Application: the
 // ask for 9150 and the partner login both fill it, the first one wins (invented code).
+table 60900 "PL Other"
+{
+    fields { field(1; No; Code[20]) { } }
+}
+
 codeunit 60904 "PL Base Table Fill"
 {
     SingleInstance = true;
 
     var
         Value: Text;
+        O: Record "PL Other";
 
     procedure Fill(NewValue: Text)
     begin

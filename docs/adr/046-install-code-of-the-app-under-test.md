@@ -1468,6 +1468,12 @@ the event to the partner subscribers alone, and refuses a test that reads such a
    every SingleInstance codeunit; a global without a value to compare counts as changed. A test that reads a SingleInstance
    codeunit they change is refused again. When they change rows or other session state, or make a SingleInstance codeunit
    that does not hold its start values, or one of them is refused or fails, no result of the second run counts.
+   A program that loads no app with the Base Application's app id gets a second check. A BC test container has every
+   Microsoft app, also for apps that depend on the System Application alone, and there BC asks ten more tables: 9150 to
+   9153, 1990, 3712, 1997, 1991, 1992 and 1996. A session at the same start, before the login, asks 2000000073 and 9008
+   (the list of the System Application alone) and then these ten (`second_login::refuse_counted_asks`). A SingleInstance
+   codeunit that the ten change is refused again. When the second run's login made no instance of it, no result of the
+   second run counts. A program with the Base Application gets no such check.
 3. Only the tests refused for that reason take their result from the second run. Every one of them carries the assumption
    `partner-login-through-microsoft`, whatever it read.
 4. Every other test keeps its result and its assumption ids from the first run. What a later codeunit starts from is also
@@ -1489,7 +1495,10 @@ the event to the partner subscribers alone, and refuses a test that reads such a
 - Accepted limit: a taken test that fails does not stop the run when the run stops after the first failure.
 - The trigger setup subscribers are compiled whenever the install or login code is, also when no code of the program
   writes a row, because BC's login asks them all the same (al-sema `reach_install_events`).
-- Known gap: before the login a new BC database asks for 16 tables, the runner for 11. The check of rule 2 makes the five
+- Which tables BC asks before the login depends on the installed Microsoft apps (first login of a database). With the Base
+  Application installed: 16 tables. With the System Application alone: 2000000073 and 9008. With every Microsoft app: not
+  measured.
+- Known gap, with the Base Application: the runner asks for 11 of the 16. The check of rule 2 makes the five
   missing asks once, after the login. A holder that counts the asks, or that fills only for one of the five tables, is
   found and stays refused. A holder that keeps the first table id is not found: BC asks for 2000000073 first, the runner for
   another table. A holder is not found either when its value depends on another order of the asks, or on state the login
