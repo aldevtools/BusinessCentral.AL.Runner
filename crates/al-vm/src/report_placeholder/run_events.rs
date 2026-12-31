@@ -144,7 +144,7 @@ impl Session {
         if served {
             return self.refuse_unserved_layout_events(schema, since);
         }
-        self.refuse_run_layout_events(schema, since.at)
+        self.refuse_run_layout_events(schema, since)
     }
 
     /// The events before OnPreReport, for a run whose layout and printer the caller checked.
