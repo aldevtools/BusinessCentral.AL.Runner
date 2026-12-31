@@ -3,8 +3,10 @@
 //! (corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919 "XA HXS Tests", corpus PR 2923 "XA HXE Tests").
 //!
 //! The answer walks back from the raise over every caller in the program: calls, interface calls, and for an event subscriber the
-//! raises of the events it subscribes to. Each way has to end in a trigger of `Entries`; a routine without a known caller, or
-//! a subscriber to an event of the platform, answers no. Entry point: `events_outside_filters` (by `filter_eq_text.rs`).
+//! raises of the events it subscribes to. Each way has to end in a trigger of `Entries` or, for the events of the whole
+//! program, in a routine that only code outside the page calls (`called_from_outside`); any other routine without a known
+//! caller, and a subscriber to an event of the platform, answers no. Entry point: `events_outside_filters` (by
+//! `filter_eq_text.rs`).
 
 use super::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -22,6 +24,9 @@ pub(super) struct OutsideFilters {
     /// The page's own events, by the raises in the code of the page and of its extensions (corpus PR 2870
     /// `TestFilter_SetFilter_SubEvent*`).
     pub own: Vec<String>,
+    /// `own`, and the page's local events that no code raises (corpus PR 3128 "XA R3 WFM Tests", the event OnRaised of every
+    /// page).
+    pub own_or_unraised: Vec<String>,
     /// The events of the page and of its extensions, by the raises in the whole program.
     pub all: Vec<String>,
 }
@@ -37,15 +42,17 @@ pub(super) fn events_outside_filters(engine: &Engine, object: usize) -> Arc<Outs
         .entry(object)
         .or_insert_with(|| {
             Arc::new(OutsideFilters {
-                own: find(engine, object, true),
-                all: find(engine, object, false),
+                own: find(engine, object, true, false),
+                own_or_unraised: find(engine, object, true, true),
+                all: find(engine, object, false, false),
             })
         })
         .clone()
 }
 
-/// `own`: only the events that the page itself declares, and only the callers on the page and its extensions.
-fn find(engine: &Engine, object: usize, own: bool) -> Vec<String> {
+/// `own`: only the events that the page itself declares, and only the callers on the page and its extensions. `unraised`: a
+/// local event without a caller counts too.
+fn find(engine: &Engine, object: usize, own: bool, unraised: bool) -> Vec<String> {
     let program = &engine.program;
     let Some(page) = program.objects[object].page.as_ref() else {
         return Vec::new();
@@ -72,7 +79,14 @@ fn find(engine: &Engine, object: usize, own: bool) -> Vec<String> {
         own.then(|| std::iter::once(object).chain(page.extensions.iter().copied()).collect());
     let raises = raised_by.values().flatten().copied().collect();
     let callers = Callers::of(engine, raises, &entries, on_page.as_deref());
-    let outside = |sites: &Vec<RoutineAt>| sites.iter().all(|&at| callers.all_end_in(&entries, at));
+    let never_raised = |at: RoutineAt| {
+        unraised && program.objects[at.0].routines[at.1].local && callers.by_routine.get(&at).is_none_or(Vec::is_empty)
+    };
+    let outside = |sites: &Vec<RoutineAt>| {
+        sites
+            .iter()
+            .all(|&at| never_raised(at) || callers.all_end_in(&entries, at))
+    };
     let names = raised_by.iter().filter(|(_, sites)| outside(sites));
     names.map(|(name, _)| name.to_ascii_lowercase()).collect()
 }
@@ -108,6 +122,27 @@ struct Callers {
     by_routine: HashMap<RoutineAt, Vec<RoutineAt>>,
     /// Subscribers to an event that no routine of the program declares (`OnAfterGetRecordEvent`): the platform raises it.
     platform_raised: HashSet<RoutineAt>,
+    /// Routines without a caller where a way may end too (`called_from_outside`).
+    outer: HashSet<RoutineAt>,
+}
+
+/// Whether no filter of a page runs `at` when no code of the program calls it (corpus PR 3048 "XA WFC Tests"): a `[Test]`
+/// method (`*Test*`), the OnAction of an action of another page (`*Page*`), and a public procedure without attributes of a
+/// page or a page extension (`*None*`). A local or internal procedure, another trigger, a procedure of another object and a
+/// routine the compiler made of a property expression (`__source_..`, which the page runs itself) are not measured.
+fn called_from_outside(program: &ir::Program, (o, r): RoutineAt) -> bool {
+    let routine = &program.objects[o].routines[r];
+    if routine.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("test")) {
+        return true;
+    }
+    let kind = program.objects.heads()[o].kind;
+    if !matches!(kind, ir::ObjKind::Page | ir::ObjKind::PageExtension) {
+        return false;
+    }
+    if routine.is_trigger {
+        return routine.name.eq_ignore_ascii_case("onaction");
+    }
+    !routine.local && !routine.internal && routine.attributes.is_empty() && !routine.name.starts_with("__")
 }
 
 impl Callers {
@@ -157,17 +192,24 @@ impl Callers {
             }
             open = next;
         }
+        if within.is_none() {
+            let ends = found
+                .by_routine
+                .iter()
+                .filter(|(at, by)| by.is_empty() && called_from_outside(program, **at));
+            found.outer = ends.map(|(at, _)| *at).collect();
+        }
         found
     }
 
-    /// Whether every way to `routine` starts in one of the `entries`.
+    /// Whether every way to `routine` starts in one of the `entries` or in an `outer` routine.
     fn all_end_in(&self, entries: &HashSet<RoutineAt>, routine: RoutineAt) -> bool {
         let mut reached = vec![routine];
         let mut next = 0;
         while let Some(at) = reached.get(next) {
             next += 1;
             let callers = self.by_routine.get(at).map_or(&[][..], Vec::as_slice);
-            if callers.is_empty() || self.platform_raised.contains(at) {
+            if self.platform_raised.contains(at) || (callers.is_empty() && !self.outer.contains(at)) {
                 return false;
             }
             for caller in callers {
