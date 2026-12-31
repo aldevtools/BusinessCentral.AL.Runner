@@ -2202,7 +2202,7 @@ impl Session {
         let shared = al_builtins::value::TableGlobals::new_shared();
         // Without triggers run, modify-event subscribers and database triggers, ModifyAll writes every row, also a row that has the
         // value already: its SystemModifiedAt changes (corpus:"LT RcB Triggers"/ModifyAll_Equal_Value_Rows_BQ,
-        // `row1StampChangedFalse`), while ModifyAll(.., true) leaves such a row as a Modify does (`row1StampChanged`). A declared
+        // `row1StampChangedFalse`), while ModifyAll(.., true) with code to run leaves such a row as a Modify does (`row1StampChanged`). A declared
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
