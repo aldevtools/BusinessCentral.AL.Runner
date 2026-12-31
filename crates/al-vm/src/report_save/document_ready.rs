@@ -247,12 +247,13 @@ impl Session {
         if !run.wrote_row.get() {
             return Ok(());
         }
+        let since = self.since(at, false);
         let mut replaced = false;
         if self.run_document_is_seen(schema, at) {
-            self.refuse_rebound_run_events(schema, at)?;
+            self.refuse_rebound_run_events(schema, since)?;
             replaced = self.raise_run_document(schema)?;
         }
-        self.raise_run_events_after(run, schema, replaced, at)
+        self.raise_run_events_after(run, schema, replaced, since)
     }
 
     /// Hands the document of a save to the subscriber and writes the target. A save of an RDLC layout without a dataset row

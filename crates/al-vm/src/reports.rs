@@ -1723,6 +1723,7 @@ impl Session {
                 }
             }
         }
+        self.note_report_management_state(schema)?;
         for (rec, view, whole) in kept {
             self.after_pre_report(&run.base, &rec, view, whole)?;
         }

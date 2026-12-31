@@ -59,20 +59,35 @@ pub(crate) struct Since {
     /// A save held a design-time layout selection before its selection events, which clear it. A run raises none before its
     /// checks and passes `false`.
     pub held: bool,
-}
-
-impl Since {
-    pub(crate) fn run(at: BoundAt) -> Self {
-        Since { at, held: false }
-    }
+    /// `ReportState::management_state_seen` then.
+    pub seen: u64,
 }
 
 impl Session {
-    /// Whether ReportManagement's own subscribers would read a state no cell measures: a design-time layout selection held
-    /// (now, or `held` before the selection events of a save cleared it), or a layout or printer selection row for the
-    /// report. Read before the report runs and again after its triggers, which can create either.
-    pub(crate) fn report_management_state_unmeasured(&self, schema: &Schema, held: bool) -> Result<bool, Signal> {
-        Ok(held || self.design_time_selection().is_some() || self.has_layout_or_printer_row(schema)?)
+    pub(crate) fn since(&self, at: BoundAt, held: bool) -> Since {
+        let seen = self.report.management_state_seen;
+        Since { at, held, seen }
+    }
+
+    /// The state ReportManagement's own subscribers would read and no cell measures, as it is now: a design-time layout
+    /// selection held, or a layout or printer selection row for the report.
+    fn has_report_management_state(&self, schema: &Schema) -> Result<bool, Signal> {
+        Ok(self.design_time_selection().is_some() || self.has_layout_or_printer_row(schema)?)
+    }
+
+    /// Records the state at a moment of a render a later trigger may take it away from: after OnPreReport, and where the
+    /// document is made, before and after its event and ahead of OnPostReport.
+    pub(crate) fn note_report_management_state(&mut self, schema: &Schema) -> Result<bool, Signal> {
+        let there = !schema.report().output.is_empty() && self.has_report_management_state(schema)?;
+        self.report.management_state_seen += u64::from(there);
+        Ok(there)
+    }
+
+    /// Whether that state was there at any moment BC may read it: before the selection events (`held`), at a moment recorded
+    /// `since` then, or now. The one answer every check of a render takes.
+    pub(crate) fn report_management_state_unmeasured(&self, schema: &Schema, since: Since) -> Result<bool, Signal> {
+        let seen = since.held || self.report.management_state_seen != since.seen;
+        Ok(seen || self.has_report_management_state(schema)?)
     }
 
     /// Base Application's ReportManagement, while its own subscribers to a platform event of a render refuse neither a save
@@ -87,7 +102,7 @@ impl Session {
             self.unraised_subscriber_since("reportmanagement", Some(e), None, since.at)
                 .is_some()
         });
-        if heard || self.report_management_state_unmeasured(schema, since.held)? {
+        if heard || self.report_management_state_unmeasured(schema, since)? {
             return Ok(None);
         }
         Ok(self.report_management_object())

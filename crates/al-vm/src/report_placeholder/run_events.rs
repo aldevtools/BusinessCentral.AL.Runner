@@ -6,7 +6,6 @@
 //! An event is raised only when somebody other than ReportManagement listens to it or to its forward. What no cell
 //! measures keeps the older answer: a subscriber the test can see refuses the run, any other is not called.
 
-use crate::dispatch::BoundAt;
 use crate::report_save::Since;
 use crate::reports::end_of_run::has_on_post;
 use crate::reports::{Run, Schema};
@@ -69,18 +68,18 @@ impl Session {
         run: &Run,
         schema: &Schema,
         excel: bool,
-        at: BoundAt,
+        since: Since,
     ) -> Result<(), Signal> {
         let facts = &run.facts;
         // Every cell ran without a request page.
-        if facts.page_shown || !self.run_events_are_measured(schema, at)? {
-            return self.refuse_run_events(schema, ALWAYS, "in a state no cell measures", at);
+        if facts.page_shown || !self.run_events_are_measured(schema, since)? {
+            return self.refuse_run_events(schema, ALWAYS, "in a state no cell measures", since);
         }
         if excel {
             // The run fails after the events, so no other path flags it.
             assume(Assumption::ReportRunWithoutOutput);
         } else if has_on_post(run, schema) {
-            self.refuse_run_events(schema, &[DOWNLOAD], "beside an OnPostReport trigger", at)?;
+            self.refuse_run_events(schema, &[DOWNLOAD], "beside an OnPostReport trigger", since)?;
         }
         facts.raised.set(true);
         let named = self.raise_printer_name(schema)?;
@@ -89,18 +88,18 @@ impl Session {
         // refusal).
         facts
             .name_seen
-            .set(named && self.run_event_seen(schema, &NAME, at)?.is_some());
+            .set(named && self.run_event_seen(schema, &NAME, since)?.is_some());
         let word = schema.report().default_layout_kind == "word";
         let printers = !excel && (named || !(word && facts.execute));
         if named {
-            self.raise_run_printers(schema, printers, at)?;
+            self.raise_run_printers(schema, printers, since)?;
             self.raise_paper_tray(schema)?;
         } else {
             self.raise_paper_tray(schema)?;
-            self.raise_run_printers(schema, printers, at)?;
+            self.raise_run_printers(schema, printers, since)?;
         }
         if facts.name_seen.get() && !excel && !facts.execute && has_on_post(run, schema) {
-            self.refuse_run_events(schema, &[PRINT], "beside an OnPostReport trigger", at)?;
+            self.refuse_run_events(schema, &[PRINT], "beside an OnPostReport trigger", since)?;
         }
         Ok(())
     }
@@ -112,7 +111,7 @@ impl Session {
         run: &Run,
         schema: &Schema,
         replaced: bool,
-        at: BoundAt,
+        since: Since,
     ) -> Result<(), Signal> {
         // Their place against OnPostReport is not measured: a subscriber the test sees refused the run at its start.
         if !run.facts.raised.get() || has_on_post(run, schema) {
@@ -123,12 +122,12 @@ impl Session {
         if !prints && !downloads {
             return Ok(());
         }
-        self.refuse_rebound_run_events(schema, at)?;
+        self.refuse_rebound_run_events(schema, since)?;
         if replaced {
             let why = "after OnDocumentReady with Success";
-            self.refuse_run_events(schema, &[DOWNLOAD], why, at)?;
+            self.refuse_run_events(schema, &[DOWNLOAD], why, since)?;
             if prints && run.facts.name_seen.get() {
-                self.refuse_run_events(schema, &[PRINT], why, at)?;
+                self.refuse_run_events(schema, &[PRINT], why, since)?;
             }
             return Ok(());
         }
@@ -139,7 +138,7 @@ impl Session {
             let names = ["ObjectType", "ObjectId", "ObjectPayload", "DocumentStream", "Success"];
             self.raise_reporting(PRINT.platform, &names, &mut args)?;
             if run.facts.name_seen.get() && matches!(args.last(), Some(Value::Boolean(true))) {
-                self.refuse_run_events(schema, &[PRINT], "that sets Success", at)?;
+                self.refuse_run_events(schema, &[PRINT], "that sets Success", since)?;
             }
         }
         if downloads {
@@ -153,38 +152,38 @@ impl Session {
 
     /// Refuses a run that ends without a document (no dataset row, or a Quit) while the test sees a subscriber: no cell
     /// measures it.
-    pub(super) fn refuse_run_events_without_document(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        self.refuse_run_events(schema, ALWAYS, "in a run without a document", at)
+    pub(super) fn refuse_run_events_without_document(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
+        self.refuse_run_events(schema, ALWAYS, "in a run without a document", since)
     }
 
-    /// Where BC raises the events of a run that renders (once the triggers ran): the first check ran at `at`, so a subscriber
-    /// bound inside a trigger of the report (maybe unbound again since) is seen here, and so is state a trigger created that
-    /// ReportManagement's subscribers read.
-    pub(crate) fn refuse_rebound_run_events(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        let rebound = self.bound_at() != at;
-        if !rebound && !self.report_management_state_unmeasured(schema, false)? {
+    /// Where BC raises the events of a run that renders: the first check ran at `since`, so a subscriber bound inside a
+    /// trigger of the report (maybe unbound again since) is seen here, and so is state a trigger created that
+    /// ReportManagement's subscribers read, also when a later trigger took it away.
+    pub(crate) fn refuse_rebound_run_events(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
+        let rebound = self.bound_at() != since.at;
+        if !rebound && !self.report_management_state_unmeasured(schema, since)? {
             return Ok(());
         }
-        self.refuse_run_layout_subscribers(schema, at)?;
+        self.refuse_run_layout_subscribers(schema, since)?;
         let why = match rebound {
             true => "and a binding that changed during the run",
-            false => "and a layout or printer selection that is there after the triggers",
+            false => "and a layout or printer selection that was there during the run",
         };
-        self.refuse_run_events(schema, ALWAYS, why, at)
+        self.refuse_run_events(schema, ALWAYS, why, since)
     }
 
     /// Whether the events can be raised: the test can see a subscriber to one of them, and ReportManagement is there with
     /// its own subscribers in the state the cells ran in ([`Session::report_management_exempt`]). No cell ran a program
     /// without ReportManagement. With none seen nothing is raised: a subscriber of a dependency app that no test sees may
     /// have a body nothing compiled.
-    fn run_events_are_measured(&self, schema: &Schema, at: BoundAt) -> Result<bool, Signal> {
+    fn run_events_are_measured(&self, schema: &Schema, since: Since) -> Result<bool, Signal> {
         let mut seen = false;
         for event in ALWAYS.iter().chain([&PRINT]) {
-            seen |= self.run_event_seen(schema, event, at)?.is_some();
+            seen |= self.run_event_seen(schema, event, since)?.is_some();
         }
         Ok(seen
             && self.report_management_object().is_some()
-            && self.report_management_exempt(schema, Since::run(at))?.is_some())
+            && self.report_management_exempt(schema, since)?.is_some())
     }
 
     /// Whether a subscriber other than ReportManagement's own runs when the event is raised now, seen by the test or not.
@@ -200,32 +199,32 @@ impl Session {
             || listens("reportmanagement", event.forward, None)
     }
 
-    fn forward_listener(&self, event: &RunEvent, at: BoundAt) -> Option<&str> {
-        self.unraised_subscriber_since("reportmanagement", Some(event.forward), None, at)
+    fn forward_listener(&self, event: &RunEvent, since: Since) -> Option<&str> {
+        self.unraised_subscriber_since("reportmanagement", Some(event.forward), None, since.at)
             .map(|(_, sub)| sub)
     }
 
     /// The subscriber to the event the test can see, as text for a refusal. One to the forward counts only while the test
     /// sees ReportManagement's subscriber too.
-    fn run_event_seen(&self, schema: &Schema, event: &RunEvent, at: BoundAt) -> Result<Option<String>, Signal> {
+    fn run_event_seen(&self, schema: &Schema, event: &RunEvent, since: Since) -> Result<Option<String>, Signal> {
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
         if self
-            .unraised_subscriber_since(&reporting, Some(event.platform), None, at)
+            .unraised_subscriber_since(&reporting, Some(event.platform), None, since.at)
             .is_none()
         {
             return Ok(None);
         }
-        if let Some(sub) = self.render_event_subscriber(schema, event.platform, None, Since::run(at))? {
+        if let Some(sub) = self.render_event_subscriber(schema, event.platform, None, since)? {
             return Ok(Some(format!("a subscriber to {} ({sub})", event.platform)));
         }
         Ok(self
-            .forward_listener(event, at)
+            .forward_listener(event, since)
             .map(|sub| format!("a subscriber to ReportManagement's {} ({sub})", event.forward)))
     }
 
-    fn refuse_run_events(&self, schema: &Schema, events: &[RunEvent], why: &str, at: BoundAt) -> Result<(), Signal> {
+    fn refuse_run_events(&self, schema: &Schema, events: &[RunEvent], why: &str, since: Since) -> Result<(), Signal> {
         for event in events {
-            if let Some(who) = self.run_event_seen(schema, event, at)? {
+            if let Some(who) = self.run_event_seen(schema, event, since)? {
                 return unsupported(format!(
                     "a run of report \"{}\" with {who} {why} (not pinned)",
                     schema.name()
@@ -259,11 +258,11 @@ impl Session {
 
     /// `SetupPrinters` of a run. What BC does with an added printer is not proven (the text of its error for an empty
     /// payload is redacted in the raw result), so an addition is refused.
-    fn raise_run_printers(&mut self, schema: &Schema, raised: bool, at: BoundAt) -> Result<(), Signal> {
+    fn raise_run_printers(&mut self, schema: &Schema, raised: bool, since: Since) -> Result<(), Signal> {
         if !raised || !self.run_event_listened(&PRINTERS) || self.added_printers()?.is_empty() {
             return Ok(());
         }
-        self.refuse_run_events(schema, &[PRINTERS], "that adds a printer", at)
+        self.refuse_run_events(schema, &[PRINTERS], "that adds a printer", since)
     }
 
     /// Raises `SetupPrinters` for a request page. What the subscribers add is not read: a printer they add is refused.

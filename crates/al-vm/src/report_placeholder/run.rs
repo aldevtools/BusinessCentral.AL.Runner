@@ -44,6 +44,7 @@ impl Session {
             return refused();
         }
         let at = self.bound_at();
+        let since = self.since(at, false);
         self.refuse_run_layout_events(schema, at)?;
         let declared = self.object_property(schema.object(), "UseSystemPrinter");
         if self.report.system_printer || declared.is_some_and(|v| v.trim().eq_ignore_ascii_case("true")) {
@@ -55,7 +56,7 @@ impl Session {
         match report.default_layout_kind.as_str() {
             "rdlc" | "word" => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
-                self.raise_run_events_before(run, schema, false, at)
+                self.raise_run_events_before(run, schema, false, since)
             }
             // With an Excel rendering default, reportextensions, OnInitReport and the request page change nothing (assumption
             // `report-extension-layout-properties`). Another Excel default: only a report without all three.
@@ -69,7 +70,7 @@ impl Session {
                         al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties,
                     );
                 }
-                self.raise_run_events_before(run, schema, true, at)?;
+                self.raise_run_events_before(run, schema, true, since)?;
                 Err(Signal::Error(Box::new(AlError {
                     message: "The current report operation is not supported for Excel Layout reports.".into(),
                     code: "ReportUnsupportedOperation".into(),
@@ -110,16 +111,17 @@ impl Session {
     /// OnPostReport (`reports/end_of_run.rs`).
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
+        let since = self.since(at, false);
         let ran = self.report_triggers_and_items(run, schema);
         if run.dataset || schema.report().output.is_empty() {
             return ran;
         }
         match ran {
             Ok(done) => {
-                self.refuse_rebound_run_events(schema, at)?;
+                self.refuse_rebound_run_events(schema, since)?;
                 let row = run.wrote_row.get();
                 if !done || !row {
-                    self.refuse_run_events_without_document(schema, at)?;
+                    self.refuse_run_events_without_document(schema, since)?;
                 }
                 if done && !row {
                     self.run_without_a_row(schema, false, at)?;
@@ -128,7 +130,7 @@ impl Session {
             }
             // Past the items only OnPostReport is left.
             Err(Signal::Error(e)) if run.items_done.get() && !run.wrote_row.get() => {
-                self.refuse_run_events_without_document(schema, at)?;
+                self.refuse_run_events_without_document(schema, since)?;
                 self.run_without_a_row(schema, true, at)?;
                 Err(Signal::Error(e))
             }

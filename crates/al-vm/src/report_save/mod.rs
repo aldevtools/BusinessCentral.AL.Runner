@@ -229,10 +229,7 @@ impl Session {
             row_kind: sel.row_kind,
             empty_tree: r.empty_tree,
             events: Vec::new(),
-            since: events::Since {
-                at: self.bound_at(),
-                held: sel.held,
-            },
+            since: self.since(self.bound_at(), sel.held),
         })
     }
 
@@ -330,7 +327,7 @@ impl Session {
     ) -> Result<AfterRun, Signal> {
         // A subscriber bound inside a report trigger (the first check ran before the run), and state a trigger created that
         // ReportManagement's subscribers read, are seen where BC raises the events.
-        if self.bound_at() != plan.since.at || self.report_management_state_unmeasured(schema, false)? {
+        if self.bound_at() != plan.since.at || self.report_management_state_unmeasured(schema, plan.since)? {
             for events in &plan.events {
                 self.check_render_events(schema, &plan.facts, *events, plan.since)?;
             }
@@ -429,8 +426,7 @@ impl Session {
 
     /// Refuses a Run, RunModal or Execute of a report that renders while a subscriber the test can see listens to a layout
     /// event other than SubstituteReport.
-    pub(crate) fn refuse_run_layout_subscribers(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        let since = events::Since::run(at);
+    pub(crate) fn refuse_run_layout_subscribers(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
         let except: &[&str] = if self.run_makes_a_document(schema) {
             &["substitutereport", document_ready::SERVED]
         } else {
@@ -442,7 +438,7 @@ impl Session {
     /// [`Session::refuse_run_layout_subscribers`], and while a layout selection may pick another layout than an RDLC or Word
     /// layout of the report (`report_placeholder::run`; it joins the table in round 3).
     pub(crate) fn refuse_run_layout_events(&mut self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        self.refuse_run_layout_subscribers(schema, at)?;
+        self.refuse_run_layout_subscribers(schema, self.since(at, false))?;
         let selection = self.selection_fact(schema, None)?.selection;
         if matches!(selection, Selection::None | Selection::SameKind | Selection::OtherKind) {
             return Ok(());
