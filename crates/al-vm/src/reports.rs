@@ -1349,7 +1349,7 @@ impl Session {
             self.report.region_property = true;
         }
         let run_language = variable_language.or(self.report.run_language);
-        let outer_language = self.begin_report_language(inst, run_language, variable_language.is_some());
+        let outer_language = self.begin_report_language(run_language,variable_language.is_some());
         // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
         self.report.report_running.push(crate::state::RunningReport {
             inst: Rc::downgrade(inst),
@@ -2489,7 +2489,7 @@ impl Session {
         // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
-        let outer_language = self.begin_report_language(&inst, variable_language, false);
+        let outer_language = self.begin_report_language(variable_language, false);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {

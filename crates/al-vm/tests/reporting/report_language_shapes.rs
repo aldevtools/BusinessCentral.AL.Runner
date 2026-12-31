@@ -168,6 +168,34 @@ codeunit 50987 "RS Tests"
         exit(L.Take());
     end;
 
+    // Two variables with their own Language, both initialized (OnInitReport sets `I1`, `I2`) before either runs.
+    procedure Two(I1: Integer; I2: Integer; Reverse: Boolean; Between: Boolean): Text
+    var
+        L: Codeunit "RS Log";
+        A: Report "RS Plain";
+        C: Report "RS Plain";
+    begin
+        Row();
+        A.Language := 1031;
+        C.Language := 1031;
+        L.Setup(I1, 0, 0, '');
+        A.UseRequestPage(false);
+        L.Setup(I2, 0, 0, '');
+        C.UseRequestPage(false);
+        L.Setup(0, 0, 0, '');
+        if Between then
+            StartPlain('R');
+        if Reverse then begin
+            C.Run();
+            A.Run();
+        end else begin
+            A.Run();
+            C.Run();
+        end;
+        L.Note('after');
+        exit(L.Take());
+    end;
+
     // The document is not read: its contents are not measured in these shapes.
     procedure Save(Variable: Integer; Region: Text; I: Integer; P: Integer; G: Integer; R: Text): Text
     var
@@ -289,6 +317,24 @@ fn an_oninitreport_language_leaves_with_a_run_of_a_variable_only() {
         match run(call) {
             Err(Signal::Unsupported(m)) if m.contains(language) => {}
             other => panic!("{call}: {other:?}"),
+        }
+    }
+}
+
+/// `ExecuteVariable1031_Init1036`, `TwoVariablesInitThenRun`: OnInitReport of two variables before either runs, in both
+/// orders and with another start between them. The caller keeps its own language after both.
+#[test]
+fn two_variables_initialized_before_they_run_leave_the_caller_its_language() {
+    let after = format!("after={K0};");
+    for call in [
+        "Two(1036, 2057, false, false)",
+        "Two(1036, 2057, true, false)",
+        "Two(2057, 2057, false, false)",
+        "Two(1036, 2057, false, true)",
+    ] {
+        match run(call) {
+            Ok(v) => assert!(text(Ok(v.clone())).ends_with(&after), "{call}: {}", text(Ok(v))),
+            Err(e) => panic!("{call}: {e:?}"),
         }
     }
 }

@@ -413,7 +413,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
-        init_language,
+        // Read only to put `curr_report_language` back, which has to be unset here.
+        init_language: _,
         // Read only with a `format_region`, and set again by the setter that writes one.
         region_after_language: _,
         variable_culture,
@@ -474,7 +475,6 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
     } = r;
     !rebind_after_run
         && curr_report_language.is_none()
-        && init_language.as_ref().is_none_or(|(i, _)| !reads::lives(i))
         && format_region.is_none()
         && weaks.none(variable_culture, |c| reads::lives(&c.inst))
         && run_language.is_none()
