@@ -1,18 +1,18 @@
 # gate: al-vm/src/pages/filter_new_line/opened_row.rs, opened_row_filter and opened_row_served
 move	rule
-rows in the view	cells	1|3|21|30|40|41|55
+rows in the view	cells	1|2|3|5|21|22|30|40|41|55|60
 same value set first	rule
 SaveValues	rule
 DelayedInsert	rule
-row triggers	cells	OnNewRecord+OnAfterGetRecord|OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord|OnNewRecord+OnAfterGetCurrRecord|OnAfterGetRecord
+row triggers	cells	OnNewRecord+OnAfterGetRecord|OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord|OnNewRecord+OnAfterGetCurrRecord|OnAfterGetRecord|OnAfterGetRecord+OnAfterGetCurrRecord|OnNewRecord|none
 save calls	cells	Update(false)|Update(true)|SaveRecord+Update(false)
 open mode	cells	edit|view
-opened on	cells	first|GoToKey
+opened on	cells	first|GoToKey|later row
 source	rule
 page type	cells	List|Worksheet
-filter value	cells	single value|alternatives|range
+filter value	cells	single value|alternatives|range|comparison|wildcard|none
 filtered field	cells	outside the primary key|only key field|second of three key fields
-filter change	cells	same fields|added|removed on the view without rows
+filter change	cells	same fields|added|removed on the view without rows|changed|removed
 Blob field of the row	rule
 filter group	cells	0|2|4|10
 save calls on the modal sheet	cells	Update(false)
@@ -29,3 +29,4 @@ OnValidate writes the page table	cells	no
 Editable	cells	true|false|CurrPage.Editable := true|CurrPage.Editable := false|Editable(true) on the page variable
 move after the filter	no-shape	on a kept row main answers it; after the page left its row only a value read, a control property, an action, Close and a SetValue on the view without rows are answered
 page handle	rule
+table at the open	cells	empty

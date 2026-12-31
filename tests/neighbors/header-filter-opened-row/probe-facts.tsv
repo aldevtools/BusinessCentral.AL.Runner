@@ -65,7 +65,7 @@ Blob field of the row	filled	corpus-pr3115:"LT ORW Tests"/C_d_next_3
 Editable	CurrPage.Editable := true	corpus-pr3115:"LT ORW Tests"/L_d_next_3_M1
 Editable	CurrPage.Editable := false	corpus-pr3115:"LT ORW Tests"/L_d_next_3_M3
 Editable	Editable(true) on the page variable	corpus-pr3115:"LT ORW Tests"/W_d_next_3_M1P
-opened on	later row (not served)	corpus-pr3115:"LT ORW Tests"/W_d_kept_3
+opened on	later row	corpus-pr3115:"LT ORW Tests"/W_d_kept_3
 filter group	2	corpus-pr3099:"LT ORP Tests"/Group2List03_EmptyBack
 filter group	4	corpus-pr3099:"LT ORP Tests"/Group4List03_EmptyBack
 filter group	10	corpus-pr3099:"LT ORP Tests"/Group10List03_EmptyBack
@@ -83,3 +83,16 @@ source	List over a temporary table	corpus-pr3099:"LT ORT Tests"/TempList03_AllMo
 Editable	true	corpus-pr3099:"LT ORF Tests"/Base03_Next
 Editable	false	corpus-pr3099:"LT ORP Tests"/NoEdit03_Empty
 move after the filter	New() after the page left its row	NOT MEASURED no cell; the gate refuses it
+rows in the view	2	corpus-pr3115:"LT ORZ Tests"/N_L2_1_kept
+rows in the view	5	corpus-pr3115:"LT ORZ Tests"/A_L_first
+rows in the view	60	corpus-pr3115:"LT ORZ Tests"/G_L60_prev
+row triggers	OnAfterGetRecord+OnAfterGetCurrRecord	corpus-pr3115:"LT ORZ Tests"/E_curr_kept
+row triggers	OnNewRecord	corpus-pr3115:"LT ORZ Tests"/J_N_next
+row triggers	none	corpus-pr3115:"LT ORZ Tests"/J_Plain_next
+opened on	later row	corpus-pr3115:"LT ORZ Tests"/C_nogo_kept
+filter value	comparison	corpus-pr3115:"LT ORZ Tests"/B_L_ge_next
+filter value	wildcard	corpus-pr3115:"LT ORZ Tests"/B_L_wild_next
+filter value	none	corpus-pr3115:"LT ORZ Tests"/A_L_first
+filter change	changed	corpus-pr3115:"LT ORZ Tests"/K_L_next
+filter change	removed	corpus-pr3115:"LT ORZ Tests"/M_L_next
+table at the open	empty	corpus-pr3115:"LT ORZ Tests"/J_N_empty
