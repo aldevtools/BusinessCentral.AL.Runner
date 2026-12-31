@@ -96,13 +96,25 @@ page 50100 P {{ PageType = Card; layout {{ area(Content) {{ {decl} }} }}
     #[test]
     fn every_name_of_a_declared_usercontrol_is_found() {
         for (decl, call, name) in [
-            (r#"usercontrol("ALRP-Ctl"; A) { }"#, r#"CurrPage."ALRP-Ctl".Ping()"#, "ALRP-Ctl"),
+            (
+                r#"usercontrol("ALRP-Ctl"; A) { }"#,
+                r#"CurrPage."ALRP-Ctl".Ping()"#,
+                "ALRP-Ctl",
+            ),
             (r#"usercontrol("A.B"; A) { }"#, r#"CurrPage."A.B".Ping()"#, "A.B"),
-            (r#"usercontrol("A;B (c)"; A) { }"#, r#"CurrPage."A;B (c)".Ping()"#, "A;B (c)"),
+            (
+                r#"usercontrol("A;B (c)"; A) { }"#,
+                r#"CurrPage."A;B (c)".Ping()"#,
+                "A;B (c)",
+            ),
             (r#"usercontrol("A""B"; A) { }"#, r#"CurrPage."A""B".Ping()"#, "A\"B"),
             (r#"usercontrol("A Ctl" ; A) { }"#, r#"CurrPage."A Ctl".Ping()"#, "A Ctl"),
             (r#"usercontrol ( Ctl ; A) { }"#, "currpage.CTL.Ping()", "Ctl"),
-            (r#"usercontrol("A Ctl"; A) { }"#, r#"CURRPAGE . "a ctl".Ping()"#, "A Ctl"),
+            (
+                r#"usercontrol("A Ctl"; A) { }"#,
+                r#"CURRPAGE . "a ctl".Ping()"#,
+                "A Ctl",
+            ),
         ] {
             let got = page(decl, call);
             assert!(got.contains(&call_of(name)), "{decl} {call}: {got}");
