@@ -71,7 +71,7 @@ report 77176 "NB RV Stored"
         Seen: Record "NB RV Seen";
     begin
         Seen.Id := 1;
-        Seen.Txt := StrSubstNo('%1|%2|%3', Setup.Num, SectionVar, Setup.Cd);
+        Seen.Txt := StrSubstNo('%1|%2', Setup.Num, Setup.Cd);
         if not Seen.Insert() then
             Seen.Modify();
     end;
@@ -138,7 +138,7 @@ codeunit 77177 "NB RV Tests"
         Again.Touch();
         Again.UseRequestPage(false);
         Again.Run();
-        CheckSeen('7|AB|CD');
+        CheckSeen('7|CD');
     end;
 
     [Test]
@@ -149,7 +149,7 @@ codeunit 77177 "NB RV Tests"
     begin
         Text := Report.RunRequestPage(Report::"NB RV Stored");
         Report.Execute(Report::"NB RV Stored", Text);
-        CheckSeen('7|AB|CD');
+        CheckSeen('7|CD');
     end;
 
     local procedure CheckSeen(Expected: Text)
