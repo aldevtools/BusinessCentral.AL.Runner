@@ -9,6 +9,8 @@
 //!   change nothing.
 //! - An insert that fails there does not stop the write: OnValidate runs, the page inserts again, and that second error is
 //!   what SetValue raises (`raise_failed_insert`).
+//! - A row inserted there is modified once more by the next save (`PageState::inserted_row_unsaved`), except where the
+//!   page's OnInsertRecord inserted it itself.
 //! - After Last, Previous or an action of a List the write is the ordinary one on the current row.
 //!
 //! Entry points: `control_set_value_or_refuse` (from `control_set_value`), `expr_set_value_case` (from `activate`),
@@ -16,6 +18,7 @@
 
 use super::draft::unnamed_validation_error;
 use super::shown::{DOUBT_ACTION, DOUBT_ASSUMED, DOUBT_KEPT, DOUBT_LAST, DOUBT_NEW, DOUBT_PREVIOUS};
+use super::state::ModalRun;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
@@ -72,11 +75,17 @@ impl Session {
             ..OldValue::default()
         };
         self.pages.trigger_inserted_row = false;
+        {
+            let mut s = st.borrow_mut();
+            s.inserted_row_unsaved &= s.dirty;
+        }
         let written = self.control_set_value_now(st, idx, args, &mut old);
         let failed_insert = self.pages.set_value_insert_error.take();
-        // Close saves the row the page inserted once more (OnModifyRecord, OnModify), also with no further change.
+        // The next save modifies the row the page inserted once more (OnModifyRecord, OnModify), also with no further change.
         if old.saves_again && written.is_ok() && failed_insert.is_none() {
-            st.borrow_mut().dirty = true;
+            let mut s = st.borrow_mut();
+            s.dirty = true;
+            s.inserted_row_unsaved = true;
         }
         match (written, failed_insert, old.refusal) {
             (Err(Signal::Error(_)), _, Some(refusal)) => Err(refusal),
@@ -206,10 +215,16 @@ impl Session {
             && self.declares(st, "onmodifyrecord")
     }
 
-    /// The test opened the page with OpenEdit, or it is a ListPart without a link on a Card opened so.
+    /// The test opened the page with OpenEdit, or it is a ListPart without a link on a Card opened so, or it is a
+    /// Worksheet run by the static `Page.RunModal(Id)` and answered by a ModalPageHandler.
     fn opened_as_probed(&self, st: &St) -> bool {
         let Some((host, control)) = st.borrow().host.clone() else {
-            return st.borrow().test_open_edit();
+            let s = st.borrow();
+            let modal_worksheet = s.modal
+                && s.modal_run == ModalRun::Static
+                && s.mode == PageMode::Edit
+                && self.engine.object_facts[s.object as usize].page_type_lower() == "worksheet";
+            return s.test_open_edit() || modal_worksheet;
         };
         let engine = self.engine();
         host.upgrade().is_some_and(|host| {

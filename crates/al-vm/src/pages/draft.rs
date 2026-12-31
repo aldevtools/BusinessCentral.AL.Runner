@@ -803,7 +803,8 @@ impl Session {
             let mut s = st.borrow_mut();
             let held = std::mem::take(&mut s.set_value_held);
             let changed = std::mem::take(&mut s.set_value_changed);
-            (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
+            let inserted = std::mem::take(&mut s.inserted_row_unsaved);
+            inserted || (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
         };
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !saves_stored_values {
             st.borrow_mut().dirty = false;
