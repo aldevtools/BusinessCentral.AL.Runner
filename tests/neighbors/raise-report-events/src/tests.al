@@ -429,7 +429,7 @@ codeunit 50410 "RE Tests"
     [RequestPageHandler]
     procedure PageOk(var P: TestRequestPage "RE With Page")
     begin
-        P.OK().Invoke();
+        P.Preview().Invoke(); // the page of a layout report has no OK
     end;
 }
 
@@ -510,6 +510,6 @@ codeunit 50421 "RE App Tests"
     [RequestPageHandler]
     procedure PageOk(var P: TestRequestPage "RE With Page")
     begin
-        P.OK().Invoke();
+        P.Preview().Invoke();
     end;
 }
