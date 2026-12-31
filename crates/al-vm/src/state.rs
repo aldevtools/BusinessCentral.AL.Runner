@@ -786,6 +786,8 @@ pub(crate) struct PageClients {
     /// How many OnOpenPage triggers of pages an action opened through RunPageLink are running now: a by-value copy of Rec taken
     /// in one is `records::RUN_PAGE_LINK_OPEN_COPY` (see `Session::record_by_value`).
     pub(crate) run_page_link_opening: u32,
+    /// Rec of the page whose OnOpenPage runs, when an action's link or view filled it (`run_page_link_open/action_open.rs`).
+    pub(crate) action_open: Option<crate::run_page_link_open::action_open::ActionOpen>,
     /// How many platform page events run now (`Session::page_event`, `Session::page_validate_event`): a `Record.Validate` from a
     /// subscriber has no page frame under it and no cell (`Session::validate_rec_measured`).
     pub(crate) page_events_running: u32,

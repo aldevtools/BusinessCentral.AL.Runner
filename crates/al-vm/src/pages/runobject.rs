@@ -7,6 +7,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
 mod create_onto_view;
+pub(super) use create_onto_view::{OUTSIDE_VIEW_OF_CREATE, reads_outside_view};
 
 /// Filter group `RunPageLink` filters land in (corpus:"ARLG Tests":
 /// `g0=AAA|g2=|g4=`, unlike a part's SubPageLink).
@@ -198,6 +199,12 @@ impl Session {
                 }
                 None => t.open_rec_unpinned = Some(crate::records::RUN_PAGE_LINK_OPEN),
             }
+        } else if let Some(r) = &record
+            && create_onto_view::view_fills_rec(&engine, target, ro)
+        {
+            // A `RunPageView` alone fills the fields of its single-value filters as it does beside a link.
+            let fill = self.run_page_link_fill(r, ro, &page_type)?;
+            target_state.borrow_mut().open_rec_fill = fill;
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
         // The handler is looked up after OnInit and OnOpenPage; a page nobody answers stops there.
@@ -205,6 +212,8 @@ impl Session {
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;
         let handler = opened?;
+        target_state.borrow_mut().create_action_open =
+            mode == PageMode::New && create_onto_view::page_type_measured(&engine, target);
         let answered = match handler {
             Some(h) => self.answer_page(&target_state, h, modal).map(|_| ()),
             None if trapped => Ok(()),

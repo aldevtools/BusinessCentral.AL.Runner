@@ -728,6 +728,9 @@ pub struct PageState {
     pub run_page_link_opened: bool,
     /// Its OnOpenPage moved Rec to a linked row with a FindFirst or FindLast that found one.
     pub run_page_link_open_moved: bool,
+    /// An action with `RunPageMode = Create` opened the page, of a page type the corpus measured
+    /// (`runobject/create_onto_view.rs`); every open clears it, the action sets it after its own.
+    pub create_action_open: bool,
     /// Set by the opener for the page's next open: the values an action's `RunPageLink` fills into Rec before OnOpenPage
     /// (field position, value), with the link's filters (`RecordState::run_page_link`). `None`: the link fills nothing pinned.
     pub open_rec_fill: Option<RunPageLinkFill>,

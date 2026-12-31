@@ -249,7 +249,11 @@ impl Session {
         ) {
             return Ok(());
         }
-        let shape = self.is_list_page(st) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
+        // A Card, Document or List an action opened with RunPageMode = Create raises the same error, and its control values,
+        // Editable and Close work afterwards (corpus PR 3140, "LT RCV Tests", the cells whose `Name` raised TestValidation).
+        let by_create = st.borrow().create_action_open;
+        let shape =
+            (by_create || self.is_list_page(st)) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         let plain_field = ctl.trigger("onvalidate").is_none()
@@ -266,8 +270,16 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.unpinned_state = Some("a list page after it inserted a new row outside its filters (not pinned)".into());
-            s.unpinned_close = true;
+            let why = if by_create {
+                super::runobject::OUTSIDE_VIEW_OF_CREATE
+            } else {
+                "a list page after it inserted a new row outside its filters (not pinned)"
+            };
+            s.unpinned_state = Some(why.into());
+            s.unpinned_close = !by_create;
+        }
+        if by_create {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
         }
         if !self.pages.scope_unpinned.iter().any(|p| Rc::ptr_eq(p, st)) {
             self.pages.scope_unpinned.push(st.clone());
