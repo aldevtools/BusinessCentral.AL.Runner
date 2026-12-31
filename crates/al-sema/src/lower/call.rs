@@ -1549,8 +1549,9 @@ impl Lowerer<'_> {
         // section 3 row 18; corpus:"LT AC ControlAddIn" TZ_*), and code that never reaches it runs (Base Application's
         // "Item Tracking Lines" calls its barcode add-in only after the client said it is supported).
         if callee.kind() == SyntaxKind::MemberExpr {
-            let base = callee.children().next();
-            if let Some((base, control)) = base.and_then(|b| self.usercontrol_name(&b).map(|c| (b, c))) {
+            if let Some(base) = callee.children().next()
+                && let Some(control) = self.usercontrol_name(&base)
+            {
                 return self.control_add_in_call(node, &base, control, args);
             }
         }
