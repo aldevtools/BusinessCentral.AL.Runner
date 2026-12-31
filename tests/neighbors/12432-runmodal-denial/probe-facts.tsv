@@ -11,3 +11,5 @@ page type	Card	NOT MEASURED the probe has no such cell
 call before RunModal	yes	NOT MEASURED the probe has no such cell
 close triggers	none	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
 close triggers	declared	NOT MEASURED the RunModal cells open a page with none
+catcher TryFunction	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
+call before RunModal	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
