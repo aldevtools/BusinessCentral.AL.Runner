@@ -3,12 +3,20 @@ use super::second_login::APPS_WITH_BASE_APPLICATION;
 use super::*;
 use al_sema::AppSource;
 
-/// Microsoft's app Library Assert, which no measured set of the second login run holds.
+/// Microsoft's app Library Assert, which has no code on the way to the login (`second_login::apps_on_the_way`).
 pub(super) const LIBRARY_ASSERT: &str = "dd0be2ea-f733-4d65-bb34-a28f4624fb14";
 
-/// Empty stand-ins for Microsoft's apps with the ids `ids` (no publisher counts as Microsoft).
+/// Stand-ins for Microsoft's apps with the ids `ids` (no publisher counts as Microsoft), each with code on the way to the
+/// login: a subscriber that does nothing.
 pub(super) fn stand_ins(ids: &[&'static str]) -> Vec<(&'static str, &'static [&'static str], &'static str)> {
-    ids.iter().map(|&id| (id, &[][..], "")).collect()
+    const ON_THE_WAY: [&str; 3] = [
+        "codeunit 201 \"Stand-in 1\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() begin end; }",
+        "codeunit 202 \"Stand-in 2\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() begin end; }",
+        "codeunit 203 \"Stand-in 3\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() begin end; }",
+    ];
+    (ids.iter().zip(ON_THE_WAY))
+        .map(|(&id, code)| (id, &[][..], code))
+        .collect()
 }
 
 /// The outcomes, and per test the ids of the assumptions it hit.

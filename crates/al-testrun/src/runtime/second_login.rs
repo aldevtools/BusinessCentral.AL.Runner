@@ -4,19 +4,20 @@
 //! holder (`partner_login::watched_login`). Only the refused tests take their result from it. Nothing
 //! a later codeunit starts from comes from the second run, and its reads are never added to the first run's: a check made
 //! after the codeunit asks [`keep_first`], which puts the first run's result back for a test whose second run fails it.
-//! It asks the setup of the tables BC asks before and in the login, so it runs only for a set of Microsoft apps whose asks
-//! were measured ([`measured_asks`]).
+//! It asks the setup of the tables BC asks before and in the login, so it runs only when what BC asks with the program's
+//! apps was measured ([`measured_asks`]).
 //! Entry points: [`run_codeunit`], [`asks_of_run`], [`keep_first`].
 
+use super::blocked::SubscriberWalk;
 use super::run::{LANE_SINGLES, Observer, not_run_reason, run_codeunit_inner};
 use super::{Outcome, Scratch, UnitOutcomes, test_reads::Reads};
 use crate::isolation::TestIsolation;
 use crate::login::{LoginRun, login_raisers};
 use al_builtins::assumptions::Assumption;
 use al_builtins::refusal::{Refusal, keys::CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN};
+use al_ir::ObjKind;
 use al_sema::lower::Lowered;
 use al_vm::Engine;
-use al_vm::events::Registry;
 use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -34,14 +35,13 @@ const ASKED_WITH_BASE_APPLICATION: [i32; 16] = [
 /// "LFS T First Session"/T01_TablesAskedBeforeTheLogin).
 const ASKED_WITHOUT_BASE_APPLICATION: usize = 2;
 
-/// The Microsoft apps beside the System Application in the database where the 16 asks were measured: those the corpus app
-/// tests/al-language depends on, directly or through another one (the same in the three supported majors).
-pub(super) const APPS_WITH_BASE_APPLICATION: [&str; 5] = [
+/// The Microsoft apps on the way to the login ([`apps_on_the_way`]) beside the System Application in the database where the
+/// 16 asks were measured: of those the corpus app tests/al-language depends on, directly or through another one. The two
+/// others, Any and Permissions Mock, are not on the way.
+pub(super) const APPS_WITH_BASE_APPLICATION: [&str; 3] = [
     al_ir::BASE_APPLICATION_APP_ID,
     "f3552374-a1f2-4356-848e-196002525837", // Business Foundation
     "9856ae4f-d1a7-46ef-89bb-6ef056398228", // System Application Test Library
-    "e7320ebb-08b3-4406-b1ec-b4927d3e280b", // Any
-    "40860557-a18d-42ad-aecb-22b7dd80dc80", // Permissions Mock
 ];
 
 /// What BC's login asks the trigger setup of before a dependency app's login subscriber runs.
@@ -56,19 +56,19 @@ pub(crate) struct LoginAsks {
 }
 
 /// The asks of a second run; `None` in every other run.
-pub(crate) fn asks_of_run(lowered: &Lowered, events: &Registry, run: LoginRun) -> Option<LoginAsks> {
-    (run == LoginRun::MicrosoftAfterHolderRefused).then(|| measured_asks(lowered, events))?
+pub(crate) fn asks_of_run(lowered: &Lowered, engine: &Engine, run: LoginRun) -> Option<LoginAsks> {
+    (run == LoginRun::MicrosoftAfterHolderRefused).then(|| measured_asks(lowered, engine))?
 }
 
-/// The asks of BC's login with the Microsoft apps of the program, `None` for a set of them that was not measured. The
-/// Application app holds no object and is not counted.
-fn measured_asks(lowered: &Lowered, events: &Registry) -> Option<LoginAsks> {
-    let raiser = login_raisers(lowered, events).next()?;
-    let raiser_app = lowered.program.objects[raiser.0].app as usize;
-    let beside: BTreeSet<String> = (lowered.program.apps.iter().enumerate())
-        .filter(|&(i, app)| i != raiser_app && app.dependency && al_ir::is_microsoft_publisher(&app.publisher))
-        .map(|(_, app)| app.id.to_ascii_lowercase())
-        .filter(|id| id != al_builtins::moduleinfo::APPLICATION_APP_ID)
+/// The asks of BC's login with the apps of the program, `None` when they were not measured: an app without code on the
+/// way to the login ([`apps_on_the_way`]) cannot change what is asked, so the apps with such code decide.
+fn measured_asks(lowered: &Lowered, engine: &Engine) -> Option<LoginAsks> {
+    let raiser = login_raisers(lowered, &engine.events).next()?;
+    let raiser_app = lowered.program.objects[raiser.0].app;
+    let on_the_way = engine.derived(|| AppsOnTheWay(apps_on_the_way(lowered, engine)));
+    let beside: BTreeSet<String> = (on_the_way.0.iter())
+        .filter(|&&app| app != raiser_app)
+        .map(|&app| lowered.program.apps[app as usize].id.to_ascii_lowercase())
         .collect();
     let asked = if beside.is_empty() {
         &ASKED_WITH_BASE_APPLICATION[..ASKED_WITHOUT_BASE_APPLICATION]
@@ -83,6 +83,43 @@ fn measured_asks(lowered: &Lowered, events: &Registry) -> Option<LoginAsks> {
         before_open,
         before_login,
     })
+}
+
+/// [`apps_on_the_way`], worked out once per engine.
+struct AppsOnTheWay(BTreeSet<u32>);
+
+/// The dependency apps, but the partner apps, with code that can run between the start of a session and the end of its
+/// login. Code of another app starts code of theirs only through a subscriber, an implementation of an interface or a
+/// trigger of a table extension. So an app is on the way when it subscribes to `Company Triggers` or `Global Triggers`, when
+/// the reach of those subscribers holds a subscriber or an implementation of it, or when it has a table extension with a
+/// trigger. A manual subscriber does not count: nothing is bound when a session starts. Code of theirs that a partner
+/// app calls does not count either: the runner runs that call itself, with its asks.
+fn apps_on_the_way(lowered: &Lowered, engine: &Engine) -> BTreeSet<u32> {
+    let objects = &lowered.program.objects;
+    let heads = objects.heads();
+    let counts = |o: usize| {
+        lowered.dependency[o]
+            && !crate::install_orders::is_partner(lowered, heads[o].app)
+            && !al_ir::ObjectFacts::of_properties(&heads[o].properties).manual_subscriber
+    };
+    let roots: Vec<(usize, usize)> = [al_vm::events::COMPANY_TRIGGERS, engine.events.global_key]
+        .into_iter()
+        .flat_map(|publisher| engine.events.subscribers_of(publisher).iter().copied())
+        .filter(|&(o, _)| counts(o))
+        .collect();
+    let mut walk = SubscriberWalk::new(engine, lowered, false);
+    let reached = walk.grow(&roots);
+    let implements = |o: usize| (heads[o].properties.iter()).any(|(k, _)| k == al_ir::IMPLEMENTS_INTERFACE);
+    let implementations = (walk.visited().iter()).map(|&(o, _)| o).filter(|&o| implements(o));
+    let extensions = (0..heads.len()).filter(|&o| {
+        heads[o].kind == ObjKind::TableExtension && counts(o) && objects[o].routines.iter().any(|r| r.is_trigger)
+    });
+    (roots.iter().chain(&reached).map(|&(o, _)| o))
+        .chain(implementations)
+        .chain(extensions)
+        .filter(|&o| counts(o))
+        .map(|o| heads[o].app)
+        .collect()
 }
 
 /// A second run whose tests `taken` were exchanged with the first run's: it holds the first run's rows of those tests.
@@ -116,7 +153,7 @@ pub(super) fn run_codeunit(
     let mut out = run_codeunit_inner(
         engine, lowered, object, baseline, isolation, observe, stacks, times, hits, scratch, limit, false,
     );
-    if moved_in || !asks(scratch) || measured_asks(lowered, &engine.events).is_none() {
+    if moved_in || !asks(scratch) || measured_asks(lowered, engine).is_none() {
         return out;
     }
     // The second run neither takes the single instances the first run hands on nor hands on its own.

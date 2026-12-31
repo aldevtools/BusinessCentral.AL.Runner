@@ -169,39 +169,84 @@ fn a_holder_sees_every_setup_ask_before_the_login_once_and_in_order() {
 
 // A holder that fills on the ask for a table BC asks only with the Base Application (9150) holds "ask" in a program that
 // loads that app and "login" in one that does not (corpus PR 3102, "LFH T First Session"/T03_HolderTheAskForTable9150Fills
-// and "LFS T First Session"/T03_HolderTheAskForTable9150Fills). BC asks for 2000000073 in both. What BC asks with another set
-// of Microsoft apps is not measured: the first refusal stands.
+// and "LFS T First Session"/T03_HolderTheAskForTable9150Fills). BC asks for 2000000073 in both. An app without code on the
+// way to the login changes neither answer. With any other app that has such code, or without one of the measured ones that
+// have it, what BC asks is not measured: the first refusal stands.
 #[test]
 fn a_holder_only_a_base_application_ask_fills_depends_on_that_app() {
-    let run = |asked: &str, base: &[(&str, &[&str], &str)]| {
+    let run_with = |asked: &str, base: &[(&str, &[&str], &str)], after: &str| {
         let [sys, partner] = lazy_apps("");
+        // Its login code runs the implementation of an enum that another app can extend.
+        let sys = sys
+            .replace("L: Record \"Sys Log\";", "L: Record \"Sys Log\"; I: Interface ISys; K: Enum \"Sys Kind\";")
+            .replace("begin if L.Insert() then;", "begin if L.Insert() then; I := K; I.P();")
+            + "interface ISys { procedure P(); }
+            codeunit 156 \"Sys Kind A\" implements ISys { procedure P() begin end; }
+            enum 157 \"Sys Kind\" implements ISys { Extensible = true; value(0; A) { Implementation = ISys = \"Sys Kind A\"; } }";
         let partner = partner.replace(
             "begin L.Fill('ask');",
             &format!("begin if TableId in [{asked}] then L.Fill('ask');"),
         );
         let tests = lazy_tests(READS_LAZY);
         let mut apps = base.to_vec();
-        apps.extend([
-            ("dep", &[][..], &*sys),
-            ("dep2", &["dep"], &partner),
-            ("main", &["dep2"], &tests),
-        ]);
-        let publishers = [("dep", "Microsoft"), ("dep2", "Probe")];
+        apps.extend([("dep", &[][..], &*sys), ("dep2", &["dep"], &partner)]);
+        if !after.is_empty() {
+            apps.push((LIBRARY_ASSERT, &["dep"], after));
+        }
+        apps.push(("main", &["dep2"], &tests));
+        let publishers = [("dep", "Microsoft"), ("dep2", "Probe"), (LIBRARY_ASSERT, "Microsoft")];
         let mut o = outcomes_and_hits_with(&apps, &publishers, "T", TestIsolation::Codeunit).0;
         o.remove(0).1
     };
+    let run = |asked: &str, base: &[(&str, &[&str], &str)]| run_with(asked, base, "");
     let ids = APPS_WITH_BASE_APPLICATION;
     let base = &stand_ins(&ids);
     let mut others: Vec<Vec<&str>> = (0..ids.len()).map(|i| [&ids[..i], &ids[i + 1..]].concat()).collect();
-    others.extend([
-        vec![LIBRARY_ASSERT],
-        [&ids[..], &[LIBRARY_ASSERT]].concat(),
-        ids[..1].to_vec(),
-        ids[1..2].to_vec(),
-    ]);
+    others.extend([ids[..1].to_vec(), ids[1..2].to_vec()]);
     for set in others {
         let o = run("2000000073", &stand_ins(&set));
         assert!(matches!(&o, Outcome::NotRun(_)), "{set:?} {o:?}");
+    }
+    // A further Microsoft app without code on the way: nothing but procedures, a manual subscriber, a table extension
+    // without a trigger.
+    let subscriber = |properties: &str, publisher: &str, event: &str, parameters: &str| {
+        format!(
+            "codeunit 60990 \"Further\" {{ {properties}
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::\"{publisher}\", '{event}', '', false, false)]
+                local procedure S({parameters}) begin end; }}"
+        )
+    };
+    for further in [
+        "codeunit 60990 \"Further\" { procedure AreEqual() begin end; }",
+        &subscriber(
+            "EventSubscriberInstance = Manual;",
+            "Company Triggers",
+            "OnCompanyOpen",
+            "",
+        ),
+        "tableextension 60990 \"Further\" extends \"Sys Log\" { fields { field(60990; More; Integer) { } } }",
+    ] {
+        let alone = run_with("9150", &[], further);
+        assert!(
+            matches!(&alone, Outcome::Fail(why) if why.contains("from login")),
+            "{further} {alone:?}"
+        );
+        assert_eq!(run_with("9150", base, further), Outcome::Pass, "{further}");
+    }
+    // One with code on the way: a subscriber the session raises, a subscriber the login's code raises, an implementation
+    // its interface call reaches, a trigger of a table extension.
+    for further in [
+        &subscriber("", "Company Triggers", "OnCompanyOpen", ""),
+        &subscriber("", "Global Triggers", "OnDatabaseInsert", "RecRef: RecordRef"),
+        &subscriber("", "System Initialization", "OnAfterLogin", ""),
+        "codeunit 60990 \"Further\" implements ISys { procedure P() begin end; }
+         enumextension 60990 \"Further\" extends \"Sys Kind\" { value(60990; F) { Implementation = ISys = \"Further\"; } }",
+        "tableextension 60990 \"Further\" extends \"Sys Log\" { trigger OnBeforeInsert() begin end; }",
+    ] {
+        for base in [&[][..], base] {
+            let o = run_with("2000000073", base, further);
+            assert!(matches!(&o, Outcome::NotRun(_)), "{further} {o:?}");
+        }
     }
     let alone = run("9150", &[]);
     assert!(

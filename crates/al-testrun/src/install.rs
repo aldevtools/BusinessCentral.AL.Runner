@@ -1823,7 +1823,7 @@ fn open_test_session_company(
         .events
         .subscribers
         .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".into()));
-    let asks = crate::runtime::second_login::asks_of_run(lowered, &engine.events, login_run);
+    let asks = crate::runtime::second_login::asks_of_run(lowered, &engine, login_run);
     if let Some(asks) = asks {
         let start = crate::company_open_marks::Followed::begin(session, al_builtins::assumptions::HitBits::EMPTY);
         call_open_step(lowered, session, &mut wrote, asks.raiser, fallback, |s| {
