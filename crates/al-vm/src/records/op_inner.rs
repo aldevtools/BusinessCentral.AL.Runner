@@ -390,7 +390,7 @@ impl Session {
                 // xRec in the insert triggers is the buffer as it was before the SystemId is given: the SystemId an
                 // earlier insert left in the variable, else the null Guid (Insert_Events_TriggerFalseAndTrue).
                 let before_ins = before_insert(&t, rec);
-                let _held = super::changed_system_id::HeldBeforeInsert::of(rec);
+                let _held = super::changed_system_id::HeldBeforeInsert::of(&t, rec);
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
                 let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None, run);
                 self.assign_system_id(&t, rec, keep_id);
@@ -821,8 +821,9 @@ impl Session {
                     }
                 }
                 let mut stored = Self::to_store(rec, view);
+                let mut row_found = true;
                 if let (false, Some(old)) = (rec.borrow().temporary, stored_row.as_deref()) {
-                    crate::sqltime::keep_rolled(old, &mut stored, read_rolled)?;
+                    row_found = self.keep_stored_parts(rec, &t, old, &mut stored, read_rolled, old_version.as_ref())?;
                 }
                 if let Some(bad) =
                     self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Modify { run })?
@@ -833,7 +834,11 @@ impl Session {
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
-                match self.store_modify(rec, &cx, &t, stored, mark)? {
+                let written = match row_found {
+                    true => self.store_modify(rec, &cx, &t, stored, mark)?,
+                    false => WriteOutcome::NotFound,
+                };
+                match written {
                     WriteOutcome::Done => {
                         self.note_modify(rec, &t, &pk, before, (run, changed), failed_insert_source_version);
                         self.note_row_written(rec, &t);
@@ -2172,7 +2177,7 @@ impl Session {
                     if locks.lock_tx && matches!(method, RecordOp::FindFirst | RecordOp::FindSet) =>
                 {
                     locks.isolation_lock = true;
-                    locks.note_isolation_lock(t.object, rec.borrow().company.clone());
+                    locks.note_isolation_lock(t.object, rec.borrow().company.clone(), rec);
                 }
                 ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK => {
                     if !locks.lock_tx && !pinned_read {
@@ -2181,7 +2186,7 @@ impl Session {
                     // Another cause already recorded is kept: `lock_unpinned` names this read only while such reads are its
                     // only cause (see `read_of_others_only` in the stale-buffer decision).
                     locks.note_unpinned(UnpinnedLock::LockingRead);
-                    locks.note_isolation_lock(t.object, rec.borrow().company.clone());
+                    locks.note_isolation_lock(t.object, rec.borrow().company.clone(), rec);
                 }
                 _ => {}
             }

@@ -34,7 +34,7 @@ pub(super) struct AltEntry {
     /// No other key narrows this scan: the caller walks.
     not_applicable: bool,
     /// The rows that pass the filters, in the order of the scan's key: each row's position and primary key.
-    sorted: Option<std::rc::Rc<Vec<Placed>>>,
+    sorted: Option<std::rc::Rc<Ordered<Placed>>>,
 }
 
 impl AltEntry {
@@ -62,7 +62,7 @@ pub(super) enum AltStep {
     /// Walk the table: no other key narrows the scan, or this is the first step after a write.
     Walk,
     /// Search the rows kept in the order of the scan's key.
-    Sorted(std::rc::Rc<Vec<Placed>>),
+    Sorted(std::rc::Rc<Ordered<Placed>>),
     /// Read the band: the `n`-th step at this stamp.
     Band(u32),
 }
@@ -146,7 +146,7 @@ impl MemStore {
         t: &TableDef,
         key: usize,
         filters: &[FieldFilter],
-        sorted: Option<std::rc::Rc<Vec<Placed>>>,
+        sorted: Option<std::rc::Rc<Ordered<Placed>>>,
     ) {
         let mut cache = self.alt_cache.borrow_mut();
         let Some(e) = cache
