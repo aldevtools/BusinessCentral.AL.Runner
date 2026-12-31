@@ -5,8 +5,8 @@
 //! the document against it. Assumption `xmlport-empty-namespace-prefix`.
 //!
 //! `Ok(None)` of `document` is a document outside the cells, which main's code answers: another root name, elements that are
-//! missing, repeated or in another order, text before or between child elements, an attribute with a prefix, a `""` entry
-//! after a named one.
+//! missing, repeated or in another order, text before or between child elements, an attribute with a prefix (unless the
+//! namespace of the root's first child is already wrong, `first_child_refused`), a `""` entry after a named one.
 
 use super::{Elem, attribute_not_declared, prefixed_import, schema_error, xerr};
 use crate::Signal;
@@ -413,6 +413,48 @@ fn reads_xmlns(port: Port, top: usize, root: &Elem) -> bool {
     read.any(|(at, n)| at % 2 == 1 && n == "xmlns")
 }
 
+/// Whether two sibling elements have one name. What BC answers to such a document is not measured here.
+fn has_repeat(e: &Elem) -> bool {
+    let mut seen = Vec::new();
+    elements_of(e).any(|(_, x)| {
+        let repeated = seen.contains(&local_name(&x.name));
+        seen.push(local_name(&x.name));
+        repeated || has_repeat(x)
+    })
+}
+
+/// The schema's error at the first child of a text element root, when only that child's namespace is wrong: the import stops
+/// there, before anything is read, so the rest of the document does not matter. Any other departure from the port is `None`.
+fn first_child_refused(schemas: &Schemas, top: usize, root: &Elem) -> Option<Signal> {
+    let port = schemas.port;
+    let plain_root = port.xp.nodes[top].kind == ir::XmlNodeKind::Text
+        && port.children(top, true).next().is_none()
+        && attributes(root).next().is_none()
+        && check_root(schemas, top, root).is_ok()
+        && !reads_xmlns(port, top, root)
+        && !has_repeat(root);
+    let (at, child) = elements_of(root).next()?;
+    if !plain_root || root.children[..at].iter().any(is_text) {
+        return None;
+    }
+    let decl = schemas.find((&root.ns, port.local(top)))?;
+    let (ns, local) = schemas.name_of(decl.kids.first()?);
+    let found = (child.ns.as_str(), local_name(&child.name));
+    if found.1 != local || found.0 == ns {
+        return None;
+    }
+    let walk = Walk {
+        schemas,
+        root,
+        path: vec![at],
+        stuck: None,
+    };
+    match walk.invalid_child(root, found, decl, 0) {
+        Stop::Error(error) => Some(error),
+        Stop::Unmeasured => None,
+    }
+}
+
 /// The document of an import by the rule: the tree without namespace declarations, holding the place the import stops at if it
 /// does, or the error that comes before anything is read. `Ok(None)`: main answers the document (see the module).
 pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Option<Elem>, Signal> {
@@ -429,8 +471,11 @@ pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Optio
         other => other,
     };
     let Ok(mut root) = parsed else { return Ok(None) };
-    if local_name(&root.name) != port.local(top) || !same_shape(port, top, &root) || unexplained(port, &root) {
+    if local_name(&root.name) != port.local(top) || unexplained(port, &root) {
         return Ok(None);
+    }
+    if !same_shape(port, top, &root) {
+        return first_child_refused(&schemas, top, &root).map_or(Ok(None), Err);
     }
     check_root(&schemas, top, &root)?;
     let mut walk = Walk {

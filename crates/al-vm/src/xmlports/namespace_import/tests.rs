@@ -194,6 +194,14 @@ const CELLS: &[[&str; 5]] = &[
         r#"<Item:Env xmlns:Item="urn:aa"><Item:Alpha2><Item:Golf3><Item:Kilo4 Kilo5="q" />w</Item:Golf3></Item:Alpha2><Item:Mike6 /></Item:Env>"#,
         "XmlPortMetadata: The Element <Mike6> is expected by Min Occurs value: Once. Element received: <Item:Alpha2>.",
     ],
+    // Elements are missing too: the first child's namespace stops the import before that.
+    [
+        "ns1=urn:xn",
+        "",
+        "0 x - Root;1 t - Row;2 f - Id;2 f - Val",
+        r#"<Root xmlns:ns1="urn:xn"><ns1:Row><Id>1</Id></ns1:Row></Root>"#,
+        "XmlPortInvalidXml: Imported XML cannot validate with the schema: The element 'Root' has invalid child element 'Row' in namespace 'urn:xn'. List of possible elements expected: 'Row'.",
+    ],
 ];
 
 #[test]
