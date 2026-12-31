@@ -513,7 +513,9 @@ impl Session {
                 && (view_part_no_host_row
                     || (runs_new
                         && (!self.unextended_unsubscribed(st)
-                            || ["onnewrecord", "onaftergetcurrrecord"].iter().any(|t| self.declares(st, t)))));
+                            || ["onnewrecord", "onaftergetcurrrecord"]
+                                .iter()
+                                .any(|t| self.declares(st, t)))));
             if new_skips {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
             } else if view_part_no_host_row {
