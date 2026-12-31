@@ -117,6 +117,113 @@ report 78692 "NCA Close Report"
     end;
 }
 
+// OnInitReport runs at the variable's first use, so the ClearAll() is armed here and not on the report.
+codeunit 78692 "NCA Init Flag"
+{
+    SingleInstance = true;
+
+    var
+        Clearer: Interface "NCA Clearer";
+        Armed: Boolean;
+
+    procedure Arm(NewClearer: Interface "NCA Clearer")
+    begin
+        Clearer := NewClearer;
+        Armed := true;
+    end;
+
+    procedure Fire()
+    begin
+        if not Armed then
+            exit;
+        Armed := false;
+        Clearer.DoClear();
+    end;
+}
+
+report 78693 "NCA Init Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnInitReport()
+    var
+        Flag: Codeunit "NCA Init Flag";
+    begin
+        Flag.Fire();
+    end;
+
+    var
+        Num: Integer;
+
+    procedure SetNum()
+    begin
+        Num := 5;
+    end;
+
+    procedure GetNum(): Integer
+    begin
+        exit(Num);
+    end;
+}
+
+codeunit 78693 "NCA Init Store"
+{
+    var
+        Rp: Report "NCA Init Report";
+
+    procedure Go(Route: Text): Integer
+    var
+        Row: Record "NCA Row" temporary;
+    begin
+        Row.Insert();
+        Rp.SetNum();
+        if Route = 'execute' then
+            Rp.Execute('')
+        else
+            Rp.RunModal();
+        exit(Rp.GetNum());
+    end;
+}
+
+codeunit 78694 "NCA Init Tests" implements "NCA Clearer"
+{
+    Subtype = Test;
+
+    var
+        Store: Codeunit "NCA Init Store";
+
+    procedure DoClear()
+    begin
+        ClearAll();
+    end;
+
+    // Main's answers, not measured in Business Central: under RunModal the instance is kept, and after Execute the
+    // next run of the variable is refused.
+    [Test]
+    procedure InitRunModal()
+    var
+        Flag: Codeunit "NCA Init Flag";
+        Num: Integer;
+    begin
+        Flag.Arm(this);
+        Num := Store.Go('modal');
+        if Num <> 5 then
+            Error('num %1', Num);
+    end;
+
+    [Test]
+    procedure InitExecute()
+    var
+        Flag: Codeunit "NCA Init Flag";
+    begin
+        Flag.Arm(this);
+        asserterror Store.Go('execute');
+        if GetLastErrorText() <> 'The object has been run. Use the function CLEAR(Report).' then
+            Error('got %1', GetLastErrorText());
+    end;
+}
+
 codeunit 78690 "NCA Rule Store"
 {
     var
