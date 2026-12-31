@@ -121,11 +121,16 @@ impl Session {
             crate::filter_order::mark();
             return Err(self.missing_object("Table", 0));
         }
-        Ok(answer)
+        Ok(crate::filter_order::answer_for_current_key(
+            answer,
+            &t.keys,
+            &rec.borrow(),
+        ))
     }
 
-    /// The key a Find names when no row meets it: the primary key, and before it the current key for the key text of a
-    /// Find over a formula-less FlowField ([`crate::filter_order::key_text_fields`]).
+    /// The key a Find names when no row meets it: the primary key, or for the key text of a Find over a formula-less
+    /// FlowField the sort fields and then the primary key fields not among them
+    /// ([`crate::filter_order::key_text_fields`]).
     pub(crate) fn find_miss_identification(
         &self,
         rec: &Rec,

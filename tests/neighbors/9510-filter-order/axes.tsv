@@ -11,3 +11,4 @@ sort fields	cells	first fields of a longer key|a whole declared key|no key start
 row meeting the other filters	cells	none|unmarked, not fixed|marked, not fixed
 current key	cells	primary|secondary
 key field type	cells	Integer|Code|Guid
+current key selected by	cells	SetCurrentKey

@@ -42,3 +42,5 @@ key field type	Code	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_CodeKey
 key field type	Guid	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_SystemId
 key field type	other	NOT MEASURED no cell filters a key field of another type
 row meeting the other filters	marked, left out	NOT MEASURED no cell marks a row the filters leave out
+current key selected by	SetCurrentKey	corpus-pr3097:"GFS Key Find Shape Tests"/CurrentKey_TwoKeysWithTheSameStart
+current key selected by	CurrentKeyIndex, a key SetCurrentKey never selects	NOT MEASURED main's answer

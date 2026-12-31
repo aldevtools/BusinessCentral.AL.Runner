@@ -34,6 +34,23 @@ table 77301 "NB FO Head"
     }
 }
 
+table 77305 "NB FO Keyed"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; A; Integer) { }
+        field(3; B; Integer) { }
+        field(4; Bare; Integer) { FieldClass = FlowField; }
+    }
+    keys
+    {
+        key(PK; Id) { }
+        key(ByAB; A, B) { }
+        key(ByA; A) { }
+    }
+}
+
 tableextension 77303 "NB FO Head Ext" extends "NB FO Head"
 {
     fields
