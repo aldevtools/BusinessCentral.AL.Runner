@@ -152,8 +152,11 @@ impl Session {
         &mut self,
         schema: &Schema,
         target: &SaveTarget,
-        late: LateRaise,
+        late: Option<LateRaise>,
     ) -> Result<bool, Signal> {
+        let Some(late) = late else {
+            return Ok(false);
+        };
         let SaveTarget::Stream(blob) = target else {
             unreachable!("only a stream target raises the events")
         };

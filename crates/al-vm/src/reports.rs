@@ -2540,7 +2540,7 @@ impl Session {
                 if let Some(layout) = custom {
                     return self.render_custom_layout(&schema, &format, layout, bytes, (id, &target), filter_views);
                 }
-                if let Some(late) = late && self.raise_document_ready_after_run(&schema, &target, late)? {
+                if self.raise_document_ready_after_run(&schema, &target, late)? {
                     return Ok(Value::Boolean(true));
                 }
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
