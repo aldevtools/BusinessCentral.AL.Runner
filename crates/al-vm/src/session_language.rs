@@ -64,6 +64,7 @@ impl SessionLanguage {
 pub(crate) struct OuterReportLanguage {
     /// The language `CurrReport.Language` set in the report that runs around it.
     report: Option<i32>,
+    region_after_language: bool,
     session: i32,
     replaced_in_report: Option<i32>,
 }
@@ -73,6 +74,7 @@ impl Session {
     pub(crate) fn begin_report_language(&mut self) -> OuterReportLanguage {
         OuterReportLanguage {
             report: self.report.curr_report_language.take(),
+            region_after_language: std::mem::take(&mut self.report.region_after_language),
             session: self.global_language(),
             replaced_in_report: self.global_language.replaced_in_report.take(),
         }
@@ -81,6 +83,7 @@ impl Session {
     /// The report has ended. `run_language` is already that of the report around it.
     pub(crate) fn end_report_language(&mut self, outer: OuterReportLanguage) {
         self.report.curr_report_language = outer.report;
+        self.report.region_after_language = outer.region_after_language;
         let around = outer.report.or(self.report.run_language);
         let replaced = around == Some(outer.session) && self.global_language() != outer.session;
         self.global_language.replaced_in_report = replaced.then_some(outer.session).or(outer.replaced_in_report);

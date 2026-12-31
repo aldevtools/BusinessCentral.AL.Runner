@@ -1,0 +1,39 @@
+# key	entry
+HFN Tests::Move_Kept	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Move_Next	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Move_Previous	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Move_Both	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::SameValueFirst	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::NoDelayedInsert	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::CurrRecordAdded	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::CurrRecordOnly	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Move_Empty	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Saved_Empty	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::NoOnNewRecord	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Back_3Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::Back_41Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::SaveRecordFirst	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::UpdateTrue	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::OpenedForView	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::Back_OtherView_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::SecondFilterAfterMove_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::Back_30Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::Back_40Rows	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::ReadOnlyPage	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::InsertNotAllowed	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Group2_Kept	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Group2_Next	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::Group2_Back	ASSUMED list-filter-refresh-opened-row,list-header-filter-new-line (corpus PR 3099)
+HFN Tests::Group2_TwoOnField	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::ModalSheet_Group2	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::KeptThenNext_Main	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
+HFN Tests::MovedThenNext_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::MovedThenPrevious_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::MovedThenFirst_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::EmptyThenNext_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::EmptyThenFirst_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::MovedThenNew_Next_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::MovedThenNew_Previous_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::EmptyThenNew_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::MovedThenType_Main	REFUSED CurrPage.Update on a page that shows no row
+HFN Tests::KeptThenNew_Main	ASSUMED list-filter-refresh-opened-row (corpus PR 3099)
