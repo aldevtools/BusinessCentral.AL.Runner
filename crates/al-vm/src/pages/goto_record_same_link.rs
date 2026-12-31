@@ -196,7 +196,8 @@ impl Session {
             return Ok(false);
         }
         // BC leaves the part as it is, also with rows it has not read yet and wherever it stands (cells Lnk_TwoLines_,
-        // Lnk_SecondLine_, Lnk_Lines21_ and Lnk_Lines50_Quiet). A write to the part's table since it read keeps the old
+        // Lnk_SecondLine_, Lnk_Lines21_, Lnk_Lines50_, Lnk_Lines21At2_, Lnk_Lines21At20_, Lnk_Lines50At2_ and
+        // Lnk_Lines50At25_Quiet). A write to the part's table since it read keeps the old
         // read (BC ran no trigger either in cell Lnk_Lines50Wrote_Quiet, one write and one insert: other writes are
         // unmeasured, so none is served).
         // The cells' part is in ascending primary-key order, as it read its rows.
