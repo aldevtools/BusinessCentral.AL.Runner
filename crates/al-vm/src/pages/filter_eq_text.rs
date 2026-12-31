@@ -17,6 +17,7 @@ use super::pinned_shape::{NextEnd, PinnedEnd, Reads, TestCall};
 use super::validation_left::ValidationLeft;
 use super::*;
 use al_builtins::assumptions::Assumption;
+use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::PageMethod;
 use al_builtins::value::RtType;
 use al_data::TableDef;
@@ -235,12 +236,19 @@ impl Session {
         let temporary = rec.borrow().temporary;
         let unfiltered = rec.borrow().filters.iter().all(|f| !(f.field == pos && f.group == 0));
         if !open_view && !open_edit {
-            let word = kind.is_some_and(is_temporary_worksheet_word);
-            if !list && temporary && unfiltered && word && self.eq_text_trapped_run_cell(st, rec) {
+            // A filter Rec had when code ran the page stays (corpus PR 3128 "XA R2 WCM Tests"/Run_FilterSameField_Bool).
+            let kept = unfiltered || st.borrow().trapped_filtered.contains(&pos);
+            let value = match table.fields[pos].ty {
+                RtType::Boolean => kind.is_some_and(is_temporary_worksheet_word),
+                _ => self.enum_trapped_ordinal(st, rec, table, pos, rest),
+            };
+            if !list && temporary && kept && value && self.eq_text_trapped_run_cell(st, rec) {
                 return EqCell::Pinned;
             }
             return EqCell::Unmeasured(
-                "that the test did not open with its own OpenView or OpenEdit (only those are measured)",
+                "that the test did not open with its own OpenView or OpenEdit and that is not the measured trapped Run() \
+                 (=0 or =1 on a Boolean or Enum field; Run() of a Page variable with no built-in call before it, in Edit \
+                 mode; a subscriber to an event of the page; no filter on the field but one set before Run())",
             );
         }
         let Some(kind) = kind else {
@@ -335,13 +343,30 @@ impl Session {
     }
 
     /// The extended Worksheet that code opened and the test trapped (`trapped_variable_run_edit`), with a subscriber to an
-    /// event of the page: the eight `*Called*` cells of corpus PR 3048, "XA WFC Tests". A trapped page without such a
-    /// subscriber has no cell.
+    /// event of the page (corpus PR 3048 "XA WFC Tests", corpus PR 3128 "XA R2 WCM Tests"/Run_None_Bool). The page's own
+    /// procedures called before `Run()` do not matter there. A trapped page without such a subscriber has no cell.
     fn eq_text_trapped_run_cell(&self, st: &St, rec: &Rec) -> bool {
         let object = st.borrow().object as usize;
         st.borrow().trapped_variable_run_edit()
             && self.engine().events.any_subscriber_of(object)
             && self.eq_text_extended_cell(st, rec)
+    }
+
+    /// What GetFilter reads for a Boolean filter `true` that Rec had when code ran the trapped page, after a served '=' text:
+    /// the number (corpus PR 3128 "XA R2 WCM Tests"/Run_FilterSameField_Bool). Every other read keeps the earlier answer.
+    pub(super) fn trapped_kept_boolean_read(&self, st: &St, ty: &RtType, filter: &al_builtins::filter::FieldFilter) -> Option<String> {
+        let s = st.borrow();
+        let kept = matches!(ty, RtType::Boolean)
+            && filter.group == 0
+            && s.pinned_end.is_some()
+            && s.trapped_variable_run_edit()
+            && s.trapped_filtered.contains(&filter.field);
+        // Only `SetRange(F, true)` is measured.
+        let of_true = matches!(
+            &filter.expr,
+            FilterExpr::Range(Some(Value::Boolean(true)), Some(Value::Boolean(true)))
+        );
+        (kept && of_true).then(|| "1".to_string())
     }
 
     /// The next `SetFilter` of a `Hist*` walk is one of the measured ones (`enum_text_after_hist`;
@@ -452,7 +477,11 @@ impl Session {
         let validated_after = |c: &ir::Control| {
             c.ext_triggers.is_empty() || (no_insert && c.ext_triggers.iter().all(|(n, ..)| n == "onaftervalidate"))
         };
-        page.triggers.iter().all(|(n, _)| n == "onopenpage")
+        // OnNewRecord: corpus PR 3128 "XA R2 WCM Tests"/Caller_TestNew_Edit_Bool; with a trapped Run() it has no cell.
+        let opened_edit = st.borrow().test_open_edit();
+        page.triggers
+            .iter()
+            .all(|(n, _)| n == "onopenpage" || (opened_edit && n == "onnewrecord"))
             && page
                 .controls
                 .iter()

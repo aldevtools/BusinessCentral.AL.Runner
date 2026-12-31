@@ -39,6 +39,9 @@ impl Session {
                 return Ok(t);
             }
         }
+        if let Some(t) = first.and_then(|f| self.trapped_kept_boolean_read(st, &table.fields[pos].ty, f)) {
+            return Ok(t);
+        }
         // A part's SubPageLink filter on an Option or Enum field reads as member numbers (filter_link_numbers).
         if let (RtType::Option(_) | RtType::Enum(_), Some(f)) = (&table.fields[pos].ty, first) {
             if f.group == super::parts::LINK_GROUP {

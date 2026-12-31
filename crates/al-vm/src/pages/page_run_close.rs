@@ -140,19 +140,30 @@ impl PageRun {
     pub(crate) fn is_static_with_record(&self) -> bool {
         self.call == PageRunCall::StaticWithRecord
     }
+}
 
+impl Session {
     /// `TestPage.Trap()` variable `trap` takes the page AL code runs on `from` (`run_page_ui_with`): it is caught by the trap,
-    /// and `trapped_run` keeps how AL code ran it.
-    pub(crate) fn catch_by_trap(trap: &St, from: &St) {
+    /// and keeps how AL code ran it, what `SetRecord` gave and the fields Rec was filtered on.
+    pub(crate) fn catch_by_trap(&self, trap: &St, from: &St) {
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
-        let alone = Session::given_by_set_record(from).is_some();
+        let alone = Self::given_by_set_record(from).is_some();
         let given = from.borrow().set_record.clone().map(|record| (record, alone));
         let built = from.borrow().instance.is_some();
+        // A variable without an instance ran no code that could filter Rec.
+        let filtered = match built && self.has_source(from) {
+            true => (self.page_rec(from).borrow().filters.iter())
+                .filter(|f| f.group == 0)
+                .map(|f| f.field)
+                .collect(),
+            false => Vec::new(),
+        };
         let mut t = trap.borrow_mut();
         t.trapped_built_variable = built;
         t.caught_by_trap = true;
         t.trapped_run = run;
         t.trapped_set_record = given;
+        t.trapped_filtered = filtered;
     }
 }
 

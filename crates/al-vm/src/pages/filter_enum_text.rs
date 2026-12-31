@@ -195,19 +195,37 @@ impl Session {
     /// - a Worksheet, or a List without its own OnFindRecord, that the test opened with its own OpenView or OpenEdit, not on
     ///   a new row of New() or typing.
     pub(super) fn enum_text_field(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize) -> bool {
+        let opened = {
+            let s = st.borrow();
+            s.test_open_view() || s.test_open_edit()
+        };
+        opened && self.enum_field_of_the_cells(st, rec, table, pos)
+    }
+
+    /// Whether `=rest` on the Enum field at `pos` is a text of a trapped `Run()` (corpus PR 3128 "XA R2 WCM Tests"/Run_Raise_Enum):
+    /// `=0` or `=1`, a member's ordinal, on an enum without an extension or an empty caption.
+    pub(super) fn enum_trapped_ordinal(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize, rest: &str) -> bool {
+        let RtType::Enum(id) = &table.fields[pos].ty else {
+            return false;
+        };
+        let members = Members::of(&self.engine.program.objects[*id as usize]);
+        matches!(rest, "0" | "1")
+            && members.is_ordinal(rest)
+            && members.with_caption("").is_none()
+            && !self.engine.program.objects.enum_extended(*id as usize)
+            && self.enum_field_of_the_cells(st, rec, table, pos)
+    }
+
+    /// The facts of `enum_text_field` but for how the page was opened.
+    fn enum_field_of_the_cells(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize) -> bool {
         let RtType::Enum(id) = &table.fields[pos].ty else {
             return false;
         };
         let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
         let worksheet = *page_type == Some(al_ir::PageType::Worksheet);
-        let opened = {
-            let s = st.borrow();
-            s.test_open_view() || s.test_open_edit()
-        };
         let extended = self.engine.program.objects.enum_extended(*id as usize);
-        opened
-            // No cell replaces an Enum filter on a List with its own OnFindRecord: main's answer stays there.
-            && (worksheet || (*page_type == Some(al_ir::PageType::List) && !self.declares(st, "onfindrecord")))
+        // No cell replaces an Enum filter on a List with its own OnFindRecord: main's answer stays there.
+        (worksheet || (*page_type == Some(al_ir::PageType::List) && !self.declares(st, "onfindrecord")))
             && (!extended || (worksheet && rec.borrow().temporary))
             && self.engine.program.objects[*id as usize].enum_captions_ml.is_empty()
             && self.enum_source_captions(*id).is_none()

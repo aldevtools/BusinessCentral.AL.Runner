@@ -1417,6 +1417,8 @@ pub struct PageState {
     pub set_record: Option<Rc<RefCell<RecordState>>>,
     /// The page is caught by a trap: `set_record` of the Page variable that ran it, and whether SetRecord alone gave it.
     pub trapped_set_record: Option<(Rc<RefCell<RecordState>>, bool)>,
+    /// The page is caught by a trap: the fields the Page variable's Rec had a filter of group 0 on when code ran it.
+    pub trapped_filtered: Vec<usize>,
     /// The page is caught by a trap: the Page variable that ran it had an instance already, so code of the page ran on it
     /// before `Run()` (a procedure of the page, which `code_calls` does not count).
     pub trapped_built_variable: bool,
