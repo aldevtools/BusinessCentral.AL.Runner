@@ -196,6 +196,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.EvaluateBounded#1", crate::evaluate::evaluate_bounded),
     ("System.EvaluateDateVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateEnumField#1", crate::evaluate::evaluate_enum_field),
+    ("System.EvaluateEnumTarget#1", crate::evaluate::evaluate_enum_target),
     ("System.EvaluateEnumVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateLocalVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateBooleanVariable#1", crate::evaluate::evaluate_variable),

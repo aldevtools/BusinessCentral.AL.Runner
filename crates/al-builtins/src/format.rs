@@ -34,10 +34,14 @@ pub trait FormatCtx {
     fn language(&self) -> i32 {
         1033
     }
-    /// Whether the language in force is a `CurrReport.Language := 2067` set in a running report (SaveAs, Execute, Run), the one
-    /// place the Dutch month and weekday names are pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
-    /// `GlobalLanguage(2067)` is not.
-    fn dutch_report_language(&self) -> bool {
+    /// The language a running report set with `CurrReport.Language :=` whose month and weekday names are measured there: 2067
+    /// (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067),
+    /// or a language set alone (`report-language-every-start`). `GlobalLanguage` is not.
+    fn measured_report_language(&self) -> Option<i32> {
+        None
+    }
+    /// Whether the innermost report has columns BC evaluates and the runner does not (a Run or an Execute).
+    fn report_columns_left_out(&self) -> bool {
         false
     }
     /// Whether the code formats while a report runs, or in a language a report set.
@@ -144,8 +148,11 @@ impl FormatCtx for WithoutRegion<'_> {
     fn language(&self) -> i32 {
         self.0.language()
     }
-    fn dutch_report_language(&self) -> bool {
-        self.0.dutch_report_language()
+    fn measured_report_language(&self) -> Option<i32> {
+        self.0.measured_report_language()
+    }
+    fn report_columns_left_out(&self) -> bool {
+        self.0.report_columns_left_out()
     }
     fn report_running(&self) -> bool {
         self.0.report_running()
@@ -644,7 +651,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         {
             return Err(no_such_format_unpinned());
         }
-        Value::Boolean(b) => crate::format_boolean::boolean_text(*b, standard, ctx.language())?,
+        Value::Boolean(b) => crate::format_boolean::boolean_text_in(*b, standard, ctx)?,
         Value::Integer(i) => i.to_string(),
         Value::BigInteger(i) => i.to_string(),
         // A Byte formats as the character of that code (corpus:"PA Stream Contracts"/Read_IntoTypes,

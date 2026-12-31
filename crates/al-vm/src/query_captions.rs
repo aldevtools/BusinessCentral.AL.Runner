@@ -142,6 +142,50 @@ impl Session {
         Ok(english.unwrap_or_else(|| f.name.clone()))
     }
 
+    /// The text a saved dataset in `language` shows, whatever kind of text it is: the first of `sources` that has one for the
+    /// language's culture, else for its primary language's (de-AT takes de-DE), else for en-US, also under en-US
+    /// (assumption `report-language-every-start`). `None`: the text as declared.
+    fn dataset_source_text(&self, sources: &[CaptionSource], language: i32) -> Result<Option<String>, String> {
+        let cultures = language_names(language).into_iter().flatten();
+        for (code, culture) in cultures.chain([("ENU", "en-US")]) {
+            if let Some(text) = self.caption_entry(sources, code, culture)? {
+                return Ok(Some(text));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The caption of field `field` of `t` in a saved dataset in `language`.
+    pub(crate) fn dataset_field_text(&self, t: &TableDef, field: usize, language: i32) -> Result<String, String> {
+        let text = self.dataset_source_text(&self.caption_sources(t, field)?, language)?;
+        Ok(text.unwrap_or_else(|| t.fields[field].name.clone()))
+    }
+
+    /// The text `source`, which app `app` declares under translation unit `unit`, in a saved dataset in `language`.
+    pub(crate) fn dataset_unit_text(
+        &self,
+        app: usize,
+        unit: String,
+        source: &str,
+        language: i32,
+    ) -> Result<String, String> {
+        let declared = CaptionSource {
+            app,
+            unit,
+            ml: false,
+            entries: vec![("ENU".into(), source.to_string())],
+        };
+        let text = self.dataset_source_text(&[declared], language)?;
+        Ok(text.unwrap_or_else(|| source.to_string()))
+    }
+
+    /// Whether a CaptionML of field `field` of `t` has an entry for `language` itself, not for its primary language.
+    pub(crate) fn caption_ml_names(&self, t: &TableDef, field: usize, language: i32) -> Result<bool, String> {
+        let [own, _] = language_names(language);
+        let sources = self.caption_sources(t, field)?;
+        Ok(own.is_some_and(|(code, _)| sources.iter().any(|s| s.ml && s.entry(code).is_some())))
+    }
+
     /// The objects that say something about the caption of field `field` of `t`, the one that counts most first: the table
     /// extensions that set it, last applied first ([`Session::table_extensions_in_order`]), then the declaration
     /// (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_SeveralExtensions,

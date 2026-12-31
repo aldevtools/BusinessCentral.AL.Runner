@@ -223,8 +223,8 @@ fn ordinal_of_no_value_assumed(c: &dyn Ctx, file: Option<EnumCaptionFile>, place
 /// A blank text that matched no member name: the member with a name and a blank Caption it names, if any. With no such member it
 /// names none (corpus:"BEI Blank Enum Init Tests": EvaluateMatchesBlankMemberAndRejectsNonMember). With such members, no
 /// member with a blank name, no translation file and every such Caption `' '` or `''`, it names the first of them:
-/// on the shapes of [`blank_measured`], and on the wider ones of [`blank_assumed`] on the assumption
-/// [`Assumption::EnumBlankTextNamedBlankCaption`]. Every other shape refuses.
+/// on the shapes of [`blank_measured`], and on the wider ones of [`blank_assumed`] and [`blank_any_target`] on the
+/// assumption [`Assumption::EnumBlankTextNamedBlankCaption`]. Every other shape refuses.
 fn named_blank_caption(
     c: &dyn Ctx,
     id: u32,
@@ -260,7 +260,7 @@ fn named_blank_caption(
         if blank_measured(&call) {
             return Ok(Some(members[first].0));
         }
-        if blank_assumed(&call) {
+        if blank_assumed(&call) || blank_any_target(&call) {
             assume(Assumption::EnumBlankTextNamedBlankCaption);
             return Ok(Some(members[first].0));
         }
@@ -268,7 +268,8 @@ fn named_blank_caption(
     unsupported("Evaluate of a blank text into an Enum whose member has a name and a blank caption (not pinned)")
 }
 
-/// The facts of an `Evaluate` of a blank text into an Enum that [`blank_measured`] and [`blank_assumed`] read.
+/// The facts of an `Evaluate` of a blank text into an Enum that [`blank_measured`], [`blank_assumed`] and
+/// [`blank_any_target`] read.
 struct BlankCall<'a> {
     place: Place,
     /// The format number.
@@ -306,7 +307,8 @@ fn blank_measured(call: &BlankCall) -> bool {
         ["", " "] => call.ascending,
         _ => false,
     };
-    let any_place = one_or_two && call.place != Place::Other && call.language == 1033 && blank_text_measured(call);
+    let variable_or_field = matches!(call.place, Place::Variable | Place::Field);
+    let any_place = one_or_two && variable_or_field && call.language == 1033 && blank_text_measured(call);
     let first_only = call.place == Place::Variable
         && call.captions.len() == 1
         && call.first_member
@@ -319,9 +321,14 @@ fn blank_measured(call: &BlankCall) -> bool {
     any_place || first_only
 }
 
-/// The texts measured without a format number under GlobalLanguage 1033 wherever the member stands.
+/// The blank texts measured under GlobalLanguage 1033 wherever the member stands, without a format number.
+fn blank_text(call: &BlankCall) -> bool {
+    call.number == 0 && matches!(call.text, "" | " " | "  " | "\t")
+}
+
+/// [`blank_text`], with the result used or, for `''`, as a statement.
 fn blank_text_measured(call: &BlankCall) -> bool {
-    call.number == 0 && matches!(call.text, "" | " " | "  " | "\t") && (call.ret_used || call.text.is_empty())
+    blank_text(call) && (call.ret_used || call.text.is_empty())
 }
 
 /// The shapes beyond [`blank_measured`] that the assumption [`Assumption::EnumBlankTextNamedBlankCaption`] serves: an enum that an
@@ -337,4 +344,22 @@ fn blank_assumed(call: &BlankCall) -> bool {
         && matches!(call.text, "" | " " | "  ")
         && (call.ret_used || call.captions == [" "]);
     (place && call.language == 1033 && blank_text_measured(call)) || first_only
+}
+
+/// The shapes of corpus PR 2936 (LTNBEvaluate.Codeunit.al, `NB_BlankInto_*`), served on the assumption
+/// [`Assumption::EnumBlankTextNamedBlankCaption`]: the kind of target decides nothing. Into an Enum variable of any kind or a
+/// record field, without a format number, under GlobalLanguage 1033, for the texts `''`, `' '`, `'  '` and a TAB, with the result
+/// used or as a statement, one member with a name and a blank Caption of an enum that no enumextension extends is named. The
+/// Caption `''` is measured there on the first member only; on a later member [`blank_measured`] alone reads it.
+fn blank_any_target(call: &BlankCall) -> bool {
+    let caption = match call.captions[..] {
+        [" "] => true,
+        [""] => call.first_member,
+        _ => false,
+    };
+    matches!(call.place, Place::Variable | Place::Field | Place::Target)
+        && !call.extended
+        && call.language == 1033
+        && blank_text(call)
+        && caption
 }

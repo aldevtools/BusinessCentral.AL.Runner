@@ -1,0 +1,16 @@
+# key	entry
+P_none::T	ASSUMED report-language-every-start,report-pdf-placeholder (corpus PR 3103): a Pdf in session 1031 whose triggers change no language
+P_none_static::T	ASSUMED report-language-every-start,report-pdf-placeholder (corpus PR 3103): a Pdf in session 1031 whose triggers change no language
+P_global_keeps::T	ASSUMED report-language-every-start,report-pdf-placeholder (corpus PR 3103): a Pdf in session 1031 whose triggers change no language
+P_region_enus::T	ASSUMED report-language-every-start,report-pdf-placeholder (corpus PR 3103): a Pdf in session 1031 whose triggers change no language
+P_global1033::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+P_global1033_static::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+P_pre1031::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+P_pre1033::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+P_pre3079::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+P_pre1031_static::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+P_pre1033_static::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+P_pre3079_static::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+P_region::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+X_region_sess1::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal
+X_region_sess2::T	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a trigger changes a language or the region in a start served over a refusal

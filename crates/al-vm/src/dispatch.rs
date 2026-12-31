@@ -430,6 +430,7 @@ impl Session {
             }
             if s.manual && !self.is_login_binding(&inst) {
                 self.marked_manual_ran();
+                self.partner_binding_ran(&inst);
             }
             refresh(args);
             let r = &engine.program.objects[s.object].routines[s.routine];
@@ -942,15 +943,9 @@ impl Session {
             .collect()
     }
 
-    /// The test session's login ended (al-testrun `open_company`, on every path: run, replayed or taken from a held image):
-    /// the manual bindings live now are the ones the login left ([`Session::only_login_bindings`]).
-    pub fn note_login_end(&mut self) {
-        self.events.login_bindings = self.live_binding_instances().cloned().collect();
-    }
-
     /// The bound instances of the live manual bindings, as `Weak` handles: a handle keeps its allocation, so no later instance
     /// shares its address ([`Session::only_login_bindings`]).
-    fn live_binding_instances(&self) -> impl Iterator<Item = &Weak<RefCell<Instance>>> {
+    pub(crate) fn live_binding_instances(&self) -> impl Iterator<Item = &Weak<RefCell<Instance>>> {
         self.events
             .bindings
             .iter()
@@ -958,7 +953,8 @@ impl Session {
             .filter(|i| i.strong_count() > 0)
     }
 
-    /// Whether `inst` is one of the instances the test session's login bound ([`Session::only_login_bindings`]).
+    /// Whether `inst` is one of the instances the test session's login bound ([`Session::only_login_bindings`]); one a
+    /// partner app's login subscriber bound is not (`partner_bindings.rs`).
     fn is_login_binding(&self, inst: &Inst) -> bool {
         let login = &self.events.login_bindings;
         login.iter().any(|l| std::ptr::eq(l.as_ptr(), Rc::as_ptr(inst)))
@@ -995,6 +991,7 @@ impl Session {
             .bindings
             .iter()
             .position(|b| b.instance.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)));
+        self.partner_binding_asked(&inst, bind && at.is_none());
         if let Some(why) = subscription_failure(bind, manual, at.is_some()) {
             let id = crate::object_ids::declared_id(self.engine.program.objects[object].id)?;
             return self.subscription_failed(binding_error(id, why, !bind, !ret_used), bind, ret_used);
@@ -1328,7 +1325,10 @@ mod login_binding_tests {
         let mut s = crate::session_fields::tests::session();
         let held = Rc::new(RefCell::new(Instance::default()));
         bind(&mut s, &held);
-        s.note_login_end();
+        // Bound by a partner app's subscriber, it is not the login binding those checks were measured with.
+        s.note_login_end(&[(0, true)]);
+        assert!(!s.only_login_bindings());
+        s.note_login_end(&[]);
         assert!(s.only_login_bindings());
         s.events.bindings.clear();
         drop(held);
@@ -1352,7 +1352,7 @@ mod login_binding_tests {
             let held = Rc::new(RefCell::new(Instance::default()));
             bind(&mut first, &held);
             first.singletons.insert(0, held.clone());
-            first.note_login_end();
+            first.note_login_end(&[]);
             let extra = Rc::new(RefCell::new(Instance::default()));
             if test_binds_single {
                 bind(&mut first, &extra);
@@ -1363,7 +1363,7 @@ mod login_binding_tests {
             let own_login = Rc::new(RefCell::new(Instance::default()));
             bind(&mut second, &own_login);
             second.singletons.insert(0, own_login);
-            second.note_login_end();
+            second.note_login_end(&[]);
             second.adopt_single_instances(moved);
             (second, held, extra)
         };

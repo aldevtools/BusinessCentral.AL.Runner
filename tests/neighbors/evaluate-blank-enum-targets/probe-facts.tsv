@@ -1,0 +1,27 @@
+# axis	value	cell
+target kind	LocalVariable	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+target kind	GlobalVariable	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_GlobalVariable_SpaceFirst
+target kind	ValueParameter	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_ValueParameter_SpaceFirst
+target kind	VarParameter	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_VarParameter_SpaceFirst
+target kind	NamedReturnValue	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_NamedReturnValue_SpaceFirst
+target kind	ArrayElement	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_ArrayElement_SpaceFirst
+target kind	LocalRecordField	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalRecordField_SpaceFirst
+target kind	GlobalRecordField	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_GlobalRecordField_SpaceFirst
+target kind	VarRecordParameterField	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_VarRecordParameterField_SpaceFirst
+target kind	OwnFieldInTable	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_OwnFieldInTable_SpaceFirst
+blank caption	space	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+blank caption	empty	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_EmptyFirst
+named member is first	yes	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+named member is first	no	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceMid
+text	empty	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+text	space	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+text	two spaces	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+text	tab	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+result used	yes	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+result used	no	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+GlobalLanguage	1033	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+format number	0	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+enum extended	no	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+blank caption member count	1	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+blank named member	no	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
+translation file	no	corpus-pr2936:"LT NB Evaluate"/NB_BlankInto_LocalVariable_SpaceFirst
