@@ -146,18 +146,39 @@ fn a_run_without_listed_probes_keeps_its_answers_in_both_orders() {
 }
 
 /// Condition 2: a probe the run in BC's order did not measure to its end is not recorded, so what it left counts as not
-/// known: one that fails there too (its writer is not listed), one that is not run to its end there, and one that changed
-/// isolated storage or a number sequence.
+/// known: one that fails there too (its writer is not listed, or it has an error of its own), and one that passes there
+/// but changed isolated storage or a number sequence.
 #[test]
 fn a_probe_that_is_not_recorded_still_counts_as_not_known() {
     let cases = [
-        ("its writer is not listed", "", &[READER][..]),
-        ("it fails in BC's order", "Error('later');", &[SETTER, READER][..]),
-        ("it changes isolated storage", "IsolatedStorage.Set('K', 'V');", &[SETTER, READER][..]),
-        ("it makes a number sequence", "NumberSequence.Insert('PROBESEQ');", &[SETTER, READER][..]),
+        ("its writer is not listed", "", &[READER][..], false),
+        (
+            "it fails in BC's order",
+            "Error('later');",
+            &[SETTER, READER][..],
+            false,
+        ),
+        (
+            "it changes isolated storage",
+            "IsolatedStorage.Set('K', 'V');",
+            &[SETTER, READER][..],
+            true,
+        ),
+        (
+            "it makes a number sequence",
+            "NumberSequence.Insert('PROBESEQ');",
+            &[SETTER, READER][..],
+            true,
+        ),
     ];
-    for (what, more, probes) in cases {
+    let mut wrong = vec![];
+    for (what, more, probes, passes_in_order) in cases {
         let rt = run(more, listing(probes));
-        assert!(refused(&rt, 60702, "ReadsReached"), "{what}: {:?}", rt.results());
+        let in_order = outcome(&rt, READER, "ReadsTheFlag");
+        assert_eq!(in_order == Outcome::Pass, passes_in_order, "{what}: {in_order:?}");
+        if !refused(&rt, 60702, "ReadsReached") {
+            wrong.push((what, outcome(&rt, 60702, "ReadsReached")));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
