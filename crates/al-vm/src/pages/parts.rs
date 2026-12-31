@@ -1411,10 +1411,7 @@ impl Session {
                     // A host row that is not stored yet links to nothing either, also after its key was typed: the
                     // part's blank line takes the blank value and validates it (pages/parts/
                     // PartLineBeforeHostKey.al:398, :400 `H.OnValidate(No.):D2 | L.OnValidate(Document No.): | ...`).
-                    let unsaved_host = {
-                        let p = src_page.borrow();
-                        p.host.is_none() && p.draft && !p.draft_stored
-                    };
+                    let unsaved_host = super::runobject::unsaved_row_links_blank(&src_page.borrow(), *hf);
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value
                     // (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at

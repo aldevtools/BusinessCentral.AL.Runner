@@ -264,7 +264,7 @@ impl Session {
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         let own_validate = ctl.trigger("onvalidate").is_some();
-        let plain_field = (!own_validate || by_create && self.create_validate_code_measured(st, idx))
+        let plain_field = (!own_validate || by_create)
             && self.control_field(st, idx).is_some_and(|f| {
                 f.on_validate.is_none()
                     && f.ext_before_validate.is_empty()

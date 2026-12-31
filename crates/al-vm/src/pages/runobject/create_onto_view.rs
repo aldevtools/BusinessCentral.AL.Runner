@@ -35,6 +35,14 @@ pub(in crate::pages) fn reads_outside_view(st: &St, call: PageMethod) -> bool {
     }
 }
 
+/// Whether a part's link reads field `field` of page `p` as blank, because the row of `p` is new and not stored yet. The new row of
+/// a measured Create action passes the values its view gave it (corpus-pr3173 T02_Lines: `lines:OnAfterGetCurrRecord [Order,]`
+/// at the open, the view's `Doc Type` and the blank key).
+pub(in crate::pages) fn unsaved_row_links_blank(p: &crate::pages::PageState, field: usize) -> bool {
+    let from_view = |filters: &Vec<al_builtins::filter::FieldFilter>| filters.iter().any(|f| f.field == field);
+    p.host.is_none() && p.draft && !p.draft_stored && !p.create_action_filters.as_ref().is_some_and(from_view)
+}
+
 /// The page as the insert of a SetValue outside its filters left it, before the control's own OnValidate runs.
 pub(crate) struct OutsideValidate {
     fields: Vec<Value>,
@@ -74,19 +82,8 @@ impl Session {
         Ok(())
     }
 
-    /// Whether control `idx` of a page [`Self::create_onto_measured`] opened takes a SetValue whose insert leaves the filters:
-    /// no code but the control's own OnValidate validates it (corpus-pr3173 O04_SetLinked: `OnInsertRecord`, then
-    /// `page:OnValidate`, then the error).
-    pub(in crate::pages) fn create_validate_code_measured(&self, st: &St, idx: usize) -> bool {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let subscribed = |event| engine.events.is_subscribed(object, event);
-        page_of(&engine, st).controls[idx].ext_triggers.is_empty()
-            && !subscribed("onbeforevalidateevent")
-            && !subscribed("onaftervalidateevent")
-    }
-
-    /// Notes the page before the control's own OnValidate runs (`create_validate_done` compares).
+    /// Notes the page before the control's own OnValidate runs, with the code of a page extension and of subscribers around it
+    /// (`create_validate_done` compares).
     pub(in crate::pages) fn note_create_validate(&mut self, st: &St) {
         let rec = self.page_rec(st);
         let rec = rec.borrow();
@@ -196,22 +193,19 @@ const MEASURED_PAGE_PROPERTIES: [&str; 9] = [
     "AboutText",
 ];
 
-/// Whether the action has a `RunPageLink` with entries and neither `RunPageView` nor `RunPageOnRec`: the actions of corpus PR 3173,
-/// which measured the hosts and targets no other action source has a cell for.
-fn link_alone(ro: &ir::RunObject) -> bool {
-    !ro.on_rec
-        && ro
-            .link
-            .as_ref()
-            .is_some_and(|link| !link.entries.is_empty() && link.view.is_none())
+/// Whether the action has a `RunPageLink` with entries or `RunPageOnRec`: the action sources whose hosts (OpenView, a FlowFilter,
+/// `RefreshOnActivate`) and targets (`RefreshOnActivate`) are measured. None of these changes the result of the link alone
+/// (corpus PR 3173), of the link with a `RunPageView` or of `RunPageOnRec` (the same host cells, al-runner issue 12785).
+fn reads_host_row(ro: &ir::RunObject) -> bool {
+    ro.on_rec || ro.link.as_ref().is_some_and(|link| !link.entries.is_empty())
 }
 
 /// Whether every page property the target or host `page` states is one of [`MEASURED_PAGE_PROPERTIES`], or `RefreshOnActivate`
-/// for an action of [`link_alone`] (no effect there: corpus-pr3173 T04_Refresh, H04_Refresh).
+/// for an action of [`reads_host_row`] (no effect there: corpus-pr3173 T04_Refresh, H04_Refresh).
 fn stated_properties_measured(engine: &Engine, page: usize, ro: &ir::RunObject) -> bool {
     engine.program.objects[page].properties.iter().all(|(name, _)| {
         MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p))
-            || link_alone(ro) && name.eq_ignore_ascii_case("RefreshOnActivate")
+            || reads_host_row(ro) && name.eq_ignore_ascii_case("RefreshOnActivate")
     })
 }
 
@@ -292,9 +286,8 @@ impl Session {
         let (rec, host) = (rec.borrow(), host.borrow());
         let object = host.object as usize;
         let page_type = self.engine.object_facts[object].page_type.as_ref();
-        // OpenView and a FlowFilter are measured for the link alone (corpus-pr3173 H01_OpenView, H05_FlowFilter).
-        let link_alone = link_alone(ro);
-        (host.test_open_edit() || link_alone && host.test_open_view())
+        // Only a host the action reads gets here ([`reads_host_row`]): corpus-pr3173 H01_OpenView, H05_FlowFilter.
+        (host.test_open_edit() || host.test_open_view())
             && !host.mode_switched_since_open
             && !host.lookup
             && page_type.is_none_or(|t| t.lower() == "card")
@@ -303,9 +296,10 @@ impl Session {
             && host.cursor == Cursor::Row
             && !host.draft
             && !rec.temporary
-            && rec.filters.iter().all(|f| {
-                link_alone && self.engine.field_facts[rec.table as usize][f.field].class == ir::FieldClass::FlowFilter
-            })
+            && rec
+                .filters
+                .iter()
+                .all(|f| self.engine.field_facts[rec.table as usize][f.field].class == ir::FieldClass::FlowFilter)
             && linked.all(|field| {
                 self.engine.field_facts[rec.table as usize][field].class == ir::FieldClass::Normal
                     && matches!(&rec.fields[field], Value::Code(code) if !code.is_empty())
