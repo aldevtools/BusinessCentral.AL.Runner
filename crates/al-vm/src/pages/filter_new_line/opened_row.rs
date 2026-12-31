@@ -41,6 +41,8 @@ struct FilterShape {
     runs: [bool; 3],
     /// The OnValidate removed the filter of a field.
     removes: bool,
+    /// The modal Worksheet with all three triggers (`sheet_needs_rules`).
+    sheet_with_line: bool,
 }
 
 impl FilterShape {
@@ -96,12 +98,16 @@ impl Session {
         }
     }
 
-    /// The cells' pages: `Editable` absent or a literal, nothing at run time that makes the page read-only, and no lookup lock.
-    fn editable_has_cell(&self, st: &St, row_rule: bool) -> bool {
-        let property = !self.engine().program.objects[st.borrow().object as usize]
+    fn declares_property(&self, st: &St, name: &str) -> bool {
+        self.engine().program.objects[st.borrow().object as usize]
             .properties
             .iter()
-            .any(|(k, _)| k.eq_ignore_ascii_case("Editable"))
+            .any(|(k, _)| k.eq_ignore_ascii_case(name))
+    }
+
+    /// The cells' pages: `Editable` absent or a literal, nothing at run time that makes the page read-only, and no lookup lock.
+    fn editable_has_cell(&self, st: &St, row_rule: bool) -> bool {
+        let property = !self.declares_property(st, "Editable")
             || ["true", "false"]
                 .iter()
                 .any(|v| self.page_property_is(st, "Editable", v));
@@ -153,6 +159,9 @@ impl Session {
         let Some(shape) = self.opened_row_filter(st, start) else {
             return Ok(false);
         };
+        if earlier.is_none() && shape.sheet_with_line && !self.sheet_needs_rules(st)? {
+            return Ok(false);
+        }
         if earlier.is_none() && shape.row_rule && self.opened_without_rows(st)? {
             assume(Assumption::ListFilterRefreshOpenedRow);
             self.show_new_line_of_empty_view(st, true, false)?;
@@ -236,6 +245,14 @@ impl Session {
         st.borrow_mut().refresh.cancel();
         st.borrow_mut().filter_line = Some(line);
         Ok(true)
+    }
+
+    /// The modal Worksheet with all three triggers shows the right rows without these rules (corpus PR 3115, "LT ORQ Tests":
+    /// the cells `8.*`, `E8.*`, `L8.25.A`, `L8.25.C` and `L8.41.A`), but for a view of more rows than one load, and for a view
+    /// without rows after `CurrPage.Editable := false` (`E8.2.E`).
+    fn sheet_needs_rules(&mut self, st: &St) -> Result<bool, Signal> {
+        let rows = self.view_row_count(st)?;
+        Ok(rows as usize > load_size() || rows == 0 && self.empty_view_shows(st) == EmptyView::Nothing)
     }
 
     /// A page of `without_reads` whose view has rows shows the right one without these rules (corpus PR 3115, "LT ORZ Tests":
@@ -328,13 +345,16 @@ impl Session {
         let list = !modal && matches!(page_type, Some(al_ir::PageType::List));
         // The pages: the List and the modal Worksheet with OnAfterGetRecord alone and `CurrPage.Update(false)`; the List also
         // with the two other save calls (`E_update_*`, `E_save_*`), and opened for edit with every other trigger set but
-        // OnNewRecord with OnAfterGetCurrRecord; the Worksheet also with all three triggers ("LT ORQ Tests").
+        // OnNewRecord with OnAfterGetCurrRecord ("LT ORQ Tests"); the Worksheet that can insert with all three triggers
+        // (`sheet_needs_rules`).
+        let sheet_with_line =
+            runs == RUNS_ALL && self.is_modal_temporary_sheet(st) && !self.declares_property(st, "InsertAllowed");
         let update_only = matches!(ran.saves.as_slice(), [Update(false)]);
         // Without the new-row line `refresh_after_validate_filter` owns it (corpus:"LT RZ Update From Validate"/RZ_PlainList_B_G1).
         let no_line = !st.borrow().new_line && st.borrow().open_editable == OpenEditable::Unset;
         let page_measured = match runs {
             READS_ROWS => list || sheet && update_only,
-            RUNS_ALL if sheet => update_only,
+            RUNS_ALL if modal => sheet_with_line && update_only,
             READS_AND_CURRENT | RUNS_ALL if no_line => false,
             RUNS_NONE | RUNS_NEW | RUNS_CURRENT | READS_AND_NEW | READS_AND_CURRENT | RUNS_ALL => {
                 list && update_only && st.borrow().mode == PageMode::Edit
@@ -373,6 +393,7 @@ impl Session {
             row_rule,
             runs,
             removes,
+            sheet_with_line,
         })
     }
 
@@ -394,8 +415,13 @@ impl Session {
         }
     }
 
-    /// The modal Worksheet of the cells: over a temporary table, editable, without inserts.
+    /// The modal Worksheet with OnAfterGetRecord alone of the cells: `is_modal_temporary_sheet`, without inserts.
     fn is_modal_sheet(&self, st: &St) -> bool {
+        self.is_modal_temporary_sheet(st) && self.page_property_is(st, "InsertAllowed", "false")
+    }
+
+    /// A Worksheet run modal for edit over a temporary table, without `Editable = false`.
+    fn is_modal_temporary_sheet(&self, st: &St) -> bool {
         let s = st.borrow();
         let runs_modal = s.modal && s.mode == PageMode::Edit;
         let object = s.object as usize;
@@ -405,7 +431,6 @@ impl Session {
                 self.engine().object_facts[object].page_type,
                 Some(al_ir::PageType::Worksheet)
             )
-            && self.page_property_is(st, "InsertAllowed", "false")
             && !self.page_property_is(st, "Editable", "false")
             && self.page_rec(st).borrow().temporary
     }
@@ -429,7 +454,12 @@ impl Session {
     /// An action starts on a row a served filter kept or went to: `long_view_before_action` reads that row when the server
     /// stands on another one, so no other owner of that read does (corpus PR 3115, "LT ORW Tests": W_t_kept_21 `R11;R11;A11x11`).
     pub(in crate::pages) fn opened_row_read_at_action(st: &St) -> bool {
-        Self::on_long_view_call(st) && st.borrow().filter_line.as_ref().is_some_and(|l| l.opened)
+        Self::on_long_view_call(st) && Self::opened_row_filtered(st)
+    }
+
+    /// The page stands where a filter these rules served left it.
+    pub(in crate::pages) fn opened_row_filtered(st: &St) -> bool {
+        st.borrow().filter_line.as_ref().is_some_and(|l| l.opened)
     }
 
     /// The test made only the calls of `more` and read values since the page opened, and now sets the control.
