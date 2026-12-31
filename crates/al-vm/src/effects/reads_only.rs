@@ -58,7 +58,7 @@ pub(crate) fn reads_only(e: &Expr) -> bool {
             reads_only(a)
                 && set.iter().all(|s| match s {
                     SetElem::One(e) => reads_only(e),
-                    SetElem::Range(a, b) => a.iter().chain(b.iter()).all(|e| reads_only(e)),
+                    SetElem::Range(a, b) => a.iter().chain(b.iter()).all(reads_only),
                 })
         }
         Expr::Builtin { id, receiver, args, .. } => {
