@@ -53,8 +53,8 @@ impl Session {
         })
     }
 
-    /// The text an OnLookup returns is never the value of a Time or DateTime control (corpus-pr3118:"CTX Clock Route
-    /// Tests", LookupCell and its header; assumption testpage-typed-clock-text). A request page control refuses the entry
+    /// The text an OnLookup returns is never the value of a Time or DateTime control (assumption testpage-typed-clock-text,
+    /// corpus-pr3118:"CTX Clock Route Tests", LookupCell and its header). A request page control refuses the entry
     /// without a reason; on another page BC raises a .NET cast error that AL cannot trap, so the call is refused.
     /// `Ok`: another type, an empty text or another language, none of them measured.
     fn refuse_temporal_lookup_text(&mut self, st: &St, idx: usize, text: &str) -> Result<(), Signal> {
