@@ -60,8 +60,18 @@ fn converted_name(control: &str) -> Option<String> {
     Some(shown)
 }
 
+/// What al-sema decided about one call (`ir::Expr::ControlAddInCall`).
+pub(crate) struct Call {
+    pub control: String,
+    pub page: String,
+    /// The call keeps the declared name.
+    pub as_declared: bool,
+    /// The call had arguments, and they ran before it.
+    pub evaluated: bool,
+}
+
 impl Session {
-    /// A call of a procedure of the add-in of usercontrol `control` on page `page` (`ir::Expr::ControlAddInCall`).
+    /// A call of a procedure of the add-in of a usercontrol (`ir::Expr::ControlAddInCall`).
     ///
     /// From BC 28 it raises 'The control add-in on control <control> on page <page> has not been instantiated.' with code
     /// DotNetControlAddInNotCreated, wherever the call is made: in OnOpenPage, OnAfterGetRecord, OnClosePage, an action and a
@@ -73,23 +83,27 @@ impl Session {
     ///
     /// BC 27 is not pinned: Windows BC 27.5 gave a client callback error through the test runner hub
     /// (corpus:"LT AO TestPage Probes"/AddinProcedureFromAction), so the call refuses there.
-    ///
-    /// The arguments ran before this call. `as_declared` and `evaluated` (there were arguments) say what al-sema decided.
-    pub(crate) fn control_add_in_call(&mut self, control: &str, page: &str, as_declared: bool, evaluated: bool) -> Signal {
+    pub(crate) fn control_add_in_call(&mut self, call: &Call) -> Signal {
+        let Call {
+            control,
+            page,
+            as_declared,
+            evaluated,
+        } = call;
         if !self.has(al_version::Gate::ControlAddInNotInstantiatedErrorFrom28) {
             return Signal::unsupported(format!(
                 "a call of a procedure of control add-in `{control}` on page `{page}`: what BC does with it before the major the gate names is not pinned"
             ));
         }
-        let shown = if as_declared {
-            control.to_string()
+        let shown = if *as_declared {
+            control.clone()
         } else {
             let Some(shown) = converted_name(control) else {
                 return Signal::unsupported(format!(
                     "a call of a procedure of control add-in `{control}` on page `{page}`: which name BC shows for it is not measured"
                 ));
             };
-            if shown != control || evaluated {
+            if shown != *control || *evaluated {
                 assume(Assumption::UsercontrolQuotedName);
             }
             shown

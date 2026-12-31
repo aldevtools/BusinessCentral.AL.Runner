@@ -227,11 +227,7 @@ impl WriteWalk<'_> {
     }
     fn expr(&mut self, e: &Expr) {
         match e {
-            Expr::Const(_)
-            | Expr::BaseInstance
-            | Expr::ThisInstance
-            | Expr::Refused(_)
-            | Expr::Fail { .. } => {}
+            Expr::Const(_) | Expr::BaseInstance | Expr::ThisInstance | Expr::Refused(_) | Expr::Fail { .. } => {}
             Expr::TddStub { args, .. } | Expr::ControlAddInCall { args, .. } => args.iter().for_each(|a| self.expr(a)),
             Expr::TddFit { inner, .. }
             | Expr::FitOrRefuse { inner, .. }

@@ -435,12 +435,7 @@ impl Session {
                             call_stack: String::new(),
                             ..Default::default()
                         })),
-                        FaultKind::ControlAddIn {
-                            control,
-                            page,
-                            as_declared,
-                            evaluated,
-                        } => self.control_add_in_call(control, page, *as_declared, *evaluated),
+                        FaultKind::ControlAddIn(call) => self.control_add_in_call(call),
                     });
                 }
                 Op::DotNetClear => self.dotnet.clear_null_string(),

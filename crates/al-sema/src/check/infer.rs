@@ -1645,7 +1645,11 @@ impl<'a> Checker<'a> {
                     // add-in's error (lower/control_add_in.rs): resolve it like any argument.
                     if unknown_callee
                         && a.kind() == NameRef
-                        && !(callee.text_string().trim_start().to_ascii_lowercase().starts_with("currpage")
+                        && !(callee
+                            .text_string()
+                            .trim_start()
+                            .to_ascii_lowercase()
+                            .starts_with("currpage")
                             && self.lookup_callable(sc, node, &name_of(a)).is_some())
                     {
                         let t = match self.lookup_name(sc, a) {

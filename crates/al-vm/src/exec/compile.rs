@@ -841,12 +841,12 @@ impl<'a> Compiler<'a> {
                 for a in args {
                     self.expr_any(a)?;
                 }
-                self.fault(FaultKind::ControlAddIn {
+                self.fault(FaultKind::ControlAddIn(crate::control_add_in::Call {
                     control: control.clone(),
                     page: page.clone(),
                     as_declared: *as_declared,
                     evaluated: !args.is_empty(),
-                });
+                }));
             }
             // A builtin no native implements: it is refused before an operand is evaluated.
             E::Builtin { id, .. } => self.fault(FaultKind::Unsupported(format!("builtin {id}"))),
