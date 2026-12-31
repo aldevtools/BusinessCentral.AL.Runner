@@ -515,6 +515,14 @@ impl Session {
             let hooks = self.modify_hooks(t)?;
             return Err(self.modify_refused_after_trigger(t, rec, run && !hooks)?);
         }
+        if verdict == crate::records::StaleVerdict::ChangedUnderCard {
+            // corpus-pr3180:"LT SW Loop Tests"/CommittedRow_Page_Raises
+            let mut raised = self.record_changed(t, rec)?;
+            if let Signal::Error(e) = &mut raised {
+                e.code = "TestWrapped".into();
+            }
+            return Err(raised);
+        }
         let refused = verdict == crate::records::StaleVerdict::Refused;
         if refused && run && find_buffer {
             let served = match &failed {

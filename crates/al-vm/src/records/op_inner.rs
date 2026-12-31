@@ -1244,11 +1244,9 @@ impl Session {
                             // A row Next loads gives the origin FindFirst gives (corpus:"LT Y89 Stale Find"/Y89_Part1_next, corpus:"LT Y89 Stale Find"/Y89_Part1_next_back_forth, corpus:"LT Y89 Stale Find"/Y89_Part1_findset_next, corpus:"LT Y89 Stale Find"/Y89_Part1_descending_next,
                             // Y89_Part1_next, Y89_Part1_findset_next, Y89_Part1_descending_next; corpus:"LT Y89 Stale Find"/Y89_Part1_transfer_find_plus transfer_next).
                             self.find_load = Some(self.next_version_how(rec, &t, forward && args.is_empty()));
-                            let from_find = rec.borrow().free_read.is_some_and(|(_, find)| find);
                             let loaded = self.load(rec, row);
                             self.find_load = None;
                             loaded?;
-                            Self::free_read_after_next(rec, from_find);
                             moved += 1;
                         }
                         None => break,
