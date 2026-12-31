@@ -1,4 +1,4 @@
-# gate: al-vm/src/pages/open/owed_round.rs, owed_round_shape and pay_owed_rounds
+# gate: al-vm/src/pages/open/owed_round.rs, owed_round_shape, differs_before_new, takes_lines_on_edit_host and pay_owed_rounds
 host page type	cells	Card|Document|ListPlus|List|Worksheet
 host is a part	cells	false
 open route	rule
@@ -16,3 +16,9 @@ host mode at New	rule
 next call after New	cells	key|host action|part action|part read|control read|Close
 failed insert before a part action	cells	false
 part shows a row before New	rule
+Worksheet host opened for view	cells	false
+host action between the open for view and New	cells	false
+const or filter entry on a view host on no row	cells	false
+part without link on an OpenNew host or an edit host on no row	cells	false
+FactBox or no-line part on an edit host	cells	false
+OnFindRecord part landed on a row by the open	cells	false

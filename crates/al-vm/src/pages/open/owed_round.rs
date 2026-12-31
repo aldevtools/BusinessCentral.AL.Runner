@@ -138,7 +138,8 @@ impl Session {
     /// Whether the runner answers something else than BC for the empty part before the `New()` already, so that a pass here
     /// would hide it. Called with the fresh link filters on the part.
     /// - A Worksheet host opened for view: BC runs three rounds at the open (corpus PR 2952, HostNew_Worksheet_ViewRow).
-    /// - A part without a link on the line of OpenNew: six rounds (HostNew_DocNoLink_TypedNew).
+    /// - A part without a link on a host opened with OpenNew, also once the host is stored, or on an edit host on no row: six
+    ///   rounds at the open (HostNew_DocNoLink_TypedNew).
     /// - A const link on a host opened for view on no row: BC leaves the part's Rec blank (HostNew_DocConst_ViewEmpty).
     /// - An action of a host opened for view between its open and the `New()`: BC holds the link value on the part's Rec
     ///   (cell NoLine_H0_View).
@@ -147,7 +148,8 @@ impl Session {
         let link = page_of(&engine, host).controls[control].part_link.as_ref();
         let h = host.borrow();
         if h.mode != PageMode::View {
-            return Ok(!from_row && link.is_none_or(|l| l.entries.is_empty()));
+            let no_row_or_open_new = !from_row || h.mode == PageMode::New;
+            return Ok(no_row_or_open_new && link.is_none_or(|l| l.entries.is_empty()));
         }
         let host_action =
             |c: &TreeCall| c.part.is_none() && c.control.is_some() && c.call == TestCall::Other(PageMethod::Invoke);

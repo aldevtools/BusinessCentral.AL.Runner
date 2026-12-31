@@ -47,3 +47,15 @@ failed insert before a part action	true	NOT MEASURED the probe has no failing in
 failed insert before a part action	false	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_PartAction_StoresHost
 part shows a row before New	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
 part shows a row before New	true	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_Key_PartLineValue
+Worksheet host opened for view	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+Worksheet host opened for view	true	corpus-pr2952:"HNE Tests"/HostNew_Worksheet_ViewRow_NewRunsNoPartTrigger
+const or filter entry on a view host on no row	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+const or filter entry on a view host on no row	true	corpus-pr2952:"HNE Tests"/HostNew_DocConst_ViewEmpty_NewRunsNoPartTrigger
+part without link on an OpenNew host or an edit host on no row	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+part without link on an OpenNew host or an edit host on no row	true	corpus-pr2952:"HNE Tests"/HostNew_DocNoLink_TypedNew_NewRunsNoPartTrigger
+FactBox or no-line part on an edit host	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+FactBox or no-line part on an edit host	true	corpus-pr2952:"HNE Tests"/HostNew_DocFactBox_TypedNew_NewRunsNoPartTrigger
+host action between the open for view and New	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+host action between the open for view and New	true	NOT MEASURED no corpus case; on a probe app on 28.5 the part's Rec holds the link value there (cell NoLine_H0_View)
+OnFindRecord part landed on a row by the open	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+OnFindRecord part landed on a row by the open	true	NOT MEASURED no corpus case; on a probe app on 28.5 the open asks OnFindRecord('=') there (cells A_FC_E_CL, A_FNC_V_CL)
