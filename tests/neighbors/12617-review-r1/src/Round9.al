@@ -1,7 +1,8 @@
-// Round 9: an error around a host action that does not come out of OnAction, after a save that kept the load of the part back.
-// Nothing here is measured on BC: every expected value is main's answer. The step is read as "error of the step|host
-// Descr|shown line|first lines the part read|lines after Next". Main reads the part in the save, the head at the end of the
-// action, so the order of the reads is not part of the value. Descr D2 makes the save change the link from D1 to D2.
+// Round 9: an error around a host action after a save that kept the load of the part back. Every test fails on purpose with
+// what it saw ("expected [] got [..]"), and neighbor-diff compares that text between main and the head. The step is read as
+// "error of the step|host Descr|shown line|first lines the part read|lines after Next". Main reads the part in the save, the
+// head at the end of the action, so the order of the reads is not part of the value. Descr D2 makes the save change the link
+// from D1 to D2. The rules are the round 9 cells of corpus PR 3123.
 codeunit 80611 "NB SR Nine"
 {
     SingleInstance = true;
@@ -42,12 +43,18 @@ codeunit 80611 "NB SR Nine"
             Mode := '';
             Error('nine');
         end;
+        if Mode = 'ARMEDQ' then begin
+            Mode := '';
+            Error('');
+        end;
     end;
 
     procedure Reload()
     begin
         if Mode = 'RELOAD' then
             Mode := 'ARMED';
+        if Mode = 'RELOADQ' then
+            Mode := 'ARMEDQ';
     end;
 }
 
@@ -103,6 +110,7 @@ page 80691 "NB SR Nine Doc"
                 trigger OnAction()
                 begin
                     Nine.Reload();
+                    Nine.Fail('O');
                 end;
             }
             action(Change)
@@ -166,6 +174,41 @@ pageextension 80691 "NB SR Nine Doc Ext" extends "NB SR Nine Doc"
             begin
                 Nine.Fail('A');
             end;
+        }
+    }
+
+    var
+        Nine: Codeunit "NB SR Nine";
+}
+
+page 80692 "NB SR Nine Titled"
+{
+    PageType = Document;
+    SourceTable = "NB SR Head";
+    Caption = 'Nine with a caption';
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Descr; Rec.Descr) { ApplicationArea = All; }
+            part(Lines; "NB SR Nine Part") { ApplicationArea = All; SubPageLink = "Doc No." = field("Lines Of"); }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Work)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Nine.Reload();
+                end;
+            }
         }
     }
 
@@ -274,6 +317,52 @@ codeunit 80612 "NB SR Round 9 Tests"
         Run('D2', 'RELOAD', 'Work', '');
     end;
 
+    [Test]
+    procedure Work_Action_Error_NewLink()
+    begin
+        Run('D2', 'OP', 'Work', '');
+    end;
+
+    [Test]
+    procedure Work_Action_EmptyError_NewLink()
+    begin
+        Run('D2', 'OQ', 'Work', '');
+    end;
+
+    [Test]
+    procedure SaveAfter_EmptyError_SameLink()
+    begin
+        Run('S', 'MQ', 'Change', '');
+    end;
+
+    [Test]
+    procedure PartReadAfter_EmptyError_NewLink()
+    begin
+        Run('D2', 'RELOADQ', 'Work', '');
+    end;
+
+    [Test]
+    procedure PartReadAfter_Error_CaptionedHost()
+    var
+        Host: TestPage "NB SR Nine Titled";
+        Got: Text;
+    begin
+        Data();
+        Host.OpenEdit();
+        Host.GoToKey('H1');
+        Host.Lines.GoToKey(20);
+        Host.Descr.SetValue('S');
+        Nine.Arm('RELOAD');
+        asserterror
+        begin
+            Host.Work.Invoke();
+            Error('no error');
+        end;
+        Got := GetLastErrorText();
+        Nine.Arm('');
+        Error('got [%1] then [%2]', Got, Host.Lines."Line No.".Value());
+    end;
+
     local procedure Run(Value: Text; Mode: Text; Step: Text; Expected: Text)
     var
         Host: TestPage "NB SR Nine Doc";
@@ -303,7 +392,7 @@ codeunit 80612 "NB SR Round 9 Tests"
         Nine.Arm('');
         Got += '|' + Host.Descr.Value() + '|' + Host.Lines."Line No.".Value();
         // Main refuses Next after a failed save and after the failed read of the part.
-        if (Step in ['Bare', 'Work']) and (Mode <> 'RELOAD') then begin
+        if (Step in ['Bare', 'Work']) and not (Mode in ['RELOAD', 'RELOADQ']) then begin
             if Host.Lines.Next() then;
             Got += '|' + Host.Lines."Line No.".Value();
         end;
