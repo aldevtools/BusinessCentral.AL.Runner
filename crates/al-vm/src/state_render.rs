@@ -1013,7 +1013,7 @@ mod tests {
         };
         let crm = Value::Record(Rc::new(RefCell::new(RecordState {
             crm: true,
-            ..real.borrow().clone()
+            ..real.borrow().working_copy()
         })));
         assert_eq!(
             render.value(&crm, 0),
@@ -1021,7 +1021,7 @@ mod tests {
         );
         let disagree = Value::Record(Rc::new(RefCell::new(RecordState {
             temporary: true,
-            ..real.borrow().clone()
+            ..real.borrow().working_copy()
         })));
         assert_eq!(
             render.value(&disagree, 0),
