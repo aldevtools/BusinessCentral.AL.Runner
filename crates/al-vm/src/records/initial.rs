@@ -221,11 +221,11 @@ pub(crate) fn state_with_fields(rec: &Rec, fields: Fields) -> RecordState {
     let mut st = match rec.try_borrow_mut() {
         Ok(mut r) => {
             let own = std::mem::take(&mut r.fields);
-            let st = r.clone();
+            let st = r.working_copy();
             r.fields = own;
             st
         }
-        Err(_) => rec.borrow().clone(),
+        Err(_) => rec.borrow().working_copy(),
     };
     st.fields = fields;
     st

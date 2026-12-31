@@ -64,7 +64,7 @@ impl Session {
             }
             Rc::new(RefCell::new(st))
         };
-        let at_start = cursor.borrow().clone();
+        let at_start = cursor.borrow().working_copy();
         let start = self.rows_in_view(&cursor, t, at_start.ascending)?;
         let in_scan_order = rows.row_code && start.len() >= 2 && sorted_descending(&at_start);
         if in_scan_order && !self.scan_order_measured(t, rec) {
@@ -102,7 +102,7 @@ impl Session {
             self.cursor_reads(&cr, row, &load)?;
             let pk = Self::sql_key(&cr.cursor, t, &cr.cursor.borrow().fields);
             let mark = self.tx.write_log_mark();
-            let entered = (shape.other_company && cr.ran.len() > 1).then(|| cr.cursor.borrow().clone());
+            let entered = (shape.other_company && cr.ran.len() > 1).then(|| cr.cursor.borrow().working_copy());
             if in_scan_order {
                 self.delete_row_in_scan_order(t, rec, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)), set_rule)?;
             } else {

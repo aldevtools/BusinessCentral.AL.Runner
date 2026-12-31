@@ -76,7 +76,7 @@ fn handle(name: &str, v: LibraryValue) -> Value {
 
 /// A `RecordRef` handle on a copy of the record `rec` (what an event hands its subscriber).
 pub(crate) fn record_ref_value(rec: &crate::records::Rec) -> Value {
-    let mut copy = rec.borrow().clone();
+    let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::EventArgument);
     copy.crm_opened.into_new_record();
     handle("RecordRef", LibraryValue::RecordRef(Rc::new(RefCell::new(copy))))
 }
@@ -167,7 +167,7 @@ impl Session {
         }
         self.open_crm_record(rec)?;
         self.open_crm_record(&dst)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefSetTable);
         // The target keeps its own connection (RecordRef_SetTable_ToVariantOfRefA of corpus PR 2598).
         copy.crm_opened = dst.borrow().crm_opened.clone();
         own_unloaded_blobs(&mut copy);
@@ -1598,7 +1598,7 @@ impl Session {
     /// corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
     fn rr_duplicate(&self, rec: &Rec) -> Result<Value, Signal> {
         self.copied_crm_record_check(rec)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefDuplicate);
         copy.crm_opened.into_new_record();
         Ok(handle(
             "RecordRef",

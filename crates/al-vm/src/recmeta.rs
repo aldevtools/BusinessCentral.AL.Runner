@@ -20,6 +20,7 @@ use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, 
 use crate::refs::FieldMembers;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
+use al_builtins::marks::Transfer;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::read_isolation::ReadIsolation;
@@ -1070,7 +1071,8 @@ impl Session {
         }
         let (s, holder) = {
             let src = src.borrow();
-            (src.clone(), self.holder(&src))
+            let as_copy = if share { Transfer::RecordCopyShared } else { Transfer::RecordCopy };
+            (src.transfer(as_copy), self.holder(&src))
         };
         // Copy takes the fields, filters and key but does not move the target to the source's company
         // (corpus:"Probe Chg Company Arm"/ChangeCompany_KeepsFiltersKeyAndMarks_AndCopyDoesNotMoveTheTarget).
@@ -2351,7 +2353,7 @@ impl Session {
                     globals: shared.share(),
                     // The scanned row is whole: a partial load of the variable is not the copy's (al-runner issue 6654).
                     load: Default::default(),
-                    ..r.clone()
+                    ..r.working_copy()
                 }
             };
             let mut copy = copy;

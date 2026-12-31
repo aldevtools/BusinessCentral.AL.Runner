@@ -2782,7 +2782,7 @@ impl Session {
                 ));
             };
             let base = self.base_item_record(inst, &items[at])?;
-            let copy: Rec = Rc::new(RefCell::new(base.borrow().clone()));
+            let copy: Rec = Rc::new(RefCell::new(base.borrow().working_copy()));
             self.apply_parameter_view(&copy, &view)?;
             given.push((at, copy));
         }

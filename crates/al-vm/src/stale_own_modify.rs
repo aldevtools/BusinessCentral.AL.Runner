@@ -422,7 +422,7 @@ impl Session {
                     && held.via == VersionVia::Assigned
             })
             .map(|held| DatabaseHookBuffer {
-                before: buffer.clone(),
+                before: buffer.working_copy(),
                 db_reads: self.tx.open.locks.db_reads,
                 accesses: self.store.accesses(),
                 filtered: held.source.how == VersionHow::FilteredBatchFindSet,

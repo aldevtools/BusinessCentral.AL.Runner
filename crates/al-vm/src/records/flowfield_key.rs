@@ -142,7 +142,7 @@ impl Session {
         drop(calc);
         let table = rec.borrow().table as usize;
         let probe = {
-            let mut p = rec.borrow().clone();
+            let mut p = rec.borrow().working_copy();
             p.fields = row.clone().into();
             p.temporary = false;
             p.auto_calc.clear();
@@ -781,7 +781,7 @@ impl Session {
             return Ok(());
         }
         // Every row, those the range leaves out too.
-        let mut all = rec.borrow().clone();
+        let mut all = rec.borrow().working_copy();
         all.filters.retain(|f| !ranged.contains(&f.field));
         let all = Rc::new(RefCell::new(all));
         let key = rec.borrow().key;

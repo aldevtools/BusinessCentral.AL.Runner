@@ -121,7 +121,7 @@ impl Session {
         // The view's filters as a record holds them, read from a group of their own and taken off again.
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
-        let kept = rec.borrow().clone();
+        let kept = rec.borrow().working_copy();
         let view = crate::views::property_view(view);
         self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
         let filters: Vec<_> = rec
