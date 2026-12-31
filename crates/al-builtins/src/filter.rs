@@ -406,7 +406,9 @@ pub const NOT_EVALUATED: &str = "filter value not evaluated: ";
 pub const VARIABLE_NOT_UNDERSTOOD: &str = "filter variable not understood: ";
 
 /// The parse error of a Text filter with an unclosed `(` (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `((*`, `(`, `((x`, `(c-a`).
-const MISSING_PARENTHESIS: &str = "A ')' is missing.";
+pub const MISSING_PARENTHESIS: &str = "A ')' is missing.";
+/// The reader's error for an unclosed `(` on every other field.
+pub const UNCLOSED: &str = "missing `)` in filter";
 
 /// The parse error of a Text filter with `)` or `<>` where it cannot stand (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `c-a)`, `@<>C-A`, `@<>`).
 fn did_not_expect(what: &str) -> String {
@@ -1012,17 +1014,17 @@ pub fn media_guid_order(ty: &crate::value::RtType, e: &FilterExpr) -> bool {
     if !matches!(ty, crate::value::RtType::Library(K::Media | K::MediaSet)) {
         return false;
     }
-    fn orders(e: &FilterExpr) -> bool {
-        match e {
-            FilterExpr::Range(a, b) => [a, b].iter().any(|v| matches!(v, Some(Value::Guid(_)))),
-            FilterExpr::Lt(v) | FilterExpr::Le(v) | FilterExpr::Gt(v) | FilterExpr::Ge(v) => {
-                matches!(v, Value::Guid(_))
-            }
-            FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(orders),
-            _ => false,
-        }
+    orders_guids(e)
+}
+
+/// Whether `e` compares Guids by order.
+pub fn orders_guids(e: &FilterExpr) -> bool {
+    match e {
+        FilterExpr::Range(a, b) => [a, b].iter().any(|v| matches!(v, Some(Value::Guid(_)))),
+        FilterExpr::Lt(v) | FilterExpr::Le(v) | FilterExpr::Gt(v) | FilterExpr::Ge(v) => matches!(v, Value::Guid(_)),
+        FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(orders_guids),
+        _ => false,
     }
-    orders(e)
 }
 
 #[derive(Debug, Clone)]
@@ -1736,7 +1738,7 @@ impl Parser<'_> {
                     if text_field && self.i == self.toks.len() {
                         return Err(format!("{FILTER_SYNTAX}{MISSING_PARENTHESIS}"));
                     }
-                    return Err("missing `)` in filter".into());
+                    return Err(UNCLOSED.into());
                 }
                 self.i += 1;
                 Ok(e)

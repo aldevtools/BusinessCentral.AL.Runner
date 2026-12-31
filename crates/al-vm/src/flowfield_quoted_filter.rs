@@ -22,14 +22,9 @@ impl Session {
     /// The filter `text`, the content of the quoted literal, on the field `pos` of the source table `t`.
     pub(crate) fn quoted_calc_filter(&self, t: &TableDef, pos: usize, text: &str) -> Result<FilterExpr, Signal> {
         let ty = &t.fields[pos].ty;
-        // The reader passes over `@` on a number; BC does not.
-        let parsed = if matches!(ty, RtType::Integer | RtType::Decimal) && text.contains('@') {
-            let one_value = text.strip_prefix('@').filter(|v| v.chars().all(|c| c.is_ascii_digit()));
-            if one_value.is_none() {
-                return unsupported(format!("CalcFormula filter '{text}' with `@` on a number (not measured)"));
-            }
-            let type_name = if *ty == RtType::Integer { "Integer" } else { "Decimal" };
-            Err(format!("{}{type_name}\t{text}", filter::NOT_EVALUATED))
+        // The reader passes over `@` on a value that is no text; BC does not.
+        let parsed = if !matches!(ty, RtType::Code(_) | RtType::Text(_)) && text.contains('@') {
+            Err(at_sign_error(ty, text)?)
         // The reader takes an empty text as no filter.
         } else if text.is_empty() {
             Err(match ty {
@@ -67,6 +62,10 @@ impl Session {
                 // A date word (`t`, `CW`, ...) reads from the work date; no cell measures one in a CalcFormula.
                 if *ty == RtType::Date && text.chars().any(|c| c.is_ascii_alphabetic()) {
                     return unsupported(format!("CalcFormula filter '{text}' with a date word (not measured)"));
+                }
+                // BC orders Guids otherwise than their text does, so `>{..}` would keep other rows.
+                if filter::orders_guids(&expr) {
+                    return unsupported(format!("CalcFormula filter '{text}' orders Guids (the order is not pinned)"));
                 }
                 self.check_quoted_lengths(&expr, ty)?;
                 Ok(expr)
@@ -109,7 +108,7 @@ impl Session {
         } else if let Some(word) = e
             .strip_prefix("text filter value `")
             .and_then(|rest| rest.split_once("` for Date:"))
-            .and_then(|(word, _)| word.contains(['*', '@']).then_some(word))
+            .and_then(|(word, _)| (word.contains(['*', '@']) || is_iso_date_shape(word)).then_some(word))
         {
             (crate::records::date_format_reason(word), EVALUATE)
         } else if let Some((type_name, value)) = e
@@ -153,12 +152,37 @@ impl Session {
             (reason.to_string(), SYNTAX)
         } else if let Some(reason) = (e == filter::EMPTY_TERM).then(|| empty_right_side(text)).flatten() {
             (reason.to_string(), SYNTAX)
+        } else if e == filter::UNCLOSED && text.trim().strip_prefix('(').is_some_and(is_one_value) {
+            (filter::MISSING_PARENTHESIS.to_string(), SYNTAX)
         } else {
             return refused();
         };
         assume(Assumption::CalcFormulaQuotedFilterText);
         al_error_code(&message, code)
     }
+}
+
+/// The reader error for `@` before one value on a field that holds no text; other types and shapes have no cell.
+fn at_sign_error(ty: &RtType, text: &str) -> Result<String, Signal> {
+    let measured = text.strip_prefix('@').is_some_and(is_one_value);
+    Ok(match ty {
+        RtType::Integer if measured => format!("{}Integer\t{text}", filter::NOT_EVALUATED),
+        RtType::Decimal if measured => format!("{}Decimal\t{text}", filter::NOT_EVALUATED),
+        RtType::Date if measured => format!("{}{text}", filter::INVALID_DATE),
+        RtType::Option(_) if measured => format!("{}{text}", filter::OPTION_NOT_MEMBER),
+        _ => return unsupported(format!("CalcFormula filter '{text}' with `@` on this type (not measured)")),
+    })
+}
+
+fn is_one_value(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// `yyyy-mm-dd` in digits, whether or not it is a day.
+fn is_iso_date_shape(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('-').collect();
+    parts.len() == 3
+        && parts.iter().zip([4, 2, 2]).all(|(p, n)| p.len() == n && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The type and the value of the reader's error for a text that is no Integer or Decimal.
@@ -180,8 +204,7 @@ fn empty_right_side(text: &str) -> Option<&'static str> {
         Some(value) => (value, filter::RIGHT_OF_OR_EMPTY),
         None => (text.strip_suffix('&')?, "The right side of '&' operators cannot be empty."),
     };
-    let one_value = !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    one_value.then_some(reason)
+    is_one_value(value).then_some(reason)
 }
 
 fn not_evaluated(value: &str, type_name: &str) -> String {
