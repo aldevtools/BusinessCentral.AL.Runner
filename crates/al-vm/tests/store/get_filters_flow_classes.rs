@@ -386,7 +386,7 @@ table 50361 BareKeyed
         field(3; "Day Filter"; Integer) {{ FieldClass = FlowFilter; }}
         field(4; "Stored Code"; Code[10]) {{ }}
     }}
-    keys {{ key(PK; Id) {{ }} }}
+    keys {{ key(PK; Id) {{ }} key(Other; "Stored Code") {{ }} }}
 }}
 
 codeunit 50362 K
@@ -476,6 +476,21 @@ fn one_value_fixes_the_record_and_a_range_or_at_sign_does_not() {
     }
     // `=` next to `@AB` depends on what ran before on BC: the answer stays.
     assert_eq!(bare_find_keyed("Code[10]", "Row.SetFilter(Id, '@AB');", "=").0, "DB:RecordNotFound");
+}
+
+/// corpus PR 3097, "GFS Key Find Form Tests"/CurrentKeyAndDirection: the key text lists the current key, then the primary
+/// key; the text with the search string lists the primary key alone.
+#[test]
+fn the_key_text_lists_the_current_key_before_the_primary_key() {
+    let filters = "Row.SetCurrentKey(\"Stored Code\"); Row.Ascending(false); Row.SetRange(Id, 55);";
+    for form in ["=", ">=", "<="] {
+        assert_eq!(
+            bare_find(filters, form).1,
+            "The BareKeyed does not exist. Identification fields and values: Stored Code='',Id='0'",
+            "{form}"
+        );
+    }
+    assert!(bare_find(filters, ">").1.ends_with("Identification fields and values:\\\\Id='0'"));
 }
 
 /// corpus PR 3097, "GFS Key Find Form Tests"/MarkedOnly_MatchingRow: a marked row that meets the stored filters raises the

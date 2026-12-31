@@ -613,8 +613,13 @@ impl Session {
     /// `No.='A'` style identification of a row's primary key. A key value whose format is not
     /// pinned refuses.
     pub(crate) fn identification(&self, t: &TableDef, fields: &[Value]) -> Result<String, Signal> {
+        self.identification_of(t, fields, &t.keys[0])
+    }
+
+    /// [`Self::identification`] over the fields `named`.
+    pub(crate) fn identification_of(&self, t: &TableDef, fields: &[Value], named: &[usize]) -> Result<String, Signal> {
         let mut parts = Vec::new();
-        for &i in &t.keys[0] {
+        for &i in named {
             let v = al_builtins::format::try_format(&fields[i], 0, 0, self).map_err(Signal::unsupported)?;
             // The field's caption names it (recordref-fieldref/recordref + records/lt-record-meta: `Code Caption='A1'`).
             parts.push(format!("{}='{}'", self.field_caption(t, i), v));

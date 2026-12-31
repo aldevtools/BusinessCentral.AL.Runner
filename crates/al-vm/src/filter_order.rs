@@ -181,6 +181,18 @@ pub(crate) fn bare_find<E>(
     Ok(Some(if fixed { answer } else { BareFind::IdZero }))
 }
 
+/// The fields the key text of such a Find names: the fields of the current key `keys[current]`, then the primary key
+/// (corpus PR 3097, "GFS Key Find Form Tests"/CurrentKeyAndDirection). A current key that shares a field with the primary
+/// key was not measured: the primary key alone, as before.
+pub(crate) fn key_text_fields(keys: &[Vec<usize>], current: usize) -> Vec<usize> {
+    let primary = &keys[0];
+    let shared = |f: &usize| primary.contains(f);
+    match keys.get(current) {
+        Some(key) if !key.iter().any(shared) => key.iter().chain(primary).copied().collect(),
+        _ => primary.clone(),
+    }
+}
+
 /// The name and field number a listing writes for the field `id` in place of its own: SystemRowVersion is `timestamp`,
 /// field number 0. `None` for every other field. Marks the pass.
 pub(crate) fn shown_row_version(id: u32) -> Option<(&'static str, u32)> {
