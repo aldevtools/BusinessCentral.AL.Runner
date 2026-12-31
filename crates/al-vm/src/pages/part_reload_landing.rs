@@ -261,16 +261,24 @@ impl Session {
         Ok(true)
     }
 
-    /// The parts of a host with OnFindRecord or OnNextRecord load again after its action as those of another host do (assumed:
-    /// `r3 A E r3 r5 r3 r1`, on the first line `A E r1 r3 r5 r1`). Main's answer, no load, stays for a part the rule does not
-    /// serve and for a link the action itself changed.
-    pub(super) fn load_parts_after_find_host_action(&mut self, host: &St) -> Result<(), Signal> {
-        let parts = host.borrow().parts.clone();
+    /// The parts of a host load again after an action whose own refresh does not read them (assumed):
+    /// - a host with OnFindRecord or OnNextRecord: `r3 A E r3 r5 r3 r1`, on the first line `A E r1 r3 r5 r1`;
+    /// - an action that ended with `Error('')` (`empty_error`), on every host: `r3 A r3 r5 r3 r1`. No cell has the first line.
+    ///
+    /// Main's answer, no load, stays for a part the rule does not serve and for a link the action itself changed.
+    pub(super) fn load_parts_after_action(&mut self, host: &St, empty_error: bool) -> Result<(), Signal> {
+        let parts = {
+            let h = host.borrow();
+            if !h.open || h.cursor != Cursor::Row || h.draft {
+                return Ok(());
+            }
+            h.parts.clone()
+        };
         for (control, child) in &parts {
             let Some(held) = self.part_held_line(host, *control, child)? else {
                 continue;
             };
-            if self.part_needs_a_further_load(child)? {
+            if self.part_needs_a_further_load(child)? || empty_error && self.part_on_later_row(child)?.is_none() {
                 continue;
             }
             let served = match self.link_changed(host, *control, child)? {
@@ -282,7 +290,10 @@ impl Session {
                 }
             };
             if served {
-                assume(Assumption::SubformKeepsShownLine);
+                // The line stays the shown one, so without a row trigger of the part nothing shows that it loaded.
+                if self.has_row_trigger(child) {
+                    assume(Assumption::SubformKeepsShownLine);
+                }
                 self.sync_part(host, *control, child)?;
             }
         }

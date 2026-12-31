@@ -555,7 +555,7 @@ pub struct PageState {
     /// The part read its line before the host action that runs now, so `CurrPage.Update` in that action is served
     /// (`part_host_update.rs`); cleared as the action ends.
     pub read_before_host_action: bool,
-    /// The save of an unsaved edit before an action with OnAction refreshes this page: a part that keeps its line reads
+    /// The save of an unsaved edit before an action that runs a trigger refreshes this page: a part that keeps its line reads
     /// nothing then (`part_reload_landing.rs` `part_stays_over_action_save`).
     pub saving_before_action: bool,
     /// The link filters the save before the running host action gave the part, when they are not those of its rows

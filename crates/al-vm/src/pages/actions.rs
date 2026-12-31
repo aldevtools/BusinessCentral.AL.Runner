@@ -898,8 +898,8 @@ impl Session {
         }
     }
 
-    /// Saves the edit before an action (`on_action`: one with an OnAction trigger) and refreshes the page.
-    fn save_edit_and_refresh(&mut self, st: &St, on_action: bool) -> Result<(), Signal> {
+    /// Saves the edit before an action (`runs_trigger`: one that runs an action trigger of the page or of a page extension) and refreshes the page.
+    fn save_edit_and_refresh(&mut self, st: &St, runs_trigger: bool) -> Result<(), Signal> {
         // On a Document page this save runs the host's CaptionClass expressions and not the part's
         // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
         let doc = st.borrow().host.is_none()
@@ -909,7 +909,7 @@ impl Session {
             st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
         }
         self.save_edit_before_action_read(st)?;
-        st.borrow_mut().saving_before_action = on_action;
+        st.borrow_mut().saving_before_action = runs_trigger;
         let r = self.run_refresh(st);
         st.borrow_mut().saving_before_action = false;
         if doc {
@@ -1006,10 +1006,15 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && !dirty_reread_only
         {
-            let on_action = page_of(&engine, st).controls[idx].run_object.is_none()
-                && page_of(&engine, st).controls[idx].trigger("onaction").is_some();
-            self.save_edit_and_refresh(st, on_action)?;
+            let runs_trigger = page_of(&engine, st).controls[idx].run_object.is_none()
+                && (page_of(&engine, st).controls[idx].trigger("onaction").is_some()
+                    || !self.ext_action_triggers(st, idx, "onbeforeaction").is_empty()
+                    || !self.ext_after_action(st, idx).is_empty());
+            self.save_edit_and_refresh(st, runs_trigger)?;
             st.borrow_mut().refresh.cancel();
+        }
+        if was_dirty {
+            self.note_links_saved_before_action(st)?;
         }
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
             self.filter_line_reload_after_error(st)?;
@@ -1043,9 +1048,6 @@ impl Session {
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
-            if was_dirty {
-                self.note_links_saved_before_action(st)?;
-            }
             self.read_later_part_rows_before_action(st, true)?;
         }
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
@@ -1217,6 +1219,9 @@ impl Session {
             };
             if matches!(r, Err(Signal::Error(_))) && empty == Some(EmptyShape::FilterLine) {
                 self.filter_line_action_failed(st)?;
+            }
+            if matches!(&r, Err(Signal::Error(e)) if e.message.is_empty()) {
+                self.load_parts_after_action(st, true)?;
             }
             r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
             self.page_code_ran(st)?;
@@ -1428,7 +1433,7 @@ impl Session {
                         && (self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"));
                 self.run_refresh(st)?;
                 if !reads_parts {
-                    self.load_parts_after_find_host_action(st)?;
+                    self.load_parts_after_action(st, false)?;
                 }
             }
             // The read again from the other row is pinned only through `read_list_again_from_row`; a list that read itself in
