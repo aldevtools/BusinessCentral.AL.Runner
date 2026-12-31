@@ -1411,16 +1411,25 @@ fn a_dotnet_call_beside_another_builds_folder_flags_the_test() {
         let dll = dir.path().join("AlDotNetSidecar.dll");
         std::fs::write(&dll, b"").unwrap();
         let frame = |reply: String| format!("printf '\\{:03o}\\000\\000\\000'\nprintf '%s' '{reply}'", reply.len());
-        let script = [
+        let mut script = vec![
             "if [ \"$1\" = \"--list-runtimes\" ]; then printf 'Microsoft.NETCore.App 10.0.13 [/x]\\n'; exit 0; fi"
                 .to_string(),
             frame(format!(
                 r#"{{"id":1,"ok":true,"value":{{"protocol":{PROTOCOL},"compatible":true,"major":10}}}}"#
             )),
-            frame(r#"{"id":2,"ok":false,"kind":"refused","message":"m"}"#.to_string()),
-            "sleep 2".to_string(),
-        ]
-        .join("\n");
+        ];
+        // With a folder to probe, the start asks for the probe before the first call.
+        let call = if other_build_dir.is_some() {
+            script.push(frame(r#"{"id":2,"ok":true,"value":null}"#.to_string()));
+            3
+        } else {
+            2
+        };
+        script.push(frame(format!(
+            r#"{{"id":{call},"ok":false,"kind":"refused","reason":"m"}}"#
+        )));
+        script.push("sleep 2".to_string());
+        let script = script.join("\n");
         let tier = Arc::new(al_deps::service_tier::ServiceTier::new(
             al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
             cache.path(),
@@ -1437,7 +1446,8 @@ fn a_dotnet_call_beside_another_builds_folder_flags_the_test() {
         });
         let mut sess = h.open_session(&DotNetSessionConfig::default());
         clear_hits();
-        let _ = sess.invoke(st("System.Convert"), "ToInt32", vec![s("1")]);
+        // The call reaches the sidecar: the fake's own reply comes back.
+        assert_eq!(refused(sess.invoke(st("System.Convert"), "ToInt32", vec![s("1")])), "m");
         assert_eq!(marked(Assumption::VersionInheritsNearestMeasured), flagged);
         sess.close();
     }

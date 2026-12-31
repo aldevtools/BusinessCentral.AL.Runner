@@ -107,19 +107,19 @@ fn the_reported_build_takes_the_oldest_measured_build_of_its_major() {
     assert_falls_back(&out, "28.0.46665.47126", "28.0.46665.55698", 8);
 }
 
-/// A build of the same minor, extracted or cached, is nearer than any build of another minor.
+/// A build of the same line (third number), extracted or cached, is nearer than any build of another line.
 #[test]
-fn a_known_build_of_the_same_minor_is_taken_first() {
+fn a_known_build_of_the_same_line_is_taken_first() {
     for cached in [false, true] {
         let root = tempfile::tempdir().unwrap();
         if cached {
-            runtime_config(&root.path().join("cache/artifacts/29.1.100.1/service"), "8.0.0");
+            runtime_config(&root.path().join("cache/artifacts/29.1.57326.1/service"), "8.0.0");
         } else {
-            extracted(root.path(), "29.1.100.1", "8.0.0");
+            extracted(root.path(), "29.1.57326.1", "8.0.0");
         }
-        extracted(root.path(), "29.2.9.9", "10.0.0");
+        extracted(root.path(), "29.1.100.1", "10.0.0");
         let out = run(root.path(), &["--bc-version", NAMED]);
-        assert_falls_back(&out, NAMED, "29.1.100.1", 8);
+        assert_falls_back(&out, NAMED, "29.1.57326.1", 8);
     }
 }
 
