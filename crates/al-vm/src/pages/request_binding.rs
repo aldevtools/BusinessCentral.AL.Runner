@@ -194,9 +194,13 @@ impl Session {
     pub(super) fn table_field_properties_act(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
-        !(self.sourceless_request_page(st)
+        let skipped = self.sourceless_request_page(st)
             && place_of(&engine.program, st.borrow().object as usize, ctl)
-                .is_some_and(|(place, _)| matches!(place.part, Part::Field(_))))
+                .is_some_and(|(place, _)| matches!(place.part, Part::Field(_)));
+        if skipped {
+            assume(Assumption::RequestPageControlBinding);
+        }
+        !skipped
     }
 
     /// Whether `AssertEquals` of a text on the Code control `idx` compares the letter case: 'abc' against 'ABC' fails on a
