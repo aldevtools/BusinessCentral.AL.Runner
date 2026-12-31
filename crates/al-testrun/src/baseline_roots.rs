@@ -408,7 +408,9 @@ impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
         let roots: Vec<_> = (self.from..self.to)
             .filter(|&k| self.run.lowered.program.objects[self.run.roots[k].0].app == app)
             .collect();
+        session.set_dependency_install_session(Some(app));
         self.run.run_app(session, &roots, true);
+        session.set_dependency_install_session(None);
     }
 }
 

@@ -86,8 +86,9 @@ impl Session {
         (self.call_stack.len(), self.call_stack.last().map_or(0, |f| f.serial))
     }
 
-    /// Every fact the cells share: the host's session (no install session id), a company open, a partner app's table,
-    /// its setup not asked yet, no subscriber of the events in [`UNSUBSCRIBED`].
+    /// Every fact the cells share: the host's session (or a dependency app's install session, which kept the host's id
+    /// until it got its own), a company open, a partner app's table, its setup not asked yet, no subscriber of the events
+    /// in [`UNSUBSCRIBED`].
     fn measured_ask_shape(&self, table: usize) -> bool {
         // The cheap facts first: most Inserts are of a table already asked.
         let program = &self.engine.program;
@@ -99,7 +100,7 @@ impl Session {
         let events = &self.engine.events;
         let unsubscribed = || UNSUBSCRIBED.iter().all(|e| !events.is_subscribed(events.global_key, e));
         !self.events.global_setups.contains_key(&table)
-            && self.session_id_override.is_none()
+            && self.in_host_or_dependency_install_session()
             && !self.cx.company.is_empty()
             && partner()
             && unsubscribed()

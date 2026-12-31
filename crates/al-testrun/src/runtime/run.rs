@@ -317,6 +317,14 @@ fn open_company(
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
+    if crate::partner_login::login_storage_unsettled(steps.lowered, session) {
+        aside(|| {
+            let once_more = |data: &al_vm::Baseline| {
+                fresh_login(start, data, skipped_installs, scratch, after_refusal).map(|(session, _)| session)
+            };
+            super::login_settled::settle(steps.lowered, session, once_more)
+        })?;
+    }
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
@@ -327,8 +335,7 @@ fn open_company(
 }
 
 /// `held_login::against_fresh` of `session`, which took the held login `held` from its image and noted `wrote` of it, and
-/// a login of its own on the data it holds now ([`fresh_login`]). The marks of this thread and the thread-locals the
-/// session keeps in step with its state (al-vm `ThreadFollows`) are as before: none of the work is the session's.
+/// a login of its own on the data it holds now ([`fresh_login`]), [`aside`].
 fn against_fresh_login(
     start: &Start,
     session: &mut Session,
@@ -338,14 +345,22 @@ fn against_fresh_login(
     scratch: &Scratch,
     after_refusal: bool,
 ) -> held_login::AgainstFresh {
+    aside(|| {
+        let data = session.capture_baseline();
+        let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
+        held_login::against_fresh(session, held, wrote, fresh)
+    })
+}
+
+/// Runs `work`, which runs other sessions on this thread. The marks of the thread and the thread-locals the session keeps
+/// in step with its state (al-vm `ThreadFollows`) are as before: none of the work is the session's.
+fn aside<T>(work: impl FnOnce() -> T) -> T {
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
-    let data = session.capture_baseline();
-    let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
-    let against = held_login::against_fresh(session, held, wrote, fresh);
+    let done = work();
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);
     follows.put_back();
-    against
+    done
 }
 
 /// A new session on `data`, the data a session that took the held login's session state from its image starts from,

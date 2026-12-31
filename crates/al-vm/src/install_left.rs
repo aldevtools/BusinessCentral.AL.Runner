@@ -114,6 +114,7 @@ impl Session {
             isolated_set_in_test: _,
             // Carried in InstallLeft.
             isolated_written_in_codeunit: _,
+            login_storage: _,
             // Checked (`not_as_new_why`): nothing is noted before a test codeunit's first test
             // (`begin_codeunit_row_locks`).
             row_locks: _,

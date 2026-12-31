@@ -55,6 +55,10 @@ impl Session {
             }
             return Ok(WorkerSees::Stored);
         }
+        // What a partner login left and the test did not set since (`login_left_storage.rs`).
+        if !written_in_test && self.worker_reads_login_storage(slot) {
+            return Ok(WorkerSees::Stored);
+        }
         if !written_in_test && !self.isolated_written_in_codeunit.contains(slot) {
             return unsupported(
                 "IsolatedStorage read in a page background task of a key the test codeunit did not write (not pinned)",

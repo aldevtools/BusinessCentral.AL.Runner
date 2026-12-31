@@ -1,0 +1,3 @@
+# key	entry
+LIC Uses Storage::Test_Copy5_OtherKeyHoldsTheLoginValue	ASSUMED company-open-pending-transaction,partner-login-isolated-storage,ran-after-refused-step
+LIC Uses Storage::Test_Copy7_KeyCopiedAtOpenByCompanyTriggers	ASSUMED company-open-pending-transaction,partner-login-isolated-storage,ran-after-refused-step

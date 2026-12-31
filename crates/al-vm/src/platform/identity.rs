@@ -58,9 +58,10 @@ fn session_unique_id(session_id: i32) -> [u8; 16] {
     g
 }
 
-pub(super) fn session_row(t: &TableDef, i: &Ident) -> Row {
+/// The session's own row; `session_id` is `Providers::session_id`.
+pub(super) fn session_row(t: &TableDef, i: &Ident, session_id: i32) -> Row {
     let mut r = blank(t);
-    set!(r, t, 1, Value::Integer(i.session_id));
+    set!(r, t, 1, Value::Integer(session_id));
     set!(r, t, 2, Value::Text(i.user_id.clone().into()));
     set!(r, t, 3, Value::Boolean(true));
     set!(r, t, 5, Value::Time(i.login_millis.rem_euclid(MS_PER_DAY) + 1));
@@ -87,11 +88,12 @@ pub(super) fn session_row(t: &TableDef, i: &Ident) -> Row {
     r
 }
 
-pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
+/// The session's own row; `session_id` is `Providers::session_id`.
+pub(super) fn active_session_row(t: &TableDef, i: &Ident, session_id: i32) -> Row {
     let mut r = blank(t);
     set!(r, t, 1, Value::Guid(i.user_sid));
     set!(r, t, 2, Value::Integer(i.instance_id));
-    set!(r, t, 3, Value::Integer(i.session_id));
+    set!(r, t, 3, Value::Integer(session_id));
     // "Server Computer Name" is not blank; only its shape is pinned (corpus:"Probe Active Session Host").
     set!(r, t, 4, Value::Text(SERVER_INSTANCE_NAME.into()));
     set!(r, t, 5, Value::Text(i.host_name.clone().into()));
@@ -99,7 +101,7 @@ pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
     set!(r, t, 7, option(t, 7, client_type_ordinal(i.client_type).0));
     set!(r, t, 9, crate::hostvalues::datetime_of_unix_millis(i.login_millis));
     set!(r, t, 10, Value::Text(DATABASE_NAME.into()));
-    set!(r, t, 11, Value::Guid(session_unique_id(i.session_id)));
+    set!(r, t, 11, Value::Guid(session_unique_id(session_id)));
     r
 }
 

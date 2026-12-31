@@ -270,6 +270,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         install_view,
         // `Session::set_install_scope`, off again once install code ended.
         install_scope: _,
+        // `Session::set_dependency_install_session`, none again once the install of a dependency app ended.
+        dependency_install: _,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it
         // is what the run's session flags make it in a new session.
         no_client_test_session: _,

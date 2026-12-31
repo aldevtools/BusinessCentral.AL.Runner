@@ -1,0 +1,8 @@
+# axis	kind	values
+# gate: al-vm/src/login_left_storage.rs, note_login_storage_read
+entry read	cells	not changed by the login|set by the test after the login
+call on a left entry	cells	Set|SetEncrypted
+scope of the entry	rule
+value an earlier test wrote, read in a page background task	rule
+isolation between that test and the task	cells	Codeunit|Function
+login made the value from the earlier one	cells	no

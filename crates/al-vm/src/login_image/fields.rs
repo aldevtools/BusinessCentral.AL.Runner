@@ -96,6 +96,7 @@ canon_by_debug!(
     crate::blob_transfer::Sources,
     crate::EncryptionKey,
     crate::HeldLogins,
+    crate::login_left_storage::LoginStorage,
     crate::records::blob_saves::BlobSaves,
     crate::records::demo_written::DemoWritten,
     crate::tables::SessionMarks,

@@ -1435,6 +1435,7 @@ mod login_memo_tests;
 mod login_reads_tests;
 #[cfg(test)]
 mod login_replay_tests;
+mod login_settled;
 #[cfg(test)]
 mod login_start_tests;
 #[cfg(test)]

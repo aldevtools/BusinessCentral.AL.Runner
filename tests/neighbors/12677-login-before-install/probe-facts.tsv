@@ -1,0 +1,9 @@
+# axis	value	cell
+entry read	not changed by the login	corpus:"LT EnT Isolated Storage"/Get_Missing
+entry read	set by the test after the login	corpus:"LT EnT Isolated Storage"/Overwrite_And_Delete
+entry read	left by the login	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest
+call on a left entry	Set	corpus:"LT EnT Isolated Storage"/Overwrite_And_Delete
+call on a left entry	SetEncrypted	corpus:"LT ISO SecretText"/SetEncrypted_EmptySecretText_AndOverwrite
+call on a left entry	Get	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest
+call on a left entry	Contains	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest
+call on a left entry	Delete	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_DeleteAndSetOver

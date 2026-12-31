@@ -1,0 +1,6 @@
+# key	entry
+LCR Count::Test_Settled1_Mode	ASSUMED partner-login-isolated-storage
+LCR Count::Test_Settled2_FixedAndInit	ASSUMED partner-login-isolated-storage
+LCR Count::Test_Settled3_HasTheCount	ASSUMED partner-login-isolated-storage
+LCR Count::Test_Settled4_TheTestsOwnCount	ASSUMED partner-login-isolated-storage
+LCR Count::Test_Counted5_ToggleOfTheTest	ASSUMED partner-login-isolated-storage

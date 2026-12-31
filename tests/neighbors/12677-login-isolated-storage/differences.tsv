@@ -1,0 +1,24 @@
+# key	entry
+LIS CodeunitRun Id::Test_CodeunitRunRunTimeId_NeverReads	PINNED corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode tests run after a partner OnAfterLogin subscriber; this one reads no isolated storage
+LIS FieldRef Validate::Test_FieldRefValidate_NeverReads	PINNED corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode tests run after a partner OnAfterLogin subscriber; this one reads no isolated storage
+LIS PageRun Zero::Test_PageRunZero_NeverReads	PINNED corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode tests run after a partner OnAfterLogin subscriber; this one reads no isolated storage
+LIS RecordRef Modify::Test_RecordRefModify_NeverReads	PINNED corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode tests run after a partner OnAfterLogin subscriber; this one reads no isolated storage
+LIS ReportSaveAs Id::Test_ReportSaveAsRunTimeId_NeverReads	PINNED corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode tests run after a partner OnAfterLogin subscriber; this one reads no isolated storage
+LIS RunModal Id::Test_PageRunModalRunTimeId_NeverReads	PINNED corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode tests run after a partner OnAfterLogin subscriber; this one reads no isolated storage
+LIS Reads::Test_ReadOtherKey	PINNED corpus:"LT EnT Isolated Storage"/Get_Missing a key the login did not write
+LIS Reads::Test_ReadCompanyScope	PINNED corpus:"LT EnT Isolated Storage"/Get_Missing a scope the login did not write
+LIS Isolation Codeunit::Test_Codeunit1_Set	PINNED corpus:"LT EnT Isolated Storage"/SetGet_DefaultScope a Set over the login's key, nothing read
+LIS Reads::Test_ReadChangedKey	ASSUMED partner-login-isolated-storage
+LIS Reads::Test_ContainsChangedKey	ASSUMED partner-login-isolated-storage
+LIS Reads::Test_DeleteChangedKey	ASSUMED partner-login-isolated-storage
+LIS Commit Rollback::Test_SetCommitRollbackRead	ASSUMED partner-login-isolated-storage
+LIS Set Then Read::Test_SetThenRead	ASSUMED partner-login-isolated-storage
+LIS Encrypted Then Read::Test_SetEncryptedThenRead	ASSUMED isolated-storage-overwrite-tx,partner-login-isolated-storage
+LIS Rollback::Test_SetRollbackRead	ASSUMED partner-login-isolated-storage
+LIS Assert Error::Test_AssertErrorGoesBackToLogin	ASSUMED partner-login-isolated-storage
+LIS Isolation Function::Test_Function1_Delete	ASSUMED partner-login-isolated-storage
+LIS Isolation Function::Test_Function2_NextTest	ASSUMED partner-login-isolated-storage
+LIS Isolation Codeunit::Test_Codeunit2_NextTest	ASSUMED partner-login-isolated-storage
+LIS Isolation Codeunit Next::Test_NextCodeunitReadsLogin	ASSUMED partner-login-isolated-storage
+LIS Background Task::Test_BackgroundTaskReads	ASSUMED partner-login-isolated-storage
+LIS Started Session::Test_StartedSessionReads	PINNED corpus:"LT P94 Session Start" StartSession is not allowed under this test isolation
