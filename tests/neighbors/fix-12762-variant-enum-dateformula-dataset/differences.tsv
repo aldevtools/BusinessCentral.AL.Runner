@@ -1,0 +1,18 @@
+# key	entry
+N12762 Dataset Tests::Static_ControlCharacter	ASSUMED report-dataset-control-characters (corpus PR 3166)
+N12762 Dataset Tests::Variable_ControlCharacter	ASSUMED report-dataset-control-characters (corpus PR 3166)
+N12762 Dataset Tests::Variable_LineBreak	ASSUMED report-dataset-control-characters (corpus PR 3166)
+N12762 Dataset Tests::Variable_OwnFieldLineBreak	ASSUMED report-dataset-control-characters (corpus PR 3166)
+N12762 Dataset Tests::Static_OwnFieldLineBreak	PINNED corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf main only carried the flag of an earlier refused test
+N12762 Filter Tests::OptionVariant_CaptionIsName	ASSUMED held-value-record-filter-text,ran-after-refused-step (corpus PR 3166)
+N12762 Filter Tests::SetFilter_Placeholder	ASSUMED held-value-record-filter-text (corpus PR 3166)
+N12762 Filter Tests::SetFilter_TextAndPlaceholder	ASSUMED held-value-record-filter-text (corpus PR 3166)
+N12762 Filter Tests::SetRange_CaptionIsName	ASSUMED held-value-record-filter-text (corpus PR 3166)
+N12762 Filter Tests::TranslatedApp_German	ASSUMED held-value-record-filter-text,ran-after-refused-step (corpus PR 3166)
+N12762 Formula Tests::CalcDate_SignWithoutBrackets	ASSUMED date-formula-sign-only-texts,ran-after-refused-step (corpus PR 3166)
+N12762 Formula Tests::Evaluate_NumberNine	ASSUMED date-formula-sign-only-texts (corpus PR 3166)
+N12762 Formula Tests::Evaluate_PinnedPlus	ASSUMED date-formula-sign-only-texts,ran-after-refused-step (corpus PR 3166)
+N12762 Formula Tests::Evaluate_RecordField	ASSUMED date-formula-sign-only-texts,ran-after-refused-step (corpus PR 3166)
+N12762 Formula Tests::Evaluate_Statement	ASSUMED date-formula-sign-only-texts (corpus PR 3166)
+N12762 Formula Tests::Evaluate_Used	ASSUMED date-formula-sign-only-texts (corpus PR 3166)
+N12762 Formula Tests::German1D_Used_ErrorRead	ASSUMED date-formula-sign-only-texts,ran-after-refused-step (corpus PR 3166)

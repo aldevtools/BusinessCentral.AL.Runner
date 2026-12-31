@@ -4,6 +4,7 @@
 
 use crate::assumptions::{Assumption, HitBits, assume};
 use crate::native::{Ctx, Signal, raise};
+use crate::datefns::Evaluated;
 use crate::value::Value;
 
 const ID: Assumption = Assumption::DateFormulaSignOnlyTexts;
@@ -47,8 +48,15 @@ pub(crate) fn evaluate(c: &mut dyn Ctx, text: &str, number: i64) -> Option<Resul
         }
         None => return None,
     };
-    // `1D` with its result used answered false before, so only a reader of the last error takes this answer.
-    let kept_answer = used && number == 0 && text == "1D" && language == 1031;
+    // What the grammar alone answers. Where it already gives this error, it keeps the call, unmarked. Where it already
+    // answered false, only a reader of the last error takes this answer.
+    let grammar = crate::date_formula_language::evaluate(text, language, number, used);
+    match &grammar {
+        Err(Signal::Error(e)) if e.message == message => return None,
+        Ok(Evaluated::Rejected(Some(m)) | Evaluated::Failed(m)) if *m == message => return None,
+        _ => {}
+    }
+    let kept_answer = used && matches!(grammar, Ok(Evaluated::Rejected(_) | Evaluated::Failed(_)));
     Some(match raise::<Value>(&message, "Evaluate") {
         Err(Signal::Error(mut e)) if used => {
             if kept_answer {
@@ -73,6 +81,10 @@ pub(crate) fn calcdate(text: &str, language: i32) -> Option<Result<Value, Signal
         (english_unit_in_german(text, language) && text == "-1D")
             .then(|| crate::date_formula_language::german_unit_missing(text))
     })?;
+    // `<->` and `<+>` raise this text from the grammar already (corpus:"LT P131 CalcDate"/P131_CalcDate_OneBracket).
+    if matches!(super::parse_formula(text), Err(Signal::Error(e)) if e.message == message) {
+        return None;
+    }
     assume(ID);
     Some(raise(message, "Evaluate"))
 }
