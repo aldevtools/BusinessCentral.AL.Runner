@@ -605,7 +605,7 @@ impl Session {
     }
 
     /// The parts of `host` with a source table: a part without one has no rows to read again.
-    fn shown_and_hidden_parts(&self, host: &St) -> Vec<(usize, St)> {
+    pub(super) fn shown_and_hidden_parts(&self, host: &St) -> Vec<(usize, St)> {
         let h = host.borrow();
         let parts = h.parts.iter().chain(h.hidden_parts.iter());
         parts.filter(|(_, part)| self.has_source(part)).cloned().collect()

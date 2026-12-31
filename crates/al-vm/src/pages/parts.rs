@@ -1306,6 +1306,7 @@ impl Session {
             s.focus_in_row = false;
             s.refused = false;
             s.pending = None;
+            s.update_reread_no_row = false;
         }
         self.part_rec_back_to_open_row(host, control, child, open_row)?;
         let mode = child.borrow().mode;

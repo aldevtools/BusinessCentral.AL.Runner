@@ -255,6 +255,8 @@ impl Session {
                 // A part's read again after its own CurrPage.Update(true) (`part_refresh_find_forward.rs`, al-runner issue 7820),
                 // or its first read after its host moved its Rec (`host_moved_part_rec.rs`, al-runner issue 10668).
                 "=>"
+            } else if std::mem::take(&mut st.borrow_mut().find_first_after_no_row) {
+                "-"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
             } else {

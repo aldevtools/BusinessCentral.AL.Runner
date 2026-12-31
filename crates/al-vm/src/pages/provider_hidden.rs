@@ -337,13 +337,14 @@ impl Session {
     /// one in FactBoxes has no new line on BC (corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `detail-row()`;
     /// the other shapes: assumption provider-empty-shows-no-row).
     pub(super) fn provider_passes(&self, host: &St, control: usize, st: &St) -> ProviderPass {
-        let (cursor, mode, started_or_typed) = {
+        let (cursor, mode, started_or_typed, reread_no_row) = {
             let s = st.borrow();
-            (s.cursor, s.mode, s.dirty || !s.placeholder_line)
+            (s.cursor, s.mode, s.dirty || !s.placeholder_line, s.update_reread_no_row)
         };
         if cursor == Cursor::Row || (cursor == Cursor::NewLine && started_or_typed) {
             ProviderPass::Row
-        } else if !page_of(&self.engine(), host).controls[control].factbox
+        } else if !reread_no_row
+            && !page_of(&self.engine(), host).controls[control].factbox
             && mode != PageMode::View
             && !self.says_editable_false(st)
             && self.has_repeater(st)

@@ -344,6 +344,12 @@ impl Session {
             }
             return Ok(());
         }
+        self.read_rows_around_found(child, other_key)
+    }
+
+    /// The rest of `read_part_from_its_row`, from the row OnFindRecord found.
+    pub(super) fn read_rows_around_found(&mut self, child: &St, other_key: bool) -> Result<(), Signal> {
+        let rec = self.page_rec(child);
         child.borrow_mut().cursor = Cursor::Row;
         let mut rows = vec![self.read_window_row(child)?];
         let mut eof = true;
