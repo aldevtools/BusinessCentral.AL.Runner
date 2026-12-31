@@ -5941,7 +5941,7 @@ codeunit 50111 "EE Plain Sub" {
 /// al-runner #8060, object facts corpus PR 1412 holds by one value each: a table of no TableType (ExtensionEventSubscriptionRows.al
 /// :14-24), a Card page (:26-29), a ProcessingOnly report (:41-44), local event procedures (:52-94), subscriber codeunits without
 /// Subtype or SingleInstance (:96-150), and the event's name as declared. A Temporary table, a Worksheet page, a report that is not
-/// ProcessingOnly, an event procedure that is not local, a SingleInstance or Test subscriber codeunit and a subscriber that
+/// ProcessingOnly, a SingleInstance or Test subscriber codeunit and a subscriber that
 /// writes the name in other case keep main's refusal.
 #[test]
 fn extension_event_subscription_row_of_unmeasured_objects_stays_refused() {
@@ -5955,16 +5955,12 @@ pageextension 50201 "EE List Ext" extends "EE List" {
 report 50202 "EE Printed" { dataset { dataitem(I; Integer) { } } }
 reportextension 50202 "EE Printed Ext" extends "EE Printed" {
   [IntegrationEvent(false, false)] local procedure OnPrintedExtEvent(Code: Code[10]) begin end; }
-tableextension 50203 "EE Row Public Ext" extends "EE Row" {
-  [IntegrationEvent(false, false)] procedure OnPublicExtEvent(Code: Code[10]) begin end; }
 codeunit 50201 "EE Temp Sub" {
   [EventSubscriber(ObjectType::Table, Database::"EE Temp", 'OnTempExtEvent', '', false, false)] local procedure OnTemp(Code: Code[10]) begin end; }
 codeunit 50202 "EE List Sub" {
   [EventSubscriber(ObjectType::Page, Page::"EE List", 'OnListExtEvent', '', false, false)] local procedure OnList(Code: Code[10]) begin end; }
 codeunit 50203 "EE Printed Sub" {
   [EventSubscriber(ObjectType::Report, Report::"EE Printed", 'OnPrintedExtEvent', '', false, false)] local procedure OnPrinted(Code: Code[10]) begin end; }
-codeunit 50204 "EE Public Sub" {
-  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnPublicExtEvent', '', false, false)] local procedure OnPublic(Code: Code[10]) begin end; }
 codeunit 50205 "EE Single Sub" { SingleInstance = true;
   [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnSingle(Code: Code[10]) begin end; }
 codeunit 50206 "EE Test Sub" { Subtype = Test;
@@ -5972,7 +5968,8 @@ codeunit 50206 "EE Test Sub" { Subtype = Test;
 codeunit 50207 "EE Case Sub" {
   [EventSubscriber(ObjectType::Table, Database::"EE Row", 'ontableextevent', '', false, false)] local procedure OnCase(Code: Code[10]) begin end; }
 "#;
-    let tests = (50201..=50207)
+    let tests = [50201, 50202, 50203, 50205, 50206, 50207]
+        .into_iter()
         .map(|id| {
             format!(
                 "  [Test] procedure Sub{id}() var E: Record \"Event Subscription\"; begin E.SetRange(\"Subscriber Codeunit ID\", {id}); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end;\n"
@@ -5981,7 +5978,7 @@ codeunit 50207 "EE Case Sub" {
         .collect::<String>();
     let src = format!("{EXT_EVENT_OBJECTS}{objects}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
     let out = ext_event_outcomes(&src, None);
-    assert_eq!(out.len(), 7);
+    assert_eq!(out.len(), 6);
     assert_refused(&out);
 }
 
@@ -6009,9 +6006,8 @@ codeunit 50000 "T" {{ Subtype = Test;
 }
 
 /// al-runner #8060, neighbors of the measured cells keep main's refusal, also for a filter on Active: an integration event with
-/// GlobalVarAccess, a business event with IncludeSender, an internal event, a subscriber with one Skip flag true, a manual
-/// subscriber to a page extension's event, a page extension of a page of another app with both Skip flags false, and a
-/// subscriber in another app than the extension.
+/// GlobalVarAccess, a business event with IncludeSender, an `[InternalEvent]`, a subscriber with one Skip flag true and a
+/// manual subscriber to a page extension's event.
 #[test]
 fn extension_event_subscription_row_outside_the_measured_cells_stays_refused() {
     let subs = r#"
@@ -6035,22 +6031,96 @@ codeunit 50105 "EE Manual Page Sub" { EventSubscriberInstance = Manual;
         .collect::<String>();
     let src = format!("{EXT_EVENT_OBJECTS}{subs}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
     assert_refused(&ext_event_outcomes(&src, None));
-    // A page extension of a page of another app, both flags false; a subscriber in another app than the table extension (the
-    // table and its extension in the dependency).
+}
+
+/// al-runner #8557: the access modifier, IncludeSender, the subscriber's app and the base object's app do not change the row
+/// (corpus PR 2787). The table and report extensions are in the dependency, the subscribers in the main app; the page
+/// extension is in the main app, over a page of the dependency. A report extension stays refused.
+#[test]
+fn extension_event_subscription_row_of_a_subscriber_in_another_app() {
     let dep = r#"table 50100 "EE Row" { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { Clustered = true; } } }
 page 50100 "EE Card" { PageType = Card; SourceTable = "EE Row"; layout { area(Content) { field(Code; Rec.Code) { } } } }
+report 50100 "EE Report" { ProcessingOnly = true; dataset { dataitem(I; Integer) { } } }
 tableextension 50120 "EE Row Ext" extends "EE Row" {
-  [IntegrationEvent(false, false)] local procedure OnTableExtEvent(Code: Code[10]) begin end; }"#;
-    let main = r#"pageextension 50150 "EE Card Ext" extends "EE Card" {
-  [IntegrationEvent(false, false)] local procedure OnPageExtEvent(Code: Code[10]) begin end; }
-codeunit 50151 "EE Other App Sub" {
-  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnInt(Code: Code[10]) begin end; }
-codeunit 50152 "EE Flags False Sub" {
-  [EventSubscriber(ObjectType::Page, Page::"EE Card", 'OnPageExtEvent', '', false, false)] local procedure OnPageExt(Code: Code[10]) begin end; }
-codeunit 50000 "T" { Subtype = Test;
-  [Test] procedure PageFlagsFalse() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50152); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end;
-  [Test] procedure SubscriberInOtherApp() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50151); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end; }"#;
-    assert_refused(&ext_event_outcomes(main, Some(dep)));
+  [IntegrationEvent(true, false)] internal procedure OnInternalSender(Code: Code[10]) begin end;
+  [IntegrationEvent(false, false)] procedure OnPublicEvent(Code: Code[10]) begin end;
+  [BusinessEvent(false)] local procedure OnBusinessEvent(Code: Code[10]) begin end; }
+reportextension 50120 "EE Report Ext" extends "EE Report" {
+  [IntegrationEvent(false, false)] local procedure OnReportExtEvent(Code: Code[10]) begin end; }"#;
+    let row = |kind: &str, object: &str, id: u32, event: &str| {
+        format!("{kind};{object};{id};{event};Yes;;Static-Automatic;0")
+    };
+    let main = format!(
+        r#"pageextension 50120 "EE Card Ext" extends "EE Card" {{
+  [IntegrationEvent(false, false)] internal procedure OnCardEvent(Code: Code[10]) begin end; }}
+codeunit 50151 "EE Other App Sub" {{
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnInternalSender', '', false, false)] local procedure OnSender(var Sender: Record "EE Row"; Code: Code[10]) begin end;
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnPublicEvent', '', true, true)] local procedure OnPub(Code: Code[10]) begin end;
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnBusinessEvent', '', false, false)] local procedure OnBusiness(Code: Code[10]) begin end; }}
+codeunit 50152 "EE Card Sub" {{
+  [EventSubscriber(ObjectType::Page, Page::"EE Card", 'OnCardEvent', '', false, false)] local procedure OnCard(Code: Code[10]) begin end; }}
+codeunit 50153 "EE Report Sub" {{
+  [EventSubscriber(ObjectType::Report, Report::"EE Report", 'OnReportExtEvent', '', false, false)] local procedure OnReport(Code: Code[10]) begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+{}{}{}  [Test] procedure ReportExt() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50153); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end; }}"#,
+        ext_event_row_test(
+            "InternalSender",
+            50151,
+            "OnSender",
+            &row("Integration", "Table", 50100, "OnInternalSender"),
+            Some(3)
+        ),
+        ext_event_row_test(
+            "Business",
+            50151,
+            "OnBusiness",
+            &row("Business", "Table", 50100, "OnBusinessEvent"),
+            None
+        ),
+        ext_event_row_test(
+            "Card",
+            50152,
+            "OnCard",
+            &row("Integration", "Page", 50100, "OnCardEvent"),
+            Some(1)
+        ),
+    );
+    let out = ext_event_hits(&main, Some(dep));
+    assert_eq!(out.len(), 4);
+    for (n, o, ids) in out {
+        if n == "ReportExt" {
+            assert!(matches!(o, Outcome::NotRun(_)), "{n}: {o:?}");
+        } else {
+            assert_eq!(o, Outcome::Pass, "{n}");
+            assert_eq!(ids, ["extension-event-row-of-any-app"], "{n} must be a flagged pass");
+        }
+    }
+}
+
+/// al-runner #8557: a table of another app, an extension with an `internal` event with IncludeSender, a subscriber of the
+/// extension's app.
+#[test]
+fn extension_event_subscription_row_of_an_internal_sender_event_on_a_table_of_another_app() {
+    let dep = r#"table 50100 "EE Row" { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { Clustered = true; } } }"#;
+    let main = format!(
+        r#"tableextension 50150 "EE Row Ext" extends "EE Row" {{
+  [IntegrationEvent(true, false)] internal procedure OnInternalSender(Code: Code[10]) begin end; }}
+codeunit 50151 "EE Table Sub" {{
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnInternalSender', '', false, false)] local procedure OnSender(var Sender: Record "EE Row"; Code: Code[10]) begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+{}}}"#,
+        ext_event_row_test(
+            "InternalSender",
+            50151,
+            "OnSender",
+            "Integration;Table;50100;OnInternalSender;Yes;;Static-Automatic;0",
+            Some(1)
+        )
+    );
+    for (n, o, ids) in ext_event_hits(&main, Some(dep)) {
+        assert_eq!(o, Outcome::Pass, "{n}");
+        assert_eq!(ids, ["extension-event-row-of-any-app"], "{n} must be a flagged pass");
+    }
 }
 
 /// al-runner #8060, a cell only Microsoft's Tests-Misc measures and no probe holds: a page extension of a dependency's page
@@ -6102,6 +6172,43 @@ codeunit 50000 "T" { Subtype = Test;
     for (n, o, ids) in ext_event_hits(src, None) {
         assert_eq!(o, Outcome::Pass, "{n}");
         assert_eq!(ids, ["extension-event-subscriber-active"], "{n} must be a flagged pass");
+    }
+}
+
+/// al-runner issue 8557: a page extension of a dependency app declares the event and nothing else uses the page, so only the
+/// read of Event Subscription asks for the extension's shape (corpus PR 2787, codeunit 80094).
+#[test]
+fn extension_event_subscription_row_of_a_dependency_page_extension_of_an_unused_page() {
+    let dep = r#"table 50100 "EE Row" { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { Clustered = true; } } }
+page 50100 "EE Card" { PageType = Card; SourceTable = "EE Row"; layout { area(Content) { field(Code; Rec.Code) { } } } }
+pageextension 50150 "EE Card Ext" extends "EE Card" {
+  [IntegrationEvent(false, false)] procedure OnDepPageEvent(Code: Code[10]) begin end; }"#;
+    let main = format!(
+        r#"codeunit 50151 "EE Page Sub" {{
+  [EventSubscriber(ObjectType::Page, Page::"EE Card", 'OnDepPageEvent', '', false, false)] local procedure OnDep(Code: Code[10]) begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+{}}}"#,
+        ext_event_row_test(
+            "DependencyPage",
+            50151,
+            "OnDep",
+            "Integration;Page;50100;OnDepPageEvent;Yes;;Static-Automatic;0",
+            Some(1)
+        )
+    );
+    for (n, o, ids) in ext_event_hits(&main, Some(dep)) {
+        assert_eq!(o, Outcome::Pass, "{n}");
+        assert_eq!(ids, ["extension-event-row-of-any-app"], "{n} must be a flagged pass");
+    }
+    // A List page's cell rests on corpus PR 1947 too: every read of the row carries both ids.
+    let list = dep.replace("PageType = Card", "PageType = List");
+    for (n, o, ids) in ext_event_hits(&main, Some(&list)) {
+        assert_eq!(o, Outcome::Pass, "{n}");
+        assert_eq!(
+            ids,
+            ["extension-event-row-of-any-app", "extension-event-subscriber-active"],
+            "{n}"
+        );
     }
 }
 

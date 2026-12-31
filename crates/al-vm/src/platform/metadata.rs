@@ -208,7 +208,15 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
             let mut row = key.clone();
             match subscription_row(&c, o, &r.name, a, t, &mut row) {
                 Ok(None) => out.push(Entry::ok(row)),
-                Ok(Some((a, cols))) => out.push(Entry::ok(row).assuming_in(a, columns(t, &cols))),
+                Ok(Some((a, cols, also))) => {
+                    let cols = columns(t, &cols);
+                    let entry = Entry::ok(row).assuming_in(a, cols.clone());
+                    out.push(match also {
+                        // The second one too: on every read of the row, and on a scan that filters those columns.
+                        Some(b) => entry.assuming(b).and_in(b, cols),
+                        None => entry,
+                    });
+                }
                 // The columns worked out before the refusal are real: a filter on the publisher's
                 // object type rules the row out without reading the part that is not pinned.
                 Err(Unworked {
@@ -223,7 +231,7 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
                         entry = entry.with_none_of(col, ids.clone());
                     }
                     out.push(match assumed {
-                        Some((a, cols)) => entry.assuming_in(a, columns(t, &cols)),
+                        Some((a, cols, _)) => entry.assuming_in(a, columns(t, &cols)),
                         None => entry,
                     });
                 }
@@ -414,9 +422,8 @@ fn subscription_row(
         }
         // An event an extension of the publisher declares, in a measured cell (`ext_event_row`; events/extension-events/
         // corpus:"LT EER Rows"): Event Type and Published Function as declared, Active Yes and the blank
-        // Error Information worked out above; in a cell of corpus PR 1947 the same, on assumption
-        // `extension-event-subscriber-active`. In the cell only Microsoft's tests measure, Active and Error Information alone,
-        // on that assumption.
+        // Error Information worked out above; in an unpinned cell the same, on the cell's assumption. In the cell only
+        // Microsoft's tests measure, Active and Error Information alone.
         None => {
             use super::ext_event_row::Measured;
             match publisher.and_then(|p| super::ext_event_row::measured(c.objects, o, manual, p, &event, &args)) {
@@ -440,10 +447,13 @@ fn subscription_row(
                         13,
                         super::unknown(t, 13, &format!("{} while an instance of its codeunit is bound", what()))
                     );
-                    // A cell of corpus PR 1947 (`ext_event_row::ASSUMED_ROW_CELLS`): Event Type, Published Function, Active and
-                    // Error Information rest on the assumption.
-                    let a = al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive;
-                    (published, event_type, assumed.then(|| (a, vec![3, 6, 7, 9])))
+                    // Where the cell is not pinned, Event Type, Published Function, Active and Error Information rest on the
+                    // assumption.
+                    (
+                        published,
+                        event_type,
+                        assumed.map(|(a, also)| (a, vec![3, 6, 7, 9], also)),
+                    )
                 }
                 Some(Measured::ActiveOnly { extension }) => {
                     set!(r, t, 7, Value::Boolean(true));
@@ -458,6 +468,7 @@ fn subscription_row(
                         assumed: Some((
                             al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive,
                             vec![7, 9],
+                            None,
                         )),
                         unknown_publisher: None,
                     });
@@ -496,8 +507,13 @@ struct Unworked {
     unknown_publisher: Option<al_ir::ObjKind>,
 }
 
-/// An assumption and the field ids of a subscriber row whose values rest on it (a filter on one of them marks it).
-type Assumed = (al_builtins::assumptions::Assumption, Vec<u32>);
+/// An assumption and the field ids of a subscriber row whose values rest on it (a filter on one of them marks it), and a
+/// second assumption for the same fields.
+type Assumed = (
+    al_builtins::assumptions::Assumption,
+    Vec<u32>,
+    Option<al_builtins::assumptions::Assumption>,
+);
 
 impl Unworked {
     fn new(why: String, known: Vec<u32>) -> Unworked {

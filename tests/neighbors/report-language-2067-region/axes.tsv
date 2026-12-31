@@ -1,5 +1,0 @@
-# gate: al-vm/src/ctx.rs, document_language
-pair	cells	2067/nl-BE|2060/fr-BE|2067/fr-BE|2060/nl-BE|1043/nl-BE|1036/fr-BE|2055/de-CH|4108/fr-CH|1033/nl-BE
-set order	cells	language first|region first
-region first pair	cells	2067/nl-BE
-start	cells	Run|RunModal
