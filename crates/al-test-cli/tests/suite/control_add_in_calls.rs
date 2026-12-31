@@ -236,11 +236,13 @@ page 63540 "QN Card"
         usercontrol("QN-Ctl"; "QN Addin") { }
         usercontrol("5N (x) ""q"" é"; "QN Addin") { }
         usercontrol("QN Ctl"; "QN Addin") { }
-        usercontrol("QN-©"; "QN Addin") { } } }
+        usercontrol("‿QN-𝐀©"; "QN Addin") { }
+        usercontrol("QN-"; "QN Addin") { } } }
     procedure Hyphen() begin CurrPage."qn-ctl".Ping(); end;
     procedure Mixed() begin CurrPage."5N (x) ""q"" é".Ping(); end;
     procedure Spaced() begin CurrPage."QN Ctl".Ping(); end;
-    procedure Unmeasured() begin CurrPage."QN-©".Ping(); end;
+    procedure Kinds() begin CurrPage."‿QN-𝐀©".Ping(); end;
+    procedure Unmeasured() begin CurrPage."QN-".Ping(); end;
 }
 pageextension 63541 "QN Card Ext" extends "QN Card"
 {
@@ -253,6 +255,7 @@ codeunit 63542 T
     [Test] procedure Hyphen() var P: Page "QN Card"; begin P.Hyphen(); end;
     [Test] procedure Mixed() var P: Page "QN Card"; begin P.Mixed(); end;
     [Test] procedure Spaced() var P: Page "QN Card"; begin P.Spaced(); end;
+    [Test] procedure Kinds() var P: Page "QN Card"; begin P.Kinds(); end;
     [Test] procedure Unmeasured() var P: Page "QN Card"; begin P.Unmeasured(); end;
     [Test] procedure Extension() var P: TestPage "QN Card"; begin P.OpenView(); P.ExtAct.Invoke(); end;
 }
@@ -287,6 +290,7 @@ fn the_error_shows_the_converted_name_of_a_quoted_usercontrol() {
         ("Hyphen", "QNa45Ctl", true),
         ("Mixed", "_5N_a40xa41__q__é", true),
         ("Spaced", "QN Ctl", false),
+        ("Kinds", "_‿QNa45a55349a56320a169", true),
         ("Extension", "QNa46Ext", true),
     ] {
         let text = format!("The control add-in on control {shown} on page QN Card has not been instantiated.");

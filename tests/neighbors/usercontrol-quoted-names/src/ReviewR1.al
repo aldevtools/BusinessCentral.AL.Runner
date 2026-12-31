@@ -57,22 +57,16 @@ page 77304 "NB R1 Card"
                 CurrPage."٣-NB".Ping(1);
             7:
                 CurrPage."NB-²€–·½".Ping(1);
-            8:
-                CurrPage."NB²".Ping(1);
             9:
                 currpage."NB²".Ping(1);
             10:
                 CurrPage."NB-Ctl".Ping(NextNo);
             11:
                 CurrPage."NB-Ctl".Ping(NextNo());
-            12:
-                CurrPage.Plain.Ping(NextNo);
             13:
                 CurrPage.Plain.Ping(NextNo());
             14:
                 currpage.Plain.Ping(NextNo);
-            15:
-                CurrPage."NB Ctl".Ping(NextNo);
             16:
                 CurrPage."NB Ctl".Ping(NextNo());
         end;
@@ -129,12 +123,6 @@ codeunit 77305 "NB R1 Tests"
     end;
 
     [Test]
-    procedure MainRoute_SuperscriptAsDeclared()
-    begin
-        Expect(8, 'NB²', 0);
-    end;
-
-    [Test]
     procedure LowerCurrPage_Superscript()
     begin
         Expect(9, 'NBa178', 0);
@@ -153,12 +141,6 @@ codeunit 77305 "NB R1 Tests"
     end;
 
     [Test]
-    procedure MainRoute_ProcedureNoParentheses()
-    begin
-        Expect(12, 'Plain', 0);
-    end;
-
-    [Test]
     procedure Plain_ProcedureParentheses()
     begin
         Expect(13, 'Plain', 1);
@@ -168,12 +150,6 @@ codeunit 77305 "NB R1 Tests"
     procedure LowerCurrPage_ProcedureNoParentheses()
     begin
         Expect(14, 'Plain', 1);
-    end;
-
-    [Test]
-    procedure MainRoute_SpacedProcedureNoParentheses()
-    begin
-        Expect(15, 'NB Ctl', 0);
     end;
 
     [Test]

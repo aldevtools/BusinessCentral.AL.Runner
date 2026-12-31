@@ -10,51 +10,101 @@ use unicode_general_category::{GeneralCategory as G, get_general_category};
 /// The error code of a call of a control add-in procedure.
 pub(crate) const NOT_CREATED: &str = "DotNetControlAddInNotCreated";
 
-/// The name the error shows for usercontrol `control`: BC shows the name of the compiled metadata, not the declared one
-/// (corpus-pr3167:"LT CQN Tests", assumption `usercontrol-quoted-name`). `None`: the name holds a character, or starts
-/// with a kind of character, whose conversion nobody measured. Each arm below is a measured kind, by its Unicode general
-/// category.
+/// How BC writes one character of a usercontrol name into the metadata name.
+enum Shown {
+    AsIs,
+    /// As it is, with `_` in front when it is the first character of the name.
+    AsIsUnderscoreFirst,
+    /// A space or a double quote.
+    Underscore,
+    /// `a` and the decimal code of each UTF-16 unit.
+    Codes,
+}
+
+/// The measured table: one cell per Unicode general category, inside and outside the basic plane, each inside a name and
+/// first in it (corpus-pr3167:"LT CQN Tests"/CQN_Kinds*, assumption `usercontrol-quoted-name`). `None`: not measured.
+fn shown_as(c: char) -> Option<Shown> {
+    let category = get_general_category(c);
+    if c.is_ascii() {
+        return match c {
+            ' ' | '"' => Some(Shown::Underscore),
+            '_' => Some(Shown::AsIs),
+            c if c.is_ascii_alphabetic() => Some(Shown::AsIs),
+            c if c.is_ascii_digit() => Some(Shown::AsIsUnderscoreFirst),
+            c if c.is_ascii_punctuation() => Some(Shown::Codes),
+            _ => None,
+        };
+    }
+    // Outside the basic plane BC reads each of the two UTF-16 units alone, so every category gets codes.
+    if u32::from(c) > 0xFFFF {
+        return match category {
+            G::LowercaseLetter
+            | G::UppercaseLetter
+            | G::ModifierLetter
+            | G::OtherLetter
+            | G::NonspacingMark
+            | G::SpacingMark
+            | G::DecimalNumber
+            | G::LetterNumber
+            | G::OtherNumber
+            | G::DashPunctuation
+            | G::OtherPunctuation
+            | G::MathSymbol
+            | G::CurrencySymbol
+            | G::ModifierSymbol
+            | G::OtherSymbol
+            | G::Format => Some(Shown::Codes),
+            _ => None,
+        };
+    }
+    match category {
+        G::LowercaseLetter
+        | G::UppercaseLetter
+        | G::TitlecaseLetter
+        | G::ModifierLetter
+        | G::OtherLetter
+        | G::LetterNumber => Some(Shown::AsIs),
+        G::NonspacingMark
+        | G::SpacingMark
+        | G::DecimalNumber
+        | G::ConnectorPunctuation
+        | G::Format => Some(Shown::AsIsUnderscoreFirst),
+        G::EnclosingMark
+        | G::OtherNumber
+        | G::DashPunctuation
+        | G::OpenPunctuation
+        | G::ClosePunctuation
+        | G::InitialPunctuation
+        | G::FinalPunctuation
+        | G::OtherPunctuation
+        | G::MathSymbol
+        | G::CurrencySymbol
+        | G::ModifierSymbol
+        | G::OtherSymbol
+        | G::SpaceSeparator => Some(Shown::Codes),
+        _ => None,
+    }
+}
+
+/// The name the error shows for usercontrol `control`: BC shows the name of the compiled metadata, not the declared one.
+/// `None`: the name holds a character whose conversion nobody measured.
 fn converted_name(control: &str) -> Option<String> {
     let mut shown = String::new();
-    let code = |shown: &mut String, unit: u32| shown.push_str(&format!("a{unit}"));
     for (at, c) in control.chars().enumerate() {
-        let category = get_general_category(c);
-        if at == 0 {
-            match category {
-                // A leading digit, ASCII or not.
-                G::DecimalNumber => shown.push('_'),
-                G::LetterNumber | G::NonspacingMark | G::SpacingMark => return None,
-                _ => {}
+        match shown_as(c)? {
+            Shown::AsIs => shown.push(c),
+            Shown::AsIsUnderscoreFirst => {
+                if at == 0 {
+                    shown.push('_');
+                }
+                shown.push(c);
             }
-        }
-        match c {
-            ' ' | '"' => shown.push('_'),
-            '_' => shown.push(c),
-            c if c.is_ascii_punctuation() => code(&mut shown, u32::from(c)),
-            c if c.is_ascii_alphanumeric() => shown.push(c),
-            c if c.is_ascii() => return None,
-            // Outside the basic plane BC converts each of the two UTF-16 units of a letter.
-            c if u32::from(c) > 0xFFFF => match category {
-                G::LowercaseLetter | G::UppercaseLetter | G::OtherLetter => {
-                    for unit in c.encode_utf16(&mut [0; 2]) {
-                        code(&mut shown, u32::from(*unit));
-                    }
+            Shown::Underscore => shown.push('_'),
+            Shown::Codes => {
+                for unit in c.encode_utf16(&mut [0; 2]) {
+                    shown.push_str(&format!("a{unit}"));
                 }
-                _ => return None,
-            },
-            c => match category {
-                G::LowercaseLetter
-                | G::UppercaseLetter
-                | G::OtherLetter
-                | G::LetterNumber
-                | G::NonspacingMark
-                | G::SpacingMark
-                | G::DecimalNumber => shown.push(c),
-                G::CurrencySymbol | G::DashPunctuation | G::OtherPunctuation | G::OtherNumber => {
-                    code(&mut shown, u32::from(c))
-                }
-                _ => return None,
-            },
+            }
         }
     }
     Some(shown)

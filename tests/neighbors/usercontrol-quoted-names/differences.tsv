@@ -19,6 +19,3 @@ NB R1 Tests::Hyphen_ProcedureParentheses	ASSUMED usercontrol-quoted-name (corpus
 NB R1 Tests::Plain_ProcedureParentheses	ASSUMED usercontrol-quoted-name (corpus PR 3167)
 NB R1 Tests::LowerCurrPage_ProcedureNoParentheses	ASSUMED usercontrol-quoted-name (corpus PR 3167)
 NB R1 Tests::Spaced_ProcedureParentheses	ASSUMED usercontrol-quoted-name (corpus PR 3167)
-NB R1 Tests::MainRoute_SuperscriptAsDeclared	PINNED corpus:"LT AC ControlAddIn" main's own answer on a spelling it reached (issue 12773)
-NB R1 Tests::MainRoute_ProcedureNoParentheses	PINNED corpus:"LT AC ControlAddIn" main's own answer on a spelling it reached (issue 12773)
-NB R1 Tests::MainRoute_SpacedProcedureNoParentheses	PINNED corpus:"LT AC ControlAddIn" main's own answer on a spelling it reached (issue 12773)

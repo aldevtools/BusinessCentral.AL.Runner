@@ -91,7 +91,11 @@ impl Lowerer<'_> {
         let args = if as_declared {
             Vec::new()
         } else {
-            args.iter().map(|a| self.expr(a)).collect::<L<Vec<_>>>()?
+            // An argument that does not lower refuses this call only, not the whole procedure.
+            match args.iter().map(|a| self.expr(a)).collect::<L<Vec<_>>>() {
+                Ok(args) => args,
+                Err(why) => return refused(&why),
+            }
         };
         Ok(ir::Expr::ControlAddInCall {
             control,
