@@ -3,17 +3,36 @@
 //! [`Session::land_part_from_held_line`] after.
 //!
 //! The host moved to another record (the link filters changed): `Find('=><')`, so the line itself, else the next, else the
-//! previous one. The host stayed (an action, `CurrPage.Update`): the line itself, else the previous one, else the next,
-//! `Find('=<>')`. A part on the blank line of an empty view holds the key of that blank line.
+//! previous one. The host stayed (an action, `CurrPage.Update`): the line itself, else a line beside it
+//! ([`Session::line_after_action`]). A part on the blank line of an empty view holds the key of that blank line.
 //! The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
 
 use super::parts::LINK_GROUP;
 use super::*;
+use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
-/// The fields of the line a part holds before a reload; Find reads the key fields among them.
-pub(super) struct HeldLine(Vec<Value>);
+/// The line a part holds before a reload.
+pub(super) struct HeldLine {
+    /// Its fields; Find reads the key fields among them.
+    fields: Vec<Value>,
+    /// It is the blank line of an empty view.
+    blank: bool,
+}
+
+/// What became of the line a part held.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineNow {
+    /// Stored and in the view.
+    Kept,
+    /// Stored, no longer in the view.
+    LeftView,
+    Renamed,
+    Deleted,
+    /// The host moved: the part holds a line of the row before.
+    OfOtherHostRow,
+}
 
 impl Session {
     /// The key linked ListPart `child` holds: its row, or the blank line of its empty view. `None` for a part the rule is not
@@ -67,7 +86,10 @@ impl Session {
         {
             return Ok(None);
         }
-        Ok(Some(HeldLine(self.page_rec(child).borrow().fields.to_vec())))
+        Ok(Some(HeldLine {
+            fields: self.page_rec(child).borrow().fields.to_vec(),
+            blank: child.borrow().cursor != Cursor::Row,
+        }))
     }
 
     /// The reload is one the cells hold: the host moved to another record, or it stayed and runs an action.
@@ -99,48 +121,111 @@ impl Session {
                 }
             } else if self.declares(child, "onaftergetrecord") && self.stored_row(&rec)?.is_none() {
                 let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-                self.ret_used = true;
-                let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=<>".into())])?;
-                if !matches!(found, Value::Boolean(true)) {
+                if self.line_after_action(host, &probe, false)? != Some(LineNow::Deleted) {
                     continue;
                 }
                 assume(Assumption::SubformKeepsShownLine);
                 let before = self.xrec_before_move(child);
                 let landed = probe.borrow().fields.to_vec();
-                self.read_refilled_row(child, &rec, &landed)?;
-                self.read_refilled_row(child, &rec, &landed)?;
+                // A part in another key reads the line once more (`r20 r20 r20 c20`).
+                let reads = if rec.borrow().key == 0 { 2 } else { 3 };
+                for _ in 0..reads {
+                    self.read_refilled_row(child, &rec, &landed)?;
+                }
                 self.current_record_trigger(child, before)?;
             }
         }
         Ok(())
     }
 
+    /// Moves `probe`, which holds the fields of the line a part held when the running action of `host` started, onto the line
+    /// the part shows after it (`blank`: it held the blank line of an empty view):
+    /// - the line is stored and in the view: that line, at its new place when the action changed a sort field;
+    /// - the line was deleted, or it was the blank line: the previous line, else the next, `Find('=<>')`;
+    /// - the line was renamed or left the view: the next line in key order, else the previous one.
+    ///
+    /// `None`: the view is empty, or the writes of the action do not tell a delete from a rename (not measured).
+    fn line_after_action(&mut self, host: &St, probe: &Rec, blank: bool) -> Result<Option<LineNow>, Signal> {
+        let held = probe.borrow().fields.to_vec();
+        let ascending = probe.borrow().ascending;
+        let now = match self.stored_row(probe)? {
+            Some(stored) => {
+                let key = self.row_key(probe)?;
+                probe.borrow_mut().fields = stored.into();
+                // `Find('=')` alone also finds a row outside the filters.
+                if self.finds(probe, "=<>")? && Self::same_key(&self.row_key(probe)?, &key) {
+                    return Ok(Some(LineNow::Kept));
+                }
+                probe.borrow_mut().fields = held.into();
+                LineNow::LeftView
+            }
+            None if blank => LineNow::Deleted,
+            None => match self.line_gone_by(host, probe)? {
+                Some(gone) => gone,
+                None => return Ok(None),
+            },
+        };
+        let which = match now {
+            LineNow::LeftView | LineNow::Renamed if ascending => "=><",
+            _ => "=<>",
+        };
+        Ok(self.finds(probe, which)?.then_some(now))
+    }
+
+    /// How the running action of `host` removed the line `probe` holds: deleted or renamed. `None` when its writes hold both or
+    /// neither, or a Commit in the action emptied the log.
+    fn line_gone_by(&mut self, host: &St, probe: &Rec) -> Result<Option<LineNow>, Signal> {
+        let key = self.row_key(probe)?;
+        let mark = host.borrow().log_before_action;
+        let Some(writes) = mark.and_then(|m| self.tx.writes_since(m)) else {
+            return Ok(None);
+        };
+        let p = probe.borrow();
+        let (mut deleted, mut renamed) = (false, false);
+        for w in writes.iter().filter(|w| w.table == p.table && w.company == p.company) {
+            match w.kind {
+                TxWriteKind::Delete => deleted |= Self::same_key(&w.pk, &key),
+                TxWriteKind::DeleteAll | TxWriteKind::Truncate => deleted = true,
+                TxWriteKind::Rename => renamed |= Self::same_key(&w.pk, &key),
+                TxWriteKind::Other => renamed = true,
+                TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::ModifyAll => {}
+            }
+        }
+        Ok(match (deleted, renamed) {
+            (true, false) => Some(LineNow::Deleted),
+            (false, true) => Some(LineNow::Renamed),
+            _ => None,
+        })
+    }
+
+    fn finds(&mut self, probe: &Rec, which: &str) -> Result<bool, Signal> {
+        self.ret_used = true;
+        let found = self.record_op(RecordOp::Find, probe, &mut [Value::Text(which.into())])?;
+        Ok(matches!(found, Value::Boolean(true)))
+    }
+
     /// Lands `child`, which held `held` and has its new link filters, and reads the rows around the landed line.
     /// `false`: the part reads as a part that opens (it lands on the first line of a view, or the view is empty).
     pub(super) fn land_part_from_held_line(
         &mut self,
+        host: &St,
         child: &St,
         held: HeldLine,
         host_moved: bool,
     ) -> Result<bool, Signal> {
         let rec = self.page_rec(child);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().fields = held.0.into();
-        let gone = self.stored_row(&probe)?.is_none();
-        let held_key = self.row_key(&probe)?;
-        let which = if host_moved { "=><" } else { "=<>" };
-        self.ret_used = true;
-        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?;
-        if !matches!(found, Value::Boolean(true)) {
+        probe.borrow_mut().fields = held.fields.into();
+        let now = match host_moved {
+            true => self.finds(&probe, "=><")?.then_some(LineNow::OfOtherHostRow),
+            false => self.line_after_action(host, &probe, held.blank)?,
+        };
+        let Some(now) = now else {
             return Ok(false);
-        }
-        // A line the action changed so that it left the part's view is not measured.
-        if !host_moved && !gone && !Self::same_key(&self.row_key(&probe)?, &held_key) {
-            return Ok(false);
-        }
+        };
         // With OnAfterGetRecord alone the line shown instead of a deleted one is read once more, before the walk
         // (corpus PR 3123 cells: `r10 r10 r30 r10`).
-        if !host_moved && gone && self.declares_only_after_get_record(child) {
+        if now == LineNow::Deleted && self.declares_only_after_get_record(child) {
             assume(Assumption::SubformKeepsShownLine);
             let landed = probe.borrow().fields.to_vec();
             self.read_refilled_row(child, &rec, &landed)?;
@@ -156,7 +241,7 @@ impl Session {
         if !(host_moved && Self::moved_back_to_last_line(child, rows.len(), at)) {
             assume(Assumption::SubformKeepsShownLine);
         }
-        self.read_reloaded_part_rows_around(child, &rows, at)?;
+        self.read_reloaded_part_rows_around(child, &rows, at, now == LineNow::Kept)?;
         Ok(true)
     }
 
