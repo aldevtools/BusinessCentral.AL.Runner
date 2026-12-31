@@ -8,8 +8,8 @@ page: date written before the clock	none	corpus-pr3118:"CTX TestPage Clock Text 
 page: where the control lies	card field	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardTimeControl_SetValue_ClockForms_Accepted
 page: where the control lies	page variable	corpus-pr3118:"CTX TestPage Clock Text Tests"/VariableTimeControl_SetValue_ClockForms_Accepted
 page: where the control lies	part	corpus-pr3118:"CTX TestPage Clock Text Tests"/PartTimeControl_SetValue_ClockForms_Accepted
-page: where the control lies	list	NOT MEASURED a list or repeater control
-page: where the control lies	request page	NOT MEASURED a request page
+page: where the control lies	list	corpus-pr3118:"CTX Clock Route Tests"/ListRepeater_DateAndClockTexts
+page: where the control lies	request page	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_DateAndClockTexts
 fieldref: session language	1033	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
 fieldref: value type	Text	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
 fieldref: value type	Code	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
@@ -24,12 +24,13 @@ fieldref: BC major	27	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_Val
 fieldref: what the text says	a dot clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
 fieldref: what the text says	a suffix clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
 fieldref: what the text says	a date and a clock	corpus-pr3118:"CTX TestPage Clock Text Tests"/FieldRef_ValueAndValidate_ClockText_Refused
-page: clock shape after a date	9	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
-page: clock shape after a date	9 PM	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
-page: clock shape after a date	9999	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
-page: clock shape after a date	99.99	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
-page: clock shape after a date	99,99	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
-page: clock shape after a date	99-99	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
-page: clock shape after a date	9.99 PM	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
-page: clock shape after a date	99:99	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
-page: clock shape after a date	99:99:99.999	corpus-pr3118:"CTX TestPage Clock Text Tests"/CardDateTimeControl_SetValue_ClockForms
+page: date written before the clock	ISO	corpus-pr3118:"CTX Clock Route Tests"/CardField_DateAndClockTexts
+lookup: session language	1033	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
+lookup: control type	Time	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
+lookup: control type	DateTime	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
+lookup: page	request page	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
+lookup: page	other page	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
+year2: value	0002-01-01 00:00	corpus-pr3118:"CTX Clock Route Tests"/CardField_YearTwo
+year2: place	card	corpus-pr3118:"CTX Clock Route Tests"/CardField_YearTwo
+year2: place	list repeater	corpus-pr3118:"CTX Clock Route Tests"/ListRepeater_YearTwo
+year2: place	list part	corpus-pr3118:"CTX Clock Route Tests"/ListPartRepeater_YearTwo

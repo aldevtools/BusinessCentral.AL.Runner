@@ -1,8 +1,7 @@
 # gate: al-builtins/src/pagefmt.rs, entry_clock; al-builtins/src/pagefmt/typed_datetime.rs, with_evaluate_clock
 page: session language	cells	1033
 page: control type	cells	Time|DateTime
-page: date written before the clock	cells	m/d/y
-page: clock shape after a date	cells	9|9 PM|9999|99.99|99,99|99-99|9.99 PM|99:99|99:99:99.999
+page: date written before the clock	cells	m/d/y|ISO
 page: where the control lies	no-shape	every control reads its text in one function (parse_control_text), which does not know the page it lies on
 # gate: al-builtins/src/fieldref_variant_cells.rs, text_into_temporal_field
 fieldref: session language	cells	1033
@@ -11,3 +10,10 @@ fieldref: field type	cells	Date|Time|DateTime
 fieldref: method	cells	Value|Validate
 fieldref: BC major	cells	28|29
 fieldref: what the text says	rule
+# gate: al-vm/src/pages/lookup_trigger.rs, refuse_temporal_lookup_text
+lookup: session language	cells	1033
+lookup: control type	cells	Time|DateTime
+lookup: page	cells	request page|other page
+# gate: al-vm/src/records/sql_range.rs, modify_cell_measured
+year2: value	cells	0002-01-01 00:00
+year2: place	cells	card|list repeater|list part
