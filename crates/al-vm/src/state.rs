@@ -728,6 +728,8 @@ pub(crate) struct PageClients {
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
     pub(crate) page_xrec: Option<crate::pages::modify_record_xrec::SavedRowXRec>,
+    /// Which spelling of an equal key the saves of a page leave (`pages/key_spelling.rs`).
+    pub(crate) spelling: crate::pages::key_spelling::KeySpelling,
     /// The page save that runs now, where a write of its Rec has a rule of its own.
     pub(crate) page_save: Option<crate::pages::modify_record_xrec::PageSave>,
     /// The page save that runs now, or ran last, was stopped at a request page with no row written before it

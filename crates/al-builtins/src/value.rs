@@ -891,7 +891,9 @@ pub enum VersionHow {
     OwnInsert,
     OwnModify,
     OwnRename,
-    /// Another write of the variable: through a RecordRef, or a Rename that rewrote related rows.
+    /// The variable's own Insert through a RecordRef.
+    OtherInsert,
+    /// Another write of the variable: a Rename through a RecordRef or one that rewrote related rows.
     OtherWrite,
 }
 
