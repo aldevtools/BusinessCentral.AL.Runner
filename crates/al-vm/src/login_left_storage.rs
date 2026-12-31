@@ -165,7 +165,7 @@ impl Session {
     /// earlier codeunit, and [`Session::settle_login_storage`] did not run since.
     pub fn login_storage_unsettled(&self) -> bool {
         !self.login_storage.settled
-            && (self.held_logins.storage_counts ||self.login_storage.left.values().any(|left| left.changed))
+            && (self.held_logins.storage_counts || self.login_storage.left.values().any(|left| left.changed))
     }
 
     /// `then` and `last`: what test sessions left that logged in after one and after two other sessions, on the data this
