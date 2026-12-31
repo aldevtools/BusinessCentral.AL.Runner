@@ -1,6 +1,7 @@
 BE Neighbor Tests::GlobalArrayElement	ASSUMED enum-blank-text-named-blank-caption (corpus PR 2936, array element composed with a global)
 BE Neighbor Tests::GlobalStatementTwoSpaces	ASSUMED enum-blank-text-named-blank-caption (corpus PR 2936)
 BE Neighbor Tests::NamedReturnValue	ASSUMED enum-blank-text-named-blank-caption (corpus PR 2936)
+BE Neighbor Tests::RecordFieldStatementOneSpace	ASSUMED enum-blank-text-named-blank-caption (corpus PR 2936, the reporter's record field shape)
 BE Neighbor Tests::RecordArrayElementFieldStatement	ASSUMED enum-blank-text-named-blank-caption (corpus PR 2936, record field composed with a record array)
 BE Neighbor Tests::ValueParameterStatementTab	ASSUMED enum-blank-text-named-blank-caption (corpus PR 2936)
 BE Neighbor Tests::VarParameterUsed	ASSUMED enum-blank-text-named-blank-caption (corpus PR 2936)

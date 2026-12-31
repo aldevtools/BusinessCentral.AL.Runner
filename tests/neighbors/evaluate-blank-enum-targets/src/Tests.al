@@ -82,6 +82,17 @@ codeunit 78757 "BE Neighbor Tests"
         Check(Rows[2].Kind.AsInteger());
     end;
 
+    // The reporter's other shape: a record field, one space, the result unused.
+    [Test]
+    procedure RecordFieldStatementOneSpace()
+    var
+        Row: Record "BE Row" temporary;
+    begin
+        Row.Kind := Row.Kind::Last;
+        Evaluate(Row.Kind, ' ');
+        Check(Row.Kind.AsInteger());
+    end;
+
     // The shapes below keep main's answer.
 
     [Test]
