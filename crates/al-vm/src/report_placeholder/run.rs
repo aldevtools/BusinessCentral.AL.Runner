@@ -15,7 +15,7 @@
 //!   print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) refuse the run. Printing is not part of
 //!   the amendment ("What stays refused"), and BC may run an Excel layout report a selection points at a Word layout.
 
-use crate::dispatch::BoundAt;
+use crate::report_save::Since;
 use crate::reports::Schema;
 use crate::{Session, Signal, Value};
 use al_builtins::native::{AlError, unsupported};
@@ -51,7 +51,7 @@ impl Session {
         }
         let at = self.bound_at();
         self.refuse_run_layout_events(schema, at)?;
-        self.refuse_run_event_subscriber(schema, at)?;
+        self.refuse_run_event_subscriber(schema, self.since(at, false))?;
         let declared = self.object_property(schema.object(), "UseSystemPrinter");
         if self.report.system_printer || declared.is_some_and(|v| v.trim().eq_ignore_ascii_case("true")) {
             return unsupported(format!(
@@ -116,13 +116,14 @@ impl Session {
     /// OnPostReport (`reports/end_of_run.rs`).
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
+        let since = self.since(at, false);
         let ran = self.report_triggers_and_items(run, schema);
         if run.dataset || schema.report().output.is_empty() {
             return ran;
         }
         match ran {
             Ok(done) => {
-                self.refuse_rebound_run_events(schema, at)?;
+                self.refuse_rebound_run_events(schema, since)?;
                 if done && !run.wrote_row.get() {
                     self.run_without_a_row(schema, false, at)?;
                 }
@@ -138,7 +139,8 @@ impl Session {
     }
 
     /// Refuses a run while a subscriber the test can see listens to an event of [`RUN_EVENTS`].
-    fn refuse_run_event_subscriber(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+    fn refuse_run_event_subscriber(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
+        let at = since.at;
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
         let mut who = None;
         for (e, forward) in RUN_EVENTS {
@@ -147,7 +149,7 @@ impl Session {
                 continue;
             }
             who = self
-                .render_event_subscriber(schema, e, None, crate::report_save::Since::run(at))?
+                .render_event_subscriber(schema, e, None, since)?
                 .map(|sub| format!("a subscriber to {e} ({sub})"))
                 .or_else(|| {
                     self.unraised_subscriber_since("reportmanagement", Some(forward), None, at)
@@ -167,14 +169,14 @@ impl Session {
         }
     }
 
-    /// Where BC raises the events of a run that renders (once the triggers ran): the first check ran at `at`, so a subscriber
-    /// bound inside a trigger of the report (maybe unbound again since) is seen here, and so is state a trigger created that
-    /// ReportManagement's subscribers read.
-    pub(crate) fn refuse_rebound_run_events(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        if self.bound_at() == at && !self.report_management_state_unmeasured(schema, false)? {
+    /// Where BC raises the events of a run that renders: the first check ran at `since`, so a subscriber bound inside a trigger
+    /// of the report (maybe unbound again since) is seen here, and so is state a trigger created that ReportManagement's
+    /// subscribers read, also when a later trigger took it away.
+    pub(crate) fn refuse_rebound_run_events(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
+        if self.bound_at() == since.at && !self.report_management_state_unmeasured(schema, since)? {
             return Ok(());
         }
-        self.refuse_run_layout_subscribers(schema, at)?;
-        self.refuse_run_event_subscriber(schema, at)
+        self.refuse_run_layout_subscribers(schema, since)?;
+        self.refuse_run_event_subscriber(schema, since)
     }
 }

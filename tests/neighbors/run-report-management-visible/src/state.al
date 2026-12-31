@@ -29,8 +29,39 @@ report 50303 "RV Trigger Report"
         dataitem(Row; "RV Row")
         {
             column(No; "No.") { }
+
+            // Mode 2x: the data item takes the state away before the render.
+            trigger OnPreDataItem()
+            var
+                Mode: Codeunit "RV Mode";
+            begin
+                if Mode.GetMode() div 10 = 2 then
+                    RemoveState();
+            end;
         }
     }
+
+    // Mode 1x: OnPostReport takes the state away after the render; 3x: and then errors.
+    trigger OnPostReport()
+    var
+        Mode: Codeunit "RV Mode";
+    begin
+        if Mode.GetMode() div 10 in [1, 3] then
+            RemoveState();
+        if Mode.GetMode() div 10 = 3 then
+            Error('RV post');
+    end;
+
+    local procedure RemoveState()
+    var
+        PrinterSelection: Record "Printer Selection";
+        ReportLayoutSelection: Record "Report Layout Selection";
+        DesignTimeReportSelection: Codeunit "Design-time Report Selection";
+    begin
+        PrinterSelection.DeleteAll();
+        ReportLayoutSelection.DeleteAll();
+        DesignTimeReportSelection.ClearLayoutSelection();
+    end;
 
     trigger OnPreReport()
     var
@@ -39,7 +70,7 @@ report 50303 "RV Trigger Report"
         DesignTimeReportSelection: Codeunit "Design-time Report Selection";
         Mode: Codeunit "RV Mode";
     begin
-        case Mode.GetMode() of
+        case Mode.GetMode() mod 10 of
             1:
                 begin
                     PrinterSelection."Report ID" := Report::"RV Trigger Report";
@@ -202,6 +233,70 @@ codeunit 50331 "RV Trigger State Tests"
     begin
         Start(3);
         Save(ReportFormat::Pdf);
+    end;
+
+    // State that is there where BC makes the document and gone when the run ends.
+    [Test]
+    procedure PrinterRowRemovedAfterRun()
+    begin
+        Start(11);
+        Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure PrinterRowRemovedAfterSaveAs()
+    begin
+        Start(11);
+        Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure LayoutRowRemovedAfterRun()
+    begin
+        Start(12);
+        Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure LayoutRowRemovedAfterSaveAs()
+    begin
+        Start(12);
+        Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure SelectionRemovedAfterRun()
+    begin
+        Start(13);
+        Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure SelectionRemovedAfterSaveAs()
+    begin
+        Start(13);
+        Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure PrinterRowRemovedByDataItemRun()
+    begin
+        Start(21);
+        Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure PrinterRowRemovedByDataItemSaveAs()
+    begin
+        Start(21);
+        Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure PrinterRowRemovedThenErrorRun()
+    begin
+        Start(31);
+        asserterror Report.RunModal(Report::"RV Trigger Report", false);
     end;
 
     [Test]
