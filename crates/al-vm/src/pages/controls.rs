@@ -1764,7 +1764,7 @@ impl Session {
                 match page_of(&engine, st).controls[idx].prop("hidevalue") {
                     None => Ok(Value::Boolean(false)),
                     Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool("hidevalue", l)?)),
-                    Some(_) => unsupported(format!("TestField.{m} of a computed property")),
+                    Some(_) => self.client_xor_hide_value(st, idx),
                 }
             }
             PageMethod::ShowMandatory => Ok(Value::Boolean(self.test_control_show_mandatory(st, idx)?)),
