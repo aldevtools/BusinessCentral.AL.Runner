@@ -1361,7 +1361,8 @@ impl Session {
         }
         // An expression control is outside the key as well, in the shapes measured for it (decided on the focus before this).
         let expression_inserts = setting_value
-            && self.expr_set_value_case(st, idx)? == Some(super::expr_set_value::ExprSetValue::InsertsNewRow);
+            && self.expr_set_value_case(st, idx)? == Some(super::expr_set_value::ExprSetValue::InsertsNewRow)
+            && self.read_is_refused(st, idx);
         {
             let mut s = st.borrow_mut();
             s.focus = Some(idx);
@@ -1394,7 +1395,13 @@ impl Session {
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
-            self.insert_draft(st)?;
+            let writes = self.write_mark();
+            match self.insert_draft(st) {
+                Err(Signal::Error(e)) if expression_inserts => {
+                    return self.keep_failed_insert(st, e, self.write_mark() != writes);
+                }
+                inserted => inserted?,
+            }
             self.inserted_outside_view(st, idx)?;
         }
         Ok(())

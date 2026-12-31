@@ -231,10 +231,6 @@ impl Session {
         if inserted_by_trigger {
             return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
         }
-        let expression = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Expr(_));
-        if let (Err(Signal::Error(e)), true) = (&activated, expression) {
-            return self.keep_failed_insert(st, e.clone(), self.write_mark() != writes);
-        }
         if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
             return Err(self.insert_trigger_error(st, e, writes)?);
         }

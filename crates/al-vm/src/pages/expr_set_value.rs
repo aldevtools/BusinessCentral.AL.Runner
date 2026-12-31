@@ -17,7 +17,7 @@
 //! `value_before_set` (from `control_set_value_now`), `note_typed_since` (from `shown_client_call`).
 
 use super::draft::unnamed_validation_error;
-use super::shown::{DOUBT_ACTION, DOUBT_ASSUMED, DOUBT_KEPT, DOUBT_LAST, DOUBT_NEW, DOUBT_PREVIOUS};
+use super::shown::{DOUBT_ACTION, DOUBT_LAST, DOUBT_NEW, DOUBT_PREVIOUS, DOUBT_SET_VALUE};
 use super::state::ModalRun;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -25,6 +25,9 @@ use al_builtins::page_op::{PageMethod, PageOp};
 
 /// The calls after which this module serves a SetValue although a read is refused.
 const MEASURED_CALLS: u16 = DOUBT_NEW | DOUBT_LAST | DOUBT_PREVIOUS | DOUBT_ACTION;
+
+/// The page's Rec, its view and the write mark (`action_keeps`).
+pub(super) type ActionKeeps = (String, String, (i64, u64));
 
 /// What the test typed on the page since its last move, `New()` or action.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -138,6 +141,30 @@ impl Session {
         }
     }
 
+    /// The read of expression control `idx` is refused now. An array element and a control whose value the page keeps
+    /// are answered without the refresh, and run no code here: `control_value` refuses before it evaluates anything.
+    pub(super) fn read_is_refused(&mut self, st: &St, idx: usize) -> bool {
+        Self::control_var(page_of(&self.engine(), st), idx).is_none()
+            && !st.borrow().shown_exprs.iter().any(|(i, _)| *i == idx)
+            && matches!(self.control_value(st, idx), Err(Signal::Unsupported(_)))
+    }
+
+    /// What an action must leave as it was for the SetValue after it to run on "the current row": the page's Rec, its
+    /// filters and sorting, and the database. `None`: `target` is not an action of a page with a source table.
+    pub(super) fn action_keeps(&mut self, st: &St, target: Option<&ControlTarget>) -> Option<ActionKeeps> {
+        let Some(ControlTarget::Control(i)) = target else {
+            return None;
+        };
+        if page_of(&self.engine(), st).controls[*i].kind != ir::ControlKind::Action || !self.has_source(st) {
+            return None;
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec).ok()?;
+        let view = self.get_view(&rec, &table, false).ok()?;
+        let fields = format!("{:?}", rec.borrow().fields);
+        Some((fields, view, self.write_mark()))
+    }
+
     /// The measured shape of a SetValue on control `idx` after a call whose refresh is not pinned, or `None`. The probe's
     /// pages: a control bound to an expression, on a page over a table with one Integer key, that the test opened with
     /// OpenEdit (or an unlinked ListPart of a Card it opened so). After `New()`: `after_new`. After Last, Previous or an
@@ -147,8 +174,15 @@ impl Session {
         let engine = self.engine();
         let s = st.borrow();
         let doubts = s.shown_doubts;
-        if doubts & MEASURED_CALLS == 0
-            || doubts & !(MEASURED_CALLS | DOUBT_KEPT | DOUBT_ASSUMED) != 0
+        // One measured call and no other call's mark. The SetValues typed after it leave their own (`TypedSince`).
+        let call = doubts & MEASURED_CALLS;
+        let typed_marks = if s.typed_since == TypedSince::Nothing {
+            0
+        } else {
+            DOUBT_SET_VALUE
+        };
+        if call.count_ones() != 1
+            || doubts & !(call | typed_marks) != 0
             || !matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Expr(_))
             || s.lookup_setting_value
             || s.new_row_inserted_by_trigger
@@ -161,7 +195,11 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let integer_key = matches!(table.keys[0].as_slice(), [k] if table.fields[*k].ty == RtType::Integer);
-        if !integer_key {
+        // No cell has a key that the insert assigns.
+        let schema = engine.program.objects[table.object as usize].table.as_ref();
+        let assigned_key =
+            schema.is_some_and(|t| t.fields.iter().any(|f| f.auto_increment)) || self.has_auto_split_key(st);
+        if !integer_key || assigned_key {
             return Ok(None);
         }
         let page_type = engine.object_facts[s.object as usize].page_type_lower();
@@ -183,6 +221,7 @@ impl Session {
             && !rec.borrow().temporary
             && !self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
+            && s.cursor == Cursor::Row
             && !s.draft
             && !s.dirty
             && s.typed_since == TypedSince::Nothing;
@@ -241,6 +280,7 @@ impl Session {
         let engine = self.engine();
         host.upgrade().is_some_and(|host| {
             host.borrow().test_open_edit()
+                && self.engine.object_facts[st.borrow().object as usize].page_type_lower() == "listpart"
                 && self.is_card(&host)
                 && page_of(&engine, &host).controls[control].part_unlinked()
         })
@@ -272,7 +312,17 @@ impl Session {
     ) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let page_type = self.engine.object_facts[object].page_type_lower();
+        // The Error must be the table's own OnInsert's: no subscriber and no table extension code runs in this insert.
+        let t = self.table(&self.page_rec(st))?;
+        let other_code = ["OnBeforeInsert", "OnInsert", "OnAfterInsert"]
+            .iter()
+            .any(|n| !self.ext_triggers(&t, n).is_empty())
+            || ["onbeforeinsertevent", "onafterinsertevent"]
+                .iter()
+                .any(|e| self.engine.events.is_subscribed(t.object as usize, e));
         if wrote
+            || other_code
+            || (e.code == "Dialog" && self.table_trigger(&t, "OnInsert").is_none())
             || !matches!(page_type, "card" | "document")
             || self.page_property_true(st, "DelayedInsert")
             || self.page_rec(st).borrow().temporary

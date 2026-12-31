@@ -64,7 +64,7 @@ pub(crate) enum ShownNote {
 /// Kinds of unpinned events (`PageState::shown_doubts`): a SetValue on a control of the page, or of its host; a GoToRecord of
 /// the host; First on the page itself; a read of a control (Editable, Enabled, AssertEquals, the As* methods); an action of
 /// the host whose code calls only `CurrPage.Update()` of the host; anything else.
-const DOUBT_SET_VALUE: u16 = 1;
+pub(super) const DOUBT_SET_VALUE: u16 = 1;
 const DOUBT_HOST_SET_VALUE: u16 = 2;
 const DOUBT_GO_TO_RECORD: u16 = 4;
 const DOUBT_FIRST: u16 = 8;
@@ -91,6 +91,9 @@ const DOUBT_MODE_READ: u16 = 2048;
 pub(super) const DOUBT_NEW: u16 = 4096;
 pub(super) const DOUBT_PREVIOUS: u16 = 8192;
 pub(super) const DOUBT_ACTION: u16 = 16384;
+/// One of the four above came while another kind was already set: `expr_set_value.rs` serves one call alone. It
+/// changes no read.
+const DOUBT_NOT_ALONE: u16 = 32768;
 /// The kinds after which a control of an expression the page does not keep is read as it is now (module comment).
 pub(super) const DOUBT_KEPT: u16 = DOUBT_SET_VALUE
     | DOUBT_HOST_SET_VALUE
@@ -135,6 +138,9 @@ impl Session {
             root.borrow_mut().lookup_left.lookup_started();
         }
         self.pages.shown_frames.push((Rc::as_ptr(&root), Vec::new()));
+        let kept_by_action = (method.method() == PageMethod::Invoke)
+            .then(|| self.action_keeps(st, target))
+            .flatten();
         let r = f(self);
         let notes = self.pages.shown_frames.pop().map(|(_, n)| n).unwrap_or_default();
         let tree = shown_tree(&root);
@@ -266,7 +272,13 @@ impl Session {
                     DOUBT_ASSUMED
                 }
                 PageMethod::New if is_p && target.is_none() && r.is_ok() => DOUBT_NEW,
-                PageMethod::Previous if is_p && on_root && target.is_none() && tree.len() == 1 && r.is_ok() => {
+                PageMethod::Previous
+                    if is_p
+                        && on_root
+                        && target.is_none()
+                        && tree.len() == 1
+                        && matches!(r, Ok(Value::Boolean(true))) =>
+                {
                     DOUBT_PREVIOUS
                 }
                 PageMethod::Invoke
@@ -279,7 +291,9 @@ impl Session {
                                 && page_of(&self.engine(), st).controls[*i].run_object.is_none())
                         && notes
                             .iter()
-                            .all(|n| matches!(n, ShownNote::UpdateFalse(x) if *x == Rc::as_ptr(&root))) =>
+                            .all(|n| matches!(n, ShownNote::UpdateFalse(x) if *x == Rc::as_ptr(&root)))
+                        && kept_by_action.is_some()
+                        && kept_by_action == self.action_keeps(st, target) =>
                 {
                     DOUBT_ACTION
                 }
@@ -288,6 +302,10 @@ impl Session {
             let mut s = p.borrow_mut();
             if effect == Effect::Doubt {
                 s.shown_current = false;
+            }
+            let measured = DOUBT_NEW | DOUBT_PREVIOUS | DOUBT_LAST | DOUBT_ACTION;
+            if kind & measured != 0 && s.shown_doubts != 0 {
+                s.shown_doubts |= DOUBT_NOT_ALONE;
             }
             s.shown_doubts |= kind;
             if kind & (DOUBT_OTHER | DOUBT_LAST | DOUBT_NEW | DOUBT_PREVIOUS | DOUBT_ACTION) != 0
@@ -523,8 +541,12 @@ impl Session {
             if !internal && doubts & DOUBT_MODE_READ != 0 {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageRowReread);
             }
-            let allowed =
-                DOUBT_KEPT | DOUBT_ASSUMED | DOUBT_LOOKUP | DOUBT_MODE_READ | if rec_method { DOUBT_LAST } else { 0 };
+            let allowed = DOUBT_KEPT
+                | DOUBT_ASSUMED
+                | DOUBT_LOOKUP
+                | DOUBT_MODE_READ
+                | DOUBT_NOT_ALONE
+                | if rec_method { DOUBT_LAST } else { 0 };
             if !internal && doubts & !allowed != 0 {
                 return unsupported(format!(
                     "control {} shows an expression computed when it is read, after {}, whose refresh of the page is not pinned",
