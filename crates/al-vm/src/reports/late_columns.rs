@@ -166,15 +166,13 @@ impl Session {
         for c in &item.columns {
             let late = self.dataset_column(c, &owner, object, table, rec);
             columns.push(match early.next().flatten() {
-                // A value that cannot be read late keeps the early one.
-                Some(early) => match late {
-                    Ok(late) if late != early && (row.code_ran || !once) => {
+                // An error or a refusal of the late read is the run's: BC raises the column's error then.
+                Some(early) => {
+                    if !matches!(&late, Ok(late) if *late == early) && (row.code_ran || !once) {
                         assume(Assumption::ReportParentColumnsReadLate);
-                        late
                     }
-                    Ok(late) if late == early || once => late,
-                    _ => early,
-                },
+                    late?
+                }
                 None => {
                     if waited && row.code_ran {
                         assume(Assumption::ReportParentColumnsReadLate);
