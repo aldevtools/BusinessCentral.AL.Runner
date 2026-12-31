@@ -85,7 +85,7 @@ fn at_sign_value(f: &ir::Field, e: &FilterExpr) -> bool {
 /// PR 3097: "GFS Key Find Form Tests" OneValue_IntegerKey, OneValue_CodeKey, OneValue_SystemId; "GFS Key Find Shape Tests"
 /// EqualAlternatives_GuidKey, EqualAlternatives_CompositeKey, TwoValues_RowMatchesTheSecond.
 fn alternatives(parts: &[FilterExpr]) -> Option<bool> {
-    let values: Vec<_> = parts.iter().map(|p| single_value_of(p)).collect::<Option<_>>()?;
+    let values: Vec<_> = parts.iter().map(single_value_of).collect::<Option<_>>()?;
     let plain = parts.iter().filter(|p| matches!(p, FilterExpr::Eq(_))).count();
     let same = values.windows(2).all(|w| key_cmp(&w[..1], &w[1..]).is_eq());
     match same {
