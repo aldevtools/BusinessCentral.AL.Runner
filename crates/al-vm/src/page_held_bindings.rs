@@ -616,7 +616,7 @@ impl Graph {
 }
 
 /// The codeunit instances `v` holds: a codeunit variable, or the cells of an array of them.
-fn codeunits_in(v: &Value, out: &mut Vec<Inst>) {
+pub(crate) fn codeunits_in(v: &Value, out: &mut Vec<Inst>) {
     match v {
         Value::Codeunit(c) => out.push(c.clone()),
         Value::Array(cells) => {
