@@ -1,11 +1,10 @@
 //! The place `Next` goes on from under a key that starts with a `lookup` FlowField of a Decimal, with or without a sign, when
 //! the rows change inside the loop. BC goes on from the values the row was read with while its set of rows is open, also after
 //! `CalcFields` changed the buffer. A stored write of the record's own table in the company it reads (also one that a rollback
-//! takes back), a set-based `ModifyAll` or `DeleteAll` that finds no row, the measured refusals of a write, `LockTable` on
-//! the table, a new filter, a value assigned to the FlowField and `SelectLatestVersion` close the set, and then the
-//! FlowField's value in the buffer counts (assumption `flowfield-key-place-of-read`). A row-by-row one over no row leaves it
-//! open (`bulk_over_no_row_closes`). A write that ends in any other error is not measured and keeps main's answer
-//! (`note_write_end`). A loop that changes nothing is pinned:
+//! takes back), the measured refusals of a write, `LockTable` on the table, a new filter, a value assigned to the FlowField
+//! and `SelectLatestVersion` close the set, and then the FlowField's value in the buffer counts (assumption
+//! `flowfield-key-place-of-read`). A write that ends in any other error, and a `ModifyAll` or `DeleteAll` that writes no
+//! row, are not measured and keep main's answer (`note_write_end`). A loop that changes nothing is pinned:
 //! corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
 //! corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Entry points: `place_of_read`, `note_key_read`.
 
@@ -176,14 +175,11 @@ impl Session {
                 changed_system_id::CHANGED_SYSTEM_ID_CODE,
             ]
             .contains(&e.code.as_str()),
-            // A `ModifyAll` or `DeleteAll` that wrote a row has closed the set with that write.
-            Ok(_) if matches!(method, RecordOp::ModifyAll | RecordOp::DeleteAll) => {
-                match self.bulk_over_no_row_closes(method, rec, &t, args, since) {
-                    Some(true) => true,
-                    Some(false) => return,
-                    None => false,
-                }
-            }
+            // A `ModifyAll` or `DeleteAll` that wrote a row has closed the set with that write. Over no row it is not measured.
+            Ok(_) if matches!(method, RecordOp::ModifyAll | RecordOp::DeleteAll) => match self.cx_for(rec, &t) {
+                Ok(cx) if self.store.asked_since(&cx, &t, since) => return,
+                _ => false,
+            },
             // `Truncate` is not measured, with or without rows.
             Ok(_) if method == RecordOp::Truncate => false,
             // An Insert of a date out of range raises only at the next access.
@@ -204,50 +200,6 @@ impl Session {
         {
             self.store.note_asked_unmeasured(&cx, &t);
         }
-    }
-
-    /// What a successful `ModifyAll` or `DeleteAll` that began at `since` adds to the set of rows of a loop. Over no row,
-    /// BC sends one set statement, which closes it, or goes row by row and finds nothing, which leaves it open:
-    /// [`Self::bulk_goes_by_row_known`] says which (corpus PR 2876 `FlowFieldSort_NextInLoop_...OfNoRow...`:
-    /// `_TakesTheCalculatedPlace` the set statement, `_KeepsTheReadPlace` each row-by-row route).
-    /// `Some(false)` also where there is nothing to add: a row was written, a temporary record, a table without a Decimal
-    /// `lookup` FlowField. `None`, main's answer: MarkedOnly, a route that depends on a database trigger setup nobody
-    /// asked yet (asking here would run AL code after the write), and a DeleteAll that only a table extension's Media
-    /// field makes go row by row (no cell).
-    fn bulk_over_no_row_closes(
-        &mut self,
-        method: RecordOp,
-        rec: &Rec,
-        t: &TableDef,
-        args: &[Value],
-        since: u64,
-    ) -> Option<bool> {
-        let marked_only = {
-            let r = rec.borrow();
-            if r.temporary {
-                return Some(false);
-            }
-            r.marked_only
-        };
-        // The route is read only where such a loop can be.
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref()?;
-        if !(0..schema.fields.len()).any(|f| self.decimal_lookup(t.object as usize, f))
-            || self
-                .cx_for(rec, t)
-                .is_ok_and(|cx| self.store.asked_since(&cx, t, since))
-        {
-            return Some(false);
-        }
-        if marked_only {
-            return None;
-        }
-        let engine = self.engine.clone();
-        let own = |i: usize| {
-            let declared = engine.program.objects[t.object as usize].table.as_ref()?.fields[i].declared_in;
-            Some(declared.is_none_or(|o| o == t.object))
-        };
-        self.bulk_goes_by_row_known(t, method, args, |i| own(i) == Some(true))
-            .map(|by_row| !by_row)
     }
 
     fn schema_calc_table(&self, t: &TableDef, ff: usize) -> u32 {

@@ -268,7 +268,86 @@ codeunit 50112 "NFF Refused"
         Assert('0', Format(H.Next()));
     end;
 
-    // A bulk write over no row with MarkedOnly: not served.
+    // A bulk write over no row is not served, by either route (runner issue 12672). The values are BC's.
+    [Test]
+    procedure SignedLookup_KeyLoopModifyAllOfNoRow()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.SetRange("Code", 'ZZ');
+        G.ModifyAll(Rank, 7);
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopDeleteAllOfNoRow()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.SetRange("Code", 'ZZ');
+        G.DeleteAll();
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    // Row by row: the database events of the table are on.
+    [Test]
+    procedure SignedLookup_KeyLoopModifyAllOfNoRowRowByRow()
+    var
+        G: Record "NFF Global Head";
+        H: Record "NFF Global Head";
+    begin
+        SeedGlobal(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.SetRange("Code", 'ZZ');
+        G.ModifyAll(Rank, 7);
+        H.CalcFields(NLook);
+        Assert('1H2', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopDeleteAllOfNoRowRowByRow()
+    var
+        G: Record "NFF Global Head";
+        H: Record "NFF Global Head";
+    begin
+        SeedGlobal(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.SetRange("Code", 'ZZ');
+        G.DeleteAll();
+        H.CalcFields(NLook);
+        Assert('1H2', Format(H.Next()) + H."Code");
+    end;
+
+    local procedure SeedGlobal(var H: Record "NFF Global Head")
+    var
+        Head: Record "NFF Head";
+    begin
+        Seed(Head);
+        H.DeleteAll();
+        H."Code" := 'H1';
+        H.Insert();
+        H."Code" := 'H2';
+        H.Insert();
+        H."Code" := 'H3';
+        H.Insert();
+    end;
+
     [Test]
     procedure SignedLookup_KeyLoopModifyAllOfNoMarkedRow()
     var

@@ -234,6 +234,7 @@ table 50109 "NFF Global Head"
         field(1; "Code"; Code[10]) { }
         field(2; Rank; Integer) { }
         field(3; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Line".Amt where(Owner = field("Code"))); }
+        field(4; Look; Decimal) { FieldClass = FlowField; CalcFormula = lookup("NFF Line".Amt where(Owner = field("Code"))); }
     }
 
     keys

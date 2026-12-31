@@ -375,6 +375,87 @@ codeunit 50111 "NFF Same"
         Assert('0H2', Format(H.Next()) + H."Code");
     end;
 
+    [Test]
+    procedure Lookup_KeyLoopDeleteAllOfNoRowAfterAChange()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        Commit();
+        G.SetRange("Code", 'ZZ');
+        G.DeleteAll();
+        H.CalcFields(Look);
+        Assert('0H2', Format(H.Next()) + H."Code");
+    end;
+
+    // The database events of the table are on, so the statement goes row by row: main's place as well.
+    [Test]
+    procedure Lookup_KeyLoopModifyAllOfNoRowRowByRowAfterAChange()
+    var
+        G: Record "NFF Global Head";
+        H: Record "NFF Global Head";
+        L: Record "NFF Line";
+    begin
+        SeedGlobal(H);
+        Commit();
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        Commit();
+        G.SetRange("Code", 'ZZ');
+        G.ModifyAll(Rank, 7);
+        H.CalcFields(Look);
+        Assert('0H2', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure Lookup_KeyLoopDeleteAllOfNoRowRowByRowAfterAChange()
+    var
+        G: Record "NFF Global Head";
+        H: Record "NFF Global Head";
+        L: Record "NFF Line";
+    begin
+        SeedGlobal(H);
+        Commit();
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        Commit();
+        G.SetRange("Code", 'ZZ');
+        G.DeleteAll();
+        H.CalcFields(Look);
+        Assert('0H2', Format(H.Next()) + H."Code");
+    end;
+
+    local procedure SeedGlobal(var H: Record "NFF Global Head")
+    var
+        Head: Record "NFF Head";
+    begin
+        Seed(Head);
+        H.DeleteAll();
+        H."Code" := 'H1';
+        H.Insert();
+        H."Code" := 'H2';
+        H.Insert();
+        H."Code" := 'H3';
+        H.Insert();
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";
