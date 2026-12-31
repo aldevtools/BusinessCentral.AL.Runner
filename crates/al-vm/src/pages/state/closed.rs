@@ -66,7 +66,7 @@ closed_check! {
     chain_refill: untouched(chain_refill),
     quiet_at_close: !*quiet_at_close,
     read_before_host_action: !*read_before_host_action,
-    acted_on_unsaved_edit: !*acted_on_unsaved_edit,
+    parts_loaded_by_action_save: !*parts_loaded_by_action_save,
     draft_start: draft_start.is_none(),
     draft_from_open: !*draft_from_open,
     draft_from_new: !*draft_from_new,

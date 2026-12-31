@@ -9,7 +9,7 @@
 //! blank line. The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
 //!
 //! From an action that began on a host with an unsaved edit, no part of that host page is served while the page is open
-//! (`PageState::acted_on_unsaved_edit`): the action keeps main's reads, so the line a part shows is not known to be BC's.
+//! (`PageState::parts_loaded_by_action_save`): the action keeps main's reads, so the line a part shows is not known to be BC's.
 //!
 //! A part linked by const() values alone keeps a later line over a host move and reads nothing
 //! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
@@ -93,7 +93,7 @@ impl Session {
     /// measured for (its own OnFindRecord or OnNextRecord, a line being typed, a row its OnOpenPage left Rec on), and from
     /// an action that began on an unsaved edit of the host for as long as the host page is open.
     pub(super) fn part_held_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
-        if host.borrow().acted_on_unsaved_edit {
+        if host.borrow().parts_loaded_by_action_save {
             return Ok(None);
         }
         let engine = self.engine();
@@ -201,12 +201,6 @@ impl Session {
         }
         st.borrow_mut().last_row_read = last_read;
         Ok(())
-    }
-
-    /// A host action starts. One on an unsaved edit ends the served rule for this page (`PageState::acted_on_unsaved_edit`).
-    pub(super) fn host_action_starts(&self, host: &St) {
-        let mut h = host.borrow_mut();
-        h.acted_on_unsaved_edit |= h.dirty;
     }
 
     /// The host action ended, with or without an error.

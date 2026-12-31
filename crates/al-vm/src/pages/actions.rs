@@ -834,7 +834,6 @@ impl Session {
         );
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
-        self.host_action_starts(st);
         let was_running = st.borrow_mut().running_action.replace(idx);
         self.hidden_ask_action_starts(st);
         let outer_log = st.borrow_mut().log_before_action.replace(self.tx.write_log_mark());
@@ -909,6 +908,8 @@ impl Session {
         if doc {
             st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
         }
+        // This refresh loads the parts as they open, before the action runs: they keep no line from here on.
+        st.borrow_mut().parts_loaded_by_action_save = true;
         self.save_edit_before_action_read(st)?;
         let r = self.run_refresh(st);
         if doc {

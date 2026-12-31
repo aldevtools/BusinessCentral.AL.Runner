@@ -557,7 +557,7 @@ pub struct PageState {
     pub read_before_host_action: bool,
     /// An action of this page began with an unsaved edit: its parts do not keep their line from then on
     /// (`part_reload_landing.rs` `part_held_line`).
-    pub acted_on_unsaved_edit: bool,
+    pub parts_loaded_by_action_save: bool,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,
