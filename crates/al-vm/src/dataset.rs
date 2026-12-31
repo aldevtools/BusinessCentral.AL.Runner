@@ -508,10 +508,18 @@ pub(crate) enum SaveKind {
     /// corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows).
     /// The column side of the rule is in `escape_column_text`.
     PlainXml,
+    /// The same save by `SaveAs` on a report variable: measured for control characters only
+    /// (corpus PR 3166, W3ReportDataset.al `Column_ControlCharacters`, `Column_LineBreaks`).
+    VariableXml,
     WordPdfRecordRef,
 }
 
 impl SaveKind {
+    /// Whether this save writes the measured control characters (`measured_control`, line breaks of a Text value).
+    fn writes_controls(&self) -> bool {
+        matches!(self, Self::PlainXml | Self::VariableXml)
+    }
+
     pub(crate) fn of(
         report: &al_ir::Report,
         id: al_ir::BuiltinId,
@@ -520,10 +528,14 @@ impl SaveKind {
         parameters: &str,
         record_ref: bool,
     ) -> Self {
-        if id != al_builtins::builtin_id::ids::REPORT_SAVEAS_2
-            || !parameters.is_empty()
-            || !matches!(target, crate::reports::SaveTarget::Stream(_))
-        {
+        use al_builtins::builtin_id::ids::{REPORT_SAVEAS_1, REPORT_SAVEAS_2};
+        if !parameters.is_empty() || !matches!(target, crate::reports::SaveTarget::Stream(_)) {
+            return Self::Other;
+        }
+        if id == REPORT_SAVEAS_1 && format == "Xml" && !record_ref {
+            return Self::VariableXml;
+        }
+        if id != REPORT_SAVEAS_2 {
             return Self::Other;
         }
         match (format, record_ref) {
@@ -638,7 +650,7 @@ impl Dataset {
 
     /// A caption formatted into a column (an Enum column): a TAB in it is written in a plain Xml stream save.
     pub(crate) fn escape_caption(dataset: Option<&Self>, text: &str) -> Result<String, Signal> {
-        let plain_xml = dataset.is_some_and(|d| d.save_kind == SaveKind::PlainXml);
+        let plain_xml = dataset.is_some_and(|d| d.save_kind.writes_controls());
         escape_element(text, false, plain_xml, false)
     }
 
@@ -669,7 +681,7 @@ impl Dataset {
         let escaped = escape_element(
             text,
             xml_field_breaks || pdf_global_breaks,
-            dataset.is_some_and(|d| d.save_kind == SaveKind::PlainXml),
+            dataset.is_some_and(|d| d.save_kind.writes_controls()),
             matches!(value, Value::Text(_)),
         )?;
         if pdf_global_breaks {
@@ -1117,7 +1129,7 @@ impl Dataset {
                 out.push_str(&format!(
                     "    <Label name=\"{}\">{}</Label>\r\n",
                     escape_as(name, true)?,
-                    escape_element(text, false, self.save_kind == SaveKind::PlainXml, false)?
+                    escape_element(text, false, self.save_kind.writes_controls(), false)?
                 ));
             }
             out.push_str("  </Labels>\r\n");
@@ -1621,9 +1633,16 @@ mod tests {
             Dataset::escape_column_text(Some(&ds), "a\rb\r\nc\nd<&", &value, Some(&text), None).unwrap(),
             "a\r\nb\r\nc\r\nd&lt;&amp;"
         );
-        assert!(Dataset::escape_column_text(Some(&ds), "a\u{1}b", &value, Some(&text), None).is_err());
-        for other in [None, Some(&flow), Some(&code)] {
-            assert!(Dataset::escape_column_text(Some(&ds), "a\rb", &value, other, None).is_err());
+        // A Text value writes the measured cells of corpus PR 3166 (W3ReportDataset.al `Column_ControlCharacters`,
+        // `Column_LineBreaks`), whatever it is read from; a Code value keeps the refusal.
+        for other in [None, Some(&text), Some(&flow)] {
+            let written = |s| Dataset::escape_column_text(Some(&ds), s, &value, other, None).unwrap();
+            assert_eq!(written("a\u{1}b"), "a&#x1;b");
+            assert_eq!(written("a\rb"), "a\r\nb");
+        }
+        let code_value = Value::Code("".into());
+        for s in ["a\u{1}b", "a\rb"] {
+            assert!(Dataset::escape_column_text(Some(&ds), s, &code_value, Some(&code), None).is_err());
         }
         assert!(Dataset::escape_column_text(None, "a\rb", &value, Some(&text), None).is_err());
     }
