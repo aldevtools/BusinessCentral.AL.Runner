@@ -8,7 +8,7 @@ codeunit 54761 "N12785 Tests"
         Log: Codeunit "N12785 Log";
         ViewErr: Label 'The view is filtered, and the entry is outside the filter.', Locked = true;
 
-    // H01_OpenView
+    // corpus PR 3173: RunPageModeCreate_Document_HostOpenView
     [Test]
     procedure OpenViewHost()
     var
@@ -23,7 +23,7 @@ codeunit 54761 "N12785 Tests"
         Log.Verify('open[Quote,H1,] new[Order,,]');
     end;
 
-    // H06_AllHost
+    // corpus PR 3173: RunPageModeCreate_Document_HostAllProperties
     [Test]
     procedure FullHost()
     var
@@ -38,7 +38,7 @@ codeunit 54761 "N12785 Tests"
         Log.Verify('open[Quote,H2,] new[Order,,]');
     end;
 
-    // O01_Activate
+    // corpus PR 3173: RunPageModeCreate_Document_ActivateLinkedField
     [Test]
     procedure Card_ActivateOutside_Close()
     var
@@ -54,7 +54,7 @@ codeunit 54761 "N12785 Tests"
         VerifyRow('');
     end;
 
-    // O04_SetLinked
+    // corpus PR 3173: RunPageModeCreate_Document_SetValueLinkedField
     [Test]
     procedure Card_SetValueWithOnValidateOutside_Close()
     var
@@ -70,7 +70,7 @@ codeunit 54761 "N12785 Tests"
         VerifyRow('H1');
     end;
 
-    // R00_Real
+    // corpus PR 3173: RunPageModeCreate_Document_AllTogether
     [Test]
     procedure Document_Open()
     var
@@ -82,7 +82,7 @@ codeunit 54761 "N12785 Tests"
         Log.Verify('N12785 Doc: Quote,"" open[Quote,H2,] new[Order,,] line[Order,] line[Order,] line[Order,]');
     end;
 
-    // R05_RealActivateRead
+    // corpus PR 3173: RunPageModeCreate_Document_AllTogetherActivateThenRead
     [Test]
     procedure Document_ActivateAndRead()
     var
@@ -98,7 +98,7 @@ codeunit 54761 "N12785 Tests"
         VerifyRow('H2');
     end;
 
-    // R04_RealSetLinked
+    // corpus PR 3173: RunPageModeCreate_Document_AllTogetherSetValue
     [Test]
     procedure Document_SetLinked()
     var
@@ -226,7 +226,8 @@ codeunit 54761 "N12785 Tests"
         Doc.Close();
     end;
 
-    // Plain Create host, D6 cells (C_D6_0, C_D6_U, C_D6_S): a SetValue reads a part again only when its link changed.
+    // Plain Create host, corpus PR 3176 "LT CPH Tests", the D6 cells (RunPageModeCreate_Plain_C_D6_0, _U, _S): a SetValue reads
+    // a part again only when its link changed.
     [Test]
     procedure DocSet_Open()
     var

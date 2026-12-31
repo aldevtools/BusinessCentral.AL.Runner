@@ -1,0 +1,83 @@
+# axis	value	cell
+action opening	RunPageLink + RunPageView + Create	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_B_none
+action opening	RunPageOnRec + Create	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_B_none
+link+view: host	OpenEdit	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_B_set
+OnRec: host	OpenEdit	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_B_set
+link+view: host	OpenView	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_V_set
+OnRec: host	OpenView	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_V_set
+link+view: host	FlowFilter set in OnOpenPage	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_F_set
+OnRec: host	FlowFilter set in OnOpenPage	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_F_set
+link+view: host	RefreshOnActivate	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_R_set
+OnRec: host	RefreshOnActivate	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_R_set
+link+view: host	OpenView, RefreshOnActivate and FlowFilter	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_A_set
+OnRec: host	OpenView, RefreshOnActivate and FlowFilter	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_A_set
+link+view: target RefreshOnActivate	false	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_B_set
+link+view: target RefreshOnActivate	true	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LVR_B_set
+OnRec: target RefreshOnActivate	false	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_B_set
+OnRec: target RefreshOnActivate	true	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_ORR_B_set
+link+view: operation	none	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_B_none
+OnRec: operation	none	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_B_none
+link+view: operation	SetValue	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_B_set
+OnRec: operation	SetValue	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_B_set
+link+view: operation	Activate	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_LinkView_LV_B_act
+OnRec: operation	Activate	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_OnRec_OR_B_act
+validate code on the linked field	page trigger and page extension	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_Validate_V1_OwnExt
+validate code on the linked field	page extension only	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_Validate_V2_Ext
+validate code on the linked field	page trigger and subscribers	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_Validate_V3_OwnSub
+validate code on the linked field	subscribers only	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_Validate_V4_Sub
+validate code on the linked field	page trigger, extension and subscribers	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_Validate_V5_OwnExtSub
+validate code on the linked field	page trigger calls CurrPage.Close	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_Validate_V6_OwnCloses
+validate code on the linked field	page trigger only	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_Validate_V7_Own
+plain: opening	action alone	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D1_W
+plain: opening	action with RunPageLink	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_L_D1_W
+plain: opening	TestPage.OpenNew	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_O_D1_W
+plain: target	view on a key field, lines part	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D1_U
+plain: target	view, lines part, FactBox	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D4_U
+plain: target	no view, lines part, FactBox	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D5_U
+plain: target	lines linked by the view field alone, OnNewRecord sets a field	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D6_U
+plain: operation	none	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D4_0
+plain: operation	unlinked field	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D4_U
+plain: operation	unlinked field with OnValidate	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D4_V
+plain: operation	FactBox-linked field	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D4_S
+plain: operation	FactBox-linked field with OnValidate	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D4_W
+plain: operation	key field	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D4_N
+plain: operation	two fields	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D4_US
+plain: line rows	none	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D1_W
+plain: line rows	rows for blank and new key	corpus-pr3176:"LT CPH Tests"/RunPageModeCreate_Plain_C_D1_W_rows
+OpenNew: view field	in the key	corpus-pr3176:"LT CON Tests"/OpenNew_N1_OpenClose
+OpenNew: view field	outside the key	corpus-pr3176:"LT CON Tests"/OpenNew_N4_ViewOutsideKeyAndOnNewRecord
+OpenNew: operation	none	corpus-pr3176:"LT CON Tests"/OpenNew_N1_OpenClose
+OpenNew: operation	SetValue	corpus-pr3176:"LT CON Tests"/OpenNew_N2_SetSell
+OpenNew: operation	SetValue, view field outside the key	corpus-pr3176:"LT CON Tests"/OpenNew_N6_ViewOutsideKeySetSell
+OpenNew: lines for the blank key	one per document type, read through the part	corpus-pr3176:"LT CON Tests"/OpenNew_N3_BlankKeyLines
+OpenNew: comparison action	Create action on a host without source table	corpus-pr3176:"LT CON Tests"/OpenNew_N5_CreateActionWithoutSource
+BC version	27 and 29	NOT MEASURED only 28.5 measured locally; the corpus CI of the pull request runs the others
+view filters	two or more fields	NOT MEASURED every view here filters one field
+view expression	field or two filtered values	NOT MEASURED every view is one const or one filter value
+link fields	two or more	NOT MEASURED every RunPageLink links one field
+source table	temporary	NOT MEASURED all tables are persistent
+open route	RunModal, lookup, Page.Run from code	NOT MEASURED the test opens the host and invokes the action
+target PageType	list types	NOT MEASURED targets are Card or Document
+insert options	AutoSplitKey or DelayedInsert on the target	NOT MEASURED neither is set on a target header page
+link: host	OpenEdit	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostBase
+link: host	OpenView	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostOpenView
+link: host	after GoToRecord	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostGoToRecord
+link: host	with a FactBox part	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostFactBoxPart
+link: host	RefreshOnActivate	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostRefreshOnActivate
+link: host	FlowFilter set in OnOpenPage	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostFlowFilter
+link: host	all of these	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostAllProperties
+link: target PageType	Document	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetDocument
+link: target part	lines part	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetLinesPart
+link: target part	FactBox part	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetFactBoxPart
+link: target RefreshOnActivate	true	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetRefreshOnActivate
+link: target RefreshOnActivate	false	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetDocument
+link: operation	none	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogether
+link: operation	read	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_ReadLinkedField
+link: operation	Activate	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_ActivateLinkedField
+link: operation	SetValue	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_SetValueLinkedField
+link: call after Activate() outside	Close	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_ActivateLinkedField
+link: part link value at the start	set	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogether
+link: part link value at the start	blank	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetLinesPart
+link: call after Activate() outside	value read	NOT MEASURED no cell reads after Activate() raised
+OnValidate outcome after the insert outside	quiet	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_Validate_V1_OwnExt
+OnValidate outcome after the insert outside	raises, writes or changes a field or filter	NOT MEASURED no validation code of the probe does so
