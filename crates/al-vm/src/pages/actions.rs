@@ -1372,10 +1372,16 @@ impl Session {
                 let rec = self.page_rec(st);
                 self.stored_row(&rec)?.is_some()
             };
-            st.borrow_mut().forced_close_vetoed_in_action = false;
+            {
+                let mut s = st.borrow_mut();
+                s.forced_close_vetoed_in_action = false;
+                s.forced_close_vetoed = None;
+                s.settling_on_action = true;
+            }
             if settle && (moved_other || !self.modal_page_left_its_row(st)?) {
                 self.settle_after_action(st)?;
             }
+            st.borrow_mut().settling_on_action = false;
             // The client reads the current row again after every action, so OnAfterGetCurrRecord of
             // the page and of its extensions runs again (corpus
             // corpus:"Probe Page Ext Base Members"/Extensions_ShareTheBasePagesInstance_AndRunInObjectIdOrder: "ext AfterGetCurrRecord"

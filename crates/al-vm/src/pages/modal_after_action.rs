@@ -192,13 +192,6 @@ impl Session {
     /// The close of a Card whose row an action deleted, or whose view it left empty. The caller of a modal Card gets what a Cancel
     /// hands back there, or the row the Card moved to, and the action of a page that closes itself, where `left_row_rule` covers it.
     pub(super) fn card_closes_itself(&mut self, st: &St) -> Result<(), Signal> {
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        if parts
-            .iter()
-            .any(|c| self.declares(c, "onclosepage") || self.declares(c, "onqueryclosepage"))
-        {
-            return unsupported("a card closed by a deleted row whose parts declare close triggers (not pinned)");
-        }
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
         let one_record = Self::reads_one_record(page_type) && self.left_row_rule(st);
@@ -263,13 +256,7 @@ impl Session {
             s.result = Some(action);
         }
         self.mark_closed(st);
-        // The close is left as the last error, code PageCloseRequest with no text; Invoke itself returns (corpus master
-        // 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card `invoke|code`).
-        self.replace_last_error(al_builtins::native::AlError {
-            message: String::new(),
-            code: "PageCloseRequest".into(),
-            ..Default::default()
-        });
+        self.note_page_close_request();
         Ok(())
     }
 }

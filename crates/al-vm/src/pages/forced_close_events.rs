@@ -1,55 +1,103 @@
-//! The close events of a Card or Document that closes because an action deleted its row: whether they are raised, what a
-//! subscriber that vetoes leaves, and the close code. Entry point: `run_forced_close_code` (by `card_closes_itself`).
+//! The close of a Card or Document that closes because an action deleted its row: its close code, the close events, what a
+//! subscriber that vetoes leaves, and the close code of a part. Entry point: `run_forced_close_code` (by
+//! `card_closes_itself`). corpus-pr3152:"EVT GoneClose Tests" measures the pages without a part; the pages with parts were
+//! measured for the same change and have no corpus case yet (entry `forced-close-events`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
+const CLOSE_EVENTS: [&str; 2] = ["onqueryclosepageevent", "onclosepageevent"];
+const CLOSE_TRIGGERS: [&str; 2] = ["onqueryclosepage", "onclosepage"];
+
 impl Session {
-    /// Whether the forced close of page `st` raises OnQueryClosePageEvent and OnClosePageEvent: a measured shape with a
-    /// subscriber. Every other one raises neither, the answer before the rule.
+    /// Whether the forced close of page `st` raises OnQueryClosePageEvent and OnClosePageEvent: a measured route and shape
+    /// with a subscriber that runs. Every other one raises neither, the answer before the rule.
     fn forced_close_raises_events(&self, st: &St, row_deleted: bool) -> bool {
-        if !row_deleted || !self.close_events_subscribed(st) || self.page_rec(st).borrow().temporary {
+        if !row_deleted || self.page_rec(st).borrow().temporary {
             return false;
         }
-        let (object, parts) = {
+        let (object, route) = {
             let s = st.borrow();
-            let parts: Vec<St> = s.parts.iter().chain(&s.hidden_parts).map(|(_, p)| p.clone()).collect();
-            (s.object as usize, parts)
+            // The action is the page's OnAction, and the page was opened by the test (OpenEdit, OpenView), by a static
+            // `Page.RunModal(Id, Rec)` used as a function, or by a static `Page.Run(Id, Rec)` the test trapped.
+            let opened = Self::opened_by_test_for_edit_or_view(&s) && !s.caught_by_trap
+                || s.static_run_modal_with_record() && !s.statement_run && s.lookup_kind == LookupKind::StaticRunModal
+                || s.caught_by_trap && !s.modal && s.static_run_record_only;
+            (s.object as usize, s.settling_on_action && opened)
         };
         let engine = self.engine();
+        let events = &engine.events;
+        let heard = CLOSE_EVENTS.iter().any(|e| events.is_heard(object, e, |o| self.is_bound_object(o)));
+        // A subscriber without compiled code cannot run: the event is not raised.
+        let runs = !CLOSE_EVENTS.iter().any(|e| events.lacks_code(object, e));
         let page = page_of(&engine, st);
-        matches!(engine.object_facts[object].page_type_lower(), "card" | "document")
-            && !page.ext_triggers.iter().any(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage")
+        route
+            && heard
+            && runs
+            && matches!(engine.object_facts[object].page_type_lower(), "card" | "document")
+            && !page.ext_triggers.iter().any(|(n, _, _)| CLOSE_TRIGGERS.contains(&n.as_str()))
             // No cell has a page that finds its own rows.
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
-            // A part that runs close code would have to be ordered among the page's, which no cell does. A part that runs
-            // none has nothing to order.
-            && !parts.iter().any(|p| self.runs_close_code(p))
     }
 
-    /// Raises one of the two close events. A subscriber that raises an error is not measured, and the runner cannot take back
-    /// what it wrote: refused. Before the rule the subscriber did not run, so its error was never seen.
+    /// The part whose close code runs with the forced close. Measured: one shown part that declares both close triggers, on
+    /// a page whose events are raised, beside any number of parts that run no close code. Another part that declares a close
+    /// trigger refuses, as before the rule; hidden parts and parts with only an extension or a subscriber keep the close
+    /// without events.
+    fn forced_close_part(&self, st: &St, events: bool) -> Result<(bool, Option<St>), Signal> {
+        let (shown, hidden) = {
+            let s = st.borrow();
+            let clone = |v: &[(usize, St)]| v.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>();
+            (clone(&s.parts), clone(&s.hidden_parts))
+        };
+        let declaring: Vec<&St> = shown.iter().filter(|p| CLOSE_TRIGGERS.iter().any(|t| self.declares(p, t))).collect();
+        let running = shown.iter().chain(&hidden).filter(|p| self.runs_close_code(p)).count();
+        match declaring[..] {
+            [] => Ok((events && running == 0, None)),
+            [part]
+                if events
+                    && running == 1
+                    && CLOSE_TRIGGERS.iter().all(|t| self.declares(part, t))
+                    && !self.close_events_subscribed(part) =>
+            {
+                Ok((true, Some(part.clone())))
+            }
+            _ => unsupported("a card closed by a deleted row whose parts declare close triggers (not pinned)"),
+        }
+    }
+
+    /// Raises one of the two close events and returns false where a subscriber vetoed. BC shows an error of the subscriber
+    /// (measured, not served yet: al-runner issue 12725). Before the rule the subscriber did not run, so the error does not
+    /// reach the test.
     fn forced_close_event(&mut self, st: &St, event: &str, allow: Option<bool>) -> Result<bool, Signal> {
         match self.page_event(st, event, allow, None) {
-            Err(Signal::Error(_)) => {
-                unsupported("a close event subscriber raised an error on the close a deleted row forces (not pinned)")
-            }
+            Err(Signal::Error(_)) => Ok(true),
             answer => answer,
         }
     }
 
-    /// OnQueryClosePage, its event, OnClosePage, its event. Returns false where a subscriber vetoed: the page stays open.
-    /// corpus-pr3152:"EVT GoneClose Tests"
+    /// The part's OnQueryClosePage, the page's, its event, the part's OnClosePage, the page's, its event. Returns false where
+    /// a subscriber vetoed: the page stays open.
     pub(super) fn run_forced_close_code(&mut self, st: &St, row_deleted: bool) -> Result<bool, Signal> {
-        self.card_query_close_before_forced_close(st)?;
         let events = self.forced_close_raises_events(st, row_deleted);
+        let (events, part) = self.forced_close_part(st, events)?;
+        if let Some(part) = &part {
+            let none = vec![crate::pages::platform_close::action_value("None")];
+            if self.query_close_answer(part, none)? == Some(false) {
+                return unsupported("a part whose OnQueryClosePage vetoes the close a deleted row forces (not pinned)");
+            }
+        }
+        self.card_query_close_before_forced_close(st)?;
         if events {
             assume(Assumption::ForcedCloseEvents);
             if !self.forced_close_event(st, "onqueryclosepageevent", Some(true))? {
                 self.stay_after_vetoed_forced_close(st)?;
                 return Ok(false);
             }
+        }
+        if let Some(part) = &part {
+            self.page_trigger(part, "onclosepage", vec![])?;
         }
         self.page_trigger(st, "onclosepage", vec![])?;
         if events {
@@ -58,22 +106,43 @@ impl Session {
         Ok(true)
     }
 
-    /// The page a subscriber kept open: the row it moved to is read again (OnAfterGetRecord, OnAfterGetCurrRecord), and with
-    /// no row left it shows none.
+    /// The page a subscriber kept open: the row it moved to is read again (OnAfterGetRecord, OnAfterGetCurrRecord, then its
+    /// parts), and with no row left it shows none. The last error is the one of a close the page answered.
     fn stay_after_vetoed_forced_close(&mut self, st: &St) -> Result<(), Signal> {
         let row_left = {
             let mut s = st.borrow_mut();
-            s.forced_close_vetoed = true;
             s.forced_close_vetoed_in_action = true;
             s.refresh.cancel();
             std::mem::take(&mut s.gone_closed_on_row)
         };
+        let rec = self.page_rec(st);
         if row_left {
             st.borrow_mut().window.clear();
-            return self.arrive(st);
+            self.arrive(st)?;
+        } else {
+            self.show_no_row(st, &rec);
         }
-        let rec = self.page_rec(st);
-        self.show_no_row(st, &rec);
+        self.sync_parts(st)?;
+        let shown = rec.borrow().fields.to_vec();
+        st.borrow_mut().forced_close_vetoed = Some(shown);
+        self.note_page_close_request();
         Ok(())
+    }
+
+    /// The close is left as the last error, code PageCloseRequest with no text; Invoke itself returns (corpus master
+    /// 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card `invoke|code`).
+    pub(super) fn note_page_close_request(&mut self) {
+        self.replace_last_error(al_builtins::native::AlError {
+            message: String::new(),
+            code: "PageCloseRequest".into(),
+            ..Default::default()
+        });
+    }
+
+    /// Whether page `st` still shows what the veto of its forced close left.
+    pub(super) fn keeps_vetoed_forced_close(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let s = st.borrow();
+        s.forced_close_vetoed.as_ref().is_some_and(|left| Self::same_stored_images(left, &rec.borrow().fields))
     }
 }

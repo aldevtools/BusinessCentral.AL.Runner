@@ -470,7 +470,7 @@ impl Session {
         let main = modal && (error && !run.refused || own && !run.others);
         // A page a subscriber kept open over its deleted row asks again when its handler ends, and answers the same
         // (corpus-pr3152:"EVT GoneClose Tests").
-        let kept = st.borrow().forced_close_vetoed && run.refused && !error;
+        let kept = modal && run.refused && !error && !own && self.keeps_vetoed_forced_close(st);
         if !main && kept {
             assume(Assumption::ForcedCloseEvents);
         } else if !main {
@@ -515,7 +515,8 @@ impl Session {
             let mut e = veto_error();
             e.read_hits = e.read_hits.with(Assumption::DialogCloseRefused);
             self.replace_last_error(e);
-        } else if test_close && own && !in_handler {
+        } else if test_close && !in_handler && (own || !run.modal && self.keeps_vetoed_forced_close(st)) {
+            // The second arm: a subscriber keeps the page a deleted row would close (`forced_close_events.rs`).
             self.replace_last_error(veto_error());
         } else if test_close && own && !run.modal {
             self.replace_last_error(al_builtins::native::unpinned_error());

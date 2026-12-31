@@ -1127,6 +1127,11 @@ impl Registry {
         self.is_heard(object, event, |_| true)
     }
 
+    /// A subscriber of `event` of `object` has no compiled code, so raising the event refuses.
+    pub fn lacks_code(&self, object: usize, event: &str) -> bool {
+        self.missing.contains_key(&(object, event.to_string()))
+    }
+
     /// [`Registry::is_subscribed`], counting a `Manual` subscriber only while `bound` says an instance of its codeunit is.
     pub fn is_heard(&self, object: usize, event: &str, bound: impl Fn(usize) -> bool) -> bool {
         self.note_assumed_event(object, event);
