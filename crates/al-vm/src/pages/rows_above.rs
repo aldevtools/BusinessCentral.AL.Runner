@@ -82,6 +82,7 @@ impl Session {
             above: top_unread,
             below: !end_reached,
             stood_first: false,
+            above_read: false,
         });
         drop(s);
         Ok(())
@@ -188,6 +189,7 @@ impl Session {
             above: top_unread,
             below,
             stood_first: true,
+            above_read: false,
         });
         Ok(())
     }

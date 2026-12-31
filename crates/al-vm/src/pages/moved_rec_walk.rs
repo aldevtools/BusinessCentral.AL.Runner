@@ -31,6 +31,7 @@ impl Session {
             above: top_unread,
             below: bottom_unread,
             stood_first,
+            above_read,
         } = edges;
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
@@ -115,16 +116,22 @@ impl Session {
             s.current_record_trigger(st, before)?;
             Ok(true)
         };
-        // A temporary list's own open (assumption `temp-list-opens-from-rec`): Previous on the top row held reads the rows
-        // above and stays, answering false; the Next that lands on the bottom row held reads from the row before it to the
-        // end (the probe's `*PastTheTopRow` and `*PastTheBottomRow`, 4 to 11 rows).
+        // A temporary list's own open (assumption `temp-list-opens-from-rec`): past the edge of the rows held the client
+        // reads a block at a time (the probe's `*PastTheTopRow`, `*PastTheBottomRow`, `*Above_*` and `*Below_*`, 1 to 40
+        // rows unread). Previous on the top row held reads the block above; it moves only when that block is the first one
+        // read upward and is full. The Next that lands on the bottom row held reads the two rows it stands between and the
+        // block below.
         if stood_first && !part {
             if how == PageMethod::Previous && at == 0 && top_unread {
-                self.read_the_rest(st, true, 0)?;
+                let read = self.read_a_block(st, true, at)?;
+                if !above_read && is_a_load(read) {
+                    self.read_client_row(st, read - 1)?;
+                    return Ok(true);
+                }
                 return Ok(false);
             }
             if how == PageMethod::Next && at + 2 == len && bottom_unread {
-                self.read_the_rest(st, false, at)?;
+                self.read_a_block(st, false, at)?;
                 return Ok(true);
             }
         }
@@ -147,29 +154,22 @@ impl Session {
         Ok(true)
     }
 
-    /// Reads the rows left unread past the edge of the held rows (`up`: above), after reading the held rows from `from` to
-    /// that edge again (below only), and leaves the page on the row `from + 1` below, `from` above. More than a block of
-    /// unread rows is not pinned.
-    fn read_the_rest(&mut self, st: &St, up: bool, from: usize) -> Result<(), Signal> {
+    /// Reads the block of rows past the edge of the held rows (`up`: above; below, after the held rows from `from` on are
+    /// read again) and leaves the page on the row `from` above, `from + 1` below. A block that is not full ends the rows
+    /// unread on that side. Returns the rows added.
+    fn read_a_block(&mut self, st: &St, up: bool, from: usize) -> Result<usize, Signal> {
         let rec = self.page_rec(st);
         let len = st.borrow().window.len();
-        let on = if up { from } else { from + 1 };
         let held = |i: usize| st.borrow().window[i].stored.clone();
-        let edge = if up { 0 } else { len - 1 };
         if !up {
             for i in from..len {
                 rec.borrow_mut().fields = held(i).into();
                 self.populate_current(st)?;
             }
         }
-        rec.borrow_mut().fields = held(edge).into();
+        rec.borrow_mut().fields = held(if up { 0 } else { len - 1 }).into();
         let mut new_rows = Vec::new();
-        while self.nav_next(st, if up { -1 } else { 1 })? {
-            if is_a_load(new_rows.len()) {
-                return unsupported(
-                    "Next() or Previous() onto the edge of the rows a list that opened on a moved Rec holds, with over 20 rows unread past it (not pinned)",
-                );
-            }
+        while !is_a_load(new_rows.len()) && self.nav_next(st, if up { -1 } else { 1 })? {
             let key = self.row_key(&rec)?;
             let stored = rec.borrow().fields.to_vec();
             self.populate_current(st)?;
@@ -179,7 +179,8 @@ impl Session {
                 shown: rec.borrow().fields.to_vec(),
             });
         }
-        let row = on + if up { new_rows.len() } else { 0 };
+        let read = new_rows.len();
+        let row = if up { from + read } else { from + 1 };
         {
             let mut b = st.borrow_mut();
             if up {
@@ -191,9 +192,10 @@ impl Session {
             }
             if let Some(e) = b.moved_rec_open_partial.as_mut() {
                 if up {
-                    e.above = false;
+                    e.above = is_a_load(read);
+                    e.above_read = true;
                 } else {
-                    e.below = false;
+                    e.below = is_a_load(read);
                 }
             }
         }
@@ -203,6 +205,6 @@ impl Session {
         };
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
-        Ok(())
+        Ok(read)
     }
 }

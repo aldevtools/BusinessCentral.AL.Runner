@@ -17,3 +17,5 @@ view	cells	primary key order, no filter or mark
 OnFindRecord	rule
 row count	rule	1|2|10|30
 Rec row position	rule	1|15|30
+move	rule	Previous on the top row held|Next onto the bottom row held
+unread rows past the edge	rule	1|4|9|20|21|40

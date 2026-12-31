@@ -445,6 +445,7 @@ impl Session {
             above: false,
             below: true,
             stood_first: false,
+            above_read: false,
         });
         p.moved_rec_open_partial == below
             && (p.part_opened_on_moved_rec.as_ref())
