@@ -10,9 +10,8 @@ use super::*;
 /// control, directly in the content area, with no property but ApplicationArea and no trigger of its own, bound to an Option or
 /// Enum field of a global record variable of the report that is not temporary and is no data item (`MySetup."Logo Position"`),
 /// or to an Option field of an element of a global record array (`SetupArr[2]."Logo Position"`; `array_element_field` is set
-/// only for an array of records that are not temporary). Such a control takes the field's type. Every other control keeps the
-/// type of the value it shows (`control_type`): a data item's field, a temporary record, an Enum field of an array element, a
-/// control in a group or with Editable, Caption, OptionCaption or OnValidate are not pinned.
+/// only for an array of records that are not temporary). This shape also has its own entries (`request_record_choice_entry`).
+/// The declared type of the other measured controls is `request_binding`'s.
 pub(super) fn record_choice_field(program: &ir::Program, report: usize, ctl: &ir::Control) -> Option<RtType> {
     let object = &program.objects[report];
     let items = &object.report.as_ref()?.items;
@@ -113,7 +112,8 @@ impl Session {
         } else {
             self.page_measured_for_spaces(st)
         };
-        if from_variant || !measured {
+        // Spaces on a variable of the requestpage section are not measured (al-runner issue 12585).
+        if from_variant || !measured || self.over_section_variable(st, idx) {
             return false;
         }
         let engine = self.engine();
@@ -204,7 +204,11 @@ impl Session {
             },
             _ => return Ok(()),
         };
-        let request = self.request_record_choice_type(st, idx).is_some();
+        // On an Enum control over a record field, an array element or a variable of the requestpage section a member name
+        // fails to evaluate the same way (corpus pull request 3134, "LT RqM Tests" E3VariantName).
+        let request = self.request_record_choice_type(st, idx).is_some()
+            || (matches!(ty, RtType::Enum(_))
+                && (self.over_section_variable(st, idx) || self.request_bound_type(st, idx).is_some()));
         if !request && !(self.has_source(st) && !self.is_list(st) && !self.shows_no_row(st, idx)) {
             return unsupported(
                 "SetValue of a Text in a Variant on an Enum or Option control of a list or of a page without a row (not pinned)",

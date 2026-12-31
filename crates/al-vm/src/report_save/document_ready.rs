@@ -251,10 +251,7 @@ impl Session {
         let Some(dataset) = self.report.dataset.clone() else {
             return Ok(());
         };
-        let made = self
-            .dataset_header(schema)
-            .and_then(|header| dataset.finish_counted(&header));
-        let Ok((bytes, rows, kinds)) = made else {
+        let Some((bytes, rows, kinds)) = self.output_before_end(schema, dataset)? else {
             return Ok(());
         };
         let blob = al_builtins::stream::new_blob();
