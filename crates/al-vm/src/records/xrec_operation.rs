@@ -110,6 +110,8 @@ pub(crate) struct XrecOperation {
     rename_slots: Vec<RenameSlot>,
     /// A `DeleteAll(true)` row got a served xRec (clause (1) serves no GetTable from then on in the session).
     delete_all_row_xrec: bool,
+    /// Each Rename that succeeded (`pages/header_refill.rs`).
+    pub(crate) renames: u64,
 }
 
 impl XrecOperation {
@@ -156,6 +158,7 @@ impl Session {
     /// Answers what the arm returns.
     pub(crate) fn renamed(&mut self, rec: &Rec, xrec: &Rec, table: usize, from_al: bool) -> Result<Value, Signal> {
         self.rename_into_outer(rec, xrec);
+        self.xrec_operation.renames += 1;
         let slots = &mut self.xrec_operation.rename_slots;
         slots.retain(|s| s.rec.strong_count() > 0 && !s.of(rec));
         if from_al && !self.of_microsoft_app(self.engine.program.objects[table].app) {

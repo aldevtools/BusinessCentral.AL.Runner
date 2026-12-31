@@ -82,6 +82,10 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         parts_read_past_insert,
         early_stored_hosts,
         test_open,
+        // A counter only ever compared with itself across one load.
+        opens_started: _,
+        // An error in flight, which no company keeps.
+        read_denial: _,
         run_page_link_open_moved,
         run_page_link_opening,
         page_events_running,
@@ -105,6 +109,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         trap_adopted,
         test_methods_started,
         onvalidate_pages,
+        // An id count of TestPage.Close() calls, which install code never makes; only compared.
+        query_message_deliveries: _,
     } = p;
     action_tally.is_none()
         && lookup_calls.borrow().is_none()
@@ -198,6 +204,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         login_bindings: _,
         page_held,
         pages_with_instance,
+        // Read only by the `CurrPage.Run()` gate, and only to refuse the pinned serve.
+        gone_parts: _,
         page_var_runs,
         event_stats,
         publish_frame,
@@ -241,6 +249,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         active: _,
         language: _,
         install_view,
+        // `Session::set_install_scope`, off again once install code ended.
+        install_scope: _,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it
         // is what the run's session flags make it in a new session.
         no_client_test_session: _,
@@ -391,6 +401,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        // Read only with a `format_region`, and set again by the setter that writes one.
+        region_after_language: _,
         variable_culture,
         run_language,
         variable_region,
@@ -435,6 +447,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rp_init_done,
         rp_init_by_handler,
         report_preview_pinned,
+        target_formats,
         run_modal,
         run_bare,
         run_by_variable,
@@ -482,6 +495,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && weaks.none(rp_init_done, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)
         && report_preview_pinned.is_empty()
+        && target_formats.is_empty()
         && !run_modal
         && !run_bare
         && !run_by_variable

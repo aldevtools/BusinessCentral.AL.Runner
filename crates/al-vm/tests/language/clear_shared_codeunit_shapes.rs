@@ -171,14 +171,10 @@ fn clear_all_of_a_price_store_in_the_owners_and_label_shapes_2845_measures_runs(
     }
 }
 
-// ClearAll in a codeunit whose interface global shares a store instance: Z:2001 measures it for another store only (BC
-// resets the instance in place), so it refuses; main cleared the interface and left the instance as it was. A Variant
-// global that holds the shared instance keeps main's answer, with no mark.
+// ClearAll in a codeunit whose interface global shares a store instance resets the instance in place (cell C13, assumption
+// clear-all-shared-instance). A Variant global that holds the shared instance keeps main's answer, with no mark.
 #[test]
 fn clear_all_of_an_interface_or_variant_global_sharing_a_store() {
-    assert_refused(
-        "FaceHolder",
-        "ClearAll of a global interface variable whose codeunit instance another variable shares",
-    );
+    assert_eq!(cell("FaceHolder").0, "0");
     assert_eq!(cell("VariantHolder"), ("7".to_string(), false));
 }

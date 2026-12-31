@@ -108,7 +108,11 @@ mod delete_mask;
 mod dev_endpoint_ui;
 mod dispatch;
 pub mod dotnet;
+mod effect_log;
 mod effects;
+pub use effect_log::{
+    Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow,
+};
 pub mod emit_version;
 mod enum_caption_ml;
 mod enum_list_order;
@@ -126,6 +130,7 @@ mod fieldref_value_into;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;
+mod flowfield_validate;
 mod flowfields;
 mod geturl;
 mod globaltriggers;
@@ -134,6 +139,7 @@ mod hostvalues;
 mod http;
 mod http_prompt;
 pub mod impact;
+mod install_facts;
 mod install_left;
 mod login_image;
 mod option_captions;
@@ -172,6 +178,7 @@ mod query_captions;
 mod query_date_filter;
 mod query_getter_pins;
 mod query_group_key;
+mod query_join;
 mod query_opening;
 mod query_reopen;
 mod query_save_as;
@@ -201,6 +208,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
+pub mod started_open;
 pub use report_render::WORD_HTML_NEEDS;
 mod key_enabled;
 pub(crate) mod missing_object;
@@ -213,6 +221,7 @@ mod run_page_link_open;
 mod session_fields;
 mod sessionops;
 mod setrange_convert;
+mod sleep_budget;
 mod slot_default;
 mod sqlcount;
 mod sqltime;
@@ -226,6 +235,7 @@ mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
 mod table_keys;
+mod table_watch;
 pub mod tables;
 mod tasks;
 mod temp_blob_impl_field;
@@ -259,6 +269,7 @@ mod views;
 mod views_cross_enum;
 mod xmlports;
 mod xrec_blobs;
+pub use install_facts::{InstallFacts, OpenedByOthers};
 pub use install_left::InstallLeft;
 pub use resource_reads::{ResourceReads, TextsRead};
 pub use transactions::TxModel;
@@ -351,8 +362,6 @@ pub struct Engine {
     /// Per (codeunit, Boolean global), whether nothing in the program ever sets it (`pages/trace_boolean.rs`), found on the
     /// first ask; shared with the siblings, which have the same program.
     pub(crate) trace_never_on: Arc<std::sync::Mutex<std::collections::HashMap<(usize, usize), bool>>>,
-    /// The tables a non-manual subscriber listens to the delete events of (see
-    /// `autoinc::tables_with_delete_subscribers`), found when `Truncate` first asks.
     /// The profiles that get an All Profile row (see `platform::profiles::profile_seeds`).
     pub(crate) profile_seeds: std::sync::OnceLock<Vec<(usize, i32, bool)>>,
     /// The tables `seed_platform_rows` visits (`platform::seed::seed_tables`), found on the first session; shared with
@@ -366,7 +375,8 @@ pub struct Engine {
     /// ADR-069 decision 11 (`AL_PRIVATE_BASELINE=1`): each thread builds its own rows of the test data, as before
     /// `test_rows`. The reference side of the differential check; only time and memory depend on it.
     pub private_test_rows: bool,
-    pub(crate) delete_subscribed: std::sync::OnceLock<std::collections::HashSet<String>>,
+    /// The tables with a delete event subscriber (`autoinc/refusal.rs`), found when `Truncate` first asks.
+    pub(crate) delete_subscribed: std::sync::OnceLock<autoinc::refusal::DeleteSubscribers>,
     /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
     pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
@@ -386,74 +396,6 @@ pub struct Engine {
     /// What the install code of the program leaves that this runtime cannot know (ADR-046), worked out from the program
     /// once by the runner (`al-testrun` `install.rs`) before the first install routine runs.
     pub install_facts: std::sync::OnceLock<InstallFacts>,
-}
-
-/// The tables whose install rows a test may not read (ADR-046), found from the static closures of the install routines.
-#[derive(Debug, Default, Clone)]
-pub struct InstallFacts {
-    /// Table object -> why its rows are not known: a table whose rows depend on the order of the install routines of one
-    /// app and part (amendment 1, A2 items a to c). (Decision 4c, a shared table that per-company install code writes, is
-    /// gone: the default mode models a database with one company, amendment 4.) A read whose answer depends on the rows
-    /// is refused outside install code, as for `Engine::unseeded`.
-    pub unknown: std::collections::HashMap<usize, String>,
-    /// The tables of the apps under test (ADR-046 decision 5): under the opt-in, the only per-company tables answered in
-    /// a declared company other than the session company.
-    pub under_test_tables: std::collections::HashSet<usize>,
-    /// Table object -> why the order of its install rows is not known: tables an app with two or more install routines
-    /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
-    /// install code wrote is refused.
-    pub row_order: std::collections::HashMap<usize, String>,
-    /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
-    /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
-    /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install
-    /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
-    /// table outside install code is a flagged pass, through each of them.
-    pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
-    /// al-testrun `install::refuse_company_open_elsewhere`.
-    pub company_open_elsewhere: std::collections::HashSet<usize>,
-    /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
-    /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
-    pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// What the Company Triggers subscribers of other apps changed in each app's install session, as the install run saw
-    /// it (al-testrun `company_open_marks::OtherOpens`); the run's end turns it into `company_triggers_marks`.
-    pub opened_by_others: Arc<std::sync::Mutex<OpenedByOthers>>,
-    /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
-    /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
-    pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
-}
-
-/// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per
-/// installing app (index in `Program::apps`), in every install session of the run.
-#[derive(Debug, Default, Clone)]
-pub struct OpenedByOthers {
-    pub changed: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>>,
-    /// Installing apps where a subscriber of another app did not run to its end: its writes cannot be followed.
-    pub unfollowed: std::collections::BTreeSet<u32>,
-}
-
-impl OpenedByOthers {
-    /// What the other apps' subscribers changed in the install sessions of `app`; `None` when the run did not see one run
-    /// there, or one of them did not run to its end.
-    pub fn followed(&self, app: u32) -> Option<&std::collections::BTreeSet<u32>> {
-        match self.unfollowed.contains(&app) {
-            true => None,
-            false => self.changed.get(&app),
-        }
-    }
-}
-
-impl InstallFacts {
-    /// The assumptions the install rows of table `object` rely on (`assumed`). `install-company-triggers-all-apps` follows
-    /// what the install run saw the subscribers write once it ended (`company_triggers_marks`).
-    pub fn assumed_for(&self, object: u32) -> impl Iterator<Item = al_builtins::assumptions::Assumption> + '_ {
-        use al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps as Triggers;
-        let followed = self.company_triggers_marks.get();
-        let all = self.assumed.get(&(object as usize)).into_iter().flatten().copied();
-        let others = all.filter(move |&a| followed.is_none() || a != Triggers);
-        let own = followed.is_some_and(|m| m.contains(&object)).then_some(Triggers);
-        others.chain(own)
-    }
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -1116,6 +1058,8 @@ pub struct Session {
     pub(crate) writes: al_data::memory::WriteClock,
     /// How many times the store rolled back (`rollback_transaction`): a rollback takes rows back and moves neither count above.
     pub(crate) rollbacks: u64,
+    /// What the session did between two points, in order (ADR-087, `effect_log.rs`).
+    pub(crate) effect_log: effect_log::EffectLog,
     /// The highest SystemRowVersion install code gave a row (`Session::mark_install_end`): a row at or below it was
     /// written by install code (ADR-046 amendment 1, A2 item d).
     pub(crate) install_row_version: i64,
@@ -1126,9 +1070,9 @@ pub struct Session {
     session_id_override: Option<i32>,
     /// Last AutoIncrement value handed out per table (and company). It is not part of the
     /// store: a rollback undoes rows but not the counter (corpus:"Test AutoInc Explicit Key"/AutoInc_DeleteAll_DoesNotRewindCounter).
-    pub(crate) autoinc: std::collections::HashMap<(String, u32), i64>,
+    pub(crate) autoinc: autoinc::Counters,
     /// The counter each table had before the first Truncate of the open transaction; a rollback puts it back (corpus record/TestAutoIncrementEdges.al:36-170).
-    pub(crate) truncate_undo: std::collections::HashMap<(String, u32), i64>,
+    pub(crate) truncate_undo: autoinc::Counters,
     /// Records inside an OnValidate (by handle) with the field values from before the outermost Validate, which nested
     /// Validates of the same record see as xRec (corpus record/TestXRecContracts.al:133), and the mark that xRec gets (`records::BeforeImage`).
     pub(crate) validating: Vec<(usize, crate::records::BeforeImage)>,
@@ -1190,6 +1134,10 @@ pub struct Session {
     pub(crate) seed_refusal: Option<String>,
     /// Whether the builtin being called has its result used (ADR-011 `ret_used`).
     pub(crate) ret_used: bool,
+    /// The record whose `Validate` or `Modify` on a lookup key runs now (`records/flowfield_key.rs`).
+    pub(crate) lookup_write: Option<records::Rec>,
+    /// The record whose row a fill of the lookup key served in the call under way (`records/lookup_walk.rs`).
+    pub(crate) lookup_served: Option<*const RefCell<RecordState>>,
     /// The handles of a Json object that are no name of it.
     pub(crate) receiver: json_vars::ReceiverHandles,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
@@ -1210,6 +1158,8 @@ pub struct Session {
     pub(crate) var_alias_watch: Vec<AliasWatch>,
     /// The transaction model of the running test method (set by the test runner).
     pub tx_model: TxModel,
+    /// What a session `StartSession` starts opens its company with (`started_open.rs`).
+    pub(crate) started_open: started_open::StartedOpen,
     /// Whether a test codeunit is executing (a test codeunit cannot be run from one).
     pub in_test_codeunit: bool,
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
@@ -1445,8 +1395,8 @@ pub struct Session {
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
     pub(crate) find_load: Option<VersionHow>,
-    /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
-    pub(crate) find_through_recordref: bool,
+    /// The buffer of the find that runs through a RecordRef, by address (`empty_find_origin.rs`, `FindVia::of`).
+    pub(crate) find_through_recordref: Option<usize>,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
     /// are not a Record variable's (`assigned_audit.rs`).
     pub(crate) through_recordref: bool,
@@ -1475,6 +1425,13 @@ pub struct Session {
 /// corpus:"Test Codeunit Recursion Depth"/RecursionDepth_JustInsideTheCeiling_Completes); a [TryFunction] counts for two frames
 /// (corpus:"PA Misc Contracts"/CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
+
+/// The AL calls the test session and the sessions open inside each other (`bgsession.rs` `Chain`) may have open in total. This
+/// limit is al-runner's own: each session has [`MAX_CALL_DEPTH`] as on BC, but all share the 256 MB stack of one test thread. The
+/// largest frame measured, an insert event subscriber that inserts, takes 172 KB a call in a debug build and 23 KB in a release
+/// build. So a debug build holds 1,520 calls, and the limit leaves a seventh of the stack free (`started_open_tests.rs`
+/// the_stack_of_a_test_holds_the_calls_of_a_chain).
+pub const MAX_OPEN_CALLS: usize = 1_300;
 
 /// The companies the selected test-data provider explicitly backs (`Session::backed_companies`).
 fn backed_companies(engine: &Engine) -> Vec<String> {
@@ -1564,7 +1521,7 @@ impl Session {
             get_load: false,
             sysid_load: false,
             find_load: None,
-            find_through_recordref: false,
+            find_through_recordref: None,
             through_recordref: false,
             relation_field_no_refs: Default::default(),
             assumed_values_stored: Default::default(),
@@ -1627,6 +1584,7 @@ impl Session {
             next_row_version: restored_row_version,
             writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
+            effect_log: Default::default(),
             install_row_version: restored_row_version,
             restored_row_version,
             session_id_override: None,
@@ -1657,6 +1615,8 @@ impl Session {
             baseline_origin: None,
             seed_refusal: None,
             ret_used: true,
+            lookup_write: None,
+            lookup_served: None,
             receiver: Default::default(),
             exited_with_value: false,
             field_error_form: None,
@@ -1704,6 +1664,7 @@ impl Session {
             default_table_connection: Default::default(),
             crm_stores: Default::default(),
             tx_model: TxModel::default(),
+            started_open: Default::default(),
             in_test_codeunit: false,
             opening_company: false,
             company_open_assumed: Default::default(),
@@ -1796,6 +1757,7 @@ impl Session {
     pub fn start_test_method(&mut self) {
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
+        self.pages.read_denial = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this
@@ -1872,7 +1834,9 @@ impl Session {
     pub fn rollback_transaction(&mut self) {
         self.note_row_locks_rollback();
         self.note_rollback_for_stale_rule();
+        let before = self.store.change_counter();
         al_data::Store::rollback(&mut self.store);
+        self.effect_log.tx_end(false, before, self.store.change_counter());
         (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;
         self.crm_rolled_back();
@@ -1981,6 +1945,7 @@ impl Session {
     /// (ADR-020 amendment).
     pub fn set_install_scope(&mut self, on: bool) {
         self.install_scope = on;
+        self.events.event_stats.install_scope.set(on);
         self.store.record_restored_changes(on);
     }
 
@@ -2132,6 +2097,7 @@ impl Session {
     pub fn mark_install_end(&mut self) {
         self.install_row_version = self.next_row_version;
         self.reset_query_cache();
+        self.global_group1.install_ended();
     }
 
     /// The `SessionId()` this session answers: an install session's own id, else the host's.
@@ -2242,6 +2208,7 @@ impl Session {
     pub fn instance(&mut self, object: usize) -> Rc<RefCell<Instance>> {
         let engine = self.engine.clone();
         let globals = self.slot_defaults(&engine.program.objects[object].globals);
+        self.note_request_page_source(object, &globals);
         if engine.program.objects[object].kind == ir::ObjKind::Codeunit {
             globals
                 .iter()
@@ -2333,6 +2300,32 @@ impl Session {
         instance: Rc<RefCell<Instance>>,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        self.call_as(EffectRole::Unnamed, object, routine, instance, args)
+    }
+
+    /// [`Session::call`] by a caller that names what starts the run (ADR-087, `effect_log.rs`): the effect log notes the
+    /// run's begin and end with `role`.
+    pub fn call_as(
+        &mut self,
+        role: EffectRole,
+        object: usize,
+        routine: usize,
+        instance: Rc<RefCell<Instance>>,
+        args: Vec<Value>,
+    ) -> Result<(Value, Vec<Value>), Signal> {
+        self.effect_log.run_begin(role, object, routine);
+        let r = self.call_from_outside(object, routine, instance, args);
+        self.effect_log.run_end(role, || effect_log::ended(&r));
+        r
+    }
+
+    fn call_from_outside(
+        &mut self,
+        object: usize,
+        routine: usize,
+        instance: Rc<RefCell<Instance>>,
+        args: Vec<Value>,
+    ) -> Result<(Value, Vec<Value>), Signal> {
         let facts = self.engine.routine_facts(object, routine);
         // ADR-068 item 3: a call from outside starts with no read recorded and refuses on one left at its end (an `exit` of an
         // expression that read a text with half of a surrogate pair runs no further statement).
@@ -2377,7 +2370,13 @@ impl Session {
                     .into(),
             ));
         }
-        if self.depth >= MAX_CALL_DEPTH {
+        let own_limit = MAX_CALL_DEPTH + self.started_open.chain.calls_before;
+        if self.depth >= own_limit.min(MAX_OPEN_CALLS) {
+            if self.depth < own_limit {
+                return Err(Signal::unsupported(format!(
+                    "sessions that start each other with more than {MAX_OPEN_CALLS} AL calls open in total (a limit of al-runner, not of Business Central)"
+                )));
+            }
             // With an event subscriber on the stack BC names event recursion: code `RecursiveEventCall:StackOverflow`, and a text that
             // names the innermost subscriber, the event and its publisher (codeunits/call-depth/CallDepthDirectAndEvent.al:
             // 101-137) for an integration event of a codeunit and OnAfterModifyEvent of a table; another event's text is not pinned.
@@ -2494,6 +2493,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let aliases = std::mem::take(&mut self.events.next_aliases);
         let subscriber = std::mem::take(&mut self.events.next_is_subscriber);
+        let own_records = std::mem::take(&mut self.next_call.own_records);
         let by_value = records::ByValueCall::new(
             (object, routine),
             &instance,
@@ -2556,10 +2556,9 @@ impl Session {
                 // caller's rows through the Variant, though a by-value copy is an empty buffer
                 // (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue, corpus:"Test Temp Table Contracts"/InsertIntoTempByValue).
                 // Assigning the record to a Variant variable is a by-value copy
-                // (:TempRecord_AssignedToVariantVariable).
+                // (:TempRecord_AssignedToVariantVariable), and so is what such a Variant hands on (`variant_copy.rs`).
                 (Value::Record(rc), false) if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().temporary => {
-                    let st = rc.borrow().copy_as_unmeasured_variable();
-                    Value::Record(Rc::new(RefCell::new(st)))
+                    self.out_of_variant(&rc, false)
                 }
                 // A temporary record handed by value to a parameter that is NOT declared temporary gives the callee a record of the
                 // stored table, not a temporary one: IsTemporary is No, Count sees the stored rows, Insert, Modify and DeleteAll reach the
@@ -2682,6 +2681,7 @@ impl Session {
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
             bound_fields: self.take_bound_fields(facts.binds_fields),
+            own_records,
         };
         let is_try = facts.is_try;
         // [CommitBehavior] governs the whole dynamic extent of the procedure and ends when it
@@ -2830,29 +2830,6 @@ impl Session {
         out
     }
 
-    /// Starts the count of the time `Sleep` asks for in one test (al-runner issue 5605): `Sleep` does not wait, but when
-    /// the sum of what it asked for in the test goes past `limit`, the test is stopped as the CPU limit stops it. `None`:
-    /// no limit; the count still runs, for [`Session::slept_in_test_ms`].
-    pub fn start_sleep_budget(&mut self, limit: Option<std::time::Duration>) {
-        self.sleep_budget = limit.map(|l| i64::try_from(l.as_millis()).unwrap_or(i64::MAX));
-        self.slept_in_test = 0;
-    }
-
-    /// The time `Sleep` has asked for since [`Session::start_sleep_budget`], in milliseconds.
-    pub fn slept_in_test_ms(&self) -> i64 {
-        self.slept_in_test
-    }
-
-    /// Whether the `Sleep` calls of the test went past its limit (the test was stopped for it).
-    pub fn sleep_budget_passed(&self) -> bool {
-        self.sleep_budget.is_some_and(|l| self.slept_in_test > l)
-    }
-
-    /// Ends the count of [`Session::start_sleep_budget`]: `Sleep` outside a test counts toward no limit.
-    pub fn end_sleep_budget(&mut self) {
-        self.sleep_budget = None;
-    }
-
     /// Rearms the stop flag for the next test.
     pub fn clear_stop(&self) {
         self.stop.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -2938,6 +2915,9 @@ struct Frame {
     option_carried: Vec<crate::var_option::Carried>,
     /// Per parameter: what a `var` Codeunit parameter got from its caller (set by `finish_call`, `clear_shared_codeunit`).
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
+    /// The `var` parameters bound to an object's own `Rec` that holds a temporary record (`Session::own_record_args`). Empty
+    /// for almost every call.
+    own_records: Vec<(usize, variant_copy::OwnRecord)>,
     /// The `var` parameters bound to a record field (`var_decimal_field::Bound`).
     bound_fields: Option<Box<var_decimal_field::Bound>>,
     /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made

@@ -133,13 +133,9 @@ impl Session {
 
     /// Marks the assumptions a reset of store `object` in `owner` rests on: none for what 88037 and 88038 pin, a plain, TableNo or
     /// Test owner over a store with no TableNo whose globals are temporary records, Integer, Code and List of [Text]
-    /// (ClearAllTempStoreObjects.al :244-403), while no handler function runs; the one entry of the temp-text store under a
-    /// TableNo owner, in a handler function too.
+    /// (ClearAllTempStoreObjects.al :244-403), while no handler function runs.
     pub(super) fn assume_rows_store(&self, owner: usize, object: usize) {
         let owner = self.owner_kind(owner);
-        if owner == Some(Owner::TableNo) && self.temp_text_store(object) {
-            return assume(Assumption::ClearAllUnsharedTempStore);
-        }
         let store = &self.engine.program.objects[object];
         let pinned = |g: &al_ir::Slot| {
             !g.label
@@ -161,7 +157,7 @@ impl Session {
     /// Whether store codeunit `object` is "CTR Log Mgt" (ClearAllTempRowsRun.al:67-89), whose reset under an owner with a
     /// TableNo is assumption clear-all-unshared-temp-store: `EventSubscriberInstance = Manual`, no interface after
     /// `implements`, and its globals exactly a temporary record then a Text.
-    fn temp_text_store(&self, object: usize) -> bool {
+    pub(super) fn temp_text_store(&self, object: usize) -> bool {
         let globals = &self.engine.program.objects[object].globals;
         let temp = |g: &al_ir::Slot| !g.label && matches!(g.ty, RtType::Record(_, true));
         let text = |g: &al_ir::Slot| !g.label && g.ty == RtType::Text(None);

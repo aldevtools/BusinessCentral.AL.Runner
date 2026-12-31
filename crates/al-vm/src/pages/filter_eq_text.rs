@@ -14,6 +14,7 @@
 
 use super::filter_enum_text::new_row_of_the_test;
 use super::pinned_shape::{NextEnd, PinnedEnd, Reads, TestCall};
+use super::validation_left::ValidationLeft;
 use super::*;
 use al_builtins::assumptions::Assumption;
 use al_builtins::page_op::PageMethod;
@@ -357,9 +358,19 @@ impl Session {
         matches!(binding, Some(ir::Binding::Var(_) | ir::Binding::Expr(_)))
     }
 
-    /// Whether the test's calls before the filter are steps of the cells of corpus PR 2822, 2669 and of the `Hist*` tests:
-    /// values set on controls bound to page variables, one action Invoke, then First, GoToKey and reads of the filter; value
-    /// reads of the page and of its FactBoxes anywhere. Each call succeeded. No cell sets another filter before the Boolean one.
+    /// Whether `call` sets the value of a control that a page extension adds, bound to a variable of the extension of a
+    /// measured type (`measured_extension_variable`), on a page with InsertAllowed = false.
+    fn writes_extension_variable(&self, st: &St, call: TestCall) -> bool {
+        let TestCall::Write(i) = call else { return false };
+        let engine = self.engine();
+        let control = page_of(&engine, st).controls.get(i);
+        control.is_some_and(|c| measured_extension_variable(&engine.program, c))
+            && insert_denied(&engine, st.borrow().object as usize)
+    }
+
+    /// Whether the test's calls before the filter are steps of the cells of corpus PR 2822, 2669, 2923 and of the `Hist*` tests:
+    /// values set on controls bound to page variables, one action Invoke, then First, GoToKey, reads of the filter and values of
+    /// `writes_extension_variable`; value reads of the page and of its FactBoxes anywhere. Each call succeeded. No cell sets another filter before the Boolean one.
     fn eq_text_extended_calls(&self, st: &St) -> bool {
         let calls: Vec<TestCall> = {
             let s = st.borrow();
@@ -383,15 +394,20 @@ impl Session {
                 c,
                 TestCall::Page(PageMethod::First | PageMethod::GoToKey | PageMethod::Filter)
                     | TestCall::Other(PageMethod::GetFilter)
-            )
+            ) || self.writes_extension_variable(st, *c)
         };
-        matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..] if steps.iter().all(step))
+        // Such a write is served only while the runner's page is BC's after the validations (`validation_left.rs`).
+        let unserved = st.borrow().validation_left == ValidationLeft::Unserved;
+        matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..]
+            if steps.iter().all(step) && !(unserved && steps.iter().any(|c| self.writes_extension_variable(st, *c))))
     }
 
     /// Whether page `st` with Rec `rec` is as the Worksheets of corpus PR 2822 (`HxfXaObjects.al`, extended by
     /// `HxfXbExtensions.al`) and 2669 (`WorksheetFactBoxAfterFilterFixtures.al`):
     /// - no page trigger of its own but OnOpenPage, and the properties of the `Hist*` pages (`hist_properties`);
-    /// - extensions and FactBoxes as `extended_reads_measured` lists them; no TestPage rule ran before (no `pinned_end`);
+    /// - extensions, subscribers and FactBoxes as `extended_reads_measured` lists them; no TestPage rule ran before (no
+    ///   `pinned_end`);
+    /// - every control property a literal, or on a page with InsertAllowed = false a Visible of `shown_by_extension_variable`;
     /// - a normal source table, with its own table triggers and table extensions or without, no field trigger, no subscriber.
     fn eq_text_extended_page(&self, st: &St, rec: &Rec) -> bool {
         if st.borrow().pinned_end.is_some() || !self.hist_properties(st) || !self.extended_reads_measured(st) {
@@ -400,9 +416,20 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let table = rec.borrow().table as usize;
-        let literal = |c: &ir::Control| c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)));
+        let no_insert = insert_denied(&engine, st.borrow().object as usize);
+        let measured = |c: &ir::Control, (n, v): &(String, ir::PropVal)| {
+            matches!(v, ir::PropVal::Lit(_))
+                || (no_insert && n == "visible" && shown_by_extension_variable(&engine.program, c, v))
+        };
+        // Corpus PR 2919 "XA HXS Tests" `ValModify_EqZero_Once`.
+        let validated_after = |c: &ir::Control| {
+            c.ext_triggers.is_empty() || (no_insert && c.ext_triggers.iter().all(|(n, ..)| n == "onaftervalidate"))
+        };
         page.triggers.iter().all(|(n, _)| n == "onopenpage")
-            && page.controls.iter().all(|c| c.ext_triggers.is_empty() && literal(c))
+            && page
+                .controls
+                .iter()
+                .all(|c| validated_after(c) && c.props.iter().all(|p| measured(c, p)))
             && matches!(
                 engine.object_facts[table].table_type,
                 None | Some(al_ir::TableType::Normal)
@@ -414,25 +441,58 @@ impl Session {
             && !engine.events.any_subscriber_of(table)
     }
 
+    /// Whether a '=' filter on page `st` can ask what its validations left (`validation_left.rs`): both askers,
+    /// `extended_reads_measured` and `eq_text_extended_calls`, want InsertAllowed = false and a subscriber to the page or a
+    /// write of `writes_extension_variable`.
+    pub(super) fn validation_state_read(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        insert_denied(&engine, object)
+            && (engine.events.any_subscriber_of(object)
+                || page_of(&engine, st)
+                    .controls
+                    .iter()
+                    .any(|c| measured_extension_variable(&engine.program, c)))
+    }
+
     /// Whether the reads of page `st` after a dropped text are those of a measured page:
     /// - an extension of the page declares no trigger but OnOpenPage (corpus PR 2822 `CtlExt_*`; `TrigExt_*` also has
     ///   OnAfterGetRecord and OnAfterGetCurrRecord, whose number of runs after a filter is wrong here: al-runner issue 8230);
     /// - a FactBox declares no trigger outside `FACTBOX_TRIGGERS` (corpus PR 2669), an extension of it none but
-    ///   OnAfterGetCurrRecord (corpus PR 2822 `PartExt_*`);
-    /// - no event subscriber of either.
+    ///   OnAfterGetCurrRecord (corpus PR 2822 `PartExt_*`) and, on a host with InsertAllowed = false, OnOpenPage (corpus PR 2870
+    ///   `TestFilter_SetFilter_PartOpen*`; on a FactBox without a read trigger: corpus PR 2919 `Quiet_*`);
+    /// - an event subscriber of the page, static or `Manual`, on a host with InsertAllowed = false, listens to an event of
+    ///   `events_outside_filters` (`SetFilter` raises none of them: corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919
+    ///   "XA HXS Tests", corpus PR 2923 "XA HXE Tests"); no event subscriber of a FactBox. A page whose subscribers are static
+    ///   and listen only to its own events is served whatever a validation did; any other one only while the
+    ///   validations left the runner's page as BC's (`validation_left.rs`).
     pub(super) fn extended_reads_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let within =
             |page: &ir::Page, names: &[&str]| page.ext_triggers.iter().all(|(n, ..)| names.contains(&n.as_str()));
+        let object = st.borrow().object as usize;
+        let no_insert = insert_denied(&engine, object);
+        let part_ext_triggers: &[&str] = match no_insert {
+            true => &["onaftergetcurrrecord", "onopenpage"],
+            false => &["onaftergetcurrrecord"],
+        };
+        let page_as_bc = st.borrow().validation_left != ValidationLeft::Unserved;
+        let events_no_filter_raises = || {
+            let outside = super::event_raise_sites::events_outside_filters(&engine, object);
+            let own: Vec<&str> = outside.own.iter().map(String::as_str).collect();
+            let all: Vec<&str> = outside.all.iter().map(String::as_str).collect();
+            engine.events.only_subscribed_to(object, &own, |s| !s.manual)
+                || (page_as_bc && engine.events.only_subscribed_to(object, &all, |_| true))
+        };
         let host = page_of(&engine, st);
         let mut parts = host.controls.iter().filter_map(|c| c.part_page);
         within(host, &["onopenpage"])
-            && !engine.events.any_subscriber_of(st.borrow().object as usize)
+            && (!engine.events.any_subscriber_of(object) || (no_insert && events_no_filter_raises()))
             && parts.all(|p| {
                 let page = engine.program.objects[p].page.as_ref();
                 !engine.events.any_subscriber_of(p)
                     && page.is_some_and(|page| {
-                        within(page, &["onaftergetcurrrecord"])
+                        within(page, part_ext_triggers)
                             && page
                                 .triggers
                                 .iter()
@@ -668,4 +728,47 @@ impl Session {
             _ => None,
         }
     }
+}
+
+/// Whether control `c`, added by a page extension, is bound to a variable of that extension whose type a cell writes after
+/// the Invoke: Boolean (corpus PR 2923 `ExtVal_Edit_EqZero_Boolean`, `All_Edit_EqOne_Boolean`), Text, Code, Integer, Decimal,
+/// Date, Option and Enum (corpus PR 2919 "XA HXW Tests"). Any other type or binding keeps the refusal.
+fn measured_extension_variable(program: &ir::Program, c: &ir::Control) -> bool {
+    let (Some(owner), &ir::Binding::Var(global)) = (c.owner, &c.binding) else {
+        return false;
+    };
+    program.objects[owner].globals.get(global).is_some_and(|slot| {
+        matches!(
+            slot.ty,
+            RtType::Boolean
+                | RtType::Text(_)
+                | RtType::Code(_)
+                | RtType::Integer
+                | RtType::Decimal
+                | RtType::Date
+                | RtType::Option(_)
+                | RtType::Enum(_)
+        )
+    })
+}
+
+/// Whether `value`, the Visible of control `c`, is a Boolean variable of a page extension or its negation, on a control that
+/// the extension adds or modifies (`Visible = IsShown` and `not IsShown`: corpus PR 2870 `TestFilter_SetFilter_VisExt*`).
+fn shown_by_extension_variable(program: &ir::Program, c: &ir::Control, value: &ir::PropVal) -> bool {
+    let (object, routine) = match (value, c.owner) {
+        (&ir::PropVal::Ext(object, routine), _) | (&ir::PropVal::Routine(routine), Some(object)) => (object, routine),
+        _ => return false,
+    };
+    matches!(super::pinned_shape::code_stmts(program, object, routine).as_slice(), [ir::Stmt::Exit(Some(shown))] if {
+        let variable = match shown {
+            ir::Expr::Unary(ir::UnOp::Not, inner) => inner,
+            _ => shown,
+        };
+        super::hidden_part_journal_code::boolean_global(program, object, variable).is_some()
+    })
+}
+
+/// Whether page `object` has InsertAllowed = false (the hosts of corpus PR 2870 and 2919 `Sender*`, `Quiet_*`).
+fn insert_denied(engine: &Engine, object: usize) -> bool {
+    matches!(flag_denied(engine, object, "InsertAllowed"), Ok(true))
 }

@@ -100,18 +100,21 @@ impl Session {
     /// holds then is not measured (corpus:"LT SD Floor 1753"/Rename_DateKey_1, corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_2, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_2 reads only the stored row), so that is refused.
     pub(crate) fn catch_error(&mut self, e: AlError, by: TrappedBy) -> Result<(), Signal> {
         self.runner_log_trapped(by);
+        // Whoever catches it, the page open's read denial is no longer on its way out.
+        self.pages.read_denial = None;
         self.refuse_live_failed_rename()?;
         if self.bg_catch_keeps_last_error() {
             self.clear_trigger_origin();
             self.caught_errors += 1;
+            self.effect_log.caught();
             return Ok(());
         }
         self.note_caught(e);
         Ok(())
     }
 
-    /// A page, report or xmlport path ended a trigger's error itself and keeps `e` as the last error, without AL code catching
-    /// it (the count stays). The record of a failed Rename is refused there as in [`Self::catch_error`].
+    /// A page, report or xmlport path ended a trigger's error itself, or a bind or unbind answered false: `e` is the last
+    /// error without AL code catching it (the count stays). The record of a failed Rename is refused there as in [`Self::catch_error`].
     pub(crate) fn hold_error(&mut self, e: AlError) -> Result<(), Signal> {
         self.refuse_live_failed_rename()?;
         self.clear_trigger_origin();
@@ -134,6 +137,7 @@ impl Session {
         self.error_finals = None;
         self.last_error = e;
         self.caught_errors += 1;
+        self.effect_log.caught();
     }
 
     /// `Ctx::set_last_error`: ClearLastError writes the cleared error (native/error_fns.rs `clear_last_error`); every other

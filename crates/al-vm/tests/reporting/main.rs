@@ -17,6 +17,7 @@ mod report_column_auto_format;
 mod report_column_source_error;
 mod report_custom_layout;
 mod report_decimal_columns;
+mod report_document_region;
 mod report_dutch_language;
 mod report_excel_multiple_data_sheets;
 mod report_execute_hidden_filters;

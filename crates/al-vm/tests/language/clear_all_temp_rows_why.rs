@@ -10,11 +10,11 @@ const SOURCE: &str = "
 table 51960 TwRow { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 table 51961 TwAux { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 codeunit 51962 TwPub { [IntegrationEvent(false, false)] procedure OnPing() begin end; }
-codeunit 51963 TwOnly { EventSubscriberInstance = Manual; var TempRow: Record TwRow temporary; D: Dictionary of [Text, Integer];
+codeunit 51963 TwOnly { EventSubscriberInstance = Manual; var TempRow: Record TwRow temporary;
     procedure Fill() begin TempRow.No := 1; TempRow.Insert(); end;
     [EventSubscriber(ObjectType::Codeunit, Codeunit::TwPub, 'OnPing', '', false, false)]
     local procedure OnPing() begin end; }
-codeunit 51964 TwTwo { var TempRow: Record TwRow temporary; TempAux: Record TwAux temporary; D: Dictionary of [Text, Integer];
+codeunit 51964 TwTwo { var TempRow: Record TwRow temporary; TempAux: Record TwAux temporary;
     procedure Fill() begin TempRow.No := 1; TempRow.Insert(); TempRow.No := 2; TempRow.Insert();
         TempAux.No := 1; TempAux.Insert(); end; }
 codeunit 51965 TwTableNoOwner { TableNo = TwRow; var Log: Codeunit TwOnly;
@@ -81,18 +81,31 @@ codeunit 51968 T {
 const COMMON: &str = "refused: ClearAll of a global codeunit variable whose instance holds temporary rows, in a shape the \
                       corpus does not pin: ";
 
+/// The refusal of `cell` when each store also holds a `Byte`, a kind no cell measures.
 fn refusal(cell: &str) -> String {
-    run_cell(SOURCE, cell, vec![]).0
+    let unmeasured = SOURCE.replace(
+        "var TempRow: Record TwRow temporary;",
+        "var B: Byte; TempRow: Record TwRow temporary;",
+    );
+    run_cell(&unmeasured, cell, vec![]).0
 }
 
-// A store with a Dictionary of a kind no cell measures under the owner with a TableNo (the buffer alone runs: corpus
-// ClearAllTempStoreOwnerTests.al TableNoTemp_Procedure :60 and TableNoTemp_Bound_Procedure :465), not bound and bound by
+// Without the Byte, assumption clear-all-shared-instance resets each unshared store in place and keeps its rows. Cells of
+// issue 12493: two tables and array elements, third set A07/A08 (chain with rows) and A06 (array); the owner with a TableNo
+// is the chain of A07 with open corpus PR 1800 ClearAllTempRowsRun.al RunUnbound_ClearAllInOnRun :354.
+#[test]
+fn a_measured_store_with_rows_is_reset_in_place() {
+    for cell in ["TableNoUnbound", "PlainTwoTables", "ArrayElements"] {
+        assert_eq!(run_cell(SOURCE, cell, vec![]).0, "ran", "{cell}");
+    }
+}
+
+// A store with a global of a kind no cell measures under the owner with a TableNo, not bound and bound by
 // BindSubscription (the example of issue 9901): one text, from one owner.
 #[test]
 fn the_refusal_names_the_tableno_owner_its_global_store_table_and_why() {
     let named = "owner \"TwTableNoOwner\" (a TableNo codeunit), global \"Log\" holds \"TwOnly\", temporary table \"TwRow\" \
-                 holds 1 row; global \"D\" of \"TwOnly\" is a Dictionary of [Text, Integer], a kind the corpus does not \
-                 pin (depth 0)";
+                 holds 1 row; global \"B\" of \"TwOnly\" is a Byte, a kind the corpus does not pin (depth 0)";
     assert_eq!(refusal("TableNoUnbound"), format!("{COMMON}{named}"));
     assert_eq!(refusal("TableNoBound"), format!("{COMMON}{named}"));
 }
@@ -121,7 +134,7 @@ fn the_refusal_of_an_array_names_the_store_of_each_element_with_rows() {
 #[test]
 fn a_store_with_a_dialog_a_page_and_a_report_variable_refuses_only_a_run_or_a_view_of_them() {
     for cell in ["ShownUnused", "DialogClosed", "DialogOpen", "PageUsed", "ReportUsed"] {
-        assert_eq!(refusal(cell), "rows=1 page=0 report=0", "{cell}");
+        assert_eq!(run_cell(SOURCE, cell, vec![]).0, "rows=1 page=0 report=0", "{cell}");
     }
     for (cell, why) in [
         (
@@ -147,7 +160,7 @@ fn a_store_with_a_dialog_a_page_and_a_report_variable_refuses_only_a_run_or_a_vi
             "global \"Rp\" of \"TwShown\" is a report variable a report method used (depth 0)",
         ),
     ] {
-        let got = refusal(cell);
+        let got = run_cell(SOURCE, cell, vec![]).0;
         assert!(got.starts_with(COMMON) && got.ends_with(why), "{cell}: {got}");
     }
 }
@@ -157,7 +170,7 @@ fn a_store_with_a_dialog_a_page_and_a_report_variable_refuses_only_a_run_or_a_vi
 #[test]
 fn a_page_or_report_variable_whose_temporary_table_a_record_shares_is_refused() {
     for (cell, global) in [("PageShared", "Pg"), ("ReportShared", "Rp")] {
-        let got = refusal(cell);
+        let got = run_cell(SOURCE, cell, vec![]).0;
         let why =
             format!("another variable shares a temporary table global \"{global}\" of \"TwShown\" holds (depth 0)");
         assert!(got.starts_with(COMMON) && got.ends_with(&why), "{cell}: {got}");
@@ -168,7 +181,7 @@ fn a_page_or_report_variable_whose_temporary_table_a_record_shares_is_refused() 
 #[test]
 fn a_page_or_report_variable_that_holds_a_bound_codeunit_is_refused() {
     for cell in ["PageBound", "ReportBound"] {
-        let got = refusal(cell);
+        let got = run_cell(SOURCE, cell, vec![]).0;
         assert!(
             got.starts_with(COMMON) && got.ends_with("the store holds a codeunit bound by BindSubscription"),
             "{cell}: {got}"

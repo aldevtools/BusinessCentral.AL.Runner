@@ -190,8 +190,12 @@ impl Session {
             })
         };
         let before = generation();
+        st.borrow_mut().editable_left.in_oninit = true;
         let r = self.page_oninit(st);
-        st.borrow_mut().init_wrote_filters = generation() != before && !matches!(r, Ok(true));
+        let mut s = st.borrow_mut();
+        s.editable_left.in_oninit = false;
+        s.init_wrote_filters = generation() != before && !matches!(r, Ok(true));
+        drop(s);
         r.map(drop)
     }
 
@@ -257,10 +261,8 @@ impl Session {
             child.borrow_mut().host = host;
         }
         if instance.is_some() {
-            self.pages
-                .trap_adopted
-                .retain(|p| p.strong_count() > 0 && p.as_ptr() != Rc::as_ptr(to));
-            self.pages.trap_adopted.push(Rc::downgrade(to));
+            self.note_trap_adopted(to);
+            self.move_page_held(from, to);
         }
         let mut t = to.borrow_mut();
         t.instance = instance;
@@ -473,6 +475,7 @@ impl Session {
         as_part: bool,
     ) -> Result<Option<Handler>, Signal> {
         let test_open = std::mem::take(&mut self.pages.test_open);
+        self.pages.opens_started += 1;
         let rec_unpinned = st.borrow_mut().open_rec_unpinned.take();
         st.borrow_mut().run_page_link_opened = rec_unpinned.is_some();
         st.borrow_mut().run_page_link_open_moved = false;
@@ -763,7 +766,7 @@ impl Session {
             }
             st.borrow_mut().new_line = new_line;
             self.freeze_visible(st)?;
-            self.client_xor_open(st, mode, test_open)?;
+            self.client_xor_open(st, mode, test_open, false)?;
             // The parts open right after the host's own OnOpenPage, before its first row is read
             // (corpus:"Test Page Part Agcr Tests"/PartFiresOnHostOpen_NoTouch).
             self.open_parts(st)?;
@@ -772,18 +775,23 @@ impl Session {
             }
             let waiting = self.parts_waiting_refresh(st);
             st.borrow_mut().open_read = true;
+            let opens = self.pages.opens_started;
             let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, record.is_some()));
             st.borrow_mut().open_read = false;
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
+            let fed = record.is_some() || handler.is_some() || opens != self.pages.opens_started;
+            let loaded = self.page_open_read_denial(st, (mode, test_open), fed, origin.as_deref(), loaded)?;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
             self.client_arithmetic_open_error(st)?;
+            self.client_xor_open(st, mode, test_open, true)?;
             // A card over a table with no row to show stands on a blank Rec that was never stored: an action cannot have deleted it.
             if has_source && !self.is_list(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
                 let rec = self.page_rec(st);
                 let never = self.stored_row(&rec)?.is_none();
                 st.borrow_mut().never_stored = never;
             }
+            self.note_open_without_rows(st)?;
             self.sync_parts_at_list_open(st)?;
             self.refresh_parts_then_fn_tail(st, &waiting)
         })();
@@ -1181,6 +1189,7 @@ impl Session {
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }
+        self.group1_set_at_open(st, with_record)?;
         let row_before_open = self.card_opens_from_row_before_open(st, with_record)?;
         if with_record || row_before_open.is_some() {
             // The page opens on the record the caller handed it, when that row exists

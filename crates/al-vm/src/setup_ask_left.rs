@@ -58,9 +58,10 @@ impl BeforeAsk {
     ///   are as they were. The new entry is the ask's answer, which the caller reads.
     /// - `tx.open`: the open transaction is as it was but for its count of database reads (`stop_left.rs`
     ///   `open_tx_line_but_reads`): the ask added no write, lock, locking read, read after a rollback or deferred error
-    ///   (and ended no transaction, [`BeforeAsk::left_nothing`]). The one reader of that count, the locking read cell of
-    ///   the stale-buffer rule, gives no cell and refuses with more than one read (`records/locking_read_cells.rs`
-    ///   `locking_read_cell`, `records/stale_rule.rs` `stale_verdict`).
+    ///   (and ended no transaction, [`BeforeAsk::left_nothing`]). The count has two readers. The pinned locking read
+    ///   shape of the stale-buffer rule takes one read only; with more, the shape runs under its assumption or is
+    ///   refused (`records/locking_reads.rs` `pinned_shape`, `records/stale_rule.rs` `stale_verdict`).
+    ///   `stale_own_modify.rs` compares it only around one permitted callback.
     ///
     /// Every other row is none.
     pub fn own_effect(&self, session: &Session, field: &str) -> bool {

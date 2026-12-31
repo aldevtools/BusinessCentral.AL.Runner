@@ -2,6 +2,7 @@
 
 mod adhoc_keys_shared_slot;
 mod allobj_in_install;
+mod api_web_service_gates;
 mod assigned_audit_fields;
 mod autoinc_non_key;
 mod blob_assign_in_memory_calcfields;
@@ -110,6 +111,7 @@ mod query_flowfield_below_join;
 mod query_flowfield_filter_join;
 mod query_flowfield_filter_joined_item;
 mod query_outer_aggregate_column_filter;
+mod query_outer_join_rows;
 mod query_read_state;
 mod query_save_as_types;
 mod quoted_enum_init_value;

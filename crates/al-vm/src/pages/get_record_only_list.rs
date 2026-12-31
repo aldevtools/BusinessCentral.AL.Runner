@@ -177,7 +177,7 @@ impl Session {
     ///   repeater shows its own row's value and does not count (WrPages.al:59 and :121).
     /// - A field of Rec that the trigger sets is in no measured cell. The reads of this cell leave it blank after a refresh, for
     ///   a control in the repeater too.
-    fn row_trigger_sets_rec_or_header_value(&self, st: &St) -> bool {
+    pub(super) fn row_trigger_sets_rec_or_header_value(&self, st: &St) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
@@ -370,7 +370,7 @@ impl Session {
     }
 
     /// Rec's view is the primary key ascending, without marks, in filter group 0.
-    fn primary_key_view(r: &RecordState) -> bool {
+    pub(super) fn primary_key_view(r: &RecordState) -> bool {
         r.marks.is_empty()
             && !r.marked_only
             && r.key == 0
