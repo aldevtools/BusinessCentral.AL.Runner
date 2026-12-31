@@ -131,6 +131,14 @@ impl RowBlock {
         self.end_left_open = false;
     }
 
+    /// The page opens, also once more on the same page variable: no read has shown an end yet (corpus PR 3115, "LT ORF
+    /// Tests": `Saved55S_Kept`).
+    pub fn forget_end(&mut self) {
+        self.eof = false;
+        self.end_shown = false;
+        self.end_left_open = false;
+    }
+
     /// Some read of this page showed the end of the view it had then.
     pub fn end_was_shown(&self) -> bool {
         self.eof || self.end_shown

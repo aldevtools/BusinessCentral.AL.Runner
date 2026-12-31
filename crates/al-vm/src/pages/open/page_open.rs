@@ -514,7 +514,7 @@ impl Session {
             s.moving_next = false;
             s.window.clear();
             s.window.from_start = false;
-            s.window.eof = false;
+            s.window.forget_end();
             s.window.whole = false;
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
