@@ -74,7 +74,15 @@ fn find(engine: &Engine, object: usize, own: bool) -> Vec<String> {
         own.then(|| std::iter::once(object).chain(page.extensions.iter().copied()).collect());
     let raises = raised_by.values().flatten().copied().collect();
     let callers = Callers::of(engine, raises, &entries, on_page.as_deref());
-    let outside = |sites: &Vec<RoutineAt>| sites.iter().all(|&at| callers.all_end_in(&entries, at));
+    // No code raises a local event without a caller (corpus PR 3128 "XA R3 WFM Tests", the event OnRaised of every page).
+    let never_raised = |at: RoutineAt| {
+        program.objects[at.0].routines[at.1].local && callers.by_routine.get(&at).is_none_or(Vec::is_empty)
+    };
+    let outside = |sites: &Vec<RoutineAt>| {
+        sites
+            .iter()
+            .all(|&at| never_raised(at) || callers.all_end_in(&entries, at))
+    };
     let names = raised_by.iter().filter(|(_, sites)| outside(sites));
     names.map(|(name, _)| name.to_ascii_lowercase()).collect()
 }

@@ -365,6 +365,8 @@ impl Session {
         let number = |b: &bool| u8::from(*b);
         let text = match &filter.expr {
             FilterExpr::Eq(Value::Boolean(b)) => number(b).to_string(),
+            // A text with one Enum member (Kept_Text_Enum).
+            FilterExpr::Eq(Value::Enum(_, ordinal)) => ordinal.to_string(),
             FilterExpr::Ne(Value::Boolean(b)) => format!("<>{}", number(b)),
             FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b))) if a == b => number(a).to_string(),
             FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b))) => {
@@ -545,7 +547,7 @@ impl Session {
 
     /// `extended_reads_measured`; with `inserts`, a page that allows inserts may have static subscribers to its own events too
     /// (a Boolean or trapped '=' text: corpus PR 3128 "XA R3 WFM Tests"/New_InsSub_Edit, New_InsSub_Trap).
-    fn unwatched_reads(&self, st: &St, inserts: bool) -> bool {
+    pub(super) fn unwatched_reads(&self, st: &St, inserts: bool) -> bool {
         let engine = self.engine();
         let within =
             |page: &ir::Page, names: &[&str]| page.ext_triggers.iter().all(|(n, ..)| names.contains(&n.as_str()));

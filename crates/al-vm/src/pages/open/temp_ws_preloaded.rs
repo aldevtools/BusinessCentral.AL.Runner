@@ -76,6 +76,38 @@ impl Session {
         Ok(matches!(above, Value::Integer(0 | -1)))
     }
 
+    /// Whether page `st` opens where `=><` lands from Rec, on another row than the first of its view: a trapped Worksheet whose
+    /// Page variable ran page code before `Run()` (corpus PR 3128 "XA R3 WFM Tests"/RowTemp_*, RowStored_*; al-runner issue
+    /// 12646), without code that sees the open (OnOpenPage, a record-read trigger) or a subscriber that could.
+    pub(super) fn trapped_worksheet_opens_on_rec(&mut self, st: &St) -> Result<bool, Signal> {
+        let ran = {
+            let s = st.borrow();
+            s.trapped_variable_run_edit()
+                && s.trapped_built_variable
+                && self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Worksheet)
+        };
+        if !ran
+            || self.declares_or_ext_declares(st, "onopenpage")
+            || !Self::reads_no_trigger(page_of(&self.engine(), st))
+            || !self.unwatched_reads(st, true)
+        {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".to_string().into())])?;
+        let row = self.row_key(&probe)?;
+        let other = matches!(found, Value::Boolean(true))
+            && self
+                .first_view_row_key(st)?
+                .is_some_and(|first| !Self::same_key(&row, &first));
+        if other {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextExtendedWorksheet);
+        }
+        Ok(other)
+    }
+
     /// The page opens on the row Rec was left on. The client reads that row first, then the rows from it to the end of the view,
     /// the row again, then each row above it; it holds the whole view and runs no read when the test walks it
     /// (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run#'log at handler' TempWs_SecondaryKeyView_FilledBeforeRun_Run `log at handler` `R:D R:D R:A R:C R:D R:B `,

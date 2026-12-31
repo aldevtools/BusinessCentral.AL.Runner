@@ -1385,6 +1385,9 @@ impl Session {
         if self.open_part_on_moved_rec(st)? {
             return Ok(());
         }
+        if self.trapped_worksheet_opens_on_rec(st)? {
+            return self.page_first_row_from(st, "=><", true, Forward::No);
+        }
         self.page_first_row(st)
     }
 
