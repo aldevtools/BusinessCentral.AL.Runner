@@ -227,10 +227,10 @@ impl Session {
 
     /// Whether page `st` still shows what the veto of its forced close left.
     pub(super) fn keeps_vetoed_forced_close(&self, st: &St) -> bool {
-        let rec = self.page_rec(st);
         let s = st.borrow();
+        // The mark is asked first: a page without a source table has no record.
         s.forced_close_vetoed
             .as_ref()
-            .is_some_and(|left| Self::same_stored_images(left, &rec.borrow().fields))
+            .is_some_and(|left| Self::same_stored_images(left, &self.page_rec(st).borrow().fields))
     }
 }
