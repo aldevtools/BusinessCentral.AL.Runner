@@ -58,6 +58,10 @@ impl Session {
         if !new_host || !self.has_source(host) {
             return Ok(false);
         }
+        // A part call since `New()` of a host opened for view stores nothing (`open/owed_round.rs`, cells A_ENC_V_PR, A_ENC_V_HA).
+        if host.borrow().mode == PageMode::View && self.on_line_of_host_new(child) {
+            return Ok(false);
+        }
         let shows_rows = host.borrow().new_host_part_rows;
         let o = host.borrow().object as usize;
         let engine = self.engine();

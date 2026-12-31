@@ -507,34 +507,25 @@ impl Session {
             let runs_new = view_part
                 || (self.has_source(st) && self.link_without_provider_row(st).is_some())
                 || ((host_shows_no_row || unlinked_reads) && self.has_source(st) && st.borrow().mode == PageMode::View);
-            // Under the host's New() none of that runs (`host_new_skips_part_triggers`). A part without any trigger to run is
-            // left to the branches below, which run nothing observable.
-            let new_skips = self.host_new_skips_part_triggers(st)
-                && (view_part_no_host_row
-                    || (runs_new
-                        && (!self.unextended_unsubscribed(st)
-                            || ["onnewrecord", "onaftergetcurrrecord"]
-                                .iter()
-                                .any(|t| self.declares(st, t)))));
-            // On the line that `New()` started, the part runs its round once, as on a host row (`owed_round.rs`).
-            let line_of_new = view_part_no_host_row && !new_skips && self.on_line_of_host_new(st);
+            // On the line that the host's `New()` started, the part runs its round once, as on a host row (`owed_round.rs`).
+            let line_of_new = st.borrow().mode == PageMode::View && self.on_line_of_host_new(st);
             let runs_new = runs_new || line_of_new;
-            if new_skips {
-                self.skip_refused_round(st);
-            } else if line_of_new {
+            if line_of_new {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
             } else if view_part_no_host_row {
                 return unsupported(
                     "OnNewRecord of a list part whose host was opened for view on no row (whether BC runs it is not pinned)",
                 );
             }
-            if new_skips {
-                // Nothing to run.
-            } else if runs_new {
+            if runs_new {
                 let rec = self.page_rec(st);
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;
+                // Since the host's `New()` the round sees a blank xRec on a host opened for view.
+                if st.borrow().owed_round != OwedRound::Nothing {
+                    self.set_xrec(st);
+                }
                 self.stamp_from_filters(st, false)?;
                 self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
                 self.page_event(st, "onnewrecordevent", None, Some(true))?;

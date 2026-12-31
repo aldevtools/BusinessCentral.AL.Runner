@@ -1,11 +1,14 @@
-//! The blank round that a TestPage `New()` of a host owes its list part that shows no row (assumption `host-new-empty-part`,
-//! runner issue 12042). `New()` runs no trigger of the part, clears the part's Rec and leaves the part owing its round
-//! (OnNewRecord and OnAfterGetCurrRecord on the blank line, with the page extension and the subscribers). The next call that
-//! needs the page runs that round first and then does its own work: a SetValue on the host, an action of the host or the
-//! part, a read of a part control. Reads of the host and Close leave it owed. How often the round runs is not decided here:
-//! the part is linked afresh (`sync_part`) and `land_on_part_open_line_runs` or the view landing counts, as at the open.
+//! The rounds that a TestPage `New()` of a host owes its list part that shows no row on the new line (assumption
+//! `host-new-empty-part`, runner issue 12042). `New()` leaves the part alone: no trigger of it runs and its Rec stays. The
+//! next call that needs the page links the part afresh first, one pass, and then does its own work.
 //!
-//! One fact, `PageState::owed_round` of the part, set by `parts_after_host_new` and cleared by every refill (`sync_part`).
+//! A pass is one refill of the part (`sync_part`): OnFindRecord when the part has it, then the rounds. A round is OnNewRecord
+//! and OnAfterGetCurrRecord on the blank line, with the page extension and the subscribers.
+//! - How many rounds a pass has: `rounds_of_pass`, read by the landing of the part.
+//! - How many passes a call owes, and whether the host is stored first: `due_before`, paid by `pay_owed_rounds`.
+//! - The pass after an action, and the host an action moved: `owed_call_ended`.
+//!
+//! The fact is `PageState::owed_round` of the part, set by `new_leaves_part_alone` and moved on by every refill.
 
 use super::super::part_held_row::HeldXRec;
 use super::*;
@@ -18,32 +21,72 @@ use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 pub enum OwedRound {
     #[default]
     Nothing,
-    /// The round.
+    /// The pass.
     Owed(Unmeasured),
-    /// The round ran, and the part is still the one of that `New()`.
+    /// The pass ran, and the part is still the one of that `New()`.
     Ran(Unmeasured),
-    /// The rounds of a non-key field typed on a host opened for view ran: only host reads and Close are measured after it.
+    /// The passes of a non-key field typed on a host opened for view ran: only host reads and Close are measured after it.
     RanAtName(Unmeasured),
 }
 
 /// What a call that is not measured does on the line of `New()`: what it does without this module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unmeasured {
-    /// `New()` ran nothing of the part there either and went on.
-    GoesOn,
+    /// `New()` links the part afresh without a refusal; `from_row`: it left a row (`Session::host_new_running`).
+    GoesOn { from_row: bool },
     /// `New()` is refused there.
     Refused,
 }
 
 impl OwedRound {
-    /// The part was linked afresh, which is the round it owed.
+    /// The part was linked afresh, which is the pass it owed.
     pub fn after_refill(self) -> Self {
         match self {
-            OwedRound::Nothing => OwedRound::Nothing,
-            OwedRound::Owed(u) | OwedRound::Ran(u) => OwedRound::Ran(u),
-            OwedRound::RanAtName(u) => OwedRound::RanAtName(u),
+            OwedRound::Owed(u) => OwedRound::Ran(u),
+            other => other,
         }
     }
+
+    fn unmeasured(self) -> Option<Unmeasured> {
+        match self {
+            OwedRound::Nothing => None,
+            OwedRound::Owed(u) | OwedRound::Ran(u) | OwedRound::RanAtName(u) => Some(u),
+        }
+    }
+}
+
+/// The answer of `Session::empty_part_at_host_new`: OnAfterGetCurrRecord of an empty part while its host runs `New()`.
+pub(super) enum EmptyPartAtNew {
+    /// It does not run.
+    Measured,
+    /// It does not run, by the assumption of a Card trapped in a local (this host).
+    LocalTrapped(St),
+    Unmeasured,
+}
+
+/// A test call on the line of `New()`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// A read of the host, `New()` again, or Close: owes nothing.
+    Quiet,
+    HostAction,
+    /// A SetValue on the host.
+    Key,
+    OtherField,
+    PartRead,
+    PartAction,
+    Other,
+}
+
+/// What runs before a call does its own work.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Due {
+    Nothing,
+    /// This many passes, the host not stored.
+    Passes(usize),
+    /// The insert of the host, whose refill is the pass.
+    StoreHost,
+    Unmeasured,
 }
 
 /// The refusal main raises at `New()`, raised at the first call after it that is not measured.
@@ -54,32 +97,40 @@ fn refuse_unmeasured_call() -> Result<(), Signal> {
 }
 
 impl Session {
-    /// Whether part `st` is of the shape whose rounds after the host's `New()` are measured: a ListPart without OnFindRecord,
-    /// linked by at most one entry and no Provider, on a Card, Document, ListPlus, List or Worksheet host that is no part.
-    pub(in crate::pages) fn owed_round_shape(&self, st: &St) -> bool {
-        let Some((host, control)) = st.borrow().host.clone().and_then(|(h, c)| h.upgrade().map(|h| (h, c))) else {
+    fn host_control_of(st: &St) -> Option<(St, usize)> {
+        let s = st.borrow();
+        let (host, control) = s.host.as_ref()?;
+        Some((host.upgrade()?, *control))
+    }
+
+    fn host_page_type(&self, host: &St) -> &str {
+        self.engine.object_facts[host.borrow().object as usize].page_type_lower()
+    }
+
+    /// Whether part `st` is of the shape whose passes after the host's `New()` are measured: a ListPart on a Card, Document,
+    /// ListPlus, List or Worksheet host that is no part, without a link or linked by at least one field, no Provider.
+    fn owed_round_shape(&self, st: &St) -> bool {
+        let Some((host, control)) = Self::host_control_of(st) else {
             return false;
         };
         let part = st.borrow().object as usize;
-        let object = host.borrow().object as usize;
         host.borrow().host.is_none()
             && self.engine.object_facts[part].page_type_lower() == "listpart"
-            && !self.declares_or_ext_declares(st, "onfindrecord")
             && matches!(
-                self.engine.object_facts[object].page_type_lower(),
+                self.host_page_type(&host),
                 "card" | "document" | "listplus" | "list" | "worksheet"
             )
+            && !self.declares_or_ext_declares(st, "onnextrecord")
             && page_of(&self.engine, &host).controls[control]
                 .part_link
                 .as_ref()
-                .is_none_or(|link| link.provider.is_none() && link.entries.len() <= 1)
-            && (host.borrow().mode == PageMode::View || self.three_rounds_at_open(st, &host, control))
+                .is_none_or(|l| l.provider.is_none() && (l.entries.is_empty() || self.part_is_linked(&host, st)))
+            && (host.borrow().mode == PageMode::View || self.takes_lines_on_edit_host(st, &host, control))
     }
 
-    /// Whether BC runs the three rounds of the editable landing for part `st`. A part in the FactBoxes, or one whose page or
-    /// control says that it takes no line, runs fewer, which the landing does not count yet: such a part keeps the answer it
-    /// had without this module.
-    fn three_rounds_at_open(&self, st: &St, host: &St, control: usize) -> bool {
+    /// A part in the FactBoxes, or one whose page or control says by a literal that it takes no line, has another number of
+    /// rounds on a host opened for edit, at the open already: it keeps the answer it had without this module.
+    fn takes_lines_on_edit_host(&self, st: &St, host: &St, control: usize) -> bool {
         let page = page_of(&self.engine, host);
         let control = &page.controls[control];
         let object = st.borrow().object as usize;
@@ -91,65 +142,48 @@ impl Session {
             })
     }
 
-    /// Whether part `st` is linked afresh by the running `New()` of its host, which runs none of its triggers.
-    pub(in crate::pages) fn host_new_skips_part_triggers(&self, st: &St) -> bool {
-        self.host_of(st).is_some_and(|h| h.borrow().new_saving) && self.owed_round_shape(st)
+    /// The rounds of one pass of part `st` on an editable landing: three; since the `New()` of its host two under a control or
+    /// group whose Editable is false now, and one on a List host.
+    pub(super) fn rounds_of_pass(&mut self, st: &St) -> Result<usize, Signal> {
+        let Some((host, control)) = Self::host_control_of(st).filter(|_| st.borrow().owed_round != OwedRound::Nothing)
+        else {
+            return Ok(3);
+        };
+        if self.host_page_type(&host) == "list" {
+            return Ok(1);
+        }
+        let engine = self.engine();
+        let mut at = Some(control);
+        while let Some(c) = at {
+            if !self.prop_bool_now(&host, c, "editable", true)? {
+                return Ok(2);
+            }
+            at = page_of(&engine, &host).controls[c].parent;
+        }
+        Ok(3)
     }
 
-    /// Whether the host of part `st` stands on the line its `New()` started, and the part is of the measured shape.
+    /// Whether the host of part `st` stands on the line its `New()` started, and the part owes, or ran, its pass there.
     pub(in crate::pages) fn on_line_of_host_new(&self, st: &St) -> bool {
-        self.host_of(st).is_some_and(|h| {
-            let h = h.borrow();
-            h.draft && h.new_by_call && !h.new_saving
-        }) && self.owed_round_shape(st)
+        st.borrow().owed_round != OwedRound::Nothing
+            && Self::host_control_of(st).is_some_and(|(h, _)| {
+                let h = h.borrow();
+                h.draft && h.new_by_call && !h.new_saving
+            })
     }
 
-    fn host_of(&self, st: &St) -> Option<St> {
-        st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade())
-    }
-
-    /// Part `st` skipped a round that is refused without this module.
-    pub(super) fn skip_refused_round(&self, st: &St) {
-        assume(Assumption::HostNewEmptyPart);
-        st.borrow_mut().owed_round = OwedRound::Owed(Unmeasured::Refused);
-    }
-
-    /// Before `New()` of host `st` touches its parts. A part that shows no row, and that no host move handed one, has no
-    /// line of before: its rounds see a blank xRec (corpus PR 2952, HostNew_Document_EditRow_Key_KeyRunsPart6Times).
-    pub(in crate::pages) fn note_lines_before_new(&mut self, st: &St) {
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        for part in parts {
-            let none = {
-                let p = part.borrow();
-                if p.owed_round != OwedRound::Nothing {
-                    continue;
-                }
-                p.cursor != Cursor::Row && p.held_row.is_none()
-            };
-            let blank = (none && self.has_source(&part)).then(|| {
-                let table = self.page_rec(&part).borrow().table as usize;
-                HeldXRec::read(self.initial_fields(table).into_vec())
-            });
-            part.borrow_mut().line_before_new = blank;
-        }
-    }
-
-    /// `New()` of the host leaves part `st` on no row: every round until the host moves sees the line the part held before
-    /// that `New()` in xRec, also after the host is stored and after a second `New()`.
-    pub(super) fn hold_line_before_new(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().line_before_new.is_none() {
-            let held = self.held_row_on_blank_landing(st)?;
-            st.borrow_mut().line_before_new = Some(held);
-        }
-        Ok(())
-    }
-
-    /// The line of `hold_line_before_new`, for a part whose host did not move since.
+    /// `line_before_new` as xRec of the first and third round: the line the part held before `New()`, blank when it showed
+    /// none and on a List host. `None` for a part that is not in that state.
     pub(super) fn line_before_new(&self, st: &St) -> Option<HeldXRec> {
-        let s = st.borrow();
-        (s.owed_round != OwedRound::Nothing)
-            .then(|| s.line_before_new.clone())
-            .flatten()
+        if st.borrow().owed_round == OwedRound::Nothing {
+            return None;
+        }
+        let list = Self::host_control_of(st).is_some_and(|(h, _)| self.host_page_type(&h) == "list");
+        let held = st.borrow().line_before_new.clone().filter(|_| !list);
+        Some(held.unwrap_or_else(|| {
+            let table = self.page_rec(st).borrow().table as usize;
+            HeldXRec::read(self.initial_fields(table).into_vec())
+        }))
     }
 
     /// Runs `step` of `TestPage.New()` on page `st` (the new line itself, or the refill of the parts): no part trigger runs.
@@ -164,59 +198,92 @@ impl Session {
         r
     }
 
-    /// The refill of the parts after `New()` of host `st`. Then each measured part without a row owes its round and its Rec
-    /// is blank.
-    pub(in crate::pages) fn parts_after_host_new(&mut self, st: &St, from_row: bool) -> Result<(), Signal> {
-        self.within_host_new(st, |s| s.sync_parts_after_new(st, from_row))?;
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        for part in parts {
-            if part.borrow().cursor == Cursor::Row || !self.has_source(&part) || !self.on_line_of_host_new(&part) {
-                continue;
-            }
-            let owed = part.borrow().owed_round;
-            if !matches!(owed, OwedRound::Owed(_)) {
-                if !self.observes_owed_round(&part) && !self.link_field_validates(&part)? {
-                    continue;
-                }
-                part.borrow_mut().owed_round = OwedRound::Owed(match owed {
-                    OwedRound::Ran(u) | OwedRound::RanAtName(u) => u,
-                    _ => Unmeasured::GoesOn,
-                });
-            }
-            let rec = self.page_rec(&part);
-            let blank = self.initial_fields(rec.borrow().table as usize);
-            rec.borrow_mut().fields = blank;
-            // On a host opened for view the round sees a blank xRec too, on an editable one the line of before.
-            if st.borrow().mode == PageMode::View {
-                self.set_xrec(&part);
-            }
+    /// The refill of part `child` by the running `New()` of `host`: whether BC leaves the part alone, which then owes its
+    /// pass. A part that shows a row on the new line, or whose code cannot see the pass, is refilled as before.
+    pub(in crate::pages) fn new_leaves_part_alone(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+    ) -> Result<bool, Signal> {
+        if !host.borrow().new_saving || !self.has_source(child) || !self.owed_round_shape(child) {
+            return Ok(false);
         }
-        Ok(())
-    }
-
-    /// After an action of part `st` since its host's `New()`, also once the host is stored: the part is linked afresh once
-    /// more. An action of the host is followed by none while the host is not stored.
-    pub(in crate::pages) fn round_after_part_action(&mut self, method: PageOp, st: &St) -> Result<(), Signal> {
-        let host = st.borrow().host.clone().and_then(|(h, c)| h.upgrade().map(|h| (h, c)));
-        let Some((host, control)) = host.filter(|_| method == PageOp::TestActionInvoke) else {
-            return Ok(());
+        self.save_row(child)?;
+        let rec = self.page_rec(child);
+        let filters = rec.borrow().filters.clone();
+        let engine = self.engine();
+        if let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() {
+            let (fresh, fields) = self.link_filters(host, control, child, link)?;
+            self.replace_link_filters(child, &fields, fresh);
+        }
+        let alone =
+            !self.page_view_has_rows(child) && (self.observes_pass(child) || self.link_field_validates(child)?);
+        rec.borrow_mut().filters = filters;
+        if !alone {
+            return Ok(false);
+        }
+        let owed = child.borrow().owed_round;
+        let unmeasured = match owed.unmeasured() {
+            Some(u) => u,
+            None => {
+                let from_row = self.host_new_running.unwrap_or(host.borrow().cursor == Cursor::Row);
+                let Some(u) = self.new_without_this_module(host, child, from_row) else {
+                    return Ok(false);
+                };
+                let shown = child.borrow().cursor == Cursor::Row && !child.borrow().draft;
+                let held = if shown {
+                    Some(HeldXRec::read(rec.borrow().fields.to_vec()))
+                } else if child.borrow().held_row.is_some() {
+                    Some(self.held_row_on_blank_landing(child)?)
+                } else {
+                    None
+                };
+                child.borrow_mut().line_before_new = held;
+                u
+            }
         };
-        let ran = matches!(st.borrow().owed_round, OwedRound::Ran(_));
-        if !ran || st.borrow().cursor == Cursor::Row || !self.observes_owed_round(st) {
-            return Ok(());
+        if unmeasured == Unmeasured::Refused {
+            assume(Assumption::HostNewEmptyPart);
         }
-        assume(Assumption::HostNewEmptyPart);
-        self.sync_part(&host, control, st)
+        child.borrow_mut().owed_round = OwedRound::Owed(unmeasured);
+        Ok(true)
     }
 
-    /// Whether code of the part can see that the round is missing where `New()` went on without this module. A part with
-    /// OnNewRecord alone keeps the earlier answer: every measured part page has OnAfterGetCurrRecord too, or alone.
-    fn observes_owed_round(&self, part: &St) -> bool {
-        self.declares_or_ext_declares(part, "onaftergetcurrrecord")
-            || self
-                .engine
-                .events
-                .is_subscribed(part.borrow().object as usize, "onaftergetcurrrecordevent")
+    /// What `New()` does to part `child` without this module; `None` for a trapped host, which keeps its own assumption.
+    fn new_without_this_module(&self, host: &St, child: &St, from_row: bool) -> Option<Unmeasured> {
+        let observes = |trigger: &str| {
+            self.declares(child, trigger)
+                || self
+                    .engine
+                    .events
+                    .is_subscribed(child.borrow().object as usize, &format!("{trigger}event"))
+        };
+        let refused = if host.borrow().mode == PageMode::View {
+            observes("onnewrecord")
+        } else if observes("onaftergetcurrrecord") {
+            match self.empty_part_at_host_new(child, from_row) {
+                EmptyPartAtNew::Measured => false,
+                EmptyPartAtNew::LocalTrapped(_) => return None,
+                EmptyPartAtNew::Unmeasured => true,
+            }
+        } else {
+            false
+        };
+        Some(if refused {
+            Unmeasured::Refused
+        } else {
+            Unmeasured::GoesOn { from_row }
+        })
+    }
+
+    /// Whether code of the part can see a pass.
+    fn observes_pass(&self, part: &St) -> bool {
+        let object = part.borrow().object as usize;
+        self.declares(part, "onfindrecord")
+            || ["onnewrecord", "onaftergetcurrrecord"].iter().any(|t| {
+                self.declares_or_ext_declares(part, t) || self.engine.events.is_subscribed(object, &format!("{t}event"))
+            })
     }
 
     /// Whether the part's table runs code as the round validates a linked field.
@@ -236,133 +303,203 @@ impl Session {
             .any(|f| crate::pages::code_inserted_coded::field_validates(&engine.program, &table, f)))
     }
 
-    /// A test call on a page or one of its controls, before it does its own work: the parts of the host that owe their round
-    /// run it when the call needs the page.
+    /// The parts of `host`, hidden ones too, that owe or ran their pass since its `New()`.
+    fn parts_since_new(host: &St) -> Vec<(usize, St)> {
+        let mut parts = Self::open_parts_with_hidden(host);
+        parts.retain(|(_, c)| c.borrow().owed_round != OwedRound::Nothing);
+        parts
+    }
+
+    /// A test call on a page or one of its controls, before it does its own work: pays what it owes (`due_before`). Answers
+    /// the key of the host's Rec for an action, which `owed_call_ended` compares.
     pub(in crate::pages) fn pay_owed_rounds(
         &mut self,
         method: PageOp,
         st: &St,
         target: Option<&ControlTarget>,
         args: &[Value],
-    ) -> Result<(), Signal> {
-        let on_part = self.host_of(st);
-        let host = on_part.clone().unwrap_or_else(|| st.clone());
-        let parts: Vec<(usize, St)> = {
-            let h = host.borrow();
-            let since_new = |c: &St| c.borrow().owed_round != OwedRound::Nothing;
-            h.parts.iter().filter(|(_, c)| since_new(c)).cloned().collect()
-        };
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        let host = Self::host_control_of(st).map_or_else(|| st.clone(), |(h, _)| h);
+        let on_part = !Rc::ptr_eq(&host, st);
+        let parts = Self::parts_since_new(&host);
         if parts.is_empty() || method.recv() == PageRecv::Page {
-            return Ok(());
+            return Ok(None);
         }
-        let control = matches!(target, Some(ControlTarget::Control(_)));
-        let reads = Self::host_read_call(method, args);
-        let action = control && method == PageOp::TestActionInvoke;
-        let types = control && on_part.is_none() && method == PageOp::TestFieldSetValue;
-        let (line, dirty, view) = {
+        let step = self.owed_step(method, &host, on_part, target, args)?;
+        let line = {
             let h = host.borrow();
-            (h.draft && h.new_by_call, h.dirty, h.mode == PageMode::View)
+            h.draft && h.new_by_call
         };
         if !line {
-            // The host is stored. A call that can move it ends what is known of its parts.
-            if !(reads || action || types || on_part.is_some()) {
+            // The host is stored. A test call that can move it ends what is known of its parts.
+            if step == Step::Other && !on_part {
                 for (_, part) in &parts {
                     part.borrow_mut().owed_round = OwedRound::Nothing;
                 }
             }
-            return Ok(());
-        }
-        // The insert of the host at the first read of a part of an editable host links the part afresh, which is the round.
-        let part_read = on_part.is_some() && control && reads;
-        if (on_part.is_none() && (reads || method.method() == PageMethod::New))
-            || method == PageOp::TestPageClose
-            || (part_read && !view)
-        {
-            return Ok(());
-        }
-        let owing: Vec<(usize, St)> = parts
-            .iter()
-            .filter(|(_, c)| matches!(c.borrow().owed_round, OwedRound::Owed(_)))
-            .cloned()
-            .collect();
-        let pays = !(on_part.is_some() && action && (dirty || !view))
-            && (part_read || action || (types && self.set_value_pays(&host, target)?));
-        // A field other than the key, typed on a Document opened for view: the round runs twice, and Close runs none.
-        let at_name = view && types && pays && self.types_name_on_view_document(&host, target)?;
-        let after_name = parts
-            .iter()
-            .any(|(_, c)| matches!(c.borrow().owed_round, OwedRound::RanAtName(_)));
-        if after_name {
-            // Nothing else is measured after it: falls to the refusal below.
-        } else if on_part.is_some() && action && (dirty || !view) {
-            // After a typed key on a host opened for view the action sees the new link value, which is not implemented.
-            if !view && self.part_action_stores_host(&host, st) {
-                return self.store_host_before_part_action(&host, method.method(), dirty);
-            }
-        } else if !owing.is_empty() && pays {
-            assume(Assumption::HostNewEmptyPart);
-            for (control, part) in owing {
-                self.sync_part(&host, control, &part)?;
-                if at_name {
-                    self.sync_part(&host, control, &part)?;
-                    let owed = part.borrow().owed_round;
-                    if let OwedRound::Ran(u) = owed {
-                        part.borrow_mut().owed_round = OwedRound::RanAtName(u);
+        } else {
+            match self.due_before(step, &host, st, &parts) {
+                Due::Nothing => {}
+                Due::Passes(passes) => {
+                    assume(Assumption::HostNewEmptyPart);
+                    for (control, part) in &parts {
+                        for _ in 0..passes {
+                            self.sync_part(&host, *control, part)?;
+                        }
+                        let owed = part.borrow().owed_round;
+                        if let (Step::OtherField, true, Some(u)) = (step, passes == 2, owed.unmeasured()) {
+                            part.borrow_mut().owed_round = OwedRound::RanAtName(u);
+                        }
                     }
                 }
+                Due::StoreHost => self.store_host_for_part(&host, method.method())?,
+                Due::Unmeasured => self.leave_line_unmeasured(&host, &parts)?,
             }
-            return Ok(());
-        } else if owing.is_empty() && if dirty { !action } else { pays } {
-            return Ok(());
         }
-        for (_, part) in parts {
+        let action = matches!(step, Step::HostAction | Step::PartAction);
+        Ok(if action {
+            Some(self.row_key(&self.page_rec(&host))?)
+        } else {
+            None
+        })
+    }
+
+    fn owed_step(
+        &self,
+        method: PageOp,
+        host: &St,
+        on_part: bool,
+        target: Option<&ControlTarget>,
+        args: &[Value],
+    ) -> Result<Step, Signal> {
+        let control = match target {
+            Some(&ControlTarget::Control(c)) => Some(c),
+            _ => None,
+        };
+        let reads = Self::host_read_call(method, args);
+        Ok(match (on_part, control) {
+            _ if method == PageOp::TestPageClose => Step::Quiet,
+            (false, _) if reads || method.method() == PageMethod::New => Step::Quiet,
+            (true, Some(_)) if reads => Step::PartRead,
+            (true, Some(_)) if method == PageOp::TestActionInvoke => Step::PartAction,
+            (false, Some(_)) if method == PageOp::TestActionInvoke => Step::HostAction,
+            (false, Some(c)) if method == PageOp::TestFieldSetValue => {
+                if self.only_key_control(host)? == Some(c) {
+                    Step::Key
+                } else if matches!(page_of(&self.engine, host).controls[c].binding, ir::Binding::Field(_)) {
+                    Step::OtherField
+                } else {
+                    Step::Other
+                }
+            }
+            _ => Step::Other,
+        })
+    }
+
+    /// What call `step` owes on the line of `New()`, by the host's page type and open mode, whether something was typed into
+    /// the host (`dirty`), and whether the pass ran before.
+    fn due_before(&self, step: Step, host: &St, st: &St, parts: &[(usize, St)]) -> Due {
+        let (view, dirty) = {
+            let h = host.borrow();
+            (h.mode == PageMode::View, h.dirty)
+        };
+        let has = |f: fn(OwedRound) -> bool| parts.iter().any(|(_, c)| f(c.borrow().owed_round));
+        if step == Step::Quiet {
+            return Due::Nothing;
+        }
+        if has(|o| matches!(o, OwedRound::RanAtName(_))) {
+            return Due::Unmeasured;
+        }
+        let owing = has(|o| matches!(o, OwedRound::Owed(_)));
+        let pass = if owing { Due::Passes(1) } else { Due::Nothing };
+        let host_type = self.host_page_type(host);
+        let field_linked = self.part_is_linked(host, st);
+        match step {
+            Step::HostAction if owing || !dirty => pass,
+            Step::Key => pass,
+            Step::OtherField if host_type == "list" => pass,
+            Step::OtherField if view && host_type == "document" && owing => Due::Passes(2),
+            Step::OtherField if dirty && !owing => Due::Nothing,
+            Step::PartRead if view || host_type == "list" => pass,
+            // `new_host_on_part_access` stores a Card or Document host, and the host of a part without a link.
+            Step::PartRead if matches!(host_type, "listplus" | "worksheet") && field_linked && !dirty => Due::StoreHost,
+            Step::PartRead => Due::Nothing,
+            Step::PartAction if view && !dirty => pass,
+            Step::PartAction if !view && matches!(host_type, "card" | "document" | "listplus") && field_linked => {
+                Due::StoreHost
+            }
+            Step::Other if dirty && !owing => Due::Nothing,
+            _ => Due::Unmeasured,
+        }
+    }
+
+    /// An unmeasured call on the line of `New()`, or a host that moved unmeasured: refused where `New()` is refused without
+    /// this module, else the parts are refilled now as `New()` does it there.
+    fn leave_line_unmeasured(&mut self, host: &St, parts: &[(usize, St)]) -> Result<(), Signal> {
+        for (control, part) in parts {
             let owed = std::mem::take(&mut part.borrow_mut().owed_round);
-            if matches!(
-                owed,
-                OwedRound::Owed(Unmeasured::Refused)
-                    | OwedRound::Ran(Unmeasured::Refused)
-                    | OwedRound::RanAtName(Unmeasured::Refused)
-            ) {
-                return refuse_unmeasured_call();
+            part.borrow_mut().line_before_new = None;
+            match owed.unmeasured() {
+                Some(Unmeasured::Refused) => return refuse_unmeasured_call(),
+                Some(Unmeasured::GoesOn { from_row }) if matches!(owed, OwedRound::Owed(_)) => {
+                    let before = self.host_new_running.replace(from_row);
+                    let r = self.sync_part(host, *control, part);
+                    self.host_new_running = before;
+                    r?;
+                }
+                _ => {}
             }
         }
         Ok(())
     }
 
-    /// Whether an action of part `st` is measured to store its host first: a field-linked part on a Card, Document or
-    /// ListPlus host.
-    fn part_action_stores_host(&self, host: &St, st: &St) -> bool {
-        let object = host.borrow().object as usize;
-        matches!(
-            self.engine.object_facts[object].page_type_lower(),
-            "card" | "document" | "listplus"
-        ) && self.part_is_linked(host, st)
-            && self.observes_owed_round(st)
+    /// The end of an action; `key` is what `pay_owed_rounds` answered.
+    /// - An action of the part is followed by one more pass, also once the host is stored; on a host opened for edit the
+    ///   part's OnFindRecord looks for its line first.
+    /// - An action of the host that moved Rec: measured for a stored host and a part that shows a row neither before `New()`
+    ///   nor after the move, which goes on as it is.
+    pub(in crate::pages) fn owed_call_ended(&mut self, st: &St, key: Option<Vec<Value>>) -> Result<(), Signal> {
+        let Some(key) = key else {
+            return Ok(());
+        };
+        if let Some((host, control)) = Self::host_control_of(st) {
+            let ran = matches!(st.borrow().owed_round, OwedRound::Ran(_));
+            if !ran || st.borrow().cursor == Cursor::Row || !self.observes_pass(st) {
+                return Ok(());
+            }
+            assume(Assumption::HostNewEmptyPart);
+            if host.borrow().mode != PageMode::View && self.declares(st, "onfindrecord") {
+                self.page_trigger(st, "onfindrecord", vec![Value::Text("=>".into())])?;
+            }
+            return self.sync_part(&host, control, st);
+        }
+        let parts = Self::parts_since_new(st);
+        if !st.borrow().open || parts.is_empty() || Self::same_key(&key, &self.row_key(&self.page_rec(st))?) {
+            return Ok(());
+        }
+        let no_line = |c: &St| c.borrow().line_before_new.is_none() && c.borrow().cursor != Cursor::Row;
+        if !st.borrow().draft && parts.iter().all(|(_, c)| no_line(c)) {
+            return Ok(());
+        }
+        self.leave_line_unmeasured(st, &parts)
     }
 
-    /// Whether a SetValue types a field other than the key on a Document host.
-    fn types_name_on_view_document(&self, host: &St, target: Option<&ControlTarget>) -> Result<bool, Signal> {
-        let object = host.borrow().object as usize;
-        let key = self.only_key_control(host)?;
-        Ok(self.engine.object_facts[object].page_type_lower() == "document"
-            && matches!(target, Some(&ControlTarget::Control(c)) if key != Some(c)))
-    }
-
-    /// Whether every part of host `st` owes, or ran, a round on the line its `New()` started on a host opened for view: the
-    /// Close of that row runs none, with or without a typed key.
+    /// Whether the parts of host `st` ran the passes of a non-key field typed on a host opened for view: the Close of that row
+    /// runs none. A host without such a part keeps its own rule.
     pub(in crate::pages) fn parts_quiet_at_view_close(&self, st: &St) -> bool {
+        let parts = Self::open_parts_with_hidden(st);
         st.borrow().mode == PageMode::View
-            && st
-                .borrow()
-                .parts
+            && !parts.is_empty()
+            && parts
                 .iter()
                 .all(|(_, c)| matches!(c.borrow().owed_round, OwedRound::RanAtName(_)) && self.on_line_of_host_new(c))
     }
 
-    /// The insert of host `host`, on the line `New()` started, before an action of its part: with the key that was typed
-    /// (`dirty`), or blank. The parts are linked afresh, which is the round they owe. A failed insert is not measured.
-    fn store_host_before_part_action(&mut self, host: &St, m: PageMethod, dirty: bool) -> Result<(), Signal> {
+    /// The insert of host `host`, on the line `New()` started, before a call on its part: with the key that was typed, or
+    /// blank. The parts are linked afresh, which is the pass they owe. A failed insert is not measured.
+    fn store_host_for_part(&mut self, host: &St, m: PageMethod) -> Result<(), Signal> {
         assume(Assumption::HostNewEmptyPart);
+        let dirty = host.borrow().dirty;
         let stored = if dirty {
             self.save_row(host)
         } else {
@@ -374,24 +511,5 @@ impl Session {
             ),
             r => r,
         }
-    }
-
-    /// The SetValue calls measured to pay: the key's, any field's on a List host, and any field's of the record on a
-    /// Document host opened for view.
-    fn set_value_pays(&self, host: &St, target: Option<&ControlTarget>) -> Result<bool, Signal> {
-        let object = host.borrow().object as usize;
-        let key = self.only_key_control(host)?;
-        let Some(&ControlTarget::Control(control)) = target else {
-            return Ok(false);
-        };
-        let page_type = self.engine.object_facts[object].page_type_lower();
-        Ok(page_type == "list"
-            || key == Some(control)
-            || (page_type == "document"
-                && host.borrow().mode == PageMode::View
-                && matches!(
-                    page_of(&self.engine, host).controls[control].binding,
-                    ir::Binding::Field(_)
-                )))
     }
 }

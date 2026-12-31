@@ -1221,7 +1221,10 @@ impl Session {
         let open_row = child.borrow_mut().part_open_row.take();
         // Any sync ends the part's first fill, also one that returns before it fills; the fill below reads it.
         let first_fill = std::mem::take(&mut child.borrow_mut().part_first_fill);
-        // The refill is the round the part owes since the host's `New()` (`open/owed_round.rs`).
+        if child.borrow().open && self.new_leaves_part_alone(host, control, child)? {
+            return Ok(());
+        }
+        // The refill is the pass the part owes since the host's `New()` (`open/owed_round.rs`).
         let owed = child.borrow().owed_round;
         child.borrow_mut().owed_round = owed.after_refill();
         if !child.borrow().open {

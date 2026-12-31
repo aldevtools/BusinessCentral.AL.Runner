@@ -38,9 +38,41 @@ impl Session {
     /// :1455 a part that declares only OnAfterGetCurrRecord runs it three times). A host's New() runs only the host's
     /// OnNewRecord, never the part's (:827 PYB_OpenEdit_HostWithoutLines `host_new`, :879 PYB_OpenEdit_ThenHostNew, :861
     /// PYB_OpenNew_ThenHostNew); a part that can observe OnAfterGetCurrRecord is refused outside
-    /// [`Self::host_new_skips_part_triggers`] and the two older cells.
+    /// [`Self::new_leaves_part_alone`] and the two cells of [`Self::empty_part_at_host_new`].
     pub(super) fn land_on_part_open_line(&mut self, st: &St) -> Result<(), Signal> {
-        self.land_on_part_open_line_runs(st, 3)
+        let runs = self.rounds_of_pass(st)?;
+        self.land_on_part_open_line_runs(st, runs)
+    }
+
+    /// What is known of OnAfterGetCurrRecord of empty part `st` while its host runs `New()` (`from_row`: it left a row), apart
+    /// from `owed_round.rs`.
+    pub(super) fn empty_part_at_host_new(&self, st: &St, from_row: bool) -> EmptyPartAtNew {
+        // corpus:"PAG CardNewEmptyPartR Tests"/HostNewWithEmptyPartTrace: an empty linked ListPart skips OnAfterGetCurrRecord when
+        // its editable Card host, opened by the test's OpenEdit onto a stored row, moves to New() (host and part:
+        // corpus:page:"Document Repro With Part", one field link).
+        let host = st
+            .borrow()
+            .host
+            .clone()
+            .and_then(|(host, control)| host.upgrade().map(|host| (host, control)));
+        let Some((host, _)) = host.filter(|(host, control)| {
+            from_row
+                && self.measured_new_empty_part_shape(st)
+                && self.page_editable(host)
+                && self.unextended_unsubscribed(host)
+                && self.measured_new_part_link(host, *control)
+        }) else {
+            return EmptyPartAtNew::Unmeasured;
+        };
+        if self.engine.object_facts[host.borrow().object as usize].page_type_lower() == "card"
+            && host.borrow().test_open_edit()
+        {
+            EmptyPartAtNew::Measured
+        } else if self.trapped_card_with_linked_parts(&host) {
+            EmptyPartAtNew::LocalTrapped(host)
+        } else {
+            EmptyPartAtNew::Unmeasured
+        }
     }
 
     /// [`Self::land_on_part_open_line`] with `runs` of the three runs (the first one or two for a part turning visible, see
@@ -75,54 +107,23 @@ impl Session {
         let object = st.borrow().object as usize;
         let observes_curr = self.declares(st, "onaftergetcurrrecord")
             || self.engine().events.is_subscribed(object, "onaftergetcurrrecordevent");
-        // The relink as the host's `New()` stores a typed line: the part runs nothing (`owed_round.rs`). A part without any page
-        // trigger keeps the landing below, which validates its link field.
-        if self.host_new_running.is_none()
-            && (!self.unextended_unsubscribed(st) || observes_curr || self.declares(st, "onnewrecord"))
-            && self.host_new_skips_part_triggers(st)
-        {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
-            return Ok(());
-        }
         if let Some(from_row) = self.host_new_running {
-            // Whether and how often the part's OnAfterGetCurrRecord runs then is not pinned (the PYB pages declare none).
+            // The parts `new_leaves_part_alone` does not leave alone: how often OnAfterGetCurrRecord runs then is not pinned (the
+            // PYB pages declare none).
             if observes_curr {
-                // corpus:"PAG CardNewEmptyPartR Tests"/HostNewWithEmptyPartTrace: an empty linked ListPart skips OnAfterGetCurrRecord when
-                // its editable Card host, opened by the test's OpenEdit onto a stored row, moves to New() (host and part:
-                // corpus:page:"Document Repro With Part", one field link).
-                let host = st
-                    .borrow()
-                    .host
-                    .clone()
-                    .and_then(|(host, control)| host.upgrade().map(|host| (host, control)));
-                let measured_part = from_row
-                    && self.measured_new_empty_part_shape(st)
-                    && host.as_ref().is_some_and(|(host, control)| {
-                        self.page_editable(host)
-                            && self.unextended_unsubscribed(host)
-                            && self.measured_new_part_link(host, *control)
-                    });
-                let measured = measured_part
-                    && host.as_ref().is_some_and(|(host, _)| {
-                        self.engine.object_facts[host.borrow().object as usize].page_type_lower() == "card"
-                            && host.borrow().test_open_edit()
-                    });
-                let local_trapped =
-                    host.filter(|(host, _)| measured_part && !measured && self.trapped_card_with_linked_parts(host));
-                if let Some((host, _)) = local_trapped {
-                    host.borrow_mut().trapped_empty_part_skipped = true;
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LocalTrappedCardEmptyPart);
-                } else if !measured && self.host_new_skips_part_triggers(st) {
-                    self.skip_refused_round(st);
-                } else if !measured {
-                    return unsupported(
-                        "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",
-                    );
-                }
-                // The round the part owes sees the line of before in xRec (`owed_round.rs`).
-                if self.host_new_skips_part_triggers(st) {
-                    self.hold_line_before_new(st)?;
-                    return Ok(());
+                match self.empty_part_at_host_new(st, from_row) {
+                    EmptyPartAtNew::Measured => {}
+                    EmptyPartAtNew::LocalTrapped(host) => {
+                        host.borrow_mut().trapped_empty_part_skipped = true;
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::LocalTrappedCardEmptyPart,
+                        );
+                    }
+                    EmptyPartAtNew::Unmeasured => {
+                        return unsupported(
+                            "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",
+                        );
+                    }
                 }
             }
             self.set_xrec(st);
