@@ -1,0 +1,7 @@
+# key	entry
+N Company Tests::H_sess1_no	ASSUMED report-language-every-start (corpus PR 3103)
+N Company Tests::H_sess1_row	ASSUMED report-language-every-start (corpus PR 3103)
+N Company Tests::H_sess3_row	ASSUMED report-language-every-start (corpus PR 3103)
+N Company Tests::H_var1_row	ASSUMED report-language-every-start (corpus PR 3103)
+N Company Tests::H_sess1_country	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, marked before the refusal
+N Company Tests::H_var3_country	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, marked before the refusal

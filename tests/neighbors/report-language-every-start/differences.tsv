@@ -100,3 +100,8 @@ NR Tests::Run_ByValueParameter	ASSUMED report-language-every-start,report-variab
 NR Tests::Run_ErrorInPreReport	ASSUMED report-language-every-start (corpus PR 3103)
 L12 Xml 1031::Xml_S1031_I1033	ASSUMED report-language-every-start (corpus PR 3103)	29
 M1 Tests::VarXml_S1033_V1031_I0	ASSUMED report-language-every-start (corpus PR 3103)	29
+L13 Pdf 1031::Pdf_S1031_I1033	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, OnInitReport runs before the refusal	29
+L14 Word 1031::Word_S1031_I1033	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, OnInitReport runs before the refusal	29
+L15 Excel 1031::Excel_S1031_I1033	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, OnInitReport runs before the refusal	29
+L16 WordHtml 1031::WordHtml_S1031_I1033	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, OnInitReport runs before the refusal	29
+L17 WordWord 1031::WordWord_S1031_I1033	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, OnInitReport runs before the refusal	29

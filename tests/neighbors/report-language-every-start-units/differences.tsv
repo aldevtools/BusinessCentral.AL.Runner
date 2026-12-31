@@ -12,3 +12,7 @@ N Unit Tests::T_pre1033_init1	ASSUMED report-language-every-start (corpus PR 310
 N Unit Tests::S_st_sess1	ASSUMED report-language-every-start (corpus PR 3103)
 N Unit Tests::S_st_sess3	ASSUMED report-language-every-start (corpus PR 3103)
 N Unit Tests::X_extpl_sess1	ASSUMED report-language-every-start (corpus PR 3103)
+N Unit Tests::T_none_outside	ASSUMED report-language-every-start (corpus PR 3103)
+N Unit Tests::T_sess1_outside	ASSUMED report-language-every-start (corpus PR 3103)
+N Unit Tests::T_sess3_outside	ASSUMED report-language-every-start (corpus PR 3103)
+N Unit Tests::T_var1_outside	ASSUMED report-language-every-start (corpus PR 3103)
