@@ -19,10 +19,11 @@ codeunit 50152 "N Unit Tests"
     [Test] procedure S_st_sess1() begin A.German(A.Go(1, 0, 0, 0, 1031, '', true)); end;
     [Test] procedure S_st_sess3() begin A.German(A.Go(1, 0, 0, 0, 3079, '', true)); end;
     [Test] procedure X_extpl_sess1() begin A.Has(A.Go(5, 0, 0, 0, 1031, '', false), 'RxCaption', 'RxCap-DE'); end;
-    [Test] procedure T_none_outside() begin A.Outside(0, 1033, 'Report TxtCap-US|Report TxtCap-US'); end;
-    [Test] procedure T_sess1_outside() begin A.Outside(0, 1031, 'Report TxtCap-US|Report TxtCap-US'); end;
-    [Test] procedure T_sess3_outside() begin A.Outside(0, 3079, 'Report TxtCap-US|Report TxtCap-US'); end;
-    [Test] procedure T_var1_outside() begin A.Outside(1031, 1033, 'Report TxtCap-US|Report TxtCap-US'); end;
+    // ObjectId outside a report run keeps main's answer.
+    [Test] procedure T_none_outside() begin A.Outside(0, 1033, 'Report TxtCap|Report TxtCap'); end;
+    [Test] procedure T_sess1_outside() begin A.Outside(0, 1031, 'Report TxtCap|Report TxtCap'); end;
+    [Test] procedure T_sess3_outside() begin A.Outside(0, 3079, 'Report TxtCap|Report TxtCap'); end;
+    [Test] procedure T_var1_outside() begin A.Outside(1031, 1033, 'Report TxtCap|Report TxtCap'); end;
 
     // Not measured: these keep main's answer (the first three are refused; the fourth reads the source text).
     [Test] procedure S_st_sess1_init3() begin A.Go(1, 3079, 0, 0, 1031, '', true); end;
