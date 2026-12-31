@@ -1341,6 +1341,8 @@ pub struct PageState {
     pub typed_new_row: super::new_row_focus::TypedRow,
     /// The control the SetValue that inserted that row typed into.
     pub typed_new_control: Option<usize>,
+    /// What the test typed since its last move, `New()` or action (`expr_set_value.rs`).
+    pub typed_since: super::expr_set_value::TypedSince,
     /// The focus has since moved to another control outside the key, where main inserts that row too.
     pub typed_row_inserted_on_main: bool,
     /// A part without a source table: its first call was served while its host held a typed edit and saved nothing. A save of

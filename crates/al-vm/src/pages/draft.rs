@@ -347,10 +347,7 @@ impl Session {
         writes: (i64, u64),
     ) -> Result<Signal, Signal> {
         self.swallowed_trigger_error(st, "OnInsertRecord", "SetValue", e, writes)?;
-        Ok(error_code(
-            format!("Validation error for Field: ,  Message = '{}'", e.message),
-            "TestValidation",
-        ))
+        Ok(unnamed_validation_error(&e.message))
     }
 
     /// An AL error of OnNewRecord on `New()`, or of OnModifyRecord when `Next()` saves the row, raises nothing on a card
@@ -1372,21 +1369,25 @@ impl Session {
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("DelayedInsert") && v.trim().eq_ignore_ascii_case("true"));
         let page = page_of(&engine, st);
-        let non_key = match page.controls[idx].binding {
+        let leaves_for_non_key = match page.controls[idx].binding {
             ir::Binding::Field(pos) => {
                 let table = self.page_rec(st).borrow().table as usize;
-                !engine.program.objects[table]
-                    .table
-                    .as_ref()
-                    .is_some_and(|t| t.keys[0].contains(&pos))
+                in_row
+                    && prev.is_some()
+                    && !delayed
+                    && !engine.program.objects[table]
+                        .table
+                        .as_ref()
+                        .is_some_and(|t| t.keys[0].contains(&pos))
+            }
+            // An expression control is outside the key as well, in the shapes measured for it.
+            ir::Binding::Expr(_) if setting_value => {
+                self.expr_set_value_case(st, idx)? == Some(super::expr_set_value::ExprSetValue::InsertsNewRow)
             }
             _ => false,
         };
         if st.borrow().draft
-            && in_row
-            && prev.is_some()
-            && !delayed
-            && non_key
+            && leaves_for_non_key
             && self
                 .saves_nothing_at_close(st, super::close_save_failed::Route::TestClose)
                 .is_none()
@@ -1397,6 +1398,14 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// The TestValidation error a failed insert of the new row raises from SetValue: it names no field.
+pub(in crate::pages) fn unnamed_validation_error(message: &str) -> Signal {
+    error_code(
+        format!("Validation error for Field: ,  Message = '{message}'"),
+        "TestValidation",
+    )
 }
 
 /// The error of an insert whose row the page cannot find in its view (corpus testpage/AoTests.al:467-487,

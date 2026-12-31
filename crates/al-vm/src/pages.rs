@@ -339,6 +339,7 @@ mod blank_record;
 mod blank_record_held;
 mod close_in_action;
 mod control_as;
+mod expr_set_value;
 mod ext_column_visible;
 mod ext_validate_part_reads;
 mod factbox_part_editable;

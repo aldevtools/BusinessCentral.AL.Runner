@@ -52,13 +52,9 @@ impl Session {
         self.start_header_refill(st, idx)?;
         let writes_before = self.write_mark().0;
         let no_row = self.get_record_only_no_row(st, idx)?;
-        let r = match (
-            self.control_set_value_or_refuse(st, idx, args),
-            self.pages.set_value_insert_error.take(),
-        ) {
-            (Ok(_), Some(failed_insert)) => Err(failed_insert),
-            (Ok(_), None) if no_row => Err(row_not_found()),
-            (r, _) => r,
+        let r = match self.control_set_value_or_refuse(st, idx, args) {
+            Ok(_) if no_row => Err(row_not_found()),
+            r => r,
         };
         if let Some(before) = &row_before {
             self.note_set_value(st, dirty_before, before);
@@ -235,6 +231,10 @@ impl Session {
         if inserted_by_trigger {
             return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
         }
+        let expression = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Expr(_));
+        if let (Err(Signal::Error(e)), true) = (&activated, expression) {
+            return self.keep_failed_insert(st, e.clone(), self.write_mark() != writes);
+        }
         if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
             return Err(self.insert_trigger_error(st, e, writes)?);
         }
@@ -309,13 +309,13 @@ impl Session {
         self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)
     }
 
-    /// Called through `control_set_value_or_refuse` (`shown.rs`), which turns an error into `unread` when that is set.
+    /// Called through `control_set_value_or_refuse` (`expr_set_value.rs`), which turns an error into a refusal when `old` is unread.
     pub(super) fn control_set_value_now(
         &mut self,
         st: &St,
         idx: usize,
         args: &mut [Value],
-        unread: &mut Option<Signal>,
+        old: &mut super::expr_set_value::OldValue,
     ) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
@@ -403,7 +403,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let ctl = &page.controls[idx];
-        let current = self.value_before_set(st, idx, unread)?;
+        let current = self.value_before_set(st, idx, old)?;
         // A control bound to an expression that can be written, on a page with no source table: the write itself is pinned
         // (corpus:"LT PnG Temp Control", corpus:"W1 Controls Tests"/TempRecordControl_SetValue `set_log`, `c_after`;
         // pages/array-element-fields/PageArrayPathSetValue.al:91-200 ArrayElementField_*), with the type of the value it gives now
@@ -1142,7 +1142,7 @@ impl Session {
                 self.validated_set_value_done(st, idx, (rec_bound, own_onvalidate, empty_view), discard, start)?;
                 Ok(Value::Null)
             }
-            Err(Signal::Error(e)) if unread.is_none() => {
+            Err(Signal::Error(e)) if !old.unread() => {
                 st.borrow_mut().refresh.cancel();
                 st.borrow_mut().dirty = was_dirty;
                 // The refused edit does not stay (corpus:"TPB Bool Tests",
