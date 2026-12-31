@@ -147,6 +147,8 @@ mod install_left;
 mod login_image;
 mod option_captions;
 mod page_held_bindings;
+mod partner_bindings;
+pub use partner_bindings::PartnerBindingPlace;
 mod raise_watch;
 pub mod setup_ask_left;
 pub mod stop_left;
