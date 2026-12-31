@@ -20,3 +20,4 @@ NGL Tests::Served_GoToRecord_Caption	ASSUMED goto-record-unchanged-link-part-kee
 NGL Tests::Served_GoToRecord_TwoPartRows	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
 NGL Tests::Served_GoToRecord_FactBoxCaption	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
 NGL Tests::Served_GoToRecord_FactBoxGroup	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_HostSetsPartEditable	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)

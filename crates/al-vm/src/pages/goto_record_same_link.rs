@@ -110,15 +110,21 @@ impl Session {
                 || h.updates_asked != 0
                 || h.refresh.asked()
                 || h.saves_asked != 0
+                || h.editability_set_by_code()
                 || !h.parts.iter().any(|(i, c)| *i == control && Rc::ptr_eq(c, child))
             {
                 return Ok(false);
             }
         }
-        // A part the host asked to update or save, or one code made editable or not, reads as before: no cell has it.
+        // A part the host asked to update or save, or a host or part whose editability code set, reads as before: no cell has it.
         {
             let c = child.borrow();
-            if c.updates_asked != 0 || c.refresh.asked() || c.saves_asked != 0 || c.editable_set_after_open {
+            if c.updates_asked != 0
+                || c.refresh.asked()
+                || c.saves_asked != 0
+                || c.editability_set_by_code()
+                || c.editable_preset.is_some()
+            {
                 return Ok(false);
             }
         }
