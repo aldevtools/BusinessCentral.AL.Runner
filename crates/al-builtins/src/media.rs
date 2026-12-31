@@ -41,15 +41,7 @@ pub struct MediaObject {
     /// The `ImportStream` call that made this media; `None` for a media an ImportFile made.
     pub stream_call: Option<StreamCall>,
     /// The import stored the Guided Experience icon of a logo (`measured_logo_icon`, `media_picture::icon`).
-    pub logo_icon: Option<LogoIcon>,
-}
-
-/// What the Tenant Media row of a logo's icon rests on, and whether a look at its Content is refused
-/// (`media_picture::IconBytes::HostDependent`).
-#[derive(Debug, Clone, Copy)]
-pub struct LogoIcon {
-    pub assumed: crate::assumptions::Assumption,
-    pub host_bytes: bool,
+    pub logo_icon: Option<crate::assumptions::Assumption>,
 }
 
 /// An `ImportStream` call: the arguments it was given and whether it went into a Media field that held no media (`false` for an
@@ -446,33 +438,23 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
     let icon = (pending.is_none() && is_icon_call(stream_call, matches!(a.get(1), Some(Value::Guid(_)))))
         .then_some(bytes.as_slice());
     let (bytes, mime, (width, height), logo_icon) = if let Some(logo) = icon.and_then(|b| c.measured_jpeg_logo(b)) {
-        let assumed = crate::assumptions::Assumption::AppLogoJpegSizes;
-        let logo_icon = LogoIcon {
-            assumed,
-            host_bytes: false,
-        };
+        let assumed = Some(crate::assumptions::Assumption::AppLogoJpegSizes);
         (
             windows_stored_icon_bytes(bytes),
             "image/jpeg".to_string(),
             logo.size(),
-            Some(logo_icon),
+            assumed,
         )
     } else {
         let from_29 = c.gate(al_version::Gate::ProbedValuesDifferFrom29);
         match icon.and_then(|b| crate::media_picture::icon(b, from_29)) {
             Some((p, stored)) => {
-                let assumed = crate::assumptions::Assumption::AppLogoPictureFormats;
-                let host_bytes = stored == crate::media_picture::IconBytes::HostDependent;
                 let bytes = match stored {
                     crate::media_picture::IconBytes::Rewritten(rewritten) => rewritten,
-                    _ => bytes,
+                    crate::media_picture::IconBytes::File => bytes,
                 };
-                (
-                    bytes,
-                    p.mime(from_29).to_string(),
-                    p.size,
-                    Some(LogoIcon { assumed, host_bytes }),
-                )
+                let assumed = Some(crate::assumptions::Assumption::AppLogoPictureFormats);
+                (bytes, p.mime(from_29).to_string(), p.size, assumed)
             }
             None => (bytes, mime, size.unwrap_or((0, 0)), None),
         }

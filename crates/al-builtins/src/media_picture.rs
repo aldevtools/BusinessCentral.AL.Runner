@@ -33,7 +33,8 @@ impl Picture {
     }
 }
 
-/// The picture a complete JPEG, GIF or BMP file holds; `None` for every other file, a cut-off one included.
+/// The picture a JPEG, GIF or BMP file holds by its framing; the image data is not read. `None` for every other file, one
+/// that fails the framing checks of [`jpeg`], [`gif`] or [`bmp`] included.
 pub fn picture(b: &[u8]) -> Option<Picture> {
     let (format, size) = match b {
         [0xFF, 0xD8, ..] => (Format::Jpeg, jpeg(b)?),
@@ -94,33 +95,60 @@ fn bmp(b: &[u8]) -> Option<(i32, i32)> {
 pub enum IconBytes {
     File,
     Rewritten(Vec<u8>),
-    /// The file's bytes, which a look at refuses: BC on Linux 29 keeps them, while Windows 29.0 rewrote 3 bytes of the same
-    /// header in the logos of corpus PR 1594 (corpus PR 2968, `LTUSAppLogoJpegSizes` header).
-    HostDependent,
 }
 
-/// The Guided Experience icon of the picture in `b`. `None` where the stored icon is not measured: GIF and BMP before BC 29
-/// (BC re-encodes them), and a JPEG with a JFIF header of density units other than 1 that is not the measured header. That
-/// header (units 0, density 1 x 1) is rewritten before BC 29 and depends on the host from BC 29 (`from_29`); a JPEG with
-/// units 1, or without a leading JFIF segment, is kept.
+/// A JFIF 1.`minor` APP0 segment without a thumbnail, X and Y density both `density`.
+const fn jfif_segment(minor: u8, units: u8, density: u16) -> [u8; 18] {
+    let [hi, lo] = density.to_be_bytes();
+    [
+        0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F', 0, 1, minor, units, hi, lo, hi, lo, 0, 0,
+    ]
+}
+
+/// Whether BC keeps the file's bytes as the icon of a JPEG with this first segment: the measured ones only (local BC on
+/// Linux, the 28 and 29 series, 2026-12-31). JFIF with density units 1 (version 1.01 at 72, 96 and 300; 1.02 at 96; 1.01
+/// at 72 with a 1 x 1 thumbnail), an Adobe APP14, a quantization table, or an Exif APP1 followed by a quantization table
+/// or by one of two JFIF segments (units 0 density 1, units 1 density 72).
+fn keeps_the_file(b: &[u8]) -> bool {
+    const KEPT: [[u8; 18]; 4] = [
+        jfif_segment(1, 1, 72),
+        jfif_segment(1, 1, 96),
+        jfif_segment(1, 1, 300),
+        jfif_segment(2, 1, 96),
+    ];
+    let first = b.get(2..).unwrap_or_default();
+    if KEPT.iter().any(|h| first.starts_with(h)) || first.starts_with(b"\xFF\xE0\0\x13JFIF\0\x01\x01\x01\0\x48\0\x48\x01\x01")
+    {
+        return true;
+    }
+    match first {
+        [0xFF, 0xDB, ..] => true,
+        [0xFF, 0xEE, _, _, b'A', b'd', b'o', b'b', b'e', ..] => true,
+        [0xFF, 0xE1, hi, lo, b'E', b'x', b'i', b'f', 0, 0, ..] => {
+            let after = 2 + usize::from(u16::from_be_bytes([*hi, *lo]));
+            let next = first.get(after..).unwrap_or_default();
+            next.starts_with(&[0xFF, 0xDB])
+                || next.starts_with(&jfif_segment(1, 0, 1))
+                || next.starts_with(&jfif_segment(1, 1, 72))
+        }
+        _ => false,
+    }
+}
+
+/// The Guided Experience icon of the picture in `b`. `None` where the stored icon is not measured, so the import keeps the
+/// answer it has without this rule: GIF and BMP before BC 29 (BC re-encodes them), and a JPEG whose header is neither the
+/// measured units 0 one nor one of [`keeps_the_file`]. The units 0 header (density 1 x 1) is rewritten before BC 29. From
+/// BC 29 (`from_29`) the file's bytes are served: BC on Linux keeps them, BC on Windows rewrote 3 bytes of this header in the
+/// logos of corpus PR 1594, and which of the two is right for another size is open (runner issue 12717).
 pub fn icon(b: &[u8], from_29: bool) -> Option<(Picture, IconBytes)> {
     let p = picture(b)?;
     if p.format != Format::Jpeg {
         return from_29.then_some((p, IconBytes::File));
     }
-    let jfif = b.get(3) == Some(&0xE0) && b.get(6..11) == Some(&b"JFIF\0"[..]);
-    if !jfif || b.get(13) == Some(&1) {
-        return Some((p, IconBytes::File));
+    if jfif_header_of_measured_logos(b) && !from_29 {
+        return Some((p, IconBytes::Rewritten(windows_stored_icon_bytes(b.to_vec()))));
     }
-    if !jfif_header_of_measured_logos(b) {
-        return None;
-    }
-    let stored = if from_29 {
-        IconBytes::HostDependent
-    } else {
-        IconBytes::Rewritten(windows_stored_icon_bytes(b.to_vec()))
-    };
-    Some((p, stored))
+    (jfif_header_of_measured_logos(b) || keeps_the_file(b)).then_some((p, IconBytes::File))
 }
 
 #[cfg(test)]
@@ -137,9 +165,7 @@ mod tests {
     }
 
     fn jfif(units: u8, x: u8) -> [u8; 18] {
-        [
-            0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F', 0, 1, 1, units, 0, x, 0, x, 0, 0,
-        ]
+        jfif_segment(1, units, x.into())
     }
 
     #[test]
@@ -159,11 +185,30 @@ mod tests {
             panic!("rewritten");
         };
         assert_eq!((stored[13], stored[15], stored[17]), (1, 0, 0));
-        assert_eq!(icon(&units_0, true).map(|(_, b)| b), Some(IconBytes::HostDependent));
-        assert_eq!(
-            icon(&jpeg_of(&jfif(1, 96), 0xC0), true).map(|(_, b)| b),
-            Some(IconBytes::File)
-        );
+        assert_eq!(icon(&units_0, true).map(|(_, b)| b), Some(IconBytes::File));
         assert_eq!(icon(&jpeg_of(&jfif(0, 72), 0xC0), false), None);
+    }
+
+    #[test]
+    fn the_jpeg_icon_keeps_the_file_for_the_measured_headers_only() {
+        let kept = |head: &[u8]| icon(&jpeg_of(head, 0xC0), false).map(|(_, b)| b) == Some(IconBytes::File);
+        for x in [72u16, 96, 300] {
+            assert!(kept(&jfif_segment(1, 1, x)), "units 1, {x}");
+        }
+        assert!(kept(&jfif_segment(2, 1, 96)));
+        let thumbnail = *b"\xFF\xE0\0\x13JFIF\0\x01\x01\x01\0\x48\0\x48\x01\x01\xFF\0\0";
+        assert!(kept(&thumbnail));
+        let exif = *b"\xFF\xE1\0\x08Exif\0\0";
+        for next in [&[0xFF, 0xDB, 0, 2][..], &jfif_segment(1, 0, 1), &jfif_segment(1, 1, 72)] {
+            assert!(kept(&[&exif[..], next].concat()), "{next:?}");
+        }
+        assert!(kept(b"\xFF\xDB\0\x02"));
+        assert!(kept(b"\xFF\xEE\0\x07Adobe"));
+
+        assert!(!kept(&jfif_segment(1, 1, 150)));
+        assert!(!kept(&jfif_segment(1, 2, 96)));
+        assert!(!kept(&jfif_segment(2, 1, 72)));
+        assert!(!kept(&[&exif[..], &jfif_segment(1, 1, 96)].concat()));
+        assert!(!kept(b"\xFF\xE2\0\x02"));
     }
 }
