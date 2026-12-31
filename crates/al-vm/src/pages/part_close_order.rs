@@ -170,7 +170,7 @@ impl Session {
             }
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
                 // The second arm: the platform closes a modal page its refused forced close left (`forced_close_events.rs`,
-                // cells CM1pq_h, CM2pq_h, DocM1pq_h, DocM2pq_h).
+                // cells CM1pq_h, CM2pq_h, DocM1pq_h, DocM2pq_h; other error kinds G_CM*pq_{get,fe,div}_h).
                 Err(Signal::Error(e))
                     if self.part_raise_measured(route, asked, &e)
                         || modal && !asked.via_action && self.is_kept_page_error(st, &e) =>

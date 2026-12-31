@@ -1106,9 +1106,10 @@ pub struct PageState {
     /// A card closed by its deleted row moved to another row and read it before OnQueryClosePage: the read of the row that
     /// follows a close in the action is not made for it (corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last).
     pub gone_closed_on_row: bool,
-    /// The close a deleted row forced on this page was refused, and the page then showed these values: a later close that is
-    /// refused while the page still shows them is served, also after another action (`pages/forced_close_events.rs`).
-    pub forced_close_vetoed: Option<Vec<Value>>,
+    /// The close a deleted row forced on this page was refused, and the page then showed these values (and whether their row
+    /// was stored): a later close that is refused while the page still shows them is served, also after another action
+    /// (`pages/forced_close_events.rs`).
+    pub forced_close_vetoed: Option<(Vec<Value>, bool)>,
     /// The running action is the page's OnAction, settling (`settle_on_action`): the one route the close events are measured on.
     pub settling_on_action: bool,
     /// That veto came in the running action: the read of the page that follows an action is not made again.

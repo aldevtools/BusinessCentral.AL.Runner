@@ -244,20 +244,40 @@ impl Session {
         Ok(raised.map_or(ForcedClose::Closes, ForcedClose::Raised))
     }
 
-    /// OnQueryClosePageEvent of a later close. A page its refused forced close left keeps that mark, whatever the subscriber
-    /// writes into Rec (cells F_E2veto_set, E1q_mod_h).
-    pub(super) fn later_query_close_event(&mut self, st: &St) -> Result<bool, Signal> {
-        let kept = self.keeps_refused_forced_close(st);
+    /// OnQueryClosePageEvent of a later close. A page its refused forced close left (`kept`, from `begin_later_close`) keeps
+    /// that mark, whatever the trigger or subscriber writes into Rec (cells F_E2veto_set, E1q_mod_h, G_ModOkTq2).
+    pub(super) fn later_query_close_event(&mut self, st: &St, kept: bool) -> Result<bool, Signal> {
         let allowed = self.page_event(st, "onqueryclosepageevent", Some(true), None);
         if kept {
-            self.mark_refused_forced_close(st);
+            self.mark_refused_forced_close(st)?;
         }
         allowed
     }
 
-    fn mark_refused_forced_close(&self, st: &St) {
-        let shown = self.page_rec(st).borrow().fields.to_vec();
-        st.borrow_mut().forced_close_vetoed = Some(shown);
+    fn mark_refused_forced_close(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let stored = self.gate_read(|s| s.stored_row(&rec))?.is_some();
+        let shown = rec.borrow().fields.to_vec();
+        st.borrow_mut().forced_close_vetoed = Some((shown, stored));
+        Ok(())
+    }
+
+    /// Before anything of a later close runs: whether the page still shows what its refused forced close left, asked before a
+    /// trigger writes into Rec (cell G_ModOkTq2). A page that stayed open on a stored row that is gone now, as after a rolled
+    /// back delete, is refused: BC hands the triggers that row's values (cells F_RolledTry, F_RolledPlain), the page here a
+    /// blank record.
+    pub(super) fn begin_later_close(&mut self, st: &St) -> Result<bool, Signal> {
+        if let Some((shown, true)) = st.borrow().forced_close_vetoed.clone() {
+            let rec = self.page_rec(st);
+            let kept = Rc::new(RefCell::new(rec.borrow().clone()));
+            kept.borrow_mut().fields = shown.into();
+            if self.gate_read(|s| s.stored_row(&kept))?.is_none() {
+                return unsupported(
+                    "a close of a page that stayed open over a deleted row whose shown row is gone (not pinned)",
+                );
+            }
+        }
+        Ok(self.keeps_refused_forced_close(st))
     }
 
     /// Whether the error `e` of the OnQueryClosePageEvent of a later close is shown and refuses it (`kept_page_query_error`):
@@ -309,7 +329,7 @@ impl Session {
             self.sync_parts(st)?;
             rec.borrow_mut().fields = written;
         }
-        self.mark_refused_forced_close(st);
+        self.mark_refused_forced_close(st)?;
         self.note_page_close_request();
         Ok(())
     }
@@ -330,6 +350,6 @@ impl Session {
         // The mark is asked first: a page without a source table has no record.
         s.forced_close_vetoed
             .as_ref()
-            .is_some_and(|left| Self::same_stored_images(left, &self.page_rec(st).borrow().fields))
+            .is_some_and(|(left, _)| Self::same_stored_images(left, &self.page_rec(st).borrow().fields))
     }
 }
