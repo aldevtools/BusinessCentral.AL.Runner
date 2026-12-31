@@ -10,7 +10,6 @@ use crate::report_save::Since;
 use crate::reports::end_of_run::has_on_post;
 use crate::reports::{Run, Schema};
 use crate::{Session, Signal, Value};
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::unsupported;
 use al_builtins::stream::{Encoding, InState};
 use al_builtins::value::LibraryValue;
@@ -61,13 +60,11 @@ pub(crate) struct RunFacts {
 }
 
 impl Session {
-    /// The events before OnPreReport, for a run whose layout and printer the caller checked. `excel`: the run fails after
-    /// them.
+    /// The events before OnPreReport, for a run whose layout and printer the caller checked.
     pub(super) fn raise_run_events_before(
         &mut self,
         run: &Run,
         schema: &Schema,
-        excel: bool,
         since: Since,
     ) -> Result<(), Signal> {
         let facts = &run.facts;
@@ -75,10 +72,7 @@ impl Session {
         if facts.page_shown || !self.run_events_are_measured(schema, since)? {
             return self.refuse_run_events(schema, ALWAYS, "in a state no cell measures", since);
         }
-        if excel {
-            // The run fails after the events, so no other path flags it.
-            assume(Assumption::ReportRunWithoutOutput);
-        } else if has_on_post(run, schema) {
+        if has_on_post(run, schema) {
             self.refuse_run_events(schema, &[DOWNLOAD], "beside an OnPostReport trigger", since)?;
         }
         facts.raised.set(true);
@@ -90,7 +84,7 @@ impl Session {
             .name_seen
             .set(named && self.run_event_seen(schema, &NAME, since)?.is_some());
         let word = schema.report().default_layout_kind == "word";
-        let printers = !excel && (named || !(word && facts.execute));
+        let printers = named || !(word && facts.execute);
         if named {
             self.raise_run_printers(schema, printers, since)?;
             self.raise_paper_tray(schema)?;
@@ -98,7 +92,7 @@ impl Session {
             self.raise_paper_tray(schema)?;
             self.raise_run_printers(schema, printers, since)?;
         }
-        if facts.name_seen.get() && !excel && !facts.execute && has_on_post(run, schema) {
+        if facts.name_seen.get() && !facts.execute && has_on_post(run, schema) {
             self.refuse_run_events(schema, &[PRINT], "beside an OnPostReport trigger", since)?;
         }
         Ok(())
@@ -172,17 +166,13 @@ impl Session {
         self.refuse_run_events(schema, ALWAYS, why, since)
     }
 
-    /// Whether the events can be raised: the test can see a subscriber to one of them, and ReportManagement is there with
-    /// its own subscribers in the state the cells ran in ([`Session::report_management_exempt`]). No cell ran a program
-    /// without ReportManagement. With none seen nothing is raised: a subscriber of a dependency app that no test sees may
-    /// have a body nothing compiled.
+    /// Whether the events can be raised: a subscriber in any loaded app listens to one of them, seen by the test or not (its
+    /// body is compiled, al-sema `check::demand`), and ReportManagement is there with its own subscribers in the state the
+    /// cells ran in ([`Session::report_management_exempt`]). No cell ran a program without ReportManagement.
     fn run_events_are_measured(&self, schema: &Schema, since: Since) -> Result<bool, Signal> {
-        let mut seen = false;
-        for event in ALWAYS.iter().chain([&PRINT]) {
-            seen |= self.run_event_seen(schema, event, since)?.is_some();
-        }
+        let listened = ALWAYS.iter().chain([&PRINT]).any(|event| self.run_event_listened(event));
         Ok(
-            seen && self.report_management_object().is_some()
+            listened && self.report_management_object().is_some()
                 && self.report_management_exempt(schema, since)?.is_some(),
         )
     }

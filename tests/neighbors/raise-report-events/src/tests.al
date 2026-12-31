@@ -235,13 +235,12 @@ codeunit 50410 "RE Tests"
     end;
 
     [Test]
-    procedure ExcelRun()
+    procedure ExcelRunFails()
     begin
         Seed('');
         asserterror Report.Run(Report::"RE Excel");
         if GetLastErrorText() <> 'The current report operation is not supported for Excel Layout reports.' then
             Error('%1', GetLastErrorText());
-        Check('PN;TR0/0/0;');
     end;
 
     // corpus PR 3144, ForwardChange_PrinterName_Rdlc and _Word

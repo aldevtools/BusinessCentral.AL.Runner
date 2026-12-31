@@ -6,7 +6,6 @@ RE Tests::RdlcRunByVariable	ASSUMED report-run-without-output
 RE Tests::WordRun	ASSUMED report-run-without-output
 RE Tests::WordRunModal	ASSUMED report-run-without-output
 RE Tests::WordExecute	ASSUMED report-run-without-output
-RE Tests::ExcelRun	ASSUMED report-run-without-output
 RE Tests::NameRdlcRun	ASSUMED report-run-without-output
 RE Tests::NameRdlcRunModal	ASSUMED report-run-without-output
 RE Tests::NameRdlcExecute	ASSUMED report-run-without-output
