@@ -875,6 +875,24 @@ codeunit 79890 "NGL Tests"
         Host.Close();
     end;
 
+    [Test]
+    procedure GoToRecord_PartMadeEditable()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Made Editable";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
     local procedure NameLines(Value: Text)
     var
         Line: Record "NGL Line";

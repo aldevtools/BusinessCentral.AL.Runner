@@ -115,10 +115,10 @@ impl Session {
                 return Ok(false);
             }
         }
-        // A part the host asked to update or save, now or since it opened, reads as before: no cell has it.
+        // A part the host asked to update or save, or one code made editable or not, reads as before: no cell has it.
         {
             let c = child.borrow();
-            if c.updates_asked != 0 || c.refresh.asked() || c.saves_asked != 0 {
+            if c.updates_asked != 0 || c.refresh.asked() || c.saves_asked != 0 || c.editable_set_after_open {
                 return Ok(false);
             }
         }
@@ -259,16 +259,12 @@ impl Session {
             && read_only
             && engine.object_facts[object].page_type_lower() == "listpart"
             && self.unextended_unsubscribed(child)
-            // No procedure the host could call to set a variable, a filter or a mark on the part.
-            && engine.program.objects[object].routines.iter().all(|r| r.is_trigger)
-            && [
-                "onaftergetcurrrecord",
-                "onaftergetrecord",
-                "onfindrecord",
-                "onnextrecord",
-            ]
-            .iter()
-            .all(|t| self.declares(child, t) == (*t == row_trigger));
+            // The cells' part has its one row trigger and no other code: no procedure the host could call, no other trigger.
+            && self.declares(child, row_trigger)
+            && engine.program.objects[object]
+                .routines
+                .iter()
+                .all(|r| r.is_trigger && r.name.eq_ignore_ascii_case(row_trigger));
         measured.then_some((part_field, host_field))
     }
 

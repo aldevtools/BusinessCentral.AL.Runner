@@ -1005,3 +1005,47 @@ page 79921 "NGL Doc Box Group"
         }
     }
 }
+
+page 79922 "NGL Made Editable Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NGL Line";
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add();
+        CurrPage.Editable(true);
+    end;
+
+    var
+        Log: Codeunit "NGL Log";
+}
+
+page 79923 "NGL Doc Made Editable"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Made Editable Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
