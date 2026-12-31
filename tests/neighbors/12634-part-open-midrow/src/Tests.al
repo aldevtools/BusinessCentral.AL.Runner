@@ -259,6 +259,40 @@ codeunit 54040 "NB34 Tests"
         Page.Run(Page::"NB34 Lines Host", Head);
     end;
 
+    [Test]
+    [HandlerFunctions('CloseInHandler')]
+    procedure PageRunHandlerCloses()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        Page.Run(Page::"NB34 Lines Host", Head);
+    end;
+
+    [PageHandler]
+    procedure CloseInHandler(var Card: TestPage "NB34 Lines Host")
+    begin
+        Card.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('OkInPageHandler')]
+    procedure PageRunHandlerInvokesOk()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        Page.Run(Page::"NB34 Lines Host", Head);
+    end;
+
+    [PageHandler]
+    procedure OkInPageHandler(var Card: TestPage "NB34 Lines Host")
+    begin
+        Card.OK().Invoke();
+    end;
+
     [PageHandler]
     procedure LeaveHandler(var Card: TestPage "NB34 Lines Host")
     begin
