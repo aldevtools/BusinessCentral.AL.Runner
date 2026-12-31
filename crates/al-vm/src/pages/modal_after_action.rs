@@ -4,6 +4,7 @@
 //! `settle_after_action`).
 
 use super::empty_after_action::SettledRow;
+use super::forced_close_events::ForcedClose;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -229,9 +230,11 @@ impl Session {
         if (still_stored || not_blank) && self.runs_close_code(st) {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
-        if !self.run_forced_close_code(st, !still_stored)? {
-            return Ok(());
-        }
+        let raised = match self.run_forced_close_code(st, !still_stored)? {
+            ForcedClose::Stays => return Ok(()),
+            ForcedClose::Closes => None,
+            ForcedClose::Raised(error) => Some(error),
+        };
         if measured {
             let shown = rec.borrow().fields.clone();
             let used = Self::static_run_modal(&st.borrow());
@@ -257,6 +260,6 @@ impl Session {
         }
         self.mark_closed(st);
         self.note_page_close_request();
-        Ok(())
+        raised.map_or(Ok(()), Err)
     }
 }

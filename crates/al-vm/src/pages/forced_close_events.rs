@@ -3,11 +3,20 @@
 //! `card_closes_itself`). corpus-pr3152:"EVT GoneClose Tests" measures the pages without a part; the pages with parts were
 //! measured for the same change and have no corpus case yet (entry `forced-close-events`).
 
+use super::modal_close_outside_lookup::EMPTY_ERROR_TEXT;
+use super::relation_lookup_close::closing_error;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 const CLOSE_EVENTS: [&str; 2] = ["onqueryclosepageevent", "onclosepageevent"];
 const CLOSE_TRIGGERS: [&str; 2] = ["onqueryclosepage", "onclosepage"];
+
+/// What a forced close ends with: the page closes, a subscriber keeps it open, or it closes and an error comes out.
+pub(super) enum ForcedClose {
+    Closes,
+    Stays,
+    Raised(Signal),
+}
 
 impl Session {
     /// Whether the forced close of page `st` raises OnQueryClosePageEvent and OnClosePageEvent: a measured route and shape
@@ -27,7 +36,9 @@ impl Session {
         };
         let engine = self.engine();
         let events = &engine.events;
-        let heard = CLOSE_EVENTS.iter().any(|e| events.is_heard(object, e, |o| self.is_bound_object(o)));
+        let heard = CLOSE_EVENTS
+            .iter()
+            .any(|e| events.is_heard(object, e, |o| self.is_bound_object(o)));
         // A subscriber without compiled code cannot run: the event is not raised.
         let runs = !CLOSE_EVENTS.iter().any(|e| events.lacks_code(object, e));
         let page = page_of(&engine, st);
@@ -51,7 +62,10 @@ impl Session {
             let clone = |v: &[(usize, St)]| v.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>();
             (clone(&s.parts), clone(&s.hidden_parts))
         };
-        let declaring: Vec<&St> = shown.iter().filter(|p| CLOSE_TRIGGERS.iter().any(|t| self.declares(p, t))).collect();
+        let declaring: Vec<&St> = shown
+            .iter()
+            .filter(|p| CLOSE_TRIGGERS.iter().any(|t| self.declares(p, t)))
+            .collect();
         let running = shown.iter().chain(&hidden).filter(|p| self.runs_close_code(p)).count();
         match declaring[..] {
             [] => Ok((events && running == 0, None)),
@@ -67,19 +81,57 @@ impl Session {
         }
     }
 
-    /// Raises one of the two close events and returns false where a subscriber vetoed. BC shows an error of the subscriber
-    /// (measured, not served yet: al-runner issue 12725). Before the rule the subscriber did not run, so the error does not
-    /// reach the test.
-    fn forced_close_event(&mut self, st: &St, event: &str, allow: Option<bool>) -> Result<bool, Signal> {
-        match self.page_event(st, event, allow, None) {
-            Err(Signal::Error(_)) => Ok(true),
-            answer => answer,
+    /// Raises OnQueryClosePageEvent: `Closes` goes on with the close. A veto keeps the page open. An error of a subscriber
+    /// is shown as a message: a handler that takes it leaves the page open as a veto does, and without one the page closes
+    /// with no further close code and the unhandled message comes out, `TestWrapped` where no row is left. An empty error
+    /// shows nothing and keeps the page open.
+    fn forced_close_query_event(&mut self, st: &St) -> Result<ForcedClose, Signal> {
+        let stays = match self.page_event(st, "onqueryclosepageevent", Some(true), None) {
+            Ok(allow) => !allow,
+            Err(Signal::Error(e)) if e.message.is_empty() => true,
+            // An unhandled dialog of the subscriber is no message to show: it comes out as it is, a Confirm `TestWrapped`.
+            Err(Signal::Error(mut e)) if e.code == "MissingUIHandler" => {
+                if e.message.starts_with("Unhandled UI: Confirm ") {
+                    e.code = "TestWrapped".into();
+                }
+                return Ok(ForcedClose::Raised(Signal::Error(e)));
+            }
+            Err(Signal::Error(e)) => {
+                let row_left = st.borrow().gone_closed_on_row;
+                match self.ui_message(e.message) {
+                    Ok(()) => true,
+                    // The unhandled message of a page with a row left comes out as it is; with no row, and an error of
+                    // the message handler, `TestWrapped`.
+                    Err(Signal::Error(mut out)) => {
+                        if !row_left || out.code != "MissingUIHandler" {
+                            out.code = format!("TestWrapped:{}", out.code);
+                        }
+                        return Ok(ForcedClose::Raised(Signal::Error(out)));
+                    }
+                    Err(other) => return Err(other),
+                }
+            }
+            Err(other) => return Err(other),
+        };
+        if !stays {
+            return Ok(ForcedClose::Closes);
+        }
+        self.stay_after_vetoed_forced_close(st)?;
+        Ok(ForcedClose::Stays)
+    }
+
+    /// Raises OnClosePageEvent: the page closes, and an error of a subscriber comes out as the error of the close.
+    fn forced_close_closed_event(&mut self, st: &St) -> Result<ForcedClose, Signal> {
+        match self.page_event(st, "onclosepageevent", None, None) {
+            Ok(_) => Ok(ForcedClose::Closes),
+            Err(Signal::Error(e)) if e.message.is_empty() => Ok(ForcedClose::Raised(closing_error(EMPTY_ERROR_TEXT))),
+            Err(Signal::Error(e)) => Ok(ForcedClose::Raised(closing_error(&e.message))),
+            Err(other) => Err(other),
         }
     }
 
-    /// The part's OnQueryClosePage, the page's, its event, the part's OnClosePage, the page's, its event. Returns false where
-    /// a subscriber vetoed: the page stays open.
-    pub(super) fn run_forced_close_code(&mut self, st: &St, row_deleted: bool) -> Result<bool, Signal> {
+    /// The part's OnQueryClosePage, the page's, its event, the part's OnClosePage, the page's, its event.
+    pub(super) fn run_forced_close_code(&mut self, st: &St, row_deleted: bool) -> Result<ForcedClose, Signal> {
         let events = self.forced_close_raises_events(st, row_deleted);
         let (events, part) = self.forced_close_part(st, events)?;
         if let Some(part) = &part {
@@ -91,9 +143,9 @@ impl Session {
         self.card_query_close_before_forced_close(st)?;
         if events {
             assume(Assumption::ForcedCloseEvents);
-            if !self.forced_close_event(st, "onqueryclosepageevent", Some(true))? {
-                self.stay_after_vetoed_forced_close(st)?;
-                return Ok(false);
+            match self.forced_close_query_event(st)? {
+                ForcedClose::Closes => {}
+                ended => return Ok(ended),
             }
         }
         if let Some(part) = &part {
@@ -101,9 +153,9 @@ impl Session {
         }
         self.page_trigger(st, "onclosepage", vec![])?;
         if events {
-            self.forced_close_event(st, "onclosepageevent", None)?;
+            return self.forced_close_closed_event(st);
         }
-        Ok(true)
+        Ok(ForcedClose::Closes)
     }
 
     /// The page a subscriber kept open: the row it moved to is read again (OnAfterGetRecord, OnAfterGetCurrRecord, then its
@@ -143,6 +195,8 @@ impl Session {
     pub(super) fn keeps_vetoed_forced_close(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let s = st.borrow();
-        s.forced_close_vetoed.as_ref().is_some_and(|left| Self::same_stored_images(left, &rec.borrow().fields))
+        s.forced_close_vetoed
+            .as_ref()
+            .is_some_and(|left| Self::same_stored_images(left, &rec.borrow().fields))
     }
 }
