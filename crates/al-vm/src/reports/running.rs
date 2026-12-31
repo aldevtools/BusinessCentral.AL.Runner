@@ -27,12 +27,15 @@ impl Session {
         } else {
             Started::RunModal
         };
-        if !self.report_started_before(inst, now) {
+        let started = self.report_started_before(inst, now);
+        if !started && !self.ran_before(inst, now == Started::Run) {
             return Ok(());
         }
         if !Rc::ptr_eq(running, inst) {
             self.report_clear(inst)?;
-            self.report_mark_started(inst, Started::Refused);
+            if started {
+                self.report_mark_started(inst, Started::Refused);
+            }
         }
         Err(already_run())
     }

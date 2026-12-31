@@ -600,10 +600,11 @@ impl Session {
                 // reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a second Execute on the same
                 // variable raises, with or without a parameters string in either call, and runs nothing; after Clear it runs
                 // again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
-                if self.report_started_before(&inst, Started::Execute) {
+                if self.report_started_before(&inst, Started::Execute) || self.ran_before(&inst, empty) {
                     return Err(running::already_run());
                 }
                 self.report_mark_started(&inst, Started::Execute);
+                self.variable_ran(&inst, empty);
                 let result = match quit {
                     true => Ok(()),
                     false => self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
@@ -878,6 +879,7 @@ impl Session {
     pub(crate) fn first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         self.report_property_uses_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
+        let again = self.raised_before(inst);
         self.rerun_raised_init(inst);
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
@@ -889,7 +891,7 @@ impl Session {
         if inst.borrow().initialized {
             return Ok(());
         }
-        if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? {
+        if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? && !self.procedure_after_quit(inst, !again) {
             return unsupported("CurrReport.Quit in OnInitReport while a procedure first uses the report (not pinned)");
         }
         // The request page's OnInit runs here, after OnInitReport and before the procedure's body, so what the procedure sets
@@ -918,8 +920,6 @@ impl Session {
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
-        // A run again after a raised one (`rerun_raised_init`) that quits is kept as a mark, and the use goes on.
-        let again = first && self.raised_before(inst);
         if first {
             self.report.forget_run_marks(inst);
         }
@@ -945,9 +945,8 @@ impl Session {
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;
         let quit = std::mem::take(&mut self.report.report_quit);
-        self.report.note_init_run(inst, &r, quit && again);
-        r?;
-        Ok(quit && !again)
+        self.note_init_run(inst, &r, quit);
+        r.map(|_| quit)
     }
 
     /// `CurrReport.Quit`: from `OnInitReport` (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody),
@@ -2275,19 +2274,17 @@ impl Session {
         // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
         let mut document_ready = false;
         let plain_xml = dependency_items::plain_xml_save(&format, &parameters, record_ref, &target);
+        // The saves the cells make on a variable (`variable_state.rs`): Html, and the Xml statement.
+        let html = at == 0 && format == "Html" && parameters.is_empty() && record_ref.is_none();
+        let measured = html || at == 0 && plain_xml && !result_used;
         let (inst, schema, quit) = if at == 0 {
-            // The Html save the cells make on a variable.
-            let html = format == "Html" && parameters.is_empty() && record_ref.is_none();
-            self.rerun_at_method(&receiver, html);
-            let quiet = matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none();
-            let quiet = quiet && (html || format == "Xml" && !result_used);
-            let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::Stops, quiet)?;
+            let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::Stops, measured)?;
             self.admit_start(inst.borrow().object as usize, Start::SaveVariable { plain_xml })?;
             let schema = self.report_schema_started(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
             // false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
             // With the answer dropped, and after an earlier SaveAs that ended any other way, it is not pinned.
-            if let Some(result) = self.save_variable_start(&inst, result_used, html)? {
+            if let Some(result) = self.save_variable_start(&inst, result_used, (measured, html))? {
                 return Ok(result);
             }
             // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport
@@ -2369,6 +2366,8 @@ impl Session {
         // Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
+                let silent =
+                    quit && html && crate::report_save::html_init::no_layout_with_page(&self.engine.program, schema.object);
                 let failed =
                     save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
                 let quit = match self.static_save_init(&inst, &failed)? {
@@ -2380,6 +2379,11 @@ impl Session {
                 }
                 if at == 0 {
                     self.report_mark_started(&inst, Started::SaveAs);
+                }
+                // A statement after a quit raises nothing (corpus-pr3119:"H8 Init State Tests"/Table_Page_QuitFirst).
+                if silent && !result_used {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHtmlSaveInit);
+                    return Ok(Value::Null);
                 }
                 if result_used {
                     self.last_error = e;
@@ -2462,6 +2466,7 @@ impl Session {
         }
         if at == 0 {
             self.report_mark_started(&inst, Started::SaveAs);
+            self.variable_ran(&inst, measured);
         }
         let call = if at == 0 {
             RefCall::VariableSaveAs
@@ -3648,6 +3653,7 @@ use running::Started;
 mod save_processing_only;
 pub(crate) mod save_trigger_error;
 pub(crate) mod transaction_world;
+pub(crate) mod variable_state;
 use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;
 

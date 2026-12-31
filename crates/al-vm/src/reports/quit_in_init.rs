@@ -7,7 +7,6 @@
 //! and is not changed here.
 
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 
 /// How a caller of [`Session::report_instance`] takes a quit in the OnInitReport its first use runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,6 +42,13 @@ impl Session {
     /// runs `OnInitReport` (corpus:"Test OnInitReport Timing"/ReportVarFirstUse_RunsOnInitReport_BeforeRunIsCalled).
     /// Returns whether that trigger quit the report; `how` says what a quit does ([`InitQuit`]).
     pub(super) fn report_instance(&mut self, receiver: Option<Value>, how: InitQuit) -> Result<(Inst, bool), Signal> {
+        if let Some(Value::Codeunit(inst)) = &receiver {
+            self.refuse_unmeasured_use(inst)?;
+        }
+        self.report_instance_of_use(receiver, how)
+    }
+
+    fn report_instance_of_use(&mut self, receiver: Option<Value>, how: InitQuit) -> Result<(Inst, bool), Signal> {
         match receiver {
             Some(Value::Codeunit(rc)) => {
                 self.admit_start(rc.borrow().object as usize, Start::Variable)?;
@@ -54,6 +60,8 @@ impl Session {
                 if rc.borrow().initialized && !rc.borrow().rerun {
                     self.report.keep_raised_init(&rc);
                 }
+                // A quit of a run again after a raised one (`rerun_raised_init`) does not end a method that cannot stop.
+                let again = self.raised_before(&rc);
                 // Used again after a Run, it is a new instance: OnInitReport runs.
                 // A second Run on one variable runs OnInitReport again (corpus:"LT RpT Trigger Order"/VariableRun_Twice_InitReportEachTime
                 // VariableRun_Twice_InitReportEachTime; corpus:"LT PnH Ext Tests"/One_Extension_Variable_RunTwice_ExtensionGlobals).
@@ -66,6 +74,7 @@ impl Session {
                     self.used_first_without_start(&rc)?;
                 }
                 match how {
+                    InitQuit::Refuses | InitQuit::Defers if again => Ok((rc, false)),
                     InitQuit::Defers if quit => self.defer_quit(&rc).map(|()| (rc, false)),
                     InitQuit::Refuses if quit => unsupported(QUIT_BEFORE_NON_RUN),
                     _ => Ok((rc, quit)),
@@ -75,12 +84,8 @@ impl Session {
         }
     }
 
-    /// [`Self::report_instance`] for `Run`, `Execute('')` and the Html and Xml saves to a stream (`measured`), which
-    /// run a raised OnInitReport again (`rerun_raised_init`). Where that run called `CurrReport.Quit`, now or at an
-    /// earlier use, the use gets a quit: it runs nothing and raises nothing
-    /// (corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenQuits, corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit;
-    /// assumption `report-html-save-init`). A quit that such a use ran itself is forgotten after it: what the next one
-    /// does is not measured, and it keeps main's answer. So does `Run` of a report with a request page.
+    /// [`Self::report_instance`] for `Run`, `Execute('')` and the Html and Xml saves to a stream (`measured`): the uses
+    /// `variable_state.rs` answers. A quit of OnInitReport, now or at an earlier procedure call, is a quit of this use.
     pub(super) fn report_instance_after_quit(
         &mut self,
         receiver: Option<Value>,
@@ -90,26 +95,13 @@ impl Session {
         if !measured {
             return self.report_instance(receiver, how);
         }
-        let had = matches!(&receiver, Some(Value::Codeunit(i)) if self.report.quit_rerun(i));
         self.rerun_at_method(&receiver, true);
-        let (inst, quit) = self.report_instance(receiver, how)?;
-        let object = inst.borrow().object as usize;
-        let run_with_page = how == InitQuit::StopsTakingDeferred
-            && self.engine.program.objects[object]
-                .report
-                .as_ref()
-                .is_some_and(|r| r.has_request_page);
-        let silent = self.report.quit_rerun(&inst) && !run_with_page;
-        if !had {
-            self.report.forget_quit_rerun(&inst);
-        }
-        if silent {
-            assume(Assumption::ReportHtmlSaveInit);
-        }
-        Ok((inst, quit || silent))
+        let (inst, quit) = self.report_instance_of_use(receiver, how)?;
+        let quit = quit || self.silent_after_quit(&inst, how == InitQuit::StopsTakingDeferred)?;
+        Ok((inst, quit))
     }
 
-    /// The report the probe measured (corpus:report:"LT RqI Quit Proc"):ProcessingOnly (corpus:report:"LT RqI Quit Proc"), a request page (corpus:report:"LT RqI Quit Proc") without
+    /// The report the probe measured (corpus:report:"LT RqI Quit Proc"): ProcessingOnly (corpus:report:"LT RqI Quit Proc"), a request page (corpus:report:"LT RqI Quit Proc") without
     /// an OnInit trigger, no UseRequestPage property, no report extension.
     pub(super) fn quit_in_init_measured(&self, schema: &Schema) -> bool {
         let r = schema.report();

@@ -287,18 +287,25 @@ pub(super) fn plain_xml_save(format: &str, parameters: &str, record_ref: Option<
 }
 
 impl Session {
-    // A report variable remembers an earlier SaveAs or Execute on the same instance.
+    /// A report variable remembers an earlier SaveAs or Execute on the same instance. `measured`: the Html saves and the Xml
+    /// statement `variable_state.rs` answers; `html`: such an Html save, which always counts as a run.
     pub(super) fn save_variable_start(
         &mut self,
         inst: &Inst,
         result_used: bool,
-        html: bool,
+        (measured, html): (bool, bool),
     ) -> Result<Option<Value>, Signal> {
         let ran = |list: &Vec<std::rc::Weak<std::cell::RefCell<Instance>>>| {
             list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
         };
         let tried = ran(&self.report.report_save_tried);
-        if self.report_started_before(inst, running::Started::SaveAs) {
+        let started = self.report_started_before(inst, running::Started::SaveAs);
+        // A used result after a start main remembers is pinned: it needs no state.
+        let used_after_start = started && result_used;
+        if !used_after_start && self.ran_before(inst, measured) && !result_used {
+            return Err(running::already_run());
+        }
+        if started || self.ran_before(inst, measured) {
             if !result_used {
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }
@@ -306,19 +313,11 @@ impl Session {
             self.last_error = running::already_run_error();
             return Ok(Some(Value::Boolean(false)));
         }
-        // A second Html save after one that ended with the format error runs nothing: false when used, else the same error
-        // (corpus-pr3119:"H8 Html Globals Tests"/Variable_TwoSaves; assumption `report-html-save-init`).
-        if html && self.report.html_refused(inst) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHtmlSaveInit);
-            if !result_used {
-                return Err(running::already_run());
-            }
-            self.last_error = running::already_run_error();
-            return Ok(Some(Value::Boolean(false)));
-        }
-        if tried {
+        if tried && !self.new_since_save(inst, measured) {
             return unsupported("a second SaveAs on one report variable after the first ended early (not pinned)");
         }
+        self.report.forget_initialized(inst);
+        self.variable_ran(inst, html);
         self.report.report_save_tried.retain(|w| w.strong_count() > 0);
         self.report.report_save_tried.push(Rc::downgrade(inst));
         Ok(None)

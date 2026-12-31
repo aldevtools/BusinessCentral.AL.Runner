@@ -51,13 +51,25 @@ pub(crate) fn html_layout(program: &al_ir::Program, object: usize) -> Option<Htm
     (section && kinds == ["word"]).then_some(HtmlLayout::Renders)
 }
 
+/// The report has a request page without code and no layout at all, not ProcessingOnly, no layout of a reportextension
+/// (corpus-pr3119:"H8 Init State Tests"/Table_Page_Returned).
+pub(crate) fn no_layout_with_page(program: &al_ir::Program, object: usize) -> bool {
+    program.objects[object].report.as_ref().is_some_and(|r| {
+        r.has_request_page
+            && r.layout == al_ir::ReportLayout::None
+            && r.layout_properties.is_empty()
+            && r.rendering_layouts.is_empty()
+            && r.extension_layouts.is_empty()
+            && !r.layout_file_missing
+            && !r.processing_only
+    }) && !request_page_code(program, object)
+}
+
 impl ReportState {
     /// A new instance of the variable starts: what the last one did is forgotten.
     pub(crate) fn forget_run_marks(&mut self, inst: &Inst) {
         let other = |w: &std::rc::Weak<_>| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst));
-        self.init_raised.retain(other);
-        self.html_refused.retain(other);
-        self.quit_rerun.retain(other);
+        self.forget_variable_state(inst);
         self.prepared.retain(other);
         self.rp_init_done.retain(other);
         self.rp_init_by_handler.retain(other);
@@ -67,79 +79,9 @@ impl ReportState {
         self.rests_on_stored
             .retain(|w| w.strong_count() > 0 && w.as_ptr() != of);
     }
-
-    /// A use without a cell: the variable whose OnInitReport raised counts as initialized from here on.
-    pub(crate) fn keep_raised_init(&mut self, inst: &Inst) {
-        self.init_raised
-            .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-    }
-
-    /// Whether the Html save of this variable already ended with the format error.
-    pub(crate) fn html_refused(&self, inst: &Inst) -> bool {
-        marked(&self.html_refused, inst)
-    }
-
-    /// Remembers how this run of OnInitReport on `inst` ended: in an error, or with `CurrReport.Quit` in a run made
-    /// again after a raised one (`quit_again`).
-    pub(crate) fn note_init_run<T>(&mut self, inst: &Inst, run: &Result<T, Signal>, quit_again: bool) {
-        self.init_raised
-            .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-        if matches!(run, Err(Signal::Error(_))) {
-            self.init_raised.push(Rc::downgrade(inst));
-        }
-        if quit_again {
-            assume(Assumption::ReportHtmlSaveInit);
-            self.quit_rerun.push(Rc::downgrade(inst));
-        }
-    }
-
-    pub(crate) fn quit_rerun(&self, inst: &Inst) -> bool {
-        marked(&self.quit_rerun, inst)
-    }
-
-    pub(crate) fn forget_quit_rerun(&mut self, inst: &Inst) {
-        self.quit_rerun
-            .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-    }
-
-    pub(crate) fn init_raised(&self, inst: &Inst) -> bool {
-        marked(&self.init_raised, inst)
-    }
-}
-
-fn marked(list: &[std::rc::Weak<std::cell::RefCell<crate::Instance>>], inst: &Inst) -> bool {
-    list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
 }
 
 impl Session {
-    /// A report variable whose OnInitReport raised is not initialized: every later use runs it again on fresh globals and
-    /// raises again, and after a run without error the globals live on (corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError,
-    /// corpus-pr3119:"H8 Html Globals Tests"/Variable_InitErrorThenSucceeds; assumption `report-html-save-init`). Served
-    /// for the uses the cells make after a raised one, whichever use raised
-    /// (corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns): a procedure call, `UseRequestPage(false)`,
-    /// `SetTableView`, an Html save, `Run`, `Execute('')` and an Xml save statement. A `CurrReport.Quit` in that run
-    /// ends initialization too (corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenQuits, `report_instance_after_quit`).
-    /// Every other use keeps the instance as it is (`report_instance`).
-    pub(crate) fn rerun_raised_init(&mut self, inst: &Inst) {
-        // With the rerun flag set (a Run or CLEAR, also a RunModal that raised) the variable starts again anyway.
-        if !inst.borrow().rerun && self.raised_before(inst) {
-            assume(Assumption::ReportHtmlSaveInit);
-            inst.borrow_mut().initialized = false;
-        }
-    }
-
-    /// Whether the last OnInitReport of `inst` raised, for a declaration the rerun is measured on.
-    pub(crate) fn raised_before(&self, inst: &Inst) -> bool {
-        let object = inst.borrow().object as usize;
-        self.report.init_raised(inst) && html_layout(&self.engine.program, object) == Some(HtmlLayout::Unsupported)
-    }
-
-    /// [`Session::rerun_raised_init`] of a report method on the variable `receiver`, when `measured`.
-    pub(crate) fn rerun_at_method(&mut self, receiver: &Option<Value>, measured: bool) {
-        if let (true, Some(Value::Codeunit(inst))) = (measured, receiver) {
-            self.rerun_raised_init(inst);
-        }
-    }
     /// [`html_layout`] of an Html save without a parameters string, the calls the cells make.
     pub(crate) fn html_save_layout(&self, inst: &Inst, call: &FailedSave<'_>) -> Option<HtmlLayout> {
         (call.format == "Html" && call.no_parameters)
@@ -174,9 +116,6 @@ impl Session {
             if quit {
                 self.clear_trigger_origin();
                 return Ok(Value::Boolean(false));
-            }
-            if call.by_variable {
-                self.report.html_refused.push(Rc::downgrade(inst));
             }
         } else if !call.result_used {
             // The text of the table's refusal (`refuse_statement`).

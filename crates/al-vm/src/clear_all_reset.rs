@@ -53,6 +53,7 @@ impl Session {
         self.report
             .request_captions
             .retain(|(w, ..)| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
+        self.report.forget_variable_state(inst);
         Ok(())
     }
 

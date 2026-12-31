@@ -1090,12 +1090,8 @@ pub(crate) struct ReportState {
     /// Report variables a `SaveAs` was called on: a second `SaveAs` on one whose first ended before it was marked
     /// executed is refused (what BC does then is not pinned).
     pub(crate) report_save_tried: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// Report instances whose last OnInitReport ended in an error (`report_save/html_init.rs`).
-    pub(crate) init_raised: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// Report variables whose Html save ended with the format error: a second Html save says the report has run.
-    pub(crate) html_refused: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// Report variables whose OnInitReport, run again after a raised one, called `CurrReport.Quit`.
-    pub(crate) quit_rerun: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// What the measured uses left of a report variable: new, quit or run (`reports/variable_state.rs`).
+    pub(crate) variable_states: Vec<crate::reports::variable_state::VariableEntry>,
     /// Report variables a procedure of the caller initialized before their run (`SetParameters` and the like; `permission_gates.rs`).
     pub(crate) prepared: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Report variables that took the stored request page values at their first use (`Session::take_stored_values`).
