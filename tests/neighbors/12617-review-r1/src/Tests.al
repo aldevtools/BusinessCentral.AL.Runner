@@ -136,6 +136,50 @@ codeunit 80601 "NB SR Tests"
         Check('RD1 CD1', Log.Take(), '20', Host.Lines."Line No.".Value());
     end;
 
+    // No cell: a const() link with the part on its first line. Main's answer.
+    [Test]
+    procedure ConstLink_FirstLine_HostMove_AsMain()
+    var
+        Host: TestPage "NB SR Const Doc";
+    begin
+        Initialize(0);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Log.Take();
+        Host.GoToKey('D2');
+        Check('RD1 CD1 RD2 CD2 r10 r20 r30 r10 r10 c10', Log.Take(), '10', Host.Lines."Line No.".Value());
+    end;
+
+    // No cell: a filter() link with one value. Main's answer.
+    [Test]
+    procedure FilterLink_HostMove_AsMain()
+    var
+        Host: TestPage "NB SR Filter Doc";
+    begin
+        Initialize(0);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.GoToKey('D2');
+        Check('RD1 CD1 RD2 CD2 r10 r20 r30 r10 r10 c10', Log.Take(), '10', Host.Lines."Line No.".Value());
+    end;
+
+    // No cell, as above.
+    [Test]
+    procedure FilterLink_Action_AsMain()
+    var
+        Host: TestPage "NB SR Filter Doc";
+    begin
+        Initialize(20);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.Act.Invoke();
+        Check('RD1 A E RD1 RD1 CD1 r10 r30 r10 r10 c10', Log.Take(), '10', Host.Lines."Line No.".Value());
+    end;
+
     local procedure Check(Trace: Text; ActualTrace: Text; LineNo: Text; ActualLineNo: Text)
     begin
         if (Trace <> ActualTrace) or (LineNo <> ActualLineNo) then

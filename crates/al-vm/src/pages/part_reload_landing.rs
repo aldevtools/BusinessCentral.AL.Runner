@@ -3,9 +3,13 @@
 //! [`Session::land_part_from_held_line`] after.
 //!
 //! The host moved to another record (the link filters changed): `Find('=><')`, so the line itself, else the next, else the
-//! previous one. The host stayed (an action, `CurrPage.Update`): the line itself, else a line beside it
-//! ([`Session::line_after_action`]). A part on the blank line of an empty view holds the key of that blank line.
-//! The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
+//! previous one. That Find starts from the row the part read last (`PageState::last_row_read`): the shown line, but after a walk
+//! of a part with OnAfterGetRecord alone the top row it read. The host stayed (an action, `CurrPage.Update`): the shown line
+//! itself, else a line beside it ([`Session::line_after_action`]). A part on the blank line of an empty view holds the key of that
+//! blank line. The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
+//!
+//! A part linked by const() values alone keeps a later line over a host move and reads nothing
+//! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
 
 use super::parts::LINK_GROUP;
 use super::*;
@@ -45,9 +49,11 @@ impl Session {
             .part_link
             .as_ref()
             .is_some_and(|l| {
+                // A filter() entry, also of one value, has no cell.
                 l.provider.is_none()
                     && !l.entries.is_empty()
-                    && (l.entries.iter()).all(|e| matches!(e, ir::LinkEntry::Field(..) | ir::LinkEntry::Filter(..)))
+                    && (l.entries.iter().enumerate())
+                        .all(|(n, e)| matches!(e, ir::LinkEntry::Field(..)) || l.consts.contains(&n))
             });
         // Not measured: a temporary source, marks, the reads of a part in another key with OnAfterGetRecord alone, and a filter
         // of the part's own that names more than one value.

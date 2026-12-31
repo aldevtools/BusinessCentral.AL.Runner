@@ -5,10 +5,10 @@
 //! declares only OnAfterGetRecord, after a host field's OnValidate called `CurrPage.Update(true)` or `Update(false)`
 //! (WF3_*_FieldUpdateTrue, _FieldUpdateFalse: `Host.AGR;Part.AGR(2);Part.AGR(2);Part.AGR(3);Part.AGR(2);Part.AGR(1)`,
 //! row 3: `Part.AGR(3);Part.AGR(3);Part.AGR(2);Part.AGR(1)`). The part reads its row, then walks as after its own
-//! Update, without the two reads of the row at the end. Before a host action runs, the part reads
-//! its later row (`read_later_part_rows_before_action`); on a host where it does not, an Update in the action is refused
-//! (`refuse_update_in_action`). A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
-//! main's path here.
+//! Update, without the two reads of the row at the end. Before a host action runs, each part whose line
+//! `part_reload_landing.rs` serves reads its later row (`read_later_part_rows_before_action`); an Update in the action while
+//! another such part stands on a later row is refused (`refuse_update_in_action`). A part that opened on the row its
+//! OnOpenPage left Rec on and stands there still counts as on its first row here.
 
 use super::pinned_shape::TestCall;
 use super::*;

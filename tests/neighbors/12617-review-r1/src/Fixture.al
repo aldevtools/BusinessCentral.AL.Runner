@@ -421,3 +421,47 @@ page 80615 "NB SR Const Doc"
     var
         Log: Codeunit "NB SR Log";
 }
+
+page 80616 "NB SR Filter Doc"
+{
+    PageType = Document;
+    SourceTable = "NB SR Doc";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB SR Both") { ApplicationArea = All; SubPageLink = "Doc No." = filter('D1'); }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Log.Act();
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No.");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."No.");
+    end;
+
+    var
+        Log: Codeunit "NB SR Log";
+}
