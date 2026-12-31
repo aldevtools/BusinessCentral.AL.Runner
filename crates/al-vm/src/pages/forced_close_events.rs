@@ -4,12 +4,19 @@
 //! measured for the same change and have no corpus case yet (entry `forced-close-events`).
 
 use super::modal_close_outside_lookup::EMPTY_ERROR_TEXT;
+use super::page_run_close::PageRunClose;
 use super::relation_lookup_close::closing_error;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 const CLOSE_EVENTS: [&str; 2] = ["onqueryclosepageevent", "onclosepageevent"];
 const CLOSE_TRIGGERS: [&str; 2] = ["onqueryclosepage", "onclosepage"];
+
+/// Whether an error with `code` is one of a subscriber's own statements, as measured on a later close: `Error` and
+/// `TestField`. An unhandled dialog of the subscriber is none.
+pub(super) fn is_kept_page_error(code: &str) -> bool {
+    matches!(code, "Dialog" | "TestField")
+}
 
 /// What a forced close ends with: the page closes, a subscriber keeps it open, or it closes and an error comes out.
 pub(super) enum ForcedClose {
@@ -100,10 +107,10 @@ impl Session {
                 let row_left = st.borrow().gone_closed_on_row;
                 match self.ui_message(e.message) {
                     Ok(()) => true,
-                    // The unhandled message of a page with a row left comes out as it is; with no row, and an error of
-                    // the message handler, `TestWrapped`.
+                    // The unhandled message of a page with a row left comes out as it is, with no row `TestWrapped`. An
+                    // error of the message handler comes out of `ui_message` wrapped already.
                     Err(Signal::Error(mut out)) => {
-                        if !row_left || out.code != "MissingUIHandler" {
+                        if !row_left && out.code == "MissingUIHandler" {
                             out.code = format!("TestWrapped:{}", out.code);
                         }
                         return Ok(ForcedClose::Raised(Signal::Error(out)));
@@ -118,6 +125,24 @@ impl Session {
         }
         self.stay_after_vetoed_forced_close(st)?;
         Ok(ForcedClose::Stays)
+    }
+
+    /// A later close of a page a veto kept open, by the test's `Close()` or the platform at the end of its handler: an
+    /// `Error` of the subscriber is shown and refuses the close, as one of the page's own trigger does, and the call
+    /// returns. An empty one shows nothing.
+    pub(super) fn kept_page_query_error(
+        &mut self,
+        st: &St,
+        e: Box<al_builtins::native::AlError>,
+        page_run: Option<PageRunClose>,
+    ) -> Result<Value, Signal> {
+        assume(Assumption::ForcedCloseEvents);
+        if !e.message.is_empty() {
+            return self.show_query_close_error(st, e, page_run);
+        }
+        st.borrow_mut().close.refused_by_error(&e.code);
+        self.hold_error(*e)?;
+        Ok(Value::Null)
     }
 
     /// Raises OnClosePageEvent: the page closes, and an error of a subscriber comes out as the error of the close.
