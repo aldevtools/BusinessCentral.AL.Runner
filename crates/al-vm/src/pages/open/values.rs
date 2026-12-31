@@ -375,9 +375,7 @@ impl Session {
         }
         let items = self.item_view_copies(inst);
         let mut changed = Vec::new();
-        if self.changes_run(object, None) {
-            self.restore_places(inst, &stored.places);
-        }
+        self.restore_places(inst, &stored.places);
         for (owner, slot, v) in stored.iter() {
             if let (None, Some(item)) = (owner, stored_item(&stored, *slot, false)) {
                 if let Value::Record(held) = &inst.borrow().globals[*slot] {
@@ -750,8 +748,8 @@ impl Session {
         if saved.assumed {
             self.rests_on_stored(inst);
         }
-        // As a report variable's value below: a run-changing extension's report took them at its first use (`take_stored_values`).
-        if !(taken && self.changes_run(object, None)) {
+        // As a report variable's value below: a report that took them at its first use (`take_stored_values`) keeps what it holds.
+        if !taken {
             self.restore_places(inst, &saved.places);
         }
         for (owner, slot, v) in saved.values {
