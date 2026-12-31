@@ -51,12 +51,21 @@ codeunit 50300 "RV Visible Tests"
 
     [Test]
     [HandlerFunctions('Request')]
-    procedure RunModalTwiceWithRecord()
+    procedure RunModalTwiceWithRecordPagePrint()
     var
         Row: Record "RV Row";
     begin
         Report.RunModal(Report::"RV Report", true, false, Row);
         Report.RunModal(Report::"RV Report", true, false, Row);
+    end;
+
+    [Test]
+    procedure RunModalTwiceWithRecordNoPage()
+    var
+        Row: Record "RV Row";
+    begin
+        Report.RunModal(Report::"RV Report", false, false, Row);
+        Report.RunModal(Report::"RV Report", false, false, Row);
     end;
 
     [Test]
@@ -75,14 +84,15 @@ codeunit 50300 "RV Visible Tests"
     procedure RunVariable()
     var
         R: Report "RV Report";
+        R2: Report "RV Report";
     begin
         R.UseRequestPage(false);
         R.Run();
-        R.RunModal();
+        R2.UseRequestPage(false);
+        R2.RunModal();
     end;
 
     [Test]
-    [HandlerFunctions('Request')]
     procedure ExecuteStatic()
     var
         Parameters: Text;
