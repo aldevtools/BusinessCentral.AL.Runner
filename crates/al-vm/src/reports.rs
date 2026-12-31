@@ -2489,15 +2489,9 @@ impl Session {
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
+        let xml: Option<(&str, bool)> = Some((&parameters, kept_view));
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
-            s.report_body(
-                &inst,
-                &schema,
-                false,
-                Some((&parameters, kept_view)),
-                deferred,
-                call.start(),
-            )
+            s.report_body(&inst, &schema, false, xml, deferred, call.start())
         });
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
