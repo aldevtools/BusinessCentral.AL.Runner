@@ -272,13 +272,11 @@ impl Session {
         Ok(earlier.is_some() || self.row_to_stand_on(&rec, key)?.is_some_and(|(_, kept)| !kept))
     }
 
-    /// The page and the OnValidate of the cells: the filters of Rec, all in filter groups 0, 2, 4 or 10, changed in their
-    /// values alone, on normal fields outside the primary key, or stayed as they were; or the modal temporary Worksheet
-    /// with its one filter on the key, changed in its value alone, and `CurrPage.Update(false)` alone.
-    ///
-    /// Two sets of conditions, because neither probe measures the other's pages: corpus PR 3099 (`values_changed`) has every
-    /// row trigger set and save call but filters that only change their value, corpus PR 3115 (`row_rule`) has every filter
-    /// change but OnAfterGetRecord and `CurrPage.Update(false)` alone.
+    /// The page and the OnValidate of the cells, `None` for any other. Two sets of conditions, because neither probe measures
+    /// the other's pages: `values_changed` (corpus PR 3099) takes filters that only change their value, on normal fields
+    /// outside the primary key (or the one key filter of the modal temporary Worksheet), with several trigger sets and every
+    /// save call. `row_rule` (corpus PR 3115, "LT ORZ Tests" and "LT ORQ Tests") takes every filter change, on the pages
+    /// `page_measured` lists.
     fn opened_row_filter(&self, st: &St, start: &ValidateStart) -> Option<FilterShape> {
         use CurrPageSave::{SaveRecord, Update};
         let ran = start.ran.as_ref()?;
