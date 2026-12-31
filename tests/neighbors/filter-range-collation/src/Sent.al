@@ -13,6 +13,34 @@ table 79711 "FRC TW Child"
     }
 }
 
+table 79712 "FRC TW Blob"
+{
+    fields
+    {
+        field(1; Name; Text[50]) { }
+        field(2; F; Integer) { }
+        field(3; B; Blob) { }
+    }
+    keys
+    {
+        key(PK; Name) { }
+    }
+}
+
+table 79713 "FRC TW Auto"
+{
+    fields
+    {
+        field(1; Name; Text[50]) { }
+        field(2; F; Integer) { }
+        field(3; A; Integer) { AutoIncrement = true; }
+    }
+    keys
+    {
+        key(PK; Name) { }
+    }
+}
+
 codeunit 79718 "FRC Empty Codeunit"
 {
     trigger OnRun()
@@ -102,6 +130,53 @@ codeunit 79719 "FRC Sent Tests"
         W.SetRange(F, 99);
         W.ModifyAll(S, 5);
         Respell(V, 'ModifyAll', 'Straße');
+    end;
+
+    [Test]
+    procedure Kept_SentByDeleteAllOfNoRow()
+    var
+        V: Record "FRC TW";
+        W: Record "FRC TW";
+    begin
+        Buffered(V);
+        W.SetRange(F, 99);
+        W.DeleteAll();
+        Respell(V, 'DeleteAll', 'Straße');
+    end;
+
+    // The Insert into a table with a Blob or an AutoIncrement field is not buffered.
+    [Test]
+    procedure Kept_PlainInsertBlobTable()
+    var
+        V: Record "FRC TW Blob";
+        S: Record "FRC TW Blob";
+    begin
+        V.Name := 'Straße';
+        V.Insert();
+        V.Name := 'Strasse';
+        V.F := 2;
+        V.Modify();
+        S.SetRange(F, 2);
+        S.FindFirst();
+        if S.Name <> 'Straße' then
+            Error('got [%1]', S.Name);
+    end;
+
+    [Test]
+    procedure Kept_PlainInsertAutoIncrementTable()
+    var
+        V: Record "FRC TW Auto";
+        S: Record "FRC TW Auto";
+    begin
+        V.Name := 'Straße';
+        V.Insert();
+        V.Name := 'Strasse';
+        V.F := 2;
+        V.Modify();
+        S.SetRange(F, 2);
+        S.FindFirst();
+        if S.Name <> 'Straße' then
+            Error('got [%1]', S.Name);
     end;
 
     [Test]

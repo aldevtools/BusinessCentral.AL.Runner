@@ -118,9 +118,13 @@ impl Session {
 
     /// Whether BC still buffers the row the open transaction inserted into `t` at the row version `version`. A Commit and the
     /// reads and writes of the same table that take its rows out of `pending_inserts` (`note_row_versions`,
-    /// `note_read_for_row_versions`) send it, and so do the two of `note_inserts_sent`. Another plain Insert, an operation on
-    /// another table and a Codeunit.Run do not (measured for corpus PR 3114).
+    /// `note_read_for_row_versions`) send it, and so do those of `note_inserts_sent`. Another plain Insert, an operation on
+    /// another table and a Codeunit.Run do not (measured for corpus PR 3114). The Insert into a table with a Blob or an
+    /// AutoIncrement field is sent at once (`TableFacts::insert_unqueued`).
     fn insert_unsent(&self, t: &TableDef, company: &Option<String>, version: i64) -> bool {
+        if self.engine.table_facts[t.object as usize].insert_unqueued {
+            return false;
+        }
         let open = &self.tx.open;
         let pending = (open.row_versions.pending_inserts.iter())
             .any(|(o, c, first, last)| *o == t.object && c == company && (*first..=*last).contains(&version));
@@ -140,9 +144,9 @@ impl Session {
         }
     }
 
-    /// An Insert whose result the code uses, or a ModifyAll, also one that finds no row, sent every row inserted so far into
-    /// the table `t` of `rec` (`insert_unsent`). Kept apart from `pending_inserts`, which also decides
-    /// `Database.LastUsedRowVersion`: what these two do to that value is not measured.
+    /// An Insert whose result the code uses, or a ModifyAll or DeleteAll, also one that finds no row, sent every row inserted
+    /// so far into the table `t` of `rec` (`insert_unsent`). Kept apart from `pending_inserts`, which also decides
+    /// `Database.LastUsedRowVersion`: what these do to that value is not measured.
     pub(super) fn note_inserts_sent(&mut self, rec: &Rec, t: &TableDef) {
         let r = rec.borrow();
         if !r.temporary {
