@@ -247,3 +247,51 @@ impl Before {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Key, Others, RunLogins};
+    use crate::isolation::TestIsolation;
+    use al_vm::{Engine, Session};
+
+    /// Codeunits that start from equal data run the other logins once; other data runs them again, and so does a
+    /// result another codeunit may not take.
+    #[test]
+    fn the_other_logins_are_kept_for_equal_data_only() {
+        let engine = Engine::new(al_ir::Program::default(), Vec::new());
+        let scratch = super::super::Scratch::new(crate::host::RunClock::At(1_792_101_623_000));
+        let at = Session::new(engine.clone()).time_stands_at();
+        let key = |data| Key {
+            data,
+            at,
+            made: super::super::install_once::Key::of(&engine, &scratch),
+            own: None,
+            isolation: (TestIsolation::Codeunit, false),
+            login: crate::login::Login::None,
+            skipped: Vec::new(),
+            after_refusal: false,
+            numbers_unmeasured: None,
+        };
+        let kept = RunLogins::default();
+        let runs = std::cell::Cell::new(0);
+        let get = |data, shared| {
+            let run = || {
+                runs.set(runs.get() + 1);
+                let mut session = Session::new(engine.clone());
+                let others = Others {
+                    after_one: session.left_stamp(),
+                    after_two: session.left_stamp(),
+                    read: Vec::new(),
+                };
+                Some((others, shared))
+            };
+            assert!(kept.get(key(data), &engine, run).is_some());
+            runs.get()
+        };
+        assert_eq!(get(1, true), 1);
+        assert_eq!(get(1, true), 1, "equal data: kept");
+        assert_eq!(get(2, true), 2, "other data: run");
+        assert_eq!(get(3, false), 3);
+        assert_eq!(get(3, false), 4, "not to be shared: each runs its own");
+    }
+}
