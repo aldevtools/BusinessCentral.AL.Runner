@@ -53,8 +53,10 @@ fn closing_step_error(e: &AlError) -> Signal {
 }
 
 impl Session {
-    /// Whether the forced close of page `st` raises OnQueryClosePageEvent and OnClosePageEvent: a measured route and shape
-    /// with a subscriber that runs. Every other one raises neither, the answer before the rule.
+    /// Whether the forced close of page `st` raises OnQueryClosePageEvent and OnClosePageEvent: a measured shape with a
+    /// subscriber that runs, closed by the page's OnAction. Every other one raises neither, the answer before the rule.
+    /// How the page was opened is no fact: 48 openings by the test, `Page.Run`, `Page.RunModal`, a Page variable, a RunObject
+    /// action, a card of a list and a lookup all raise them (standalone probes R6 and R7 of the entry).
     fn forced_close_raises_events(&self, st: &St, row_deleted: bool) -> bool {
         if !row_deleted || self.page_rec(st).borrow().temporary {
             return false;
@@ -143,10 +145,16 @@ impl Session {
             return Ok(ForcedClose::Closes);
         }
         assume(Assumption::ForcedCloseEvents);
-        match self.ask_forced_close(st, part.as_ref())? {
-            ForcedClose::Closes => self.run_forced_closing(st, part.as_ref()),
-            ended => Ok(ended),
+        let ended = match self.ask_forced_close(st, part.as_ref())? {
+            ForcedClose::Closes => self.run_forced_closing(st, part.as_ref())?,
+            ended => ended,
+        };
+        if st.borrow().modal && !matches!(ended, ForcedClose::Stays) {
+            // A plain modal page answers OK, one in lookup mode LookupCancel, also when a step raised.
+            let answer = self.close_action(st, "Close");
+            st.borrow_mut().result = Some(answer);
         }
+        Ok(ended)
     }
 
     /// The phase before the close. A step that refuses, or whose error was shown, keeps the page open.

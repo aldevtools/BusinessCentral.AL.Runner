@@ -15,6 +15,7 @@
 //! `card_query_close_before_forced_close`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -120,7 +121,18 @@ impl Session {
             }
         }
         let table = rec.borrow().table as usize;
-        let fresh = self.initial_fields(table);
+        let mut fresh = self.initial_fields(table);
+        let engine = self.engine();
+        let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+        if matches!(page_type, "card" | "document") && !self.has_own_repeater(st) {
+            // The blank record takes the value of each field the view filters to one (probe R8 of the entry: SourceTableView,
+            // RunPageLink, RunPageView, SetTableView, the caller's record and the test's own filter).
+            let in_view = self.blank_in_view(&self.view_at_close(st, &rec), false);
+            if self.runs_close_code(st) && !Self::same_stored_images(&fresh, &in_view) {
+                assume(Assumption::ForcedCloseEvents);
+            }
+            fresh = in_view;
+        }
         let mut r = rec.borrow_mut();
         r.fields = fresh;
         r.position = None;
