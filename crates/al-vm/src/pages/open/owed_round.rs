@@ -174,7 +174,7 @@ impl Session {
 
     /// `line_before_new` as xRec of the first and third round: the line the part held before `New()`, blank when it showed
     /// none and on a List host. `None` for a part that is not in that state.
-    pub(super) fn line_before_new(&self, st: &St) -> Option<HeldXRec> {
+    pub(super) fn line_before_new(&mut self, st: &St) -> Option<HeldXRec> {
         if st.borrow().owed_round == OwedRound::Nothing {
             return None;
         }
