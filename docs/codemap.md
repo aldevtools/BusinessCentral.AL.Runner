@@ -240,7 +240,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
-- `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
+- `pages/open/owed_round.rs`, `owed_host_insert.rs`: `New()`'s owed rounds. Entry: `pay_owed_rounds`.
+- `page_held_bindings.rs`: Manual bindings a page's globals hold. Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
@@ -253,9 +254,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `flowfields.rs`: FlowFields, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
 - `group1_sessions/forms.rs`: Group 1 forms of corpus PR 2446. Entry: `Session::forms_read`.
-- `group1_sessions/key_entry.rs`: Another record's read of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
+- `group1_sessions/key_entry.rs`: Another record's Code key entry. Entry: `Session::key_entry_use`.
 - `group1_sessions/main_rows.rs`: Rows read without the group 1 set, beside a refused call. Entry: `Session::keep_main_rows`.
-- `group1_sessions/running_export.rs`: The group 1 set changes while an XmlPort reads the table. Entry: `Session::group1_export_view`.
+- `group1_sessions/running_export.rs`: Group 1 changes in an XmlPort read. Entry: `Session::group1_export_view`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for all client types. Entry: `Session::get_url`.
 - `geturl/base.rs`: The base of a `GetUrl` address. Entry: `Session::url_base`.
@@ -383,7 +384,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
 - `xmlports/group1_reads.rs`: One pass of an export over a table with a group 1 set. Entry: `xp_in_pass`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
-- `xmlports/linked_rows.rs`: Whether a read of a linked export element gets other rows without its two rules. Entry: `xp_noted_read`.
+- `xmlports/linked_rows.rs`: Linked export rows without its two rules. Entry: `xp_noted_read`.
 - `xmlports/pass.rs`: Table element passes of an export: row loop, start view, link filters.
 - `xmlports/root_lines.rs`: Once/zero export root with a linked line. Entry: `measured`.
 - `xmlports/linked_view.rs`: Import of a linked element with one `const`. Entry: `xp_linked_view_entry`.
