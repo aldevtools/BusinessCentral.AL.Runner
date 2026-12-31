@@ -330,6 +330,7 @@ pub(crate) mod tests {
             inserted: false,
             holds_own_insert: false,
             row_id: None,
+            free_read: None,
             fields_from_other: false,
             copied_in: false,
             array_element: false,
