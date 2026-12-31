@@ -51,8 +51,14 @@ impl Session {
             return Ok(false);
         }
         line.cursor = Some(self.row_key(&self.page_rec(st))?);
+        // On an opened line the move has read that row, so no read of it comes before the next SetValue (corpus PR 3115,
+        // "LT ORS Tests": `M_K_N_K`).
+        if line.opened {
+            line.server.clone_from(&line.cursor);
+        }
         if let Some(l) = &mut st.borrow_mut().filter_line {
             l.cursor.clone_from(&line.cursor);
+            l.server.clone_from(&line.server);
         }
         Ok(true)
     }

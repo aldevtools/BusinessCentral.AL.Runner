@@ -495,19 +495,19 @@ impl Session {
             self.declares_or_ext_declares(st, name)
                 || self.engine().events.is_subscribed(object, &format!("{name}event"))
         };
-        let after_action = {
+        let after_step = {
             let s = st.borrow();
             let last = s.tree_calls.iter().rev().find(|c| c.call != TestCall::Read);
-            let acted = last.is_some_and(|c| {
+            let stepped = last.is_some_and(|c| {
                 matches!(c.call, TestCall::Other(PageMethod::Invoke) | TestCall::Write(_))
                     && c.control.is_some()
                     && c.part.is_none()
                     && !c.failed
             });
             let row = |l: &FilterLine| l.opened && l.long_view && !l.ran_object && l.on_row() && !l.server_on_cursor();
-            s.open && !s.dirty && acted && s.filter_line.as_ref().is_some_and(row)
+            s.open && !s.dirty && stepped && s.filter_line.as_ref().is_some_and(row)
         };
-        if after_action && self.reads_only_sheet(st) && !close_code("onqueryclosepage") && !close_code("onclosepage") {
+        if after_step && self.reads_only_sheet(st) && !close_code("onqueryclosepage") && !close_code("onclosepage") {
             assume(Assumption::ListFilterRefreshOpenedRow);
             self.long_view_server_to_row(st)?;
         }
