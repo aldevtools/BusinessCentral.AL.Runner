@@ -21,13 +21,10 @@ event type	Integration	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_
 event type	Business	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Business_Active
 skip flags	both false	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 skip flags	both true	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_SkipFlags_Active
-skip flags	mixed	NOT MEASURED in the corpus; a standalone app on a local BC did (last lines)
 subscriber codeunit	plain	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 subscriber codeunit	manual	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Manual_Active
 subscriber codeunit	SingleInstance	corpus-pr3117:"EVT EPK Row Tests"/EventRow_DocumentPage_Sender_SingleInstance_Active
-subscriber codeunit	manual and SingleInstance	NOT MEASURED no cell
 base of a business event	Table	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Business_Active
-base of a business event	Page	NOT MEASURED no cell
 GlobalVarAccess	false	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_Local_AllParams_Active
 GlobalVarAccess	true	NOT MEASURED no cell
 base page type	Card	corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaPage_Local_Active
