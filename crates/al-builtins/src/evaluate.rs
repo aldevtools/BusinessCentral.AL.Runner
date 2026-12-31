@@ -2260,11 +2260,7 @@ fn evaluate_with_max(
     let Some(text) = text else {
         return unsupported("Evaluate of a source that is not text");
     };
-    let number = match a.get(2) {
-        None => 0,
-        Some(Value::Integer(n)) => i64::from(*n),
-        Some(other) => return unsupported(format!("Evaluate format number {}", other.describe())),
-    };
+    let number = format_number::given_number(a.get(2))?;
     // The hex-group text into a Guid local or `var` parameter, with the format numbers it was measured with, also 1 and 2,
     // which `pinned_number` refuses for every other Guid text (corpus PR 1863, `guid_hex_groups`).
     if place == Place::Variable
