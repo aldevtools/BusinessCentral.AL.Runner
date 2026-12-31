@@ -54,7 +54,12 @@ impl Session {
         crate::sqltime::keep_rolled(old, stored, read_rolled)?;
         // `rec` read this row when its last read key is `pk` as a key: AL's `=` tells two spellings apart, a key does not.
         let same = |(a, b)| al_builtins::ops::compare_key_value(a, b).is_ok_and(|o| o.is_eq());
-        if rec.borrow().position.as_deref().is_some_and(|p| p.iter().zip(pk).all(same)) {
+        if rec
+            .borrow()
+            .position
+            .as_deref()
+            .is_some_and(|p| p.iter().zip(pk).all(same))
+        {
             for &i in &t.keys[0] {
                 stored[i] = old[i].clone();
             }
