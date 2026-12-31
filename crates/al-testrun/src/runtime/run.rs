@@ -261,6 +261,7 @@ fn open_company(
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
+    let before_login = super::login_settled::Before::of(steps.lowered, session);
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
     let mut against = held_login::AgainstFresh::NotCompared;
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
@@ -317,14 +318,11 @@ fn open_company(
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
-    if crate::partner_login::login_storage_unsettled(steps.lowered, session) {
-        aside(|| {
-            let once_more = |data: &al_vm::Baseline| {
-                fresh_login(start, data, skipped_installs, scratch, after_refusal).map(|(session, _)| session)
-            };
-            super::login_settled::settle(steps.lowered, session, once_more)
-        })?;
-    }
+    aside(|| {
+        before_login.settle(steps.lowered, session, |data, other| {
+            fresh_login(start, data, other, skipped_installs, scratch, after_refusal).map(|(session, _)| session)
+        })
+    })?;
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
@@ -347,7 +345,7 @@ fn against_fresh_login(
 ) -> held_login::AgainstFresh {
     aside(|| {
         let data = session.capture_baseline();
-        let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
+        let fresh = fresh_login(start, &data, None, skipped_installs, scratch, after_refusal);
         held_login::against_fresh(session, held, wrote, fresh)
     })
 }
@@ -371,13 +369,20 @@ fn aside<T>(work: impl FnOnce() -> T) -> T {
 fn fresh_login(
     start: &Start,
     data: &al_vm::Baseline,
+    other: Option<&super::login_settled::OtherLogin>,
     skipped_installs: &[al_vm::SkippedInstall],
     scratch: &Scratch,
     after_refusal: bool,
 ) -> Option<(Session, crate::install::CompanyOpenWrites)> {
     let steps = &start.steps;
-    let mut fresh = session_on(steps.engine, session_host(scratch), steps.own_session, Some(data), None);
+    let host = session_host(scratch);
+    let host = match other {
+        Some(other) => other.host(host),
+        None => host,
+    };
+    let mut fresh = session_on(steps.engine, host, steps.own_session, Some(data), None);
     scratch.flags.apply(&mut fresh);
+    fresh.set_install_without_client(other.is_some_and(|other| other.without_client));
     enter_test_codeunit(&mut fresh, scratch, steps.object, steps.isolation);
     started_sessions(&mut fresh, steps.lowered);
     let disabled = steps.isolation == TestIsolation::Disabled;

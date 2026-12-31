@@ -13,8 +13,8 @@
 //!   read is noted (`read_aside`), and the tests that begin after it take the assumption.
 //! - BC logs in several times before the first test, how often depends on the tool that publishes the apps. For a codeunit
 //!   whose reach is not known or uses isolated storage al-testrun (`runtime/login_settled.rs`) runs the login twice more
-//!   aside ([`Session::settle_login_storage`]): an entry the two leave alike has that value, and a read of what they leave
-//!   differently is refused.
+//!   aside, after one and after two other logins ([`Session::settle_login_storage`]): an entry the two leave alike has that
+//!   value, and a read of what they leave differently is refused.
 //! - The same assumption covers two places where an entry the login wrote differs from a key the test wrote, changed by the
 //!   login or not: the hub's TestIsolation Function puts it back after a test ([`Session::put_back_login_storage`]), and a
 //!   page background task reads it as stored, behind no lock ([`Session::worker_reads_login_storage`]).
@@ -161,15 +161,18 @@ impl Session {
         }
     }
 
-    /// Whether a partner login subscriber changed an entry and [`Session::settle_login_storage`] did not run since.
+    /// Whether a partner login subscriber changed an entry, or the session's data holds one that counts logins from an
+    /// earlier codeunit, and [`Session::settle_login_storage`] did not run since.
     pub fn login_storage_unsettled(&self) -> bool {
-        !self.login_storage.settled && self.login_storage.left.values().any(|left| left.changed)
+        !self.login_storage.settled
+            && (self.held_logins.storage_counts || self.login_storage.left.values().any(|left| left.changed))
     }
 
-    /// `then` and `last` are sessions in which the login ran once more and twice more on what this session's login left. BC
-    /// logs in more than once before the first test, how often depends on the tool that publishes the apps. So an entry
-    /// that `then` and `last` hold alike gets that value, and of another one only what one more login does not change is
-    /// read. Every app's entries: an app under test may store a copy of a partner's value under a key of its own.
+    /// `then` and `last` are test sessions that logged in after one and after two other sessions, on the data this session's
+    /// login ran on. BC logs in more than once before the first test, how often depends on the tool that publishes the
+    /// apps. So an entry that `then` and `last` hold alike gets that value, and of another one only what one more login does
+    /// not change is read. Every app's entries: an app under test may store a copy of a partner's value under a key of its
+    /// own.
     pub fn settle_login_storage(&mut self, then: &Session, last: &Session) {
         self.login_storage.settled = true;
         let slots: BTreeSet<Slot> = [&self.isolated_storage, &then.isolated_storage, &last.isolated_storage]
@@ -191,6 +194,7 @@ impl Session {
                 written: Written::No,
                 value: value.cloned(),
             };
+            self.held_logins.storage_counts |= left.counts != Counts::Nothing;
             self.login_storage.left.insert(entry(&slot.0, &slot.1), left);
             for storage in [&mut self.isolated_storage, &mut self.isolated_committed] {
                 match value {
