@@ -1060,7 +1060,7 @@ impl Session {
                 .iter()
                 .any(|&p| al_builtins::ops::compare(&r.fields[p], &initial[p]).ok() != Some(std::cmp::Ordering::Equal))
         };
-        if !key_set {
+        if !key_set && !self.parts_quiet_at_view_close(st) {
             return Ok(Vec::new());
         }
         let pinned =

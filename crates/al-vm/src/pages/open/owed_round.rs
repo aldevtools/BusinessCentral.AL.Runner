@@ -22,6 +22,8 @@ pub enum OwedRound {
     Owed(Unmeasured),
     /// The round ran, and the part is still the one of that `New()`.
     Ran(Unmeasured),
+    /// The rounds of a non-key field typed on a host opened for view ran: only host reads and Close are measured after it.
+    RanAtName(Unmeasured),
 }
 
 /// What a call that is not measured does on the line of `New()`: what it does without this module.
@@ -39,6 +41,7 @@ impl OwedRound {
         match self {
             OwedRound::Nothing => OwedRound::Nothing,
             OwedRound::Owed(u) | OwedRound::Ran(u) => OwedRound::Ran(u),
+            OwedRound::RanAtName(u) => OwedRound::RanAtName(u),
         }
     }
 }
@@ -111,10 +114,30 @@ impl Session {
         st.borrow_mut().owed_round = OwedRound::Owed(Unmeasured::Refused);
     }
 
+    /// Before `New()` of host `st` touches its parts. A part that shows no row, and that no host move handed one, has no
+    /// line of before: its rounds see a blank xRec (corpus PR 2952, HostNew_Document_EditRow_Key_KeyRunsPart6Times).
+    pub(in crate::pages) fn note_lines_before_new(&mut self, st: &St) {
+        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
+        for part in parts {
+            let none = {
+                let p = part.borrow();
+                if p.owed_round != OwedRound::Nothing {
+                    continue;
+                }
+                p.cursor != Cursor::Row && p.held_row.is_none()
+            };
+            let blank = (none && self.has_source(&part)).then(|| {
+                let table = self.page_rec(&part).borrow().table as usize;
+                HeldXRec::read(self.initial_fields(table).into_vec())
+            });
+            part.borrow_mut().line_before_new = blank;
+        }
+    }
+
     /// `New()` of the host leaves part `st` on no row: every round until the host moves sees the line the part held before
     /// that `New()` in xRec, also after the host is stored and after a second `New()`.
     pub(super) fn hold_line_before_new(&mut self, st: &St) -> Result<(), Signal> {
-        if self.line_before_new(st).is_none() {
+        if st.borrow().line_before_new.is_none() {
             let held = self.held_row_on_blank_landing(st)?;
             st.borrow_mut().line_before_new = Some(held);
         }
@@ -156,7 +179,7 @@ impl Session {
                     continue;
                 }
                 part.borrow_mut().owed_round = OwedRound::Owed(match owed {
-                    OwedRound::Ran(u) => u,
+                    OwedRound::Ran(u) | OwedRound::RanAtName(u) => u,
                     _ => Unmeasured::GoesOn,
                 });
             }
@@ -264,7 +287,14 @@ impl Session {
             .collect();
         let pays = !(on_part.is_some() && action && (dirty || !view))
             && (part_read || action || (types && self.set_value_pays(&host, target)?));
-        if on_part.is_some() && action && (dirty || !view) {
+        // A field other than the key, typed on a Document opened for view: the round runs twice, and Close runs none.
+        let at_name = view && types && pays && self.types_name_on_view_document(&host, target)?;
+        let after_name = parts
+            .iter()
+            .any(|(_, c)| matches!(c.borrow().owed_round, OwedRound::RanAtName(_)));
+        if after_name {
+            // Nothing else is measured after it: falls to the refusal below.
+        } else if on_part.is_some() && action && (dirty || !view) {
             // After a typed key on a host opened for view the action sees the new link value, which is not implemented.
             if !view && self.part_action_stores_host(&host, st) {
                 return self.store_host_before_part_action(&host, method.method(), dirty);
@@ -273,6 +303,13 @@ impl Session {
             assume(Assumption::HostNewEmptyPart);
             for (control, part) in owing {
                 self.sync_part(&host, control, &part)?;
+                if at_name {
+                    self.sync_part(&host, control, &part)?;
+                    let owed = part.borrow().owed_round;
+                    if let OwedRound::Ran(u) = owed {
+                        part.borrow_mut().owed_round = OwedRound::RanAtName(u);
+                    }
+                }
             }
             return Ok(());
         } else if owing.is_empty() && if dirty { !action } else { pays } {
@@ -282,7 +319,9 @@ impl Session {
             let owed = std::mem::take(&mut part.borrow_mut().owed_round);
             if matches!(
                 owed,
-                OwedRound::Owed(Unmeasured::Refused) | OwedRound::Ran(Unmeasured::Refused)
+                OwedRound::Owed(Unmeasured::Refused)
+                    | OwedRound::Ran(Unmeasured::Refused)
+                    | OwedRound::RanAtName(Unmeasured::Refused)
             ) {
                 return refuse_unmeasured_call();
             }
@@ -299,6 +338,25 @@ impl Session {
             "card" | "document" | "listplus"
         ) && self.part_is_linked(host, st)
             && self.observes_owed_round(st)
+    }
+
+    /// Whether a SetValue types a field other than the key on a Document host.
+    fn types_name_on_view_document(&self, host: &St, target: Option<&ControlTarget>) -> Result<bool, Signal> {
+        let object = host.borrow().object as usize;
+        let key = self.only_key_control(host)?;
+        Ok(self.engine.object_facts[object].page_type_lower() == "document"
+            && matches!(target, Some(&ControlTarget::Control(c)) if key != Some(c)))
+    }
+
+    /// Whether every part of host `st` owes, or ran, a round on the line its `New()` started on a host opened for view: the
+    /// Close of that row runs none, with or without a typed key.
+    pub(in crate::pages) fn parts_quiet_at_view_close(&self, st: &St) -> bool {
+        st.borrow().mode == PageMode::View
+            && st
+                .borrow()
+                .parts
+                .iter()
+                .all(|(_, c)| matches!(c.borrow().owed_round, OwedRound::RanAtName(_)) && self.on_line_of_host_new(c))
     }
 
     /// The insert of host `host`, on the line `New()` started, before an action of its part: with the key that was typed
@@ -318,11 +376,22 @@ impl Session {
         }
     }
 
-    /// The SetValue calls measured to pay: the key's, and any field's on a List host.
+    /// The SetValue calls measured to pay: the key's, any field's on a List host, and any field's of the record on a
+    /// Document host opened for view.
     fn set_value_pays(&self, host: &St, target: Option<&ControlTarget>) -> Result<bool, Signal> {
         let object = host.borrow().object as usize;
         let key = self.only_key_control(host)?;
-        Ok(self.engine.object_facts[object].page_type_lower() == "list"
-            || matches!(target, Some(ControlTarget::Control(i)) if key == Some(*i)))
+        let Some(&ControlTarget::Control(control)) = target else {
+            return Ok(false);
+        };
+        let page_type = self.engine.object_facts[object].page_type_lower();
+        Ok(page_type == "list"
+            || key == Some(control)
+            || (page_type == "document"
+                && host.borrow().mode == PageMode::View
+                && matches!(
+                    page_of(&self.engine, host).controls[control].binding,
+                    ir::Binding::Field(_)
+                )))
     }
 }

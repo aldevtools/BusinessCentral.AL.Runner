@@ -1318,6 +1318,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
+                self.note_lines_before_new(st);
                 self.within_host_new(st, |s| s.filter_line_new(st))
             }
             PageMethod::ValidationErrorCount => {
