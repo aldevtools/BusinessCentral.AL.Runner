@@ -33,6 +33,9 @@ pub(crate) struct BulkRows {
     /// The statement's variable as it was at the start, with the table's set `rows` was read with; `None` in a shape not
     /// measured.
     view: Option<Rec>,
+    /// The write of the first row asks for the database trigger setup of the table (`bulk_setup_ask.rs`): whether `view` stays is
+    /// known after it.
+    undecided: bool,
     /// The current row's position in the order of the view.
     at: Option<Vec<Value>>,
     /// The statement's variable reads the set another variable holds ([`Session::with_group1`]).
@@ -155,21 +158,41 @@ impl Session {
             assume(Assumption::GroupOneFilterFormsOtherVariable);
             rows.reverse();
         }
+        // Two or more rows in descending order go in the order found: which order they have is not known yet.
+        let undecided = op == GlobalOp::Modify
+            && !rec.borrow().temporary
+            && !self.global_setup_noted(t)
+            && (rec.borrow().ascending || rows.len() < 2);
         BulkRows {
             op,
             rows: rows.into_iter(),
-            view: measured.then(|| Rc::new(RefCell::new(rec.borrow().clone()))),
+            view: (measured || undecided).then(|| Rc::new(RefCell::new(rec.borrow().clone()))),
+            undecided,
             at: None,
-            over_other_set: (self.global_group1.sharing.as_ref()).is_some_and(|w| w.as_ptr() == Rc::as_ptr(rec)),
+            over_other_set: self.reads_other_set(rec),
         }
+    }
+
+    /// A call of `rec` runs that reads or writes with the set another variable holds ([`Session::with_group1`]).
+    pub(crate) fn reads_other_set(&self, rec: &Rec) -> bool {
+        (self.global_group1.sharing.as_ref()).is_some_and(|w| w.as_ptr() == Rc::as_ptr(rec))
     }
 
     /// The next row of `b`, in the set the table has now. A `ModifyAll` passes over a row that an earlier row's event deleted
     /// (`NestedDelete_ModifyAll`); the caller of a `DeleteAll` does this itself.
     pub(crate) fn next_bulk_row(&mut self, t: &TableDef, b: &mut BulkRows) -> Result<Option<Vec<Value>>, Signal> {
+        if b.undecided && self.global_setup_noted(t) {
+            b.undecided = false;
+            b.view = b.view.take().filter(|view| self.database_event_alone(t, view, b.op));
+        }
         let Some(view) = b.view.clone() else {
             return Ok(b.rows.next());
         };
+        if b.undecided {
+            let row = b.rows.next();
+            b.at = (row.as_ref()).map(|row| al_data::position(t, view.borrow().key, row));
+            return Ok(row);
+        }
         if self.takes_set_of_now(t, &view, b.over_other_set)? {
             assume(Assumption::GroupOneFilterFormsOtherVariable);
             let ascending = view.borrow().ascending;

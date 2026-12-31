@@ -2202,6 +2202,14 @@ impl Session {
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
+        let by_row = self.bulk_row_code_declared(rec, RecordOp::ModifyAll, args)?;
+        self.bulk_setup_asked(
+            t,
+            rec,
+            GlobalOp::Modify,
+            run_trigger,
+            by_row || run_trigger && rows.is_empty(),
+        )?;
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
@@ -2325,10 +2333,6 @@ impl Session {
         } else {
             BulkServe::Main
         };
-        // Asked before the first row, as `DeleteAll` asks: the answer decides how the rows are read (cells `First_ModifyAll_*` of standalone-g1m-round-2-matrix-6df2867a6857.json).
-        if !rows.is_empty() && !rec.borrow().temporary {
-            self.global_setup_asked(&t)?;
-        }
         let mut bulk = self.bulk_rows(&t, rec, GlobalOp::Modify, rows);
         while let Some(mut row) = self.next_bulk_row(&t, &mut bulk)? {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.

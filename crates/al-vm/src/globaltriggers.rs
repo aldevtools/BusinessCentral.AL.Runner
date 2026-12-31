@@ -309,6 +309,12 @@ impl Session {
             .is_some_and(|s| !s.delete_mask && !s.raises(op))
     }
 
+    /// Whether a write of table `t` asks no subscriber any more: none subscribes, or the setup was asked, also when the ask
+    /// still runs.
+    pub(crate) fn global_setup_noted(&self, t: &TableDef) -> bool {
+        !self.engine.events.has_global_triggers || self.events.global_setups.contains_key(&(t.object as usize))
+    }
+
     /// Whether the setup was asked for table `t` and does not leave `op` off (its opposite, with the setup not asked yet
     /// on neither side, is [`Self::global_known_off`]).
     pub(crate) fn global_asked_on(&self, t: &TableDef, op: GlobalOp) -> bool {

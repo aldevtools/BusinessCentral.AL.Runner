@@ -223,9 +223,7 @@ impl Session {
         // for rows: a row the setup subscriber inserts is deleted (corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable), and a table
         // with no row asks too (corpus:"Probe Environment Contracts"/GlobalTriggers_PlainTable_FlagsAreSetOnlyBySubscribersOfTheOnAfterEvent, `GtTable.DeleteAll()` on an
         // empty table). A temporary record is not pinned and stays as it was.
-        if !temporary {
-            self.global_setup_asked(t)?;
-        }
+        self.bulk_setup_asked(t, rec, GlobalOp::Delete, run, false)?;
         let n = self
             .store_for(rec)?
             .count(cx, t, &filters)
