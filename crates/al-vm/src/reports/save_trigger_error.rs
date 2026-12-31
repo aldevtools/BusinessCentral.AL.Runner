@@ -11,7 +11,7 @@ use super::run_request_page::{PageCall, PageForm};
 use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
 use crate::report_placeholder::SaveOutput;
-use crate::report_save::html_init::HtmlLayout;
+use crate::report_save::html_init::{HtmlLayout, html_layout};
 use crate::report_save::{self as save, DataItems, Extensions, Kind, ReportFacts, Selection, Stored};
 use crate::state::{MeasuredPage, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{self, Assumption};
@@ -718,6 +718,14 @@ impl Session {
     /// `CurrReport.Quit` in OnInitReport of a save that has a layout for its format. The static Html save of a Word layout
     /// answers false, writes nothing and leaves no error (corpus-pr3119:"H8 Html Matrix Tests"/Word_InitQuit).
     pub(super) fn quit_before_save(&mut self, inst: &Inst, call: &FailedSave<'_>) -> Result<Value, Signal> {
+        // The Xml save statement of a variable, of the RDLC layout the Html cells measure, runs nothing and raises nothing
+        // (corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit).
+        let object = inst.borrow().object as usize;
+        let rdlc = html_layout(&self.engine.program, object) == Some(HtmlLayout::Unsupported);
+        if rdlc && call.by_variable && call.format == "Xml" && call.plain_stream && !call.result_used {
+            assumptions::assume(Assumption::ReportHtmlSaveInit);
+            return Ok(Value::Null);
+        }
         if call.by_variable || self.html_save_layout(inst, call) != Some(HtmlLayout::Renders) {
             return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
         }

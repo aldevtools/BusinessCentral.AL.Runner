@@ -7,6 +7,7 @@
 //! and is not changed here.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 /// How a caller of [`Session::report_instance`] takes a quit in the OnInitReport its first use runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,7 +75,41 @@ impl Session {
         }
     }
 
-    /// The report the probe measured (corpus:report:"LT RqI Quit Proc"): ProcessingOnly (corpus:report:"LT RqI Quit Proc"), a request page (corpus:report:"LT RqI Quit Proc") without
+    /// [`Self::report_instance`] for `Run`, `Execute('')` and the Html and Xml saves to a stream (`measured`), which
+    /// run a raised OnInitReport again (`rerun_raised_init`). Where that run called `CurrReport.Quit`, now or at an
+    /// earlier use, the use gets a quit: it runs nothing and raises nothing
+    /// (corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenQuits, corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit;
+    /// assumption `report-html-save-init`). A quit that such a use ran itself is forgotten after it: what the next one
+    /// does is not measured, and it keeps main's answer. So does `Run` of a report with a request page.
+    pub(super) fn report_instance_after_quit(
+        &mut self,
+        receiver: Option<Value>,
+        how: InitQuit,
+        measured: bool,
+    ) -> Result<(Inst, bool), Signal> {
+        if !measured {
+            return self.report_instance(receiver, how);
+        }
+        let had = matches!(&receiver, Some(Value::Codeunit(i)) if self.report.quit_rerun(i));
+        self.rerun_at_method(&receiver, true);
+        let (inst, quit) = self.report_instance(receiver, how)?;
+        let object = inst.borrow().object as usize;
+        let run_with_page = how == InitQuit::StopsTakingDeferred
+            && self.engine.program.objects[object]
+                .report
+                .as_ref()
+                .is_some_and(|r| r.has_request_page);
+        let silent = self.report.quit_rerun(&inst) && !run_with_page;
+        if !had {
+            self.report.forget_quit_rerun(&inst);
+        }
+        if silent {
+            assume(Assumption::ReportHtmlSaveInit);
+        }
+        Ok((inst, quit || silent))
+    }
+
+    /// The report the probe measured (corpus:report:"LT RqI Quit Proc"):ProcessingOnly (corpus:report:"LT RqI Quit Proc"), a request page (corpus:report:"LT RqI Quit Proc") without
     /// an OnInit trigger, no UseRequestPage property, no report extension.
     pub(super) fn quit_in_init_measured(&self, schema: &Schema) -> bool {
         let r = schema.report();

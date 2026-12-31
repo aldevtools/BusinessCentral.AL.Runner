@@ -57,6 +57,7 @@ impl ReportState {
         let other = |w: &std::rc::Weak<_>| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst));
         self.init_raised.retain(other);
         self.html_refused.retain(other);
+        self.quit_rerun.retain(other);
         self.prepared.retain(other);
         self.rp_init_done.retain(other);
         self.rp_init_by_handler.retain(other);
@@ -78,13 +79,26 @@ impl ReportState {
         marked(&self.html_refused, inst)
     }
 
-    /// Remembers whether this run of OnInitReport on `inst` ended in an error.
-    pub(crate) fn note_init_run<T>(&mut self, inst: &Inst, run: &Result<T, Signal>) {
+    /// Remembers how this run of OnInitReport on `inst` ended: in an error, or with `CurrReport.Quit` in a run made
+    /// again after a raised one (`quit_again`).
+    pub(crate) fn note_init_run<T>(&mut self, inst: &Inst, run: &Result<T, Signal>, quit_again: bool) {
         self.init_raised
             .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
         if matches!(run, Err(Signal::Error(_))) {
             self.init_raised.push(Rc::downgrade(inst));
         }
+        if quit_again {
+            self.quit_rerun.push(Rc::downgrade(inst));
+        }
+    }
+
+    pub(crate) fn quit_rerun(&self, inst: &Inst) -> bool {
+        marked(&self.quit_rerun, inst)
+    }
+
+    pub(crate) fn forget_quit_rerun(&mut self, inst: &Inst) {
+        self.quit_rerun
+            .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
     }
 
     pub(crate) fn init_raised(&self, inst: &Inst) -> bool {
@@ -100,8 +114,11 @@ impl Session {
     /// A report variable whose OnInitReport raised is not initialized: every later use runs it again on fresh globals and
     /// raises again, and after a run without error the globals live on (corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError,
     /// corpus-pr3119:"H8 Html Globals Tests"/Variable_InitErrorThenSucceeds; assumption `report-html-save-init`). Served
-    /// for the uses the cells make, on the declarations they measured: a procedure call, `UseRequestPage(false)`,
-    /// `SetTableView` and an Html save. Every other use keeps the instance as it is (`report_instance`).
+    /// for the uses the cells make after a raised one, whichever use raised
+    /// (corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns): a procedure call, `UseRequestPage(false)`,
+    /// `SetTableView`, an Html save, `Run`, `Execute('')` and an Xml save statement. A `CurrReport.Quit` in that run
+    /// ends initialization too (corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenQuits, `report_instance_after_quit`).
+    /// Every other use keeps the instance as it is (`report_instance`).
     pub(crate) fn rerun_raised_init(&mut self, inst: &Inst) {
         let object = inst.borrow().object as usize;
         if inst.borrow().rerun {

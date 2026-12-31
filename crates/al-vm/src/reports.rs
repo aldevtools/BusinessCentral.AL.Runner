@@ -482,7 +482,8 @@ impl Session {
                 Ok(Value::Null)
             }
             ids::REPORT_RUN_1 | ids::REPORT_RUNMODAL_1 => {
-                let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
+                let run = id == ids::REPORT_RUN_1;
+                let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::StopsTakingDeferred, run)?;
                 self.run_of_running_instance(id, &inst)?;
                 self.variable_run_again(id, &inst, &running)?;
                 let schema = self.report_variable_run_schema(&inst)?;
@@ -588,7 +589,8 @@ impl Session {
                     .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {
-                let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
+                let empty = matches!(args, [Value::Text(p)] if p.is_empty());
+                let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::Stops, empty)?;
                 let schema = self.report_schema_started(&inst)?;
                 let parameters = self.report_execute_args(id, args.first(), args.get(1))?;
                 // reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a second Execute on the same
@@ -912,7 +914,7 @@ impl Session {
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
-        // A run again after a raised one (`rerun_raised_init`) answers no quit, so the use goes on: no cell has that.
+        // A run again after a raised one (`rerun_raised_init`) that quits is kept as a mark, and the use goes on.
         let again = first && self.report.init_raised(inst);
         if first {
             self.report.forget_run_marks(inst);
@@ -939,7 +941,7 @@ impl Session {
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;
         let quit = std::mem::take(&mut self.report.report_quit);
-        self.report.note_init_run(inst, &r);
+        self.report.note_init_run(inst, &r, quit && again);
         r?;
         Ok(quit && !again)
     }
@@ -2278,7 +2280,9 @@ impl Session {
             // The Html save the cells make on a variable.
             let html = format == "Html" && parameters.is_empty() && record_ref.is_none();
             self.rerun_at_method(&receiver, html);
-            let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
+            let quiet = matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none();
+            let quiet = quiet && (html || format == "Xml" && !result_used);
+            let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::Stops, quiet)?;
             self.admit_start(inst.borrow().object as usize, Start::SaveVariable { plain_xml })?;
             let schema = self.report_schema_started(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
