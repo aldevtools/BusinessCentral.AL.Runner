@@ -1357,7 +1357,7 @@ impl Session {
             None => {
                 let landed = match held_line {
                     Some(held) if self.part_landing_measured(host, !same_link) => {
-                        self.land_part_from_held_line(host, child, held, !same_link)
+                        self.land_part_from_held_line(host, control, child, held, !same_link)
                     }
                     _ => Ok(false),
                 };

@@ -236,6 +236,7 @@ impl Session {
     pub(super) fn land_part_from_held_line(
         &mut self,
         host: &St,
+        control: usize,
         child: &St,
         held: HeldLine,
         host_moved: bool,
@@ -243,9 +244,12 @@ impl Session {
         let rec = self.page_rec(child);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         // A move of the host finds from the row the part read last, an action keeps the shown line.
-        let from = match held.last_read {
-            Some(row) if host_moved => row,
-            _ => held.fields,
+        let (from, from_shown) = match held.last_read {
+            Some(row) if host_moved => {
+                let shown = Self::same_values(&row, &held.fields);
+                (row, shown)
+            }
+            _ => (held.fields, true),
         };
         probe.borrow_mut().fields = from.into();
         let now = match host_moved {
@@ -278,7 +282,13 @@ impl Session {
             return Ok(false);
         }
         let pinned = match host_moved {
-            true => self.shown_by_link_alone(child) && Self::moved_back_to_last_line(child, rows.len(), at),
+            // The pins have a link by field() alone, and a part that shows the row it read last.
+            true => {
+                from_shown
+                    && self.link_by_fields_only(host, control)
+                    && self.shown_by_link_alone(child)
+                    && Self::moved_back_to_last_line(child, rows.len(), at)
+            }
             false => now == LineNow::Kept && !long && self.kept_line_reads_pinned(host, child),
         };
         if !pinned {

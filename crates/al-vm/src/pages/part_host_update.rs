@@ -273,9 +273,8 @@ impl Session {
             if self.declares_only_after_get_record(child) && self.part_held_line(st, *control, child)?.is_some() {
                 // WF3_*_Action pins it for the one part of its clean host, linked by field() alone. The read comes before OnAction,
                 // so what the action does later cannot change it.
-                let pinned = clean_host
-                    && only_part
-                    && self.link_by_fields_only(st, *control) && self.part_without_view(child);
+                let pinned =
+                    clean_host && only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
                 self.read_later_part_row(child, pinned)?;
             }
         }
