@@ -6,3 +6,4 @@ page handler	cells	ModalPageHandler declared
 catcher TryFunction	cells	no
 call before RunModal	cells	no
 close triggers	cells	none
+RunModal result	cells	not used|assigned|compared

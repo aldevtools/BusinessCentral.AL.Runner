@@ -313,6 +313,30 @@ codeunit 50100 "NR Tests"
 
     [Test]
     [HandlerFunctions('ListHandler')]
+    procedure AssignedResultRunModal()
+    var Opening: Page "NR List"; Answer: Action;
+    begin
+        Arrange();
+        asserterror Answer := Opening.RunModal();
+        Denied();
+        Page.RunModal(Page::"NR List");
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure ComparedResultRunModal()
+    var Opening: Page "NR List";
+    begin
+        Arrange();
+        asserterror
+            if Opening.RunModal() = Action::OK then
+                Error('opened');
+        Denied();
+        Page.RunModal(Page::"NR List");
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
     procedure TryFunctionRunModal()
     begin
         Arrange();

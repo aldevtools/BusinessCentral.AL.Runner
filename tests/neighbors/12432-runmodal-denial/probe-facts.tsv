@@ -13,3 +13,6 @@ close triggers	none	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalI
 close triggers	declared	NOT MEASURED the RunModal cells open a page with none
 catcher TryFunction	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
 call before RunModal	no	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
+RunModal result	not used	corpus-pr3037:"PERM PageOpen Read Denial"/ProcedureRunModalIsAPageAbort
+RunModal result	assigned	corpus-pr3124:"PERM PageOpen Read Denial"/ProcedureRunModalResultAssigned
+RunModal result	compared	corpus-pr3124:"PERM PageOpen Read Denial"/ProcedureRunModalResultCompared
