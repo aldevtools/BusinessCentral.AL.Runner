@@ -538,10 +538,9 @@ codeunit 50731 "TK Commits And Failed Run"
     }
 }
 
-/// An asserterror inside a Codeunit.Run is no cell's trap (the cells trap directly in the test): the readers after it keep
-/// main's refusal, also with Range and Next beside it (review of PR 10908, round 1, LOW 1).
+/// An asserterror inside a Codeunit.Run undoes no number either (corpus PR 3133, SqReportLevelsFunction.al, "LT SQRL L10 F").
 #[test]
-fn an_asserterror_inside_a_run_keeps_mains_refusal() {
+fn an_asserterror_inside_a_run_undoes_no_number() {
     const APP: &str = r#"codeunit 50712 "TR Install"
 {
     Subtype = Install;
@@ -592,7 +591,7 @@ codeunit 50714 "TR Trap In Run"
         ]);
         let doc = json_of(&o);
         assert_eq!(row(&doc, "Codeunit50714.B_Draws")["status"], "pass", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50714.C_Reads")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50714.C_Reads")["status"], "pass", "{bc}: {doc}");
     }
 }
 
@@ -1083,8 +1082,9 @@ codeunit 50678 "SR Next Run"
 
 /// A test between the draws and a read that only reads and then fails keeps what `runner-function-range-commit` serves
 /// (corpus PR 2379, SqBesideShapesFunction.al, "LT SQBS M1 C" and "M1 F"). One that runs a step no cell has (a page) ends it, and
-/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3). So does one that fails without a read, or
-/// after it also inserted a row: no cell has either (review of PR 10949, round 4).
+/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3). One that fails without a read keeps the
+/// draws (corpus PR 3105, SqFailedTestFunction.al, "LT SQFT H1 C"), and so does one that also inserted a row (corpus PR 3133,
+/// SqFailedTestStepsFunction.al, "LT SQFN N13 F").
 #[test]
 fn a_failed_test_between_the_draws_and_a_read_keeps_them_and_a_page_test_ends_them() {
     const APP: &str = r#"codeunit 50703 "MB Install"
@@ -1193,16 +1193,16 @@ codeunit 50710 "MB Row Between"
             "{bc}: {doc}"
         );
         assert_eq!(row(&doc, "Codeunit50706.D_Reads")["status"], "error", "{bc}: {doc}");
-        for ended in ["Codeunit50709", "Codeunit50710"] {
+        for test in ["Codeunit50709", "Codeunit50710"] {
             assert_eq!(
-                row(&doc, &format!("{ended}.C_Fails"))["status"],
+                row(&doc, &format!("{test}.C_Fails"))["status"],
                 "fail",
-                "{bc} {ended}: {doc}"
+                "{bc} {test}: {doc}"
             );
             assert_eq!(
-                row(&doc, &format!("{ended}.D_Reads"))["status"],
-                "error",
-                "{bc} {ended}: {doc}"
+                row(&doc, &format!("{test}.D_Reads"))["status"],
+                "pass",
+                "{bc} {test}: {doc}"
             );
         }
         for reader in ["C_Reads", "D_Reads"] {
@@ -2019,9 +2019,9 @@ codeunit 50764 "SU Blocked Commit"
 "#;
 
 /// [`RANGE_COMMIT_UNMEASURED_APP`]: each reader gets main's refusal of a read after a change no cell measures, never the
-/// `runner-function-range-commit` pass.
+/// `runner-function-range-commit` pass. The one after a row under AutoRollback is measured (corpus PR 3133, "LT SQRL M2 C").
 #[test]
-fn a_descending_sequence_a_rolled_back_test_before_and_a_caught_commit_error_keep_mains_refusal() {
+fn a_descending_sequence_and_a_caught_commit_error_keep_mains_refusal() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().join("unmeasured");
     write(
@@ -2041,11 +2041,11 @@ fn a_descending_sequence_a_rolled_back_test_before_and_a_caught_commit_error_kee
         "29.0.0.0",
     ]);
     let doc = json_of(&o);
-    for reader in [
-        "Codeunit50762.B_Reads",
-        "Codeunit50763.C_Reads",
-        "Codeunit50764.B_Reads",
+    for (reader, status) in [
+        ("Codeunit50762.B_Reads", "error"),
+        ("Codeunit50763.C_Reads", "pass"),
+        ("Codeunit50764.B_Reads", "error"),
     ] {
-        assert_eq!(row(&doc, reader)["status"], "error", "{reader}: {doc}");
+        assert_eq!(row(&doc, reader)["status"], status, "{reader}: {doc}");
     }
 }

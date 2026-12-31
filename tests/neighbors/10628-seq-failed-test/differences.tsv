@@ -1,0 +1,29 @@
+# key	entry
+SFT Company::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
+SFT Third Test::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
+SFT Two Failed Before::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
+SFT TestField Fails::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
+SFT Get Fails::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
+SFT Failed In Procedure::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
+SFT Two Readers::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
+SFT Failed Between::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
+SFT Failed Run Rows::Z_Reads	ASSUMED runner-function-codeunit-run,runner-function-failed-test,runner-function-range-commit
+SFT Failed Trap::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit,runner-function-trapped-error
+SFT Report Modal::Z_Reads	ASSUMED runner-function-range-commit,runner-function-report-run,runner-function-report-steps
+SFT Report Commits::Z_Reads	ASSUMED runner-function-range-commit,runner-function-report-run,runner-function-report-steps
+SFT Report Before::Z_Reads	ASSUMED runner-function-range-commit,runner-function-report-run,runner-function-report-steps
+SFT Rollback Row::Z_Reads	ASSUMED runner-function-auto-rollback-row,runner-function-range-commit
+SFT Failed Commit Between::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit
+SFT Failed Run Commits::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit,runner-function-trapped-error
+SFT Failed Run::Z_Reads	ASSUMED runner-function-codeunit-run,runner-function-failed-test,runner-function-range-commit
+SFT Many Runs::Z_Reads	ASSUMED runner-function-codeunit-run,runner-function-failed-test,runner-function-range-commit
+SFT Mixed Steps::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit,runner-function-report-run,runner-function-report-steps
+SFT Report Commits Failed::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit,runner-function-report-run,runner-function-report-steps
+SFT Report Deep::Z_Reads	ASSUMED runner-function-range-commit,runner-function-report-run,runner-function-report-steps
+SFT Report Modal Inside::Z_Reads	ASSUMED runner-function-range-commit,runner-function-report-run,runner-function-report-steps
+SFT Rollback Between::Z_Reads	ASSUMED runner-function-auto-rollback-row,runner-function-range-commit
+SFT Rollback Row Reads::Z_Reads	ASSUMED runner-function-auto-rollback-row,runner-function-range-commit
+SFT Steps Between::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit,runner-function-report-steps
+SFT Trap In Run::Z_Reads	ASSUMED runner-function-trapped-error
+SFT Idle Rollback Between::Z_Reads	ASSUMED runner-function-auto-rollback-row,runner-function-range-commit
+SFT Quiet Report Between::Z_Reads	ASSUMED runner-function-range-commit,runner-function-report-steps
