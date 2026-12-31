@@ -43,3 +43,5 @@ repeated element	text element	corpus-pr3111:"LT XNRR Tests"/TextElement_SecondHa
 repeated element	table in table	corpus-pr3111:"LT XNRR Tests"/Nested_TwoByTwo
 a "" entry order	after a named entry	corpus-pr3111:"LT XNRR Tests"/LateEntry_SecondRowInOtherNamespace
 repeated element	text element with child elements	NOT MEASURED not served, port without the rule
+object trigger	none	corpus-pr3111:"LT XNRR Tests"/Rows_Three
+object trigger	OnInitXmlPort, OnPreXmlPort or OnPostXmlPort	NOT MEASURED not served, port without the rule

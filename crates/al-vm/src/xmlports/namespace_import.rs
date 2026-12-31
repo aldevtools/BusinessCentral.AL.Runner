@@ -8,6 +8,10 @@
 //! another root name, an attribute with a prefix, text before the first child element, a required child that is missing below the
 //! root, an element where the port has none, and the places that say `Stop::Unmeasured`. An error that comes earlier in the
 //! document is decided: BC does not read the rest.
+//!
+//! The import takes only a port without an object trigger (`import_route`). An unreadable document, another root name, an
+//! attribute with a prefix on the root and the shape of `unexplained` are declined before the errors of the port alone, every
+//! other declined shape only where the schemas compile.
 
 use super::{Elem, attribute_not_declared, prefixed_import, schema_error, xerr};
 use crate::Signal;

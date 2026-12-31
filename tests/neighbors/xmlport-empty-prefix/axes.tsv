@@ -19,3 +19,4 @@ rows of a table element	cells	1, 2, 3|0|wrong element after a row|follower in an
 text in a table element	cells	between fields|after the last row
 repeated element	cells	text element|table in table
 a "" entry order	cells	after a named entry
+object trigger	cells	none
