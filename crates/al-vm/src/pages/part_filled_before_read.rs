@@ -1,6 +1,6 @@
 //! A ListPart that its host's OnAfterGetRecord or OnAfterGetCurrRecord filled before its first read, leaving Rec past the first row
 //! (al-runner issue 12634). The open read steps back to the first row (`rows.rs` `read_rows_before_the_first`); this module owns
-//! what tells the served shape apart and what the page does afterwards. Pinned by corpus PR 3127 (open),
+//! what tells the served shape apart and what the page does afterwards. Pinned by corpus PR 3127 (merged, not at the pin yet),
 //! pages/parts/PartHostFilledOpenTests.al, codeunit 68822 "PHF Part Open Tests", assumption `part-open-rows-before-first`.
 
 use super::*;
