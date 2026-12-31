@@ -1152,7 +1152,7 @@ impl Session {
             self.ret_used = true;
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         }
-        st.borrow_mut().window.note_go_to_load(is_a_load(new_rows));
+        st.borrow_mut().window.note_later_load(is_a_load(new_rows));
         Ok((is_a_load(new_rows), last_key))
     }
 

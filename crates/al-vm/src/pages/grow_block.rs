@@ -248,8 +248,12 @@ impl Session {
                 .push(crate::pages::WindowRow { key, stored, shown });
             new_rows += 1;
         }
-        if rows.shows_the_end(new_rows) {
-            st.borrow_mut().window.mark_end_known();
+        let shown_end = rows.shows_the_end(new_rows);
+        let window = &mut st.borrow_mut().window;
+        // BC: 60 rows, GoToKey 40, then 1 and a filter reads no load down (the load from row 40 was a full one).
+        window.note_later_load(!shown_end);
+        if shown_end {
+            window.mark_end_known();
         }
         Ok(new_rows)
     }

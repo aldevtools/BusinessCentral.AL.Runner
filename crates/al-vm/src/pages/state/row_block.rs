@@ -86,8 +86,8 @@ pub struct RowBlock {
     pub above_unread: bool,
     /// Some read of this page showed the end of the view it had then: it stays so for every later set of rows.
     end_shown: bool,
-    /// The last row held came with a full load of a GoToKey (`note_go_to_load`), which leaves the end of the view open also
-    /// when that row is the last of it.
+    /// The last row held came with a full load after the fill (`note_later_load`), which leaves the end of the view open
+    /// also when that row is the last of it.
     end_left_open: bool,
 }
 
@@ -149,14 +149,15 @@ impl RowBlock {
         self.end_shown = true;
     }
 
-    /// A GoToKey past the rows held read one more load: a short one shows the end of the view, a full one does not.
-    pub fn note_go_to_load(&mut self, full: bool) {
+    /// A load past the rows held, after the fill (a GoToKey, a move onto the last row held): a short one shows the end of
+    /// the view, a full one does not.
+    pub fn note_later_load(&mut self, full: bool) {
         self.end_shown |= !full;
         self.end_left_open = full;
     }
 
     /// The last row a fill read, when nothing told yet whether the view goes on after it. A fill of exactly one load that
-    /// ends with the last row of the view knows the end; a GoToKey load does not.
+    /// ends with the last row of the view knows the end; a later load does not.
     pub fn last_of_a_full_fill(&self) -> Option<&WindowRow> {
         self.rows.last().filter(|_| !self.end_was_shown() && !self.end_left_open)
     }
@@ -271,12 +272,12 @@ mod tests {
     /// Cells of PR 12616: a GoToKey that reads rows 41 to 60 of 60 leaves the end open (S07), one that reads the one row
     /// after a full load shows it, also for a later GoToKey (`Rn.H100-5.K.100`).
     #[test]
-    fn a_full_go_to_load_leaves_the_end_open() {
+    fn a_full_later_load_leaves_the_end_open() {
         let mut block = held(20);
         assert!(block.last_of_a_full_fill().is_some());
-        block.note_go_to_load(true);
+        block.note_later_load(true);
         assert!(block.last_of_a_full_fill().is_none() && !block.end_was_shown());
-        block.note_go_to_load(false);
+        block.note_later_load(false);
         block.forget_eof();
         assert!(block.end_was_shown());
     }

@@ -75,11 +75,16 @@ fn a_modal_sheet_with_rows_after_its_row() {
     expect(&one_test(&reads_only(""), 60, &[45], "<>7", reads), PASS, true);
 }
 
-/// The page held its view to the end, and the new view has two loads of rows or more from the row on.
+/// Back on the first row after a GoToKey to a later one, and the new view has two loads of rows or more from the row on.
+/// The page was shown the end of its view when that GoToKey reached the last row (60 of 60, 45 of 45): one load goes down.
+/// A GoToKey whose last load was a full one (row 40 of 60, row 60 of 100) did not show it: no load down.
 #[test]
 fn a_modal_sheet_held_to_the_end_with_two_loads_below() {
-    let reads = "|F;V1;v1;R1-6;R8-21;R1;R1;C1;|A;R1;A1;R1;R1-6;R8-21;R1;R1;C1;";
-    expect(&one_test(SOURCE, 60, &[60, 1], "<>7", reads), PASS, false);
+    let down = "|F;V1;v1;R1-6;R8-21;R1;R21-41;R1;R1;C1;|A;R1;A1;R1;R1-6;R8-21;R1;R21-41;R1;R1;C1;";
+    let none = "|F;V1;v1;R1-6;R8-21;R1;R1;C1;|A;R1;A1;R1;R1-6;R8-21;R1;R1;C1;";
+    for (rows, go, reads) in [(60, 60, down), (45, 45, down), (60, 40, none), (100, 60, none)] {
+        expect(&one_test(SOURCE, rows, &[go, 1], "<>7", reads), PASS, true);
+    }
 }
 
 /// The close reads the row once more, also on views of 8 and 14 rows.
