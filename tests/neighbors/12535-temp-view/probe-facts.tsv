@@ -1,0 +1,22 @@
+# axis	value	cell
+page type	List	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+open mode	OpenView	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+source	temporary	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+Editable	false	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+tree repeater	absent	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+page extensions	none	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+event subscribers	none	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+OnOpenPage	declared	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+OnAfterGetRecord	declared	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+OnNextRecord	absent	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+OnAfterGetCurrRecord	absent	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+view	primary key order, no filter or mark	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+OnFindRecord	declared	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+SourceTableView	absent	corpus-pr3082:"LT GV GoTo After Filter Tests"/Call_TwoRows_SetFilterThenGoToRecord
+SourceTableView	sorting on the primary key	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+Rec in OnAfterGetRecord	not handed on	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+Rec in OnAfterGetRecord	handed by value to another codeunit	corpus-pr3082:"LT GV GoTo After Filter Tests"/Call_TwoRows_SetFilterThenGoToRecord
+matching rows	0	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_NoRow_SetFilter
+matching rows	1	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_OneRow_SetFilterThenGoToRecord
+matching rows	2	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
+matching rows	25	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwentyFiveRows_SetFilterThenGoToRecord

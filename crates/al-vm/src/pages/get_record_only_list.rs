@@ -35,13 +35,15 @@ impl PageVars {
         Self::scan(program, page, follow, false)
     }
 
-    /// `of`; with `rec_copies_read`, a load of Rec as a whole (handed on by value) only reads it: the callee holds a copy.
+    /// `of`; with `rec_copies_read`, Rec handed by value to a codeunit's procedure is only read, as the callee holds a copy.
+    /// Every other load of Rec as a whole (a table procedure's receiver, a builtin's argument, an assignment) still sets it.
     fn scan(program: &ir::Program, page: usize, mut follow: Vec<(usize, usize)>, rec_copies_read: bool) -> PageVars {
         let copy_of_rec = program.objects[page].rec_slot.filter(|_| rec_copies_read);
         let mut out = PageVars::default();
         let mut seen = HashSet::new();
         let extensions = program.objects[page].page.as_ref().map_or(&[][..], |p| &p.extensions);
         let globals = &program.objects[page].globals;
+        let (mut rec_loads, mut rec_handed) = (0, 0);
         while let Some((object, routine)) = follow.pop() {
             if !seen.insert((object, routine)) {
                 continue;
@@ -75,18 +77,36 @@ impl PageVars {
                         out.reads_shared_of_extension |= shared_of_extension(p);
                         // A field of a record is loaded as a value of its own.
                         let whole = !matches!(p, Place::Field(..));
-                        out.set.extend(
-                            var(p).filter(|n| whole && Some(*n) != copy_of_rec && shares_object(&globals[*n].ty)),
-                        );
+                        if whole && copy_of_rec.is_some() && var(p) == copy_of_rec {
+                            rec_loads += 1;
+                        } else {
+                            out.set
+                                .extend(var(p).filter(|n| whole && shares_object(&globals[*n].ty)));
+                        }
                     }
                     Expr::Call {
                         object: called,
                         routine,
                         ..
                     } if *called == page || extensions.contains(called) => follow.push((*called, *routine)),
+                    Expr::Call {
+                        object: called, args, ..
+                    } if program.objects[*called].kind == al_ir::ObjKind::Codeunit => {
+                        rec_handed += args
+                            .iter()
+                            .filter_map(|a| match a {
+                                ir::Arg::Value(e) => Some(e.unconverted()),
+                                ir::Arg::Ref(_) => None,
+                            })
+                            .filter(|e| matches!(e, Expr::Load(p) if copy_of_rec.is_some() && var(p) == copy_of_rec && !matches!(p, Place::Field(..))))
+                            .count();
+                    }
                     _ => {}
                 }
             });
+        }
+        if rec_loads > rec_handed {
+            out.set.extend(copy_of_rec);
         }
         // Two page variables may hold one object (`Spare := Names` in OnOpenPage), so a change through one shows in every
         // other. Rec is left out: the trigger sets it only as itself.

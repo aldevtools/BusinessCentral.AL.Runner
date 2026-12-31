@@ -90,7 +90,7 @@ impl Session {
 
     /// A List over a temporary table that a test opens on a row other than the first of the view, after the rows from it on
     /// are read (assumption `temp-list-opens-from-rec`, al-runner issue 12438). Only the measured page shape: `Editable =
-    /// false`, no SourceTableView but a `sorting` alone, no tree repeater, part, page extension or event subscriber, OpenView,
+    /// false`, no SourceTableView but a `sorting` alone (that and a by-value Rec hand-on only with OnFindRecord), no tree repeater, part, page extension or event subscriber, OpenView,
     /// OnAfterGetRecord that sets neither Rec (a by-value hand-on is no set) nor a header value, neither OnNextRecord nor OnAfterGetCurrRecord, primary key order and no filter.
     /// `SourceTableTemporary = true`, and an OnFindRecord only as `find_record_answers_as_find` reads it.
     pub(super) fn temp_list_opens_from_rec(&mut self, st: &St) -> bool {
@@ -102,14 +102,16 @@ impl Session {
             && self.page_property_is(st, "editable", "false")
             && self.page_property_is(st, "sourcetabletemporary", "true")
             && (!self.declares(st, "onfindrecord") || self.find_record_answers_as_find(st))
-            && self.source_table_view_only_sorts(object)
+            && self.source_table_view_only_sorts_by_primary_key(st)
             && self.unextended_unsubscribed(st)
             && self.declares(st, "onopenpage")
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onnextrecord")
             && !self.declares(st, "onaftergetcurrrecord")
             && !self.has_tree_repeater(st)
-            && !self.row_trigger_sets(st, true);
+            && !self.row_trigger_sets(st, true)
+            && (self.declares(st, "onfindrecord")
+                || (!self.page_has_source_table_view(object) && !self.row_trigger_sets_rec_or_header_value(st)));
         let rec = self.page_rec(st);
         let r = rec.borrow();
         page && r.temporary && r.filters.is_empty() && Self::primary_key_view(&r)
