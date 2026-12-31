@@ -336,6 +336,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `version_entry.rs`: A buffer's row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
 - `reports/` (8 files): `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
+- `reports/late_columns.rs`: When a parent data item's columns are read. Entry: `dataset_begin`.
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Save answers; `document_ready.rs`: its event.
