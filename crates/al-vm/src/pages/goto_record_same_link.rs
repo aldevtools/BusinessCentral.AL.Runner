@@ -228,7 +228,7 @@ impl Session {
         if !declares_only(host_object, &PAGE_PROPERTIES)
             || !declares_only(object, &[&PAGE_PROPERTIES[..], &["editable"]].concat())
             // The part control as the cells have it, with `ApplicationArea` and `SubPageLink`; a subform may also stand in
-            // one plain group (cell Lnk_Group_Quiet) or have a `Caption` (cell Lnk_Capt_Quiet).
+            // one plain group (cell Lnk_Group_Quiet) or, outside a group, have a `Caption` (cell Lnk_Capt_Quiet).
             || !control.parent.is_none_or(|g| {
                 let group = &page.controls[g];
                 !control.factbox
@@ -242,7 +242,7 @@ impl Session {
             || !control.ext_modifies.is_empty()
             || control.owner.is_some()
             || control.props.iter().any(|(n, _)| {
-                let caption = !control.factbox && n.eq_ignore_ascii_case("caption");
+                let caption = !control.factbox && control.parent.is_none() && n.eq_ignore_ascii_case("caption");
                 !caption && !["applicationarea", "subpagelink"].iter().any(|a| n.eq_ignore_ascii_case(a))
             })
             || ![host, child].into_iter().all(|st| self.on_a_normal_table(st))
