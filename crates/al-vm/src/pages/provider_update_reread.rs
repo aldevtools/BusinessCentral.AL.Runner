@@ -47,8 +47,15 @@ impl Session {
         self.read_provider_from_its_row(&part)?;
         let no_row = part.borrow().cursor == Cursor::None;
         part.borrow_mut().update_reread_no_row = no_row;
-        self.find_first_after_no_row(host, part_control);
-        self.sync_dependents(&part)
+        if !no_row {
+            self.find_first_after_no_row(host, part_control);
+        }
+        let synced = self.sync_dependents(&part);
+        // It is for this sync only: a part the sync did not read keeps the usual find.
+        for (_, linked) in self.shown_and_hidden_parts(host) {
+            linked.borrow_mut().find_first_after_no_row = false;
+        }
+        synced
     }
 
     /// OnFindRecord `=>` from the row the part stands on, then `=><` when nothing is found (`=><` alone on no row), and the
@@ -90,8 +97,8 @@ impl Session {
         }
     }
 
-    /// A top-level Card or Document the test opened with OpenEdit, on a stored row it holds no edit of; the control is
-    /// bound to a page variable.
+    /// A top-level Card or Document without extension or subscriber that the test opened with OpenEdit and did not switch,
+    /// on a stored row it holds no edit of; the control is bound to a page variable.
     fn host_of_measured_reread(&self, host: &St, control: usize) -> bool {
         let engine = self.engine();
         let variable = matches!(page_of(&engine, host).controls[control].binding, ir::Binding::Var(_));
@@ -103,39 +110,49 @@ impl Session {
             )
             && h.host.is_none()
             && h.test_open_edit()
+            && !h.mode_switched_since_open
             && h.cursor == Cursor::Row
             && !h.draft
             && !h.dirty
+            && page_of(&engine, host).extensions.is_empty()
+            && !engine.events.any_subscriber_of(h.object as usize)
     }
 
     /// An unlinked ListPart that says `InsertAllowed = false` and not `Editable = false`, with no row trigger but
     /// OnFindRecord and OnNextRecord (both or neither), no extension and no subscriber, without an edit, that is the
-    /// Provider of CardParts in the FactBoxes area only.
+    /// Provider of one CardPart in the FactBoxes area, linked by `field()` entries.
     fn measured_reread_provider(&self, host: &St, control: usize, part: &St) -> bool {
         let engine = self.engine();
         let host_page = page_of(&engine, host);
-        let linked_card_parts = host_page
+        let linked: Vec<_> = host_page
             .controls
             .iter()
             .enumerate()
             .filter(|(_, c)| c.part_link.as_ref().is_some_and(|l| l.provider == Some(control)))
-            .all(|(i, c)| {
+            .collect();
+        // One CardPart in a FactBox, linked by `field()` entries only.
+        let linked_card_part = linked.len() == 1
+            && linked.iter().all(|&(i, c)| {
                 c.factbox
+                    && c.part_link.as_ref().is_some_and(|l| {
+                        l.view.is_none() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+                    })
                     && self.shown_and_hidden_parts(host).iter().any(|(j, p)| {
                         *j == i && self.engine.object_facts[p.borrow().object as usize].page_type_lower() == "cardpart"
                     })
             });
+        // Neither `SubPageLink`, `SubPageView` nor `Provider` of its own.
         let unlinked = host_page.controls[control]
             .part_link
             .as_ref()
-            .is_none_or(|l| l.entries.is_empty() && l.provider.is_none());
+            .is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none());
         let object = part.borrow().object as usize;
         let state = {
             let c = part.borrow();
             c.open && !c.draft && !c.dirty && c.parts.is_empty()
         };
         self.part_is_provider(host, control)
-            && linked_card_parts
+            && linked_card_part
             && unlinked
             && state
             && self.engine.object_facts[object].page_type_lower() == "listpart"

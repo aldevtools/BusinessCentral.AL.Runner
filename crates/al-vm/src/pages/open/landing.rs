@@ -292,6 +292,7 @@ impl Session {
         forward: Forward,
     ) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
+        st.borrow_mut().update_reread_no_row = false;
         st.borrow_mut().drop_held();
         self.end_empty_list_landing(st);
         self.clear_served_part(st);

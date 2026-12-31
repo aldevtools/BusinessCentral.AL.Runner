@@ -358,8 +358,14 @@ impl Session {
     /// A test call on a Provider part that stands on a row now (it saved or typed a line of its own) ends what its last
     /// read found.
     pub(super) fn forget_provider_loaded_no_row(&mut self, st: &St) {
-        if st.borrow().provider_loaded_no_row && self.standing_pass(st) == Some(ProviderPass::Row) {
-            st.borrow_mut().provider_loaded_no_row = false;
+        let remembers = {
+            let s = st.borrow();
+            s.provider_loaded_no_row || s.update_reread_no_row
+        };
+        if remembers && self.standing_pass(st) == Some(ProviderPass::Row) {
+            let mut s = st.borrow_mut();
+            s.provider_loaded_no_row = false;
+            s.update_reread_no_row = false;
         }
     }
 
