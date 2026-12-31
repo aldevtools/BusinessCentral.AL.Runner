@@ -526,6 +526,11 @@ impl Session {
         let validated_after = |c: &ir::Control| {
             c.ext_triggers.is_empty() || (no_insert && c.ext_triggers.iter().all(|(n, ..)| n == "onaftervalidate"))
         };
+        // Behind a trapped Run(), a page that allows inserts has no FactBox: BC runs no FactBox trigger at the text there, the
+        // read the page makes here would (cell `W_SFbIns_Rows` of a standalone run, corpus PR 3128; main refuses it).
+        if !no_insert && st.borrow().trapped_variable_run_edit() && page.controls.iter().any(|c| c.part_page.is_some()) {
+            return false;
+        }
         // OnNewRecord: the text runs it again on an empty page only (corpus PR 3128 "XA R3 WFM Tests"/New_*, NewEmpty_*).
         page.triggers
             .iter()

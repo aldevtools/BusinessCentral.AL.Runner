@@ -113,17 +113,24 @@ impl Session {
         Ok(other)
     }
 
-    /// The fields of the row of the view that has Rec's primary key: a key assigned without a read is a position, also
-    /// under another sorting key (corpus PR 3128 "XA R4O Tests"/Open_SGrp_3_keyonly, Open_TGrp_3_keyonly).
+    /// The row a primary key assigned without a read stands for, also under another sorting key (corpus PR 3128
+    /// "XA R4O Tests"/Open_SGrp_3_keyonly, Open_TGrp_3_keyonly): the first row of the view at or after the sorting key of
+    /// the row with that primary key, filters ignored, counted ascending also on a descending view. For a row outside the
+    /// view this is an assumption (cells `Key_*` of a standalone run, corpus PR 3128). `None`: no row has the key, or no
+    /// row of the view is at or after it.
     fn row_of_recs_primary_key(&mut self, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
         let Some(stored) = self.stored_row(rec)? else {
             return Ok(None);
         };
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().fields = stored.clone().into();
+        {
+            let mut probe = probe.borrow_mut();
+            probe.fields = stored.into();
+            probe.ascending = true;
+        }
         self.ret_used = true;
-        let held = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".to_string().into())])?;
-        Ok(matches!(held, Value::Boolean(true)).then_some(stored))
+        let held = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=>".to_string().into())])?;
+        Ok(matches!(held, Value::Boolean(true)).then(|| probe.borrow().fields.to_vec()))
     }
 
     /// The page and the run of `trapped_worksheet_opens_on_rec`, without a look at the rows.

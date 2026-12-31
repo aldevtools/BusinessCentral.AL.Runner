@@ -1612,3 +1612,264 @@ codeunit 50030 "NB Tests"
         P.Filter.SetFilter(IsHist, '=0');
     end;
 }
+
+table 50040 "NB Key"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Flag; Boolean) { }
+        field(3; Grp; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+        key(ByFlag; Flag, Id) { }
+        key(ByGrp; Grp, Id) { }
+    }
+}
+
+table 50041 "NB Key Log"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; No; Integer) { AutoIncrement = true; }
+    }
+
+    keys
+    {
+        key(PK; No) { Clustered = true; }
+    }
+}
+
+page 50041 "NB Key Asc"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Key";
+    SourceTableView = sorting(Flag, Id) order(ascending) where(Id = filter(20 .. 30 | 60 .. 70));
+    InsertAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines) { field(IdCtl; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    procedure Assign(N: Integer)
+    begin
+        Rec.Init();
+        Rec.Id := N;
+    end;
+}
+
+page 50042 "NB Key Desc"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Key";
+    SourceTableView = sorting(Flag, Id) order(descending) where(Id = filter(20 .. 30 | 60 .. 70));
+    InsertAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines) { field(IdCtl; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    procedure Assign(N: Integer)
+    begin
+        Rec.Init();
+        Rec.Id := N;
+    end;
+}
+
+page 50043 "NB Key Grp"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Key";
+    SourceTableView = sorting(Grp, Id) order(ascending) where(Id = filter(20 .. 30 | 60 .. 70));
+    InsertAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines) { field(IdCtl; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    procedure Assign(N: Integer)
+    begin
+        Rec.Init();
+        Rec.Id := N;
+    end;
+}
+
+page 50044 "NB Key Box"
+{
+    PageType = CardPart;
+    SourceTable = "NB Key";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content) { field(BoxId; Rec.Id) { ApplicationArea = All; } }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Record "NB Key Log";
+    begin
+        Log.Insert();
+    end;
+}
+
+page 50045 "NB Key Box Host"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Key";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(FlagCtl; Rec.Flag) { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NB Key Box") { ApplicationArea = All; SubPageLink = Id = field(Id); }
+        }
+    }
+}
+
+// Real BC 28.5 results of a standalone run (PR 12526, round 5): `Key_*` and `W_SFbIns_Rows`.
+codeunit 50046 "NB Key Tests"
+{
+    Subtype = Test;
+
+    local procedure Fill()
+    var
+        K: Record "NB Key";
+        I: Integer;
+    begin
+        K.DeleteAll();
+        for I := 1 to 9 do begin
+            K.Init();
+            K.Id := I * 10;
+            K.Flag := I in [1, 2, 4, 6, 9];
+            case I of
+                1, 4, 9:
+                    K.Grp := 5;
+                2:
+                    K.Grp := 2;
+                3:
+                    K.Grp := 8;
+                6:
+                    K.Grp := 6;
+                7:
+                    K.Grp := 4;
+                else
+                    K.Grp := 9;
+            end;
+            K.Insert();
+        end;
+    end;
+
+    local procedure Asc(N: Integer): Text
+    var
+        P: TestPage "NB Key Asc";
+        Host: Page "NB Key Asc";
+    begin
+        Fill();
+        Host.Assign(N);
+        P.Trap();
+        Host.Run();
+        exit(P.IdCtl.Value());
+    end;
+
+    local procedure Desc(N: Integer): Text
+    var
+        P: TestPage "NB Key Desc";
+        Host: Page "NB Key Desc";
+    begin
+        Fill();
+        Host.Assign(N);
+        P.Trap();
+        Host.Run();
+        exit(P.IdCtl.Value());
+    end;
+
+    local procedure Grp(N: Integer): Text
+    var
+        P: TestPage "NB Key Grp";
+        Host: Page "NB Key Grp";
+    begin
+        Fill();
+        Host.Assign(N);
+        P.Trap();
+        Host.Run();
+        exit(P.IdCtl.Value());
+    end;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('row %1, expected %2', Actual, Expected);
+    end;
+
+    [Test]
+    procedure KeyOutsideViewAscending()
+    begin
+        Check(Asc(10), '20');
+        Check(Asc(40), '60');
+    end;
+
+    [Test]
+    procedure KeyOutsideViewDescending()
+    begin
+        Check(Desc(10), '20');
+        Check(Desc(40), '60');
+        Check(Desc(90), '70');
+    end;
+
+    [Test]
+    procedure KeyOutsideViewSecondKeyValues()
+    begin
+        Check(Grp(10), '60');
+        Check(Grp(40), '60');
+        Check(Grp(45), '20');
+    end;
+
+    [Test]
+    procedure FactBoxInsertAllowedEqText()
+    var
+        P: TestPage "NB Key Box Host";
+        Host: Page "NB Key Box Host";
+        Log: Record "NB Key Log";
+        Before: Integer;
+    begin
+        Fill();
+        P.Trap();
+        Host.Run();
+        Before := Log.Count();
+        P.Filter.SetFilter(Flag, '=0');
+        if Log.Count() <> Before then
+            Error('FactBox trigger at the text');
+    end;
+}
