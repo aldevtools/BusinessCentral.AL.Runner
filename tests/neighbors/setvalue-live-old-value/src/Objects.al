@@ -61,9 +61,230 @@ page 78750 "SVO Lines"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(DoIt)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('A;');
+                end;
+            }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Log.Add('I;');
+        exit(true);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Log.Add('M;');
+        exit(true);
+    end;
+
     var
         Buf: Record "SVO Buffer";
+        Log: Codeunit "SVO Log";
         Seen: Decimal;
+}
+
+codeunit 78753 "SVO Log"
+{
+    SingleInstance = true;
+
+    procedure Clear()
+    begin
+        Lines := '';
+    end;
+
+    procedure Add(Step: Text)
+    begin
+        Lines += Step;
+    end;
+
+    procedure Assert(Expected: Text)
+    begin
+        if Lines <> Expected then
+            Error('log: %1, expected %2', Lines, Expected);
+    end;
+
+    var
+        Lines: Text;
+}
+
+page 78752 "SVO Card"
+{
+    PageType = Card;
+    SourceTable = "SVO Line";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+            field(Plain; Buf.Amount) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Buf: Record "SVO Buffer";
+}
+
+page 78753 "SVO Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "SVO Line";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Plain; Buf.Amount) { ApplicationArea = All; }
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Log.Add('I;');
+        exit(true);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Log.Add('M;');
+        exit(true);
+    end;
+
+    var
+        Buf: Record "SVO Buffer";
+        Log: Codeunit "SVO Log";
+}
+
+codeunit 78752 "SVO Insert Tests"
+{
+    Subtype = Test;
+
+    local procedure Init()
+    var
+        Line: Record "SVO Line";
+        Log: Codeunit "SVO Log";
+    begin
+        Line.DeleteAll();
+        Line."No." := 1;
+        Line.Insert();
+        Log.Clear();
+    end;
+
+    local procedure NewLine(var Lines: TestPage "SVO Lines")
+    begin
+        Init();
+        Lines.OpenEdit();
+        Lines.New();
+        Lines."No.".SetValue(2);
+        Lines.Plain.SetValue(5);
+    end;
+
+    [Test]
+    procedure Close_ModifiesInsertedRow()
+    var
+        Lines: TestPage "SVO Lines";
+        Log: Codeunit "SVO Log";
+    begin
+        NewLine(Lines);
+        Log.Assert('I;');
+        Lines.Close();
+        Log.Assert('I;M;');
+    end;
+
+    [Test]
+    procedure Action_ModifiesInsertedRow()
+    var
+        Lines: TestPage "SVO Lines";
+        Log: Codeunit "SVO Log";
+    begin
+        NewLine(Lines);
+        Lines.DoIt.Invoke();
+        Log.Assert('I;M;A;');
+        Lines.Close();
+        Log.Assert('I;M;A;');
+    end;
+
+    [Test]
+    procedure PartCall_ModifiesInsertedRow()
+    var
+        Host: TestPage "SVO Host";
+        Log: Codeunit "SVO Log";
+    begin
+        Init();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Host.Lines."No.".SetValue(2);
+        Host.Lines.Plain.SetValue(5);
+        Host.Lines.First();
+        Log.Assert('I;M;');
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure RunModalStatic_InsertsBeforeValidate()
+    var
+        Log: Codeunit "SVO Log";
+    begin
+        Init();
+        Page.RunModal(Page::"SVO Sheet");
+        Log.Assert('I;M;ok;');
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure RunModalVariable_InsertsBeforeValidate()
+    var
+        Sheet: Page "SVO Sheet";
+        Log: Codeunit "SVO Log";
+    begin
+        Init();
+        Sheet.RunModal();
+        Log.Assert('I;M;ok;');
+    end;
+
+    [Test]
+    procedure Card_KeyTyped_InsertsBeforeValidate()
+    var
+        Line: Record "SVO Line";
+        Card: TestPage "SVO Card";
+    begin
+        Init();
+        Card.OpenEdit();
+        Card.New();
+        Card."No.".SetValue(2);
+        Card.Plain.SetValue(5);
+        Line.Get(2);
+        Card.Plain.SetValue(6);
+    end;
+
+    [ModalPageHandler]
+    procedure SheetHandler(var Sheet: TestPage "SVO Sheet")
+    var
+        Log: Codeunit "SVO Log";
+    begin
+        Sheet.New();
+        Sheet."No.".SetValue(2);
+        Sheet.Plain.SetValue(5);
+        Sheet.OK().Invoke();
+        Log.Add('ok;');
+    end;
 }
 
 page 78751 "SVO Host"
@@ -210,6 +431,30 @@ codeunit 78751 "SVO Refused Tests"
         Lines.OpenEdit();
         Lines.New();
         Lines."No.".SetValue(2);
+    end;
+
+    // A second, different expression control after New.
+    [Test]
+    procedure New_TwoExpressionControls()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        NewLine(Lines);
+        Lines.Plain.SetValue(5);
+        Lines.PlainText.SetValue('abc');
+    end;
+
+    // A Card without DelayedInsert with only a field outside the key typed: BC inserts while the field is typed.
+    [Test]
+    procedure Card_NonKeyTypedOnly()
+    var
+        Card: TestPage "SVO Card";
+    begin
+        Init();
+        Card.OpenEdit();
+        Card.New();
+        Card.Name.SetValue('x');
+        Card.Plain.SetValue(5);
     end;
 
     // The test's own read is still refused.
