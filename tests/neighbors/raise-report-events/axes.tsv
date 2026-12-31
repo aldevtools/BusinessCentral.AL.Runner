@@ -1,0 +1,11 @@
+# gate: al-vm/src/report_placeholder/run_events.rs, raise_run_events_before and raise_run_events_after
+layout kind	rule
+request page shown	cells	no
+ReportManagement in the program	cells	present
+printer name	rule
+called by Execute	rule
+added printer	cells	none
+OnPostReport trigger	cells	absent
+OnDocumentReady sets Success	cells	no
+print-ready sets Success	cells	no
+dataset row	cells	present

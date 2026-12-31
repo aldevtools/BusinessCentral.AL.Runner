@@ -1,0 +1,23 @@
+# axis	value	cell
+# The "Test Report Events" cells are corpus PR 3144 (standalone app on the 28 and 29 series, 192 cells).
+layout kind	rdlc	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+layout kind	word	corpus-pr3144:"Test Report Events"/Forwards_Word_CalledPerRoute
+layout kind	excel	corpus-pr3144:"Test Report Events"/Forwards_Excel_CalledPerRoute
+request page shown	no	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+request page shown	yes	NOT MEASURED every cell ran without a request page
+ReportManagement in the program	present	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+ReportManagement in the program	absent	NOT MEASURED every cell ran with Base Application
+printer name	empty	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+printer name	set	corpus-pr3144:"Test Report Events"/ForwardChange_PrinterName_Rdlc
+called by Execute	no	corpus-pr3144:"Test Report Events"/Forwards_Word_CalledPerRoute
+called by Execute	yes	corpus-pr3144:"Test Report Events"/Forwards_Word_CalledPerRoute
+added printer	none	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+added printer	added	NOT MEASURED the text of the error for an empty payload is redacted in the raw result
+OnPostReport trigger	absent	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+OnPostReport trigger	present	NOT MEASURED no cell report has one
+OnDocumentReady sets Success	no	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+OnDocumentReady sets Success	yes	NOT MEASURED no cell sets it on a run
+print-ready sets Success	no	corpus-pr3144:"Test Report Events"/ForwardChange_PrinterName_Rdlc
+print-ready sets Success	yes	NOT MEASURED no cell sets it
+dataset row	present	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+dataset row	none	NOT MEASURED every cell report has a row

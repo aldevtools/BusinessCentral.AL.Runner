@@ -71,7 +71,8 @@ impl Session {
         at: BoundAt,
     ) -> Result<(), Signal> {
         let facts = &run.facts;
-        if !self.run_events_are_measured(schema, at)? {
+        // Every cell ran without a request page.
+        if facts.page_shown || !self.run_events_are_measured(schema, at)? {
             return self.refuse_run_events(schema, ALWAYS, "in a state no cell measures", at);
         }
         if excel {
@@ -80,13 +81,8 @@ impl Session {
                     assume(Assumption::ReportRunWithoutOutput);
                 }
             }
-        } else {
-            if has_on_post(run, schema) {
-                self.refuse_run_events(schema, &[DOWNLOAD], "beside an OnPostReport trigger", at)?;
-            }
-            if facts.page_shown {
-                self.refuse_run_events(schema, &[PRINTERS], "after a shown request page", at)?;
-            }
+        } else if has_on_post(run, schema) {
+            self.refuse_run_events(schema, &[DOWNLOAD], "beside an OnPostReport trigger", at)?;
         }
         facts.raised.set(true);
         let named = self.raise_printer_name(schema)?;
@@ -95,7 +91,7 @@ impl Session {
         // refusal).
         facts.name_seen.set(named && self.run_event_seen(schema, &NAME, at)?.is_some());
         let word = schema.report().default_layout_kind == "word";
-        let printers = !excel && !facts.page_shown && (named || !(word && facts.execute));
+        let printers = !excel && (named || !(word && facts.execute));
         if named {
             self.raise_run_printers(schema, printers, at)?;
             self.raise_paper_tray(schema)?;
