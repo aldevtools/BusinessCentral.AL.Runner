@@ -1157,7 +1157,7 @@ impl Lowerer<'_> {
         };
         let field = f.field.as_deref().map(src_pos).transpose()?;
         let mut conds = Vec::new();
-        let assumes = Vec::new();
+        let mut assumes = Vec::new();
         for c in &f.conds {
             let pos = src_pos(&c.field)?;
             let decl = src_fields[pos].declared_in.map_or(file, |d| self.ws.objects[d].file);
@@ -1189,25 +1189,19 @@ impl Lowerer<'_> {
                     // wildcard. Ranges (`200..299`, `..199`, `400..`), `&`, `>=` and blanks around `|` read the same way, as the
                     // unquoted form does: on a Code or Text field the ranges compare as text (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions
                     // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
-                    // A content with `<=`, a lone `=`, `<` or `>`, `@` or parentheses stays refused, but `'@'` and `'<>@'`: `@` alone
-                    // and `<>@` alone, which CalcFields reads as those filters on a Code and a Text field (AtSignAloneReads.al:579,
-                    // :752; al-builtins `filter_at_sign`).
+                    // Other periods and operators rest on `calc_formula_mark`'s assumption or stay refused. `@` and `<>@`
+                    // alone are read as those filters on a Code and a Text field (AtSignAloneReads.al:579, :752;
+                    // al-builtins `filter_at_sign`).
                     if let Some(inner) = crate::queries::whole_literal(raw)
                         .filter(|inner| inner.contains(['|', '&', '.', '<', '>', '=', '*', '@', '(', ')', '\'']))
                     {
-                        if inner != "@"
-                            && inner != "<>@"
-                            && inner
-                                .replace("<>", "")
-                                .replace(">=", "")
-                                .replace("..", "")
-                                .contains(['.', '<', '>', '=', '@', '(', ')'])
-                        {
+                        let Ok(mark) = crate::quoted_filter::calc_formula_mark(&inner, &src_fields[pos].ty) else {
                             return Err(format!(
                                 "CalcFormula filter {} is one quoted literal with filter operators in it: whether BC reads it as a filter is not pinned",
                                 raw.trim()
                             ));
-                        }
+                        };
+                        assumes.extend(mark);
                         // `'@'` and `'<>@'` run only where the exact source shape and method are measured
                         // (`calc_formula_at_sign_measured`); the reader is narrowed in flowfields at run time because lowering
                         // cannot know which reader asks for this FlowField.
