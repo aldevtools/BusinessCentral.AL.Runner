@@ -153,9 +153,12 @@ during	P.MS	corpus-prNNNN:"Test Printer Name Events"::AfullP0
 during	F.SP	corpus-prNNNN:"Test Printer Name Events"::AbF0_SP
 during	F.DL	corpus-prNNNN:"Test Printer Name Events"::AbF0_DL
 during	below	NOT MEASURED a target with a lower object id than its binder
-during	same.codeunit	NOT MEASURED a second instance of the binder
 during	tray	NOT MEASURED a target bound while the paper tray event runs
-during	unbound.by.another	NOT MEASURED one subscriber unbinds another in the same event
+during	P.unbound	corpus-prNNNN:"Test Printer Name Lists"::Unbind_P_r2
+during	F.unbound	corpus-prNNNN:"Test Printer Name Lists"::Unbind_F_r2
+during	P.second.binder	corpus-prNNNN:"Test Printer Name Lists"::Second_binder_P_r2
+during	P.second.self	corpus-prNNNN:"Test Printer Name Lists"::Second_self_P_r2
+during	F.second.self	corpus-prNNNN:"Test Printer Name Lists"::Second_self_F_r2
 len	P250	corpus-prNNNN:"Test Printer Name Events"::P250_len
 len	PText	corpus-prNNNN:"Test Printer Name Events"::PText_len
 len	P100	corpus-prNNNN:"Test Printer Name Events"::P100_len
@@ -175,7 +178,10 @@ fwd.norow	static	corpus-prNNNN:"Test Printer Name Static"::CS_none_r0_n0
 fwd.norow	execute	NOT MEASURED Report.Execute without a row
 fwd.norow	variable	NOT MEASURED a run of a report variable without a row
 fwd.norow	two.items	NOT MEASURED several data items without a row
-fwd.norow	skipped	NOT MEASURED rows there, each one skipped
+fwd.norow	skip	corpus-prNNNN:"Test Printer Name Lists"::Skip_run_fwd_r2
+fwd.norow	break	corpus-prNNNN:"Test Printer Name Lists"::Break_run_fwd_r2
+fwd.norow	prebreak	corpus-prNNNN:"Test Printer Name Lists"::PreBreak_run_fwd_r2
+fwd.norow	view	corpus-prNNNN:"Test Printer Name Lists"::View_run_fwd_r2
 extension	column	corpus-prNNNN:"Test Printer Name Events"::Dcol_fwd
 extension	rdlc.layout	corpus-prNNNN:"Test Printer Name Events"::DR_fwd
 extension	word.layout	corpus-prNNNN:"Test Printer Name Events"::DW_fwd

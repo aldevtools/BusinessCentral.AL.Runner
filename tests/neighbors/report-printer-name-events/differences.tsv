@@ -42,3 +42,12 @@ PD Refused Tests::MergeTarget_Refused	REFUSED a run of report "PD Post" with a s
 PD Refused Tests::NameTarget_BeforeItsBinder_Refused	REFUSED a run of report "PD Post" with a subscriber to getprintername
 PD Refused Tests::TrayTarget_BoundDuringTheTrayEvent_Refused	REFUSED a run of report "PD Post" with a subscriber to getpapertrayforreport
 PD Tests::NoSubscriberWithoutARow_KeepsMain	ASSUMED report-run-without-output
+PD List Tests::NameTarget_UnboundByALowerSubscriber	ASSUMED report-run-without-output
+PD List Tests::ForwardTarget_UnboundByALowerSubscriber	ASSUMED report-run-without-output
+PD List Tests::SecondInstance_BoundByALowerSubscriber	ASSUMED report-run-without-output
+PD List Tests::SecondInstance_BoundByItsOwnCodeunit	ASSUMED report-run-without-output
+PD List Tests::SecondForwardInstance_BoundByItsOwnCodeunit	ASSUMED report-run-without-output
+PD List Tests::EveryRowSkipped_Error	ASSUMED report-run-without-output
+PD List Tests::BreakAtTheFirstRow_Error	ASSUMED report-run-without-output
+PD List Tests::BreakBeforeTheDataItem_Error	ASSUMED report-run-without-output
+PD List Tests::RowsFilteredByTheView_Error	ASSUMED report-run-without-output
