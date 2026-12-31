@@ -116,13 +116,8 @@ const CELLS: &[Cell] = &[
         before: "Steps.Temporary();",
         ..cell("Rollback Temporary", "DRAW", 101, RANGE)
     },
-    // No cell: one that reads the sequence or that draws, and one between the draws and the read. One that writes a row, and a report
+    // No cell: one that draws. One that writes a row, reads the sequence or stands between the draws and the read, and a report
     // with a Commit(): `sequence_after_failed_test.rs`.
-    Cell {
-        rollback: "A_Before",
-        before: "if NumberSequence.Current(Name) = 0 then;",
-        ..cell("Rollback Reads", "DRAW", 101, MODEL)
-    },
     Cell {
         rollback: "B_Draws",
         ..cell(
@@ -131,10 +126,6 @@ const CELLS: &[Cell] = &[
             103,
             MODEL,
         )
-    },
-    Cell {
-        rollback: "C_Between",
-        ..cell("Rollback Between", "DRAW", 101, MODEL)
     },
     // The routes no cell has: on a report variable, Execute, Print, a SaveAs method of a format, and a SaveAs with parameters.
     cell("Report Variable", "DRAW Steps.RunVariable();", 101, Err(ROUTE)),
@@ -179,7 +170,7 @@ const CELLS: &[Cell] = &[
             "Report Between",
             "if NumberSequence.Range(Name, 3) = 0 then;",
             103,
-            Err("a report run between the draws and a read"),
+            Ok("runner-function-report-steps"),
         )
     },
 ];

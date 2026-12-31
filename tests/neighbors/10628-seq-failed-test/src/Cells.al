@@ -53,8 +53,36 @@ codeunit 50100 "SFT Install"
         NumberSequence.Insert('SFT19', 100, 1); if NumberSequence.Next('SFT19') = 0 then;
         NumberSequence.Insert('SFT20', 100, 1); if NumberSequence.Next('SFT20') = 0 then;
         NumberSequence.Insert('SFT21', 100, 1); if NumberSequence.Next('SFT21') = 0 then;
+        NumberSequence.Insert('SFT22', 100, 1); if NumberSequence.Next('SFT22') = 0 then;
+        NumberSequence.Insert('SFT23', 100, 1); if NumberSequence.Next('SFT23') = 0 then;
+        NumberSequence.Insert('SFT24', 100, 1); if NumberSequence.Next('SFT24') = 0 then;
+        NumberSequence.Insert('SFT25', 100, 1); if NumberSequence.Next('SFT25') = 0 then;
+        NumberSequence.Insert('SFT26', 100, 1); if NumberSequence.Next('SFT26') = 0 then;
+        NumberSequence.Insert('SFT27', 100, 1); if NumberSequence.Next('SFT27') = 0 then;
+        NumberSequence.Insert('SFT28', 100, 1); if NumberSequence.Next('SFT28') = 0 then;
+        NumberSequence.Insert('SFT29', 100, 1); if NumberSequence.Next('SFT29') = 0 then;
     end;
 }
+
+report 50101 "SFT Runs Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    trigger OnPreReport() begin Codeunit.Run(Codeunit::"SFT Reports"); end;
+}
+
+report 50102 "SFT Modal In Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    trigger OnPreReport() begin Report.RunModal(Report::"SFT Commits", false); end;
+}
+
+codeunit 50104 "SFT Reports" { trigger OnRun() begin Report.Run(Report::"SFT Commits", false); end; }
+
+codeunit 50105 "SFT Traps" { trigger OnRun() begin asserterror Error('trapped in a run'); end; }
+
+codeunit 50106 "SFT Commits And Fails" { trigger OnRun() var Row: Record "SFT Row"; begin Row.Insert(); Commit(); Error('the run fails'); end; }
 
 codeunit 50101 "SFT Empty" { trigger OnRun() begin end; }
 
@@ -569,7 +597,7 @@ codeunit 50129 "SFT Rollback Row Failed"
     end;
 }
 
-// Rollback Row Reads: such a test that also reads the sequence.
+// Rollback Row Reads: such a test that also reads the sequence, and no Commit() before the draws.
 codeunit 50130 "SFT Rollback Row Reads"
 {
     Subtype = Test;
@@ -625,6 +653,204 @@ codeunit 50131 "SFT Failed Run Rows"
     procedure Z_Reads()
     begin
         if NumberSequence.Current('SFT21') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Many Runs: three runs in the failed test, around the draws.
+codeunit 50132 "SFT Many Runs"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        Codeunit.Run(Codeunit::"SFT Writes");
+        if NumberSequence.Range('SFT22', 3) = 0 then;
+        Codeunit.Run(Codeunit::"SFT Writes");
+        Codeunit.Run(Codeunit::"SFT Writes");
+        Error('fails on purpose');
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT22') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Mixed Steps: a row, runs, trapped errors, reports and a Commit() in the failed test.
+codeunit 50133 "SFT Mixed Steps"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    var
+        Row: Record "SFT Row";
+    begin
+        Row.Insert();
+        Codeunit.Run(Codeunit::"SFT Writes");
+        asserterror Error('trapped');
+        if NumberSequence.Range('SFT23', 3) = 0 then;
+        Commit();
+        Report.Run(Report::"SFT Commits", false);
+        asserterror Error('trapped');
+        Codeunit.Run(Codeunit::"SFT Writes");
+        Report.Run(Report::"SFT Commits", false);
+        Error('fails on purpose');
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT23') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Failed Run Commits: a guarded run that commits and fails, in the failed test.
+codeunit 50134 "SFT Failed Run Commits"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT24', 3) = 0 then;
+        Commit();
+        if Codeunit.Run(Codeunit::"SFT Commits And Fails") then;
+        Error('fails on purpose');
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT24') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Steps Between: a failed test with a run and a report between the draws and the read.
+codeunit 50135 "SFT Steps Between"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT25', 3) = 0 then;
+    end;
+
+    [Test]
+    procedure B_Second()
+    begin
+        Codeunit.Run(Codeunit::"SFT Writes");
+        Report.Run(Report::"SFT Commits", false);
+        Error('fails on purpose');
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT25') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Report Deep: a run in a report starts the report that commits.
+codeunit 50136 "SFT Report Deep"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT26', 3) = 0 then;
+        Report.Run(Report::"SFT Runs Report", false);
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT26') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Report Modal Inside: a report starts the report that commits by RunModal.
+codeunit 50137 "SFT Report Modal Inside"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT27', 3) = 0 then;
+        Report.Run(Report::"SFT Modal In Report", false);
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT27') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Trap In Run: a run traps an error.
+codeunit 50138 "SFT Trap In Run"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT28', 3) = 0 then;
+        Codeunit.Run(Codeunit::"SFT Traps");
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT28') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Rollback Between: a row under AutoRollback between the draws and the read.
+codeunit 50139 "SFT Rollback Between"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT29', 3) = 0 then;
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B_Second()
+    var
+        Row: Record "SFT Row";
+    begin
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT29') <> 103 then
             Error('a number was undone');
     end;
 }

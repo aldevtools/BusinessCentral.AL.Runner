@@ -1,6 +1,6 @@
 //! What the later tests of a codeunit read from a number sequence under `--isolation test` after a test that failed, after a report
 //! with steps of its own, and after a row written under TransactionModel::AutoRollback (al-vm
-//! `storage_checkpoint/runner_rollback.rs` `Log::form_cells`, issue 10628; corpus PR 3105). No number is undone on BC 27, 28 and 29.
+//! `storage_checkpoint/runner_rollback.rs` `Stretch::forms`, issue 10628; corpus PRs 3105 and 3133). No number is undone.
 //! Each cell is a codeunit, as in `sequence_beside_steps.rs`: `before`, `draws`, `between`, then the read, which
 //! checks the value: one number (100) was taken before the run.
 
@@ -21,12 +21,8 @@ struct Cell {
 const FAILED: Result<&str, &str> = Ok("runner-function-failed-test");
 const STEPS: Result<&str, &str> = Ok("runner-function-report-steps");
 const ROW: Result<&str, &str> = Ok("runner-function-auto-rollback-row");
-const INSIDE: Result<&str, &str> =
-    Err("no cell has a Commit(), a Codeunit.Run, a trapped error or another report inside a report");
-
-const TRAPPED: &str = "no cell has a failed test with a trapped error, but a test that draws";
-const REPORTED: &str = "no cell has a failed test with a report run, but a test that draws";
-const RUN: Result<&str, &str> = Err("no cell has a failed test with a Codeunit.Run, but one run that ended well");
+const PAGE: Result<&str, &str> = Err("has a page or TestPage operation");
+const MODEL: Result<&str, &str> = Err("no cell has a step under a TransactionModel other than AutoCommit");
 
 const fn cell(name: &'static str, draws: &'static str, last: u32, read_is: Result<&'static str, &'static str>) -> Cell {
     Cell {
@@ -63,23 +59,15 @@ const CELLS: &[Cell] = &[
     before("RANGE FAIL", cell("Two Failed Draws", "RANGE FAIL", 106, FAILED)),
     // A test between the draws and the read fails and never touches the sequence.
     between("FAIL", cell("Failed Between", "RANGE", 103, FAILED)),
-    between(
-        "ROW FAIL",
-        cell(
-            "Failed Row Between",
-            "RANGE",
-            103,
-            Err("a test that did not pass between the draws and a read"),
-        ),
-    ),
-    // A failed test with a step no cell has beside the failure.
+    between("ROW FAIL", cell("Failed Row Between", "RANGE", 103, FAILED)),
+    // A failed test with a run that did nothing.
     cell(
         "Run Then Fails",
         "Commit(); Codeunit.Run(Codeunit::\"SF Ends Well\"); NEXT FAIL",
         101,
-        RUN,
+        FAILED,
     ),
-    // One run that ended well and only wrote rows: before the draws, with and without a Commit() after it, and beside them.
+    // A run that wrote rows: before the draws, with and without a Commit() after it, and beside them.
     before(
         "ROW Codeunit.Run(Codeunit::\"SF Writes\"); FAIL",
         cell("After Failed Run", "Commit(); NEXT", 101, FAILED),
@@ -98,7 +86,7 @@ const CELLS: &[Cell] = &[
         "Commit Run Range Fail",
         "Commit(); Codeunit.Run(Codeunit::\"SF Writes\"); RANGE FAIL",
         103,
-        RUN,
+        FAILED,
     ),
     cell(
         "Range Run Fail",
@@ -112,42 +100,42 @@ const CELLS: &[Cell] = &[
         103,
         FAILED,
     ),
-    // The same with one more step: two runs, a run that writes nothing, and a Commit(), a draw, a run or an error inside the run.
+    // Two runs, a run that writes nothing, and a Commit(), a draw, a run or an error inside the run.
     cell(
         "Two Runs Fail",
         "RANGE Codeunit.Run(Codeunit::\"SF Writes\"); Codeunit.Run(Codeunit::\"SF Writes\"); FAIL",
         103,
-        RUN,
+        FAILED,
     ),
     cell(
         "Empty Run Fails",
         "RANGE Codeunit.Run(Codeunit::\"SF Ends Well\"); FAIL",
         103,
-        RUN,
+        FAILED,
     ),
     cell(
         "Run Commits Fails",
         "RANGE Codeunit.Run(Codeunit::\"SF Writes And Commits\"); FAIL",
         103,
-        RUN,
+        FAILED,
     ),
     cell(
         "Run Draws Fails",
         "RANGE Codeunit.Run(Codeunit::\"SF Draws\"); FAIL",
         104,
-        RUN,
+        FAILED,
     ),
     cell(
         "Run Runs Fails",
         "RANGE Codeunit.Run(Codeunit::\"SF Runs Writes\"); FAIL",
         103,
-        RUN,
+        FAILED,
     ),
     cell(
         "Run Itself Fails",
         "RANGE Codeunit.Run(Codeunit::\"SF Writes And Fails\"); FAIL",
         103,
-        RUN,
+        FAILED,
     ),
     cell(
         "Trap Then Fails",
@@ -162,44 +150,44 @@ const CELLS: &[Cell] = &[
         FAILED,
     ),
     cell("Save Then Fails", "RANGE Steps.SaveQuiet(); FAIL", 103, FAILED),
-    // The same with one more fact: a row, a draw in the asserterror, a second one, no draw, another call, a report that draws.
+    // A row, a draw in the asserterror, a second one, no draw, another call, a report that draws.
     cell(
         "Row Trap Fails",
         "ROW RANGE asserterror Error('trapped'); FAIL",
         103,
-        Err(TRAPPED),
+        FAILED,
     ),
     cell(
         "Trapped Draw Fails",
         "RANGE asserterror Steps.DrawThenFail(); FAIL",
         104,
-        Err(TRAPPED),
+        FAILED,
     ),
     cell(
         "Two Traps Fail",
         "RANGE asserterror Error('one'); asserterror Error('two'); FAIL",
         103,
-        Err(TRAPPED),
+        FAILED,
     ),
     before(
         "asserterror Error('trapped'); FAIL",
-        cell("After Failed Trap", "RANGE", 103, Err(TRAPPED)),
+        cell("After Failed Trap", "RANGE", 103, FAILED),
     ),
     cell(
         "Modal Then Fails",
         "RANGE Report.RunModal(Report::\"SF Quiet\", false); FAIL",
         103,
-        Err(REPORTED),
+        FAILED,
     ),
     cell(
         "Drawing Report Fails",
         "RANGE Report.Run(Report::\"SF Draws\", false); FAIL",
         104,
-        Err(REPORTED),
+        FAILED,
     ),
     before(
         "Report.Run(Report::\"SF Quiet\", false); FAIL",
-        cell("After Failed Report", "RANGE", 103, Err(REPORTED)),
+        cell("After Failed Report", "RANGE", 103, FAILED),
     ),
     // Steps inside a report: a Commit(), a run, a guarded run, two trapped errors, another report. The test takes a Range: `next_kept`
     // already serves some of these after Nexts alone.
@@ -241,9 +229,8 @@ const CELLS: &[Cell] = &[
     ),
     // Report.SaveAs as Xml, whose data item runs a codeunit that draws, changes the row and commits.
     cell("Report Saved", "ROW RANGE Commit(); Steps.Save();", 105, STEPS),
-    // A Commit() of the report itself and a guarded run have no cell there.
-    cell("Report Saved Commits", "RANGE Steps.SaveCommits();", 103, INSIDE),
-    // A Commit() in a report by Report.RunModal and in one inside an unguarded run; every other step there has no cell.
+    cell("Report Saved Commits", "RANGE Steps.SaveCommits();", 103, STEPS),
+    // By Report.RunModal, inside an unguarded and a guarded run, and a run inside a run of the report.
     cell(
         "Report Modal",
         "RANGE Steps.Use(Name); Report.RunModal(Report::\"SF Commits\", false);",
@@ -254,7 +241,7 @@ const CELLS: &[Cell] = &[
         "Report Modal Runs",
         "RANGE Report.RunModal(Report::\"SF Runs\", false);",
         105,
-        INSIDE,
+        STEPS,
     ),
     cell(
         "Report In Run",
@@ -266,19 +253,19 @@ const CELLS: &[Cell] = &[
         "Report In Guarded Run",
         "RANGE Commit(); if not Codeunit.Run(Codeunit::\"SF Reports\") then Error('the run failed');",
         104,
-        INSIDE,
+        STEPS,
     ),
     cell(
         "Report Runs In Run",
         "RANGE Commit(); Codeunit.Run(Codeunit::\"SF Reports Runs\");",
         105,
-        INSIDE,
+        STEPS,
     ),
     cell(
         "Report Nested Run",
         "RANGE Report.Run(Report::\"SF Nested Run\", false);",
         105,
-        INSIDE,
+        STEPS,
     ),
     // A row under AutoRollback, before the draws and between them and the read.
     Cell {
@@ -287,29 +274,93 @@ const CELLS: &[Cell] = &[
     },
     Cell {
         rollback: "A_Before",
-        ..before(
-            "ROW",
-            cell(
-                "Rollback Row No Commit",
-                "RANGE",
-                103,
-                Err(
-                    "a draw without a Commit() before it, after a test under TransactionModel::AutoRollback that wrote a row",
-                ),
-            ),
-        )
+        ..before("ROW", cell("Rollback Row No Commit", "RANGE", 103, ROW))
     },
     Cell {
         rollback: "C_Between",
-        ..between(
-            "ROW",
-            cell(
-                "Rollback Row Between",
-                "RANGE",
-                103,
-                Err("a step under a TransactionModel other than AutoCommit between the draws and a read"),
-            ),
+        ..between("ROW", cell("Rollback Row Between", "RANGE", 103, ROW))
+    },
+    // Three steps of each kind before the failure, a failed guarded run that commits, and failed tests between the draws and the read.
+    cell(
+        "Many Steps Fail",
+        "ROW RANGE Codeunit.Run(Codeunit::\"SF Writes And Commits\"); asserterror Steps.DrawThenFail(); Report.Run(Report::\"SF Inner\", false); Codeunit.Run(Codeunit::\"SF Draws\"); asserterror Error('two'); Report.Run(Report::\"SF Quiet\", false); ROW FAIL",
+        107,
+        FAILED,
+    ),
+    cell(
+        "Commits Then Run Fails",
+        "RANGE Commit(); if Codeunit.Run(Codeunit::\"SF Commits And Fails\") then Error('ended well'); FAIL",
+        103,
+        FAILED,
+    ),
+    between(
+        "ROW Commit(); Codeunit.Run(Codeunit::\"SF Writes\"); asserterror Error('trapped'); FAIL",
+        cell("Failed Steps Between", "RANGE", 103, FAILED),
+    ),
+    // A run beside the draws, and then a failed test: the read passes through the mark of the failure too.
+    between(
+        "FAIL",
+        cell(
+            "Run Failed Between",
+            "Codeunit.Run(Codeunit::\"SF Writes\"); RANGE",
+            103,
+            FAILED,
+        ),
+    ),
+    // A report, plain and with a Commit(), between the draws and the read.
+    between(
+        "Report.Run(Report::\"SF Quiet\", false); Report.Run(Report::\"SF Commits\", false);",
+        cell("Reports Between", "RANGE", 104, STEPS),
+    ),
+    // An asserterror inside a run, alone and inside a report.
+    cell(
+        "Trap In Run",
+        "RANGE Codeunit.Run(Codeunit::\"SF Traps\");",
+        103,
+        Ok("runner-function-trapped-error"),
+    ),
+    cell(
+        "Report Trap In Run",
+        "RANGE Report.Run(Report::\"SF Runs Trap\", false);",
+        103,
+        STEPS,
+    ),
+    Cell {
+        rollback: "A_Before",
+        ..before(
+            "if NumberSequence.Current(Name) = 0 then; ROW",
+            cell("Rollback Reads", "RANGE", 103, ROW),
         )
+    },
+    // No cell: a step in a report saved as Pdf, a failed test with a page, before the draws too, one under AutoRollback, and a draw under it.
+    cell(
+        "Pdf Report Commits",
+        "ROW RANGE Steps.SavePdf();",
+        104,
+        Err("another report inside a report that is saved as Pdf"),
+    ),
+    cell("Page Fails", "RANGE Steps.OpenPage(); FAIL", 103, PAGE),
+    before("Steps.OpenPage(); FAIL", cell("After Failed Page", "RANGE", 103, PAGE)),
+    between(
+        "Steps.OpenPage(); FAIL",
+        cell("Failed Page Between", "RANGE FAIL", 103, PAGE),
+    ),
+    between(
+        "Steps.OpenPage();",
+        cell(
+            "Failed Run Page Between",
+            "Codeunit.Run(Codeunit::\"SF Writes\"); RANGE FAIL",
+            103,
+            PAGE,
+        ),
+    ),
+    Cell {
+        rollback: "B_Draws",
+        ..cell("Rollback Fails", "RANGE FAIL", 103, MODEL)
+    },
+    Cell {
+        rollback: "A_Before",
+        ..before("ROW FAIL", cell("After Rollback Failed", "RANGE", 103, MODEL))
     },
 ];
 
@@ -337,6 +388,21 @@ codeunit 50611 "SF Writes And Commits" { trigger OnRun() var Row: Record "SF Row
 codeunit 50612 "SF Runs Writes" { trigger OnRun() begin Codeunit.Run(Codeunit::"SF Writes"); end; }
 codeunit 50613 "SF Writes And Fails" { trigger OnRun() var Row: Record "SF Row"; begin Row.Insert(); Error('the run fails'); end; }
 codeunit 50614 "SF Reports Runs" { trigger OnRun() begin Report.Run(Report::"SF Runs", false); end; }
+codeunit 50615 "SF Commits And Fails" { trigger OnRun() var Row: Record "SF Row"; begin Row.Insert(); Commit(); Error('the run fails'); end; }
+codeunit 50616 "SF Traps" { trigger OnRun() begin asserterror Error('trapped in a run'); end; }
+report 50613 "SF Printed"
+{
+    UseRequestPage = false; DefaultRenderingLayout = Printed;
+    dataset { dataitem(R; "SF Row") { column(Id; Id) { } } }
+    rendering { layout(Printed) { Type = Word; LayoutFile = './src/printed.docx'; } }
+    trigger OnPreReport() var Names: Codeunit "SF Names"; begin Commit(); Names.Draw(); end;
+}
+report 50612 "SF Runs Trap"
+{
+    ProcessingOnly = true; UseRequestPage = false;
+    trigger OnPreReport() begin Codeunit.Run(Codeunit::"SF Traps"); end;
+}
+page 50600 "SF Card" { PageType = Card; SourceTable = "SF Row"; layout { area(Content) { field(Id; Rec.Id) { } } } }
 report 50609 "SF Draws"
 {
     ProcessingOnly = true; UseRequestPage = false;
@@ -407,9 +473,21 @@ codeunit 50608 "SF Steps"
 {
     procedure Use(Name: Text) var Names: Codeunit "SF Names"; begin Names.Use(Name); end;
 
+    procedure OpenPage() var Card: TestPage "SF Card"; begin Card.OpenView(); Card.Close(); end;
+
     procedure WriteRow() var Row: Record "SF Row"; begin Row.Insert(); end;
 
     procedure DrawThenFail() var Names: Codeunit "SF Names"; begin Names.Draw(); Error('trapped'); end;
+
+    procedure SavePdf()
+    var
+        Row: Record "SF Row" temporary;
+        Target: OutStream;
+    begin
+        Row.Content.CreateOutStream(Target);
+        if not Report.SaveAs(Report::"SF Printed", '', ReportFormat::Pdf, Target) then
+            Error('not saved');
+    end;
 
     procedure SaveCommits()
     var
@@ -496,14 +574,10 @@ fn no_number_is_undone_beside_a_failed_test_a_report_with_steps_or_a_rolled_back
         &app_json("11111111-0000-0000-0000-000000010628", "Failed", &[]),
     );
     write(&dir, "src/Tests.al", &source());
+    write(&dir, "src/printed.docx", "the layout is not read");
     let junit = dir.join("out.xml");
-    // BC 30 has no cell: every form is refused there, at the read or at a draw before it.
-    for (bc, measured) in [
-        ("27.5.0.0", true),
-        ("28.5.0.0", true),
-        ("29.0.0.0", true),
-        ("30.0.0.0", false),
-    ] {
+    // BC 30 has no cell and inherits those of BC 29.
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0", "30.0.0.0"] {
         let o = alrunner(&[
             "test",
             dir.to_str().unwrap(),
@@ -523,7 +597,7 @@ fn no_number_is_undone_beside_a_failed_test_a_report_with_steps_or_a_rolled_back
             let of = |test: &str| row(&doc, &format!("Codeunit{}.{test}", 50620 + i));
             for (test, steps) in [("A_Before", c.before), ("B_Draws", c.draws), ("C_Between", c.between)] {
                 let expected = if steps.contains("FAIL") { "fail" } else { "pass" };
-                if measured && of(test)["status"] != expected {
+                if of(test)["status"] != expected {
                     wrong.push(format!("{}: {test} {}", c.name, of(test)));
                 }
             }
@@ -532,9 +606,7 @@ fn no_number_is_undone_beside_a_failed_test_a_report_with_steps_or_a_rolled_back
             let ids = xml.lines().find(|l| l.contains(&case)).unwrap_or_default();
             let refused = read["status"] == "error" && read.to_string().contains("not measured");
             let right = match c.read_is {
-                Ok(id) if measured => read["status"] == "pass" && ids.contains(id),
-                Ok(_) => refused,
-                Err(_) if !measured => refused,
+                Ok(id) => read["status"] == "pass" && ids.contains(id),
                 Err(text) => refused && read.to_string().contains(text),
             };
             if !right {

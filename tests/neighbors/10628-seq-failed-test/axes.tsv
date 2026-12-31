@@ -1,14 +1,24 @@
-# gate: al-vm/src/storage_checkpoint/runner_rollback.rs, statements_kept, Stretch::failed_steps, Log::note_ended, Log::failed_unread, Log::note_inside_report, Log::end_test
-failed test, place	cells	draws itself|before the draws|between the draws and a read, changed nothing
+# gate: al-vm/src/storage_checkpoint/runner_rollback.rs, statements_kept, Stretch::not_kept_at, Stretch::forms, Log::note_ended, Log::note_inside_report, Log::inner_steps
+failed test, place	cells	draws itself|before the draws|between the draws and a read, changed nothing|between the draws and a read, with rows and steps
 failed tests	cells	one|two
 draw of the failed test	cells	none|Next|Range|Range and Next
 sequence	cells	company|every company
 failure	cells	Error|TestField|Get
 failed test wrote rows	cells	no|yes
 failed test committed	cells	no|yes
-run in the failed test	cells	none|guarded, wrote a row|unguarded, wrote a row
-AutoRollback test before the draws	cells	wrote a row, Commit() before the draws
-second run, or a Commit() beside the run, in the failed test	cells	no
+count of runs in the failed test	rule	0|1|2|5
+count of trapped errors in the failed test	rule	0|1|2|5
+count of reports in the failed test	rule	0|1|2|5
+run in the failed test	cells	wrote a row|drew and committed|guarded, committed and failed
+steps of the failed test together	cells	mixed|mixed, with rows and Commit()
 model of the failed test	cells	AutoCommit
-trapped error or report in the failed test	cells	none|asserterror beside a draw, no row|Report.Run beside a draw, no row|SaveAs Xml beside a draw, no row
-report, how it is started and its step	cells	Report.Run, Commit|Report.Run, run|Report.Run, guarded run|Report.Run, guarded run that failed|Report.Run, asserterror|Report.Run, report|SaveAs Xml, run|RunModal, Commit|Report.Run in an unguarded run, Commit
+AutoRollback test, place	cells	before the draws, Commit() between|before the draws, no Commit()|two before the draws|between the draws and a read
+AutoRollback test, what it did	cells	wrote a row|read the sequence and wrote a row
+step in a report	cells	Commit|run|guarded run|guarded run that failed|asserterror|report
+call that starts a report with steps	cells	Report.Run|Report.RunModal|SaveAs Xml
+caller of a report with steps	cells	test|report|unguarded run|guarded run|run in a report
+count of runs around a report with steps	rule	0|1|2|3
+count of reports around a step	rule	1|2|3
+step in a run of a report	cells	Commit and run|asserterror|report
+test with a report between the draws and a read	cells	a plain one and one with a Commit()
+asserterror in a run, no report	cells	after a draw

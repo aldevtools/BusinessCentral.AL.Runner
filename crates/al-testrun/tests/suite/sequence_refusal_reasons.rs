@@ -48,13 +48,6 @@ page 50755 "RR Card"
 }
 codeunit 50756 "RR Empty" { trigger OnRun() begin end; }
 codeunit 50757 "RR No OnRun" { procedure Nothing() begin end; }
-report 50758 "RR Runs"
-{
-    ProcessingOnly = true;
-    UseRequestPage = false;
-    dataset { dataitem(R; "Row") { } }
-    trigger OnPostReport() begin Codeunit.Run(Codeunit::"RR Empty"); end;
-}
 report 50762 "RR Report Fails"
 {
     ProcessingOnly = true;
@@ -69,7 +62,6 @@ report 50763 "RR With Page"
 }
 report 50764 "RR Renders" { dataset { dataitem(R; "RR Blob") { column(K; K) { } } } }
 report 50765 "RR Renders No Page" { UseRequestPage = false; dataset { dataitem(R; "RR Blob") { column(K; K) { } } } }
-codeunit 50759 "RR Traps Inside" { trigger OnRun() begin asserterror Error('inside'); end; }
 codeunit 50760 "RR Twice"
 {
     trigger OnRun() var Rows: Codeunit "Rows"; begin Rows.Put('TWICE'); Rows.Put('TWICE'); end;
@@ -99,12 +91,6 @@ codeunit 50761 "RR Steps"
 const CELLS: &[(u32, &str, &str, &str)] = &[
     (1, "", "Pub.OnPing();", "an isolated event's subscriber"),
     (
-        2,
-        "",
-        "Report.RunModal(Report::\"RR Runs\", false);",
-        "a Commit(), a Codeunit.Run, a trapped error or another report inside a report",
-    ),
-    (
         11,
         "",
         "asserterror Report.Run(Report::\"RR Report Fails\", false);",
@@ -130,12 +116,6 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
         "",
         "if Steps.TryRun() then;",
         "a Codeunit.Run inside a TryFunction whose result is used",
-    ),
-    (
-        10,
-        "",
-        "Codeunit.Run(Codeunit::\"RR Traps Inside\");",
-        "an asserterror inside a Codeunit.Run, an XMLport or a page",
     ),
     (
         12,
@@ -175,7 +155,7 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
 
 /// The sequences of the cells, of every company, made before the tests by an install codeunit.
 const SEQUENCES: &[u32] = &[
-    1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 26,
+    1, 3, 4, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 26, 27,
 ];
 
 fn cell(n: u32, on_run: &str, a: &str) -> String {
@@ -205,8 +185,8 @@ codeunit {id} "RR Cell {n}"
     )
 }
 
-/// The cells whose test A is not the plain one: a TransactionModel (9), a failed test (17), an earlier test (18), a report that
-/// a handler answers, with its request page (20) and without it (25, 26), an earlier test under AutoRollback that only writes a row (23, pull request 10827, review round 2).
+/// The cells whose test A is not the plain one: a TransactionModel (9), a refused test (17), an earlier test (18), a report that
+/// a handler answers, with its request page (20) and without it (25, 26), an earlier test under AutoRollback that draws (23).
 const OWN_CELLS: &str = r#"
 codeunit 50820 "RR Cell 20"
 {
@@ -249,7 +229,8 @@ codeunit 50809 "RR Cell 9"
 codeunit 50817 "RR Cell 17"
 {
     Subtype = Test;
-    [Test] procedure A_Draws() begin if NumberSequence.Range('RR 17', 2) = 0 then; Codeunit.Run(Codeunit::"RR Empty"); Error('the test fails'); end;
+    [Test] procedure A0_Opens() var Card: TestPage "RR Card"; begin Card.OpenView(); Card.Close(); if NumberSequence.Range('RR 27', 2) = 0 then; end;
+    [Test] procedure A_Draws() begin if NumberSequence.Range('RR 17', 2) = 0 then; NumberSequence.Next('RR 27'); end;
     [Test] procedure B_Reads() begin NumberSequence.Next('RR 17'); end;
 }
 codeunit 50818 "RR Cell 18"
@@ -264,7 +245,7 @@ codeunit 50823 "RR Cell 23"
     Subtype = Test;
     [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
-    procedure A0_Writes() var Holder: Record "RR Blob"; begin Holder.K := 23; Holder.Insert(); end;
+    procedure A0_Draws() begin NumberSequence.Next('RR 27'); end;
     [Test] procedure A_Draws() begin if NumberSequence.Range('RR 23', 2) = 0 then; end;
     [Test] procedure B_Reads() begin NumberSequence.Next('RR 23'); end;
 }
@@ -347,11 +328,6 @@ fn an_isolated_event() {
 }
 
 #[test]
-fn a_run_inside_a_report_by_run_modal() {
-    cell_names(2);
-}
-
-#[test]
 fn an_xmlport() {
     cell_names(3);
 }
@@ -374,11 +350,6 @@ fn a_run_inside_a_used_try_function() {
 #[test]
 fn another_transaction_model() {
     names(9, "A_Draws", "a step under a TransactionModel other than AutoCommit");
-}
-
-#[test]
-fn a_trap_inside_a_run() {
-    cell_names(10);
 }
 
 #[test]
@@ -412,12 +383,8 @@ fn a_restart() {
 }
 
 #[test]
-fn a_test_that_failed_beside_a_run_without_a_row() {
-    names(
-        17,
-        "A_Draws",
-        "a failed test with a Codeunit.Run, but one run that ended well and only wrote rows, without a Commit() in the test",
-    );
+fn a_test_that_was_refused() {
+    names(17, "A_Draws", "a test that did not pass");
 }
 
 #[test]
@@ -471,10 +438,10 @@ fn a_commit_that_raised_in_a_used_try_function() {
 }
 
 #[test]
-fn an_earlier_test_under_auto_rollback_that_only_writes_a_row() {
+fn an_earlier_test_under_auto_rollback_that_draws() {
     names(
         23,
         "A_Draws",
-        "a draw without a Commit() before it, after a test under TransactionModel::AutoRollback that wrote a row",
+        "a step under a TransactionModel other than AutoCommit, in an earlier test, A0_Draws",
     );
 }

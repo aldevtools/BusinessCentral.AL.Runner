@@ -2,6 +2,7 @@
 failed test, place	draws itself	corpus-pr3105:"LT SQFT F1 C"/Z_Report
 failed test, place	before the draws	corpus-pr3105:"LT SQFT G1 C"/Z_Report
 failed test, place	between the draws and a read, changed nothing	corpus-pr3105:"LT SQFT H1 C"/Z_Report
+failed test, place	between the draws and a read, with rows and steps	corpus-pr3133:"LT SQFN N13 F"/Z_Report
 failed tests	one	corpus-pr3105:"LT SQFT X1 C"/Z_Report
 failed tests	two	corpus-pr3105:"LT SQFT X2 C"/Z_Report
 draw of the failed test	none	corpus-pr3105:"LT SQFT G1 C"/Z_Report
@@ -17,29 +18,56 @@ failed test wrote rows	no	corpus-pr3105:"LT SQFT F1 C"/Z_Report
 failed test wrote rows	yes	corpus-pr3105:"LT SQFT F3 C"/Z_Report
 failed test committed	no	corpus-pr3105:"LT SQFT F1 C"/Z_Report
 failed test committed	yes	corpus-pr3105:"LT SQFT F2 F"/Z_Report
-run in the failed test	none	corpus-pr3105:"LT SQFT F1 C"/Z_Report
-run in the failed test	guarded, wrote a row	corpus-pr3105:"LT SQFT X7 C"/Z_Report
-run in the failed test	unguarded, wrote a row	corpus-pr3105:"LT SQFT X7A C"/Z_Report
-AutoRollback test before the draws	wrote a row, Commit() before the draws	corpus-pr3105:"LT SQRP M1 F"/Z_Report
-AutoRollback test before the draws	wrote a row, no Commit() before the draws	NOT MEASURED no cell has one
-second run, or a Commit() beside the run, in the failed test	no	corpus-pr3105:"LT SQFT X7A C"/Z_Report
-second run, or a Commit() beside the run, in the failed test	yes	NOT MEASURED no cell has one
+count of runs in the failed test	0	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+count of runs in the failed test	1	corpus-pr3105:"LT SQFT X7 C"/Z_Report
+count of runs in the failed test	2	corpus-pr3133:"LT SQFN N1 C"/Z_Report
+count of runs in the failed test	5	corpus-pr3133:"LT SQFN N2 F"/Z_Report
+count of trapped errors in the failed test	0	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+count of trapped errors in the failed test	1	corpus-pr3105:"LT SQFT X8 C"/Z_Report
+count of trapped errors in the failed test	2	corpus-pr3133:"LT SQFN N3 C"/Z_Report
+count of trapped errors in the failed test	5	corpus-pr3133:"LT SQFN N4 F"/Z_Report
+count of reports in the failed test	0	corpus-pr3105:"LT SQFT F1 C"/Z_Report
+count of reports in the failed test	1	corpus-pr3105:"LT SQFT X9 C"/Z_Report
+count of reports in the failed test	2	corpus-pr3133:"LT SQFN N5 C"/Z_Report
+count of reports in the failed test	5	corpus-pr3133:"LT SQFN N6 F"/Z_Report
+run in the failed test	wrote a row	corpus-pr3105:"LT SQFT X7A C"/Z_Report
+run in the failed test	drew and committed	corpus-pr3133:"LT SQFN N9 C"/Z_Report
+run in the failed test	guarded, committed and failed	corpus-pr3133:"LT SQFN N10 F"/Z_Report
+steps of the failed test together	mixed	corpus-pr3133:"LT SQFN N7 C"/Z_Report
+steps of the failed test together	mixed, with rows and Commit()	corpus-pr3133:"LT SQFN N8 F"/Z_Report
 model of the failed test	AutoCommit	corpus-pr3105:"LT SQFT F1 C"/Z_Report
 model of the failed test	AutoRollback	NOT MEASURED no cell has a failing test under it
-trapped error or report in the failed test	none	corpus-pr3105:"LT SQFT F1 C"/Z_Report
-trapped error or report in the failed test	asserterror beside a draw, no row	corpus-pr3105:"LT SQFT X8 C"/Z_Report
-trapped error or report in the failed test	Report.Run beside a draw, no row	corpus-pr3105:"LT SQFT X9 C"/Z_Report
-trapped error or report in the failed test	SaveAs Xml beside a draw, no row	corpus-pr3105:"LT SQFT X9S F"/Z_Report
-trapped error or report in the failed test	guarded run that commits and fails	corpus-pr3105:"LT SQFT X8R F"/Z_Report
-trapped error or report in the failed test	beside a row, or without a draw	NOT MEASURED no cell has one
-report, how it is started and its step	Report.Run, Commit	corpus-pr3105:"LT SQRP R1 C"/Z_Report
-report, how it is started and its step	Report.Run, run	corpus-pr3105:"LT SQRP R2 F"/Z_Report
-report, how it is started and its step	Report.Run, guarded run	corpus-pr3105:"LT SQRP R3 C"/Z_Report
-report, how it is started and its step	Report.Run, guarded run that failed	corpus-pr3105:"LT SQRP R4 F"/Z_Report
-report, how it is started and its step	Report.Run, asserterror	corpus-pr3105:"LT SQRP R5 C"/Z_Report
-report, how it is started and its step	Report.Run, report	corpus-pr3105:"LT SQRP R6 F"/Z_Report
-report, how it is started and its step	SaveAs Xml, run	corpus-pr3105:"LT SQRP R8 F"/Z_Report
-report, how it is started and its step	RunModal, Commit	corpus-pr3105:"LT SQRP R7 C"/Z_Report
-report, how it is started and its step	Report.Run in an unguarded run, Commit	corpus-pr3105:"LT SQRP R9 C"/Z_Report
-report, how it is started and its step	SaveAs Xml, another step	NOT MEASURED only the unguarded run of R8 F is read there
-report, how it is started and its step	RunModal or in a run, another step	NOT MEASURED no cell has one
+AutoRollback test, place	before the draws, Commit() between	corpus-pr3105:"LT SQRP M1 F"/Z_Report
+AutoRollback test, place	before the draws, no Commit()	corpus-pr3133:"LT SQRL M2 C"/Z_Report
+AutoRollback test, place	two before the draws	corpus-pr3133:"LT SQRL M3 F"/Z_Report
+AutoRollback test, place	between the draws and a read	corpus-pr3133:"LT SQRL M5 F"/Z_Report
+AutoRollback test, what it did	wrote a row	corpus-pr3105:"LT SQRP M1 F"/Z_Report
+AutoRollback test, what it did	read the sequence and wrote a row	corpus-pr3133:"LT SQRL M5 F"/Z_Report
+AutoRollback test, what it did	drew, committed or did a step	NOT MEASURED no cell has one
+step in a report	Commit	corpus-pr3105:"LT SQRP R1 C"/Z_Report
+step in a report	run	corpus-pr3105:"LT SQRP R2 F"/Z_Report
+step in a report	guarded run	corpus-pr3105:"LT SQRP R3 C"/Z_Report
+step in a report	guarded run that failed	corpus-pr3105:"LT SQRP R4 F"/Z_Report
+step in a report	asserterror	corpus-pr3105:"LT SQRP R5 C"/Z_Report
+step in a report	report	corpus-pr3105:"LT SQRP R6 F"/Z_Report
+call that starts a report with steps	Report.Run	corpus-pr3105:"LT SQRP R1 C"/Z_Report
+call that starts a report with steps	Report.RunModal	corpus-pr3133:"LT SQRL S1 C"/Z_Report
+call that starts a report with steps	SaveAs Xml	corpus-pr3133:"LT SQRL S3 C"/Z_Report
+call that starts a report with steps	SaveAs Pdf	NOT MEASURED no cell has a step in one
+caller of a report with steps	test	corpus-pr3105:"LT SQRP R1 C"/Z_Report
+caller of a report with steps	report	corpus-pr3133:"LT SQRL L9 C"/Z_Report
+caller of a report with steps	unguarded run	corpus-pr3133:"LT SQRL S2 F"/Z_Report
+caller of a report with steps	guarded run	corpus-pr3133:"LT SQRL S5 C"/Z_Report
+caller of a report with steps	run in a report	corpus-pr3133:"LT SQRL L8 F"/Z_Report
+count of runs around a report with steps	0	corpus-pr3105:"LT SQRP R1 C"/Z_Report
+count of runs around a report with steps	1	corpus-pr3105:"LT SQRP R9 C"/Z_Report
+count of runs around a report with steps	2	corpus-pr3133:"LT SQRL L1 C"/Z_Report
+count of runs around a report with steps	3	corpus-pr3133:"LT SQRL L2 F"/Z_Report
+count of reports around a step	1	corpus-pr3105:"LT SQRP R1 C"/Z_Report
+count of reports around a step	2	corpus-pr3105:"LT SQRP R6 F"/Z_Report
+count of reports around a step	3	corpus-pr3133:"LT SQRL L5 C"/Z_Report
+step in a run of a report	Commit and run	corpus-pr3133:"LT SQRL L6 F"/Z_Report
+step in a run of a report	asserterror	corpus-pr3133:"LT SQRL L7 C"/Z_Report
+step in a run of a report	report	corpus-pr3133:"LT SQRL L8 F"/Z_Report
+test with a report between the draws and a read	a plain one and one with a Commit()	corpus-pr3133:"LT SQRL M4 C"/Z_Report
+asserterror in a run, no report	after a draw	corpus-pr3133:"LT SQRL L10 F"/Z_Report
