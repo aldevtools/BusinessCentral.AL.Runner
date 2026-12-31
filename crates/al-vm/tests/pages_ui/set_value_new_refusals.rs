@@ -31,6 +31,20 @@ page 69901 "SN Card"
     }
     var Buf: Record "SN Buffer";
 }
+page 69904 "SN Sheet"
+{
+    PageType = Worksheet; SourceTable = "SN Line"; UsageCategory = None; ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field(Plain; Buf.Amount) { }
+            field(Other; Buf.Label) { }
+            repeater(Rows) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } }
+        }
+    }
+    var Buf: Record "SN Buffer";
+}
 codeunit 69902 T
 {
     local procedure Open(var Card: TestPage "SN Card")
@@ -42,22 +56,29 @@ codeunit 69902 T
         Card.New();
     end;
 
-    procedure SameControlTwice()
-    var Card: TestPage "SN Card";
+    local procedure NewSheetRow(var Sheet: TestPage "SN Sheet")
+    var Line: Record "SN Line";
     begin
-        Open(Card);
-        Card."No.".SetValue(2);
-        Card.Plain.SetValue(5);
-        Card.Plain.SetValue(6);
+        Line."No." := 1;
+        Line.Insert();
+        Sheet.OpenEdit();
+        Sheet.New();
+        Sheet.Name.SetValue('x');
+        Sheet.Plain.SetValue(5);
+    end;
+
+    procedure SameControlTwice()
+    var Sheet: TestPage "SN Sheet";
+    begin
+        NewSheetRow(Sheet);
+        Sheet.Plain.SetValue(6);
     end;
 
     procedure TwoControls()
-    var Card: TestPage "SN Card";
+    var Sheet: TestPage "SN Sheet";
     begin
-        Open(Card);
-        Card."No.".SetValue(2);
-        Card.Plain.SetValue(5);
-        Card.Other.SetValue('abc');
+        NewSheetRow(Sheet);
+        Sheet.Other.SetValue('abc');
     end;
 
     procedure NameOnlyTyped()

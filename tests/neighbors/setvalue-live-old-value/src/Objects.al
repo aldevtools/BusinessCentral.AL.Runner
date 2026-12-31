@@ -271,7 +271,19 @@ codeunit 78752 "SVO Insert Tests"
         Card."No.".SetValue(2);
         Card.Plain.SetValue(5);
         Line.Get(2);
-        Card.Plain.SetValue(6);
+    end;
+
+    [Test]
+    procedure Sheet_SameControlTwice()
+    var
+        Sheet: TestPage "SVO Sheet";
+    begin
+        Init();
+        Sheet.OpenEdit();
+        Sheet.New();
+        Sheet.Name.SetValue('x');
+        Sheet.Plain.SetValue(5);
+        Sheet.Plain.SetValue(6);
     end;
 
     [ModalPageHandler]
@@ -395,20 +407,6 @@ codeunit 78750 "SVO Served Tests"
         Lines.Checked.SetValue(7);
         Lines.Seen.AssertEquals(7);
     end;
-
-    [Test]
-    procedure Part_New_OnValidateRuns()
-    var
-        Host: TestPage "SVO Host";
-    begin
-        Init();
-        Host.OpenEdit();
-        Host.Lines.New();
-        Host.Lines."No.".SetValue(2);
-        Host.Lines.Plain.SetValue(5);
-        Host.Lines.Checked.SetValue(7);
-        Host.Lines.Seen.AssertEquals(7);
-    end;
 }
 
 // Shapes that stay not run.
@@ -439,9 +437,26 @@ codeunit 78751 "SVO Refused Tests"
     var
         Lines: TestPage "SVO Lines";
     begin
-        NewLine(Lines);
+        Init();
+        Lines.OpenEdit();
+        Lines.New();
+        Lines.Name.SetValue('x');
         Lines.Plain.SetValue(5);
         Lines.PlainText.SetValue('abc');
+    end;
+
+    [Test]
+    procedure Part_New_TwoExpressionControls()
+    var
+        Host: TestPage "SVO Host";
+    begin
+        Init();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Host.Lines."No.".SetValue(2);
+        Host.Lines.Plain.SetValue(5);
+        Host.Lines.Checked.SetValue(7);
+        Host.Lines.Seen.AssertEquals(7);
     end;
 
     // A Card without DelayedInsert with only a field outside the key typed: BC inserts while the field is typed.
