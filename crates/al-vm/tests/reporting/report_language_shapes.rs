@@ -366,22 +366,18 @@ fn a_variable_with_a_language_ignores_later_assignments() {
     ]);
 }
 
-/// `ExecuteVariable1031_Init1036`: in a Run or Execute of a variable with a Language, the caller has its own language back.
-/// Every other start keeps the refusal it had: the OnInitReport language stays the caller's.
+/// `ExecuteVariable1031_Init1036`, `SaveAsVariable1031_Init2067`: a variable's Language wins over OnInitReport's and the
+/// caller has its own language back. An Execute without one keeps the refusal of the formats in OnInitReport's language.
 #[test]
-fn an_oninitreport_language_leaves_with_a_run_of_a_variable_only() {
+fn an_oninitreport_language_loses_to_the_variables() {
     check(&[
         ("Plain('VR', 1036, 0, 0, '')", all(K1, 1031)),
         ("Plain('VE', 2067, 0, 0, '')", all(K1, 1031)),
+        ("Save(1031, '', 1036, 0, 0, '')", all(K1, 1031)),
     ]);
-    for (call, language) in [
-        ("Save(1031, '', 1036, 0, 0, '')", "1036"),
-        ("Plain('E', 1036, 0, 0, '')", "1036"),
-    ] {
-        match run(call) {
-            Err(Signal::Unsupported(m)) if m.contains(language) => {}
-            other => panic!("{call}: {other:?}"),
-        }
+    match run("Plain('E', 1036, 0, 0, '')") {
+        Err(Signal::Unsupported(m)) if m.contains("1036") => {}
+        other => panic!("{other:?}"),
     }
 }
 
@@ -464,16 +460,15 @@ fn the_language_of_a_variable_reads_back_after_its_run() {
     ]);
 }
 
-/// Business Central runs OnInitReport again on the instance a Run leaves (measured with a constant language only), and the
-/// runner does not. A second run and a later assignment are not served either.
+/// A Run leaves a new instance: no Language (local BC 28 cell A_SR0n), an assignment is read back, and a second Run is no
+/// "already run" error (cell R0s).
 #[test]
-fn what_is_not_measured_after_a_run_is_refused() {
-    for call in ["After('R', 0, 0, 0)", "Again('set')", "Again('run')"] {
-        match run(call) {
-            Err(Signal::Unsupported(_)) => {}
-            other => panic!("{call}: expected a refusal, got {other:?}"),
-        }
-    }
+fn a_run_leaves_a_new_instance() {
+    check(&[
+        ("After('R', 0, 0, 0)", "-1".to_string()),
+        ("Again('set')", "2057".to_string()),
+        ("Again('run')", "-1".to_string()),
+    ]);
 }
 
 /// The dataset of a SaveAs in 2057 or 3079 while a FormatRegion is in force, or set to `en-US` after it, is not measured.

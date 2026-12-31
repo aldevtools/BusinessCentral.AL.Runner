@@ -521,25 +521,29 @@ fn unpinned_variable_cultures_are_refused() {
 }
 
 /// The variable's own Language is served in its first Run (corpus PR 3103 "Test Report Language Start"
-/// RunVariable1031_InitNone_NoRegion), also inside another report (corpus PR 3103 "Test Report Language Shapes"). Every later
-/// start of that variable is not measured.
+/// RunVariable1031_InitNone_NoRegion), also inside another report (corpus PR 3103 "Test Report Language Shapes"). A Run
+/// leaves a new instance, so a second Run shows the request page again (local BC 28 cell R0s; corpus PR 3103 "Test Report
+/// RunModal Raised" Run_ErrorInPreReport_NewInstance measures the same after a Run that raised).
 #[test]
-fn only_the_first_run_of_a_variable_with_a_language_is_served() {
+fn a_run_of_a_variable_with_a_language_leaves_a_new_instance() {
     assert_eq!(text(al_testkit::run_in(FIXTURE, "SL Tests", "FirstRun")), "ran");
-    let other_start = "only Language 1031 in session";
-    assert_refused("SecondRun", other_start);
-    assert_refused("ExecuteAfterRun", other_start);
+    match al_testkit::run_in(FIXTURE, "SL Tests", "SecondRun") {
+        Err(Signal::Error(e)) if e.message == "Unhandled UI: RequestPage 50994" => {}
+        other => panic!("SecondRun: {other:?}"),
+    }
     // A Print of this report is refused before its language is looked at.
     assert_refused("PrintGerman", "Report.Print");
     assert_eq!(text(al_testkit::run_in(FIXTURE, "SL Tests", "RunInsideReport")), "");
-    assert_refused("SaveAfterRun", "a Run or Execute used");
 }
 
-/// A language OnInitReport set in a SaveAs stays the caller's, so the caller's Format is refused. Business Central gives
-/// the caller its own language back (corpus PR 2444 "LT RLN Tests" RLN_AloneSaveAs_OnInitReport_*), which is not served.
+/// A language OnInitReport set in a Run leaves with the run: the caller's Format is in its own language (local BC 28 cell
+/// A_NR0i; corpus PR 2444 "LT RLN Tests" RLN_AloneRun_OnInitReport_*).
 #[test]
-fn a_language_set_in_oninitreport_stays_the_callers() {
-    assert_refused("CallerAfterInitLanguage", "1031");
+fn a_language_set_in_oninitreport_leaves_with_the_run() {
+    assert_eq!(
+        text(al_testkit::run_in(FIXTURE, "SL Tests", "CallerAfterInitLanguage")),
+        "Yes"
+    );
 }
 
 /// A Pdf in session 1031 is served only for a run in the session language throughout. OnInitReport can set another one, which
