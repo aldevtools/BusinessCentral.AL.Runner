@@ -242,7 +242,7 @@ pub enum RefillFrom {
     /// The same on the cell whose host's moves after it were measured (`part_open_pins.rs` `OpenRead::SecondHostMoves`).
     OpenHostMoves,
     /// The one open read of a part run by `Page.RunModal(Id, Rec)` whose host's read asked its `Update(false)`
-    /// (`part_open_pins.rs` `OpenRead::ReadsOnce`): the close reads the row it stands on after the part's Next and Previous
+    /// (`part_open_pins.rs` `OpenRead::ReadsOnce`): the close reads the row it stands on after the part's Previous
     /// (`run_modal_calls_measured`).
     RunModalOpen,
     /// `OpenHostMoves`, served by the host's read of the move running now (`refill_part_after_host_read`): refilled, or left
@@ -1002,17 +1002,23 @@ impl Session {
     }
 
     /// The calls of the cell of `RefillFrom::RunModalOpen` (corpus PR 2926 `Plain_RunModal_NoUpdate_ThenPrevious`): value
-    /// reads, the part's Next and Previous that landed, and the host's OK; the test's own writes to the store between them
+    /// reads, two or more part Previous that landed, and the host's OK; the test's own writes to the store between them
     /// are no fact here. After any other call the close reads nothing, as on main.
     fn run_modal_calls_measured(host: &St) -> bool {
         let h = host.borrow();
+        let moves = h
+            .tree_calls
+            .iter()
+            .filter(|c| c.part.is_some() && c.call == TestCall::Page(PageMethod::Previous))
+            .count();
         super::pinned_shape::tree_calls_all_kept(&h)
+            && moves >= 2
             && h.tree_calls.iter().all(|c| {
                 !c.no
                     && !c.failed
                     && match (c.part, c.call) {
                         (_, TestCall::Read) => true,
-                        (Some(_), TestCall::Page(PageMethod::Next | PageMethod::Previous)) => true,
+                        (Some(_), TestCall::Page(PageMethod::Previous)) => true,
                         (_, TestCall::Other(m)) if Self::field_read(m) => true,
                         (None, TestCall::Page(m) | TestCall::Other(m)) => {
                             c.control.is_none() && matches!(m, PageMethod::OK | PageMethod::Invoke)

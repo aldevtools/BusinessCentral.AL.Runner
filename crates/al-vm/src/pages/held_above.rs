@@ -101,7 +101,7 @@ impl Session {
     /// reads the cursor row (`rows_held_above_read_at_close`), before any code the close runs (`held_above_close.rs`).
     fn previous_on_top_row_held(&mut self, st: &St, held: HeldAbove) -> Result<bool, Signal> {
         self.close_code_around_previous_on_top_row(st)?;
-        let one_window = self.refilled_part_reads_one_window(st);
+        let one_window = self.measured_refilled_part(st, false);
         let mut new_rows = self.step_up_from_the_rows_held(st, 0, held, one_window)?;
         if one_window && is_a_load(new_rows.len()) {
             return self.move_into_the_window_above(st, new_rows, held).map(|()| true);
@@ -127,13 +127,20 @@ impl Session {
         Ok(false)
     }
 
-    /// Whether `st` is a ListPart without page extension that its host's control refilled: there Previous on the top row held
-    /// reads one window above it and goes on (`move_into_the_window_above`), not every row up to the first one.
-    fn refilled_part_reads_one_window(&self, st: &St) -> bool {
+    /// Whether `st` is a ListPart without page extension that its host's control refilled, on a host the test opened by a
+    /// route of the cells: `Page.RunModal(Id, Rec)`, or `OpenEdit` when `open_edit_too`. There Previous on the top row held
+    /// reads one window above it (`move_into_the_window_above`; RunModal only, the walk cells of corpus PR 2926), and Previous
+    /// on the first row the refill reached reads nothing (`previous_on_the_first_refilled_row`; both routes,
+    /// Plain_RunModal_RefillFewerRows_ThenPrevious and its OpenEdit cell).
+    fn measured_refilled_part(&self, st: &St, open_edit_too: bool) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let s = st.borrow();
-        s.host.is_some()
+        let route = s.host.as_ref().and_then(|(h, _)| h.upgrade()).is_some_and(|h| {
+            let h = h.borrow();
+            h.static_run_modal_with_record() || (open_edit_too && h.test_open_edit())
+        });
+        route
             && page.extensions.is_empty()
             && page.ext_triggers.is_empty()
             && matches!(s.host_refill, HostRefill::Done(RefillFrom::Validate, _))
@@ -179,14 +186,15 @@ impl Session {
     pub(super) fn previous_on_the_first_refilled_row(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         let top = {
             let s = st.borrow();
-            let refilled = how == PageMethod::Previous
-                && matches!(s.host_refill, HostRefill::Done(RefillFrom::Validate, _))
-                && s.refill_read_back_to_first == Some(s.window.len());
+            let refilled = how == PageMethod::Previous && s.refill_read_back_to_first == Some(s.window.len());
             refilled.then(|| s.window.first().map(|w| w.key.clone())).flatten()
         };
         let Some(top) = top else {
             return Ok(false);
         };
+        if !self.measured_refilled_part(st, true) {
+            return Ok(false);
+        }
         let at_top = Self::same_key(&top, &self.row_key(&self.page_rec(st))?);
         if at_top {
             assume(Assumption::PartRefillWalkAndFirstRow);

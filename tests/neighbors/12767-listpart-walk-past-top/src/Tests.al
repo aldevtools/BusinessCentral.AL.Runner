@@ -113,11 +113,6 @@ codeunit 60010 "NB RFW Walk Tests"
             end;
     end;
 
-    local procedure Note(Entry: Text)
-    begin
-        Out += Entry + ' [' + Walker.Take() + '] ';
-    end;
-
     local procedure RunQuiet(Filtered: Boolean)
     var
         HostRow: Record "NB RFW Host Row";
@@ -167,11 +162,6 @@ codeunit 60010 "NB RFW Walk Tests"
                 'E':
                     Note('E=' + Format(P.Lines.Last()) + ':' + P.Lines."Day No.".Value());
             end;
-    end;
-
-    local procedure Note(Entry: Text)
-    begin
-        Out += Entry + ' [' + Walker.Take() + '] ';
     end;
 
     local procedure RunExt(Filtered: Boolean)
