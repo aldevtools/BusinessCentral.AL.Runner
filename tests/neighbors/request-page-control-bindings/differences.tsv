@@ -44,3 +44,6 @@ NB RV Tests::ParametersTextRunsBack	ASSUMED ran-after-refused-step,request-page-
 NB RV Tests::RefusedOptionOrdinal	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
 NB RV Tests::SavedAfterAProcedureCall	ASSUMED ran-after-refused-step,report-ext-save-values,request-page-control-binding (corpus PR 3134)
 NB RV Tests::SectionVariableComesBackOnReopen	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+# Main applies the table field's AutoFormat on a request page record field control; BC does not (review round 2).
+NB AF Tests::TableAutoFormatType	ASSUMED request-page-control-binding (corpus PR 3134)
+NB AF Tests::TableAutoFormatExpression	ASSUMED request-page-control-binding (corpus PR 3134)

@@ -275,8 +275,12 @@ impl Session {
                 }
             }
         }
-        // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads.
-        let format_field = field.clone().or_else(|| var_field.clone());
+        // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads. None
+        // where the table field's properties do not act (`table_field_properties_act`).
+        let format_field = field
+            .clone()
+            .or_else(|| var_field.clone())
+            .filter(|_| self.table_field_properties_act(st, idx));
         let format_rec = if field.is_none() && var_field.is_some() {
             let Some(slot) = ctl.var_slot else {
                 return unsupported(
@@ -381,7 +385,7 @@ impl Session {
         let mut f = ControlFormat {
             decimal_places: field_precision.or_else(|| {
                 lit("decimalplaces")
-                    .or_else(|| from_format_field("decimalplaces").filter(|_| self.table_field_properties_act(st, idx)))
+                    .or_else(|| from_format_field("decimalplaces"))
                     .and_then(|p| pagefmt::parse_decimal_places(&p))
             }),
             shown_in_control: true,
