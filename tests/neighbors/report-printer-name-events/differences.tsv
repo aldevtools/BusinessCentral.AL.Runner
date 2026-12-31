@@ -1,7 +1,7 @@
 # test	entry
-PN Edge Tests::DownloadSubscriber_Refused	REFUSED a later event, a silent end or an empty report beside a visible subscriber (run_events.rs)
-PN Edge Tests::PlatformSubscriberAndPrintReady_Refused	REFUSED a later event, a silent end or an empty report beside a visible subscriber (run_events.rs)
-PN Edge Tests::PlatformSubscriberWithoutARow_Refused	REFUSED a later event, a silent end or an empty report beside a visible subscriber (run_events.rs)
+PN Edge Tests::DownloadSubscriber_Refused	REFUSED a run of report "PN Rdlc" with a subscriber to ondocumentdownload
+PN Edge Tests::PlatformSubscriberAndPrintReady_Refused	REFUSED a run of report "PN Rdlc" with a subscriber to getprintername
+PN Edge Tests::PlatformSubscriberWithoutARow_Refused	REFUSED a run of report "PN Rdlc" with a subscriber to getprintername
 PN Late Tests::BoundInPreReport_IsTooLate	ASSUMED report-run-without-output
 PN Late Tests::LayoutSelectionRow_KeepsMain	ASSUMED report-run-without-output
 PN Tests::BoundDuringTheNameEvent_GetsTheTrayEvent	ASSUMED report-run-without-output
