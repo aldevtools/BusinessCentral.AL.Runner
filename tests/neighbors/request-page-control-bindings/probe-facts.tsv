@@ -48,7 +48,7 @@ Editable	true	corpus-pr3134:"LT PQ Source Tests"/CodeRecordFieldWithEditable
 Editable	false	NOT MEASURED no cell has Editable = false
 Visible	true	corpus-pr3134:"LT PQ Source Tests"/CodeReportVariableWithVisible
 Visible	false	NOT MEASURED no cell has Visible = false
-# Round 3 cells of review round 2: standalone app on a local BC (28 series), not yet in a corpus pull request.
+# Round 3 cells of review round 2: standalone app on a local BC (28 series). Their tests ("LT PQ Deco Tests", "LT PQ Format Tests", "LT PQ Kept Tests", commit eee7494e2) are written for corpus PR 3134 and not yet run there.
 # Letter case, Code control (request_code_keeps_case), cells G R A: AssertEquals('abc') on 'ABC' fails and SetValue('xyz') reads
 # 'XYZ' for plain, Editable = false (control, group, page, modify), Enabled = false (control, group), modify Caption,
 # modify OnBeforeValidate and OnAfterValidate. Visible = false (control, group, modify): every access is TestFieldNotFound.
