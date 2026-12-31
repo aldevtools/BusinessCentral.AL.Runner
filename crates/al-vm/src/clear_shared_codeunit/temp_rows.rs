@@ -1,5 +1,6 @@
 //! `ClearAll()` over a codeunit instance that nothing else holds and whose temporary table holds rows
-//! ([`super::Holding::Written`]). One rule for every owner: BC resets the instance in place, at any depth. The rows of its
+//! ([`super::Holding::Written`]), where no older rule, the walk and `shared_instance.rs` included, served the store first.
+//! One rule for every owner: BC resets the instance in place, at any depth. The rows of its
 //! temporary records stay; a Label keeps its text; a nested SingleInstance codeunit is not touched; every other global goes
 //! back to its declared value, a RecordRef is closed; a BindSubscription binding stays. Pinned by ClearAllTempStoreOwnerTests.al
 //! (codeunit 88037, TableNo and plain owner) and ClearAllTempStoreInTest.al (88038, the test codeunit); the other kinds of
