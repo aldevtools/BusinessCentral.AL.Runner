@@ -178,7 +178,9 @@ impl Session {
             // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
             ids::REPORT_LANGUAGE_1 if self.language_read_after_run(&receiver, args).is_some() => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
-                Ok(Value::Integer(self.language_read_after_run(&receiver, args).expect("checked")))
+                Ok(Value::Integer(
+                    self.language_read_after_run(&receiver, args).expect("checked"),
+                ))
             }
             ids::REPORT_LANGUAGE_1 if self.language_variable(&receiver, args).is_some() => {
                 let inst = self.language_variable(&receiver, args).expect("checked");
@@ -1354,7 +1356,7 @@ impl Session {
             self.report.region_property = true;
         }
         let run_language = variable_language.or(self.report.run_language);
-        let outer_language = self.begin_report_language(run_language,variable_language.is_some());
+        let outer_language = self.begin_report_language(run_language, variable_language.is_some());
         // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
         self.report.report_running.push(crate::state::RunningReport {
             inst: Rc::downgrade(inst),

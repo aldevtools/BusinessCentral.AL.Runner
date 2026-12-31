@@ -410,7 +410,9 @@ impl Session {
         {
             self.report.variable_culture[i].read_after = None;
             let ran_to_the_end = self.report.variable_culture[i].assigned.is_some();
-            let no_on_init = self.report_variable_run_schema(fresh).is_ok_and(|s| s.report().on_init.is_none());
+            let no_on_init = self
+                .report_variable_run_schema(fresh)
+                .is_ok_and(|s| s.report().on_init.is_none());
             self.report.variable_culture.push(crate::state::VariableCulture {
                 inst: Rc::downgrade(fresh),
                 language,
