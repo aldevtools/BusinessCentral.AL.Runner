@@ -2852,6 +2852,10 @@ mod tests {
         assert_eq!(ms("1 millisecond", 0), Some(1));
         assert_eq!(ms("-1 second", 0), Some(-1000));
         assert_eq!(ms("1 day 1 hour 1 minute 1 second 1 millisecond", 0), Some(90_061_001));
+        // Format 1 reads a word text as 0 does and format 2 rejects it (`evaluate-format-one-two`; BC cells
+        // `duration` `1 hour` 1 = true, 3600000, and 2 = false).
+        assert_eq!(ms("1 hour", 1), Some(3_600_000));
+        assert_eq!(ms("1 hour", 2), None);
         // Forms no corpus test pins are refused.
         for (t, n) in [
             ("1 Hour", 0),
@@ -2864,7 +2868,7 @@ mod tests {
             ("5 ms 1 foo", 0),
             ("hour 1", 0),
             ("Abc", 0),
-            ("1 hour", 1),
+            ("1 hour", 3),
             ("-P0DT1H0M0.0S", 9),
             ("Abc", 9),
         ] {
