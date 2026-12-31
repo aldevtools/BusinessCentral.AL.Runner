@@ -1,6 +1,6 @@
 //! AL0185 for an `[EventSubscriber]` whose publisher constant has another kind's word and so is only an id, when no object
-//! of the `ObjectType` has that id (must-not-compile 6331-event-subscriber-report-constant-as-codeunit-id.al). Which pairs
-//! and which workspaces decide that is `Workspace::id_no_object_has` (workspace/subscriber_publisher.rs).
+//! of the `ObjectType` has that id (must-not-compile 6331-event-subscriber-report-constant-as-codeunit-id.al, corpus
+//! pull request 3116). Which pairs and which workspaces decide that is `Workspace::id_no_object_has` (workspace/subscriber_publisher.rs).
 
 use super::action_subscriber::subscriber_target;
 use super::{offset_of, push};
