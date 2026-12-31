@@ -4,17 +4,17 @@
 //!
 //! One rule: each column of the row takes its value from one fact (Event Type from the attribute, Publisher Object Type and
 //! ID from the base object, Published Function from the event's name), Active is Yes and Error Information blank. No other
-//! measured fact changes a column: the base page's type, a report's ProcessingOnly, the event procedure's access modifier,
-//! IncludeSender, the number of apps, the Skip flags and the subscriber codeunit's SingleInstance or manual binding
-//! (corpus PRs 2787, 3116 and 3117: assumption `extension-event-row-of-any-app`). The shapes corpus:"LT EER Rows" pins
-//! pass clean; the shapes of corpus PR 1947 rest on assumption `extension-event-subscriber-active`. An unmeasured value of
-//! a fact is refused ([`Base::of`], [`measured`]).
+//! measured fact changes a column: the event kind beyond Event Type, the event procedure's access modifier, IncludeSender,
+//! the base page's type, a report's ProcessingOnly, the number of apps, the Skip flags and the subscriber codeunit's
+//! SingleInstance or manual binding (corpus PRs 2787, 3116 and 3117: assumption `extension-event-row-of-any-app`). The
+//! shapes corpus:"LT EER Rows" pins pass clean; the shapes of corpus PR 1947 rest on assumption
+//! `extension-event-subscriber-active`. [`measured`] lists what keeps a refusal.
 
 use super::objects::prop;
 use al_builtins::assumptions::Assumption;
 use al_ir::{ObjKind, ObjectFacts, ObjectHead, PageType};
 
-/// The base object: the values the pinned cells ([`ROW_CELLS`]) tell apart, and every other measured one.
+/// The base objects the pinned and listed cells ([`ROW_CELLS`]) tell apart. Another base object has the rule's row.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Base {
     /// A table that states no TableType (corpus:table:"LT EER Rec"; System Application's "Retention Policy
@@ -28,9 +28,6 @@ enum Base {
     ListPage,
     /// A report with `ProcessingOnly = true` (:41-44).
     ProcessingOnlyReport,
-    /// Any other stated `PageType` but the unmeasured `PromptDialog` and `UserControlHost`: no column depends on it
-    /// (corpus PRs 3116 and 3117).
-    OtherPage,
 }
 
 impl Base {
@@ -41,11 +38,6 @@ impl Base {
             ObjKind::Page if facts.page_type == Some(PageType::Card) => Some(Base::CardPage),
             ObjKind::Page if facts.page_type == Some(PageType::Other("listpart".into())) => Some(Base::ListPartPage),
             ObjKind::Page if facts.page_type == Some(PageType::List) => Some(Base::ListPage),
-            ObjKind::Page => {
-                let stated = facts.page_type?;
-                let unmeasured = matches!(stated.lower(), "promptdialog" | "usercontrolhost");
-                (!unmeasured).then_some(Base::OtherPage)
-            }
             ObjKind::Report if prop(publisher, "ProcessingOnly").is_some_and(|v| v.eq_ignore_ascii_case("true")) => {
                 Some(Base::ProcessingOnlyReport)
             }
@@ -59,8 +51,10 @@ impl Base {
 enum EventAttr {
     /// `[IntegrationEvent(_, false)]`, with or without IncludeSender.
     Integration,
-    /// `[BusinessEvent(false)]`.
+    /// `[BusinessEvent(_)]`.
     Business,
+    /// `[InternalEvent(_)]`.
+    Internal,
 }
 
 /// The facts the pinned and listed cells tell apart: the base object (the extension kind is its pair), the Event Type, the
@@ -128,7 +122,10 @@ pub(super) type Rests = (Assumption, &'static [u32], Option<(Assumption, &'stati
 const DECIDED: &[u32] = &[3, 6, 7, 9];
 
 /// The measured row of a subscription to `event` of `publisher`; `None` for any other shape. `args` are the subscriber
-/// attribute's arguments, `manual` whether its codeunit is EventSubscriberInstance = Manual.
+/// attribute's arguments, `manual` whether its codeunit is EventSubscriberInstance = Manual. No cell has, and `None` keeps
+/// refused: a subscriber with an element, a table that states a TableType, a subscriber codeunit that states a Subtype,
+/// an IntegrationEvent with GlobalVarAccess, an attribute with Isolated, two extensions that declare the name, and a name
+/// the subscriber writes in another case.
 pub(super) fn measured(
     objects: &[ObjectHead],
     subscriber: &ObjectHead,
@@ -144,13 +141,12 @@ pub(super) fn measured(
     };
     (args.len() == 6 && crate::events::unquote(&args[3]).is_empty()).then_some(())?;
     let (license, permission) = (flag(&args[4])?, flag(&args[5])?);
-    let base = Base::of(publisher)?;
-    // Measured: a codeunit that states no Subtype, and no SingleInstance or `true`, manual or not (corpus PR 3116,
-    // codeunit "EVT EVR Row Matrix Tests").
+    let base = Base::of(publisher);
+    // No cell has a table that states a TableType, or a subscriber codeunit that states a Subtype.
+    (publisher.kind != ObjKind::Table || base == Some(Base::Table)).then_some(())?;
     prop(subscriber, "Subtype").is_none().then_some(())?;
-    let single = prop(subscriber, "SingleInstance");
-    let plain = single.is_none();
-    (plain || single.is_some_and(|v| v.eq_ignore_ascii_case("true"))).then_some(())?;
+    // The pinned and listed cells state no SingleInstance.
+    let plain = prop(subscriber, "SingleInstance").is_none();
     // Found without regard to case, so that a declaration in a second extension counts; each measured subscriber writes
     // the name as declared (the equality below).
     let mut declaring = extensions_of(objects, publisher)?.filter_map(|ext| {
@@ -166,35 +162,34 @@ pub(super) fn measured(
         .collect();
     let (attr, sender) = match (attribute.name.to_ascii_lowercase().as_str(), attr_args.as_slice()) {
         ("integrationevent", [Some(sender), Some(false)]) => (EventAttr::Integration, *sender),
-        ("businessevent", [Some(false)]) => (EventAttr::Business, false),
+        ("businessevent", [Some(sender)]) => (EventAttr::Business, *sender),
+        ("internalevent", [Some(sender)]) => (EventAttr::Internal, *sender),
         _ => return None,
     };
-    let cell = (base, attr, license, permission, manual);
+    let cell = base.map(|base| (base, attr, license, permission, manual));
+    let among = |cells: &[Cell]| cell.is_some_and(|cell| cells.contains(&cell));
+    let table_cell = cell == Some(TABLE_CELL);
     // What corpus:"LT EER Rows" and corpus PR 1947 measure: the extension's app subscribes to its `local` event.
     let of_extension = subscriber.app == ext.app && routine.local;
     let one_app = publisher.app == ext.app;
     let pinned = plain
         && of_extension
-        && ROW_CELLS.contains(&cell)
+        && among(ROW_CELLS)
         && if sender {
-            one_app && cell == TABLE_CELL
+            one_app && table_cell
         } else {
-            one_app || cell == TABLE_CELL
+            one_app || table_cell
         };
-    let list_cell = ASSUMED_ROW_CELLS.contains(&cell);
+    let list_cell = among(ASSUMED_ROW_CELLS);
     let listed = plain && of_extension && one_app && !sender && list_cell;
     let assumed = if pinned {
         None
     } else if listed {
         Some((Assumption::ExtensionEventSubscriberActive, DECIDED, None))
     } else {
-        // The rule. An internal or protected business event is measured on a table only, with a plain subscriber and
-        // both Skip flags false (corpus PR 2787); a local or public one follows the rule (corpus PR 3116). A report
-        // without ProcessingOnly is left out by [`Base::of`]: a head does not say whether it declares a layout.
-        let on_table = plain && base == Base::Table && ROW_CELLS.contains(&cell);
-        (attr == EventAttr::Integration || !routine.restricted || on_table).then_some(())?;
+        // The rule (corpus PRs 2787, 3116 and 3117).
         Some(
-            if plain && of_extension && !one_app && !sender && ACTIVE_CELLS.contains(&cell) {
+            if plain && of_extension && !one_app && !sender && among(ACTIVE_CELLS) {
                 let other: (_, &[u32]) = (Assumption::ExtensionEventRowOfAnyApp, &[3, 6]);
                 (Assumption::ExtensionEventSubscriberActive, &[7, 9][..], Some(other))
             } else {
@@ -205,7 +200,11 @@ pub(super) fn measured(
     };
     Some(Row {
         published: routine.name.clone(),
-        event_type: if attr == EventAttr::Business { 1 } else { 2 },
+        event_type: match attr {
+            EventAttr::Business => 1,
+            EventAttr::Integration => 2,
+            EventAttr::Internal => 3,
+        },
         assumed,
     })
 }
@@ -216,27 +215,24 @@ fn extensions_of<'a>(
     objects: &'a [ObjectHead],
     publisher: &'a ObjectHead,
 ) -> Option<Box<dyn Iterator<Item = &'a ObjectHead> + 'a>> {
-    let listed = |list: &'a [usize], kind: ObjKind| -> Box<dyn Iterator<Item = &'a ObjectHead> + 'a> {
-        Box::new(
-            list.iter()
-                .filter_map(|&e| objects.get(e))
-                .filter(move |e| e.kind == kind),
-        )
-    };
-    match publisher.kind {
-        ObjKind::Table => Some(listed(&publisher.table.as_ref()?.extensions, ObjKind::TableExtension)),
-        // Not `ObjectHead::page_extensions`: that list is filled when the page is lowered, which a row does not wait for.
-        ObjKind::Page => Some(Box::new(objects.iter().filter(move |e| {
-            e.kind == ObjKind::PageExtension && e.extends_id == publisher.id && e.extends_app == Some(publisher.app)
-        }))),
-        ObjKind::Report => {
-            let index = objects.iter().position(|o| std::ptr::eq(o, publisher))?;
-            Some(Box::new(objects.iter().filter(move |e| {
-                e.kind == ObjKind::ReportExtension && e.report_ext_base == Some(index)
-            })))
+    let kind = match publisher.kind {
+        ObjKind::Table => {
+            let list = &publisher.table.as_ref()?.extensions;
+            return Some(Box::new(
+                list.iter()
+                    .filter_map(|&e| objects.get(e))
+                    .filter(|e| e.kind == ObjKind::TableExtension),
+            ));
         }
-        _ => None,
-    }
+        ObjKind::Page => ObjKind::PageExtension,
+        ObjKind::Report => ObjKind::ReportExtension,
+        _ => return None,
+    };
+    // The resolved target, not `page_extensions` or `report_ext_base`: those are filled when the page or report is
+    // lowered, which a row does not wait for.
+    Some(Box::new(objects.iter().filter(move |e| {
+        e.kind == kind && e.extends_id == publisher.id && e.extends_app == Some(publisher.app)
+    })))
 }
 
 fn event_attribute(name: &str) -> bool {
