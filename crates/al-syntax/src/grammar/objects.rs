@@ -225,7 +225,8 @@ fn labels_member(p: &mut Parser) {
 
 /// `label(Name; [Language = 'text' {, Language = 'text'}])`: no positional text, and no `;` or body after it
 /// (the form: corpus PR 3103, codeunit 53845; what is rejected: alc 30.0.43). `Comment` is one of the names; which
-/// names are languages is not a matter of the grammar.
+/// names are languages is not a matter of the grammar. A `;` after an entry and `label = 'text'` are syntax errors
+/// of the older compilers too (alc 16.2.28 and 17.0.34), so no version takes them.
 fn label_entry(p: &mut Parser) {
     p.start(Section);
     p.bump_any();
