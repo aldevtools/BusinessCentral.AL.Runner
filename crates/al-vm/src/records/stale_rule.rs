@@ -259,7 +259,8 @@ impl Session {
     }
 
     /// Beside a `RecordRef.LockTable`, the shapes corpus PR 2335 has. What the RecordRef holds when it locks (a filter, marks, a row)
-    /// and a Wait argument of true do not matter (corpus PRs 3135, "REC RefLf Tests", and 3139, "REC RefLs Tests"). The
+    /// and the arguments it locks with do not matter, nor how often it locks (corpus PRs 3135, "REC RefLf Tests", 3139, "REC RefLs
+    /// Tests", and 3148, "REC RefLx Tests"; the last also for the chains with another company). The
     /// shapes: a RecordRef lock of another table only in the buffer's company; a lock of the table outside the buffer's company
     /// only in the other of two companies ([`crate::state::OpenTx::table_locked_elsewhere_only`]; a third company keeps main's refusal), with no write of the table there, and then only in the chains of
     /// [`Session::recordref_chain_elsewhere_measured`]; no write of the table but an Insert or a Modify; at least one Commit

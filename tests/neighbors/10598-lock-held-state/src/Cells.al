@@ -236,6 +236,188 @@ codeunit 50102 "LHS Tests"
         CheckWrite(Stale, false, 'raised');
     end;
 
+    [Test]
+    procedure GroupMinusOneOneMatch()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Ref.Open(Database::"LHS Row"); Ref.FilterGroup(-1); Ref.Field(1).SetRange(1); Ref.Field(2).SetRange('none'); Ref.FilterGroup(0); Ref.LockTable();
+        CheckWrite(Stale, false, 'new');
+    end;
+
+    [Test]
+    procedure GroupMinusOneNoMatch()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Ref.Open(Database::"LHS Row"); Ref.FilterGroup(-1); Ref.Field(1).SetRange(2); Ref.Field(2).SetRange('none'); Ref.FilterGroup(0); Ref.LockTable(true);
+        CheckWrite(Stale, true, 'gone');
+    end;
+
+    [Test]
+    procedure GroupMinusOneFoundTrueFalse()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Ref.Open(Database::"LHS Row"); Ref.FilterGroup(-1); Ref.Field(1).SetRange(1); Ref.Field(2).SetRange('none'); Ref.FilterGroup(0); Ref.FindFirst(); Ref.LockTable(true, false);
+        CheckWrite(Stale, false, 'new');
+    end;
+
+    [Test]
+    procedure FilterFindFirstTrueFalse()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Ref.Open(Database::"LHS Row"); Ref.Field(1).SetRange(1); Ref.FindFirst(); Ref.LockTable(true, false);
+        CheckWrite(Stale, false, 'new');
+    end;
+
+    [Test]
+    procedure FiveLocksFilterChanged()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Ref.Open(Database::"LHS Row"); Ref.Field(1).SetRange(1); Ref.LockTable(); Ref.Field(1).SetRange(2); Ref.LockTable(); Ref.Field(1).SetRange(3); Ref.LockTable(); Ref.Field(1).SetRange(1); Ref.LockTable(); Ref.Field(1).SetRange(2); Ref.LockTable();
+        CheckWrite(Stale, false, 'new');
+    end;
+
+    [Test]
+    procedure TwoLocksFilterCleared()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Ref.Open(Database::"LHS Row"); Ref.Field(1).SetRange(1); Ref.LockTable(); Ref.Reset(); Ref.LockTable();
+        CheckWrite(Stale, true, 'gone');
+    end;
+
+    [Test]
+    procedure RepeatedBesideSide()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Side.Open(Database::"LHS Side"); Side.Field(1).SetRange(1); Side.LockTable(); Side.Field(1).SetRange(2); Side.LockTable(); Ref.Open(Database::"LHS Row"); Ref.Field(1).SetRange(1); Ref.LockTable(); Ref.LockTable();
+        CheckWrite(Stale, false, 'new');
+    end;
+
+    [Test]
+    procedure SideOnlyRepeatedRaises()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Side.Open(Database::"LHS Side"); Side.Field(1).SetRange(1); Side.LockTable(); Side.Field(1).SetRange(2); Side.LockTable();
+        CheckWrite(Stale, false, 'raised');
+    end;
+
+    [Test]
+    procedure CompanyF1FilterRaises()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Ref.Open(Database::"LHS Row", false, 'My Company'); Ref.Field(1).SetRange(1); Ref.LockTable();
+        CheckWrite(Stale, false, 'raised');
+    end;
+
+    [Test]
+    procedure CompanyF2FilterRaises()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        SideRec.LockTable(); Ref.Open(Database::"LHS Row", false, 'My Company'); Ref.Field(1).SetRange(1); Ref.LockTable();
+        CheckWrite(Stale, false, 'raised');
+    end;
+
+    [Test]
+    procedure CompanyF4SideTrueRaises()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Any.ChangeCompany('My Company'); Any.LockTable(); Side.Open(Database::"LHS Side"); Side.LockTable(true);
+        CheckWrite(Stale, false, 'raised');
+    end;
+
+    [Test]
+    procedure CompanyF5SideFilterRaises()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Side.Open(Database::"LHS Side"); Side.Field(1).SetRange(1); Side.LockTable(); Any.ChangeCompany('My Company'); Any.LockTable();
+        CheckWrite(Stale, false, 'raised');
+    end;
+
+    [Test]
+    procedure CompanyF6BothRaises()
+    var
+        Stale: Record "LHS Row";
+        Any: Record "LHS Row";
+        SideRec: Record "LHS Side";
+        Ref: RecordRef;
+        Side: RecordRef;
+    begin
+        MakeBuffer(Stale);
+        Side.Open(Database::"LHS Side"); Side.Field(1).SetRange(1); Side.LockTable(); Ref.Open(Database::"LHS Row", false, 'My Company'); Ref.LockTable(true);
+        CheckWrite(Stale, false, 'raised');
+    end;
+
     // No cell: a Delete of another row beside the lock stays refused.
     [Test]
     procedure FilterThenDeleteOther()

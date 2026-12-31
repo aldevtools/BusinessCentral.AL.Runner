@@ -18,3 +18,19 @@ write	Modify(false)	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_ModifyFalse_Rec
 write	Delete(false)	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_Delete_RecordRefLock_FilterOnTheRow
 company of a lock with a filter	the buffer's	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_ModifyFalse_RecordRefLock_FilterOnTheRow
 company of a lock with a filter	another	corpus-pr3139:"REC RefLs Tests"/ModifyFalse_OtherCompany_RecordRefLock_Filter
+filter	in group -1	corpus-pr3148:"REC RefLx Tests"/ModifyFalse_GroupMinusOneOne_Found
+locks through one RecordRef	one	corpus-pr3148:"REC RefLx Tests"/ModifyFalse_Repeated_One
+locks through one RecordRef	two	corpus-pr3148:"REC RefLx Tests"/ModifyFalse_Repeated_TwoKept
+locks through one RecordRef	three	corpus-pr3148:"REC RefLx Tests"/ModifyFalse_Repeated_ThreeArguments
+locks through one RecordRef	five	corpus-pr3148:"REC RefLx Tests"/ModifyFalse_Repeated_FiveChanged
+filter between two locks	kept	corpus-pr3148:"REC RefLx Tests"/ModifyFalse_Repeated_TwoKept
+filter between two locks	changed	corpus-pr3148:"REC RefLx Tests"/ModifyFalse_Repeated_TwoChanged
+filter between two locks	set	corpus-pr3148:"REC RefLx Tests"/ModifyFalse_Repeated_TwoAdded
+filter between two locks	cleared	corpus-pr3148:"REC RefLx Tests"/ModifyFalse_Repeated_TwoCleared
+chain with a lock in another company	F1	corpus-pr3148:"REC RefLx Tests"/Company_F1
+chain with a lock in another company	F2	corpus-pr3148:"REC RefLx Tests"/Company_F2
+chain with a lock in another company	F3	corpus-pr3148:"REC RefLx Tests"/Company_F3
+chain with a lock in another company	F4	corpus-pr3148:"REC RefLx Tests"/Company_F4
+chain with a lock in another company	F5	corpus-pr3148:"REC RefLx Tests"/Company_F5
+chain with a lock in another company	F6	corpus-pr3148:"REC RefLx Tests"/Company_F6_SideFilter
+chain with a lock in another company	buffer of another company	corpus-pr3148:"REC RefLx Tests"/Company_OtherCompanyBuffer
