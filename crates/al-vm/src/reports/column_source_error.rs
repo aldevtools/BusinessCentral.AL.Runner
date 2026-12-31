@@ -148,18 +148,11 @@ enum Ext {
 }
 
 /// Whether evaluating `e` only reads constants and places, so that no test can see whether it ran.
-fn reads_only(e: &ir::Expr) -> bool {
-    fn place(p: &ir::Place) -> bool {
-        use ir::Place;
-        match p {
-            Place::Local(_) | Place::Global(_) | Place::BaseGlobal(_) | Place::ExtGlobal(..) => true,
-            Place::RecGlobal(p, ..) | Place::Field(p, _) => place(p),
-            Place::Index(p, at) => place(p) && at.iter().all(reads_only),
-        }
-    }
+/// Narrower than [`crate::effects::reads_only`]: an operator or a builtin can raise an error.
+fn constant_or_place(e: &ir::Expr) -> bool {
     match e.unconverted() {
         ir::Expr::Const(_) => true,
-        ir::Expr::Load(p) => place(p),
+        ir::Expr::Load(p) => crate::effects::place_reads_only(p, constant_or_place),
         _ => false,
     }
 }
@@ -309,7 +302,7 @@ impl Session {
         }
         let silent = self.engine.program.objects[object].routines[format]
             .body
-            .read(|stmts| matches!(stmts, [ir::Stmt::Exit(Some(e))] if reads_only(e)));
+            .read(|stmts| matches!(stmts, [ir::Stmt::Exit(Some(e))] if constant_or_place(e)));
         if !silent {
             assume(Assumption::ReportColumnFormatProcedure);
         }

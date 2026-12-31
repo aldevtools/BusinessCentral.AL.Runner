@@ -8,8 +8,8 @@
 //! Every other consumer of the dataset keeps the read right after `OnAfterGetRecord`.
 
 use super::*;
+use crate::effects::reads_only;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::builtin_id::ids;
 use al_builtins::native::AlError;
 
 /// A row that is open but whose `DataItem` element is not written yet.
@@ -25,48 +25,10 @@ pub(crate) struct Waiting {
     code_ran: bool,
 }
 
-/// Whether reading `e` runs no AL code and changes nothing: variables, fields, constants, operators and `Format` over them.
-fn read_twice(e: &ir::Expr) -> bool {
-    use ir::Expr as E;
-    match e {
-        E::Const(_) => true,
-        E::Load(p) => place_read_twice(p),
-        E::Unary(_, a) | E::Convert(_, a) | E::FieldOf(a, _) => read_twice(a),
-        E::Binary(_, a, b) => read_twice(a) && read_twice(b),
-        // The builtins that only read. Base report columns use them (a caption, a filter text, the company's name).
-        E::Builtin { id, receiver, args, .. }
-            if [
-                ids::SYSTEM_FORMAT_1,
-                ids::SYSTEM_FORMAT_2,
-                ids::TEXT_STRSUBSTNO_1,
-                ids::RECORD_FIELDCAPTION_1,
-                ids::RECORD_GETFILTERS_1,
-                ids::COMPANYPROPERTY_DISPLAYNAME_1,
-            ]
-            .contains(id) =>
-        {
-            receiver.iter().map(|r| &**r).chain(args).all(|a| match a {
-                ir::Arg::Value(e) => read_twice(e),
-                ir::Arg::Ref(p) => place_read_twice(p),
-            })
-        }
-        _ => false,
-    }
-}
-
 /// Whether the late read of a waiting row raises this error of a source without a procedure call as the column's error,
 /// as BC does: a division by zero and an array index out of range (assumption `report-parent-columns-read-late`).
 pub(super) fn late_read_error_measured(e: &AlError) -> bool {
     matches!(e.code.as_str(), "AL:DivideByZero" | "IndexOutOfBounds")
-}
-
-fn place_read_twice(p: &ir::Place) -> bool {
-    use ir::Place as P;
-    match p {
-        P::Local(_) | P::Global(_) | P::BaseGlobal(_) | P::ExtGlobal(..) => true,
-        P::RecGlobal(a, ..) | P::Field(a, _) => place_read_twice(a),
-        P::Index(a, index) => place_read_twice(a) && index.iter().all(read_twice),
-    }
 }
 
 /// Whether the columns of a row of `r` wait in a dataset that lets them (`Dataset::columns_late`): a report without
@@ -140,7 +102,7 @@ impl Session {
         };
         let body = self.engine.program.objects[object].routines[routine].body.stmts();
         let mut stmts = body.as_slice().iter().filter(|s| !matches!(s, ir::Stmt::Pos(_)));
-        matches!((stmts.next(), stmts.next()), (Some(ir::Stmt::Exit(Some(e))), None) if read_twice(e))
+        matches!((stmts.next(), stmts.next()), (Some(ir::Stmt::Exit(Some(e))), None) if reads_only(e))
     }
 
     /// AL code of a data item is about to run: every waiting row is above it. A column that was not read yet now runs
