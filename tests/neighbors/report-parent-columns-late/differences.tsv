@@ -1,0 +1,20 @@
+# The 16 measured cells of the corpus PR 3142 report tests; N1 and N2 differ only in the flag.
+# key	entry
+NB Tree Tests::D1OnlyIfDetail	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::R0IssueRepro	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T01Child2	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T02Child0	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T03Child1	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T04SkipFirst	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T05SkipAll	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T06BreakFirst	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T07BreakPre	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T08Grandchild	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T09Siblings	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T10OnlySecondSibling	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T11TwoParents	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T12SkipAllThenSibling	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T13SkipSecond	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::T14BreakSecond	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Tree Tests::N1QuitInChild	SKIPPED ASSUMED report-parent-columns-read-late CurrReport.Quit during a SaveAs
+NB Tree Tests::N2ErrorInChild	ASSUMED ran-after-refused-step,report-parent-columns-read-late

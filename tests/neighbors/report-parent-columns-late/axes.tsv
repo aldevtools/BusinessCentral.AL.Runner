@@ -1,0 +1,16 @@
+# gate: al-vm/src/reports/late_columns.rs, served_save and waits
+save call	rule
+save format	cells	Xml
+save target	cells	stream
+request parameters	cells	empty
+RecordRef	cells	none
+report extensions	cells	none
+nested data items	cells	present
+nested item columns	cells	all have columns
+nested PrintOnlyIfDetail	cells	false
+parent PrintOnlyIfDetail	rule
+first child outcome	rule
+later sibling	rule
+nesting depth	no-shape	depth is never a shape (CLAUDE.md rule 3)
+parent records	no-shape	the rule applies to each parent record by itself; the gate does not read the number
+column source	rule

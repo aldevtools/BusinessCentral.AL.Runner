@@ -1,0 +1,28 @@
+# axis	value	cell
+save call	report variable SaveAs	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+save call	Report.SaveAs	corpus-pr3142:"PCol Tests"/D1PrintOnlyIfDetailReadsParentAtFirstChildRow
+save format	Xml	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+save target	stream	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+request parameters	empty	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+RecordRef	none	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+report extensions	none	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+nested data items	present	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+nested item columns	all have columns	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+nested PrintOnlyIfDetail	false	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+parent PrintOnlyIfDetail	false	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+parent PrintOnlyIfDetail	true	corpus-pr3142:"PCol Tests"/D1PrintOnlyIfDetailReadsParentAtFirstChildRow
+first child outcome	writes a record	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+first child outcome	no records	corpus-pr3142:"PCol Tests"/T02ChildWithoutRecordsReadsParentAfterItsOnPreDataItem
+first child outcome	skips the first	corpus-pr3142:"PCol Tests"/T04FirstChildRowSkipped
+first child outcome	skips all	corpus-pr3142:"PCol Tests"/T05AllChildRowsSkippedReadsParentAfterChildOnPostDataItem
+first child outcome	breaks at the first	corpus-pr3142:"PCol Tests"/T06BreakAtFirstChildRow
+first child outcome	breaks in OnPreDataItem	corpus-pr3142:"PCol Tests"/T07BreakInChildOnPreDataItem
+later sibling	none	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+later sibling	present	corpus-pr3142:"PCol Tests"/T09LaterSiblingDoesNotChangeParent
+nesting depth	2	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+nesting depth	3	corpus-pr3142:"PCol Tests"/T08GrandchildRowsReadParentAndChildAtFirstGrandchild
+parent records	1	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+parent records	2	corpus-pr3142:"PCol Tests"/T11TwoParentsCallColumnFunctionOncePerParent
+column source	variable	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+column source	function	corpus-pr3142:"PCol Tests"/T11TwoParentsCallColumnFunctionOncePerParent
+column source	Blob and Media of a record variable	corpus-pr3142:"PCol Tests"/T15BlobAndMediaColumnsOfParentReadAtFirstChildRow
