@@ -5,18 +5,25 @@
 //! `navigate_settled`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// `TestField.DrillDown`, `AssistEdit` and `Lookup` ([`Self::control_navigate`]); after a DrillDown, on a list whose ModifyAllowed is false, what the drill-down's code did to the current row:
-    /// - it stored the row itself (`Rec.Modify` in code): the client holds the stored row, so a later First shows it, Next moves
-    ///   on and Close raises nothing (Y61ModifyDeniedSave.al:164 G617a_Temp_NotEditable_DrillDownModify_ThenFirst `first shown` =
-    ///   `A/9`, `next shown` = `B/1`, a non-editable list over a temporary table);
+    /// - it stored the row itself (`Rec.Modify` in code): a later First shows the stored row and Next moves on
+    ///   (Y61ModifyDeniedSave.al:164 G617a_Temp_NotEditable_DrillDownModify_ThenFirst `first shown` = `A/9`, `next shown` =
+    ///   `B/1`, a non-editable list over a temporary table). Close raises nothing after that move only: on the changed row
+    ///   itself BC records `Page cannot be saved.` on a page with Editable = false and raises it on an editable one
+    ///   (corpus-pr3164:"LT CR Control Row Tests"/Q09_Modify_Close, Q06_Modify_Close), which is not built;
     /// - it changed the row without storing it: BC leaves the change on the page and records `Page cannot be saved.` as the last
     ///   error at a later step without raising it (:203 G617a_Temp_NotEditable_DrillDownAssign_ThenFirst); that is not built and
     ///   refused.
     pub(super) fn navigate_settled(&mut self, st: &St, idx: usize, m: PageMethod) -> Result<Value, Signal> {
+        let before = self.row_before_trigger(st);
         let r = self.control_navigate(st, idx, m)?;
+        if let Some(before) = &before {
+            self.hold_changed_row(st, before)?;
+        }
         if m != PageMethod::DrillDown {
             return Ok(r);
         }
@@ -39,6 +46,17 @@ impl Session {
         if Self::same_values(&st.borrow().window[at].stored, &rec.borrow().fields)
             || self.row_stored_as_shown(st, &rec)?
         {
+            return Ok(r);
+        }
+        // Only a Blob keeps the comparison above from answering: the trigger changed nothing and the stored row is the one read.
+        let read = st.borrow().window[at].stored.clone();
+        if before.is_some_and(|b| !self.trigger_changed_row(st, &b))
+            && Self::same_but_unwritten_blobs(&rec.borrow().fields, &read)
+            && self
+                .stored_row(&rec)?
+                .is_some_and(|stored| Self::same_but_unwritten_blobs(&stored, &read))
+        {
+            assume(Assumption::PageKeepsRowOfControlTrigger);
             return Ok(r);
         }
         unsupported(
