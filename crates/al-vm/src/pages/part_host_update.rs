@@ -180,7 +180,7 @@ impl Session {
 
     /// Whether `child` is a linked ListPart on a stored row of its view other than the first, within a window, and the view
     /// and its row: `None` when it is not (it then reads as before).
-    fn part_on_later_row(&mut self, child: &St) -> Result<Option<LaterRow>, Signal> {
+    pub(super) fn part_on_later_row(&mut self, child: &St) -> Result<Option<LaterRow>, Signal> {
         if !child.borrow().open || !self.has_source(child) || !self.is_list(child) {
             return Ok(None);
         }

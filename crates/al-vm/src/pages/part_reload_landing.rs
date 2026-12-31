@@ -103,6 +103,19 @@ impl Session {
         }
     }
 
+    /// The host moved and the link of `child` names no field of the host, only `const()` values: the part keeps its line and
+    /// reads nothing. Measured on a later line; a part on its first line reads as a part that opens.
+    pub(super) fn part_stays_over_host_move(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let by_const = (page_of(&engine, host).controls[control].part_link.as_ref())
+            .is_some_and(|l| l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Filter(..))));
+        if self.host_move_running.is_none() || !by_const || self.part_on_later_row(child)?.is_none() {
+            return Ok(false);
+        }
+        assume(Assumption::SubformKeepsShownLine);
+        Ok(true)
+    }
+
     /// After an action the host reads its row twice; between the two reads a linked part reads
     /// - with OnAfterGetRecord and OnAfterGetCurrRecord, when the action deleted its shown line: the line it shows instead, twice,
     ///   then OnAfterGetCurrRecord (`RD1 r10 r10 c10 RD1 CD1`), and it holds that line from then on;
