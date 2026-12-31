@@ -90,9 +90,20 @@ enum LineNow {
 }
 
 impl Session {
+    /// The key linked ListPart `child` holds, as [`Session::part_line`]. A part with OnAfterGetCurrRecord alone is served only
+    /// for the load after a failed action (`part_load_after_error.rs`).
+    pub(super) fn part_held_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
+        let only_curr_record =
+            self.declares(child, "onaftergetcurrrecord") && !self.declares(child, "onaftergetrecord");
+        if only_curr_record && !child.borrow().link_lost_to_error {
+            return Ok(None);
+        }
+        self.part_line(host, control, child)
+    }
+
     /// The key linked ListPart `child` holds: its row, or the blank line of its empty view. `None` for a part the rule is not
     /// measured for (its own OnFindRecord or OnNextRecord, a line being typed, a row its OnOpenPage left Rec on).
-    pub(super) fn part_held_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
+    fn part_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
         let engine = self.engine();
         let linked = page_of(&engine, host).controls[control]
             .part_link
@@ -143,7 +154,6 @@ impl Session {
             || !measured_view
             || !self.top_level_document_host(host)
             || !self.is_list(child)
-            || self.declares(child, "onaftergetcurrrecord") && !self.declares(child, "onaftergetrecord")
             || self.declares(child, "onfindrecord")
             || self.declares(child, "onnextrecord")
             || self.moved_rec_part_kept(child)?
@@ -251,7 +261,7 @@ impl Session {
     pub(super) fn note_links_saved_before_action(&mut self, host: &St) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
         for (control, child) in &parts {
-            if self.part_held_line(host, *control, child)?.is_some() {
+            if self.part_line(host, *control, child)?.is_some() {
                 let changed = self.link_changed(host, *control, child)?;
                 child.borrow_mut().link_saved_before_action = changed;
             }
@@ -497,12 +507,11 @@ impl Session {
     ) -> Result<bool, Signal> {
         // A part without OnAfterGetCurrRecord in which the test moved does not land from the shown line: BC 28 lands from the
         // row it read, not from the one the test moved to (lines 10, 20, 30, on 20: 15 among 15, 25, 35, with
-        // OnAfterGetRecord and with no row trigger; a local observation, not a corpus case). Main's answer stays.
+        // OnAfterGetRecord and with no row trigger; a local observation, not a corpus case). Main's answer stays. That is a move
+        // of the host: a link the save before an action changed finds from the shown line (from 200: 250 among 150, 250, 350).
         let curr_record = self.declares(child, "onaftergetcurrrecord");
-        if host_moved
-            && (matches!(held.last_read, LastRowRead::PassedBy)
-                || matches!(held.last_read, LastRowRead::TestMoved) && !curr_record)
-        {
+        let test_moved = matches!(held.last_read, LastRowRead::TestMoved) && self.host_move_running.is_some();
+        if host_moved && (matches!(held.last_read, LastRowRead::PassedBy) || test_moved && !curr_record) {
             return Ok(false);
         }
         let rec = self.page_rec(child);

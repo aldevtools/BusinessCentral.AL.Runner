@@ -113,6 +113,10 @@ impl Session {
             .and_then(|()| self.page_action_event(st, "onafteractionevent", element));
         match run {
             Err(Signal::Error(mut e)) => {
+                // As after an OnAction that ends with Error('').
+                if part_served && e.message.is_empty() {
+                    self.load_parts_after_action(st, true)?;
+                }
                 e.code = action_error_code(&e.code, &e.message);
                 Err(Signal::Error(e))
             }
