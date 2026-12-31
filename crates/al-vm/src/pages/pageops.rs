@@ -724,7 +724,7 @@ impl Session {
                         false
                     }
                     (PageMethod::New, _) => {
-                        self.sync_parts_after_new(st, new_from_row)?;
+                        self.parts_after_host_new(st, new_from_row)?;
                         false
                     }
                     _ => {
@@ -1316,7 +1316,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
-                self.new_as_host(st)
+                self.within_host_new(st, |s| s.filter_line_new(st))
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;

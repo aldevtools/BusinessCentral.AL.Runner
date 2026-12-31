@@ -5,7 +5,7 @@
 //! part, a read of a part control. Reads of the host and Close leave it owed. How often the round runs is not decided here:
 //! the part is linked afresh (`sync_part`) and `land_on_part_open_line_runs` or the view landing counts, as at the open.
 //!
-//! One fact, `PageState::owed_round` of the part, set by `new_as_host` and cleared by every refill (`sync_part`).
+//! One fact, `PageState::owed_round` of the part, set by `parts_after_host_new` and cleared by every refill (`sync_part`).
 
 use super::*;
 use crate::pages::parts::LINK_GROUP;
@@ -68,12 +68,22 @@ impl Session {
         st.borrow_mut().owed_round = OwedRound::RoundRefused;
     }
 
-    /// `TestPage.New()` of page `st`: afterwards each measured part without a row owes its round and its Rec is blank.
-    pub(in crate::pages) fn new_as_host(&mut self, st: &St) -> Result<Value, Signal> {
+    /// Runs `step` of `TestPage.New()` on page `st` (the new line itself, or the refill of the parts): no part trigger runs.
+    pub(in crate::pages) fn within_host_new<T>(
+        &mut self,
+        st: &St,
+        step: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
         let before = std::mem::replace(&mut st.borrow_mut().new_saving, true);
-        let r = self.filter_line_new(st);
+        let r = step(self);
         st.borrow_mut().new_saving = before;
-        let answer = r?;
+        r
+    }
+
+    /// The refill of the parts after `New()` of host `st`. Then each measured part without a row owes its round and its Rec
+    /// is blank.
+    pub(in crate::pages) fn parts_after_host_new(&mut self, st: &St, from_row: bool) -> Result<(), Signal> {
+        self.within_host_new(st, |s| s.sync_parts_after_new(st, from_row))?;
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
         for part in parts {
             if part.borrow().cursor == Cursor::Row || !self.has_source(&part) || !self.on_line_of_host_new(&part) {
@@ -89,7 +99,7 @@ impl Session {
             let blank = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = blank;
         }
-        Ok(answer)
+        Ok(())
     }
 
     /// Whether code of the part can see that the round is missing where `New()` went on without this module. A part with

@@ -1435,7 +1435,7 @@ pub struct PageState {
     pub row_handed: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
     pub new_by_call: bool,
-    /// Set while `TestPage.New()` of this page runs (`Session::new_as_host`).
+    /// Set while `TestPage.New()` of this page runs (`Session::within_host_new`).
     pub new_saving: bool,
     /// A part: the blank round it owes since the `New()` of its host (`open/owed_round.rs`).
     pub owed_round: crate::pages::open::OwedRound,
