@@ -1,0 +1,2 @@
+# one session for both test codeunits
+--strict-order

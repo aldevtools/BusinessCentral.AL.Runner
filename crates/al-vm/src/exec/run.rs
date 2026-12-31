@@ -1573,15 +1573,20 @@ impl Session {
                     return r;
                 }
             }
-            return self.vm_class_call(
-                site.id,
-                site.class,
-                recv,
-                site.receiver_arg.as_ref(),
-                values,
-                site.ret_used,
-                f,
-            );
+            let modal = match (&recv, &site.receiver_arg) {
+                (Some(Value::Codeunit(old)), Some(ir::Arg::Ref(place)))
+                    if site.id == al_builtins::builtin_id::ids::REPORT_RUNMODAL_1 =>
+                {
+                    Some((old.clone(), place))
+                }
+                _ => None,
+            };
+            let receiver = site.receiver_arg.as_ref();
+            let r = self.vm_class_call(site.id, site.class, recv, receiver, values, site.ret_used, f);
+            return match modal {
+                Some((old, place)) => self.report_after_run_modal(r, &old, place, f),
+                None => r,
+            };
         }
         let Some(mut native) = site.native else {
             return Err(Signal::unsupported(format!("builtin {}", site.id)));
