@@ -237,11 +237,11 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/action_save.rs`: Client saves around a page action. Entry: `client_saves_after_action`.
 - `pages/close_without_row.rs`: Page close without a row. Entry: `close_without_row`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
-- `pages/filter_new_line/client_list.rs`: List moves after SaveRecord alone. Entry: `list_move`.
-- `pages/filter_new_line/opened_row.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
-- `pages/request_binding.rs`: Variable behind a request page control. Entry: `request_bound_type`.
-- `page_held_bindings.rs`: Manual bindings in page globals (issue 6924). Entry: `note_page_instance`.
-- `dotnet/` (36 files): `DotNet` calls (ADR-014). Entry: `DotNetConfig`.
+- `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
+- `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
+- `pages/request_binding.rs`: Request control variable. Entry: `request_bound_type`.
+- `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
+- `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id shapes. Entry: `Registry`.
