@@ -1,0 +1,12 @@
+# key	entry
+# corpus PR 3173 ("LT CDD Tests") and 3176 ("LT CLV Tests", "LT CPH Tests"); main refused or failed these.
+N12785 Tests::Card_ActivateOutside_Close	ASSUMED run-object-create-onto-view (corpus PR 3173)
+N12785 Tests::Card_SetValueWithOnValidateOutside_Close	ASSUMED run-object-create-onto-view (corpus PR 3173)
+N12785 Tests::DocSet_Open	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3176)
+N12785 Tests::DocSet_SetInfoLinked	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3176)
+N12785 Tests::DocSet_SetUnlinked	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3176)
+N12785 Tests::Document_ActivateAndRead	ASSUMED run-object-create-onto-view,run-page-action-open-reads (corpus PR 3173)
+N12785 Tests::Document_Open	ASSUMED run-object-create-onto-view,run-page-action-open-reads (corpus PR 3173)
+N12785 Tests::Document_SetLinked	ASSUMED run-object-create-onto-view,run-page-action-open-reads (corpus PR 3173)
+N12785 Tests::FullHost	ASSUMED run-object-create-onto-view (corpus PR 3173)
+N12785 Tests::OpenViewHost	ASSUMED run-object-create-onto-view (corpus PR 3173)
