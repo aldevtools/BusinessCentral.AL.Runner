@@ -40,7 +40,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `array_builtins.rs`: CompressArray and CopyArray. Entry: `compress_array`.
 - `catalog.rs`: Generating the signature catalog from the docs scrape.
-- `collation.rs`: Text order of the AL operators and of the database (keys, range filters, queries). Entry: `compare`, `text_key_order`.
+- `collation.rs`: Text order of AL operators and database (keys, ranges, queries). Entry: `compare`, `text_key_order`.
 - `collections.rs`: List and Dictionary methods.
 - `describe.rs`: How a value or type reads in a refusal reason… Entry: `Describe`.
 - `refusal.rs`: Refusals as key and text. Entry: `Refusal`.
