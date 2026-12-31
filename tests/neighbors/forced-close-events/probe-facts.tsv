@@ -1,25 +1,25 @@
 # axis	value	cell
-page type	Card	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-page type	Document	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Doc_Edit_Only_Delete
-own close triggers	yes	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-own close triggers	no	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_CardBare_Edit_Only_Delete
-open mode	OpenEdit	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-open mode	OpenView	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_View_Only_Delete
-open mode	Run	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Run_Only_Delete
-open mode	RunModal	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Modal_Only_Delete
-row deleted	true	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-RowCount	1	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-RowCount	2	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_First_Delete
-deleted row	first	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_First_Delete
-deleted row	last	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Last_Delete
-deleted row	only	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-CurrPage.Update	yes	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_DeleteUpdate
-CurrPage.Update	no	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-AllowClose	true	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-AllowClose	false	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_Veto
-subscriber	listens	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-source record	database	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-extension close triggers	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-parts	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-find triggers	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
-subscriber error	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete
+page type	Card	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+page type	Document	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Doc_Edit_Only_Delete_RaisesBothEvents
+own close triggers	yes	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+own close triggers	no	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_CardBare_Edit_Only_Delete_RaisesBothEvents
+open mode	OpenEdit	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+open mode	OpenView	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_View_Only_Delete_RaisesBothEvents
+open mode	Run	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Run_Only_Delete_RaisesBothEvents
+open mode	RunModal	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Modal_Only_Delete_RaisesBothEvents
+row deleted	true	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+RowCount	1	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+RowCount	2	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_First_Delete_RaisesBothEvents
+deleted row	first	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_First_Delete_RaisesBothEvents
+deleted row	last	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Last_Delete_RaisesBothEvents
+deleted row	only	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+CurrPage.Update	yes	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_DeleteUpdate_RaisesBothEvents
+CurrPage.Update	no	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+AllowClose	true	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+AllowClose	false	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_Veto_NoClosePageEvent
+subscriber	listens	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+source record	database	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+extension close triggers	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+parts	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+find triggers	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+subscriber error	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
