@@ -1,0 +1,42 @@
+# gate: al-vm/src/pages/filter_new_line/opened_row.rs, opened_row_filter and opened_row_served
+move	rule
+rows in the view	cells	1|2|3|5|21|22|30|31|40|41|55|60|19|20|25|42|63
+same value set first	rule
+SaveValues	rule
+DelayedInsert	rule
+row triggers	cells	OnNewRecord+OnAfterGetRecord|OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord|OnNewRecord+OnAfterGetCurrRecord|OnAfterGetRecord|OnAfterGetRecord+OnAfterGetCurrRecord|OnNewRecord|none
+save calls	cells	Update(false)|Update(true)|SaveRecord+Update(false)
+open mode	cells	edit|view
+opened on	cells	first|GoToKey|later row
+source	rule
+page type	cells	List|Worksheet
+filter value	cells	single value|alternatives|range|comparison|wildcard|none
+filtered field	cells	outside the primary key|only key field|second of three key fields
+filter change	cells	same fields|added|removed on the view without rows|changed|removed
+Blob field of the row	rule
+filter group	cells	0|2|4|10
+save calls on the modal sheet	cells	Update(false)
+key order	cells	ascending primary key
+SourceTableView	cells	none
+AutoSplitKey	cells	false
+InsertAllowed	cells	true|false
+part	cells	no
+modal	cells	no|yes
+OnFindRecord and OnNextRecord	cells	none
+row triggers of others	cells	none
+row trigger reads xRec	cells	no
+OnValidate writes the page table	cells	no
+row the OnValidate inserts	no-shape	an OnValidate that writes the page table keeps main's answer (al-runner issue 12704)
+rows of the view when the fill of the open ends	cells	20|21
+the filter drops the row the page stands on	cells	end shown|end not shown
+Editable	cells	true|false|CurrPage.Editable := true|CurrPage.Editable := false|Editable(true) on the page variable
+move after the filter	no-shape	on a kept row main answers it; after the page left its row only a value read, a control property, an action, Close and a SetValue on the view without rows are answered
+page handle	rule
+table at the open	cells	empty
+close triggers of a modal sheet	cells	none
+read showed the page the end of its view	cells	shown|not shown
+GoToKey calls before the filter	cells	one|two|three
+rows above the row in the view before	cells	0|16 or 17|18
+rows above the row, a full load after it	cells	5|6 or more
+last call before the platform close	cells	action|SetValue
+rows of a modal sheet at the platform close	cells	2|14|60
