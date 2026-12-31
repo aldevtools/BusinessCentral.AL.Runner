@@ -270,7 +270,7 @@ impl Session {
         let parts = st.borrow().parts.clone();
         let only_part = parts.len() == 1 && st.borrow().hidden_parts.is_empty();
         for (control, child) in &parts {
-            child.borrow_mut().read_before_host_action = false;
+            child.borrow_mut().line_before_action = LineBeforeAction::Unread;
             // Only a part whose line the rule serves: another part keeps main's reads.
             if self.declares_only_after_get_record(child)
                 && self.part_held_line(st, *control, child)?.is_some()
@@ -280,8 +280,9 @@ impl Session {
                 // what the action does later cannot change it.
                 let pinned =
                     on_action && only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
-                let read = self.read_later_part_row(child, pinned)?;
-                child.borrow_mut().read_before_host_action = read;
+                if self.read_later_part_row(child, pinned)? {
+                    child.borrow_mut().line_before_action = LineBeforeAction::Read;
+                }
             }
         }
         Ok(())
@@ -303,6 +304,21 @@ impl Session {
         Ok(true)
     }
 
+    /// The trigger of a host action ended with error `e`: its refresh is off. After an error with a text a part that read its
+    /// line reads as without the Update (assumed, r6 cell TA_o_up_x_3_2_w), unless the save before the action changed its link.
+    pub(super) fn action_trigger_failed(st: &St, e: &Signal) {
+        st.borrow_mut().refresh.cancel();
+        if !matches!(e, Signal::Error(e) if !e.message.is_empty()) {
+            return;
+        }
+        for (_, child) in &st.borrow().parts {
+            let mut c = child.borrow_mut();
+            if c.line_before_action == LineBeforeAction::UpdateAsked && c.link_saved_before_action.is_none() {
+                c.line_before_action = LineBeforeAction::Read;
+            }
+        }
+    }
+
     /// `CurrPage.Update` inside a host action while a part stands on a later row that the action did not read first
     /// (`read_later_part_rows_before_action`): refused.
     pub(super) fn refuse_update_in_action(&mut self, st: &St) -> Result<(), Signal> {
@@ -314,17 +330,31 @@ impl Session {
             // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
             // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
-            if self.declares_only_after_get_record(child)
-                && self.part_on_later_row(child)?.is_some()
-                && !child.borrow().read_before_host_action
-            {
-                return unsupported(
-                    "CurrPage.Update in a host action while a part stands on a row other than its first (BC reads the part before the action runs; not modelled)",
-                );
+            if self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some() {
+                if child.borrow().line_before_action == LineBeforeAction::Unread {
+                    return unsupported(UPDATE_IN_ACTION);
+                }
+                child.borrow_mut().line_before_action = LineBeforeAction::UpdateAsked;
             }
         }
         Ok(())
     }
+}
+
+/// Why an Update in a host action is refused.
+pub(super) const UPDATE_IN_ACTION: &str = "CurrPage.Update in a host action while a part stands on a row other than its first (BC reads the part before the action runs; not modelled)";
+
+/// What a part did with the later row it stands on for the host action that runs now (`PageState::line_before_action`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum LineBeforeAction {
+    /// It did not read the row.
+    #[default]
+    Unread,
+    /// It read the row before the action, so `CurrPage.Update` in the action is served.
+    Read,
+    /// The action then called `CurrPage.Update`. Refused when an error ends the action ([`Session::host_action_ended`]) or
+    /// when the part needs a further load ([`Session::land_part_from_held_line`]): BC reads other rows there.
+    UpdateAsked,
 }
 
 /// An attempt stays spent on failure or on a second write. Only a completed Value assignment

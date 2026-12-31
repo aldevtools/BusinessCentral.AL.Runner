@@ -857,7 +857,7 @@ impl Session {
             s.gone_new_line_settled = false;
             std::mem::take(&mut s.marked_rows_held)
         };
-        self.host_action_ended(st, matches!(&r, Err(Signal::Error(e)) if !e.message.is_empty()));
+        let r = self.host_action_ended(st, r);
         // Pinned by corpus:"LT SU Refill Key Tests" UD_NameKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_NameKeyWithPart_ActionAfterRowLostFlag, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `marked-again-with-part`).
         // An action that turned MarkedOnly on for a list with row triggers: the moves after it walk only the marked rows
         // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark `goto 3`). With
@@ -1223,7 +1223,7 @@ impl Session {
             if matches!(&r, Err(Signal::Error(e)) if e.message.is_empty()) {
                 self.load_parts_after_action(st, true)?;
             }
-            r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
+            r.inspect_err(|e| Self::action_trigger_failed(st, e))?;
             self.page_code_ran(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
                 self.land_empty_tree_part_after_action(st)?;

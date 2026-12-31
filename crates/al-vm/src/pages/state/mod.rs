@@ -552,9 +552,9 @@ pub struct PageState {
     pub chain_refill: ChainRefill,
     /// The part does not read again when Close inserts its new host row (`draft.rs` `quiet_parts_at_new_host_close`).
     pub quiet_at_close: bool,
-    /// The part read its line before the host action that runs now, so `CurrPage.Update` in that action is served
+    /// Whether the part read its line before the host action that runs now, and whether that action called `CurrPage.Update`
     /// (`part_host_update.rs`); cleared as the action ends.
-    pub read_before_host_action: bool,
+    pub line_before_action: super::part_host_update::LineBeforeAction,
     /// The save of an unsaved edit before an action that runs a trigger refreshes this page: a part that keeps its line reads
     /// nothing then (`part_reload_landing.rs` `part_stays_over_action_save`).
     pub saving_before_action: bool,

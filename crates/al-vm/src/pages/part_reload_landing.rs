@@ -14,6 +14,7 @@
 //! A part linked by const() values alone keeps a later line over a host move and reads nothing
 //! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
 
+use super::part_host_update::{LineBeforeAction, UPDATE_IN_ACTION};
 use super::parts::LINK_GROUP;
 use super::*;
 use crate::state::TxWriteKind;
@@ -199,13 +200,23 @@ impl Session {
         Ok(())
     }
 
-    /// The host action ended; `failed`: with an error that has a text.
-    pub(super) fn host_action_ended(&self, host: &St, failed: bool) {
+    /// The host action ended with `r`, which is its answer unless an error ended it after a `CurrPage.Update` in a shape where BC
+    /// reads other rows (`LineBeforeAction::UpdateAsked`): refused, as on main.
+    pub(super) fn host_action_ended(&self, host: &St, r: Result<Value, Signal>) -> Result<Value, Signal> {
+        let error = match &r {
+            Err(Signal::Error(e)) => Some(!e.message.is_empty()),
+            _ => None,
+        };
+        let mut unserved = false;
         for (_, child) in &host.borrow().parts {
             let mut c = child.borrow_mut();
-            c.read_before_host_action = false;
-            c.link_lost_to_error = c.link_saved_before_action.take().is_some() && failed;
+            unserved |= std::mem::take(&mut c.line_before_action) == LineBeforeAction::UpdateAsked && error.is_some();
+            c.link_lost_to_error = c.link_saved_before_action.take().is_some() && error == Some(true);
         }
+        if unserved {
+            return unsupported(UPDATE_IN_ACTION);
+        }
+        r
     }
 
     /// Whether the rows of part record `rec` were read with the link filters `fresh` on `fields`.
@@ -518,6 +529,9 @@ impl Session {
         // A reload that needs a further load, of the lines above or of the line and those below it, is not served: main's
         // answer stays. How many loads such a part reads depends on the lines it held before.
         if exceeds_a_load(at) || exceeds_a_load(rows.len() - at) {
+            if child.borrow().line_before_action == LineBeforeAction::UpdateAsked {
+                return unsupported(UPDATE_IN_ACTION);
+            }
             return Ok(false);
         }
         // With OnAfterGetRecord alone the line shown instead of a deleted one is read once more, before the walk

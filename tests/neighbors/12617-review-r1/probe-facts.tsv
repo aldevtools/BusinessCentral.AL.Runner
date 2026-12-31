@@ -73,6 +73,15 @@ host move	page filter, part with both row triggers	corpus-pr3123:"LT SL Saved Te
 sibling	Provider part, same link, descending	corpus-pr3123:"LT SL Saved Tests"/C_s2_d1_same
 host move	test walks past a row with a range test filter	NOT MEASURED in the corpus: local probe cell kRng_pre_goto, not served: main answer (issue 12665)
 host move	walks past a row with a page range	NOT MEASURED not served: main's answer (issue 12665)
-host edit	no action of the open page began with an unsaved edit	corpus-pr3123:"LT SL Subform Line Tests"/Action_Document_Line2Of3_KeepsLine
-host edit	an action of the open page began with an unsaved edit	NOT MEASURED in the corpus: local BC cells of round 9 (RWork_HG_P_N) differ, not served: main answer (issue 12745)
-action effect	action on a host without an unsaved edit ends with an error	NOT MEASURED in the corpus: local BC probe 12651 round 6: the read before the action is served, the rest is main answer
+host edit	no unsaved edit as the action begins	corpus-pr3123:"LT SL Subform Line Tests"/Action_Document_Line2Of3_KeepsLine
+host edit	unsaved edit, link unchanged	corpus-pr3123:"LT SL Saved Tests"/B_2_unrel
+host edit	unsaved edit, link changed	corpus-pr3123:"LT SL Action Tests"/BB_m_ok_x_3_2_w
+action end	no error	corpus-pr3123:"LT SL Action Tests"/BB_m_ok_x_3_2_w
+action end	Error('') after a save that changed the link	corpus-pr3123:"LT SL Action Tests"/BB_m_ee_x_3_2_w
+action end	error after a save that changed the link	corpus-pr3123:"LT SL Action Tests"/BA_m_er_x_3_2_w
+action end	error after a Commit	corpus-pr3123:"LT SL Action Tests"/BA_m_er_cx_3_2_w
+action end	reading the Provider part after the error	corpus-pr3123:"LT SL Action Tests"/PA_m_er_x_3_2_w
+action end	a test move in the part after an error that followed a Commit	NOT MEASURED in the corpus: local BC cells of round 6, served as open in corpus PR 3123
+action end	error after CurrPage.Update, link changed	NOT MEASURED in the corpus: local BC cell TA_m_up_x_3_2_w differs, main refuses, kept (issue 12745)
+action end	error in the refresh after CurrPage.Update	NOT MEASURED in the corpus: local BC cells of round 9 (RWorkUpd_HG_P_N) differ, main refuses, kept (issue 12745)
+action effect	CurrPage.Update and more lines than one load	NOT MEASURED in the corpus: local BC cell A_a1_b2_gb19_ctl differs, main refuses, kept (issue 12668)
