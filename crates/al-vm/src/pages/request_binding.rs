@@ -50,7 +50,10 @@ impl Session {
             && ctl.ext_triggers.is_empty()
             && ctl.ext_modifies.is_empty()
             && ctl.props.iter().all(|(n, _)| n == "applicationarea")
-            && ctl.triggers.iter().all(|(n, _)| n == "onvalidate" || n == "__sourceset")
+            && ctl
+                .triggers
+                .iter()
+                .all(|(n, _)| n == "onvalidate" || n == "__sourceset")
             && has_validate
             && groups_only(ctl.parent);
         if !plain {
@@ -136,9 +139,9 @@ impl Session {
         let shows_name = |v: i32, n: &str| object.enum_captions.iter().all(|(w, c)| *w != v || c.as_str() == n);
         let named = !from_variant
             && matches!(arg, Value::Text(t) | Value::Code(t)
-                if object.enum_values.iter().any(|(v, n)| {
-                    !n.trim().is_empty() && n.as_str() == &**t && shows_name(*v, n.as_str())
-                }));
+            if object.enum_values.iter().any(|(v, n)| {
+                !n.trim().is_empty() && n.as_str() == &**t && shows_name(*v, n.as_str())
+            }));
         if named {
             assume(Assumption::RequestPageEnumBinding);
             return Ok(Some(RtType::Enum(bound.enum_id)));
