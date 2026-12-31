@@ -77,6 +77,7 @@ page 50101 "SV Read Only"
     SourceTable = "SV Row";
     Editable = false;
     ModifyAllowed = false;
+    InsertAllowed = false;
     layout
     {
         area(Content)
@@ -354,6 +355,7 @@ page 50110 "SV P"
         for I := 1 to 3 do begin Rec."No." := I; Rec.Status := 'n' + Format(I); Rec.Insert(); end;
         Rec.FindFirst();
     end;
+    trigger OnAfterGetRecord() begin end;
     trigger OnClosePage() var T: Record "{table}" temporary; L: Codeunit "SV Log"; O: Text;
     begin
         T.Copy(Rec, true);

@@ -955,6 +955,10 @@ impl Session {
         }
         modified?;
         st.borrow_mut().dirty = false;
+        if changed_row {
+            // A list that comes back to the row shows what it saved (I_L12_NoOnModify_NextPrev).
+            self.window_shows_row(st, &rec)?;
+        }
         self.set_xrec(st);
         self.marked_row_saved(st, &rec)?;
         Ok(Some(PageModify {

@@ -78,15 +78,20 @@ impl Session {
             assume(Assumption::PageKeepsRowOfControlTrigger);
         }
         st.borrow_mut().dirty = false;
-        let key = self.row_key(rec)?;
-        let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
-        if let Some(at) = at {
-            let mut s = st.borrow_mut();
-            s.window[at].stored = fields.to_vec();
-            s.window[at].shown = fields.to_vec();
-        }
+        self.window_shows_row(st, rec)?;
         self.set_xrec_fields(st, fields.into_vec());
         Ok(true)
+    }
+
+    /// The row the page read for Rec becomes the values Rec holds.
+    pub(super) fn window_shows_row(&self, st: &St, rec: &Rec) -> Result<(), Signal> {
+        let key = self.row_key(rec)?;
+        let mut s = st.borrow_mut();
+        if let Some(row) = s.window.iter_mut().find(|w| Self::same_key(&w.key, &key)) {
+            row.stored = rec.borrow().fields.to_vec();
+            row.shown = row.stored.clone();
+        }
+        Ok(())
     }
 
     /// After a save the page refused with SaveAbort the page stays on its row: a Next answers No without a move or an error

@@ -391,7 +391,7 @@ impl Session {
     fn bg_completed(&mut self, st: &St, id: i32, results: &V) -> Result<(), Signal> {
         // Pinned by corpus:"LT UJ Page Ext Bg Tests" (was assumption `pageext-background-task-triggers`).
         if self.declares(st, "onpagebackgroundtaskcompleted")
-            || self.bg_ext_declares(st, "onpagebackgroundtaskcompleted")
+            || self.ext_declares(st, &["onpagebackgroundtaskcompleted"])
         {
             self.page_trigger(
                 st,
@@ -587,12 +587,6 @@ impl Session {
     fn coded_extra_refused<T>(&self, st: &St, what: &'static str) -> Result<T, Signal> {
         st.borrow_mut().forget_code_inserted_line();
         unsupported(what)
-    }
-
-    /// Whether a page extension of the page declares trigger `name` (lower case).
-    fn bg_ext_declares(&self, st: &St, name: &str) -> bool {
-        let engine = self.engine();
-        page_of(&engine, st).ext_triggers.iter().any(|(n, _, _)| n == name)
     }
 
     /// Runs `OnPageBackgroundTaskError(TaskId, ErrorCode, ErrorText, ErrorCallStack, var IsHandled)` of the page, then of each
