@@ -957,6 +957,7 @@ fn walk_control<V: RefVisitor>(
         action_ref: _,
         prop_texts: _,
         client_xor: _,
+        moved: _,
         var_field,
         var_slot: _,
         array_element_field,
@@ -1094,6 +1095,7 @@ fn walk_query<V: RefVisitor>(q: &mut Query, v: &mut V) {
             ty,
             static_filter,
             flow_below_join: _,
+            flow_table_filtered: _,
             properties: _,
         } = c;
         field_opt(v, field, TableOf::object(tables.get(*item).copied().flatten()));
@@ -1271,6 +1273,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         request_page_trace_tables,
         request_page_assumes: _,
         bare_processing_only: _,
+        empty_request_page_only: _,
         output: _,
         unsupported: _,
         extension_order: _,
@@ -1291,6 +1294,8 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         default_layout_kind: _,
         layout_properties: _,
         extension_layouts: _,
+        preview_visible: _,
+        preview_hidden: _,
     } = r;
     let tables: Vec<Option<usize>> = items.iter().map(|i| i.table).collect();
     for i in items {

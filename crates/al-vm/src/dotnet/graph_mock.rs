@@ -1,16 +1,19 @@
 //! The in-memory Graph Microsoft's "MockGraphQuery Test Library" fills (ADR-014 section 1): the server class
 //! `Microsoft.Dynamics.Nav.AzureADGraphClient.MockGraphQuery`, the model classes it holds (`UserInfo`, `GroupInfo`,
-//! `RoleInfo`, `ServicePlanInfo`, `SkuInfo`) and the collections it answers. `GraphQuery(mock)` reads it
-//! (`graph_query.rs` calls the lookups here). Everything is pinned by corpus Y58MockGraphQuery.al (codeunits 61455 and
-//! 61456, BC 27.5, 28.5 and 29.0 alike); a shape that file does not show refuses.
+//! `RoleInfo`, `ServicePlanInfo`, `SkuInfo` and its `LicenseUnitsInfo`) and the collections it answers. `GraphQuery(mock)`
+//! reads it (`graph_query.rs` calls the lookups here). Everything is pinned by corpus Y58MockGraphQuery.al (codeunits
+//! 61455 and 61456, BC 27.5, 28.5 and 29.0 alike), or runs through the assumption `mock-graph-query-sku-members` (the
+//! SkuInfo members, `LicenseUnitsInfo`, `GetEnumerator` and the second SKU with a held SkuId: corpus PR 3041, not in
+//! the pin); any other shape refuses.
 //!
-//! Served: the constructors, the settable scalar properties of the five classes, the mock's `Add*` members, the lookups
+//! Served: the constructors, the settable scalar properties of the six classes, the mock's `Add*` members, the lookups
 //! of a user by object id (also case-insensitive), principal name and authorization email, the current user, a user's
 //! assigned plans, the directory roles, group lookups and members, the subscribed SKUs, the Microsoft 365 flag and the
 //! environment security group. The mock keeps the instances it is given (a later change shows on the next read). A user,
 //! group or plan an `Add*` call names must be one the mock holds. A collection of more than one item walks only where
-//! the file shows the order (a user's assigned plans); a property no statement set reads only where the file shows its
-//! default (a new UserInfo). Case-insensitive matches compare ASCII text; any other difference refuses.
+//! the order is measured (a user's assigned plans, the subscribed SKUs); a property no statement set reads only where
+//! its default is measured (a new UserInfo, a new SkuInfo). Case-insensitive matches compare ASCII text; any other
+//! difference refuses.
 //!
 //! State: a class instance holds one slot per property of its [`Class`]; the mock holds the `M_*` slots; a collection
 //! holds `[Integer(flags), Integer(version), Integer(stamp), deps, item...]` (see "Collections").
@@ -18,15 +21,17 @@
 //! Collections. The lists the mock and the class instances keep (roots) change only through [`add_item`], which moves
 //! their version on. Every read hands out a view: a copy of the items that remembers the versions of the roots it was
 //! copied from. [`fresh`] is the one check: a view whose roots changed since it was made refuses at its next use (a
-//! `foreach` step or an `Add`), because whether BC's collection is live, a copy or fails with "Collection was modified"
-//! is not measured; a view of roots that did not change stays served. A read never writes: the lists a new UserInfo does
+//! `foreach` step, a walk's member or an `Add`), because whether BC's collection is live, a copy or fails with
+//! "Collection was modified" is not measured; a view of roots that did not change stays served. A read never writes: the lists a new UserInfo does
 //! not set (`Roles`, `Groups`) exist from the start, flagged [`UNSET`], and the property read refuses while it is set.
 
 use super::registry::{MemberFn, MemberKind, Pin, RegistryMember, RegistryType};
 use super::server_classes::{member, no_args};
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::dotnet_sigs::{
-    GRAPH_LIST, GRAPH_LIST_ENUMERATOR, GROUP_INFO, MOCK_GRAPH_QUERY, ROLE_INFO, SERVICE_PLAN_INFO, SKU_INFO, USER_INFO,
+    GRAPH_LIST, GRAPH_LIST_ENUMERATOR, GROUP_INFO, LICENSE_UNITS_INFO, MOCK_GRAPH_QUERY, ROLE_INFO, SERVICE_PLAN_INFO,
+    SKU_INFO, USER_INFO,
 };
 use al_builtins::native::{Signal, raise, unsupported};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
@@ -39,6 +44,15 @@ const FILE: &str = "tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGra
 
 fn pin(lines: &str) -> Pin {
     Pin::Corpus(format!("{FILE}:{lines}"))
+}
+
+/// The pin of the members corpus PR 3041 measures.
+fn sku_pin() -> Pin {
+    Pin::Probe(
+        "registered assumption mock-graph-query-sku-members: probe tests/al-language-onprem-dotnet/dotnet/general/\
+         Y58MockGraphQuery.al (corpus PR 3041, not in the pin)"
+            .into(),
+    )
 }
 
 // The lines of Y58MockGraphQuery.al each part of the model is pinned at.
@@ -55,15 +69,20 @@ enum Kind {
     Text,
     Bool,
     Guid,
+    Int,
+    /// `SkuInfo.PrepaidUnits`: the LicenseUnitsInfo it was given, null until then.
+    Units,
     /// A collection: not settable, walks in order only if `ORDERED`.
     List(i32),
 }
 
 /// Collection flags: `Add` is served / more than one item walks / the property was never set (a read refuses until the
-/// first `Add`).
+/// first `Add`) / `GetEnumerator` is served / the mock's subscribed SKUs.
 const ADDABLE: i32 = 1;
 const ORDERED: i32 = 2;
 const UNSET: i32 = 4;
+const WALKABLE: i32 = 8;
+const SKU_LIST: i32 = 16;
 
 // The slots of a collection.
 const L_FLAGS: usize = 0;
@@ -103,6 +122,11 @@ const GROUP: usize = 1;
 const ROLE: usize = 2;
 const PLAN: usize = 3;
 const SKU: usize = 4;
+const UNITS: usize = 5;
+
+/// The slots of a SkuInfo the mock reads: `ServicePlans` (the one member the pin covers) and `SkuId`.
+const S_PLANS: usize = 0;
+const S_ID: usize = 1;
 
 /// The slots of a UserInfo the mock reads.
 const U_OBJECT_ID: usize = 0;
@@ -114,7 +138,7 @@ const U_GROUPS: usize = 10;
 const G_DISPLAY_NAME: usize = 0;
 const G_OBJECT_ID: usize = 1;
 
-static CLASSES: [Class; 5] = [
+static CLASSES: [Class; 6] = [
     Class {
         clr: USER_INFO,
         props: &[
@@ -157,9 +181,42 @@ static CLASSES: [Class; 5] = [
     },
     Class {
         clr: SKU_INFO,
-        props: &[prop("ServicePlans", Kind::List(ADDABLE), false, true, SKUS)],
+        props: &[
+            prop("ServicePlans", Kind::List(ADDABLE | WALKABLE), false, true, SKUS),
+            prop("SkuId", Kind::Guid, true, true, ""),
+            prop("SkuPartNumber", Kind::Text, true, true, ""),
+            prop("CapabilityStatus", Kind::Text, true, true, ""),
+            prop("ObjectId", Kind::Text, true, true, ""),
+            prop("ConsumedUnits", Kind::Int, true, true, ""),
+            prop("PrepaidUnits", Kind::Units, true, true, ""),
+        ],
+    },
+    Class {
+        clr: LICENSE_UNITS_INFO,
+        props: &[
+            prop("Enabled", Kind::Int, true, true, ""),
+            prop("Suspended", Kind::Int, true, true, ""),
+            prop("Warning", Kind::Int, true, true, ""),
+        ],
     },
 ];
+
+/// The two SkuInfo reads whose next step needs to know where the value came from: a Guid stored into a Text, and a
+/// member call on a null `PrepaidUnits` (`Session::dotnet_coerce`, `not_created`).
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum SkuRead {
+    Id,
+    NullUnits,
+}
+
+/// Whether member `i` of class `c` is one corpus PR 3041 measures (assumed, not in the pin). `i` is the slot.
+fn assumed(c: usize, i: usize) -> bool {
+    c == UNITS || (c == SKU && i != S_PLANS)
+}
+
+fn mark() {
+    assume(Assumption::MockGraphQuerySkuMembers);
+}
 
 fn object(type_name: &str, state: Vec<Value>) -> Value {
     Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
@@ -278,20 +335,28 @@ fn add_item(root: &Value, item: Value) -> Result<(), Signal> {
 /// where the order is pinned.
 pub(super) fn foreach_start(o: &Rc<DotNetObject>) -> Option<Result<Value, Signal>> {
     internal(o, GRAPH_LIST)?;
-    let list = Value::DotNet(o.clone());
-    if let Err(e) = fresh(o) {
-        return Some(Err(e));
-    }
-    if items(&list).len() > 1 && int_of(&list, L_FLAGS) & ORDERED == 0 {
-        return Some(unsupported(
-            "foreach over a collection of the in-memory Graph with more than one item (the order is pinned only for a user's assigned plans)",
-        ));
-    }
-    Some(Ok(object(GRAPH_LIST_ENUMERATOR, vec![Value::Integer(0), list])))
+    Some(walk_of(o))
 }
 
-/// The next item of a walk [`foreach_start`] began: `None` if `o` is no such walk, `Some(Ok(None))` when it ends. Each step
-/// checks the collection ([`fresh`]), the last one too.
+fn walk_of(o: &Rc<DotNetObject>) -> Result<Value, Signal> {
+    fresh(o)?;
+    let list = Value::DotNet(o.clone());
+    let flags = int_of(&list, L_FLAGS);
+    if items(&list).len() > 1 {
+        if flags & ORDERED == 0 {
+            return unsupported(
+                "a walk over a collection of the in-memory Graph with more than one item (the order is pinned only for a user's assigned plans and the subscribed SKUs)",
+            );
+        }
+        if flags & SKU_LIST != 0 {
+            mark();
+        }
+    }
+    Ok(object(GRAPH_LIST_ENUMERATOR, vec![Value::Integer(0), list]))
+}
+
+/// The next item of a walk [`walk_of`] began: `None` if `o` is no such walk, `Some(Ok(None))` when it ends. Each step
+/// checks the collection ([`fresh`]), the last one too. The position is one past the items once the walk has ended.
 pub(crate) fn foreach_next(o: &DotNetObject) -> Option<Result<Option<Value>, Signal>> {
     let walk = internal(o, GRAPH_LIST_ENUMERATOR)?;
     let (Value::Integer(at), Value::DotNet(list)) = (walk.borrow()[0].clone(), walk.borrow()[1].clone()) else {
@@ -300,11 +365,64 @@ pub(crate) fn foreach_next(o: &DotNetObject) -> Option<Result<Option<Value>, Sig
     if let Err(e) = fresh(&list) {
         return Some(Err(e));
     }
-    let next = items(&Value::DotNet(list)).get(at as usize).cloned();
-    if next.is_some() {
-        walk.borrow_mut()[0] = Value::Integer(at + 1);
+    let held = items(&Value::DotNet(list));
+    walk.borrow_mut()[0] = Value::Integer((at + 1).min(held.len() as i32 + 1));
+    Some(Ok(held.get(at as usize).cloned()))
+}
+
+/// `GetEnumerator()` of the subscribed SKUs or of `SkuInfo.ServicePlans` (assumed, corpus PR 3041).
+fn get_enumerator(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
+    let this = this_object(this, GRAPH_LIST, "GetEnumerator")?;
+    no_args(args, "GetEnumerator")?;
+    if int_of(&Value::DotNet(this.clone()), L_FLAGS) & WALKABLE == 0 {
+        return unsupported(
+            "GetEnumerator on a collection of the in-memory Graph other than the subscribed SKUs or SkuInfo.ServicePlans (not pinned)",
+        );
     }
-    Some(Ok(next))
+    mark();
+    walk_of(this)
+}
+
+fn walk_this<'a>(this: Option<&'a Rc<DotNetObject>>, args: Args, what: &str) -> Result<&'a Rc<DotNetObject>, Signal> {
+    let this = this_object(this, GRAPH_LIST_ENUMERATOR, what)?;
+    no_args(args, what)?;
+    mark();
+    Ok(this)
+}
+
+fn move_next(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
+    let this = walk_this(this, args, "MoveNext")?;
+    let next = foreach_next(this).expect("checked to be a walk")?;
+    Ok(Value::Boolean(next.is_some()))
+}
+
+/// `Current` of a walk that stands on an item; before the first `MoveNext` and after the last one it is not pinned.
+fn current(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
+    let this = walk_this(this, args, "Current")?;
+    let (at, list) = {
+        let walk = state(this, GRAPH_LIST_ENUMERATOR).borrow();
+        (walk[0].clone(), walk[1].clone())
+    };
+    if let Value::DotNet(o) = &list {
+        fresh(o)?;
+    }
+    match at {
+        Value::Integer(at) if at > 0 => items(&list).get(at as usize - 1).cloned(),
+        _ => None,
+    }
+    .map_or_else(
+        || unsupported("Current of a walk that stands on no item of the in-memory Graph (not pinned)"),
+        Ok,
+    )
+}
+
+fn reset(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
+    let this = walk_this(this, args, "Reset")?;
+    if let Value::DotNet(o) = state(this, GRAPH_LIST_ENUMERATOR).borrow()[1].clone() {
+        fresh(&o)?;
+    }
+    state(this, GRAPH_LIST_ENUMERATOR).borrow_mut()[0] = Value::Integer(0);
+    Ok(Value::Null)
 }
 
 /// `Add(plan)` of a SkuInfo's `ServicePlans` (corpus Y58MockGraphQuery.al:374-408), on the view `ServicePlans()` handed out.
@@ -327,10 +445,15 @@ fn list_add(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Res
 fn construct<const C: usize>(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let class = &CLASSES[C];
     no_args(args, class.clr)?;
+    if C == UNITS {
+        mark();
+    }
     let slots = (class.props.iter())
         .map(|p| match (p.empty_at_new, p.kind) {
             (empty, Kind::List(flags)) => new_list(Vec::new(), if empty { flags } else { flags | UNSET }),
-            (false, _) | (true, Kind::Guid) => Value::Null,
+            (false, _) | (true, Kind::Units) => Value::Null,
+            (true, Kind::Guid) => Value::Guid([0; 16]),
+            (true, Kind::Int) => Value::Integer(0),
             (true, Kind::Text) => Value::Text(String::new().into()),
             (true, Kind::Bool) => Value::Boolean(false),
         })
@@ -346,15 +469,25 @@ fn unset(class: &Class, prop: &Prop) -> Result<Value, Signal> {
 }
 
 fn prop_get<const C: usize, const I: usize>(
-    _: &mut Session,
+    session: &mut Session,
     this: Option<&Rc<DotNetObject>>,
     args: Args,
 ) -> Result<Value, Signal> {
     let (class, prop) = (&CLASSES[C], &CLASSES[C].props[I]);
     no_args(args, prop.name)?;
     let this = this_object(this, class.clr, prop.name)?;
+    if assumed(C, I) {
+        mark();
+    }
     let v = state(this, class.clr).borrow()[I].clone();
+    if C == SKU && I == S_ID {
+        session.dotnet.sku_read = Some(SkuRead::Id);
+    }
     match v {
+        Value::Null if matches!(prop.kind, Kind::Units) => {
+            session.dotnet.sku_read = Some(SkuRead::NullUnits);
+            Ok(Value::Null)
+        }
         Value::Null => unset(class, prop),
         list if matches!(prop.kind, Kind::List(_)) => {
             if int_of(&list, L_FLAGS) & UNSET != 0 {
@@ -376,7 +509,10 @@ fn prop_set<const C: usize, const I: usize>(
     let this = this_object(this, class.clr, prop.name)?;
     let v = match (prop.kind, args) {
         (Kind::Text, [Value::Text(t) | Value::Code(t)]) => Value::Text(t.clone()),
-        (Kind::Bool, [v @ Value::Boolean(_)]) | (Kind::Guid, [v @ Value::Guid(_)]) => v.clone(),
+        (Kind::Bool, [v @ Value::Boolean(_)])
+        | (Kind::Guid, [v @ Value::Guid(_)])
+        | (Kind::Int, [v @ Value::Integer(_)]) => v.clone(),
+        (Kind::Units, [v]) if object_of(v, LICENSE_UNITS_INFO).is_some() => v.clone(),
         _ => {
             return unsupported(format!(
                 "DotNet {}.{} set from a value of another kind (not pinned)",
@@ -384,6 +520,9 @@ fn prop_set<const C: usize, const I: usize>(
             ));
         }
     };
+    if assumed(C, I) {
+        mark();
+    }
     state(this, class.clr).borrow_mut()[I] = v;
     Ok(Value::Null)
 }
@@ -402,18 +541,21 @@ fn class_type(c: usize, ctor: &str, ctor_lines: &str, access: Vec<(MemberFn, Mem
         GROUP => construct::<GROUP>,
         ROLE => construct::<ROLE>,
         PLAN => construct::<PLAN>,
-        _ => construct::<SKU>,
+        SKU => construct::<SKU>,
+        _ => construct::<UNITS>,
     };
+    // A member with no lines of the pinned file is one corpus PR 3041 measures.
+    let cited = |lines: &str| if lines.is_empty() { sku_pin() } else { pin(lines) };
     let mut members = vec![RegistryMember {
         kind: MemberKind::Construct,
-        ..member(ctor, pin(ctor_lines), construct)
+        ..member(ctor, cited(ctor_lines), construct)
     }];
     for (p, (get, set)) in class.props.iter().zip(access) {
-        members.push(member(p.name, pin(p.pin), get));
+        members.push(member(p.name, cited(p.pin), get));
         if p.settable {
             members.push(RegistryMember {
                 kind: MemberKind::Set,
-                ..member(p.name, pin(p.pin), set)
+                ..member(p.name, cited(p.pin), set)
             });
         }
     }
@@ -443,7 +585,7 @@ fn mock_new(session: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> 
             Value::Null,
             list(),
             list(),
-            list(),
+            new_list(Vec::new(), ORDERED | WALKABLE | SKU_LIST),
             Value::Boolean(false),
             Value::Null,
         ],
@@ -772,10 +914,26 @@ fn add_user_group(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) 
 
 fn add_sku(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddDirectorySubscribedSku")?;
-    add_item(
-        &slot(mock, M_SKUS),
-        arg_of(args, SKU_INFO, "AddDirectorySubscribedSku")?.clone(),
-    )?;
+    let sku = arg_of(args, SKU_INFO, "AddDirectorySubscribedSku")?;
+    let sku_id = |v: &Value| state(object_of(v, SKU_INFO).expect("a SkuInfo"), SKU_INFO).borrow()[S_ID].clone();
+    let id = sku_id(sku);
+    let skus = slot(mock, M_SKUS);
+    // Every held SKU counts with the SkuId it has now, the instance that is added again too; the one at its add plays no
+    // part (assumption mock-graph-query-sku-members, corpus PR 3041 and corpus PR 3056,
+    // MockGraph_AddSku_HeldIdChanged_NewTakesChangedOrOldId).
+    let held = items(&skus)
+        .iter()
+        .any(|s| matches!((sku_id(s), &id), (Value::Guid(a), Value::Guid(b)) if a == *b));
+    if held {
+        mark();
+        return raise(
+            format!(
+                "A call to {MOCK_GRAPH_QUERY}.AddDirectorySubscribedSku failed with this message: SubscribedSku already exists."
+            ),
+            "DotNetInvoke:Argument",
+        );
+    }
+    add_item(&skus, sku.clone())?;
     Ok(Value::Null)
 }
 
@@ -832,10 +990,22 @@ pub fn types() -> Vec<RegistryType> {
         class_type(GROUP, "GroupInfo", GROUPS, accessors!(GROUP; 0 1)),
         class_type(ROLE, "RoleInfo", ROLES, accessors!(ROLE; 0 1 2 3)),
         class_type(PLAN, "ServicePlanInfo", PLANS, accessors!(PLAN; 0 1 2)),
-        class_type(SKU, "SkuInfo", SKUS, accessors!(SKU; 0)),
+        class_type(SKU, "SkuInfo", SKUS, accessors!(SKU; 0 1 2 3 4 5 6)),
+        class_type(UNITS, "LicenseUnitsInfo", "", accessors!(UNITS; 0 1 2)),
         RegistryType {
             clr_name: GRAPH_LIST.into(),
-            members: vec![mock("Add", SKUS, list_add)],
+            members: vec![
+                mock("Add", SKUS, list_add),
+                member("GetEnumerator", sku_pin(), get_enumerator),
+            ],
+        },
+        RegistryType {
+            clr_name: GRAPH_LIST_ENUMERATOR.into(),
+            members: vec![
+                member("MoveNext", sku_pin(), move_next),
+                member("Current", sku_pin(), current),
+                member("Reset", sku_pin(), reset),
+            ],
         },
         RegistryType {
             clr_name: MOCK_GRAPH_QUERY.into(),

@@ -970,6 +970,8 @@ pub struct RawControl {
     /// `modify` blocks of page extensions that apply to this control, in the order the extensions
     /// apply: (extension object, the `modify` section).
     pub modifies: Vec<(usize, ast::Section)>,
+    /// A page extension's `move...` moved this control.
+    pub moved: bool,
     /// Declared in the layout's `area(FactBoxes)` (or within a control there).
     pub factbox: bool,
 }
@@ -996,6 +998,7 @@ struct Node {
     section: ast::Section,
     owner: Option<usize>,
     modifies: Vec<(usize, ast::Section)>,
+    moved: bool,
     children: Vec<usize>,
     /// The control is only an anchor for extensions: it is not part of the page the test client sees
     /// (a `systempart`).
@@ -1253,6 +1256,7 @@ impl Tree {
                     section: s.clone(),
                     owner,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1271,6 +1275,7 @@ impl Tree {
                     section: s.clone(),
                     owner,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1294,6 +1299,7 @@ impl Tree {
             section: s.clone(),
             owner,
             modifies: Vec::new(),
+            moved: false,
             children: Vec::new(),
             anchor_only: false,
         });
@@ -1537,6 +1543,7 @@ impl Tree {
                 for &m in &ms {
                     let (from, at) = self.parent_list(m).expect("checked above");
                     self.list_mut(from).remove(at);
+                    self.nodes[m].moved = true;
                 }
                 if let Some(holder) = holder {
                     let list = self.list_mut(holder);
@@ -1667,6 +1674,7 @@ impl Tree {
                     section: op.section.clone(),
                     owner: None,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1755,6 +1763,7 @@ impl Tree {
                 section: n.section,
                 owner: n.owner,
                 modifies: n.modifies,
+                moved: n.moved,
                 factbox: false,
             });
             for c in n.children {

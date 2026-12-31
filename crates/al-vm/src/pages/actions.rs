@@ -1,4 +1,5 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
+use super::page_var_view::{marked_mismatch, mismatch_leaving_on_action, mismatch_leaving_run_object};
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -834,6 +835,7 @@ impl Session {
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
         let was_running = st.borrow_mut().running_action.replace(idx);
+        self.hidden_ask_action_starts(st);
         let outer_log = st.borrow_mut().log_before_action.replace(self.tx.write_log_mark());
         let r = self.moved_rec_action_around(st, idx);
         st.borrow_mut().log_before_action = outer_log;
@@ -893,6 +895,24 @@ impl Session {
             }
             other => other,
         }
+    }
+
+    /// Saves the edit before an action and refreshes the page.
+    fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
+        // On a Document page this save runs the host's CaptionClass expressions and not the part's
+        // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
+        let doc = st.borrow().host.is_none()
+            && st.borrow().field_captions_opened
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
+        if doc {
+            st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
+        }
+        self.save_edit_before_action_read(st)?;
+        let r = self.run_refresh(st);
+        if doc {
+            st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
+        }
+        r
     }
 
     pub(super) fn action_invoke_body(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
@@ -983,21 +1003,11 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && !dirty_reread_only
         {
-            // On a Document page this save runs the host's CaptionClass expressions and not the part's
-            // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
-            let doc = st.borrow().host.is_none()
-                && st.borrow().field_captions_opened
-                && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
-            if doc {
-                st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
-            }
-            self.save_edit_before_action_read(st)?;
-            let r = self.run_refresh(st);
-            if doc {
-                st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
-            }
-            r?;
+            self.save_edit_and_refresh(st)?;
             st.borrow_mut().refresh.cancel();
+        }
+        if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            self.filter_line_reload_after_error(st)?;
         }
         // The client reads the row it stands on before an action runs (corpus
         // corpus:"PC Reads Probe"/Card_ReadsAfterEachAction and List_ReadsAfterEachAction: one
@@ -1131,6 +1141,7 @@ impl Session {
                 (other, _) => other,
             };
             return match run {
+                Err(Signal::Error(e)) if marked_mismatch(&e) => Err(mismatch_leaving_run_object(e)),
                 Err(Signal::Error(mut e)) if e.code.as_str() == "Dialog" && ro.kind == ir::RunKind::Codeunit => {
                     e.code = "TestWrapped:Dialog".into();
                     Err(Signal::Error(e))
@@ -1180,6 +1191,7 @@ impl Session {
             let r = match r {
                 Err(Signal::Error(mut e)) => {
                     let add_in = e.code == crate::control_add_in::NOT_CREATED;
+                    mismatch_leaving_on_action(&mut e);
                     e.code = self.page_view_action_code(st, idx, &e, action_error_code);
                     if add_in {
                         self.read_row_after_add_in_error(st)?;
@@ -1188,6 +1200,9 @@ impl Session {
                 }
                 other => other,
             };
+            if matches!(r, Err(Signal::Error(_))) && empty == Some(EmptyShape::FilterLine) {
+                self.filter_line_action_failed(st)?;
+            }
             r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
             self.page_code_ran(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
@@ -1535,7 +1550,11 @@ impl Session {
     /// new-row line, a list or a card opened for view that shows nothing (corpus:"LT PnG Show Row", corpus:"W1 Show Row Tests").
     /// A page with OnFindRecord or OnNextRecord, a part, a host of parts, and a page with an edit pending are not this shape.
     fn empty_page_shape(&mut self, st: &St) -> Result<Option<EmptyShape>, Signal> {
-        if self.on_filter_line(st) {
+        // `find_row_after_action` reads for such a page (corpus PR 3047, NoFind_ViewDel_No).
+        if st.borrow().close.is_left_open_without_row() {
+            return Ok(None);
+        }
+        if self.on_filter_line(st) || Self::on_long_view_call(st) {
             return Ok(Some(EmptyShape::FilterLine));
         }
         let shape = {
@@ -2743,7 +2762,8 @@ impl Session {
     /// action inserted; a row the action deleted closes a card, and moves a list to the next row,
     /// else the previous one, else none (corpus the file header of corpus:"ALT Page Update Gone Test").
     pub(super) fn settle_after_action(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.has_source(st) {
+        // `find_row_after_action` reads the row of a page left open without one.
+        if !self.has_source(st) || st.borrow().close.is_left_open_without_row() {
             return Ok(());
         }
         if st.borrow().gone_view_list && st.borrow().open && st.borrow().cursor == Cursor::None {

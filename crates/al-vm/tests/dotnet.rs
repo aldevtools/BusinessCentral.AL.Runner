@@ -2229,6 +2229,8 @@ fn the_declared_result_types_match_the_registry() {
             al_builtins::dotnet_sigs::SERVICE_PLAN_INFO,
             al_builtins::dotnet_sigs::SKU_INFO,
             al_builtins::dotnet_sigs::GRAPH_LIST,
+            al_builtins::dotnet_sigs::GRAPH_LIST_ENUMERATOR,
+            al_builtins::dotnet_sigs::LICENSE_UNITS_INFO,
         ]
         .contains(clr)
         {
