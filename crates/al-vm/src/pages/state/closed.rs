@@ -380,7 +380,6 @@ closed_check! {
     view_number_fields: view_number_fields.is_empty(),
     set_record: set_record.is_none(),
     trapped_set_record: trapped_set_record.is_none(),
-    trapped_filtered: trapped_filtered.is_empty(),
     trapped_built_variable: !*trapped_built_variable,
     set_view: !*set_view,
     row_handed: !*row_handed,

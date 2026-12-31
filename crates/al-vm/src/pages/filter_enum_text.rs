@@ -202,15 +202,15 @@ impl Session {
         opened && self.enum_field_of_the_cells(st, rec, table, pos)
     }
 
-    /// Whether `=rest` on the Enum field at `pos` is a text of a trapped `Run()` (corpus PR 3128 "XA R2 WCM Tests"/Run_Raise_Enum):
-    /// `=0` or `=1`, a member's ordinal, on an enum without an extension or an empty caption.
+    /// Whether `=rest` on the Enum field at `pos` is a text of a trapped `Run()` (corpus PR 3128 "XA R3 WFM Tests"/Member_*):
+    /// `=` and a number, a member's ordinal or not, on an enum without an extension or an empty caption.
     pub(super) fn enum_trapped_ordinal(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize, rest: &str) -> bool {
         let RtType::Enum(id) = &table.fields[pos].ty else {
             return false;
         };
         let members = Members::of(&self.engine.program.objects[*id as usize]);
-        matches!(rest, "0" | "1")
-            && members.is_ordinal(rest)
+        // A number as it is written without a sign or a leading zero.
+        rest.parse::<u16>().is_ok_and(|n| n.to_string() == rest)
             && members.with_caption("").is_none()
             && !self.engine.program.objects.enum_extended(*id as usize)
             && self.enum_field_of_the_cells(st, rec, table, pos)

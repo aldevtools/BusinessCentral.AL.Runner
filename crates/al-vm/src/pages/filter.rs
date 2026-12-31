@@ -39,7 +39,7 @@ impl Session {
                 return Ok(t);
             }
         }
-        if let Some(t) = first.and_then(|f| self.trapped_kept_boolean_read(st, &table.fields[pos].ty, f)) {
+        if let Some(t) = first.and_then(|f| self.trapped_boolean_read(st, rec, f)) {
             return Ok(t);
         }
         // A part's SubPageLink filter on an Option or Enum field reads as member numbers (filter_link_numbers).

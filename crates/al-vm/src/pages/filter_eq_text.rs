@@ -236,19 +236,19 @@ impl Session {
         let temporary = rec.borrow().temporary;
         let unfiltered = rec.borrow().filters.iter().all(|f| !(f.field == pos && f.group == 0));
         if !open_view && !open_edit {
-            // A filter Rec had when code ran the page stays (corpus PR 3128 "XA R2 WCM Tests"/Run_FilterSameField_Bool).
-            let kept = unfiltered || st.borrow().trapped_filtered.contains(&pos);
+            // Any filter on the field stays (corpus PR 3128 "XA R3 WFM Tests"/Kept_*). On a stored source only a Boolean field
+            // is measured (RowStored_*).
             let value = match table.fields[pos].ty {
                 RtType::Boolean => kind.is_some_and(is_temporary_worksheet_word),
-                _ => self.enum_trapped_ordinal(st, rec, table, pos, rest),
+                _ => temporary && self.enum_trapped_ordinal(st, rec, table, pos, rest),
             };
-            if !list && temporary && kept && value && self.eq_text_trapped_run_cell(st, rec) {
+            if !list && value && st.borrow().trapped_variable_run_edit() && self.eq_text_extended_cell(st, rec) {
                 return EqCell::Pinned;
             }
             return EqCell::Unmeasured(
                 "that the test did not open with its own OpenView or OpenEdit and that is not the measured trapped Run() \
-                 (=0 or =1 on a Boolean or Enum field; Run() of a Page variable with no built-in call before it, in Edit \
-                 mode; a subscriber to an event of the page; no filter on the field but one set before Run())",
+                 (=0 or =1 on a Boolean field, an ordinal on an Enum field of a temporary table; Run() of a Page variable in \
+                 Edit mode, with at most one SetTableView and one SetRecord before it)",
             );
         }
         let Some(kind) = kind else {
@@ -342,36 +342,38 @@ impl Session {
         fits
     }
 
-    /// The extended Worksheet that code opened and the test trapped (`trapped_variable_run_edit`), with a subscriber to an
-    /// event of the page (corpus PR 3048 "XA WFC Tests", corpus PR 3128 "XA R2 WCM Tests"/Run_None_Bool). The page's own
-    /// procedures called before `Run()` do not matter there. A trapped page without such a subscriber has no cell.
-    fn eq_text_trapped_run_cell(&self, st: &St, rec: &Rec) -> bool {
-        let object = st.borrow().object as usize;
-        st.borrow().trapped_variable_run_edit()
-            && self.engine().events.any_subscriber_of(object)
-            && self.eq_text_extended_cell(st, rec)
-    }
-
-    /// What GetFilter reads for a Boolean filter `true` that Rec had when code ran the trapped page, after a served '=' text:
-    /// the number (corpus PR 3128 "XA R2 WCM Tests"/Run_FilterSameField_Bool). Every other read keeps the earlier answer.
-    pub(super) fn trapped_kept_boolean_read(
+    /// What GetFilter reads for a filter that AL code set on a Boolean field of a trapped temporary Worksheet, before and after
+    /// a '=' text: numbers for one value, `<>` and a range, words for a list (corpus PR 3128 "XA R3 WFM Tests"/Kept_True_Bool,
+    /// Kept_Text_Bool, Kept_NotEqual_Bool, Kept_Range_Bool, Kept_Or_Bool). `None`: the read of any other filter.
+    pub(super) fn trapped_boolean_read(
         &self,
         st: &St,
-        ty: &RtType,
+        rec: &Rec,
         filter: &al_builtins::filter::FieldFilter,
     ) -> Option<String> {
         let s = st.borrow();
-        let kept = matches!(ty, RtType::Boolean)
-            && filter.group == 0
-            && s.pinned_end.is_some()
-            && s.trapped_variable_run_edit()
-            && s.trapped_filtered.contains(&filter.field);
-        // Only `SetRange(F, true)` is measured.
-        let of_true = matches!(
-            &filter.expr,
-            FilterExpr::Range(Some(Value::Boolean(true)), Some(Value::Boolean(true)))
-        );
-        (kept && of_true).then(|| "1".to_string())
+        let r = rec.borrow();
+        let worksheet = self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Worksheet);
+        if !worksheet
+            || !r.temporary
+            || filter.group != 0
+            || !s.trapped_variable_run_edit()
+            || s.test_typed_filter(&r, filter.field).is_some()
+        {
+            return None;
+        }
+        let number = |b: &bool| u8::from(*b);
+        let text = match &filter.expr {
+            FilterExpr::Eq(Value::Boolean(b)) => number(b).to_string(),
+            FilterExpr::Ne(Value::Boolean(b)) => format!("<>{}", number(b)),
+            FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b))) if a == b => number(a).to_string(),
+            FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b))) => {
+                format!("{}..{}", number(a), number(b))
+            }
+            _ => return None,
+        };
+        al_builtins::assumptions::assume(Assumption::TestfilterEqTextExtendedWorksheet);
+        Some(text)
     }
 
     /// The next `SetFilter` of a `Hist*` walk is one of the measured ones (`enum_text_after_hist`;
@@ -455,8 +457,14 @@ impl Session {
         };
         // Such a write is served only while the runner's page is BC's after the validations (`validation_left.rs`).
         let unserved = st.borrow().validation_left == ValidationLeft::Unserved;
-        matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..]
-            if steps.iter().all(step) && !(unserved && steps.iter().any(|c| self.writes_extension_variable(st, *c))))
+        let invoke = TestCall::Other(PageMethod::Invoke);
+        let steps = &calls[writes..];
+        let extension_write = steps.iter().any(|c| self.writes_extension_variable(st, *c));
+        // An action may also run later or not at all (corpus PR 3128 "XA R3 WFM Tests"/Kept_Replaced_Bool, NewEmpty_*); after a
+        // write of the test it comes first.
+        (steps.first() == Some(&invoke) || (writes == 0 && !extension_write))
+            && steps.iter().all(|c| *c == invoke || step(c))
+            && !(unserved && extension_write)
     }
 
     /// Whether page `st` with Rec `rec` is as the Worksheets of corpus PR 2822 (`HxfXaObjects.al`, extended by
@@ -467,7 +475,12 @@ impl Session {
     /// - every control property a literal, or on a page with InsertAllowed = false a Visible of `shown_by_extension_variable`;
     /// - a normal source table, with its own table triggers and table extensions or without, no field trigger, no subscriber.
     fn eq_text_extended_page(&self, st: &St, rec: &Rec) -> bool {
-        if st.borrow().pinned_end.is_some() || !self.hist_properties(st) || !self.extended_reads_measured(st) {
+        // A stored source only behind a trapped Run() (corpus PR 3128 "XA R3 WFM Tests"/RowStored_*).
+        let source = match rec.borrow().temporary {
+            true => self.hist_properties(st),
+            false => st.borrow().trapped_variable_run_edit() && self.stored_hist_properties(st),
+        };
+        if st.borrow().pinned_end.is_some() || !source || !self.unwatched_reads(st, true) {
             return false;
         }
         let engine = self.engine();
@@ -482,11 +495,10 @@ impl Session {
         let validated_after = |c: &ir::Control| {
             c.ext_triggers.is_empty() || (no_insert && c.ext_triggers.iter().all(|(n, ..)| n == "onaftervalidate"))
         };
-        // OnNewRecord: corpus PR 3128 "XA R2 WCM Tests"/Caller_TestNew_Edit_Bool; with a trapped Run() it has no cell.
-        let opened_edit = st.borrow().test_open_edit();
+        // OnNewRecord: the text runs it again on an empty page only (corpus PR 3128 "XA R3 WFM Tests"/New_*, NewEmpty_*).
         page.triggers
             .iter()
-            .all(|(n, _)| n == "onopenpage" || (opened_edit && n == "onnewrecord"))
+            .all(|(n, _)| n == "onopenpage" || n == "onnewrecord")
             && page
                 .controls
                 .iter()
@@ -528,6 +540,12 @@ impl Session {
     ///   and listen only to its own events is served whatever a validation did; any other one only while the
     ///   validations left the runner's page as BC's (`validation_left.rs`).
     pub(super) fn extended_reads_measured(&self, st: &St) -> bool {
+        self.unwatched_reads(st, false)
+    }
+
+    /// `extended_reads_measured`; with `inserts`, a page that allows inserts may have static subscribers to its own events too
+    /// (a Boolean or trapped '=' text: corpus PR 3128 "XA R3 WFM Tests"/New_InsSub_Edit, New_InsSub_Trap).
+    fn unwatched_reads(&self, st: &St, inserts: bool) -> bool {
         let engine = self.engine();
         let within =
             |page: &ir::Page, names: &[&str]| page.ext_triggers.iter().all(|(n, ..)| names.contains(&n.as_str()));
@@ -543,12 +561,12 @@ impl Session {
             let own: Vec<&str> = outside.own.iter().map(String::as_str).collect();
             let all: Vec<&str> = outside.all.iter().map(String::as_str).collect();
             engine.events.only_subscribed_to(object, &own, |s| !s.manual)
-                || (page_as_bc && engine.events.only_subscribed_to(object, &all, |_| true))
+                || (no_insert && page_as_bc && engine.events.only_subscribed_to(object, &all, |_| true))
         };
         let host = page_of(&engine, st);
         let mut parts = host.controls.iter().filter_map(|c| c.part_page);
         within(host, &["onopenpage"])
-            && (!engine.events.any_subscriber_of(object) || (no_insert && events_no_filter_raises()))
+            && (!engine.events.any_subscriber_of(object) || ((no_insert || inserts) && events_no_filter_raises()))
             && parts.all(|p| {
                 let page = engine.program.objects[p].page.as_ref();
                 !engine.events.any_subscriber_of(p)
@@ -565,6 +583,15 @@ impl Session {
     /// Whether page `st` declares no property but the plain ones, SourceTableTemporary = true, and of InsertAllowed,
     /// ModifyAllowed, DeleteAllowed and SaveValues only the values of the `Hist*` pages (WorksheetOpenEditTemp.al:1467-1900).
     fn hist_properties(&self, st: &St) -> bool {
+        self.hist_property_values(st, true)
+    }
+
+    /// `hist_properties` of a page over a stored table: no SourceTableTemporary.
+    fn stored_hist_properties(&self, st: &St) -> bool {
+        self.hist_property_values(st, false)
+    }
+
+    fn hist_property_values(&self, st: &St, temporary: bool) -> bool {
         let engine = self.engine();
         let object = &engine.program.objects[st.borrow().object as usize];
         let names = HIST_PROPERTIES.map(|(n, _)| n);
@@ -573,7 +600,7 @@ impl Session {
             found.map(|(_, v)| v.trim().to_ascii_lowercase())
         };
         super::pinned_shape::properties_within(&engine, st.borrow().object as usize, &names)
-            && value("sourcetabletemporary").is_some()
+            && value("sourcetabletemporary").is_some() == temporary
             && HIST_PROPERTIES
                 .iter()
                 .all(|(n, v)| value(n).is_none_or(|set| set == *v))
