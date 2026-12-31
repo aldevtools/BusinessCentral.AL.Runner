@@ -27,13 +27,25 @@ pub(super) fn page_type_measured(engine: &Engine, target: usize) -> bool {
     page_type.is_none_or(|t| matches!(&*t.lower(), "card" | "document" | "list"))
 }
 
-/// Whether the action's `RunPageView`, without a link or a record, fills Rec before OnOpenPage: Create onto a measured page
-/// type (the `_View` cells: `open [First,,,view] filters=`). Another mode keeps blank fields, as it is not measured.
+/// A `RunPageView` of a `where` clause only, the one the actions of the probe have.
+fn where_only(view: &str) -> bool {
+    view.trim_start().to_ascii_lowercase().starts_with("where")
+}
+
+/// Whether the action's `RunPageView`, without a link or a record, fills Rec before OnOpenPage: Create with a `where` view
+/// onto a measured page type (the `_View` cells: `open [First,,,view] filters=`). Another mode, another view and a Document
+/// without `SourceTableView` keep blank fields, as they are not measured.
 pub(super) fn view_fills_rec(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
+    let measured_view = |l: &ir::PartLink| l.entries.is_empty() && l.view.as_deref().is_some_and(where_only);
+    let document = engine.object_facts[target]
+        .page_type
+        .as_ref()
+        .is_some_and(|t| t.lower() == "document");
     ro.mode == ir::RunMode::Create
         && !ro.on_rec
-        && ro.link.as_ref().is_some_and(|l| l.entries.is_empty() && l.view.is_some())
+        && ro.link.as_ref().is_some_and(measured_view)
         && page_type_measured(engine, target)
+        && (!document || engine.object_facts[target].has_source_table_view)
 }
 
 /// The measured shapes: a measured page type; a `RunPageLink` of `field()` entries only; a `RunPageView` of a
@@ -43,10 +55,7 @@ pub(super) fn measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bo
         link.entries
             .iter()
             .all(|e| matches!(e, ir::LinkEntry::Field(..)))
-            && link
-                .view
-                .as_deref()
-                .is_none_or(|v| v.trim_start().to_ascii_lowercase().starts_with("where"))
+            && link.view.as_deref().is_none_or(where_only)
     });
     page_type_measured(engine, target) && link_measured
 }

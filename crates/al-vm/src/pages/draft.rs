@@ -233,7 +233,11 @@ impl Session {
     /// end of the variable's scope. The insert outside the filters at Close raises nothing (testpage/
     /// corpus:"LT AP TestPage Tests"/Ap02_OpenNew_NonKeyFilter_SetValue, `closed-row |typed|` outside `G7`), and so does the save
     /// of a filter change (misc FilterChangeSavesThePendingRow); this is only called for the insert of a SetValue.
-    pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+    ///
+    /// SetValue (`setting_value`) on a page an action opened with `RunPageMode = Create` raises the error once its value is
+    /// written (`PagesState::set_value_insert_error`), and Close stores the value (corpus PR 3140, "LT RCV Tests",
+    /// `Name shown = [Second,N1,,typed]`, `added = [Second,N1,,typed]`).
+    pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize, setting_value: bool) -> Result<(), Signal> {
         if st.borrow().draft || !self.has_source(st) {
             return Ok(());
         }
@@ -251,7 +255,7 @@ impl Session {
         }
         // A Card, Document or List an action opened with RunPageMode = Create raises the same error, and its control values,
         // Editable and Close work afterwards (corpus PR 3140, "LT RCV Tests", the cells whose `Name` raised TestValidation).
-        let by_create = st.borrow().create_action_open;
+        let by_create = setting_value && st.borrow().create_action_open;
         let shape =
             (by_create || self.is_list_page(st)) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
         let engine = self.engine();
@@ -278,11 +282,13 @@ impl Session {
             s.unpinned_state = Some(why.into());
             s.unpinned_close = !by_create;
         }
-        if by_create {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
-        }
         if !self.pages.scope_unpinned.iter().any(|p| Rc::ptr_eq(p, st)) {
             self.pages.scope_unpinned.push(st.clone());
+        }
+        if by_create {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
+            self.pages.set_value_insert_error = Some(view_filtered_error());
+            return Ok(());
         }
         Err(view_filtered_error())
     }
@@ -1405,7 +1411,7 @@ impl Session {
             && !self.insert_waits_for_close(st)
         {
             self.insert_draft(st)?;
-            self.inserted_outside_view(st, idx)?;
+            self.inserted_outside_view(st, idx, setting_value)?;
         }
         Ok(())
     }

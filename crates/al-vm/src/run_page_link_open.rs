@@ -90,9 +90,10 @@ impl Session {
                 // `after=P1`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_CopyFilter_FlowFilterNotLinked_ToOther _FlowFilterNotLinked_ToOther `after= hasfilter=No`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_PartUpdateForm_VarRec, corpus:"LT Y61 RunPageLink CopyFilter"/G616_HasFilter_GetView_FilterGroup_Count_FindFirst
                 // `hasfilter=Yes;...;view=VERSION(1) SORTING(Field1) WHERE(Field1=1(P1))`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_FlowFilterLink_CopyFilter).
                 RecordOp::HasFilter | RecordOp::GetView | RecordOp::CopyFilter => true,
-                // Both read the primary key out of the filled buffer (corpus PR 3140, "LT RCV Tests", every cell with a link:
-                // `id=LT RCV Row: First,"" position=Field1=0(0),Field2=0()`).
-                RecordOp::RecordId | RecordOp::GetPosition => {
+                // It reads the primary key out of the filled buffer (corpus PR 3140, "LT RCV Tests", every cell with a link:
+                // `id=LT RCV Row: First,""`). GetPosition does too, but keeps the refusal: its text of an Option key field
+                // differs from BC's (al-runner issue 12742).
+                RecordOp::RecordId => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunPageActionOpenReads);
                     true
                 }

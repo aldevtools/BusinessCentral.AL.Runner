@@ -204,6 +204,9 @@ impl Session {
         {
             // A `RunPageView` alone fills the fields of its single-value filters as it does beside a link.
             let fill = self.run_page_link_fill(r, ro, &page_type)?;
+            if fill.is_some() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
+            }
             target_state.borrow_mut().open_rec_fill = fill;
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
