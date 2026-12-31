@@ -289,15 +289,16 @@ fn save_as_csv_closes_the_stream_of_a_file_only() {
     let b = blob(b"");
     b.borrow_mut().file = true;
     write_routed(&b, b"CSV", Route::SaveAsCsv).expect("served");
+    // A writer whose error behind the save is not measured keeps main's answer: it writes on (al-runner issue 12506).
     for route in [Route::Stays, Route::Unmeasured] {
-        let refused = write_routed(&b, b"Q", route);
-        assert!(matches!(refused, Err(Signal::Unsupported(_))), "{refused:?}");
+        write_routed(&b, b"Q", route).expect("main's answer");
     }
+    // Neither write opens the File's stream again.
     let stream = LibraryValue::OutStream(b.clone(), Encoding::default(), None, Some(0), Default::default());
     let stream = Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(stream)));
     let raised = crate::file_streams::write_text_check(Some(&stream));
     assert!(matches!(raised, Err(Signal::Error(_))), "{raised:?}");
-    assert_eq!(&b.borrow().bytes[..], b"CSV");
+    assert_eq!(&b.borrow().bytes[..], b"CSVQQ");
     clear_hits();
 }
 
