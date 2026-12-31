@@ -33,6 +33,12 @@ table 54700 "NHE Host"
     {
         key(PK; "No.") { Clustered = true; }
     }
+
+    trigger OnInsert()
+    begin
+        if "No." = 'BAD' then
+            Error('the insert fails');
+    end;
 }
 
 table 54701 "NHE Line"
