@@ -168,7 +168,8 @@ impl<K: Ord + Clone, V: Clone> PMap<K, V> {
         Some(&mut Arc::make_mut(&mut Arc::make_mut(&mut spine[ci])[i]).1)
     }
 
-    /// Sets `k` to `v`; returns the value it replaced.
+    /// Sets `k` to `v`; returns the value it replaced. An equal key is replaced too: two spellings of a key are equal,
+    /// and the key and its row must agree.
     pub fn insert(&mut self, k: K, v: V) -> Option<V> {
         if self.spine.is_empty() {
             Arc::make_mut(&mut self.spine).push(Arc::new(vec![Arc::new((k, v))]));
@@ -185,7 +186,11 @@ impl<K: Ord + Clone, V: Clone> PMap<K, V> {
         let spine = Arc::make_mut(&mut self.spine);
         let chunk = Arc::make_mut(&mut spine[ci]);
         match found {
-            Ok(i) => Some(std::mem::replace(&mut Arc::make_mut(&mut chunk[i]).1, v)),
+            Ok(i) => {
+                let entry = Arc::make_mut(&mut chunk[i]);
+                entry.0 = k;
+                Some(std::mem::replace(&mut entry.1, v))
+            }
             Err(i) => {
                 chunk.insert(i, Arc::new((k, v)));
                 self.len += 1;

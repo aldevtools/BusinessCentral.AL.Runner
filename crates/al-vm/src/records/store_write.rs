@@ -39,6 +39,29 @@ impl Session {
         Ok(done)
     }
 
+    /// What a Modify of a database row leaves of the stored row `old` in `stored`, the row it writes: a rolled time
+    /// (`sqltime::keep_rolled`), and the spelling of the primary key when `rec` has read the row and then assigned
+    /// another spelling of the key `pk`. A Modify without a read writes the buffer's spelling, and so does a temporary
+    /// table (corpus-pr3114:"Write Collation Pairs"/TextKeyWrites).
+    pub(super) fn keep_stored_parts(
+        rec: &Rec,
+        t: &TableDef,
+        pk: &[Value],
+        old: &[Value],
+        stored: &mut [Value],
+        read_rolled: bool,
+    ) -> Result<(), Signal> {
+        crate::sqltime::keep_rolled(old, stored, read_rolled)?;
+        // `rec` read this row when its last read key is `pk` as a key: AL's `=` tells two spellings apart, a key does not.
+        let same = |(a, b)| al_builtins::ops::compare_key_value(a, b).is_ok_and(|o| o.is_eq());
+        if rec.borrow().position.as_deref().is_some_and(|p| p.iter().zip(pk).all(same)) {
+            for &i in &t.keys[0] {
+                stored[i] = old[i].clone();
+            }
+        }
+        Ok(())
+    }
+
     /// Writes `row` over the stored row with its primary key.
     pub(super) fn store_modify(
         &mut self,

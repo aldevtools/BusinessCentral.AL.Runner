@@ -820,7 +820,7 @@ impl Session {
                 }
                 let mut stored = Self::to_store(rec, view);
                 if let (false, Some(old)) = (rec.borrow().temporary, stored_row.as_deref()) {
-                    crate::sqltime::keep_rolled(old, &mut stored, read_rolled)?;
+                    Self::keep_stored_parts(rec, &t, &pk, old, &mut stored, read_rolled)?;
                 }
                 if let Some(bad) =
                     self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Modify { run })?

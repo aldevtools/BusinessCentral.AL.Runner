@@ -51,3 +51,28 @@ platform	Linux	corpus-pr3114:"Filter Collation Pairs"/TextPrimaryKeyPairs
 platform	Windows	NOT MEASURED no probe row
 query over a temporary record	yes	NOT MEASURED no probe row
 related field of a temporary record	yes	NOT MEASURED no probe row
+write operation	Modify and Delete without a read	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write operation	Modify and Delete after Get by the other spelling	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write operation	ModifyAll and DeleteAll filtered on the other spelling	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write operation	Modify and Delete after FindFirst filtered on the other spelling	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write operation	read, assign the other spelling to the key, Modify and Delete	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write record	database	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write record	temporary	corpus-pr3114:"Write Collation Pairs"/TemporaryTextKeyWrites
+write key type	Text	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write key type	Code	corpus-pr3114:"Write Collation Pairs"/CodeKeyWrites
+write key position	single field	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write key position	second of two fields	corpus-pr3114:"Write Collation Pairs"/TextSecondKeyFieldWrites
+write pair	Strasse/Straße both directions	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write pair	Baek/Bæk both directions	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write pair	a/A	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write pair	a/á	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write RunTrigger	true	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write RunTrigger	false	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write sibling row	one other row	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
+write related table fields after a write changes the key spelling	yes	NOT MEASURED no probe row
+write SystemId	yes	NOT MEASURED no probe row
+write page and RecordRef routes, xRec as a page gives it	yes	NOT MEASURED no probe row
+write error text of a failed Modify/Delete after a read and a key change to another key	yes	NOT MEASURED no probe row
+write Windows, BC 27.5 and 29.0 (corpus CI)	yes	NOT MEASURED no probe row
+write: the variable inserted the row, then assigns the other spelling	yes	NOT MEASURED no probe row
+write: the variable read another row, then assigns the other spelling	yes	NOT MEASURED no probe row

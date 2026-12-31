@@ -15,3 +15,11 @@ rename direction	no-shape	the comparison is symmetric and does not read which sp
 platform	no-shape	the runner does not read a server platform
 query over a temporary record	no-shape	the gate does not read the record kind
 related field of a temporary record	no-shape	the gate does not read the record kind
+# gate: al-vm/src/records/store_write.rs (keep_stored_parts)
+write operation	cells	Modify and Delete after Get by the other spelling|ModifyAll and DeleteAll filtered on the other spelling|Modify and Delete after FindFirst filtered on the other spelling|read, assign the other spelling to the key, Modify and Delete
+write record	cells	database
+write key type	rule
+write key position	rule
+write pair	rule
+write RunTrigger	rule
+write sibling row	no-shape	the gate reads only the row the key finds
