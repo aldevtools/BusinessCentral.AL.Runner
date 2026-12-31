@@ -6,9 +6,9 @@ PageExpressionControlSetValueAfterUnpinnedCall => {
     awaiting: Awaiting {
         issues: &[11887],
         cases: &[
-            "corpus-pr3154:\"TPG SetValueExprNew Tests\"",
-            "corpus-pr3154:\"TPG SetValueExprRows Tests\"",
-            "corpus-pr3154:\"TPG SetValueExprInsert Tests\"",
+            r#"corpus-pr3154:"TPG SetValueExprNew Tests""#,
+            r#"corpus-pr3154:"TPG SetValueExprRows Tests""#,
+            r#"corpus-pr3154:"TPG SetValueExprInsert Tests""#,
         ],
         since: "2026-12-31",
     },
