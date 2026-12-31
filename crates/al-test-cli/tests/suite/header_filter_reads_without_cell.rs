@@ -123,18 +123,17 @@ fn a_list_whose_row_leaves_the_view() {
 fn a_list_opened_filtered_with_a_full_load_after_the_row() {
     let reads = "|F;R30;V30;v30;R29-9;|A;R29;R29;A29;R29;R29-9;R29;R9-1;R29;";
     expect(&list("..60", 80, 30, "..29", reads), PASS, true);
-    let new ="    trigger OnNewRecord(BelowxRec: Boolean)\n    begin\n        Log.Trg('N', Rec.\"No.\");\n    end;\n";
+    let new = "    trigger OnNewRecord(BelowxRec: Boolean)\n    begin\n        Log.Trg('N', Rec.\"No.\");\n    end;\n";
     let source = with(&reads_only(new), "    InsertAllowed = false;\n", "");
     let source = one_test(&source, 80, &[30], "..29", reads);
     expect(&not_modal(&source, "List", "..60"), PASS, true);
 }
 
 /// A Worksheet that does not run modal, from row 30, the first of its view, to row 29, the last of the rows with the other
-/// value: one load above.
+/// value: one load above. The measured page has `InsertAllowed = false`.
 #[test]
 fn a_worksheet_that_is_not_modal_reads_one_load() {
-    let source = with(&reads_only(""), "    InsertAllowed = false;\n", "");
-    let source = with(&source, "Row.Batch := I;", "Row.Batch := I div 30;");
+    let source = with(&reads_only(""), "Row.Batch := I;", "Row.Batch := I div 30;");
     let reads = "|F;V30;v30;R29-9;|A;R29;R29;A29;R29;R29-9;R29;";
     let source = one_test(&source, 59, &[], "0", reads);
     expect(&not_modal(&source, "Worksheet", "1"), PASS, true);
