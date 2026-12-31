@@ -1750,6 +1750,7 @@ fn carry_disabled(
         )
     });
     let mut tables = session.store_mut().tables_changed_since(changes_from);
+    let changed = Some(tables.clone());
     // A test that did not run to its end may have left out writes it would have made, and one that ran after a refused
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`).
@@ -1785,6 +1786,7 @@ fn carry_disabled(
             BTreeSet::new()
         },
         tables,
+        changed,
         unbounded,
         unfinished,
         storage_why,
@@ -2149,6 +2151,9 @@ pub(crate) struct Carried {
     pub baseline: Option<al_vm::Baseline>,
     /// The tables it changed.
     pub tables: BTreeSet<u32>,
+    /// The tables its run changed, without those `tables` names for its reach. `None`: not a codeunit under Disabled
+    /// isolation that ran (`strict_left.rs`).
+    pub changed: Option<BTreeSet<u32>>,
     /// Why what it left is not known (a test of it did not pass): a later codeunit that reads a table of `unknown` is
     /// not run.
     pub unfinished: Option<String>,
@@ -2197,6 +2202,7 @@ impl Carried {
         Carried {
             baseline: None,
             tables: BTreeSet::new(),
+            changed: None,
             unfinished: None,
             unknown: BTreeSet::new(),
             unbounded: false,

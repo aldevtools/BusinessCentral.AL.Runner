@@ -54,6 +54,8 @@ pub(super) struct ChainWalk<'a> {
     /// The sequential walk's runner 130450 codeunits whose place against some hub-leg writers is not pinned
     /// (`strict_walk.rs` `groups`).
     pub unpinned: Option<&'a super::strict_walk::Unpinned>,
+    /// `RunOptions::strict_left`: the tables the order probes changed in BC's order.
+    pub known: &'a super::StrictLeft,
 }
 
 /// The single instances the walk keeps from member to member (`ChainWalk::sequential`): which BC session they belong
@@ -269,6 +271,10 @@ impl ChainWalk<'_> {
                         }
                         // A run refused in part still ran its other tests from the carry.
                         after.mark(&mut r);
+                    }
+                    match left.as_mut() {
+                        Some(l) if self.sequential => report.strict_left.record(&units[k], &r, l),
+                        _ => {}
                     }
                     if !self.sequential {
                         r.note_carry(carried.iter().rposition(|c| c.0 == si), Some(carried.len()));

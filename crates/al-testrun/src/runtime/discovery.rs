@@ -540,6 +540,7 @@ pub(super) fn run_pass(
             BTreeSet::new()
         },
         tables,
+        changed: None,
         unbounded,
         storage_why: unfinished.clone().filter(|_| !storage.is_empty()),
         unfinished,

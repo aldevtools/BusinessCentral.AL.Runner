@@ -271,10 +271,11 @@ impl CorpusRuntime {
         Ok((rt, None))
     }
 
-    /// Runs `compiled` as `opts` says, then the codeunits of `opts.strict_after` once more with `strict_order` over the
-    /// same compile (its own install baseline, no second compile), whose outcomes the first run's cases take. What the
-    /// second run met that the compile left out goes to the first's `met`. A first run that is itself in BC's order
-    /// (`AL_STRICT_ORDER_ALL`) runs nothing again: its outcomes already follow the codeunits before each.
+    /// Runs the codeunits of `opts.strict_after` with `strict_order`, then `compiled` as `opts` says over the same compile
+    /// (its own install baseline, no second compile). The second run knows which tables the first saw those codeunits
+    /// change (`strict_left.rs`, ADR-070 amendment 1), and its cases take the outcomes of the first. What the first run met
+    /// that the compile left out goes to the second's `met`. A run that is itself in BC's order (`AL_STRICT_ORDER_ALL`)
+    /// runs them once: its outcomes already follow the codeunits before each.
     fn run_then_strict(
         compiled: &Compiled,
         target: Option<&al_version::Target>,
@@ -285,34 +286,30 @@ impl CorpusRuntime {
             .strict_after
             .as_ref()
             .filter(|s| !s.only.is_empty() && !opts.strict_order);
-        // A run that is run again, or that may be redone on another compile, keeps its engines: the process does not end
-        // after it, and engines it left unfreed would stay in memory beside the next compile.
-        let redo = Narrowing::may_redo(compiled);
-        let first_opts;
-        let first = if (strict.is_some() || redo) && opts.process_ends_after {
-            first_opts = RunOptions {
-                process_ends_after: false,
-                strict_after: None,
-                ..opts.clone()
-            };
-            &first_opts
-        } else {
-            opts
-        };
-        let mut rt = Self::run_compiled(compiled, target, dotnet.clone(), first);
-        if let Some(s) = strict {
+        let probes = strict.map(|s| {
             let o = RunOptions {
                 strict_order: true,
                 only: Some(s.only.clone()),
                 strict_after: None,
-                process_ends_after: opts.process_ends_after && !redo,
+                process_ends_after: false,
                 ..opts.clone()
             };
-            let second = Self::run_compiled(compiled, target, dotnet, &o);
-            rt.met = Met::of(&rt).or(Met::of(&second));
-            rt.adopt_cases(&second, &s.listed);
-            rt.phases.baseline += second.phases.baseline;
-            rt.phases.tests += second.phases.tests;
+            (s, Self::run_compiled(compiled, target, dotnet.clone(), &o))
+        });
+        // A run that is followed by another, or that may be redone on another compile, keeps its engines: the process does
+        // not end after it, and engines it left unfreed would stay in memory beside the next compile.
+        let o = RunOptions {
+            strict_after: None,
+            strict_left: (probes.as_ref()).map_or_else(Default::default, |(_, p)| p.phases.chain.strict_left.clone()),
+            process_ends_after: opts.process_ends_after && !Narrowing::may_redo(compiled),
+            ..opts.clone()
+        };
+        let mut rt = Self::run_compiled(compiled, target, dotnet, &o);
+        if let Some((s, probes)) = probes {
+            rt.met = Met::of(&rt).or(Met::of(&probes));
+            rt.adopt_cases(&probes, &s.listed);
+            rt.phases.baseline += probes.phases.baseline;
+            rt.phases.tests += probes.phases.tests;
         }
         rt
     }
@@ -1595,7 +1592,7 @@ impl CorpusRuntime {
             // and the lane's analysis to do. By default the walk takes the carry chain only, each member with fresh single
             // instances.
             #[rustfmt::skip]
-            let carried = { let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), sequential: opts.strict_order, unpinned: None }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
+            let carried = { let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), sequential: opts.strict_order, unpinned: None, known: &opts.strict_left }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
             // The other codeunits run as before; one that comes after a Disabled codeunit notes whether it reads a table that
             // codeunit left rows in, and then runs again below, from what it left.
             note_leaks(&mut units, &carried, &sees);

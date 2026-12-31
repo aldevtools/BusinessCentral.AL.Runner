@@ -76,9 +76,11 @@ pub struct StrictAfter {
 /// What a run is asked to do beyond running everything.
 #[derive(Debug, Clone, Default)]
 pub struct RunOptions {
-    /// Codeunits that run again with `strict_order` after the run, over the same compile (no second compile). `None`
+    /// Codeunits that also run with `strict_order`, before the run and over the same compile (no second compile). `None`
     /// or empty `only`: no second run. A run with `strict_order` runs nothing again (`CorpusRuntime::run_then_strict`).
     pub strict_after: Option<StrictAfter>,
+    /// The tables those codeunits changed there; `CorpusRuntime::run_then_strict` sets it (`strict_left.rs`).
+    pub strict_left: super::StrictLeft,
     /// The test runner (ADR-066). Default: al-runner's own.
     pub test_runner: TestRunner,
     /// The driver whose behavior the run models (ADR-074, `discovery.rs`): bc-linux by default; a suite may name its

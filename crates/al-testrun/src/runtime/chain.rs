@@ -107,6 +107,8 @@ pub struct ChainReport {
     /// ADR-074: per suite, the test codeunits whose OnRun changed something in the discovery pass (id, tables, number
     /// sequences or isolated storage).
     pub discovery_wrote: Vec<(usize, u32, std::collections::BTreeSet<u32>, al_vm::StorageSet)>,
+    /// ADR-070 amendment 1: the tables each codeunit under Disabled isolation changed in a run in BC's order.
+    pub strict_left: super::StrictLeft,
 }
 
 impl ChainReport {
@@ -121,6 +123,7 @@ impl ChainReport {
         self.discovery_refused.extend(other.discovery_refused);
         self.discovery_singles.extend(other.discovery_singles);
         self.discovery_wrote.extend(other.discovery_wrote);
+        self.strict_left.absorb(other.strict_left);
     }
 
     /// The order line the run output prints with or without `--timings` (ADR-070 decision 4): how many of the

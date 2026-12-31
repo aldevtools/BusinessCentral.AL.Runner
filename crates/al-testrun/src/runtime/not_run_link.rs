@@ -274,6 +274,7 @@ pub(super) fn not_run_link(
         baseline: None,
         unknown: tables.clone(),
         tables,
+        changed: None,
         unbounded,
         unfinished: Some(reason.clone()),
         storage: if storage {

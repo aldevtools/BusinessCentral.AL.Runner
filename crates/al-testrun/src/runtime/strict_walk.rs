@@ -305,6 +305,7 @@ impl StrictRun<'_> {
                 pool,
                 sequential: true,
                 unpinned: Some(&groups[order[i]].1),
+                known: w.known,
             };
             let mut take = |k: usize, r: UnitResult| out.done.push((k, r));
             let mut local = ChainReport::default();

@@ -1471,6 +1471,7 @@ mod single_lane;
 #[cfg(test)]
 mod started_open_tests;
 mod stop;
+mod strict_left;
 mod strict_walk;
 mod suite_rows;
 #[cfg(test)]
@@ -1498,6 +1499,7 @@ pub use self::run::*;
 pub use self::single_fresh::{CarriedCodeunit, CarriedRead};
 pub use self::single_lane::LaneReport;
 pub use self::stop::stop_triggers;
+pub use self::strict_left::StrictLeft;
 
 /// The translation files of the app folder `dir`, as the IR keeps them (ADR-053 step 2). A file that cannot be read keeps its
 /// reason, and its language refuses every translated read.
