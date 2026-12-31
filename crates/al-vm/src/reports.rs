@@ -2233,8 +2233,7 @@ impl Session {
         record_ref: Option<&Value>,
         save_call: Option<SaveCall>,
     ) -> Result<Value, Signal> {
-        let result_used = self.ret_used;
-        let format = format.to_string();
+        let (result_used, format) = (self.ret_used, format.to_string());
         // ADR-040: a rendering save of a listed report runs it and writes nothing; a Pdf save may write a placeholder.
         let mut output = SaveOutput::Dataset;
         // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
