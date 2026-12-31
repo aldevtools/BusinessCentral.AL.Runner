@@ -452,6 +452,37 @@ fn the_tests_own_statement_at_the_end_of_a_chain_raises() {
     });
 }
 
+/// What the test reads of that error. In a TryFunction: DB:Ok and the error of the chain wrapped once per company open that
+/// failed (corpus-pr2924:"LT SCH Tests"/StartSession_OwnStatementInTryFunction_WrappedError). In an asserterror right at the call:
+/// the last error as it was (corpus-pr2924:"LT SCH Tests"/StartSession_OwnStatementAssertError_EmptyError).
+#[test]
+fn the_error_of_the_tests_own_statement_is_wrapped_once_per_company_open() {
+    on_test_stack(|| {
+        let reader = r#"codeunit 50947 Reader {
+            [TryFunction] local procedure Try(var Id: Integer) begin StartSession(Id, Codeunit::Started); end;
+            procedure Tried(): Text var Id: Integer; T: Text; L: Text; C: Integer; begin
+                if Try(Id) then exit('opened');
+                T := GetLastErrorText();
+                L := 'While opening company ''' + CompanyName() + ''', the following error occurred: ''';
+                while StrPos(T, L) = 1 do begin C += 1; T := CopyStr(T, StrLen(L) + 1); end;
+                exit(GetLastErrorCode() + ' ' + Format(C) + ' ' + Format(StrPos(T, 'Excessive recursive session creation detected, ')) + ' ' + Format(StrPos(T, L)));
+            end;
+            procedure Asserted(): Text var Id: Integer; begin
+                asserterror Error('earlier error');
+                asserterror StartSession(Id, Codeunit::Started);
+                exit(GetLastErrorCode() + '|' + GetLastErrorText());
+            end;
+        }"#;
+        let src = format!("{BASE} {reader} {}", chain("OnCompanyOpen", 13, STATEMENT));
+        for (procedure, answer) in [("Tried", "DB:Ok 13 1 0"), ("Asserted", "Dialog|earlier error")] {
+            take_hit_bits();
+            let mut s = session(&[("A", &[], &src, true)]);
+            assert_eq!(call_of(&mut s, "Reader", procedure), answer);
+            assert!(hit_bits().has(Assumption::StartedSessionChain));
+        }
+    });
+}
+
 /// A session of the test's own call that did not open leaves its id in the SessionId variable, in the function form and in the
 /// raising statement form (measured on a standalone app, corpus-pr2924:"LT SCH Tests" the SessionId cells).
 #[test]
