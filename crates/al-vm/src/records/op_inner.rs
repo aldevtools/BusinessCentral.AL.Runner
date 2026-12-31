@@ -2099,7 +2099,7 @@ impl Session {
                 self.note_tx_call(method, t, rec, args);
                 self.tx.phase = crate::transactions::TxPhase::Write;
             }
-            if method == RecordOp::ModifyAll {
+            if matches!(method, RecordOp::ModifyAll | RecordOp::DeleteAll) {
                 self.note_inserts_sent(rec, t);
             }
         }
