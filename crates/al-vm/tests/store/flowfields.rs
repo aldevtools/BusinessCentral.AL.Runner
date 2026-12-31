@@ -1708,7 +1708,10 @@ codeunit 50115 C
     end;
 }
 "#;
-    assert_eq!(text(al_testkit::run_in(src, "C", "Sums")), "65792|65278|65793|1|49152|4097");
+    assert_eq!(
+        text(al_testkit::run_in(src, "C", "Sums")),
+        "65792|65278|65793|1|49152|4097"
+    );
 }
 
 /// `filter(<> 0D)`, `filter(<>0D)` and `filter(0D)` on a Date field of the source table match the dated and the empty rows
