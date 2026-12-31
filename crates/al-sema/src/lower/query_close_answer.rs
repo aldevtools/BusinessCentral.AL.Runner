@@ -35,31 +35,27 @@ pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::S
     let ret = ir::Place::Local(ret);
     let mut by_ref = false;
     types::for_each_expr_post(&body, &mut |e| types::expr_refs(e, &mut |p| by_ref |= *p == ret));
-    if by_ref {
-        let mut flag = |name: &str| {
-            locals.push(ir::Slot::new(name, RtType::Boolean));
-            ir::Place::Local(locals.len() - 1)
-        };
-        let (given, handed) = (flag("__given"), flag("__handed"));
-        body = mark_references(body, &ret, &given, &handed);
+    if by_ref || page_extension {
+        locals.push(ir::Slot::new("__given", RtType::Boolean));
+        let given = ir::Place::Local(locals.len() - 1);
+        body = mark_references(body, &ret, &given);
         if page_extension {
-            body = refuse_handed_false(body, &ret, &handed);
+            body = refuse_assigned_false(body, &ret, &given);
         }
     }
     body.insert(0, S::Assign(ret, yes()));
     body
 }
 
-/// A page extension's trigger without any `exit(value)` that ends with `ret` false after a `:=` gave it a value and a later
-/// statement handed it on by reference (`Result := true; Clear(Result);`) is refused. The close this answer refuses leaves a
-/// card open, and the runner does not ask the card's trigger again when its TestPage goes out of scope (al-runner issue
-/// 11902).
-fn refuse_handed_false(body: Vec<S>, ret: &ir::Place, handed: &ir::Place) -> Vec<S> {
+/// A page extension's trigger without any `exit(value)` that ends with `ret` false after a `:=` gave it a value
+/// (`Result := false;`, `Result := true; Clear(Result);`) is refused. The close this answer refuses leaves a card open, and
+/// the runner does not ask the card's trigger again when its TestPage goes out of scope (al-runner issue 11902).
+fn refuse_assigned_false(body: Vec<S>, ret: &ir::Place, given: &ir::Place) -> Vec<S> {
     let refusal = ir::Expr::Refused(
         "a page extension's OnQueryClosePage that ends with its named return value set to false (not pinned)".into(),
     );
     let answers_false = S::If(ir::Expr::Load(ret.clone()), Vec::new(), vec![S::Expr(refusal)]);
-    let guard = S::If(ir::Expr::Load(handed.clone()), vec![answers_false], Vec::new());
+    let guard = S::If(ir::Expr::Load(given.clone()), vec![answers_false], Vec::new());
     let mut value_exit = false;
     let mut guarded = rewrite(body.clone(), &mut |s, out| {
         value_exit |= matches!(s, S::Exit(Some(_)));
@@ -76,8 +72,8 @@ fn refuse_handed_false(body: Vec<S>, ret: &ir::Place, handed: &ir::Place) -> Vec
 }
 
 /// `body` with the mark before each statement that hands `ret` on by reference while `given` is false; each `:=` to `ret`
-/// sets `given`. `handed` says that such a statement ran after the latest `:=`.
-fn mark_references(body: Vec<S>, ret: &ir::Place, given: &ir::Place, handed: &ir::Place) -> Vec<S> {
+/// sets `given`.
+fn mark_references(body: Vec<S>, ret: &ir::Place, given: &ir::Place) -> Vec<S> {
     rewrite(body, &mut |s, out| {
         let mut hands_on = false;
         types::stmt_roots_nested(&s, &mut |e, nested| {
@@ -88,14 +84,12 @@ fn mark_references(body: Vec<S>, ret: &ir::Place, given: &ir::Place, handed: &ir
             }
         });
         if hands_on {
-            let after = vec![S::Assign(handed.clone(), yes())];
-            out.push(S::If(ir::Expr::Load(given.clone()), after, vec![MARK]));
+            out.push(S::If(ir::Expr::Load(given.clone()), Vec::new(), vec![MARK]));
         }
         let gives = matches!(&s, S::Assign(p, _) if p == ret);
         out.push(s);
         if gives {
             out.push(S::Assign(given.clone(), yes()));
-            out.push(S::Assign(handed.clone(), ir::Expr::Const(ir::Const::Boolean(false))));
         }
     })
 }

@@ -171,7 +171,7 @@ fn a_plain_exit_carries_the_mark_only_where_it_decides_the_close() {
 }
 
 #[test]
-fn a_page_extension_that_clears_its_assigned_answer_is_refused() {
+fn a_page_extension_that_ends_with_its_assigned_answer_false_is_refused() {
     let rt = run(EXTENDED);
     let outcome = |name: &str| {
         rt.first_outcome(&CaseId {
@@ -179,12 +179,13 @@ fn a_page_extension_that_clears_its_assigned_answer_is_refused() {
             name: name.into(),
         })
     };
-    let cleared = outcome("ClearedAfterAssignment");
-    assert!(
-        matches!(&cleared, Outcome::NotRun(why) if why.contains("named return value set to false")),
-        "{cleared:?}"
-    );
-    assert_eq!(outcome("ExtensionAssignsFalse"), Outcome::Pass);
+    for name in ["ClearedAfterAssignment", "ExtensionAssignsFalse"] {
+        let got = outcome(name);
+        assert!(
+            matches!(&got, Outcome::NotRun(why) if why.contains("named return value set to false")),
+            "{name}: {got:?}"
+        );
+    }
 }
 
 #[test]
