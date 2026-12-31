@@ -7,6 +7,7 @@
 //! measures keeps the older answer: a subscriber the test can see refuses the run, any other is not called.
 
 use crate::dispatch::BoundAt;
+use crate::report_save::Since;
 use crate::reports::end_of_run::has_on_post;
 use crate::reports::{Run, Schema};
 use crate::{Session, Signal, Value};
@@ -89,7 +90,9 @@ impl Session {
         facts.named.set(named);
         // A name from a subscriber the test does not see: what is not measured after it keeps the older answer (no call, no
         // refusal).
-        facts.name_seen.set(named && self.run_event_seen(schema, &NAME, at)?.is_some());
+        facts
+            .name_seen
+            .set(named && self.run_event_seen(schema, &NAME, at)?.is_some());
         let word = schema.report().default_layout_kind == "word";
         let printers = !excel && (named || !(word && facts.execute));
         if named {
@@ -158,20 +161,28 @@ impl Session {
     }
 
     /// Where BC raises the events of a run that renders (once the triggers ran): the first check ran at `at`, so a subscriber
-    /// bound inside a trigger of the report (maybe unbound again since) is seen here.
+    /// bound inside a trigger of the report (maybe unbound again since) is seen here, and so is state a trigger created that
+    /// ReportManagement's subscribers read.
     pub(crate) fn refuse_rebound_run_events(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        if self.bound_at() == at {
+        let rebound = self.bound_at() != at;
+        if !rebound && !self.report_management_state_unmeasured(schema, false)? {
             return Ok(());
         }
         self.refuse_run_layout_subscribers(schema, at)?;
-        self.refuse_run_events(schema, ALWAYS, "and a binding that changed during the run", at)
+        let why = match rebound {
+            true => "and a binding that changed during the run",
+            false => "and a layout or printer selection that is there after the triggers",
+        };
+        self.refuse_run_events(schema, ALWAYS, why, at)
     }
 
     /// Whether the events can be raised: somebody listens, and ReportManagement is there with its own subscribers in the
     /// state the cells ran in ([`Session::report_management_exempt`]). No cell ran a program without ReportManagement.
     fn run_events_are_measured(&self, schema: &Schema, at: BoundAt) -> Result<bool, Signal> {
         let listened = ALWAYS.iter().chain([&PRINT]).any(|e| self.run_event_listened(e));
-        Ok(listened && self.report_management_object().is_some() && self.report_management_exempt(schema, at)?.is_some())
+        Ok(listened
+            && self.report_management_object().is_some()
+            && self.report_management_exempt(schema, Since::run(at))?.is_some())
     }
 
     /// Whether a subscriber other than ReportManagement's own runs when the event is raised now, seen by the test or not.
@@ -202,7 +213,7 @@ impl Session {
         {
             return Ok(None);
         }
-        if let Some(sub) = self.render_event_subscriber(schema, event.platform, None, at)? {
+        if let Some(sub) = self.render_event_subscriber(schema, event.platform, None, Since::run(at))? {
             return Ok(Some(format!("a subscriber to {} ({sub})", event.platform)));
         }
         Ok(self

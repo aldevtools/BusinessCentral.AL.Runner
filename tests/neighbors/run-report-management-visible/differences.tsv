@@ -12,6 +12,14 @@ RV Visible Tests::WordSaveAsPdf	ASSUMED report-pdf-placeholder,report-run-withou
 RV Visible Tests::SaveAsWordOfRdlc	ASSUMED report-word-placeholder,report-run-without-output
 RV Visible Tests::SaveAsExcelOfRdlc	ASSUMED report-excel-placeholder,report-run-without-output
 RV Visible Tests::ExcelSaveAsExcel	ASSUMED report-excel-placeholder,report-run-without-output
+RV Trigger State Tests::NothingSetRun	ASSUMED report-run-without-output
+RV Trigger State Tests::NothingSetSaveAsPdf	ASSUMED report-pdf-placeholder,report-run-without-output
+RV Trigger State Tests::PrinterRowFromTriggerRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowFromTriggerSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::LayoutRowFromTriggerRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::LayoutRowFromTriggerSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::SelectionFromTriggerRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::SelectionFromTriggerSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
 RV Download Tests::SubscriberToForwardOfDownload	REFUSED a run of report "RV Report" with a subscriber to
 RV HasCustom Tests::SubscriberToForwardOfHasCustomLayout	REFUSED a run of report "RV Report" with a subscriber to
 RV Own Layout Tests::OwnSubscriberToLayoutEvent	REFUSED a run of report "RV Report" with a subscriber to
