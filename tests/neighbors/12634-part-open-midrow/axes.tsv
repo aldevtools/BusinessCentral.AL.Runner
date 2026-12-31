@@ -23,3 +23,6 @@ filled parts	cells	1|2
 close triggers	rule
 part Rec moved by AL	cells	false
 part hidden	cells	false
+cursor row at close	cells	2|3
+called inside a handler	cells	false
+part read again	cells	false
