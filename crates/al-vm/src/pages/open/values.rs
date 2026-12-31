@@ -331,6 +331,17 @@ impl Session {
         Ok(())
     }
 
+    /// The new instance `fresh` keeps what `refuse_ext_saved_values_start` holds against `old`: nobody measured a
+    /// reportextension's stored values after a RunModal that raised.
+    pub(crate) fn ext_close_follows(&mut self, old: &Rc<RefCell<Instance>>, fresh: &Rc<RefCell<Instance>>) {
+        let of = Rc::as_ptr(old);
+        let held = self.report.ext_closes.iter().find(|c| c.inst.as_ptr() == of);
+        if let Some(raised_modal) = held.map(|c| c.raised_modal) {
+            let inst = Rc::downgrade(fresh);
+            self.report.ext_closes.push(ExtClose { inst, raised_modal });
+        }
+    }
+
     /// A start of report variable `inst` after a run that failed when its page had closed, refused except for a RunModal after a
     /// RunModal whose handler raised (`ext_close_run_ended`): nobody measured what the request page variables hold there.
     pub(crate) fn refuse_ext_saved_values_start(

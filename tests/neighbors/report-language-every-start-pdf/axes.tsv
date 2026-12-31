@@ -1,0 +1,3 @@
+# gate: al-vm/src/reports/property_gates.rs, save_culture_refusals (session_pdf); a trigger change is refused by al-vm/src/reports/dataset_language.rs, refuse_language_change_in_measured_start
+format of the SaveAs	cells	Pdf
+session language	cells	1031

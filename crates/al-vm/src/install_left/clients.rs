@@ -415,6 +415,10 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        // Read only in a run; every run sets its own.
+        language_fixed: _,
+        // Marks a pass and changes no value; every test method starts without it.
+        init_language_set: _,
         // Read only with a `format_region`, and set again by the setter that writes one.
         region_after_language: _,
         variable_culture,
