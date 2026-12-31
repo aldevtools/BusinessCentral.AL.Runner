@@ -13,9 +13,69 @@ pub(crate) enum Started {
     RequestPage,
     /// A Run or RunModal that was refused because the variable ran before: the variable is fresh and runs again.
     Refused,
+    /// Not a start: the instance is the one a raised RunModal left. Kept beside its starts until a Clear.
+    Raised,
+    /// A use the pinned corpus does not count as a start: it ran nothing after a quit, or is a save whose format or layout may
+    /// stop it (`variable_state.rs`, assumption `report-html-save-init`).
+    Uncounted,
+}
+
+impl crate::state::ReportState {
+    /// Whether report variable `inst` ran since it was new (`run` of `variable_state.rs`).
+    pub(crate) fn has_run(&self, inst: &Inst) -> bool {
+        (self.report_started.iter())
+            .any(|(w, h)| w.as_ptr() == Rc::as_ptr(inst) && !matches!(h, Started::Raised | Started::Refused))
+    }
 }
 
 impl Session {
+    /// The variable in `place` held `old` when its RunModal ended with `r`. A RunModal that raises leaves a new instance there,
+    /// as Run does after every end: OnInitReport runs again at the next use, and no value, table view, Language or
+    /// UseRequestPage of `old` is left (assumption `report-run-modal-raised`). Another variable that was assigned `old` keeps
+    /// it, and a parameter by value shares the new instance with its caller. Not the bare `RunModal()` in a procedure of `old`
+    /// and not a RunModal of the report that runs now, which keep it, nor a refused one, which cleared `old` already.
+    pub(crate) fn report_after_run_modal(
+        &mut self,
+        r: Result<Value, Signal>,
+        old: &Inst,
+        place: &ir::Place,
+        f: &mut crate::Frame,
+    ) -> Result<Value, Signal> {
+        let kept = old.borrow().rerun || Rc::ptr_eq(&f.instance, old) || self.runs_by_run(old);
+        if kept || !matches!(r, Err(Signal::Error(_))) {
+            return r;
+        }
+        let engine = self.engine.clone();
+        let routine = &engine.program.objects[f.object].routines[f.routine];
+        if matches!(place, ir::Place::Local(i) if routine.by_var.get(*i) == Some(&false)) {
+            self.report_clear(old)?;
+            self.report_mark_started(old, Started::Raised);
+        } else {
+            let fresh = self.report_fresh_instance(old);
+            self.report_mark_started(&fresh, Started::Raised);
+            self.ext_close_follows(old, &fresh);
+            self.write(place, Value::Codeunit(fresh), f)?;
+        }
+        r
+    }
+
+    /// A use of a report variable. One whose instance was replaced runs OnInitReport again. The instance a raised RunModal
+    /// left stays marked until a Clear, so every test that uses it passes through assumption `report-run-modal-raised`.
+    pub(super) fn start_again(&mut self, inst: &Inst) {
+        if std::mem::take(&mut inst.borrow_mut().rerun) {
+            inst.borrow_mut().initialized = false;
+        }
+        let of = Rc::as_ptr(inst);
+        if (self.report.report_started.iter()).any(|(w, how)| *how == Started::Raised && w.as_ptr() == of) {
+            assume(Assumption::ReportRunModalRaised);
+        }
+    }
+
+    /// Whether a Run or RunModal of `inst` runs now.
+    fn runs_by_run(&self, inst: &Inst) -> bool {
+        (self.report.report_running.iter()).any(|r| r.by_run && r.inst.as_ptr() == Rc::as_ptr(inst))
+    }
+
     /// A Run or RunModal (`id`) of report variable `inst` from the routine of instance `running`, refused when the variable
     /// already ran. The refused call leaves the variable fresh (corpus:"LT P141 S Tests"/P141_StoredAfterRun_RunAgain,
     /// corpus:"LT TN SV Body Filter Tests"/RunModalTwice_SameVariable_SecondIsRefused `ran=No parent=[] child=[]`), except the bare
@@ -27,17 +87,30 @@ impl Session {
         } else {
             Started::RunModal
         };
-        let started = self.report_started_before(inst, now);
-        if !started && !self.ran_before(inst, now == Started::Run) {
-            return Ok(());
-        }
-        if !Rc::ptr_eq(running, inst) {
+        let own = Rc::ptr_eq(running, inst);
+        let page = !own && self.request_page_on(inst)?;
+        let ended = match self.write_stops_page(inst, page) {
+            Ok(()) if self.report_started_before(inst, now) => already_run(),
+            Ok(()) => return Ok(()),
+            Err(stopped) => stopped,
+        };
+        if !own {
             self.report_clear(inst)?;
-            if started {
-                self.report_mark_started(inst, Started::Refused);
-            }
+            self.report_mark_started(inst, Started::Refused);
         }
-        Err(already_run())
+        Err(ended)
+    }
+
+    /// The request page switch of a report variable. An Execute leaves it off, also after a `UseRequestPage`
+    /// (corpus-pr3119:"H8 Init State Tests"/Table_RdlcPage_Returned).
+    fn request_page_on(&self, inst: &Inst) -> Result<bool, Signal> {
+        let schema = self.report_schema(inst)?;
+        let slot = schema.report().request_flag_slot;
+        let after_execute = matches!(
+            inst.borrow().globals[slot],
+            Value::Integer(REQUEST_PAGE_UNPINNED_GETTER | REQUEST_PAGE_OFF_UNPINNED_GETTER)
+        );
+        Ok(!after_execute && Self::report_shows_page(inst, &schema)?)
     }
 
     /// Notes that `inst` was started by `how`.
@@ -45,7 +118,7 @@ impl Session {
         let of = Rc::as_ptr(inst);
         self.report
             .report_started
-            .retain(|(w, _)| w.strong_count() > 0 && w.as_ptr() != of);
+            .retain(|(w, h)| w.strong_count() > 0 && (w.as_ptr() != of || *h == Started::Raised));
         self.report.report_started.push((Rc::downgrade(inst), how));
     }
 
@@ -56,11 +129,17 @@ impl Session {
     /// refused one, is assumption `report-variable-started-once`.
     pub(super) fn report_started_before(&mut self, inst: &Inst, now: Started) -> bool {
         let of = Rc::as_ptr(inst);
-        let Some(at) = self.report.report_started.iter().position(|(w, _)| w.as_ptr() == of) else {
+        let starts = &self.report.report_started;
+        let Some(at) = starts
+            .iter()
+            .position(|(w, h)| w.as_ptr() == of && *h != Started::Raised)
+        else {
             return false;
         };
         let first = self.report.report_started[at].1;
-        if first != now && (first, now) != (Started::RunModal, Started::RequestPage) {
+        if first == Started::Uncounted {
+            assume(Assumption::ReportHtmlSaveInit);
+        } else if first != now && (first, now) != (Started::RunModal, Started::RequestPage) {
             assume(Assumption::ReportVariableStartedOnce);
         }
         if first == Started::Refused {
@@ -73,18 +152,41 @@ impl Session {
     /// error and runs nothing; the run goes on (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption,
     /// Y40_BareRunModal_InsidePreReport, corpus master ac3499d6). A Run there is not pinned.
     pub(super) fn run_of_running_instance(&self, id: al_ir::BuiltinId, inst: &Inst) -> Result<(), Signal> {
-        if !self
-            .report
-            .report_running
-            .iter()
-            .any(|r| r.by_run && r.inst.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
-        {
+        if !self.runs_by_run(inst) {
             return Ok(());
         }
         if id == ids::REPORT_RUN_1 {
             return unsupported("Report.Run of the report instance that is running (not pinned)");
         }
         Err(already_run())
+    }
+
+    /// `Rep.Print(Parameters)`: on a variable that quit it runs nothing (`None`), and on one that ran it raises
+    /// (`variable_state.rs`). Every other Print prints the report of the answer.
+    pub(super) fn report_print_variable(
+        &mut self,
+        receiver: Option<Value>,
+        args: &[Value],
+    ) -> Result<Option<Schema>, Signal> {
+        let measured = match (&receiver, args) {
+            (Some(Value::Codeunit(inst)), [Value::Text(p)]) => p.is_empty() && self.states_measured(inst),
+            _ => false,
+        };
+        if !measured {
+            let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
+            return self.report_schema(&inst).map(Some);
+        }
+        let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::Stops, true)?;
+        if self.report.has_run(&inst) {
+            assume(Assumption::ReportHtmlSaveInit);
+            return Err(already_run());
+        }
+        if quit {
+            assume(Assumption::ReportHtmlSaveInit);
+            self.note_uncounted_run(&inst);
+            return Ok(None);
+        }
+        self.report_schema(&inst).map(Some)
     }
 
     /// Report `arg` (a number) is processing-only and declares UseSystemPrinter: the shape whose `Print` is pinned.

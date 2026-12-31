@@ -45,10 +45,15 @@ impl Session {
         if let Some(Value::Codeunit(inst)) = &receiver {
             self.refuse_unmeasured_use(inst)?;
         }
-        self.report_instance_of_use(receiver, how)
+        self.report_instance_of_use(receiver, how, false)
     }
 
-    fn report_instance_of_use(&mut self, receiver: Option<Value>, how: InitQuit) -> Result<(Inst, bool), Signal> {
+    fn report_instance_of_use(
+        &mut self,
+        receiver: Option<Value>,
+        how: InitQuit,
+        measured: bool,
+    ) -> Result<(Inst, bool), Signal> {
         match receiver {
             Some(Value::Codeunit(rc)) => {
                 self.admit_start(rc.borrow().object as usize, Start::Variable)?;
@@ -65,9 +70,7 @@ impl Session {
                 // Used again after a Run, it is a new instance: OnInitReport runs.
                 // A second Run on one variable runs OnInitReport again (corpus:"LT RpT Trigger Order"/VariableRun_Twice_InitReportEachTime
                 // VariableRun_Twice_InitReportEachTime; corpus:"LT PnH Ext Tests"/One_Extension_Variable_RunTwice_ExtensionGlobals).
-                if std::mem::take(&mut rc.borrow_mut().rerun) {
-                    rc.borrow_mut().initialized = false;
-                }
+                self.start_again(&rc);
                 let first = !rc.borrow().initialized;
                 let quit = first && self.report_init(&rc)?;
                 if first && !quit && matches!(how, InitQuit::Refuses | InitQuit::Defers) {
@@ -75,6 +78,9 @@ impl Session {
                 }
                 match how {
                     InitQuit::Refuses | InitQuit::Defers if again => Ok((rc, false)),
+                    InitQuit::Refuses | InitQuit::Defers if quit && measured && self.works_after_quit(&rc, true) => {
+                        Ok((rc, false))
+                    }
                     InitQuit::Defers if quit => self.defer_quit(&rc).map(|()| (rc, false)),
                     InitQuit::Refuses if quit => unsupported(QUIT_BEFORE_NON_RUN),
                     _ => Ok((rc, quit)),
@@ -84,8 +90,8 @@ impl Session {
         }
     }
 
-    /// [`Self::report_instance`] for `Run`, `Execute('')` and the Html and Xml saves to a stream (`measured`): the uses
-    /// `variable_state.rs` answers. A quit of OnInitReport, now or at an earlier procedure call, is a quit of this use.
+    /// [`Self::report_instance`] for the uses the table of `variable_state.rs` answers (`measured`). A quit of OnInitReport,
+    /// now or at an earlier use that works after one, is a quit of a use that sets `run`; any other use goes on.
     pub(super) fn report_instance_after_quit(
         &mut self,
         receiver: Option<Value>,
@@ -95,9 +101,12 @@ impl Session {
         if !measured {
             return self.report_instance(receiver, how);
         }
-        self.rerun_at_method(&receiver, true);
-        let (inst, quit) = self.report_instance_of_use(receiver, how)?;
-        let quit = quit || self.silent_after_quit(&inst, how == InitQuit::StopsTakingDeferred)?;
+        if let Some(Value::Codeunit(inst)) = &receiver {
+            self.rerun_raised_init(inst);
+        }
+        let (inst, quit) = self.report_instance_of_use(receiver, how, true)?;
+        let runs = matches!(how, InitQuit::Stops | InitQuit::StopsTakingDeferred);
+        let quit = quit || runs && self.silent_after_quit(&inst);
         Ok((inst, quit))
     }
 

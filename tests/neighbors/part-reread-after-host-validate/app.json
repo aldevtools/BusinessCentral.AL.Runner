@@ -1,1 +1,0 @@
-{"id":"6b1a2c3d-1235-4a5b-9c8d-000000012354","name":"NB12354","publisher":"Repro","version":"1.0.0.0","dependencies":[],"platform":"1.0.0.0","application":"29.0.0.0","runtime":"18.0","idRanges":[{"from":60900,"to":60999}],"features":["NoImplicitWith"],"resourceExposurePolicy":{"allowDebugging":true,"allowDownloadingSource":true,"includeSourceInSymbolFile":true}}

@@ -463,7 +463,7 @@ pub(crate) enum DataFileText {
 pub(crate) mod word_global;
 
 /// The two SaveAs call shapes that admit line breaks in dataset columns.
-#[derive(Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) enum SaveKind {
     #[default]
     Other,
@@ -505,9 +505,16 @@ impl SaveKind {
     }
 }
 
+/// Whether a row of a data item counts: with `PrintOnlyIfDetail` only when its nested items wrote one.
+pub(crate) fn row_counts(only_if_detail: bool, detail_rows: bool) -> bool {
+    !only_if_detail || detail_rows
+}
+
 /// A dataset being written: the DataItems block, and who is open.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Dataset {
+    /// The save this dataset is written for, when `report_save::document_ready` may hand its document to a subscriber.
+    pub(crate) document: Option<crate::report_save::document_ready::SaveDocument>,
     body: String,
     save_kind: SaveKind,
     /// For every open `DataItem`: whether its own `DataItems` element is open.
@@ -517,6 +524,11 @@ pub(crate) struct Dataset {
     root: bool,
     /// The save is `ReportFormat::Pdf`.
     pub pdf: bool,
+    /// The save is `ReportFormat::Xml`.
+    pub xml: bool,
+    /// The language a trigger set is served without a region (`reports/format_region.rs` `language_alone_served`), so
+    /// `language_wants_region` does not refuse the dataset.
+    pub language_alone: bool,
     /// The report's `FormatRegion` property: the `formatRegion` of the top data items and the culture of the columns
     /// (reports/runtime/YReportPropsTests.al:34-148). `None`: the session's en-US.
     pub region: Option<(String, al_builtins::format::Region)>,
@@ -564,6 +576,7 @@ impl Dataset {
         Self {
             save_kind,
             pdf: format == "Pdf",
+            xml: format == "Xml",
             region,
             language: (language == 1031).then(|| "de-DE".to_string()),
             ..Self::default()
@@ -603,6 +616,7 @@ impl Dataset {
 }
 
 /// A row of a data item for a .NET DataSet (`Dataset::finish_data_set`).
+#[derive(Clone)]
 struct FlatRow {
     /// 0 for a top-level data item, one more for each level of nesting.
     depth: usize,
@@ -631,6 +645,7 @@ pub(crate) struct DeclaredItem {
     pub columns: Vec<(String, Option<&'static str>)>,
 }
 
+#[derive(Clone)]
 struct FlatCol {
     name: String,
     /// The XML Schema type, for the column types that are pinned.
@@ -643,6 +658,7 @@ struct FlatCol {
 }
 
 /// The dataset as it was before a row began.
+#[derive(Clone)]
 struct Mark {
     body: usize,
     flat: usize,
@@ -789,7 +805,7 @@ impl Dataset {
     /// taken back (corpus:"LT RpT Filters"/PrintOnlyIfDetail_Dataset, `1,3,`).
     pub(crate) fn end_row(&mut self, only_if_detail: bool) {
         let mark = self.marks.pop().expect("a row is open");
-        if only_if_detail && mark.kids == 0 {
+        if !row_counts(only_if_detail, mark.kids > 0) {
             self.body.truncate(mark.body);
             self.flat.truncate(mark.flat);
             self.rows = mark.rows;
@@ -1014,11 +1030,11 @@ impl Dataset {
     /// The bytes of the whole dataset: the byte order mark, the header, the data items.
     pub(crate) fn finish(self, header: &Header) -> Result<Vec<u8>, Signal> {
         debug_assert!(self.open.is_empty());
-        if let Some(why) = self
-            .labels_unpinned
-            .or(self.culture_unpinned)
-            .or(self.language_wants_region)
-        {
+        let mut wants_region = self.language_wants_region;
+        if self.language_alone && wants_region.take().is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        }
+        if let Some(why) = self.labels_unpinned.or(self.culture_unpinned).or(wants_region) {
             return Err(Signal::unsupported(why));
         }
         let mut out = String::new();

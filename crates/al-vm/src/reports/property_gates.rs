@@ -36,7 +36,7 @@ impl crate::Session {
     pub(crate) fn save_culture_refusals(
         &self,
         schema: &super::Schema,
-        format: &str,
+        (format, custom_layout): (&str, bool),
         variable_language: Option<i32>,
         variable_region: Option<&str>,
     ) -> Result<(), Signal> {
@@ -54,7 +54,18 @@ impl crate::Session {
                 variable_region.unwrap_or("not set")
             )));
         }
-        if (language != 1033 || variable_region.is_some())
+        // A Pdf in session 1031 (corpus PR 3091 "Test Report Language Scope"): the document does not hold the dataset header, but
+        // a subscriber that merges a Custom layout gets it. No other language may be set in the run: not by the caller, and
+        // not by an OnInitReport, which runs after this gate.
+        let session_pdf = format == "Pdf"
+            && !custom_layout
+            && (self.global_language(), variable_language, variable_region) == (1031, None, None)
+            && schema.report().format_region.is_none()
+            && schema.report().on_init.is_none()
+            && self.report.curr_report_language.is_none();
+        if session_pdf {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        } else if (language != 1033 || variable_region.is_some())
             && (format != "Xml" || schema.report().format_region.is_some())
         {
             return Err(Signal::unsupported(format!(
@@ -87,7 +98,10 @@ impl crate::Session {
                     "Report.SaveAs in language {language} of a report with a Labels block (its texts in that language are not pinned)"
                 )));
             }
-            if self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock) && self.compiled_table(79).is_some() {
+            if format == "Xml"
+                && self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock)
+                && self.compiled_table(79).is_some()
+            {
                 return Err(Signal::unsupported(format!(
                     "Report.SaveAs in language {language} with the company block in the header (the report caption and the company captions of the \
                      header in that language are not pinned)"

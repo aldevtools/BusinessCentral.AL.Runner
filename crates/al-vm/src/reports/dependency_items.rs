@@ -287,23 +287,21 @@ pub(super) fn plain_xml_save(format: &str, parameters: &str, record_ref: Option<
 }
 
 impl Session {
-    /// A report variable remembers an earlier SaveAs or Execute on the same instance. `measured`: the Html saves and the Xml
-    /// statement `variable_state.rs` answers; `html`: such an Html save, which always counts as a run.
+    /// A report variable remembers an earlier SaveAs or Execute on the same instance. `measured`: the save to a
+    /// stream without parameters `variable_state.rs` answers, which always counts as a run.
     pub(super) fn save_variable_start(
         &mut self,
         inst: &Inst,
         result_used: bool,
-        (measured, html): (bool, bool),
+        measured: bool,
     ) -> Result<Option<Value>, Signal> {
         let tried = self.report.save_tried(inst);
-        let started = self.report_started_before(inst, running::Started::SaveAs);
-        // A used result after a remembered start is pinned: it does not ask the state.
-        let ran = !(started && result_used) && self.ran_before(inst, measured);
-        if ran && !result_used {
-            return Err(running::already_run());
-        }
-        if started || ran {
+        if self.report_started_before(inst, running::Started::SaveAs) {
             if !result_used {
+                if measured && self.states_measured(inst) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHtmlSaveInit);
+                    return Err(running::already_run());
+                }
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }
             // The text is pinned (PnBReportSaveAs.al:387), and the code (:749-750, :755-756 PW_SecondSaveAs_LastErrorCode).
@@ -314,7 +312,9 @@ impl Session {
             return unsupported("a second SaveAs on one report variable after the first ended early (not pinned)");
         }
         self.report.forget_initialized(inst);
-        self.variable_ran(inst, html);
+        if measured {
+            self.note_uncounted_run(inst);
+        }
         self.report.report_save_tried.retain(|w| w.strong_count() > 0);
         self.report.report_save_tried.push(Rc::downgrade(inst));
         Ok(None)
