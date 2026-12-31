@@ -6,12 +6,131 @@ table 50000 "NB Line"
     {
         field(1; Id; Integer) { }
         field(2; IsHist; Boolean) { }
+        field(3; Kind; Enum "NB Kind") { }
     }
 
     keys
     {
         key(PK; Id) { Clustered = true; }
     }
+}
+
+enum 50000 "NB Kind"
+{
+    value(0; Alpha) { }
+    value(1; Beta) { }
+}
+
+page 50013 "NB New"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+
+    procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+page 50014 "NB Filtered"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Touch)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure FillAndFilter(Wanted: Boolean)
+    var
+        Filler: Codeunit "NB Fill";
+    begin
+        Filler.Fill(Rec);
+        Rec.SetRange(IsHist, Wanted);
+        Rec.FindFirst();
+    end;
+
+    procedure Raise()
+    begin
+        OnRaise(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
 }
 
 codeunit 50000 "NB Fill"
@@ -26,6 +145,7 @@ codeunit 50000 "NB Fill"
             Line.Init();
             Line.Id := I;
             Line.IsHist := I mod 3 = 0;
+            Line.Kind := Enum::"NB Kind".FromInteger(I mod 2);
             Line.Insert(true);
         end;
         Line.FindFirst();
@@ -733,6 +853,18 @@ page 50012 "NB Silent"
 
 codeunit 50020 "NB Subscribers"
 {
+    [EventSubscriber(ObjectType::Page, Page::"NB New", 'OnRaise', '', false, false)]
+    local procedure NewRecord(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Filtered", 'OnRaise', '', false, false)]
+    local procedure Filtered(var Line: Record "NB Line")
+    begin
+        Line.IsHist := false;
+    end;
+
     [EventSubscriber(ObjectType::Page, Page::"NB Nobody", 'OnRaise', '', false, false)]
     local procedure Nobody(var Line: Record "NB Line")
     begin
@@ -803,6 +935,140 @@ codeunit 50020 "NB Subscribers"
 codeunit 50030 "NB Tests"
 {
     Subtype = Test;
+
+    [Test]
+    procedure EnumTestMethodCalls()
+    var
+        P: TestPage "NB Test Calls";
+        Host: Page "NB Test Calls";
+    begin
+        Host.Raise();
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(Kind, '=0');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure EnumActionOfAnotherPage()
+    var
+        P: TestPage "NB Other Action";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(Kind, '=1');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure EnumNobodyCalls()
+    var
+        P: TestPage "NB Nobody";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(Kind, '=0');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure EnumNobodyCallsOpenView()
+    var
+        P: TestPage "NB Nobody";
+    begin
+        P.OpenView();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(Kind, '=1');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure EnumRunAndTrapped()
+    var
+        P: TestPage "NB Test Calls";
+        Host: Page "NB Test Calls";
+    begin
+        P.Trap();
+        Host.Run();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(Kind, '=0');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure EnumRunAndTrappedOtherText()
+    var
+        P: TestPage "NB Test Calls";
+        Host: Page "NB Test Calls";
+    begin
+        P.Trap();
+        Host.Run();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(Kind, '=Beta');
+    end;
+
+    [Test]
+    procedure RunAndTrappedFilterOfTrueKept()
+    var
+        P: TestPage "NB Filtered";
+        Host: Page "NB Filtered";
+    begin
+        Host.FillAndFilter(true);
+        P.Trap();
+        Host.Run();
+        P.Touch.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+        if P.Filter.GetFilter(IsHist) <> '1' then
+            Error('filter %1', P.Filter.GetFilter(IsHist));
+        if (not P.First()) or (P.IdCtl.Value() <> '3') then
+            Error('row %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure RunAndTrappedFilterOfFalseKept()
+    var
+        P: TestPage "NB Filtered";
+        Host: Page "NB Filtered";
+    begin
+        Host.FillAndFilter(false);
+        P.Trap();
+        Host.Run();
+        P.Touch.Invoke();
+        P.Filter.SetFilter(IsHist, '=1');
+        if P.Filter.GetFilter(IsHist) <> 'No' then
+            Error('filter %1', P.Filter.GetFilter(IsHist));
+    end;
+
+    [Test]
+    procedure NewRecordOpenEdit()
+    var
+        P: TestPage "NB New";
+        Host: Page "NB New";
+    begin
+        Host.Raise();
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
+    procedure NewRecordRunAndTrapped()
+    var
+        P: TestPage "NB New";
+        Host: Page "NB New";
+    begin
+        P.Trap();
+        Host.Run();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+    end;
 
     [Test]
     procedure PublicNobodyCalls()
