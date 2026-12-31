@@ -8,7 +8,7 @@
 mod other_datetime;
 mod typed_datetime;
 
-pub use typed_datetime::{german_refusal as german_datetime_refusal, refusal as datetime_refusal};
+pub use typed_datetime::german_refusal as german_datetime_refusal;
 
 use crate::describe::Describe;
 use crate::value::Value;
@@ -380,6 +380,16 @@ pub fn refused_entry_name(text: &str, ty: &crate::value::RtType, f: &ControlForm
     }
 }
 
+/// How the refusal of a text an OnLookup returned names it: from 20 characters the first and last 8, whatever the type
+/// (corpus-pr3118:"CTX Clock Route Tests", LookupCell).
+pub fn lookup_entry_name(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    match chars.len() {
+        ..=19 => text.to_string(),
+        _ => first_and_last_8(&chars),
+    }
+}
+
 fn first_and_last_8(chars: &[char]) -> String {
     let (first, last) = (&chars[..8], &chars[chars.len() - 8..]);
     format!(
@@ -508,7 +518,7 @@ fn parse_typed(
             if t.is_empty() {
                 Value::Time(0)
             } else {
-                Value::Time(parse_time(t)? + 1)
+                Value::Time(control_time(t, f)?)
             }
         }
         T::DateTime if t.is_empty() => Value::DateTime(0),
@@ -533,6 +543,43 @@ fn parse_typed(
         }
         _ => return None,
     })
+}
+
+/// A clock text a control's own readers leave out, as a `Value::Time`: read by the reader of Evaluate
+/// (assumption testpage-typed-clock-text). en-US only; other languages keep the refusal.
+fn entry_clock(t: &str, f: &ControlFormat) -> Option<i64> {
+    if !matches!(f.language, None | Some(1033)) {
+        return None;
+    }
+    // Evaluate's own marks count only when its result is the control's value.
+    let (time, marks) = crate::assumptions::with_marks_apart(|| crate::evaluate::time_of_clock_text(t));
+    let time = time?;
+    crate::assumptions::add_hit_bits(marks);
+    crate::assumptions::assume(crate::assumptions::Assumption::TestPageTypedClockText);
+    Some(time)
+}
+
+/// The sentence after the entry that a Time or DateTime control refuses. A Time control has one for the measured texts
+/// only (corpus-pr3118:"CTX Clock Route Tests", TimeCells; assumption testpage-typed-clock-text).
+pub fn entry_refusal_reason(text: &str, ty: &crate::value::RtType, f: &ControlFormat) -> Option<String> {
+    use crate::value::RtType;
+    let t = text.trim();
+    match ty {
+        RtType::DateTime => Some(typed_datetime::refusal(text, f)),
+        RtType::Time if matches!(f.language, None | Some(1033)) && typed_datetime::refused_time_text(t) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::TestPageTypedClockText);
+            Some(format!("The value \"{t}\" can't be evaluated into type Time."))
+        }
+        _ => None,
+    }
+}
+
+/// The Time control reader: the shown form, else a clock text as [`entry_clock`] reads it. A `Value::Time`.
+fn control_time(t: &str, f: &ControlFormat) -> Option<i64> {
+    match parse_time(t) {
+        Some(ms) => Some(ms + 1),
+        None => entry_clock(t, f),
+    }
 }
 
 /// `2:30:00 PM` / `2:30 PM` as milliseconds since midnight.
