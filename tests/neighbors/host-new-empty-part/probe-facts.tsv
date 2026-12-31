@@ -131,3 +131,15 @@ test move off the row of New()	Previous	corpus-pr3175:"HM Tests"/Doc_PV_T_PA
 test move off the row of New()	SetFilter	corpus-pr3175:"HM Tests"/Doc_FL_T_PA
 test move off the row of New()	GoToKey	corpus-pr3175:"HM Tests"/Doc_GK_T_PA
 test move off the row of New()	GoToRecord	NOT MEASURED no probe cell
+host page type	List	corpus-pr3190:"HNPA Tests"/List_T_PA_E
+host page type	Worksheet	corpus-pr3190:"HNPA Tests"/Sheet_T_PA_E
+next call after New	part action	corpus-pr3190:"HNPA Tests"/List_GF_PA_E
+part triggers	both	corpus-pr3190:"HNPA Tests"/List_T_PA_E
+part control Editable	group Editable false	corpus-pr3190:"HNPA Tests"/Sheet_GF_PA_E
+part control Editable	variable false	corpus-pr3190:"HNPA Tests"/Sheet_GV_PA_E
+part control Editable	constant false	corpus-pr3190:"HNPA Tests"/Sheet_PE_PA_E
+part control Editable	group Editable variable true	corpus-pr3190:"HNPA Tests"/Sheet_GT_PA_E
+part shows a row before New	false	corpus-pr3190:"HNPA Tests"/List_GF_KPA_E
+part shows a row before New	true	corpus-pr3190:"HNPA Tests"/Sheet_T_KPA_L
+host key typed before a part action	false	corpus-pr3190:"HNPA Tests"/List_T_PA_L
+host key typed before a part action	true	corpus-pr3190:"HNPA Tests"/Sheet_T_KPA_L
