@@ -1,7 +1,7 @@
 //! The format number of `Evaluate(Variable, Text, Number)`: which number the reader of a target runs with.
 //! Entry: `reading_number`. A Duration reads the numbers 1 and 2 itself (`duration`), Text and Code in `text_or_code`.
 
-use super::{document_date, platform_options, unsupported};
+use super::{Place, document_date, platform_options, unsupported};
 use crate::native::{Ctx, Signal};
 use crate::value::Value;
 
@@ -15,10 +15,11 @@ pub(super) fn reading_number(
     target: &Value,
     text: &str,
     variable_option: bool,
+    place: Place,
 ) -> Result<i64, Signal> {
     let one_or_two = matches!(number, 1 | 2);
     // `document_date::read` takes a Date or DateTime by the number, so these go to it as 0 in such a document.
-    if one_or_two && german_document(c) && document_date::region_reads(c, target, text) {
+    if one_or_two && german_document(c) && document_date::region_reads(c, target, text, place) {
         crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
         return Ok(0);
     }

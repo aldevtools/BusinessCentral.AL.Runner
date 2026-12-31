@@ -1,6 +1,6 @@
 //! `Evaluate` into a Duration.
 
-use super::duration_forms::{self, digits};
+use super::duration_forms::{self, NumberTwo, digits};
 use super::{Parsed, unsupported};
 use crate::native::Signal;
 use crate::value::Value;
@@ -9,8 +9,45 @@ use rust_decimal::Decimal;
 /// Texts the format numbers 0, 1 and 2 all reject under language 1033 (`evaluate-format-one-two`).
 const REJECTED_BY_ALL: [&str; 4] = ["Name", "1:30", "P1DT2H3M4.005S", "-P0DT0H1M1.0S"];
 
+/// The unit words and unknown words format number 2 was measured to reject.
+const REJECTED_WORDS: [&str; 17] = [
+    "day",
+    "days",
+    "d",
+    "hour",
+    "hours",
+    "h",
+    "HOURS",
+    "minute",
+    "minutes",
+    "second",
+    "seconds",
+    "sec",
+    "millisecond",
+    "milliseconds",
+    "ms",
+    "week",
+    "abc",
+];
+
+/// Whether `text` has letters and every word in it is one of `REJECTED_WORDS`.
+fn word_text(text: &str) -> bool {
+    let mut words = text
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|w| !w.is_empty())
+        .peekable();
+    words.peek().is_some() && words.all(|w| REJECTED_WORDS.contains(&w))
+}
+
+/// A plus sign before digits (`+3`), or digits around a comma with an optional `-` (`1,5`, `-1,5`).
+fn plus_or_comma(text: &str) -> bool {
+    let comma = text.strip_prefix('-').unwrap_or(text).split_once(',');
+    text.strip_prefix('+').is_some_and(digits) || comma.is_some_and(|(w, f)| digits(w) && digits(f))
+}
+
 /// Format numbers 1 and 2 in an en-US session, for a text that is not a plain unsigned whole number. Format 1 reads as
-/// format 0; format 2 reads a text of numbers (`duration_forms::number_two`) and rejects the word texts.
+/// format 0; format 2 reads a text of numbers (`duration_forms::number_two`), rejects the measured word texts and
+/// refuses the rest.
 fn by_number(text: &str, number: i64, language: i32) -> Result<Parsed, Signal> {
     let refuse = || {
         unsupported(format!(
@@ -21,8 +58,10 @@ fn by_number(text: &str, number: i64, language: i32) -> Result<Parsed, Signal> {
         if REJECTED_BY_ALL.contains(&text) {
             return Ok(Parsed::Rejected);
         }
-        if let Some(read) = duration_forms::number_two(text) {
-            return Ok(read);
+        match duration_forms::number_two(text) {
+            NumberTwo::Read(read) => return Ok(read),
+            NumberTwo::Unmeasured => return refuse(),
+            NumberTwo::NotNumbers => {}
         }
     }
     let read = match duration(text, 0, language, true) {
@@ -31,9 +70,8 @@ fn by_number(text: &str, number: i64, language: i32) -> Result<Parsed, Signal> {
     };
     match read {
         _ if number == 1 => Ok(read),
-        Parsed::Value(_) | Parsed::Rejected if text.bytes().any(|b| b.is_ascii_alphabetic()) => Ok(Parsed::Rejected),
-        // `+3`, `1,5`.
-        Parsed::Rejected => Ok(Parsed::Rejected),
+        Parsed::Value(_) | Parsed::Rejected if word_text(text) => Ok(Parsed::Rejected),
+        Parsed::Rejected if plus_or_comma(text) => Ok(Parsed::Rejected),
         _ => refuse(),
     }
 }

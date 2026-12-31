@@ -1,6 +1,7 @@
 //! The Duration texts of numbers alone and of `value unit` pairs, as `Evaluate` reads them in an en-US session
 //! (assumption `evaluate-format-one-two`, corpus PR 3064). Entry points: `numbers` (format numbers 0 and 1) and
-//! `number_two` (format number 2). What a text outside the measured forms reads is left to `duration`.
+//! `number_two` (format number 2). For 0 and 1 a text outside these forms is left to `duration`; `number_two` says
+//! whether it is a text of numbers at all.
 
 use super::Parsed;
 use crate::value::Value;
@@ -97,25 +98,49 @@ pub(super) fn numbers(text: &str) -> Option<Parsed> {
     }
 }
 
+/// What format number 2 makes of a text.
+pub(super) enum NumberTwo {
+    Read(Parsed),
+    /// A text of numbers in a form that was not measured: no other reader may answer it.
+    Unmeasured,
+    NotNumbers,
+}
+
 /// Format number 2, for a text of numbers: one number counts hours, also with blanks around it or after the `-`. Else
 /// the text is pairs of a value and a unit code (the text `Format(Duration, 0, 2)` gives, and more): codes 0 and 1 day,
-/// 2 and 3 hour, 4 and 5 minute, 6 and 7 second, 8 and 9 millisecond, whatever the value. The pairs come in any order,
-/// a unit given twice is rejected, and a blank around the text is rejected. `None`: not a text of numbers, or a form
-/// that was not measured.
-pub(super) fn number_two(text: &str) -> Option<Parsed> {
+/// 2 and 3 hour, 4 and 5 minute, 6 and 7 second, 8 and 9 millisecond, whatever the value. The pairs come in any order.
+/// A unit given twice, a second sign and a blank around the text are rejected, measured on an even count of numbers.
+pub(super) fn number_two(text: &str) -> NumberTwo {
     if text.trim_matches(' ').is_empty() {
-        return Some(Parsed::Value(Value::Duration(0)));
+        return NumberTwo::Read(Parsed::Value(Value::Duration(0)));
     }
-    let n = split(text)?;
+    let Some(n) = split(text) else {
+        return NumberTwo::NotNumbers;
+    };
     if let [hours] = n.values.as_slice() {
-        return Some(duration_of(n.negative, milliseconds(hours, HOUR)?));
+        return milliseconds(hours, HOUR)
+            .map_or(NumberTwo::Unmeasured, |ms| NumberTwo::Read(duration_of(n.negative, ms)));
     }
-    if text != text.trim_matches(' ') || n.second_sign {
-        return Some(Parsed::Rejected);
+    let Some((total, twice)) = pairs(&n.values) else {
+        return NumberTwo::Unmeasured;
+    };
+    if !(twice || n.second_sign || text != text.trim_matches(' ')) {
+        NumberTwo::Read(duration_of(n.negative, total))
+    } else if n.values.len() % 2 == 0 {
+        NumberTwo::Read(Parsed::Rejected)
+    } else {
+        NumberTwo::Unmeasured
     }
+}
+
+/// The milliseconds of pairs of a value and a unit code, and whether a unit comes twice; `None` for a form that was not
+/// measured. A sign on a later number is not looked at.
+fn pairs(values: &[&str]) -> Option<(i64, bool)> {
+    let values: Vec<&str> = values.iter().map(|v| v.trim_start_matches('-')).collect();
     let mut seen = [false; 5];
+    let mut twice = false;
     let mut total = 0i64;
-    for pair in n.values.chunks(2) {
+    for pair in values.chunks(2) {
         let (value, rank) = match *pair {
             [value, code] => {
                 let rank = match code.parse::<usize>() {
@@ -128,12 +153,10 @@ pub(super) fn number_two(text: &str) -> Option<Parsed> {
                 (value, rank)
             }
             // A last value without a code after one pair of days counts hours (`1 0 2`).
-            [value] if n.values.len() == 3 && seen[DAY] && digits(value) => (value, HOUR),
+            [value] if values.len() == 3 && seen[DAY] && digits(value) => (value, HOUR),
             _ => return None,
         };
-        if seen[rank] {
-            return Some(Parsed::Rejected);
-        }
+        twice |= seen[rank];
         seen[rank] = true;
         // Only an hour value with a fraction was measured, and no value that reaches the next larger unit.
         if (value.len() > 1 && value.starts_with('0') && !value.starts_with("0.")) || (rank != HOUR && !digits(value)) {
@@ -145,5 +168,5 @@ pub(super) fn number_two(text: &str) -> Option<Parsed> {
         }
         total = total.checked_add(ms)?;
     }
-    Some(duration_of(n.negative, total))
+    Some((total, twice))
 }

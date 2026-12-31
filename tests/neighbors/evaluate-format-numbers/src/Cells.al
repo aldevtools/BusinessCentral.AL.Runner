@@ -5,6 +5,7 @@ table 78940 "EFN Row"
         field(1; Id; Integer) { }
         field(2; Kind; Option) { OptionMembers = Alpha,Beta; OptionCaption = 'First,Second'; }
         field(3; Num; Integer) { }
+        field(4; At; DateTime) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -269,6 +270,85 @@ codeunit 78941 "EFN Cells"
     procedure DurationThreeNumbersFormat2()
     begin
         CheckDuration('1 0 2', 2, '93600000');
+    end;
+
+    [Test]
+    procedure DurationHourReachesDayFormat2()
+    begin
+        CheckDurationFalse('1 0 25 2');
+    end;
+
+    [Test]
+    procedure DurationCodeTenFormat2()
+    begin
+        CheckDurationFalse('1 0 2 10');
+    end;
+
+    [Test]
+    procedure DurationFractionOfDaysFormat2()
+    begin
+        CheckDurationFalse('1.5 0 1 2');
+    end;
+
+    [Test]
+    procedure DurationCodeSevenWithOneFormat2()
+    begin
+        CheckDurationFalse('1 7 1 0');
+    end;
+
+    [Test]
+    procedure DurationFiveNumbersFormat2()
+    begin
+        CheckDurationFalse('1 0 2 3 4');
+    end;
+
+    [Test]
+    procedure DurationLeadingZeroFormat2()
+    begin
+        CheckDurationFalse('1 0 05 2');
+    end;
+
+    [Test]
+    procedure DurationQuestionMarkFormat2()
+    begin
+        CheckDurationFalse('?');
+    end;
+
+    [Test]
+    procedure DurationExponentFormat2()
+    begin
+        CheckDurationFalse('1e3');
+    end;
+
+    [Test]
+    procedure GermanGlobalDateTimeFormat1()
+    begin
+        Report.Run(Report::"EFN Region Global", false);
+    end;
+
+    [Test]
+    procedure GermanArrayDateTimeFormat1()
+    begin
+        Report.Run(Report::"EFN Region Array", false);
+    end;
+
+    [Test]
+    procedure GermanFieldDateTimeFormat2()
+    begin
+        Report.Run(Report::"EFN Region Field", false);
+    end;
+
+    [Test]
+    procedure GermanGlobalDateFormat1()
+    begin
+        Report.Run(Report::"EFN Region Global Date", false);
+    end;
+
+    local procedure CheckDurationFalse(Input: Text)
+    var
+        D: Duration;
+    begin
+        Check(not Evaluate(D, Input, 2), 'x', 'x');
     end;
 
     local procedure CheckDuration(Input: Text; FormatNo: Integer; Expected: Text)

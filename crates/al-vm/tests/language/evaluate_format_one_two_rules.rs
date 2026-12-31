@@ -59,3 +59,56 @@ fn the_numbers_one_and_two_read_as_zero_under_the_region_of_a_report() {
         Report.Run(Report::R, false); exit(State.Get()); end; }";
     assert_eq!(run(src), "Yes Yes Yes Yes Yes Yes;".repeat(3));
 }
+
+fn refusal(src: &str) -> String {
+    match al_testkit::run_with(src, "C", "F", vec![]) {
+        Ok((v, _)) => panic!("served: {}", al_testkit::text(Ok(v))),
+        Err(e) => format!("{e:?}"),
+    }
+}
+
+#[test]
+fn a_duration_text_of_numbers_that_was_not_measured_is_refused_with_format_2() {
+    for text in [
+        "1 0 25 2",
+        "1 0 2 10",
+        "1.5 0 1 2",
+        "1 7 1 0",
+        "1 0 2 3 4",
+        "1 0 05 2",
+        " 1 0 25 2",
+        "1 0 2 3 -4",
+        "?",
+        "1e3",
+    ] {
+        let src = format!(
+            "codeunit 50100 C {{ procedure F(): Boolean var D: Duration; begin exit(Evaluate(D, '{text}', 2)); end; }}"
+        );
+        let message = refusal(&src);
+        assert!(message.contains("format 2 (not pinned)"), "{text}: {message}");
+    }
+}
+
+#[test]
+fn the_numbers_one_and_two_stay_refused_where_the_region_reader_does_not_read() {
+    for (globals, locals, target) in [
+        ("G: DateTime;", "", "G"),
+        ("", "var A: array[2] of DateTime;", "A[1]"),
+        ("", "var Row: Record T;", "Row.At"),
+    ] {
+        for number in [1, 2] {
+            let src = format!(
+                "table 50100 T {{ fields {{ field(1; Id; Integer) {{ }} field(2; At; DateTime) {{ }} }} }} \
+                 report 50100 R {{ UseRequestPage = false; ProcessingOnly = true; var {globals} N: Integer; \
+                 trigger OnPreReport() {locals} begin CurrReport.FormatRegion := 'de-DE'; \
+                 if Evaluate({target}, '05.04.26 12:00', {number}) then; end; }} \
+                 codeunit 50100 C {{ procedure F() begin Report.Run(Report::R, false); end; }}"
+            );
+            let message = refusal(&src);
+            assert!(
+                message.contains(&format!("format number {number}")),
+                "{target}: {message}"
+            );
+        }
+    }
+}
