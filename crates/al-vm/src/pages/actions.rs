@@ -1370,7 +1370,8 @@ impl Session {
                         st.borrow_mut().refresh.note_save_after_first_read();
                     } else {
                         st.borrow_mut().dirty = true;
-                        self.save_row(st)?;
+                        self.save_row(st)
+                            .inspect_err(|_| st.borrow_mut().host_action_stage = HostActionStage::SaveAfterFailed)?;
                     }
                 }
             }

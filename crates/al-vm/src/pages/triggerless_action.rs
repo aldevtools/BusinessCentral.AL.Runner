@@ -96,11 +96,13 @@ impl Session {
                 part_served |= self.part_held_line(st, *control, child)?.is_some();
             }
         }
+        let stage = std::mem::take(&mut st.borrow_mut().host_action_stage);
         let run = self
             .page_action_event(st, "onbeforeactionevent", element)
             .and_then(|()| self.run_ext_after_action(st, before_ext))
             .and_then(|()| self.run_ext_after_action(st, after_ext))
             .and_then(|()| self.page_action_event(st, "onafteractionevent", element));
+        st.borrow_mut().host_action_stage = stage.after_code(run.is_err());
         match run {
             Err(Signal::Error(mut e)) => {
                 st.borrow_mut().refresh.cancel();
