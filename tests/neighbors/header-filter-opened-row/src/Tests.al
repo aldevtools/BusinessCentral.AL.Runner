@@ -358,6 +358,12 @@ codeunit 77431 "HFN Tests"
     end;
 
     [Test]
+    procedure RangeWithTwoEndsKept()
+    begin
+        Base('', 3, 8);
+    end;
+
+    [Test]
     [HandlerFunctions('ModalHandler')]
     procedure ModalPage_Main()
     begin

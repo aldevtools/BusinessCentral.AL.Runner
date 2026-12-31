@@ -103,6 +103,8 @@ codeunit 77430 "HFN Log"
                 R.SetFilter(Batch, '1|4');
             7:
                 R.SetRange(Batch, 3, 4);
+            8:
+                R.SetRange(Batch, 0, 1);
             else
                 R.SetRange(Batch, Sel);
         end;

@@ -96,3 +96,8 @@ filter value	none	corpus-pr3115:"LT ORZ Tests"/A_L_first
 filter change	changed	corpus-pr3115:"LT ORZ Tests"/K_L_next
 filter change	removed	corpus-pr3115:"LT ORZ Tests"/M_L_next
 table at the open	empty	corpus-pr3115:"LT ORZ Tests"/J_N_empty
+filter value	range	corpus-pr3115:"LT ORS Tests"/TwoEndsDropped
+filter value	range	corpus-pr3115:"LT ORS Tests"/TwoEndsKept
+filter change	changed	corpus-pr3115:"LT ORS Tests"/SecondFilterAfterAMove
+move after the filter	test moves	corpus-pr3115:"LT ORS Tests"/M_K_L_K
+opened on	GoToKey	corpus-pr3115:"LT ORS Tests"/H_G_2

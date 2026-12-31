@@ -1,5 +1,6 @@
 //! A header control's filter with `CurrPage.Update` while a List stands on the row it opened on (al-runner issue 6924,
-//! assumption `list-filter-refresh-opened-row`): the shapes without a cell keep the answer the page gave before the rule.
+//! assumption `list-filter-refresh-opened-row`): the measured filters follow the row rule, and a shape without a cell keeps
+//! the answer the page gave before it.
 
 use crate::record_copy_reports::{PASS, check, run};
 
@@ -189,6 +190,7 @@ codeunit 50122 "OF Tests"
     begin
         Open(P);
         P.SelCtl.SetValue(4);
+        Stands(P, '3');
     end;
 
     [Test]
@@ -208,7 +210,9 @@ codeunit 50122 "OF Tests"
     begin
         Open(P);
         P.SelCtl.SetValue(3);
+        Stands(P, '3');
         P.SelCtl.SetValue(1);
+        Stands(P, '2');
     end;
 }
 "#;
@@ -223,16 +227,17 @@ fn the_measured_filters_move_the_opened_row() {
     );
 }
 
-/// A range with two ends and a second filter after a move have no cell. A dropped row is refused and a kept row answers
-/// unflagged, as without the rule.
+/// A range with two ends, dropped or kept, and a second filter after a move follow the row rule, as measured with this
+/// source (corpus PR 3115, `LTORSTests.Codeunit.al`): corpus-pr3115:"LT ORS Tests". The second filter has no next row, so
+/// it takes the one before the row the page stands on. A kept row is marked too: BC loads the rows again at the Update.
 #[test]
-fn unmeasured_filters_keep_the_answer_without_the_rule() {
+fn two_ended_ranges_and_a_second_filter_after_a_move_follow_the_row_rule() {
     check(
         &run(SOURCE, "OF Tests"),
         &[
-            ("TwoEndsDropped", REFUSED, false),
-            ("TwoEndsKept", PASS, false),
-            ("SecondFilterAfterAMove", REFUSED, true),
+            ("TwoEndsDropped", PASS, true),
+            ("TwoEndsKept", PASS, true),
+            ("SecondFilterAfterAMove", PASS, true),
         ],
     );
 }
