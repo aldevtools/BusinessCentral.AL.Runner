@@ -132,6 +132,7 @@ mod fieldref_value_into;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;
+mod flowfield_readers;
 mod flowfield_validate;
 mod flowfields;
 mod geturl;
@@ -1417,6 +1418,9 @@ pub struct Session {
     pub(crate) tx: TxState,
     /// Handler functions and notifications of the running test method.
     pub(crate) ui_state: UiState,
+    /// Calls of `SelectLatestVersion` without and with a table: they close the set of rows of a loop in the order of a FlowField
+    /// (`records/flowfield_place.rs`).
+    pub(crate) latest_selects: (u64, u64),
     /// What the TestPage client keeps between calls.
     pub(crate) pages: PageClients,
     /// Event subscriptions and what the Event Subscription table reports.
@@ -1742,6 +1746,7 @@ impl Session {
                 ..TxState::fresh()
             },
             ui_state: UiState::default(),
+            latest_selects: (0, 0),
             pages: PageClients::default(),
             events: EventState {
                 event_stats,

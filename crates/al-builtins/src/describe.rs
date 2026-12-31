@@ -359,6 +359,7 @@ pub(crate) mod tests {
             innermost_xrec_assumed: false,
             failed_insert_id: false,
             auto_calc_dropped: false,
+            flow_key_read: None,
             run_page_link: None,
         })))
     }
