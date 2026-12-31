@@ -90,7 +90,7 @@ part row triggers	none	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
 part row triggers	OnAfterGetCurrRecord	corpus-pr3185:"SKR Subform After Action"/H1_a_F_9
 part row triggers	OnAfterGetRecord	corpus-pr3185:"SKR Subform After Action"/H2_a_F_9
 part row triggers (chain)	both	corpus-pr3185:"SKR Subform After Action"/p_3_er_CR
-host row triggers	both	corpus-pr3185:"SKR Subform After Action"/H0_t_NoA_q
+host row triggers	both	corpus-pr3185:"SKR Subform After Action"/H0_t_ActQ_q
 host row triggers	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_q
 commit before error	no	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
 commit before error	yes	corpus-pr3185:"SKR Subform After Action"/H0_k_F_9
@@ -109,11 +109,11 @@ first call	GoToKey	NOT MEASURED not in corpus PR 3185
 provider depth	1	corpus-pr3185:"SKR Subform After Action"/p_0_er_LR
 provider depth	2	corpus-pr3185:"SKR Subform After Action"/p_0_er_BR
 provider depth	3	corpus-pr3185:"SKR Subform After Action"/p_0_er_CR
-action without OnAction	OnBeforeAction	corpus-pr3185:"SKR Subform After Action"/H0_t_NoB_q
-action without OnAction	OnAfterAction	corpus-pr3185:"SKR Subform After Action"/H0_t_NoA_q
-error text	none	corpus-pr3185:"SKR Subform After Action"/H0_t_NoB_n
-error text	empty	corpus-pr3185:"SKR Subform After Action"/H0_t_NoB_q
-error text	x	corpus-pr3185:"SKR Subform After Action"/H0_t_NoB_x
+action without OnAction	OnBeforeAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_q
+action without OnAction	OnAfterAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_q
+error text	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_n
+error text	empty	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_q
+error text	x	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_x
 call from OnAction	GetKey	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
 call from OnAction	GetRecord	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_R
 call from OnAction	SetSelectionFilter	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_S
