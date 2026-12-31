@@ -223,8 +223,14 @@ const RUN: &str = r#"
 
 /// The text the one test `body` ends with, and whether it carries the assumption id.
 fn observed(procedures: &str, body: &str) -> (String, bool) {
+    observed_with("", procedures, body)
+}
+
+/// [`observed`] with more `objects` beside the fixture.
+fn observed_with(objects: &str, procedures: &str, body: &str) -> (String, bool) {
     let tests = format!("{procedures}\n[Test] procedure T() {body}");
-    let out = al_testkit::outcomes_and_marks_in(&FIXTURE.replace("/*TESTS*/", &tests), "SV Tests");
+    let source = format!("{}{objects}", FIXTURE.replace("/*TESTS*/", &tests));
+    let out = al_testkit::outcomes_and_marks_in(&source, "SV Tests");
     assert_eq!(out.len(), 1, "{out:?}");
     let (_, outcome, marks) = &out[0];
     let Outcome::Fail(text) = outcome else {
@@ -310,4 +316,255 @@ fn a_table_with_an_unwritten_blob_has_nothing_left_to_save() {
     let action = "var P: TestPage \"SV Blob List\"; begin P.OpenView(); P.First(); P.Store.Invoke(); \
         Error('OBS<%1 %2>', P.First(), P.Status.Value()); end;";
     assert_eq!(observed("", action), ("OBS<Yes x>".into(), true));
+}
+
+/// A page over three temporary rows whose drill-down does what the mode says; OnClosePage logs the rows.
+fn temporary_page(page_type: &str, table: &str, properties: &str, extra: &str) -> String {
+    let (open, close) = match page_type {
+        "List" => ("repeater(R) {", "}"),
+        _ => ("", ""),
+    };
+    format!(
+        r#"
+page 50110 "SV P"
+{{
+    PageType = {page_type}; SourceTable = "{table}"; SourceTableTemporary = true; {properties}
+    layout {{ area(Content) {{ {open}
+        field(No; Rec."No.") {{ }}
+        field(Status; Rec.Status)
+        {{
+            trigger OnDrillDown()
+            var Other: Record "{table}" temporary; L: Codeunit "SV Log";
+            begin
+                Other.Copy(Rec, true);
+                case L.Mode() of
+                    'ASSIGN': Rec.Status := 'x';
+                    'MODIFY': begin Rec.Status := 'x'; Rec.Modify(true); end;
+                    'SAVE': begin Rec.Status := 'x'; CurrPage.SaveRecord(); end;
+                    'MODIFYSAVE': begin Rec.Status := 'x'; Rec.Modify(true); CurrPage.SaveRecord(); end;
+                    'OTHERASSIGN': begin Other.Get(Rec."No."); Other.Status := 'o'; Other.Modify(true); Rec.Status := 'x'; end;
+                    'OTHERGET': begin Other.Get(Rec."No."); Other.Status := 'o'; Other.Modify(true); Rec.Get(Rec."No."); end;
+                    'ASSIGNDELETE': begin Rec.Status := 'x'; Rec.Delete(); end;
+                end;
+            end;
+        }}
+    {close} }} }}
+    trigger OnOpenPage() var I: Integer;
+    begin
+        for I := 1 to 3 do begin Rec."No." := I; Rec.Status := 'n' + Format(I); Rec.Insert(); end;
+        Rec.FindFirst();
+    end;
+    trigger OnClosePage() var T: Record "{table}" temporary; L: Codeunit "SV Log"; O: Text;
+    begin
+        T.Copy(Rec, true);
+        T.Reset();
+        if T.FindSet() then repeat O += Format(T."No.") + '=' + T.Status + ' '; until T.Next() = 0;
+        L.Add(O);
+    end;
+}}
+{extra}
+"#
+    )
+}
+
+const GO: &str = r#"
+    local procedure Go(M: Text; Steps: Text)
+    var P: TestPage "SV P"; S: Text; Out: Text; K: Integer;
+    begin
+        ClearLastError();
+        L.Start(M);
+        P.OpenView();
+        foreach S in Steps.Split(' ') do
+            case S of
+                'OPEN': P.OpenView();
+                'DD': P.Status.DrillDown();
+                'SHOW': Out += P.No.Value() + ':' + P.Status.Value() + ' ';
+                'FIRST': Out += Format(P.First()) + ' ';
+                'NEXT': Out += Format(P.Next()) + ' ';
+                'PREV': Out += Format(P.Previous()) + ' ';
+                'CLOSE': P.Close();
+                'RAISE': begin asserterror P.Close(); Out += GetLastErrorText() + ' '; end;
+                'ERR': Out += GetLastErrorCode() + ' ';
+                else begin Evaluate(K, S.Substring(2)); Out += Format(P.GoToKey(K)) + ' '; end;
+            end;
+        Error('OBS<%1/ %2>', Out, L.Take());
+    end;
+"#;
+
+/// The steps `steps` in mode `mode` on [`temporary_page`] `page` end with `expected`, under the assumption id.
+fn steps_end_with(page: &str, mode: &str, steps: &str, expected: &str) {
+    let seen = observed_with(page, GO, &format!("begin Go('{mode}', '{steps}'); end;"));
+    assert_eq!(seen, (format!("OBS<{expected}>"), true), "{mode} {steps}\n{page}");
+}
+
+const RECORDS: [(&str, &str, &str); 3] = [
+    ("MODIFY", "DD CLOSE ERR", "SaveAbort / TM1=x|1=x 2=n2 3=n3 |"),
+    ("ASSIGN", "DD CLOSE ERR", "SaveAbort / 1=n1 2=n2 3=n3 |"),
+    ("ASSIGN", "DD NEXT CLOSE", "Yes / 1=n1 2=n2 3=n3 |"),
+];
+const REFUSES: [(&str, &str, &str); 3] = [
+    ("MODIFY", "DD RAISE", "Page cannot be saved. / TM1=x|"),
+    ("ASSIGN", "DD RAISE", "Page cannot be saved. / "),
+    ("ASSIGN", "DD NEXT ERR SHOW CLOSE", "No SaveAbort 1:x / "),
+];
+
+/// Cells LEmXD, LEmXX, NmXD, NmXX, CNmXX (record) and LEmID, LEmIX, NmID, NmIX, CNmID, CEmID (refuse).
+#[test]
+fn insert_allowed_decides_what_a_page_without_modify_does() {
+    let all = "Editable = false; InsertAllowed = false; ModifyAllowed = false; DeleteAllowed = false;";
+    for (page_type, properties, cells) in [
+        ("List", "ModifyAllowed = false; InsertAllowed = false;", RECORDS),
+        (
+            "List",
+            "Editable = false; ModifyAllowed = false; InsertAllowed = false;",
+            RECORDS,
+        ),
+        ("List", all, RECORDS),
+        ("Card", all, RECORDS),
+        ("List", "ModifyAllowed = false; DeleteAllowed = false;", REFUSES),
+        ("List", "Editable = false; ModifyAllowed = false;", REFUSES),
+        ("Card", "ModifyAllowed = false;", REFUSES),
+        ("Card", "Editable = false; ModifyAllowed = false;", REFUSES),
+    ] {
+        for (mode, steps, expected) in cells {
+            // Without the held row a card that records at Close moves on the same way.
+            if page_type == "Card" && properties == all && steps.contains("NEXT") {
+                continue;
+            }
+            steps_end_with(
+                &temporary_page(page_type, "SV Row", properties, ""),
+                mode,
+                steps,
+                expected,
+            );
+        }
+    }
+}
+
+/// Cells NmXX_M_NextBack, NmXX_S_NextBack.
+#[test]
+fn a_list_that_records_at_close_shows_the_change_again_on_its_row() {
+    let page = temporary_page(
+        "List",
+        "SV Row",
+        "Editable = false; ModifyAllowed = false; InsertAllowed = false;",
+        "",
+    );
+    steps_end_with(
+        &page,
+        "ASSIGN",
+        "DD NEXT K1 SHOW CLOSE ERR",
+        "Yes Yes 1:x SaveAbort / 1=n1 2=n2 3=n3 |",
+    );
+    steps_end_with(
+        &page,
+        "MODIFY",
+        "DD NEXT K1 SHOW CLOSE ERR",
+        "Yes Yes 1:x SaveAbort / TM1=x|1=x 2=n2 3=n3 |",
+    );
+}
+
+/// Cells MayListID, MayCardID, MayListXX: ModifyAllowed = true saves, whatever Editable says.
+#[test]
+fn a_page_that_is_only_not_editable_saves_the_changed_row() {
+    for page_type in ["List", "Card"] {
+        let page = temporary_page(page_type, "SV Row", "Editable = false;", "");
+        steps_end_with(&page, "ASSIGN", "DD NEXT CLOSE", "Yes / TM1=x|1=x 2=n2 3=n3 |");
+        steps_end_with(&page, "MODIFY", "DD CLOSE", "/ TM1=x|TM1=x|1=x 2=n2 3=n3 |");
+    }
+}
+
+/// Cells I_L01_OtherAssign, I_L01_OtherGet, I_L01_SR, I_L01_MR, I_L01_AssignDelete.
+#[test]
+fn a_temporary_list_holds_the_row_whoever_stored_it() {
+    let page = temporary_page("List", "SV Row", "", "");
+    for (mode, steps, expected) in [
+        ("OTHERASSIGN", "DD CLOSE", "/ TM1=o|TM1=x|1=x 2=n2 3=n3 |"),
+        ("OTHERASSIGN", "DD NEXT CLOSE", "Yes / TM1=o|TM1=x|1=x 2=n2 3=n3 |"),
+        ("OTHERGET", "DD CLOSE", "/ TM1=o|TM1=o|1=o 2=n2 3=n3 |"),
+        (
+            "OTHERGET",
+            "DD FIRST SHOW CLOSE",
+            "Yes 1:o / TM1=o|TM1=o|1=o 2=n2 3=n3 |",
+        ),
+        ("SAVE", "DD FIRST SHOW CLOSE", "Yes 1:x / TM1=x|1=x 2=n2 3=n3 |"),
+        (
+            "MODIFYSAVE",
+            "DD FIRST SHOW CLOSE",
+            "Yes 1:x / TM1=x|TM1=x|1=x 2=n2 3=n3 |",
+        ),
+        ("ASSIGNDELETE", "DD FIRST SHOW CLOSE", "Yes 1:x / 2=n2 3=n3 |"),
+    ] {
+        steps_end_with(&page, mode, steps, expected);
+    }
+}
+
+/// Cells H3_X1L, H3_X2L, H3_X3L and the cards: a modify trigger of a table extension runs again.
+#[test]
+fn the_second_save_runs_the_modify_trigger_of_a_table_extension() {
+    for name in ["OnBeforeModify", "OnModify", "OnAfterModify"] {
+        let extension = format!(
+            "tableextension 50110 \"SV X\" extends \"SV Quiet\" {{ trigger {name}() var L: Codeunit \"SV Log\"; \
+             begin L.Add('X=' + Status); end; }}"
+        );
+        for page_type in ["List", "Card"] {
+            let page = temporary_page(page_type, "SV Quiet", "", &extension);
+            steps_end_with(&page, "MODIFY", "DD CLOSE", "/ X=x|X=x|1=x 2=n2 3=n3 |");
+        }
+    }
+}
+
+/// Cell I_L12_NoOnModify_NextPrev.
+#[test]
+fn a_list_shows_the_value_it_saved_when_it_comes_back() {
+    let page = temporary_page("List", "SV Quiet", "", "");
+    steps_end_with(
+        &page,
+        "ASSIGN",
+        "DD NEXT PREV SHOW CLOSE",
+        "Yes Yes 1:x / 1=x 2=n2 3=n3 |",
+    );
+}
+
+/// Cells H4_C01_{M,S}_Mid_KeySame, _Mid_KeyOther, _Edge_KeyMissing.
+#[test]
+fn a_card_saves_the_changed_row_before_any_go_to_key() {
+    let page = temporary_page("Card", "SV Row", "", "");
+    for (mode, stored) in [("ASSIGN", "TM2=x|"), ("MODIFY", "TM2=x|TM2=x|")] {
+        for (key, shown) in [("K2", "Yes 2:x"), ("K3", "Yes 3:n3"), ("K9", "No 2:x")] {
+            steps_end_with(
+                &page,
+                mode,
+                &format!("K2 DD {key} SHOW CLOSE"),
+                &format!("Yes {shown} / {stored}1=n1 2=x 3=n3 |"),
+            );
+        }
+    }
+}
+
+/// Cells H6_L09_Held_KeyOther, H6_L09_Refused_KeyOther.
+#[test]
+fn a_list_that_refuses_the_save_does_not_go_to_another_key() {
+    let page = temporary_page("List", "SV Row", "ModifyAllowed = false;", "");
+    steps_end_with(&page, "MODIFY", "DD K2 ERR SHOW CLOSE", "No SaveAbort 1:x / TM1=x|");
+    steps_end_with(&page, "MODIFY", "DD NEXT K2 SHOW CLOSE", "No No 1:x / TM1=x|");
+}
+
+/// Cells H1_B2_Refused_Next, NmXX_M_Reopen.
+#[test]
+fn nothing_of_the_changed_row_is_left_after_a_reopen() {
+    let refuses = temporary_page("List", "SV Row", "ModifyAllowed = false;", "");
+    steps_end_with(
+        &refuses,
+        "MODIFY",
+        "DD NEXT CLOSE OPEN NEXT SHOW CLOSE",
+        "No Yes 2:n2 / TM1=x|1=n1 2=n2 3=n3 |",
+    );
+    let records = temporary_page("List", "SV Row", "ModifyAllowed = false; InsertAllowed = false;", "");
+    steps_end_with(
+        &records,
+        "MODIFY",
+        "DD CLOSE OPEN NEXT SHOW CLOSE",
+        "Yes 2:n2 / TM1=x|1=x 2=n2 3=n3 |1=n1 2=n2 3=n3 |",
+    );
 }
