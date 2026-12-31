@@ -706,6 +706,10 @@ pub struct Report {
     /// of the `--no-client` measurement (al-vm `clientless.rs`).
     #[serde(default)]
     pub bare_processing_only: bool,
+    /// The source is, member for member, `ProcessingOnly = true;` and that empty `requestpage`, and nothing else (al-sema
+    /// `reports::empty_request_page_report`): the report al-vm `pages/modify_code_reports.rs` lets run beside an action.
+    #[serde(default)]
+    pub empty_request_page_only: bool,
     /// Why running the report would render output (it is not `ProcessingOnly`, or it declares a
     /// layout): the runtime renders nothing, so a run that gets that far is refused. Its request
     /// page still opens first.
@@ -2404,6 +2408,11 @@ pub enum OperandUse {
     /// An operand of `<`, `<=`, `>`, `>=`: a .NET enum stays an enum (the
     /// comparison orders members of one enum by number), a text stays a text.
     Order,
+    /// A result on its way into a `Text[n]` or `Code[n]` that checks the length: a by-value parameter or a table field.
+    /// The value is left as it is; `dotnet_coerce` reads where it goes.
+    StoreChecked,
+    /// As `Strict`, for a `Code` key or value of a `Dictionary`: the run marks the assumption that covers it.
+    CodeKeyOrValue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

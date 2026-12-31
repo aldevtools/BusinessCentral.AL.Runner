@@ -147,7 +147,7 @@ impl Session {
                         Some(al_builtins::value::RtType::Variant)
                     );
                     let copy = if variant {
-                        self.record_into_variant(&rc)
+                        self.record_handed_on(&rc)
                     } else {
                         self.record_by_value_unmeasured(&rc)
                     };
@@ -866,7 +866,9 @@ impl Session {
         but: Option<usize>,
         at: BoundAt,
     ) -> Option<(&str, &str)> {
-        self.unraised_subscriber_where(publisher, event, but, &|u| self.unraised_active(u, at))
+        (self.engine.events).unraised_subscriber(publisher, event, but, &|u| {
+            self.unraised_seen(u) && self.unraised_active(u, at)
+        })
     }
 
     /// [`Session::unraised_subscriber_since`] for the bindings as they are now.
@@ -880,25 +882,22 @@ impl Session {
     }
 
     /// The subscriber of the event the test can see, bound or not (a Manual one that is not bound now may be bound later).
-    pub(crate) fn unraised_subscriber_listed(
-        &self,
-        publisher: &str,
-        event: Option<&str>,
-        but: Option<usize>,
-    ) -> Option<(&str, &str)> {
-        self.unraised_subscriber_where(publisher, event, but, &|_| true)
+    pub(crate) fn unraised_subscriber_listed(&self, publisher: &str, event: &str) -> Option<(&str, &str)> {
+        (self.engine.events).unraised_subscriber(publisher, Some(event), None, &|u| self.unraised_seen(u))
     }
 
-    fn unraised_subscriber_where(
-        &self,
-        publisher: &str,
-        event: Option<&str>,
-        but: Option<usize>,
-        active: &dyn Fn(&crate::events::Unraised) -> bool,
-    ) -> Option<(&str, &str)> {
+    /// Whether the running test can see subscriber `u`: its codeunit names a witness ([`crate::events::Unraised::seen_by`]),
+    /// or `u` is Manual and bound now. Whoever bound it did so to receive the event, and can hand what it saw to the test
+    /// through any codeunit: a helper that binds it and reads its log is no witness of its own (al-runner issue 12564).
+    pub(crate) fn unraised_seen(&self, u: &crate::events::Unraised) -> bool {
+        self.test_declares(u) || (u.manual && self.is_bound_object(u.object))
+    }
+
+    /// Whether the running test codeunit names a witness of subscriber `u`.
+    pub(crate) fn test_declares(&self, u: &crate::events::Unraised) -> bool {
         let object = self.test_object();
         let test = object.and_then(|t| self.engine.program.objects.get(t));
-        (self.engine.events).unraised_subscriber(publisher, event, test, object, but, active)
+        u.seen_by(test, object)
     }
 
     /// Live bound instances of codeunit `object`, oldest binding first.

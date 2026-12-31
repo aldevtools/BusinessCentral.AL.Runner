@@ -613,9 +613,10 @@ impl Session {
     /// How often the blank line of part `st` reads, of the `runs` a part without a Provider reads: once in `area(FactBoxes)`,
     /// once for a part linked through a Provider without a row (corpus:"LT PV Provider Matrix" Provider_PageRun_OnRowWithoutLines,
     /// one `detail-row()`), but all `runs` for an editable part of the Content area whose Provider passes no row (assumption
-    /// provider-empty-shows-no-row).
+    /// provider-empty-shows-no-row). Once also for a part that follows a list off its gone row (assumption `testpage-row-reread`,
+    /// V2MidTargetWithoutLines).
     pub(super) fn blank_line_runs(&self, st: &St, runs: usize) -> usize {
-        if self.chain_part_in_factbox(st) {
+        if self.pages.leaving_gone_row || self.chain_part_in_factbox(st) {
             return runs.min(1);
         }
         match self.linked_provider_passes(st) {

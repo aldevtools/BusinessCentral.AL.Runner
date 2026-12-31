@@ -537,6 +537,7 @@ impl Session {
                     };
                     return self.insert_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
+                crate::variant_copy::note_insert(rec);
                 let empty_blob = self.temp_insert_blobs(rec, &t, &stored);
                 let never_loaded = self.blobs_to_insert(rec, &mut stored);
                 let before = self.store.change_counter();
@@ -1007,10 +1008,7 @@ impl Session {
                     "=" => {
                         let fields = rec.borrow().fields.clone();
                         let pk = Self::exact_key(rec, &t, &fields, "Find('=')")?;
-                        let row = self
-                            .store_for(rec)?
-                            .get(&cx, &t, &pk)
-                            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+                        let row = self.one_row(rec, &cx, &t, &pk)?;
                         match row {
                             Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => {
                                 self.row_of_find_equal(rec, &t, row)?
@@ -1046,10 +1044,7 @@ impl Session {
                                 '=' => {
                                     let fields = rec.borrow().fields.clone();
                                     let pk = Self::exact_key(rec, &t, &fields, "Find")?;
-                                    let exact = self
-                                        .store_for(rec)?
-                                        .get(&cx, &t, &pk)
-                                        .map_err(|e| Signal::unsupported(format!("{e}")))?;
+                                    let exact = self.one_row(rec, &cx, &t, &pk)?;
                                     match exact {
                                         Some(row) if self.row_passes(rec, &t, &row)? => {
                                             self.row_at_position(rec, &t, row, &pos)?
@@ -2096,12 +2091,14 @@ impl Session {
             }
             self.user_bulk_refusal(t, rec.borrow().temporary, method)?;
             // A write call is a step of the moment an Update report is measured at (`OpenTx::moment`).
-            self.moment_db_call(method, true);
-            self.note_tx_call(method, t, rec, args);
-            // A write call starts the transaction, also a DeleteAll that finds no row
+            // It starts the transaction, also a DeleteAll that finds no row
             // (corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows, corpus:"Test Database Extended":
             // Database_CurrentTransactionType_SetAfterWriteOp_Throws over fixture DeleteAlls).
-            self.tx.phase = crate::transactions::TxPhase::Write;
+            if !(method == RecordOp::Truncate && self.truncate_answers_without_write(t, rec)?) {
+                self.moment_db_call(method, true);
+                self.note_tx_call(method, t, rec, args);
+                self.tx.phase = crate::transactions::TxPhase::Write;
+            }
         }
         if !rec.borrow().temporary && Self::is_read_call(method) {
             self.note_tx_call(method, t, rec, args);
