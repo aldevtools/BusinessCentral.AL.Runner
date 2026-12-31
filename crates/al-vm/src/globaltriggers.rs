@@ -108,6 +108,15 @@ fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|n| n.to_string()).collect()
 }
 
+impl crate::Engine {
+    /// Whether the table object at `object` is one an app declares, of the normal TableType.
+    pub(crate) fn is_normal_table_of_an_app(&self, object: usize) -> bool {
+        let of_an_app = self.program.objects[object].id.is_some_and(|id| id < 2_000_000_000);
+        let table_type = &self.object_facts[object].table_type;
+        of_an_app && matches!(table_type, None | Some(al_ir::TableType::Normal))
+    }
+}
+
 impl Session {
     /// Raises a `Global Triggers` event. While the SQL counters log record methods, its AL code is not logged: it is part
     /// of the record method that raised it (sqlcount.rs, `SqlCounters::mute_begin`). Its start and end are boundaries of
@@ -276,9 +285,7 @@ impl Session {
 
     /// Whether `t` is a table an app declares, of the normal TableType: the tables whose row code corpus:"DRO Probe" measures.
     pub(crate) fn normal_table_of_an_app(&self, t: &TableDef) -> bool {
-        let of_an_app = (self.engine.program.objects[t.object as usize].id).is_some_and(|id| id < 2_000_000_000);
-        let table_type = &self.engine.object_facts[t.object as usize].table_type;
-        of_an_app && matches!(table_type, None | Some(al_ir::TableType::Normal))
+        self.engine.is_normal_table_of_an_app(t.object as usize)
     }
 
     /// The first write to `t` asks the subscribers for its setup even when no event follows.
@@ -299,6 +306,12 @@ impl Session {
             .global_setups
             .get(&(t.object as usize))
             .is_some_and(|s| !s.delete_mask && !s.raises(op))
+    }
+
+    /// Whether the setup was asked for table `t` and does not leave `op` off (its opposite, with the setup not asked yet
+    /// on neither side, is [`Self::global_known_off`]).
+    pub(crate) fn global_asked_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        self.events.global_setups.contains_key(&(t.object as usize)) && !self.global_known_off(t, op)
     }
 
     /// Whether the setup was asked for table `t` and turned `op` on.

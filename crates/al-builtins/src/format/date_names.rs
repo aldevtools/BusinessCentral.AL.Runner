@@ -3,7 +3,9 @@
 //!
 //! Entry points: `standard_month`, `code_name`, `closing_month_text`.
 
-use super::{FormatCtx, civil_from_day, language_closing_letter, region_in_force};
+use super::region::long_month;
+use super::{FormatCtx, civil_from_day, in_document, language_closing_letter, region_in_force};
+use crate::assumptions::{Assumption, assume};
 use crate::value::Value;
 
 type Months = [&'static str; 12];
@@ -288,6 +290,26 @@ pub(crate) fn code_name(
         let width = width.map_or_else(String::new, |w| format!(",{w}"));
         Err(format!("{base}{width} in the language {language} ({why})"))
     };
+    // March and Tuesday under a report document's pair, and in 2067 also without a region (corpus PR 3087).
+    let march_or_tuesday =
+        width.is_none() && matches!(v, Value::Date(_, false)) && if is_month { month == 3 } else { weekday == 1 };
+    let document = march_or_tuesday
+        && (region_in_force(ctx).is_some_and(|r| in_document(&r, ctx))
+            || language == 2067 && ctx.dutch_report_language());
+    let tuesday = match language {
+        2067 | 1043 => Some("dinsdag"),
+        2060 | 4108 => Some("mardi"),
+        2055 => Some("Dienstag"),
+        _ => None,
+    };
+    if document && let Some(tuesday) = tuesday {
+        assume(Assumption::ReportDocumentCulturePairs);
+        return match (is_month, long_month(language, month, true)) {
+            (true, Some(name)) => Ok(name),
+            (true, None) => refuse("the name is not pinned"),
+            (false, _) => Ok(tuesday),
+        };
+    }
     match language {
         1033 => return Ok(of((&MONTHS, &WEEKDAYS))),
         // `december woensdag` as a report's language (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067); no other name and no
@@ -394,15 +416,18 @@ mod tests {
         assert_eq!(of_stamp(16), None);
     }
 
-    // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language; the other months
-    // and days, and 2067 that is not a report's language, are refused.
+    // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language. March and Tuesday
+    // are `maart dinsdag` for 5 March 2024 (corpus PR 3087, `Docs_LanguageOnly`). The other months and days, and 2067 that is not
+    // a report's language, are refused.
     #[test]
     fn dutch_names_that_are_pinned() {
         let wed_dec = (2024, 12, 25);
         assert_eq!(name("<Month Text>", wed_dec, 2067, true).unwrap(), "december");
         assert_eq!(name("<Weekday Text>", wed_dec, 2067, true).unwrap(), "woensdag");
-        assert_eq!(name("<Weekday Text>", (2024, 12, 24), 2067, true), None);
-        assert_eq!(name("<Month Text>", (2024, 3, 13), 2067, true), None);
+        assert_eq!(name("<Month Text>", (2024, 3, 5), 2067, true).unwrap(), "maart");
+        assert_eq!(name("<Weekday Text>", (2024, 3, 5), 2067, true).unwrap(), "dinsdag");
+        assert_eq!(name("<Weekday Text>", (2024, 12, 23), 2067, true), None);
+        assert_eq!(name("<Month Text>", (2024, 4, 13), 2067, true), None);
         assert_eq!(name("<Month Text,3>", wed_dec, 2067, true), None);
         assert_eq!(name("<Month Text>", wed_dec, 2067, false), None);
         assert_eq!(name("<Weekday Text>", wed_dec, 2067, false), None);

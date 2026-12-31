@@ -489,7 +489,7 @@ impl Session {
     /// write transaction is open.
     fn close_at_ok_with_refused_line(&mut self, st: &St) {
         self.mark_closed(st);
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         // The refused Modify started a write transaction and changed nothing: whether BC leaves it open is not measured, so
         // whatever asks refuses (`in_write_transaction`) until a write or the end of the transaction settles it.
         // The gate saw no write call before that save, so the phase it lowers is the save's own.

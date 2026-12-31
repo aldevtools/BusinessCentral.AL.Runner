@@ -99,7 +99,9 @@ fn assigned(v: &Value) -> bool {
 /// an array, null or a typed value. An undefined value, a raw number and an infinite value are refused ("an undefined or
 /// infinite value" in the text), also against themselves and inside the same container. Which typed pairs are measured
 /// is `scalar_eq`'s question; a Text with unknown characters is a known state whose characters only a comparison reads.
+/// Every comparison walks both whole trees here first, so this also records what each node of an answer rests on.
 fn measured_tree(h: &Handle) -> bool {
+    super::var::note_assumed(h);
     match &*h.borrow() {
         LibraryValue::Json(JsonCell {
             node,
@@ -422,6 +424,26 @@ mod tests {
     fn as_kind(v: &Value, kind: K) -> Value {
         let Value::Library(_, h) = v else { unreachable!() };
         super::super::object_on(kind, super::super::node_handle(h))
+    }
+
+    /// A search records what each node it reads rests on, also a part of the stored or of the searched value.
+    #[test]
+    fn a_search_records_the_mark_of_every_node_it_reads() {
+        let id = crate::assumptions::Assumption::ReportDocumentReadyEvent;
+        let marked = obj(r#"{"a":[1]}"#);
+        super::super::with_node(&handle_of(&marked).unwrap(), |n| {
+            let JsonNode::Object(fields) = n else { unreachable!() };
+            let LibraryValue::Json(c) = &mut *fields[0].1.borrow_mut() else {
+                unreachable!()
+            };
+            c.assumed = Some(id);
+        });
+        let other = obj(r#"{"a":[1]}"#);
+        for (stored, searched) in [(&marked, &other), (&other, &marked), (&marked, &marked)] {
+            crate::assumptions::clear_hits();
+            assert_eq!(list_search_equal(stored, searched).unwrap(), Some(true));
+            assert!(crate::assumptions::take_hits().contains(&id));
+        }
     }
 
     /// A child in no cell (the copy of a touched never-assigned token, a raw number) makes the whole tree unmeasured: the
