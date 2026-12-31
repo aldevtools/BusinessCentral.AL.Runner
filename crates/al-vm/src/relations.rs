@@ -534,7 +534,7 @@ impl Session {
     /// Whether the row a TableRelation check looks up, the first of `filters`, is in the database while others wait in
     /// the insert queue: the check sends them only when that row waits itself (derived from the stored row, which sends
     /// nothing, measured for corpus PR 3114, and the waiting row, which the check finds:
-    /// corpus:"Test BgTask Insert Queue Company"/BgTaskInsertQueue_Insert_TestTableRelation_TaskFindsIt). A page background
+    /// corpus:"IQ Tests"/BgTaskInsertQueue_Insert_TestTableRelation_TaskFindsIt). A page background
     /// task's worker keeps its refusal.
     fn looked_up_row_is_stored(
         &self,
