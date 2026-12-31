@@ -716,7 +716,7 @@ fn last_of_a_card_asks_for_a_save_unless_last_reached_the_row() {
         (
             refuses,
             "LAST DD LAST ERR SHOW RAISE",
-            "Yes No 3:x Page cannot be saved. / TM3=x|".into(),
+            "Yes No  3:x Page cannot be saved. / TM3=x|".into(),
         ),
         (
             refuses,
@@ -750,7 +750,7 @@ fn last_of_a_card_asks_for_a_save_unless_last_reached_the_row() {
 fn last_of_a_card_that_reached_the_row_another_way_keeps_mains_answer() {
     for properties in ["", "ModifyAllowed = false;"] {
         let page = temporary_page("Card", "SV Row", properties, "");
-        for (steps, answers) in [("LAST NEXT", "Yes No"), ("LAST NEW LAST KEY", "Yes Yes")] {
+        for (steps, answers) in [("LAST NEXT", "Yes No"), ("K3 NEXT", "Yes No")] {
             let seen = observed_with(
                 &page,
                 GO,
@@ -790,7 +790,11 @@ fn a_read_of_a_filter_or_a_validation_error_keeps_the_changed_row() {
     for page_type in ["List", "Card"] {
         for (properties, close, expected) in [
             ("", "CLOSE", format!("/ TM1=x|{stored}")),
-            ("ModifyAllowed = false;", "RAISE", "Page cannot be saved. / TM1=x|".into()),
+            (
+                "ModifyAllowed = false;",
+                "RAISE",
+                "Page cannot be saved. / TM1=x|".into(),
+            ),
             (
                 "ModifyAllowed = false; InsertAllowed = false;",
                 "CLOSE ERR",

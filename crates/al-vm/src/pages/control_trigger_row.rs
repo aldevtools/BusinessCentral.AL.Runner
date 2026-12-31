@@ -4,6 +4,7 @@
 //! The one owner of that question. Entry points: `row_before_trigger`, `hold_changed_row`, `move_on_changed_row`,
 //! `go_to_key_on_changed_row`, `close_on_changed_row`, `changed_row_step`.
 
+use super::state::client_arrival::LastRow;
 use super::*;
 use crate::globaltriggers::GlobalOp;
 use al_builtins::assumptions::{Assumption, assume};
@@ -95,6 +96,8 @@ fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
 fn reads_row(m: PageMethod) -> bool {
     use PageMethod::*;
     matches!(m, Value | Caption | AssertEquals | Visible | Editable | Enabled)
+        // corpus-pr3177:"LT CRM Tests"/LR_Rd_GF, LR_Rd_VC, LR_Rd_GE, LR_Rd_FVC and the same on the other pages.
+        || matches!(m, GetFilter | ValidationErrorCount | GetValidationError)
         || matches!(m, AsBoolean | AsDate | AsDateTime | AsDecimal | AsInteger | AsTime)
 }
 
@@ -444,6 +447,22 @@ impl Session {
             }
             _ => return Ok(None),
         };
+        // Last asks how the page came to its row; a move that finds one notes it after it ran.
+        if !reads_row(op.method())
+            && !matches!(
+                op.method(),
+                PageMethod::Last
+                    | PageMethod::Filter
+                    | PageMethod::DrillDown
+                    | PageMethod::AssistEdit
+                    | PageMethod::Lookup
+            )
+        {
+            st.borrow_mut().client_arrival.last_row = LastRow::Other;
+        }
+        if self.skips_after_refused_move(&st, op, recv)? {
+            return Ok(Some(Value::Null));
+        }
         // An action of the page (its code does not run) and SetFilter (the filter is not set): cells H6_L09_Held_Action, CR_Held_X,
         // CR_Held_FILX; after a refusal, without a second error, H6_L09_Refused_Action, H6_L09_Refused_FilterDrops, CR_Refused_X.
         let action = op == PageOp::TestActionInvoke && declared;
@@ -476,6 +495,29 @@ impl Session {
             _ => {}
         }
         Ok(None)
+    }
+
+    /// OK, New and a sort key do nothing after a refused move: the page stays open on its row
+    /// (corpus-pr3177:"LT CRM Tests"/LR_Ref_OK, LR_Ref_OKOpen, LR_Ref_New, LR_Ref_Key and the same on CR, LRE, CRE and BR).
+    fn skips_after_refused_move(&self, st: &St, op: PageOp, recv: Option<&Value>) -> Result<bool, Signal> {
+        if !matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused) {
+            return Ok(false);
+        }
+        let built_in = match recv {
+            Some(Value::TestControl(c)) if op == PageOp::TestActionInvoke => match &control_of(c).target {
+                state::ControlTarget::BuiltIn(name) => Some(name.as_str()),
+                _ => None,
+            },
+            _ => None,
+        };
+        if built_in == Some("Edit") {
+            return unsupported("the built-in Edit of a TestPage after a move the page refused (BC crashes there)");
+        }
+        let skips = built_in == Some("OK") || matches!(op, PageOp::TestPageNew | PageOp::TestFilterSetCurrentKey);
+        if skips {
+            assume(Assumption::PageKeepsRowOfControlTrigger);
+        }
+        Ok(skips)
     }
 
     /// The save an action (`action`) or SetFilter asks for on a page that holds a changed row; true: the page skips the step.
@@ -594,12 +636,25 @@ impl Session {
         }
         // A move that finds no row that way asks for no save: the page stays and keeps the row, stored or only assigned, and
         // Close decides. Lists: cells LS_Edge_*, LX_Edge_*, LR_Edge_Prev, TS_Assign_*, TX_Assign_*, over a database table DS_*,
-        // DR_*, DX_*. Of the cards only one that records at Close: CX_Edge_*, CX_Assign_*, BX_*.
+        // DR_*, DX_*. A card: Next and Previous where it records at Close (CX_Edge_Next, BX_Edge_Prev), and Last on the row that
+        // Last() reached (corpus-pr3177:"LT CRM Tests"/CS_Edge_Last_LL, CR_Edge_Last_LL, CX_Edge_Last_LL). Its other moves go on as
+        // if they left the row.
         let list = self.is_list_page(st);
-        let asks_no_save = list || held.rule == Rule::RecordsAtClose && how != PageMethod::First;
-        if asks_no_save && !self.row_that_way(st, how)? {
+        let stays = !self.row_that_way(st, how)?;
+        let last_row = st.borrow().client_arrival.last_row;
+        if stays && !list && how == PageMethod::Last && last_row == LastRow::Other {
+            self.let_go_of_changed_row(st)?;
+            return Ok(None);
+        }
+        let asks_no_save = list
+            || match how {
+                PageMethod::Last => last_row == LastRow::ByLast,
+                PageMethod::First => false,
+                _ => held.rule == Rule::RecordsAtClose,
+            };
+        if asks_no_save && stays {
             // No row is read, not even with code in OnAfterGetRecord (GS_Last, FS_Last). Last answers Yes on a list and No on a
-            // card (CX_Edge_Last). A Next or Previous of a page opened with OpenView reads nothing without the held row either.
+            // card. A Next or Previous of a page opened with OpenView reads nothing without the held row either.
             let steps = matches!(how, PageMethod::Next | PageMethod::Previous);
             if !(steps && st.borrow().mode == PageMode::View && self.reads_run_no_code(st)) {
                 assume(Assumption::PageKeepsRowOfControlTrigger);

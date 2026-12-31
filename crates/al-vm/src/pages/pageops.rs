@@ -867,7 +867,9 @@ impl Session {
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                self.go_to_key_on_changed_row(st, args)
+                let r = self.go_to_key_on_changed_row(st, args)?;
+                Self::note_last_row(st, PageMethod::GoToKey, matches!(r, Value::Boolean(true)));
+                Ok(r)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;
