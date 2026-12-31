@@ -275,7 +275,8 @@ impl Session {
             self.read_parts_that_asked_update(st, &part_updates, &mut start)?;
             self.reread_rebuilt_parts(st, idx, &part_updates, &start.temporary_parts, update_asked || saved)?;
         } else {
-            self.keep_rebuild_close_reads(st, &part_updates, &start.temporary_parts, update_asked || saved)?;
+            // No trigger ran, so no part asked: the noted asks are an earlier set's.
+            self.keep_rebuild_close_reads(st, &[], &start.temporary_parts, update_asked || saved)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
