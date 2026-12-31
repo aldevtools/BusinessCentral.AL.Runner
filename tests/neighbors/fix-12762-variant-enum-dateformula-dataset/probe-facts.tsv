@@ -66,6 +66,7 @@ filter: OptionCaption	an entry for the member	corpus-pr3166:"LT EFV Tests"/Varia
 filter: OptionCaption	empty entry	corpus-pr3184:"LT EFV Form Tests"/OptionCaptionEmptyEntry_Variant
 filter: OptionCaption	short list	corpus-pr3184:"LT EFV Form Tests"/OptionCaptionShortList_Variant
 filter: OptionCaption	no OptionCaption	corpus-pr3184:"LT EFV Form Tests"/OptionNoCaption_Variant
+filter: OptionCaption	an entry past the members	corpus-pr3184:"LT EFV Form Tests"/OptionCaptionLongerThanMembers_Variant
 dataset: value type	Code column	corpus-pr3184:"W3 Dataset Probe"/Column_Code_WithATab
 dataset: value type	Option field column with its caption	corpus-pr3184:"W3 Dataset Probe"/Captions_OptionFieldColumn_WithATab
 dataset: value type	column with the OptionCaption property	corpus-pr3184:"W3 Dataset Probe"/Captions_OptionCaptionOnAColumn_WithATab

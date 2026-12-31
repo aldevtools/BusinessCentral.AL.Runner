@@ -30,3 +30,5 @@ N12762 Review R1 Tests::Option_TwoPlaceholders_Range	ASSUMED held-value-record-f
 N12762 Review R1 Tests::Option_TwoValues_SetRange	ASSUMED held-value-record-filter-text,translated-option-fieldref-value-text (corpus PR 3184)
 N12762 Review R1 Tests::Option_UndeclaredOrdinal_FieldRefValue	ASSUMED held-value-record-filter-text (corpus PR 3184)
 N12762 Review R1 Tests::Option_UndeclaredOrdinal_Variant	ASSUMED held-value-record-filter-text (corpus PR 3184)
+N12762 Review R1 Tests::Option_LongerCaption_FieldRefValue	ASSUMED held-value-record-filter-text (corpus PR 3184)
+N12762 Review R1 Tests::Option_LongerCaption_Variant	ASSUMED held-value-record-filter-text (corpus PR 3184)
