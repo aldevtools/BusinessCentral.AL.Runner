@@ -1496,8 +1496,8 @@ the event to the partner subscribers alone, and refuses a test that reads such a
 - The trigger setup subscribers are compiled whenever the install or login code is, also when no code of the program
   writes a row, because BC's login asks them all the same (al-sema `reach_install_events`).
 - Which tables BC asks before the login depends on the installed Microsoft apps (first login of a database). With the Base
-  Application installed: 16 tables. With the System Application alone: 2000000073 and 9008. With every Microsoft app: not
-  measured.
+  Application installed: 16 tables (corpus PR 3102, "LFH T First Session", T01). With the System Application alone:
+  2000000073 and 9008 (the same PR, "LFS T First Session", T01). With every Microsoft app: not measured.
 - Known gap, with the Base Application: the runner asks for 11 of the 16. The check of rule 2 makes the five
   missing asks once, after the login. A holder that counts the asks, or that fills only for one of the five tables, is
   found and stays refused. A holder that keeps the first table id is not found: BC asks for 2000000073 first, the runner for

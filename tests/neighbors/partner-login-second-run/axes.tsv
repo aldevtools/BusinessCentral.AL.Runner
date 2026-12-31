@@ -1,4 +1,4 @@
-# gate: al-testrun/src/partner_login.rs, PartnerLogin::serves; al-testrun/src/runtime/second_login.rs, run_codeunit
+# gate: al-testrun/src/partner_login.rs, PartnerLogin::serves; al-testrun/src/runtime/second_login.rs, run_codeunit, refuse_unmade_asks
 # ONE VALUE MORE THAN THIS TABLE: a holder that only setup subscribers of other apps changed is served too (test
 # HolderAlsoChangedByAnotherAppsSetupSubscriber; corpus PR 3102, "LFC T Login Holders", T01). With any code of its own
 # app too it stays refused (test HolderAnAskFillsAlsoChangedByAnotherAppsSetupSubscriber).
@@ -8,3 +8,4 @@ app of the ask subscriber that changes the holder	cells	the holder's own
 app of the login subscribers that change the holder	cells	the holder's own
 code of another app that changes the holder	cells	none
 a value of the holder that something outside it holds too	cells	none
+installed Microsoft apps	rule

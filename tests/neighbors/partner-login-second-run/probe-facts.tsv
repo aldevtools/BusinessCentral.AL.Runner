@@ -19,3 +19,6 @@ code of another app that changes the holder	an OnCompanyOpen subscriber of an ap
 code of another app that changes the holder	code of an app that does not depend on the holder's app, reached by Codeunit.Run by id	NOT MEASURED no probe has it
 a value of the holder that something outside it holds too	none	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
 a value of the holder that something outside it holds too	another codeunit keeps it	NOT MEASURED no probe has it
+installed Microsoft apps	the System Application and the Base Application	corpus-pr3102:"LFH T First Session"/T03_HolderTheAskForTable9150Fills
+installed Microsoft apps	the System Application alone	corpus-pr3102:"LFS T First Session"/T03_HolderTheAskForTable9150Fills
+installed Microsoft apps	every Microsoft app	NOT MEASURED no probe has it
