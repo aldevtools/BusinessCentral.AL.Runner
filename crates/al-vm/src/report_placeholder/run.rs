@@ -22,7 +22,8 @@ use al_builtins::native::{AlError, unsupported};
 
 /// The printer and download events BC raises around the render of a Run, RunModal or Execute (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute) that this
 /// runtime does not raise there, each with the integration event Base Application's ReportManagement calls from its own
-/// subscriber to it: BC raises that one too, so a subscriber to either refuses the run.
+/// subscriber to it. A subscriber to the platform event refuses the run; one to the integration event refuses it while the
+/// test sees ReportManagement's subscriber too (without that, no cell measures the call, and the run goes on).
 const RUN_EVENTS: &[(&str, &str)] = &[
     ("getprintername", "onaftergetprintername"),
     ("getpapertrayforreport", "onaftergetpapertrayforreport"),
@@ -141,6 +142,8 @@ impl Session {
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
         let but = self.report_management_exempt(at);
         let who = RUN_EVENTS.iter().find_map(|(e, forward)| {
+            // Nothing heard, ReportManagement's own included: the event cannot refuse the run.
+            self.unraised_subscriber_since(&reporting, Some(e), None, at)?;
             self.unraised_subscriber_since(&reporting, Some(e), but, at)
                 .map(|(_, sub)| format!("a subscriber to {e} ({sub})"))
                 .or_else(|| {

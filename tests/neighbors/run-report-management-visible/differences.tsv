@@ -1,5 +1,4 @@
 # test	status
-RV PrinterName No Var Tests::SubscriberToForwardWithoutReportManagementVariable	REFUSED a run of report "RV Report" with a subscriber to ReportManagement's onaftergetprintername
 RV Visible Tests::ExecuteStatic	ASSUMED report-run-without-output
 RV Visible Tests::RunModalNoPage	ASSUMED report-run-without-output
 RV Visible Tests::RunModalTwiceWithRecordNoPage	ASSUMED report-run-without-output
