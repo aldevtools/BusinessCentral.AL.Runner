@@ -64,11 +64,9 @@ fn shown_as(c: char) -> Option<Shown> {
         | G::ModifierLetter
         | G::OtherLetter
         | G::LetterNumber => Some(Shown::AsIs),
-        G::NonspacingMark
-        | G::SpacingMark
-        | G::DecimalNumber
-        | G::ConnectorPunctuation
-        | G::Format => Some(Shown::AsIsUnderscoreFirst),
+        G::NonspacingMark | G::SpacingMark | G::DecimalNumber | G::ConnectorPunctuation | G::Format => {
+            Some(Shown::AsIsUnderscoreFirst)
+        }
         G::EnclosingMark
         | G::OtherNumber
         | G::DashPunctuation
