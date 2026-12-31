@@ -29,10 +29,10 @@ pub(crate) struct TableFacts {
     /// The positions of the Blob fields, ascending, each with its kind (`blob_transfer::FieldKind::of`).
     pub(crate) blob_fields: Box<[(usize, FieldKind)]>,
     /// The position of the column whose value may carry the mark of an assumption (`platform::assumed_value`): a platform
-    /// table's, known by its object id. `None` in every other table, also in the Key table (`key_table`).
+    /// table's, known by its object id. `None` in every other table, also in the Key table.
     pub(crate) assumed_column: Option<usize>,
-    /// The platform's Key table, several of whose values can rest on an assumption (`platform/fields.rs` `key_row_mark`).
-    pub(crate) key_table: bool,
+    /// A platform table with rows of which several values can rest on an assumption (`platform::value_read::row_mark`).
+    pub(crate) row_marked: bool,
     /// The positions of a platform table's columns that await their corpus pin, each with the assumption a read of its value
     /// marks (`platform::value_read`). Empty in every other table.
     pub(crate) awaiting_columns: Box<[(usize, al_builtins::assumptions::Assumption)]>,
@@ -65,7 +65,7 @@ pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
         .map(|(i, o)| TableFacts {
             blob_fields: blob_fields(heads, i),
             assumed_column: crate::platform::assumed_value::assumed_column_of(o),
-            key_table: o.table.is_some() && o.id == Some(crate::platform::value_read::KEY_TABLE),
+            row_marked: o.table.is_some() && o.id.is_some_and(crate::platform::value_read::has_row_mark),
             awaiting_columns: awaiting_columns(o),
             xrec_named: Default::default(),
             own_xrec_uses: Default::default(),
