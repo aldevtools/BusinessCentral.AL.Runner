@@ -1,7 +1,8 @@
 //! A Modify or Delete through a buffer older than its row, where a ModifyAll or DeleteAll of the table decides (al-runner
 //! issues 12659 and 12662). One rule over four facts, each stored where it arises:
 //! - held: the buffer's version was uncommitted when it got it (`RowOrigin::own_write`), or a Get under a lock gave it
-//!   (`RowOrigin::locked`). Copies and a Commit keep it.
+//!   (`RowOrigin::locked`: LockTable or the variable's own UpdLock; any other ReadIsolation lock has no cell). Copies and
+//!   a Commit keep it.
 //! - the open transaction has the table: it wrote a row of it, locked it with LockTable, or ran a one-statement ModifyAll or
 //!   DeleteAll over it, also one that matched no row.
 //! - the row's last write was a one-statement ModifyAll: its row version is in `TxState::set_versions`.
@@ -81,7 +82,11 @@ impl Session {
         if !by_set && !bulk {
             return Ok(None);
         }
-        let held = o.own_write || o.locked;
+        let held = match o.locked {
+            _ if o.own_write => true,
+            Some(locked) => locked,
+            None => return Ok(None),
+        };
         let locked_now = self.tx.open.table_lock_is_contact(t.object, row.company);
         // Without a later version from the last Commit the caller writes, so a write needs no answer from here.
         let left_behind = row.committed.is_some_and(|c| row.mine < c);
