@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::state::RequestPagePhase;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// `Rep.RunRequestPage` (`REPORT_RUNREQUESTPAGE_1`) and `Report.RunRequestPage` (`REPORT_RUNREQUESTPAGE_2`).
@@ -16,12 +17,18 @@ impl Session {
         self.request_page_call_starts();
         let mut printers_error = None;
         let (inst, schema, seed, pinned_call) = if id == ids::REPORT_RUNREQUESTPAGE_1 {
-            let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
+            let measured = args.is_empty();
+            let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::Stops, measured)?;
+            self.write_stops_page(&inst, measured)?;
+            if self.report_started_before(&inst, Started::RequestPage, measured) {
+                return Err(running::already_run());
+            }
+            if quit && measured && self.note_uncounted_run(&inst) {
+                assume(Assumption::ReportHtmlSaveInit);
+                return Ok(Value::Text("".into()));
+            }
             if quit {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
-            }
-            if self.report_started_before(&inst, Started::RequestPage) {
-                return Err(running::already_run());
             }
             let schema = self.report_schema(&inst)?;
             (inst, schema, args.first(), false)

@@ -1,0 +1,41 @@
+# gate: al-vm/src/report_save/html_init.rs, html_layout and init_before_format_error
+# gate: al-vm/src/reports/target_format.rs, every_trigger_read
+# gate: al-vm/src/reports/variable_state.rs, states_measured and no_layout_with_page
+state: OnInitReport trigger	cells	yes
+state: report kind	cells	RDLC, no request page|RDLC with request page|no layout, request page not declared
+state: use	cells	procedure call|Run|Execute empty|Html save|Xml save statement
+state: how the variable got its state	rule
+# axis	kind	served or reason
+html: default layout	cells	RDLC|Word
+html: layout declaration	cells	property|rendering section
+html: layouts beside an RDLC default	rule
+html: layouts beside a Word default	cells	none
+html: selected layout	cells	none|same kind
+html: start	cells	static|SaveAsHtml|RecordRef|variable
+html: answer form	rule
+html: OnInitReport body	rule
+html: parameters string	cells	none
+html: request page code	cells	none
+html: ProcessingOnly	cells	no
+html: reportextension	cells	none|report triggers only
+target: save target	rule
+target: layout declaration	cells	property|rendering section
+target: default layout	cells	RDLC
+target: start	cells	static
+target: parameters string	cells	none
+target: RecordRef	cells	no
+target: reportextension	cells	none
+# gate: al-vm/src/report_save/html_init.rs, rerun_raised_init, keep_raised_init and html_refused
+raised: use that raised first	cells	18 uses, all the same
+# The next uses below have corpus cases. UseRequestPage(true), RunModal, RunRequestPage, Execute with parameters,
+# Print, Pdf, Excel, Word, the used Xml save and CLEAR after a raise follow local BC cells only (probe-facts.tsv).
+raised: next use	cells	procedure call|UseRequestPage(false)|SetTableView|Html save|SaveAsHtml|Run|Execute empty|Xml save statement
+raised: rerun ends	cells	error|success|quit
+quit: next use	cells	Html save|Xml save statement|Execute empty|Run
+raised: error kind	rule
+raised: default layout	cells	RDLC
+raised: global OnInitReport wrote before it raised	cells	discarded
+second save: first save	cells	Html save ended with the format error
+second save: format	cells	Html
+static: error kind	rule
+static: Word only start	rule

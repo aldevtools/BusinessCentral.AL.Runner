@@ -413,6 +413,10 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        // Read only in a run; every run sets its own.
+        language_fixed: _,
+        // Marks a pass and changes no value; every test method starts without it.
+        init_language_set: _,
         // Read only with a `format_region`, and set again by the setter that writes one.
         region_after_language: _,
         variable_culture,
@@ -458,6 +462,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         ext_closes,
         rp_init_done,
         rp_init_by_handler,
+        variable_states,
         report_preview_pinned,
         target_formats,
         run_modal,
@@ -506,6 +511,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && weaks.none(ext_closes, |c| reads::lives(&c.inst))
         && weaks.none(rp_init_done, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)
+        && weaks.none(variable_states, |e| reads::lives(&e.inst))
         && report_preview_pinned.is_empty()
         && target_formats.is_empty()
         && !run_modal

@@ -993,12 +993,18 @@ pub(crate) struct CoverageState {
     pub(crate) watch_sites: Option<std::collections::BTreeMap<u32, Vec<crate::FaultFrame>>>,
 }
 
-/// `Language` and `FormatRegion` set on a report variable outside a run.
+/// `Language` and `FormatRegion` of a report instance.
 pub(crate) struct VariableCulture {
     pub(crate) inst: std::rc::Weak<std::cell::RefCell<al_builtins::value::Instance>>,
+    /// The last language the caller or a trigger assigned; `None` reads as -1.
     pub(crate) language: Option<i32>,
+    /// The caller assigned `language`, no trigger.
+    pub(crate) by_caller: bool,
     pub(crate) region: Option<String>,
+    /// A run or a SaveAs used what the caller set: `FormatRegion` is not measured any more.
     pub(crate) spent: bool,
+    /// That was a SaveAs: `Language` is not measured any more either.
+    pub(crate) saved: bool,
 }
 
 /// The report being run: language, trigger flow, dataset.
@@ -1012,6 +1018,10 @@ pub(crate) struct ReportState {
     pub(crate) curr_report_language: Option<i32>,
     /// `CurrReport.FormatRegion` of the report started by `Run` or `RunModal` (empty text until a trigger sets it).
     pub(crate) format_region: Option<String>,
+    /// The instance had a `Language` when the running run started: no trigger changes the running language.
+    pub(crate) language_fixed: bool,
+    /// An OnInitReport of this test set `CurrReport.Language`: from there on every read of the language is assumed.
+    pub(crate) init_language_set: bool,
     /// A trigger of this run set `format_region` after `CurrReport.Language`.
     pub(crate) region_after_language: bool,
     /// `Language` and `FormatRegion` set on a report variable outside a run, by variable (`reports.rs` `variable_culture`):
@@ -1090,6 +1100,8 @@ pub(crate) struct ReportState {
     /// Report variables a `SaveAs` was called on: a second `SaveAs` on one whose first ended before it was marked
     /// executed is refused (what BC does then is not pinned).
     pub(crate) report_save_tried: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// What the measured uses left of a report variable: new, quit or run (`reports/variable_state.rs`).
+    pub(crate) variable_states: Vec<crate::reports::variable_state::VariableEntry>,
     /// Report variables a procedure of the caller initialized before their run (`SetParameters` and the like; `permission_gates.rs`).
     pub(crate) prepared: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Report variables that took the stored request page values at their first use (`Session::take_stored_values`).

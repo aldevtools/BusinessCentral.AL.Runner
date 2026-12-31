@@ -250,7 +250,7 @@ fn report_save_the_kept_rows_that_answer_without_a_flag_are_these_seven() {
             Is(Layout::Rdlc),
             Is(Format::Html),
             Is(Selection::SameKind),
-            unsupported,
+            Answer::FalseAfterInit(super::cell::ErrorId::UnsupportedFormat),
         ),
     ];
     let order = |v: &mut Vec<Row>| v.sort_by_key(|r| format!("{r:?}"));

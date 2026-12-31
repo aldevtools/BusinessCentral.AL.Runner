@@ -11,6 +11,7 @@ use super::run_request_page::{PageCall, PageForm};
 use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
 use crate::report_placeholder::SaveOutput;
+use crate::report_save::html_init::HtmlLayout;
 use crate::report_save::{self as save, DataItems, Extensions, Kind, ReadySeen, ReportFacts, Selection, Stored};
 use crate::state::{MeasuredPage, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{self, Assumption};
@@ -18,23 +19,30 @@ use al_builtins::native::{AlError, ExceptionKind};
 use al_builtins::value::WriteLogMark;
 
 /// The SaveAs an error left.
-pub(super) struct FailedSave<'a> {
+pub(crate) struct FailedSave<'a> {
     pub format: &'a str,
+    /// The parameters string is empty.
+    pub no_parameters: bool,
+    /// The target is a stream, not a server file.
+    pub stream: bool,
+    pub record_ref: bool,
+    /// OnInitReport of the report variable, which this call is the first use of, quit the report.
+    pub quit: bool,
     /// `Rep.SaveAs(..)` on a report variable, not the static `Report.SaveAs(Id, ..)`.
     pub by_variable: bool,
     /// The target is a stream, the parameters string is empty and no RecordRef is given.
     pub plain_stream: bool,
     pub result_used: bool,
     /// What the save table planned before the run (`static_or_variable_save`): for Pdf and Word its fact vector.
-    pub output: &'a SaveOutput,
+    pub(super) output: &'a SaveOutput,
     /// Which layout renders the save, as found before the run.
-    pub layout: SaveLayout,
+    pub(super) layout: SaveLayout,
     /// The database's write mark when the run started ([`Session::save_run`]).
-    pub changes: WriteMark,
+    pub(super) changes: WriteMark,
     /// The measured RunRequestPage the run made, if any (`request_page_closed`).
-    pub page: Option<MeasuredPage>,
+    pub(super) page: Option<MeasuredPage>,
     /// The SaveAs ran by number, or on a report variable that was not used before (`SaveRun::fresh`).
-    pub fresh: bool,
+    pub(super) fresh: bool,
 }
 
 impl<'a> FailedSave<'a> {
@@ -48,6 +56,10 @@ impl<'a> FailedSave<'a> {
         FailedSave {
             format,
             by_variable: at == 0,
+            no_parameters: parameters.is_empty(),
+            stream: matches!(target, SaveTarget::Stream(_)),
+            record_ref: record_ref.is_some(),
+            quit: false,
             plain_stream: matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none(),
             result_used,
             output: &SaveOutput::Dataset,
@@ -691,20 +703,40 @@ impl Session {
     /// (`report_instance`). Any other error, a file target, and a call with parameters or a RecordRef keep main's answer: it
     /// is raised. What the trigger wrote and what the caller has pending are not read: with the result used nothing is rolled
     /// back, as for OnPostReport (corpus PR 2582 MDO_None_Xml_InitIns, MDO_None_Xml_InitPend, MDO_None_Xml_PostPend).
-    pub(super) fn static_save_init(
+    /// An Html save of the measured layouts answers false after every error, to a stream, to a server file and with a
+    /// RecordRef, RDLC (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitInsert, corpus-pr3119:"H8 Html Globals Tests"/Rdlc_ById_InitFailedGet)
+    /// and one Word layout (corpus-pr3119:"H8 Html Matrix Tests"/Word_InitError, corpus-pr3119:"H8 Html Globals Tests"/Word_ById_InitFailedGet).
+    pub(crate) fn static_save_init(
         &mut self,
         inst: &Inst,
         call: &FailedSave<'_>,
     ) -> Result<Result<bool, Value>, Signal> {
-        match self.report_init(inst) {
+        self.push_init_format(inst, call);
+        let ran = self.report_init(inst);
+        self.pop_format();
+        match ran {
             Err(Signal::Error(e))
                 if call.result_used && call.plain_stream && (is_cancel(&e.code) || literal_error(&e)) =>
             {
                 assumptions::assume(Assumption::SaveasInitAndPostReportError);
                 self.false_or_raise(e, true).map(Err)
             }
+            Err(Signal::Error(e)) if call.result_used && self.html_save_layout(inst, call).is_some() => {
+                assumptions::assume(Assumption::ReportHtmlSaveInit);
+                self.false_or_raise(e, true).map(Err)
+            }
             init => init.map(Ok),
         }
+    }
+
+    /// `CurrReport.Quit` in OnInitReport of a save that has a layout for its format. The static Html save of a Word layout
+    /// answers false, writes nothing and leaves no error (corpus-pr3119:"H8 Html Matrix Tests"/Word_InitQuit).
+    pub(super) fn quit_before_save(&mut self, inst: &Inst, call: &FailedSave<'_>) -> Result<Value, Signal> {
+        if call.by_variable || self.html_save_layout(inst, call) != Some(HtmlLayout::Renders) {
+            return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
+        }
+        assumptions::assume(Assumption::ReportHtmlSaveInit);
+        Ok(Value::Boolean(false))
     }
 
     /// After the document event, before the OnPostReport of `run` and of its extensions (`end_of_run`). Only a run that writes the dataset of a SaveAs counts, not a

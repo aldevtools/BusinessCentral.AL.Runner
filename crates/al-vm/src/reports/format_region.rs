@@ -2,7 +2,32 @@
 
 use super::*;
 
+const AFTER_RUN: &str =
+    "Language or FormatRegion of a report variable after a run or SaveAs that used them (not pinned)";
+
 impl Session {
+    /// The report variable `receiver` whose `Language` is read or set, `args`: outside a run every variable, inside another
+    /// report one whose own Language is measured there (corpus PR 3103 "Test Report Language Shapes" NestedExecuteVariable1031).
+    /// Any other language of a variable inside a report still goes to the running report.
+    pub(super) fn language_variable(&self, receiver: &Option<Value>, args: &[Value]) -> Option<Inst> {
+        let Some(Value::Codeunit(inst)) = receiver else {
+            return None;
+        };
+        let runs = self
+            .call_stack
+            .iter()
+            .any(|f| std::ptr::eq(f.instance, Rc::as_ptr(inst)))
+            || (self.report.report_running.iter()).any(|r| std::ptr::eq(r.inst.as_ptr(), Rc::as_ptr(inst)));
+        let own = match args.first() {
+            None => self.language_of_instance(inst),
+            Some(Value::Integer(n)) => Some(*n),
+            Some(_) => None,
+        };
+        let nested = !runs && own.is_some_and(|n| self.variable_language_wins(n));
+        self.variable_outside_run(receiver)
+            .or_else(|| nested.then(|| inst.clone()))
+    }
+
     /// The report variable `receiver` when no report runs: `Language` and `FormatRegion` are kept with it.
     pub(super) fn variable_outside_run(&self, receiver: &Option<Value>) -> Option<Inst> {
         match receiver {
@@ -11,42 +36,80 @@ impl Session {
         }
     }
 
-    /// The index of `inst` in `variable_culture`, added when missing. A variable whose language or region a SaveAs already
-    /// used is refused: what it keeps after that run is not pinned.
-    pub(super) fn variable_culture(&mut self, inst: &Inst) -> Result<usize, Signal> {
-        self.report.variable_culture.retain(|c| c.inst.strong_count() > 0);
-        if let Some(i) = self
-            .report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-        {
-            if self.report.variable_culture[i].spent {
-                return unsupported(
-                    "Language or FormatRegion of a report variable after a SaveAs that used them (not pinned)",
-                );
-            }
-            return Ok(i);
-        }
-        self.report.variable_culture.push(crate::state::VariableCulture {
-            inst: Rc::downgrade(inst),
-            language: None,
-            region: None,
-            spent: false,
+    /// `Language` and `FormatRegion` of `inst`, added when missing.
+    pub(crate) fn culture_entry(&mut self, inst: &Inst) -> &mut crate::state::VariableCulture {
+        let all = &mut self.report.variable_culture;
+        all.retain(|c| c.inst.strong_count() > 0);
+        let at = (all.iter().position(|c| c.inst.as_ptr() == Rc::as_ptr(inst))).unwrap_or_else(|| {
+            all.push(crate::state::VariableCulture {
+                inst: Rc::downgrade(inst),
+                language: None,
+                by_caller: false,
+                region: None,
+                spent: false,
+                saved: false,
+            });
+            all.len() - 1
         });
-        Ok(self.report.variable_culture.len() - 1)
+        &mut all[at]
     }
 
-    /// The language and region set on report variable `inst` outside a run, if any.
-    pub(super) fn variable_culture_of(&self, inst: &Inst) -> Option<(usize, Option<i32>, Option<String>)> {
-        self.report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-            .map(|i| {
-                let c = &self.report.variable_culture[i];
-                (i, c.language, c.region.clone())
-            })
+    /// The `FormatRegion` of `inst` outside a run, refused once a run or SaveAs used what the caller set.
+    pub(super) fn variable_region_entry(&mut self, inst: &Inst) -> Result<&mut Option<String>, Signal> {
+        let culture = self.culture_entry(inst);
+        if culture.spent {
+            return unsupported(AFTER_RUN);
+        }
+        Ok(&mut culture.region)
+    }
+
+    /// `Language` of a report variable, read or set (`args`) from outside its run. Its first use runs OnInitReport, whose
+    /// language it reads and a set replaces. Nobody set one: it reads -1. After an Execute and a RunModal without error the
+    /// variable keeps what the caller or a trigger set last; a Run and a RunModal that raises leave a new instance (corpus PR
+    /// 3103 "Test Report Two Variables" C102, C202, C209, C302). Pinned without the assumption: what the caller set before the
+    /// run (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
+    pub(super) fn report_variable_language(&mut self, receiver: Value, args: &[Value]) -> Result<Value, Signal> {
+        if matches!(args.first(), Some(Value::Integer(0))) {
+            return Err(crate::transactions::al_error_code(
+                "Invalid language ID supplied: 0.",
+                "Argument",
+            ));
+        }
+        let refuses = super::quit_in_init::InitQuit::Refuses;
+        let (inst, _) = self.report_instance_after_quit(Some(receiver), refuses, true)?;
+        let culture = self.culture_entry(&inst);
+        if culture.saved {
+            return unsupported(AFTER_RUN);
+        }
+        match args.first() {
+            None => {
+                if !culture.by_caller || culture.spent {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+                }
+                Ok(Value::Integer(culture.language.unwrap_or(-1)))
+            }
+            Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
+                (culture.language, culture.by_caller) = (Some(*n), true);
+                Ok(Value::Null)
+            }
+            Some(other) => unsupported(format!(
+                "Language := {} on a report variable (only a language id from 1 to 65535 is pinned there)",
+                other.describe()
+            )),
+        }
+    }
+
+    /// The `Language` of report instance `inst`, whoever assigned it.
+    pub(crate) fn language_of_instance(&self, inst: &Inst) -> Option<i32> {
+        let mut all = self.report.variable_culture.iter();
+        all.find(|c| c.inst.as_ptr() == Rc::as_ptr(inst))?.language
+    }
+
+    /// The language and region the caller set on report variable `inst`, if any.
+    pub(crate) fn variable_culture_of(&self, inst: &Inst) -> Option<(usize, Option<i32>, Option<String>)> {
+        let all = &self.report.variable_culture;
+        let i = all.iter().position(|c| c.inst.as_ptr() == Rc::as_ptr(inst))?;
+        Some((i, all[i].language.filter(|_| all[i].by_caller), all[i].region.clone()))
     }
 
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
@@ -105,6 +168,12 @@ impl Session {
                         self.report.format_region = Some(t.clone());
                         al_builtins::format::in_document(&t, self);
                     }
+                    // The same after 2057 or 3079 with no region in force (corpus PR 3103 "Test Report Language Shapes").
+                    Some(l) if t == "en-US" && self.language_alone(l) => {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::ReportLanguageEveryStart,
+                        );
+                    }
                     Some(l) => {
                         return unsupported(format!(
                             "CurrReport.FormatRegion := '{t}' after CurrReport.Language := {l} (only 'en-US' after 1031, 1036 and 1033 and the pairs BdRegionTests.al measures are pinned)"
@@ -152,7 +221,13 @@ impl Session {
             Some(Value::Text(t) | Value::Code(t)) if t.as_str() != "en-US" => unsupported(format!(
                 "CurrReport.FormatRegion := '{t}' in a report not started by Run (its formats and dataset in that region are not built)"
             )),
-            Some(Value::Text(_) | Value::Code(_)) => Ok(Value::Null),
+            Some(Value::Text(_) | Value::Code(_)) => {
+                // `en-US` after a language set alone is a pair nobody measured: the dataset keeps its refusal.
+                if let Some(ds) = self.report.dataset.as_mut() {
+                    ds.language_alone = false;
+                }
+                Ok(Value::Null)
+            }
             None if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run)
                 || (self.report.region_property && self.report.region_in_init.is_none()) =>
             {
@@ -185,6 +260,8 @@ impl Session {
         if self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::SaveAs) {
             return Ok(());
         }
+        // The dataset in such a language is measured without a FormatRegion only.
+        let alone = self.language_alone(n);
         let schema = self.report_schema(running)?;
         let labels = !schema.report().labels.is_empty()
             || schema
@@ -219,6 +296,8 @@ impl Session {
                 .then(|| format!("CurrReport.Language := {n} after the dataset's first data item was written"))
         } else {
             ds.language = target.map(str::to_string);
+            // What a Word, Excel or Html document holds in such a language is not measured.
+            ds.language_alone = alone && (ds.xml || ds.pdf);
             ds.language_wants_region = (n != 1031 && n != 2067 && target.is_some()).then(|| {
                 format!("the SaveAs dataset after CurrReport.Language := {n} without a FormatRegion set after it (not pinned)")
             });
@@ -251,6 +330,126 @@ fn region_setter_error(t: &str) -> Option<Signal> {
             "ReportFormatCultureNotFound",
         )),
         _ => None,
+    }
+}
+
+impl Session {
+    /// Session en-US with no FormatRegion in force.
+    pub(crate) fn no_region_in_session_1033(&self) -> bool {
+        self.global_language() == 1033 && al_builtins::format::FormatCtx::region(self).is_none()
+    }
+
+    /// Session en-US and a language measured alone, with no FormatRegion (corpus PR 2444 "LT RLN Tests"
+    /// RLN_Alone{SaveAs,Run}_*, corpus PR 3091 "Test Report Language Scope").
+    fn language_alone(&self, n: i32) -> bool {
+        self.no_region_in_session_1033() && matches!(n, 1031 | 2057 | 3079) && !self.report_language_replaced(n)
+    }
+
+    /// Whether the words of language `n` are measured under the FormatRegion in force: 1031, 2057 or 3079 in session en-US under
+    /// de-DE from the report's property or from its variable (corpus PR 3103 "Test Report Language Shapes"
+    /// SaveAsVariableRegionDeDE_Pre2057, RunRegionProperty_Pre2057, ExecuteVariable1031_RegionProperty).
+    pub(crate) fn language_in_region(&self, n: i32) -> bool {
+        self.global_language() == 1033
+            && matches!(n, 1031 | 2057 | 3079)
+            && !self.report_language_replaced(n)
+            && (self.report.region_property || self.report.variable_region)
+            && self.report.format_region.as_deref() == Some("de-DE")
+    }
+
+    /// Whether `Format` after `CurrReport.Language := n` is served here: [`Session::language_alone`] or
+    /// [`Session::language_in_region`], in a SaveAs, under Run, in OnInitReport, in an Execute or in a Print, also inside another
+    /// report. An Execute whose column code the runner leaves out (al-runner issue 12591) keeps its refusal.
+    pub(crate) fn language_alone_served(&self, n: i32) -> bool {
+        let start = match self.report.report_preview_pinned.last() {
+            Some(ReportStart::Execute) => !self.report_columns_left_out(),
+            Some(ReportStart::SaveAs | ReportStart::Init | ReportStart::Run) => true,
+            _ => false,
+        };
+        start && (self.language_alone(n) || self.language_in_region(n))
+    }
+
+    /// Whether the own `Language` of a report variable is the language of its run from OnPreReport on, also after OnInitReport
+    /// set another one: 1031 in session 1033, in a SaveAs, a Run and an Execute (corpus PR 3103 "Test Report Language Start").
+    pub(crate) fn variable_language_wins(&self, own: i32) -> bool {
+        own == 1031 && self.global_language() == 1033
+    }
+
+    /// The language a report variable gives its Run, Execute or Print, with or without the request page and also inside another
+    /// report (corpus PR 3103 "Test Report Language Shapes" PrintVariable1031, RunVariable1031_RequestPage,
+    /// NestedExecuteVariable1031). Only [`Session::variable_language_wins`] is served, in the first run of the variable. BC runs
+    /// column expressions and extension code in that language (ExecuteVariable1031_ColumnExpression,
+    /// ExecuteVariable1031_ReportExtension); the runner leaves them out (al-runner issue 12591), so such a report is refused.
+    pub(super) fn run_variable_language(&mut self, inst: &Inst) -> Result<Option<i32>, Signal> {
+        let Some((i, language, region)) = self.variable_culture_of(inst) else {
+            return Ok(None);
+        };
+        if language.is_none() && region.is_none() {
+            return Ok(None);
+        }
+        if region.is_some() || !language.is_some_and(|own| self.variable_language_wins(own)) {
+            return unsupported(
+                "Run or Execute of a report variable whose Language or FormatRegion was set (only Language 1031 in session \
+                 1033 is measured)",
+            );
+        }
+        if self.columns_left_out_of(inst) {
+            return unsupported(
+                "Run or Execute of a report variable whose Language was set, of a report with a column expression or a report \
+                 extension (the code of its columns is not run there)",
+            );
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        self.report.variable_culture[i].spent = true;
+        Ok(language)
+    }
+
+    /// The `Language` and `FormatRegion` a report variable gives its SaveAs, which uses them up.
+    pub(super) fn save_variable_culture(&mut self, inst: &Inst) -> Result<(Option<i32>, Option<String>), Signal> {
+        let Some((i, language, region)) = self.variable_culture_of(inst) else {
+            return Ok((None, None));
+        };
+        if language.is_some() || region.is_some() {
+            let culture = &mut self.report.variable_culture[i];
+            (culture.spent, culture.saved) = (true, true);
+        }
+        Ok((language, region))
+    }
+
+    /// Whether the innermost report was started by Run or Execute and a column of it is more than a field or a global variable.
+    /// BC evaluates the columns there (corpus PR 3091 "Test Report Language Scope", the `col` entry of the Run_* tests) and the
+    /// runner does not, so the names those tests show keep their refusal. A report with an extension counts as one that has.
+    pub(crate) fn report_columns_left_out(&self) -> bool {
+        if !matches!(
+            self.report.report_preview_pinned.last(),
+            Some(ReportStart::Run | ReportStart::Execute)
+        ) {
+            return false;
+        }
+        let innermost = self.report.report_running.last().and_then(|r| r.inst.upgrade());
+        innermost.is_none_or(|inst| self.columns_left_out_of(&inst))
+    }
+
+    /// Whether report `inst` has a column that is more than a field or a global variable, or a report extension.
+    fn columns_left_out_of(&self, inst: &Inst) -> bool {
+        use al_ir::{Expr, Place, Stmt};
+        // The instance is borrowed for writing while one of its variables is assigned.
+        let Ok(object) = inst.try_borrow().map(|i| i.object as usize) else {
+            return true;
+        };
+        let objects = &self.engine.program.objects;
+        let routines = &objects[object].routines;
+        let plain = |c: &al_ir::ReportColumn| {
+            c.field.is_some()
+                || c.routine.and_then(|i| routines.get(i)).is_some_and(|rt| {
+                    rt.body
+                        .read(|stmts| matches!(stmts, [Stmt::Exit(Some(Expr::Load(Place::Global(_))))]))
+                })
+        };
+        !objects[object]
+            .report
+            .as_ref()
+            .is_some_and(|r| r.items.iter().all(|i| i.columns.iter().all(plain)))
+            || super::excel_sheets::extensions_of(objects, object).next().is_some()
     }
 }
 

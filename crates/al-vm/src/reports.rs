@@ -27,7 +27,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 /// The `Integer` table's number.
 pub(crate) const INTEGER_TABLE: u32 = 2_000_000_026;
 
-type Inst = Rc<RefCell<Instance>>;
+pub(crate) type Inst = Rc<RefCell<Instance>>;
 type Rec = Rc<RefCell<al_builtins::value::RecordState>>;
 
 /// What a report trigger asked for with `CurrReport.Skip`, `Break` or `Quit`.
@@ -161,7 +161,7 @@ impl Session {
                 // Without a receiver (`SetTableView(R)` bare in a procedure of the report) it is the report whose code runs: the
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
-                let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
+                let inst = self.report_instance_after_quit(receiver, InitQuit::Refuses, true)?.0;
                 let schema = self.report_schema(&inst)?;
                 self.report_set_view(&inst, &schema, args.first())?;
                 Ok(Value::Null)
@@ -173,29 +173,10 @@ impl Session {
             // positive is not pinned. A language nobody set reads as the session's, 1033. The runtime's culture
             // is fixed (en-US): the language is kept and changes no formatting (dates and decimals read
             // the same after 1031, ibid.).
-            // `Language` of a report variable outside a run: kept with the variable, read back, and the language of its SaveAs
-            // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
-            ids::REPORT_LANGUAGE_1 if self.variable_outside_run(&receiver).is_some() => {
-                let inst = self.variable_outside_run(&receiver).expect("checked");
-                let i = self.variable_culture(&inst)?;
-                match args.first() {
-                    None => {
-                        let set = self.report.variable_culture[i].language;
-                        Ok(Value::Integer(set.unwrap_or(self.global_language())))
-                    }
-                    Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
-                        "Invalid language ID supplied: 0.",
-                        "Argument",
-                    )),
-                    Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
-                        self.report.variable_culture[i].language = Some(*n);
-                        Ok(Value::Null)
-                    }
-                    Some(other) => unsupported(format!(
-                        "Language := {} on a report variable (only a language id from 1 to 65535 is pinned there)",
-                        other.describe()
-                    )),
-                }
+            // `Language` of a report variable outside a run is kept with the variable.
+            ids::REPORT_LANGUAGE_1 if self.language_variable(&receiver, args).is_some() => {
+                let inst = self.language_variable(&receiver, args).expect("checked");
+                self.report_variable_language(Value::Codeunit(inst), args)
             }
             ids::REPORT_LANGUAGE_1 => match args.first() {
                 Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
@@ -203,8 +184,9 @@ impl Session {
                     "Argument",
                 )),
                 Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
-                    self.report.curr_report_language = Some(*n);
-                    self.saveas_language_set(*n, &running)?;
+                    if self.set_report_language(*n, &running) {
+                        self.saveas_language_set(*n, &running)?;
+                    }
                     Ok(Value::Null)
                 }
                 // Only 99999 is pinned as an unsupported language (corpus:"LT PnC Report Language"/Language_Invalid);
@@ -224,12 +206,7 @@ impl Session {
                 Some(Value::Integer(n)) => unsupported(format!(
                     "CurrReport.Language set to {n} after a language was set: whether a negative language keeps it is not pinned (docs/probes-needed.md)"
                 )),
-                None => Ok(Value::Integer(
-                    self.report
-                        .curr_report_language
-                        .or(self.report.run_language)
-                        .unwrap_or(self.global_language()),
-                )),
+                None => Ok(Value::Integer(al_builtins::format::FormatCtx::language(self))),
                 Some(other) => unsupported(format!("CurrReport.Language with {}", other.describe())),
             },
             // The kind a report names with `DefaultLayout`, else the kind of the layout `DefaultRenderingLayout` picks, else RDLC;
@@ -402,17 +379,11 @@ impl Session {
             // not pinned there.
             ids::REPORT_FORMATREGION_1 if self.variable_outside_run(&receiver).is_some() => {
                 let inst = self.variable_outside_run(&receiver).expect("checked");
-                let i = self.variable_culture(&inst)?;
+                let region = self.variable_region_entry(&inst)?;
                 match args.first() {
-                    None => Ok(Value::Text(
-                        self.report.variable_culture[i]
-                            .region
-                            .clone()
-                            .unwrap_or_default()
-                            .into(),
-                    )),
+                    None => Ok(Value::Text(region.clone().unwrap_or_default().into())),
                     Some(Value::Text(t) | Value::Code(t)) if t.as_str() == "de-DE" => {
-                        self.report.variable_culture[i].region = Some(t.to_string());
+                        *region = Some(t.to_string());
                         Ok(Value::Null)
                     }
                     Some(other) => unsupported(format!(
@@ -467,7 +438,7 @@ impl Session {
                 let own_code = receiver.is_none() && running.borrow().base.is_none();
                 let how = InitQuit::of_use_request_page(&receiver, args.first());
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
-                let inst = self.report_instance(receiver, how)?.0;
+                let inst = self.report_instance_after_quit(receiver, how, !args.is_empty())?.0;
                 let schema = self.report_schema(&inst)?;
                 let slot = schema.report().request_flag_slot;
                 // The getter answers what the next Run does; the setter overrides the report's own
@@ -479,7 +450,7 @@ impl Session {
                 Ok(Value::Null)
             }
             ids::REPORT_RUN_1 | ids::REPORT_RUNMODAL_1 => {
-                let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
+                let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::StopsTakingDeferred, true)?;
                 self.run_of_running_instance(id, &inst)?;
                 self.variable_run_again(id, &inst, &running)?;
                 let schema = self.report_variable_run_schema(&inst)?;
@@ -497,8 +468,7 @@ impl Session {
                         }
                         // A RunModal whose request page the platform refuses to open (a pending write) leaves the
                         // variable reset: the next Execute runs OnInitReport again
-                        // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute, WithRP_UseFalse_Run_RunModal_Execute). An error a
-                        // trigger raises is not pinned and leaves the variable as it is.
+                        // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute).
                         Err(e) => {
                             if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
                                 self.report_clear(&inst)?;
@@ -520,8 +490,11 @@ impl Session {
                 if id == ids::REPORT_RUN_1 && !self.report.rebind_after_run && !Rc::ptr_eq(&running, &inst) {
                     self.report_clear(&inst)?;
                 }
-                if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
-                    self.report_mark_started(&inst, Started::RunModal);
+                if id == ids::REPORT_RUNMODAL_1 && result.is_ok() {
+                    match quit {
+                        true => _ = self.note_uncounted_run(&inst),
+                        false => self.report_mark_started(&inst, Started::RunModal),
+                    }
                 }
                 result.map(|()| Value::Null)
             }
@@ -589,13 +562,13 @@ impl Session {
                     .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {
-                let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
+                let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::Stops, args.len() == 1)?;
                 let schema = self.report_schema_started(&inst)?;
                 let parameters = self.report_execute_args(id, args.first(), args.get(1))?;
                 // reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a second Execute on the same
                 // variable raises, with or without a parameters string in either call, and runs nothing; after Clear it runs
                 // again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
-                if self.report_started_before(&inst, Started::Execute) {
+                if self.report_started_before(&inst, Started::Execute, args.len() == 1) {
                     return Err(running::already_run());
                 }
                 self.report_mark_started(&inst, Started::Execute);
@@ -649,8 +622,10 @@ impl Session {
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
                 let schema = if id == ids::REPORT_PRINT_1 {
-                    let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                    self.report_schema(&inst)?
+                    match self.report_print_variable(receiver, args)? {
+                        Some(schema) => schema,
+                        None => return Ok(Value::Null),
+                    }
                 } else {
                     self.report_by_number(id, args.first())?.1
                 };
@@ -873,17 +848,17 @@ impl Session {
     pub(crate) fn first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         self.report_property_uses_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
+        let again = self.raised_before(inst);
+        self.rerun_raised_init(inst);
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
         // corpus:"LT P84 RptSnd Tests"/Triggers_Run_SenderInEachTrigger: `GetMarker()` after `Run()` is
         // `init`; corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset for the builtins).
-        if std::mem::take(&mut inst.borrow_mut().rerun) {
-            inst.borrow_mut().initialized = false;
-        }
+        self.start_again(inst);
         if inst.borrow().initialized {
             return Ok(());
         }
-        if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? {
+        if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? && !self.works_after_quit(inst, !again) {
             return unsupported("CurrReport.Quit in OnInitReport while a procedure first uses the report (not pinned)");
         }
         // The request page's OnInit runs here, after OnInitReport and before the procedure's body, so what the procedure sets
@@ -905,7 +880,7 @@ impl Session {
 
     /// Makes the globals of `inst` and, for a report that had none, runs `OnInitReport`. Returns
     /// whether the trigger quit the report.
-    fn report_init(&mut self, inst: &Inst) -> Result<bool, Signal> {
+    pub(crate) fn report_init(&mut self, inst: &Inst) -> Result<bool, Signal> {
         self.report_init_by(inst, crate::state::ReportStart::Init)
     }
 
@@ -913,22 +888,7 @@ impl Session {
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
         if first {
-            self.report
-                .prepared
-                .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-            let of = Rc::as_ptr(inst);
-            self.report
-                .stored_taken
-                .retain(|t| t.inst.strong_count() > 0 && t.inst.as_ptr() != of);
-            self.report
-                .rests_on_stored
-                .retain(|w| w.strong_count() > 0 && w.as_ptr() != of);
-            self.report
-                .rp_init_done
-                .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-            self.report
-                .rp_init_by_handler
-                .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
+            self.report.forget_run_marks(inst);
         }
         self.ensure_initialized(inst);
         let object = inst.borrow().object as usize;
@@ -947,13 +907,16 @@ impl Session {
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());
         let outer_region = std::mem::replace(&mut self.report.region_in_init, region);
         self.report.report_preview_pinned.push(start);
+        // The language OnInitReport sets belongs to the instance, never to the caller.
+        let caller_language = self.report.curr_report_language;
         let r = self.call(object, on_init, inst.clone(), Vec::new());
+        self.report.curr_report_language = caller_language;
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;
         let quit = std::mem::take(&mut self.report.report_quit);
-        r?;
-        Ok(quit)
+        self.note_init_run(inst, &r, quit);
+        r.map(|_| quit)
     }
 
     /// `CurrReport.Quit`: from `OnInitReport` (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody),
@@ -1322,14 +1285,7 @@ impl Session {
         record_ref: Option<Value>,
     ) -> Result<(), Signal> {
         self.report.print_only_if_detail = false;
-        // Only a SaveAs of a variable with a language or region is pinned (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE).
-        if let Some((_, language, region)) = self.variable_culture_of(inst) {
-            if language.is_some() || region.is_some() {
-                return unsupported(
-                    "Run or Execute of a report variable whose Language or FormatRegion was set (only its SaveAs is pinned)",
-                );
-            }
-        }
+        let variable_language = self.run_variable_language(inst)?;
         let shows_page = self.note_report_start(entry == Entry::Run, window);
         self.report.report_preview_pinned.push(match entry {
             Entry::Run => crate::state::ReportStart::Run,
@@ -1340,7 +1296,6 @@ impl Session {
         // runs with no language set after Language_SetAndRead set one).
         let outer_region = self.report.format_region.take();
         let outer_property = std::mem::take(&mut self.report.region_property);
-        let outer_language = self.begin_report_language();
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
         // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
         // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
@@ -1353,6 +1308,8 @@ impl Session {
             self.report.format_region = Some(r.to_string());
             self.report.region_property = true;
         }
+        let run_language = variable_language.or(self.report.run_language);
+        let outer_language = self.begin_report_language(inst, run_language, variable_language.is_some());
         // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
         self.report.report_running.push(crate::state::RunningReport {
             inst: Rc::downgrade(inst),
@@ -2276,22 +2233,29 @@ impl Session {
         record_ref: Option<&Value>,
         save_call: Option<SaveCall>,
     ) -> Result<Value, Signal> {
-        let result_used = self.ret_used;
-        let format = format.to_string();
+        let (result_used, format) = (self.ret_used, format.to_string());
         // ADR-040: a rendering save of a listed report runs it and writes nothing; a Pdf save may write a placeholder.
         let mut output = SaveOutput::Dataset;
         // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
         let mut document_ready = false;
         let plain_xml = dependency_items::plain_xml_save(&format, &parameters, record_ref, &target);
+        // The saves the cells make on a variable (`variable_state.rs`).
+        let plain_stream = matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none();
+        let measured = at == 0 && plain_stream;
         let (inst, schema, quit) = if at == 0 {
-            let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
+            let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::Stops, measured)?;
             self.admit_start(inst.borrow().object as usize, Start::SaveVariable { plain_xml })?;
             let schema = self.report_schema_started(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
             // false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
             // With the answer dropped, and after an earlier SaveAs that ended any other way, it is not pinned.
-            if let Some(result) = self.save_variable_start(&inst, result_used)? {
+            if let Some(result) = self.save_variable_start(&inst, result_used, measured)? {
                 return Ok(result);
+            }
+            if quit && measured {
+                if let Some(answer) = self.save_after_quit(&inst, result_used) {
+                    return Ok(answer);
+                }
             }
             // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport
             // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml` `OnDocumentReady(69860,in=No);`).
@@ -2374,11 +2338,11 @@ impl Session {
             if let Some(e) = self.no_valid_layout(&schema)? {
                 let failed =
                     save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-                let quit = match self.static_save_init(&inst, &failed)? {
+                let static_quit = match self.static_save_init(&inst, &failed)? {
                     Ok(quit) => quit,
                     Err(answer) => return Ok(answer),
                 };
-                if quit {
+                if static_quit {
                     return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
                 }
                 if at == 0 {
@@ -2396,13 +2360,19 @@ impl Session {
             self.dataset_limit_refuses_output(&schema)?;
         }
         // ADR-040 and its amendments: the save table (`report_save`).
+        let mut failed =
+            save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+        failed.quit = quit;
         if format != "Xml" {
-            match self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some())? {
+            let before =
+                self.static_or_variable_save((&schema, &inst), &failed, (&target, save_call), custom.is_some());
+            // A save its format or layout stops counts as a run too; any other error before the run leaves no mark.
+            if measured && !matches!(before, Ok(Ok(_))) {
+                self.note_uncounted_run(&inst);
+            }
+            match before? {
                 Ok(o) => output = o,
-                Err(e) => {
-                    self.last_error = e;
-                    return Ok(Value::Boolean(false));
-                }
+                Err(answer) => return Ok(answer),
             }
         }
         if format == "Excel" && custom.is_some() {
@@ -2411,25 +2381,17 @@ impl Session {
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();
             let xml = (format == "Xml").then_some(stream);
-            let call = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-            return self.save_of_processing_only(&inst, &schema, xml, quit, &call);
+            return self.save_of_processing_only(&inst, &schema, xml, quit, &failed);
         }
         property_gates::save_as_declaration_refusals(&schema)?;
         // The language and region of the run: the session's, or what the variable set (reports/W3ReportObjectIdPreviewLanguage.al:
         // 854-930, writer RB). Pinned: en-US; GlobalLanguage 1031 (:870); Language := 1031 on the variable (:893); FormatRegion :=
         // 'de-DE' on the variable (:912). The language changes the dataset's language and Format, not the column values; the
         // region changes both. Every other combination is refused.
-        let (variable_language, variable_region) = match self.variable_culture_of(&inst) {
-            Some((i, language, region)) => {
-                if language.is_some() || region.is_some() {
-                    self.report.variable_culture[i].spent = true;
-                }
-                (language, region)
-            }
-            None => (None, None),
-        };
+        let (variable_language, variable_region) = self.save_variable_culture(&inst)?;
         let language = variable_language.unwrap_or(self.global_language());
-        self.save_culture_refusals(&schema, &format, variable_language, variable_region.as_deref())?;
+        let saved = (format.as_str(), custom.is_some());
+        self.save_culture_refusals(&schema, saved, variable_language, variable_region.as_deref())?;
         // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
         // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
         // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
@@ -2454,7 +2416,6 @@ impl Session {
                 )
             })
         });
-        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         let quit = match at {
             0 => quit,
             _ => match self.static_save_init(&inst, &failed)? {
@@ -2463,7 +2424,7 @@ impl Session {
             },
         };
         if quit {
-            return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
+            return self.quit_before_save(&inst, &failed);
         }
         if at == 0 {
             self.report_mark_started(&inst, Started::SaveAs);
@@ -2493,7 +2454,7 @@ impl Session {
         self.report
             .report_preview_pinned
             .push(crate::state::ReportStart::SaveAs);
-        self.push_save_format(&inst, &format, &target, at != 0);
+        self.push_save_format(&inst, &failed);
         let outer_region = std::mem::replace(&mut self.report.format_region, region.as_ref().map(|(r, _)| r.clone()));
         let outer_property = std::mem::replace(
             &mut self.report.region_property,
@@ -2502,8 +2463,8 @@ impl Session {
         // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
-        let outer_language = self.begin_report_language();
-        let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
+        let outer_language = self.begin_report_language(&inst, variable_language, variable_language.is_some());
+        // Which language the dataset names after OnInitReport set one is not measured: it names the session's, as before.
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         self.attach_document(custom.is_none(), &target, &output, save_call, plain, document_ready);
@@ -2512,7 +2473,6 @@ impl Session {
         });
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
-        self.report.run_language = outer_run_language;
         self.end_report_language(outer_language);
         self.report.variable_region = outer_variable_region;
         self.report.report_preview_pinned.pop();
@@ -3616,8 +3576,9 @@ mod request_unshown;
 pub(crate) mod running;
 use running::Started;
 mod save_processing_only;
-mod save_trigger_error;
+pub(crate) mod save_trigger_error;
 pub(crate) mod transaction_world;
+pub(crate) mod variable_state;
 use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;
 

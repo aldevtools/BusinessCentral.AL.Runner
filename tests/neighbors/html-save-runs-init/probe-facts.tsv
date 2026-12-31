@@ -1,0 +1,104 @@
+# axis	value	cell
+html: default layout	RDLC	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: default layout	Word	corpus-pr3119:"H8 Html Matrix Tests"/Word_InitNothing
+html: layout declaration	property	corpus-pr3119:"H8 Html Matrix Tests"/Legacy_InitNothing
+html: layout declaration	rendering section	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: layouts beside an RDLC default	none	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: layouts beside an RDLC default	a second RDLC	corpus-pr3119:"H8 Html Matrix Tests"/TwoRdlc_InitNothing
+html: layouts beside an RDLC default	a Word	corpus-pr3119:"H8 Html Matrix Tests"/RdlcWord_InitNothing
+html: layouts beside an RDLC default	two Word	corpus-pr3119:"H8 Html Matrix Tests"/RdlcTwoWord_InitNothing
+html: layouts beside an RDLC default	Word and Excel	corpus-pr3119:"H8 Html Matrix Tests"/RdlcExcel_InitNothing
+html: layouts beside a Word default	none	corpus-pr3119:"H8 Html Matrix Tests"/Word_InitNothing
+html: selected layout	none	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: selected layout	same kind	corpus-pr3119:"H8 Html Matrix Tests"/Selected_InitNothing
+html: start	static	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: start	SaveAsHtml	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: start	RecordRef	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: start	variable	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitError
+html: answer form	used	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: answer form	statement	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: answer form	TryFunction	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: OnInitReport body	nothing	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitNothing
+html: OnInitReport body	error	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitError
+html: OnInitReport body	quit	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitQuit
+html: OnInitReport body	insert	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitInsert
+html: OnInitReport body	insert with an open write	corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitInsertOpenWrite
+html: parameters string	none	corpus-pr3119:"H8 Html Save Tests"/Rdlc_Stream_Html
+html: parameters string	given	NOT MEASURED no cell
+html: request page code	none	corpus-pr3119:"H8 Html Save Tests"/Rdlc_Stream_Html
+html: request page code	trigger	NOT MEASURED the request page is not in the probe
+html: ProcessingOnly	no	corpus-pr3119:"H8 Html Save Tests"/Rdlc_Stream_Html
+html: ProcessingOnly	yes	NOT MEASURED not in the probe
+html: reportextension	none	corpus-pr3119:"H8 Html Save Tests"/Rdlc_Stream_Html
+html: reportextension	report triggers only	corpus-pr3119:"H8 Html Save Tests"/Ext_Stream_Html
+html: reportextension	with a layout	NOT MEASURED not in the probe
+target: save target	stream	corpus-pr3119:"H8 TargetFormat Tests"/Rdlc_Stream
+target: save target	server file	corpus-pr3119:"H8 TargetFormat Tests"/RdlcWord_ServerFile
+target: layout declaration	property	corpus-pr3119:"H8 TargetFormat Tests"/Legacy_ServerFile
+target: layout declaration	rendering section	corpus-pr3119:"H8 TargetFormat Tests"/Rdlc_Stream
+target: default layout	RDLC	corpus-pr3119:"H8 TargetFormat Tests"/Rdlc_Stream
+target: start	static	corpus-pr3119:"H8 TargetFormat Tests"/Rdlc_Stream
+target: parameters string	none	corpus-pr3119:"H8 TargetFormat Tests"/Rdlc_Stream
+target: parameters string	given	NOT MEASURED no cell
+target: RecordRef	no	corpus-pr3119:"H8 TargetFormat Tests"/Rdlc_Stream
+target: RecordRef	yes	NOT MEASURED no cell
+target: reportextension	none	corpus-pr3119:"H8 TargetFormat Tests"/Rdlc_Stream
+raised: next use	procedure call	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
+raised: next use	UseRequestPage(false)	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
+raised: next use	SetTableView	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
+raised: next use	Html save	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
+raised: next use	SaveAsHtml	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
+raised: next use	Run	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
+raised: next use	Execute empty	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
+raised: next use	Xml save statement	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
+raised: next use	UseRequestPage(true)	NOT MEASURED no corpus case; local BC cell r_Uon of round 6
+raised: next use	RunModal	NOT MEASURED no corpus case; local BC cell r_M of round 6
+raised: next use	RunRequestPage	NOT MEASURED no corpus case; local BC cell r_R of round 6
+raised: next use	Execute with parameters	NOT MEASURED no corpus case; local BC cell r_E of round 6
+raised: next use	Print	NOT MEASURED no corpus case; local BC cell r_P of round 6
+raised: next use	Pdf, Excel and Word saves	NOT MEASURED no corpus case; local BC cells r_f, r_Fu, r_x, r_Xu, r_w, r_Wu of round 6
+raised: next use	Xml save used	NOT MEASURED no corpus case; local BC cell r_Lu of round 6
+raised: next use	CLEAR	NOT MEASURED no corpus case; local BC cell r_c of round 6
+raised: next use	UseRequestPage getter, file saves	NOT MEASURED not in the probe
+raised: use that raised first	18 uses, all the same	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
+quit: next use	Html save	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit
+quit: next use	Xml save statement	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit
+quit: next use	Execute empty	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit
+quit: next use	Run	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit
+raised: rerun ends	error	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
+raised: rerun ends	success	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitErrorThenSucceeds
+raised: rerun ends	quit	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenQuits
+raised: error kind	literal	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
+raised: error kind	Label with parameters	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitLabelError
+raised: error kind	failed Get	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitFailedGet
+raised: default layout	RDLC	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
+raised: default layout	Word	NOT MEASURED no cell for a report variable
+raised: global OnInitReport wrote before it raised	discarded	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitErrorWhileOwnGlobalEmpty
+second save: first save	Html save ended with the format error	corpus-pr3119:"H8 Html Globals Tests"/Variable_TwoSaves
+second save: first save	other	NOT MEASURED not in the probe
+second save: format	Html	corpus-pr3119:"H8 Html Globals Tests"/Variable_TwoSaves
+second save: format	other	NOT MEASURED not in the probe
+static: error kind	Label with parameters, RDLC	corpus-pr3119:"H8 Html Globals Tests"/Rdlc_ById_InitLabelError
+static: error kind	failed Get, RDLC	corpus-pr3119:"H8 Html Globals Tests"/Rdlc_ById_InitFailedGet
+static: error kind	Label with parameters, Word only	corpus-pr3119:"H8 Html Globals Tests"/Word_ById_InitLabelError
+static: error kind	failed Get, Word only	corpus-pr3119:"H8 Html Globals Tests"/Word_ById_InitFailedGet
+static: Word only start	stream, server file, RecordRef; error	corpus-pr3119:"H8 Html Matrix Tests"/Word_InitError
+static: Word only start	stream, server file, RecordRef; quit	corpus-pr3119:"H8 Html Matrix Tests"/Word_InitQuit
+state: OnInitReport trigger	yes	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: OnInitReport trigger	no	NOT MEASURED not in the probe
+state: report kind	RDLC, no request page	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: report kind	RDLC with request page	corpus-pr3119:"H8 Init State Tests"/Table_RdlcPage_Returned
+state: report kind	no layout, request page not declared	corpus-pr3119:"H8 Init State Tests"/Table_Page_Returned
+state: report kind	no layout, request page declared	NOT MEASURED not in the probe
+state: report kind	Word or Excel default layout	NOT MEASURED not in the probe
+state: use	procedure call	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_QuitFirst
+state: use	Run	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: use	Execute empty	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: use	Html save	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: use	Xml save statement	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: use	RunModal, RunRequestPage, Execute with parameters, Print, other save formats, file saves, CLEAR	NOT MEASURED not in the probe
+state: how the variable got its state	returned	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: how the variable got its state	raised once	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_RaisedOnce
+state: how the variable got its state	raised twice	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_RaisedTwice
+state: how the variable got its state	quit at the first use	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_QuitFirst
+state: how the variable got its state	quit in a rerun	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_QuitInRerun

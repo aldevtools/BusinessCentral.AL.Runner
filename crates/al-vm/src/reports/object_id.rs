@@ -11,7 +11,9 @@ use super::{InitQuit, Session, Signal, unsupported};
 impl Session {
     /// `receiver` is the report (the running one for `CurrReport.ObjectId`).
     pub(super) fn report_object_id(&mut self, receiver: Value, args: &[Value]) -> Result<Value, Signal> {
-        let inst = self.report_instance(Some(receiver), InitQuit::Refuses)?.0;
+        let inst = self
+            .report_instance_after_quit(Some(receiver), InitQuit::Refuses, true)?
+            .0;
         let schema = self.report_schema(&inst)?;
         let o = &schema.engine.program.objects[schema.object];
         let names = match args.first() {

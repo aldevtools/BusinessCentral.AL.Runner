@@ -287,23 +287,31 @@ pub(super) fn plain_xml_save(format: &str, parameters: &str, record_ref: Option<
 }
 
 impl Session {
-    // A report variable remembers an earlier SaveAs or Execute on the same instance.
-    pub(super) fn save_variable_start(&mut self, inst: &Inst, result_used: bool) -> Result<Option<Value>, Signal> {
-        let ran = |list: &Vec<std::rc::Weak<std::cell::RefCell<Instance>>>| {
-            list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
-        };
-        let tried = ran(&self.report.report_save_tried);
-        if self.report_started_before(inst, running::Started::SaveAs) {
+    /// A report variable remembers an earlier SaveAs or Execute on the same instance. `measured`: the save to a
+    /// stream without parameters `variable_state.rs` answers.
+    pub(super) fn save_variable_start(
+        &mut self,
+        inst: &Inst,
+        result_used: bool,
+        measured: bool,
+    ) -> Result<Option<Value>, Signal> {
+        let tried = self.report.save_tried(inst);
+        if self.report_started_before(inst, running::Started::SaveAs, measured) {
             if !result_used {
+                if measured && self.states_measured(inst) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHtmlSaveInit);
+                    return Err(running::already_run());
+                }
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }
             // The text is pinned (PnBReportSaveAs.al:387), and the code (:749-750, :755-756 PW_SecondSaveAs_LastErrorCode).
             self.last_error = running::already_run_error();
             return Ok(Some(Value::Boolean(false)));
         }
-        if tried {
+        if tried && !self.new_since_save(inst, measured) {
             return unsupported("a second SaveAs on one report variable after the first ended early (not pinned)");
         }
+        self.report.forget_initialized(inst);
         self.report.report_save_tried.retain(|w| w.strong_count() > 0);
         self.report.report_save_tried.push(Rc::downgrade(inst));
         Ok(None)
