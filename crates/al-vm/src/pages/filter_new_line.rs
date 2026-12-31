@@ -1184,7 +1184,7 @@ impl Session {
     }
 
     /// A copy of `rec` on the row with primary key `key`; `None` when the view does not hold that row.
-    fn row_in_view(&mut self, rec: &Rec, key: &Key) -> Result<Option<Rec>, Signal> {
+    pub(super) fn row_in_view(&mut self, rec: &Rec, key: &Key) -> Result<Option<Rec>, Signal> {
         use al_builtins::record_op::RecordOp::Find;
         let Some(probe) = self.row_by_key(rec, key)? else {
             return Ok(None);
