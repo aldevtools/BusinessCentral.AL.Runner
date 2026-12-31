@@ -141,8 +141,8 @@ impl Session {
     }
 
     /// A use that works after a quit (a procedure call, SetTableView, UseRequestPage, Language, ObjectId) ran the
-    /// OnInitReport that quit (corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_QuitFirst). Main refused it when it is the
-    /// `first` run of OnInitReport. Answers whether the cells measure it.
+    /// OnInitReport that quit (corpus-pr3119:"H8 Init State Tests"/Uses_ThatWorkAfterQuit). Main refused it when it is
+    /// the `first` run of OnInitReport. Answers whether the cells measure it.
     pub(crate) fn works_after_quit(&mut self, inst: &Inst, first: bool) -> bool {
         let of = Rc::as_ptr(inst);
         let entry = self.report.variable_states.iter_mut().find(|e| e.inst.as_ptr() == of);
@@ -155,7 +155,7 @@ impl Session {
     }
 
     /// Whether a use that sets `run` finds that an earlier use quit, and none ran since: it runs nothing and raises nothing
-    /// (corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_QuitFirst, corpus-pr3119:"H8 Init State Tests"/Table_RdlcPage_QuitInRerun).
+    /// (corpus-pr3119:"H8 Init State Tests"/Uses_QuitSilentAndRun, corpus-pr3119:"H8 Init State Tests"/RerunQuit_NextUseSilent).
     pub(crate) fn silent_after_quit(&self, inst: &Inst) -> bool {
         let silent = self.report.variable_state(inst) == Some(VariableState::Quit) && !self.report.has_run(inst);
         if silent {
@@ -175,7 +175,8 @@ impl Session {
     }
 
     /// The answer of a SaveAs to a stream on a variable whose OnInitReport quit, for every format: a statement goes on, a
-    /// used result is false, and no error is left. `None` where no cell measures the variable.
+    /// used result is false, and no error is left (corpus-pr3119:"H8 Init State Tests"/UsedSave_AfterQuit_NoLastError).
+    /// `None` where no cell measures the variable.
     pub(crate) fn save_after_quit(&mut self, inst: &Inst, result_used: bool) -> Option<Value> {
         if !self.note_uncounted_run(inst) {
             return None;
@@ -189,7 +190,8 @@ impl Session {
     }
 
     /// A pending write stops a Run, RunModal or RunRequestPage that opens the request page (`page`) also on a variable that
-    /// quit or ran, where the use would run nothing. With neither flag `report_enter_world` raises the same error.
+    /// quit or ran, where the use would run nothing (corpus-pr3119:"H8 Init State Tests"/PendingWrite_PageOnAndOff). With
+    /// neither flag `report_enter_world` raises the same error.
     pub(crate) fn write_stops_page(&mut self, inst: &Inst, page: bool) -> Result<(), Signal> {
         let flagged = self.report.has_run(inst) || self.report.variable_state(inst) == Some(VariableState::Quit);
         if !(page && flagged && self.tx_model == TxModel::AutoCommit && self.states_measured(inst))

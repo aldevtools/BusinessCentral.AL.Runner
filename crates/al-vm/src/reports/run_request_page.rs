@@ -20,7 +20,7 @@ impl Session {
             let measured = args.is_empty();
             let (inst, quit) = self.report_instance_after_quit(receiver, InitQuit::Stops, measured)?;
             self.write_stops_page(&inst, measured)?;
-            if self.report_started_before(&inst, Started::RequestPage) {
+            if self.report_started_before(&inst, Started::RequestPage, measured) {
                 return Err(running::already_run());
             }
             if quit && measured && self.note_uncounted_run(&inst) {

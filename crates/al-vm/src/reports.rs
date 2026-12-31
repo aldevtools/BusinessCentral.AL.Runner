@@ -568,7 +568,7 @@ impl Session {
                 // reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a second Execute on the same
                 // variable raises, with or without a parameters string in either call, and runs nothing; after Clear it runs
                 // again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
-                if self.report_started_before(&inst, Started::Execute) {
+                if self.report_started_before(&inst, Started::Execute, args.len() == 1) {
                     return Err(running::already_run());
                 }
                 self.report_mark_started(&inst, Started::Execute);
@@ -2365,7 +2365,13 @@ impl Session {
             save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         failed.quit = quit;
         if format != "Xml" {
-            match self.static_or_variable_save((&schema, &inst), &failed, (&target, save_call), custom.is_some())? {
+            let before =
+                self.static_or_variable_save((&schema, &inst), &failed, (&target, save_call), custom.is_some());
+            // A save its format or layout stops counts as a run too; any other error before the run leaves no mark.
+            if measured && !matches!(before, Ok(Ok(_))) {
+                self.note_uncounted_run(&inst);
+            }
+            match before? {
                 Ok(o) => output = o,
                 Err(answer) => return Ok(answer),
             }

@@ -90,19 +90,23 @@ impl Session {
         let own = Rc::ptr_eq(running, inst);
         let page = !own && self.request_page_on(inst)?;
         let ended = match self.write_stops_page(inst, page) {
-            Ok(()) if self.report_started_before(inst, now) => already_run(),
+            Ok(()) if self.report_started_before(inst, now, true) => already_run(),
             Ok(()) => return Ok(()),
             Err(stopped) => stopped,
         };
         if !own {
+            // A pending write also stops a variable that only quit: it was not refused for a run, so it gets no mark.
+            let ran = self.report.has_run(inst);
             self.report_clear(inst)?;
-            self.report_mark_started(inst, Started::Refused);
+            if ran {
+                self.report_mark_started(inst, Started::Refused);
+            }
         }
         Err(ended)
     }
 
     /// The request page switch of a report variable. An Execute leaves it off, also after a `UseRequestPage`
-    /// (corpus-pr3119:"H8 Init State Tests"/Table_RdlcPage_Returned).
+    /// (corpus-pr3119:"H8 Init State Tests"/Execute_LeavesPageOff).
     fn request_page_on(&self, inst: &Inst) -> Result<bool, Signal> {
         let schema = self.report_schema(inst)?;
         let slot = schema.report().request_flag_slot;
@@ -126,8 +130,9 @@ impl Session {
     /// RunModal and a second Execute or RunRequestPage raise the error, a second SaveAs answers false with it, and nothing runs.
     /// Pinned for a call after the same call and for RunRequestPage after RunModal
     /// (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage). Every other pair of calls, and the run after a
-    /// refused one, is assumption `report-variable-started-once`.
-    pub(super) fn report_started_before(&mut self, inst: &Inst, now: Started) -> bool {
+    /// refused one, is assumption `report-variable-started-once`. A use without a cell (`measured` false) does not see a
+    /// [`Started::Uncounted`] mark, so it keeps the answer it has without the table of `variable_state.rs`.
+    pub(super) fn report_started_before(&mut self, inst: &Inst, now: Started, measured: bool) -> bool {
         let of = Rc::as_ptr(inst);
         let starts = &self.report.report_started;
         let Some(at) = starts
@@ -138,6 +143,9 @@ impl Session {
         };
         let first = self.report.report_started[at].1;
         if first == Started::Uncounted {
+            if !measured {
+                return false;
+            }
             assume(Assumption::ReportHtmlSaveInit);
         } else if first != now && (first, now) != (Started::RunModal, Started::RequestPage) {
             assume(Assumption::ReportVariableStartedOnce);
