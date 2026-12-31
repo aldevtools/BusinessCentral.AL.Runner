@@ -6,7 +6,7 @@
 
 use al_version::BcVersion;
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Deserialize)]
 pub struct OracleFile {
     pub corpus_repo: String,
     /// `corpus_app`: the corpus main app, or a list of them; read it through [`OracleFile::main_apps`].
@@ -148,9 +148,10 @@ pub struct SuiteEntry {
     pub extra_apps: Vec<ExtraApp>,
     /// Corpus app folders (relative to the repository root) the corpus CI publishes in the job of this suite only
     /// (corpus `.github/workflows/ci.yml`, `app_dirs` of that job: `tests/al-language-xhandler-*`, the cross-app
-    /// default test handler fixtures). They are published in this suite's pass, in the order of the CI job
-    /// (`job_order`; the order given here without one), and in no other pass: a default handler of an installed app runs for the test
-    /// codeunits of other apps.
+    /// default test handler fixtures). A pass publishes what the CI job of its suite lists (`job_order`), so a
+    /// folder here that the job does not list is not published; without a job they are published in this suite's pass, in the
+    /// order given here. No other pass gets them: a default handler of an installed app runs for the test codeunits of other
+    /// apps.
     #[serde(default)]
     pub extra_dirs: Vec<String>,
     /// Service-tier settings the corpus CI sets for the job of this suite only, as `Name=value` (corpus

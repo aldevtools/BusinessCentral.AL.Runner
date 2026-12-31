@@ -31,7 +31,7 @@ fn unresolved_references_are_exactly_what_no_dependency_supplies() {
         main.dirs().iter().all(|d| d.join("app.json").exists()),
         "corpus submodule not checked out"
     );
-    let corpus_deps = main.publish_dirs(&[]).unwrap();
+    let corpus_deps = main.publish_dirs().unwrap();
     let dirs = main.compile_dirs().unwrap();
     let mut apps: Vec<_> = dirs.iter().map(|d| runtime::load_app(d).unwrap()).collect();
     let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
@@ -117,7 +117,7 @@ fn assert_microsoft_apps_loaded(ws: &al_sema::Workspace) {
 /// that names the command, not an empty list: nothing is downloaded, and the corpus tree is not searched.
 #[test]
 fn without_the_pinned_build_in_the_cache_the_corpus_dependencies_are_an_error() {
-    let corpus_deps = MainApps::pinned(&root()).unwrap().publish_dirs(&[]).unwrap();
+    let corpus_deps = MainApps::pinned(&root()).unwrap().publish_dirs().unwrap();
     let empty = tempfile::tempdir().unwrap();
     let e = match coverage::corpus_dependencies_in(&root(), &corpus_deps, Some(empty.path())) {
         Ok(d) => panic!("loaded {:?} from an empty cache", d.summary),

@@ -52,7 +52,7 @@ fn main() {
     for _ in 0..runs {
         laps.lap = Instant::now();
         let main = al_test_cli::main_apps::MainApps::pinned(&root).unwrap();
-        let corpus_deps = main.publish_dirs(&[]).unwrap();
+        let corpus_deps = main.publish_dirs().unwrap();
         let dirs = main.compile_dirs().unwrap();
         let mut apps: Vec<_> = dirs.iter().map(|d| runtime::load_app(d).unwrap()).collect();
         let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];

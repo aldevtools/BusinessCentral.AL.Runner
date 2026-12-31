@@ -31,6 +31,8 @@ pub(crate) struct Entry {
     /// Only the values of `assumed_cols` rest on `assumed`: a read that returns or counts the row marks nothing
     /// ([`Entry::assuming_only_in`]).
     pub assumed_only_in_cols: bool,
+    /// The row's existence does not rest on `assumed`: a count of it marks nothing ([`Entry::assuming_when_returned`]).
+    pub assumed_not_counted: bool,
     /// The further assumptions the row rests on: a read that returns or counts it marks each.
     pub also_assumed: Vec<al_builtins::assumptions::Assumption>,
     /// The columns whose values rest on `assumed`: a scan that filters on one of them marks it too ([`Entry::assuming_in`]).
@@ -58,6 +60,7 @@ impl Entry {
             assumed: None,
             also_assumed: Vec::new(),
             assumed_only_in_cols: false,
+            assumed_not_counted: false,
             assumed_cols: Vec::new(),
             also_in: Vec::new(),
             uncut: Vec::new(),
@@ -77,6 +80,7 @@ impl Entry {
             assumed: None,
             also_assumed: Vec::new(),
             assumed_only_in_cols: false,
+            assumed_not_counted: false,
             assumed_cols: Vec::new(),
             also_in: Vec::new(),
             uncut: Vec::new(),
@@ -104,6 +108,7 @@ impl Entry {
             assumed: None,
             also_assumed: Vec::new(),
             assumed_only_in_cols: false,
+            assumed_not_counted: false,
             assumed_cols: Vec::new(),
             also_in: Vec::new(),
             uncut: Vec::new(),
@@ -178,6 +183,12 @@ impl Entry {
     /// filters or orders on one of `cols` marks `a` here. Whoever reads one of them from the returned row marks `a` itself.
     pub(crate) fn assuming_only_in(mut self, a: al_builtins::assumptions::Assumption, cols: Vec<usize>) -> Entry {
         self.assumed_only_in_cols = true;
+        self.assuming_in(a, cols)
+    }
+    /// A row the listing has whatever `a` says, with values in `cols` that rest on `a`: a read that returns the row marks
+    /// `a` (a caller can then read any of its values), and so does a filter or an order on `cols`. A count does not.
+    pub(crate) fn assuming_when_returned(mut self, a: al_builtins::assumptions::Assumption, cols: Vec<usize>) -> Entry {
+        self.assumed_not_counted = true;
         self.assuming_in(a, cols)
     }
 }
@@ -275,6 +286,8 @@ pub(crate) struct Mat {
     also_assumed: Vec<(u32, al_builtins::assumptions::Assumption)>,
     /// The rows whose assumption rests on their columns alone ([`Entry::assuming_only_in`]), in key order.
     unmarked_rows: Vec<u32>,
+    /// The rows a count marks nothing for ([`Entry::assuming_when_returned`]), in key order.
+    uncounted_rows: Vec<u32>,
     /// The rows with columns that rest on their assumption ([`Entry::assuming_in`]), in key order, each with those columns.
     assumed_rows: Vec<ColumnMark>,
     /// The uncut values ([`Entry::with_uncut`]) by row and column, in key order.
@@ -470,6 +483,7 @@ impl Mat {
         let mut assumed = Vec::new();
         let mut assumed_rows = Vec::new();
         let mut unmarked_rows = Vec::new();
+        let mut uncounted_rows = Vec::new();
         let mut also_assumed = Vec::new();
         let mut ranged = Vec::new();
         let mut uncut = Vec::new();
@@ -486,6 +500,9 @@ impl Mat {
             }
             if e.assumed_only_in_cols {
                 unmarked_rows.push(i as u32);
+            }
+            if e.assumed_not_counted {
+                uncounted_rows.push(i as u32);
             }
             also_assumed.extend(e.also_assumed.iter().map(|&a| (i as u32, a)));
             assumed.push(e.assumed);
@@ -526,6 +543,7 @@ impl Mat {
             assumed,
             also_assumed,
             unmarked_rows,
+            uncounted_rows,
             assumed_rows,
             uncut,
             left_out,
@@ -623,6 +641,17 @@ impl Mat {
             && self.unmarked_rows.binary_search(&(i as u32)).is_err()
         {
             al_builtins::assumptions::assume(*a);
+        }
+        for &(_, a) in self.also_of(i) {
+            al_builtins::assumptions::assume(a);
+        }
+    }
+
+    /// Row `i` is counted: as [`Mat::seen`], without the assumption of a row a count does not rest on.
+    #[inline]
+    fn counted(&self, i: usize) {
+        if self.uncounted_rows.binary_search(&(i as u32)).is_err() {
+            return self.seen(i);
         }
         for &(_, a) in self.also_of(i) {
             al_builtins::assumptions::assume(a);
@@ -779,6 +808,7 @@ impl Mat {
             assumed: self.assumed.clone(),
             also_assumed: self.also_assumed.clone(),
             unmarked_rows: self.unmarked_rows.clone(),
+            uncounted_rows: self.uncounted_rows.clone(),
             assumed_rows: self.assumed_rows.clone(),
             uncut: self.uncut.clone(),
             left_out: self.left_out.clone(),
@@ -814,6 +844,7 @@ impl Mat {
             assumed,
             also_assumed: self.also_of(i).iter().map(|&(_, a)| a).collect(),
             assumed_only_in_cols: self.unmarked_rows.binary_search(&(i as u32)).is_ok(),
+            assumed_not_counted: self.uncounted_rows.binary_search(&(i as u32)).is_ok(),
             assumed_cols,
             also_in: self
                 .marks_of(i)
@@ -1226,7 +1257,7 @@ impl Mat {
             if self.name_only[i].is_some() {
                 let found = self.found_by_name(t, i, filters, 0)?;
                 if found {
-                    self.seen(i);
+                    self.counted(i);
                 }
                 n += usize::from(found);
                 continue;
@@ -1242,7 +1273,7 @@ impl Mat {
                     }
                     let pass = passes(r, filters);
                     if pass {
-                        self.seen(i);
+                        self.counted(i);
                     }
                     n += usize::from(pass)
                 }
@@ -1497,6 +1528,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A row [`Entry::assuming_when_returned`]: a count of it marks nothing, a read that returns it marks, and so does a
+    /// count that filters on an assumed column.
+    #[test]
+    fn a_row_assumed_when_returned_is_counted_without_a_mark() {
+        use al_builtins::assumptions::{Assumption, take_hits};
+        let a = Assumption::FeatureKeyEnabledModify;
+        let t = table();
+        let m = Mat::new(
+            &t,
+            vec![
+                Entry::ok(row(1, "a")),
+                Entry::ok(row(2, "b")).assuming_when_returned(a, vec![1]),
+            ],
+        );
+        take_hits();
+        assert_eq!(m.count(&t, &[]).unwrap(), 2);
+        assert_eq!(m.count(&t, &[id_filter(2, 2)]).unwrap(), 1);
+        assert!(!take_hits().contains(&a));
+        assert!(m.get(&t, &[Value::Integer(2)]).unwrap().is_some());
+        assert!(take_hits().contains(&a));
+        let own = [id_filter(2, 2)];
+        assert!(m.next(&t, &scan(&own, None, true)).unwrap().is_some());
+        assert!(take_hits().contains(&a));
+        let name = [FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field: 1,
+            expr: FilterExpr::Eq(Value::Text("a".into())),
+            group: 0,
+        }];
+        assert_eq!(m.count(&t, &name).unwrap(), 1);
+        assert!(take_hits().contains(&a));
+        let copy = Mat::new(&t, vec![m.entry_of(&t, &[Value::Integer(2)]).unwrap()]);
+        assert_eq!(copy.count(&t, &[]).unwrap(), 1);
+        assert!(!take_hits().contains(&a));
     }
 
     /// A listing built from some rows of another keeps their marks: the entry of a row comes back whole.

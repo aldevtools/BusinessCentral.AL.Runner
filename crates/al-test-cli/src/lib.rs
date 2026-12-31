@@ -27,6 +27,7 @@ pub mod corpus;
 pub mod coverage;
 pub mod drift;
 pub mod insight;
+pub mod job_order;
 pub mod language_catalog;
 pub mod main_apps;
 pub mod measured_server;

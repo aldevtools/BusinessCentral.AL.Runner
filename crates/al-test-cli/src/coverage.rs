@@ -304,11 +304,13 @@ fn floor_symbols(root: &std::path::Path) -> Result<std::collections::BTreeSet<St
 
 /// The workspace both coverage maps check: the corpus apps the main apps depend on (the fixture and the cross-app
 /// fixtures, in dependency order), the main apps and every app of `ONPREM_TEST_APPS` as workspace apps, then the Microsoft apps of
-/// the pinned build ([`corpus_dependencies`]; an error when they are not in the artifact cache).
+/// the pinned build ([`corpus_dependencies`]; an error when they are not in the artifact cache). It takes the corpus apps
+/// by folder (`MainApps::folder_dirs`), not the list a run publishes: coverage also counts apps that no CI job of a main
+/// app lists.
 pub fn corpus_workspace(root: &std::path::Path) -> Result<Workspace, String> {
     let tests = root.join("corpus/tests");
     let main = MainApps::of(root, &floor_oracle(root)?.0);
-    let corpus_deps = main.publish_dirs(&[])?;
+    let corpus_deps = main.folder_dirs(&[])?;
     let dirs: Vec<std::path::PathBuf> = corpus_deps
         .iter()
         .chain(main.dirs())
