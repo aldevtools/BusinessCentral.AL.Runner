@@ -1,0 +1,16 @@
+UnassignedInterfaceRead => {
+    id: "unassigned-interface-read",
+    assumed: "A read of an interface variable that holds no implementation (never assigned, cleared, an element of an array never filled, a global of a SingleInstance codeunit, or the result of a procedure that assigns no return value) raises `Interface not initialized` (code InvalidOperation) and the target keeps its value: Format, StrSubstNo, Message, Error, into a Variant, a by-value argument (also to a subscriber that takes it by value from a publisher that takes it by value), `exit`, an assignment to a named return value, List Add, Set, Insert and AddRange, Dictionary Add and Set, `in` on either side, and CopyArray at the first unset element (the elements before it are copied, the rest stay as they were). List Contains, IndexOf and Remove of an interface, assigned or not, raise `The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavInterfaceHandle'.` (code NotSupportedOperation). Passing by `var`, `is`, a publisher without a subscriber and a call that drops its result do not read. Measured on the 28 series, minor 5.",
+    tests: "None: no Microsoft test run on BC for this path here.",
+    probe: "Corpus PR 3163 (open), tests/al-language/language/interfaces/unassigned: each read above, per state of the variable.",
+    awaiting: Awaiting {
+        issues: &[12758, 11509, 11817],
+        cases: &[
+            r#"corpus-pr3163:"LT UNI Uses Tests""#,
+            r#"corpus-pr3163:"LT UNI Return Tests""#,
+            r#"corpus-pr3163:"LT UNI CopyArray Tests""#,
+            r#"corpus-pr3163:"LT UNI Format Tests""#,
+        ],
+        since: "2026-12-31",
+    },
+}

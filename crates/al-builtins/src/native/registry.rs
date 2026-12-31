@@ -611,6 +611,15 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         Some(Value::Null) | None => raise("Interface not initialized", "InvalidOperation"),
         Some(v) => Ok(v.clone()),
     }),
+    // Every other read of an interface variable (al-sema `lower/interface_read.rs` says which expressions read):
+    // the same error, under an assumption only when the variable is unset (corpus:"LT UNI Uses Tests").
+    ("Interface.Read#1", |_, _, a| match a.first() {
+        Some(Value::Null) | None => {
+            crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
+            raise("Interface not initialized", "InvalidOperation")
+        }
+        Some(v) => Ok(v.clone()),
+    }),
     // A Variant assigned to an Integer: a BigInteger or a Duration beyond the Integer range raises TypeConversion:Overflow
     // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant). Everything
     // else converts as any value does.
@@ -789,6 +798,7 @@ pub const INVENTED_IDS: &[&str] = &[
     "Media.ToVariant#1",
     "TextBuilder.AppendFieldValue#1",
     "Interface.AssertAssigned#1",
+    "Interface.Read#1",
     "Variant.FromOptionField#1",
     "Variant.FromTextConstant#1",
     "Variant.FromTransactionType#1",

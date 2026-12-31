@@ -1,0 +1,89 @@
+//! Reading the value of an interface variable: the one place that decides which expressions read it.
+//!
+//! Business Central raises `Interface not initialized` / `InvalidOperation` on any read of an interface value that
+//! holds no implementation: `Format`, `StrSubstNo`, `Message`, into a Variant, a by-value argument, `exit`, a List or
+//! Dictionary value, `in` (corpus:"LT UNI Uses Tests", corpus:"LT UNI Return Tests"; assumption
+//! `unassigned-interface-read`). Every such value is lowered through `Lowerer::expr`, which wraps it here.
+//!
+//! Not a read: `var` passing (a place, never an expression), the receiver of a call (the call raises itself), `is` and
+//! `as` (their own answers), a call statement that drops its result, the right side of `:=` into an interface (its
+//! own check in `stmt.rs`, pinned before this) and the by-value arguments of an event publisher, which are read per
+//! subscriber (al-vm `Session::event_reads_interfaces`).
+use super::*;
+
+const READ: &str = "Interface.Read#1";
+
+impl Lowerer<'_> {
+    /// Whether the expression `n` reads an interface value.
+    pub(crate) fn reads_interface(&self, n: &SyntaxNode) -> bool {
+        matches!(self.ty_ref(n), Ty::Object(ObjKind::Interface, _)) && self.reads_value(n)
+    }
+
+    /// `e`, the value of an expression that reads an interface value, with the check of that read.
+    pub(crate) fn interface_read(&self, e: ir::Expr) -> L<ir::Expr> {
+        Ok(ir::Expr::Builtin {
+            id: super::call::builtin_id(READ)?,
+            receiver: None,
+            args: vec![ir::Arg::Value(e)],
+            ret_used: true,
+        })
+    }
+
+    fn reads_value(&self, n: &SyntaxNode) -> bool {
+        let mut node = n.clone();
+        let Some(mut parent) = node.parent() else {
+            return true;
+        };
+        while parent.kind() == SyntaxKind::ParenExpr {
+            node = parent;
+            let Some(up) = node.parent() else {
+                return true;
+            };
+            parent = up;
+        }
+        let first = || parent.children().next().is_some_and(|c| c == node);
+        match parent.kind() {
+            SyntaxKind::ExprStmt => false,
+            SyntaxKind::MemberExpr => !first(),
+            SyntaxKind::BinExpr => {
+                !(first()
+                    && sig_tokens(&parent)
+                        .first()
+                        .is_some_and(|op| matches!(op.text().to_ascii_lowercase().as_str(), "is" | "as")))
+            }
+            SyntaxKind::AssignStmt => {
+                first()
+                    || !parent
+                        .children()
+                        .next()
+                        .is_some_and(|t| matches!(self.ty_ref(&t), Ty::Object(ObjKind::Interface, _)))
+            }
+            _ => true,
+        }
+    }
+
+    /// The by-value arguments of an event publisher are not read at the call: a publisher without a subscriber
+    /// raises nothing (corpus:"LT UNI Uses Tests"; assumption `unassigned-interface-read`).
+    pub(crate) fn unread_publisher_args(&self, args: &mut [ir::Arg]) -> L<()> {
+        let read = super::call::builtin_id(READ)?;
+        for a in args {
+            if let ir::Arg::Value(e) = a {
+                unread(e, read);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `e` without the read check, also under the conversion to an extended interface.
+fn unread(e: &mut ir::Expr, read: ir::BuiltinId) {
+    match e {
+        ir::Expr::Convert(_, inner) => unread(inner, read),
+        ir::Expr::Builtin { id, args, .. } if *id == read => {
+            if let Some(ir::Arg::Value(inner)) = args.pop() {
+                *e = inner;
+            }
+        }
+        _ => {}
+    }
+}

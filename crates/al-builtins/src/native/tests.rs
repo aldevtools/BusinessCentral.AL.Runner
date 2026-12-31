@@ -253,6 +253,7 @@ fn every_registered_id_is_in_the_catalog() {
         "TextBuilder.AppendFieldValue#1",
         "Media.ToVariant#1",
         "Interface.AssertAssigned#1",
+        "Interface.Read#1",
         "Variant.FromOptionField#1",
         "Variant.FromTextConstant#1",
         "Variant.FromTransactionType#1",

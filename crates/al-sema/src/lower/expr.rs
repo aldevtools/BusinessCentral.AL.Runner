@@ -982,13 +982,22 @@ impl Lowerer<'_> {
 
     pub(crate) fn expr(&mut self, n: &SyntaxNode) -> L<ir::Expr> {
         // Parentheses are the expression inside, with its records.
-        if !self.tys_on || n.kind() == SyntaxKind::ParenExpr {
+        if n.kind() == SyntaxKind::ParenExpr {
             return self.expr_raw(n);
+        }
+        let reads = self.reads_interface(n);
+        if !self.tys_on {
+            let e = self.expr_raw(n)?;
+            return if reads { self.interface_read(e) } else { Ok(e) };
         }
         let mark = self.tys.len();
         match self.expr_raw(n) {
-            Ok(e) => {
+            Ok(mut e) => {
                 self.seal_expr(mark, n, &e);
+                if reads {
+                    e = self.interface_read(e)?;
+                    self.seal_expr(mark, n, &e);
+                }
                 Ok(e)
             }
             Err(m) => {

@@ -695,6 +695,9 @@ impl Lowerer<'_> {
                     }
                 }
                 self.calls.push((object, routine));
+                if self.is_event_publisher(object, routine) {
+                    self.unread_publisher_args(&mut out)?;
+                }
                 Ok(ir::Expr::Call {
                     object,
                     routine,
