@@ -30,14 +30,24 @@ impl Session {
         if view.rows.len() - view.at > load_size() && self.view_rows(&left, 1)?.is_empty() {
             return Ok(None);
         }
-        // What the page read before this fill: the rows of its open, of each GoToKey and of earlier fills. A page on a row
-        // that fewer rows than a load follow has read them, also where `eof` does not say so (a short view).
-        line.held_end |= st.borrow().window.has_read_end()
-            || self.rows_from(&left, 1, load_size() + 1)?.len() <= load_size();
         // The count holds the row itself.
         let above_before = self.rows_from(&left, -1, load_size() + 1)?.len().saturating_sub(1);
+        line.held_end |= self.end_was_shown(st, &left)?;
         line.above_before = Some(above_before);
         Ok(Some(self.reads_around(st, view, above_before, line.held_end)))
+    }
+
+    /// Whether a read of the page has shown it the end of the view `left`, which it leaves (`Refresh::held`). A load that
+    /// ends short shows it. A full load shows it only in a fill (cell `Rn.U.P.21.19.FA`), not in a GoToKey, also when its
+    /// last row is the last of the view.
+    fn end_was_shown(&mut self, st: &St, left: &Rec) -> Result<bool, Signal> {
+        let last = st.borrow().window.last_of_a_full_fill().map(|w| w.stored.clone());
+        let Some(last) = last else {
+            return Ok(st.borrow().window.end_was_shown());
+        };
+        let probe = Rc::new(RefCell::new(left.borrow().clone()));
+        probe.borrow_mut().fields = last.into();
+        Ok(self.rows_from(&probe, 1, 2)?.len() == 1)
     }
 
     /// The same for the refresh after an action, which repeats the count above of the filter before it
@@ -50,7 +60,7 @@ impl Session {
         view: &ClientView,
         deleted: bool,
     ) -> Reads {
-        line.held_end |= st.borrow().window.has_read_end();
+        line.held_end |= st.borrow().window.end_was_shown();
         let above_before = count_above_at_action(line.above_before, load_size());
         self.reads_around(st, view, above_before, line.held_end && !deleted)
     }
@@ -66,17 +76,6 @@ impl Session {
             load: load_size(),
         }
         .reads()
-    }
-
-    /// A List a GoToKey moved to a row with a full load above it, whose filter drops that row (`!kept`) after the page held
-    /// its view to the end: BC reads more after the filter than the rule names, so the page keeps main's refusal. No pin
-    /// serves it. With less than a load above, the rule holds (corpus PR 3115, "LT ORS Tests": on the opened row).
-    pub(super) fn left_row_keeps_main(&self, st: &St, line: &FilterLine, kept: bool) -> bool {
-        !kept
-            && line.held_end
-            && line.above_before.is_some_and(|n| n >= load_size())
-            && self.page_property_is(st, "PageType", "List")
-            && st.borrow().tree_calls.iter().any(|c| c.call == TestCall::Page(PageMethod::GoToKey))
     }
 
     /// The page reads those rows, in that order, and holds them.

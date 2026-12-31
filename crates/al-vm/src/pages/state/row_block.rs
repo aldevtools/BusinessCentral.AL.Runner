@@ -84,8 +84,11 @@ pub struct RowBlock {
     /// A part read a full load upward from the row it stands on (`read_part_from_its_row`): the rows above the top row held are
     /// unread. Every new set of rows clears it.
     pub above_unread: bool,
-    /// `eof` held before a later set of rows was read (`forget_eof`).
-    ended_before: bool,
+    /// Some read of this page showed the end of the view it had then: it stays so for every later set of rows.
+    end_shown: bool,
+    /// The last row held came with a full load of a GoToKey (`note_go_to_load`), which leaves the end of the view open also
+    /// when that row is the last of it.
+    end_left_open: bool,
 }
 
 impl Deref for RowBlock {
@@ -123,13 +126,31 @@ impl RowBlock {
 
     /// New rows are read: `eof` no longer says anything about them.
     pub fn forget_eof(&mut self) {
-        self.ended_before |= self.eof;
+        self.end_shown |= self.eof;
         self.eof = false;
+        self.end_left_open = false;
     }
 
-    /// Some read of this page has run to the end of the view it showed then.
-    pub fn has_read_end(&self) -> bool {
-        self.eof || self.ended_before
+    /// Some read of this page showed the end of the view it had then.
+    pub fn end_was_shown(&self) -> bool {
+        self.eof || self.end_shown
+    }
+
+    /// A fill ran out of rows inside one load.
+    pub fn note_short_fill(&mut self) {
+        self.end_shown = true;
+    }
+
+    /// A GoToKey past the rows held read one more load: a short one shows the end of the view, a full one does not.
+    pub fn note_go_to_load(&mut self, full: bool) {
+        self.end_shown |= !full;
+        self.end_left_open = full;
+    }
+
+    /// The last row a fill read, when nothing told yet whether the view goes on after it. A fill of exactly one load that
+    /// ends with the last row of the view knows the end; a GoToKey load does not.
+    pub fn last_of_a_full_fill(&self) -> Option<&WindowRow> {
+        self.rows.last().filter(|_| !self.end_was_shown() && !self.end_left_open)
     }
 
     /// A read showed the end of the view at the last row held, with every row from the first load on held.
@@ -237,6 +258,19 @@ mod tests {
         block.mark_end_known();
         assert!(!block.loads_on_at(19));
         assert!(block.short_or_whole());
+    }
+
+    /// Cells of PR 12616: a GoToKey that reads rows 41 to 60 of 60 leaves the end open (S07), one that reads the one row
+    /// after a full load shows it, also for a later GoToKey (`Rn.H100-5.K.100`).
+    #[test]
+    fn a_full_go_to_load_leaves_the_end_open() {
+        let mut block = held(20);
+        assert!(block.last_of_a_full_fill().is_some());
+        block.note_go_to_load(true);
+        assert!(block.last_of_a_full_fill().is_none() && !block.end_was_shown());
+        block.note_go_to_load(false);
+        block.forget_eof();
+        assert!(block.end_was_shown());
     }
 
     #[test]

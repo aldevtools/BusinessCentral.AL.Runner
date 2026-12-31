@@ -1,12 +1,8 @@
 //! Shapes next to the read rule of a header filter (`read_rule.rs`) that have no case in corpus PR 3115. Each expected value
-//! is a standalone BC 28 run of these pages (2026-12-31), except the two left-row shapes, where BC reads more than the rule
-//! names and the runner keeps its refusal. The pages are those of `modal_sheet_header_filter_reads`.
+//! is a standalone BC 28 run of these pages (2026-12-31). The pages are those of `modal_sheet_header_filter_reads`.
 
 use crate::modal_sheet_header_filter_reads::{SOURCE, reads_only};
 use crate::record_copy_reports::{PASS, check, run};
-
-/// The refusal of a filter that drops the row, where no rule serves it.
-const LEFT_ROW: &str = "CurrPage.Update on a list whose filters left the row it stands on";
 
 /// `text` with the one `from` replaced.
 fn with(text: &str, from: &str, to: &str) -> String {
@@ -111,11 +107,14 @@ fn a_list_whose_kept_row_becomes_the_last() {
     expect(&list("30..", 60, 30, "..30", reads), PASS, true);
 }
 
-/// The row leaves the view with rows after it, or a filtered view with less than a load of rows after it.
+/// The row leaves the view, after a GoToKey whose last load was a full one that ended with the last row of the view: that
+/// does not show the end, so the filter reads one load above. The filter's own fill shows it, so the action reads on.
 #[test]
 fn a_list_whose_row_leaves_the_view() {
-    expect(&list("", 60, 45, "<>45", ""), LEFT_ROW, true);
-    expect(&list("..40", 60, 35, "..34", ""), LEFT_ROW, true);
+    let reads = "|F;R45;V45;v45;R46-60;R46;R44-25;|A;R46;R46;A46;R46;R46-60;R46;R44-25;R46;R25-1;R46;";
+    expect(&list("", 60, 45, "<>45", reads), PASS, true);
+    let reads = "|F;R35;V35;v35;R34-14;|A;R34;R34;A34;R34;R34-14;R34;R14-1;R34;";
+    expect(&list("..40", 60, 35, "..34", reads), PASS, true);
 }
 
 /// Opened with a filter and a full load of rows after the row, without and with OnNewRecord.

@@ -498,6 +498,7 @@ impl Session {
             }
             if !self.nav_next(st, 1)? {
                 end_reached = true;
+                st.borrow_mut().window.note_short_fill();
                 break;
             }
             walked += 1;
@@ -1151,6 +1152,7 @@ impl Session {
             self.ret_used = true;
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         }
+        st.borrow_mut().window.note_go_to_load(is_a_load(new_rows));
         Ok((is_a_load(new_rows), last_key))
     }
 
@@ -1158,7 +1160,6 @@ impl Session {
     /// does (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt).
     /// The cursor is on the last row of the view and stays there.
     pub(super) fn reread_last_rows(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
         let n = st.borrow().window.len();
         if n >= 2 {
             if !self.nav_next(st, -1)? {
@@ -1168,7 +1169,6 @@ impl Session {
             self.nav_next(st, 1)?;
         }
         self.populate_current(st)?;
-        let _ = rec;
         st.borrow_mut().window.eof = true;
         Ok(())
     }
