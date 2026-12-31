@@ -154,6 +154,32 @@ Small PRs, each red/green. Outcomes do not change in steps 1 to 3 except where t
   here, and the summary line of decision 4 says so.
 - Correctness of the strict mode rests on the serial walk alone. The corpus strict files and the P7 cases pin it.
 
+## Amendment 1 (2026-12-31): the order probes run first
+
+- Status: Proposed
+- Amends: decision 5 (how a corpus run runs the codeunits of `metrics/strict-order-codeunits.txt`).
+- Scope: the corpus test run (`RunOptions::strict_after`, set by `al-test-cli` only). The default order and
+  `--strict-order` of `al-runner` do not change.
+
+Problem: an order probe under Disabled isolation fails in the default order, as it should: the state it reads never came.
+What a failed Disabled codeunit leaves is not known, so the default run took everything its code can reach as not known.
+Behind corpus codeunit 85634 ("LGH Read Disabled") that refused about 1,190 later tests that have nothing to do with it.
+
+Decision:
+
+1. A corpus run runs the listed codeunits in BC's order first, then all codeunits in the default order, over one compile.
+   A listed case still takes the outcome of the run in BC's order.
+2. The run in BC's order records the tables a listed codeunit changed. It records them only for a codeunit under Disabled
+   isolation whose tests all passed there, that ran after no refused step, and that changed no isolated storage and no
+   number sequence.
+3. When a recorded codeunit fails in the default order, and all its tests ran to an end, the default run takes as not known
+   the recorded tables and the tables the codeunit changed in the default run itself, not everything its code can reach.
+4. The rows of those tables stay not known: a later codeunit that reads one is refused, as before. A codeunit with no
+   record keeps the old answer.
+
+Limit: the run in BC's order holds only the listed codeunits. Every writer a listed codeunit depends on needs its
+`writes-for` line.
+
 ## Conformance
 
 - `metrics/strict-order-codeunits.txt` cases pass with `--strict-order` (each pass runs them once more, alone).
