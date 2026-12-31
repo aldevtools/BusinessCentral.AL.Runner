@@ -227,3 +227,39 @@ page 50119 "NB Blob List"
     actions { area(Processing) { action(Store) { trigger OnAction() begin Rec.Status := 'x'; Rec.Modify(); end; } } }
     trigger OnOpenPage() begin Rec."No." := 1; Rec.Insert(); end;
 }
+
+// Cells H7_B3_XM_Close: allows modify, not editable; the action stores the row.
+page 50120 "NB Blob Store"
+{
+    PageType = List;
+    SourceTable = "NB Blob";
+    SourceTableTemporary = true;
+    Editable = false;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { } } } }
+    actions { area(Processing) { action(Store) { trigger OnAction() begin Rec.Status := 'x'; Rec.Modify(); end; } } }
+    trigger OnOpenPage() begin Rec."No." := 1; Rec.Insert(); end;
+}
+
+// Its neighbor with OnModifyRecord: not measured, main's answer.
+page 50121 "NB Blob Store OnModify"
+{
+    PageType = List;
+    SourceTable = "NB Blob";
+    SourceTableTemporary = true;
+    Editable = false;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { } } } }
+    actions { area(Processing) { action(Store) { trigger OnAction() begin Rec.Status := 'x'; Rec.Modify(); end; } } }
+    trigger OnOpenPage() begin Rec."No." := 1; Rec.Insert(); end;
+    trigger OnModifyRecord(): Boolean begin Rec.Status := 'pm'; exit(true); end;
+}
+
+// An action and a filter on a row the drill-down changed (cells LS_Held_X, LS_Held_FIL).
+page 50122 "NB Held List"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    SourceTableTemporary = true;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin Rec.Status := 'x'; end; } } } }
+    actions { area(Processing) { action(Act) { trigger OnAction() begin Rec.Status += 'a'; end; } } }
+    trigger OnOpenPage() begin Rec."No." := 1; Rec.Insert(); Rec."No." := 2; Rec.Insert(); Rec.FindFirst(); end;
+}

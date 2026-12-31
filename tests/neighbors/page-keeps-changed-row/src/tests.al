@@ -54,6 +54,41 @@ codeunit 50130 "NB Tests"
     procedure Served_Assign_Next() begin Run('ASSIGN', 'DD', 'NEXT', 1, false); end;
 
     [Test]
+    procedure Served_NotEditableBlob_Action_Close()
+    var P: TestPage "NB Blob Store";
+    begin
+        P.OpenView(); P.Store.Invoke(); P.Close(); Error('OBS<closed>');
+    end;
+
+    [Test]
+    procedure NotEditableBlob_OnModifyRecord_Action()
+    var P: TestPage "NB Blob Store OnModify";
+    begin
+        P.OpenView(); P.Store.Invoke(); Error('OBS<%1>', P.Status.Value());
+    end;
+
+    [Test]
+    procedure Served_Held_Action()
+    var P: TestPage "NB Held List";
+    begin
+        P.OpenView(); P.Status.DrillDown(); P.Act.Invoke(); Error('OBS<%1>', P.Status.Value());
+    end;
+
+    [Test]
+    procedure Served_Held_SetFilter()
+    var P: TestPage "NB Held List";
+    begin
+        P.OpenView(); P.Status.DrillDown(); P.Filter.SetFilter("No.", '1..2'); Error('OBS<%1 %2>', P.No.Value(), P.Status.Value());
+    end;
+
+    [Test]
+    procedure Served_Held_SetValue()
+    var P: TestPage "NB Held List";
+    begin
+        P.OpenView(); P.Status.DrillDown(); P.Status.SetValue('typed'); P.Close(); Error('OBS<closed>');
+    end;
+
+    [Test]
     procedure Served_Assign_Close() begin Run('ASSIGN', 'DD', 'CLOSE', 1, false); end;
 
     [Test]

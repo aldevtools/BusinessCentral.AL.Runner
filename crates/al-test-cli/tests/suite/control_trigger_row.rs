@@ -921,6 +921,10 @@ page 50120 "SV A"
             "var P: TestPage \"SV A\"; L: Codeunit \"SV Log\"; begin L.Start(''); P.OpenView(); P.Act.Invoke(); {step} \
              Error('OBS<%1>', L.Take()); end;"
         );
-        assert_eq!(observed_with(objects, "", &body), ("OBS<TM1=x|>".into(), true), "{step}");
+        assert_eq!(
+            observed_with(objects, "", &body),
+            ("OBS<TM1=x|>".into(), true),
+            "{step}"
+        );
     }
 }

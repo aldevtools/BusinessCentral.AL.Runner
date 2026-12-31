@@ -48,8 +48,13 @@ step after the trigger	Last	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modif
 step after the trigger	GoToKey	corpus-pr3164:"LT CR Control Row Tests"/Q09_Modify_GoToKey_Close
 step after the trigger	Close	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_Close
 rows read on the side of a list move	a row	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_Next
-rows read on the side of a list move	none	NOT MEASURED not in the matrix
+rows read on the side of a list move	none	corpus-pr3177:"LT CR Step Tests"/LS_Edge_Last
 Blob content after the trigger	unwritten	corpus-pr3164:"LT CR Control Row Tests"/P07_Blob_DD_Modify_Next
 Blob content after the trigger	written or loaded	corpus-pr3164:"LT CR Control Row Tests"/P07_BlobChanged_Modify_First
 who stored the row with ModifyAllowed false	action	corpus-pr3164:"LT CR Control Row Tests"/P07_Blob_Action_Modify_First
 who stored the row with ModifyAllowed false	no one	corpus-pr3164:"LT CR Control Row Tests"/P07_Content_DD_Nothing_First
+step after the trigger	Action	corpus-pr3177:"LT CR Step Tests"/LS_Held_X
+step after the trigger	SetFilter	corpus-pr3177:"LT CR Step Tests"/LS_Held_FIL
+step after the trigger	SetValue	corpus-pr3177:"LT CR Step Tests"/LS_Held_SV
+who stored the row of a not editable temporary Blob list	action	corpus-pr3177:"LT CRH Tests"/H7_B3_XM_Close
+who stored the row of a not editable temporary Blob list	a drill-down	corpus-pr3177:"LT CRH Tests"/H7_B3_DM_Close

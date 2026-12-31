@@ -15,7 +15,8 @@ primary key after the trigger	cells	kept
 ModifyAllowed, Editable, OnModifyRecord	cells	true,true,none|true,false,none|false,false,none|false,false,declared|false,true,none
 Blob field when Editable false and ModifyAllowed true	cells	yes
 page type when not a plain editable page	cells	List
-step after the trigger	cells	First|Next|Previous|Last|GoToKey|Close
-rows read on the side of a list move	cells	a row
+step after the trigger	cells	First|Next|Previous|Last|GoToKey|Close|Action|SetFilter|SetValue
+rows read on the side of a list move	cells	a row|none
 Blob content after the trigger	rule
 who stored the row with ModifyAllowed false	cells	action|no one
+who stored the row of a not editable temporary Blob list	cells	action

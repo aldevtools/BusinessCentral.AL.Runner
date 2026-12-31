@@ -335,7 +335,9 @@ impl Session {
             && flag_denied(&self.engine(), object, "Editable")?
             && !self.declares(st, MODIFY)
             && !self.ext_declares(st, &[MODIFY])
-            && !self.engine.events.is_subscribed(object, "onmodifyrecordevent");
+            && !self.engine.events.is_subscribed(object, "onmodifyrecordevent")
+            // With no AL code in the second save the result is the same without this rule.
+            && !self.second_save_runs_no_code(st)?;
         if !measured || !self.row_stored_as_shown(st, rec, true)? {
             return Ok(false);
         }
