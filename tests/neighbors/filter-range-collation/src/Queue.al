@@ -86,10 +86,22 @@ table 79724 "FRC TW Queue Media"
         field(1; K; Text[20]) { }
         field(2; F; Integer) { }
         field(3; M; Media) { }
+        field(4; CntQueue; Integer) { FieldClass = FlowField; CalcFormula = count("FRC TW Queue"); }
     }
     keys
     {
         key(PK; K) { Clustered = true; }
+    }
+}
+
+query 79725 "FRC TW Queue Q"
+{
+    elements
+    {
+        dataitem(Q; "FRC TW Queue")
+        {
+            column(K; K) { }
+        }
     }
 }
 
@@ -165,13 +177,34 @@ codeunit 79721 "FRC Queue Tests"
         V: Record "FRC TW Queue";
         W: Record "FRC TW Queue";
         Other: Record "FRC TW Queue";
+        Media: Record "FRC TW Queue Media";
+        Q: Query "FRC TW Queue Q";
     begin
         Clean();
         Other.Get('zzlast');
         V.K := CopyStr(Old, 1, 20);
         V.Insert();
         W := V;
+        // A Get of a row read before, then the step.
+        if Step.StartsWith('cachedget+') then begin
+            Other.Get('zzlast');
+            Step := CopyStr(Step, 11);
+        end;
         case Step of
+            'loadfields':
+                Other.LoadFields(F);
+            'count':
+                if Other.Count() = 0 then;
+            'commit':
+                Commit();
+            'query':
+                begin
+                    Q.Open();
+                    if Q.Read() then;
+                    Q.Close();
+                end;
+            'flowlook':
+                Media.CalcFields(CntQueue);
             'next':
                 if Other.Next() = 0 then;
             'previous':
@@ -198,11 +231,6 @@ codeunit 79721 "FRC Queue Tests"
                 begin
                     Other.LockTable();
                     Other.Get('zzlast');
-                end;
-            'cachedgetcount':
-                begin
-                    Other.Get('zzlast');
-                    if Other.Count() = 0 then;
                 end;
             'getafterselectlatest':
                 begin
@@ -286,7 +314,7 @@ codeunit 79721 "FRC Queue Tests"
         One('', false);
     end;
 
-    // BC sends nothing at these steps (issue 12689). The runner sends, and keeps main's answer for the spelling.
+    // BC sends nothing at these steps. The runner sends, and keeps main's answer for the spelling.
     [Test]
     procedure Main_StepsBcDoesNotSendAt()
     begin
@@ -298,17 +326,42 @@ codeunit 79721 "FRC Queue Tests"
         MainsAnswer('cachedgetinsertcount');
     end;
 
-    // BC sends at these Gets (corpus PR 3114, "Write Collation Sends": GetOfARowNeverReadSends,
-    // GetOfAReadRowAfterSelectLatestVersionSends, GetOfTheInsertedRowSends, GetOfAMissingRowSends), and a Count behind a cached
-    // Get sends the row alone (CountSendsAndOnlyTheLastRowKeeps).
+    // BC sends at these Gets and keeps the stored spelling (corpus PR 3114, "Write Collation Sends": GetOfARowNeverReadSends,
+    // GetOfAReadRowAfterSelectLatestVersionSends, GetOfTheFirstQueuedRowSends, GetOfAMissingKeySendsAQueue). The runner does not
+    // tell these Gets from the cached ones yet: main's answer.
     [Test]
-    procedure Kept_SentByAGet()
+    procedure Main_GetsBcSendsAt()
     begin
-        One('firstget', true);
-        One('cachedgetcount', true);
-        One('getafterselectlatest', true);
-        One('getqueued', true);
-        One('getmissing', true);
+        MainsAnswer('firstget');
+        MainsAnswer('getafterselectlatest');
+        MainsAnswer('getqueued');
+        MainsAnswer('getmissing');
+    end;
+
+    // No cell has these: main's answer.
+    [Test]
+    procedure Main_UnmeasuredSendSteps()
+    begin
+        MainsAnswer('loadfields');
+        MainsAnswer('cachedget+relation');
+    end;
+
+    // A step BC sends at, behind a Get of a row read before, sends the row alone (CountSendsAndOnlyTheLastRowKeeps).
+    [Test]
+    procedure Kept_CachedGetThenCountOrCommit()
+    begin
+        One('cachedget+count', true);
+        One('cachedget+commit', true);
+    end;
+
+    [Test]
+    procedure Kept_CachedGetThenAReadOutsideTheRecordMethods()
+    begin
+        One('cachedget+flowown', true);
+        One('cachedget+flowlook', true);
+        One('cachedget+query', true);
+        One('cachedget+getbysystemid', true);
+        One('cachedget+countapprox', true);
     end;
 
     // The 5th Insert has sent the batch, so a step behind it changes nothing (corpus PR 3114, "Write Collation Sends":

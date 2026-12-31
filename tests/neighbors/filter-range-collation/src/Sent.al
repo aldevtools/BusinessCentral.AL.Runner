@@ -129,7 +129,6 @@ codeunit 79719 "FRC Sent Tests"
         V: Record "FRC TW";
         W: Record "FRC TW";
         X: Record "FRC TW";
-        Y: Record "FRC TW";
         Ref: RecordRef;
     begin
         Buffered(V);
@@ -139,15 +138,24 @@ codeunit 79719 "FRC Sent Tests"
         if X.FindSet() then;
         Respell(V, 'FindSet', 'Straße');
         Buffered(V);
-        Y.Get('Straße');
-        Respell(V, 'Get hit', 'Straße');
-        Buffered(V);
-        if Y.Get('Nope') then;
-        Respell(V, 'Get miss', 'Straße');
-        Buffered(V);
         Ref.Open(Database::"FRC TW");
         if Ref.Count() = 0 then;
         Respell(V, 'RecordRef Count', 'Straße');
+    end;
+
+    // BC sends at a Get and keeps the stored spelling; the runner keeps main's answer: a respelled key is not found.
+    [Test]
+    procedure Main_SentByAGet()
+    var
+        V: Record "FRC TW";
+        Y: Record "FRC TW";
+    begin
+        Buffered(V);
+        Y.Get('Straße');
+        asserterror Respell(V, 'Get hit', 'Straße');
+        Buffered(V);
+        if Y.Get('Nope') then;
+        asserterror Respell(V, 'Get miss', 'Straße');
     end;
 
     [Test]
