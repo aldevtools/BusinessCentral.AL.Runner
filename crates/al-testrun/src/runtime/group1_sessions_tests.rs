@@ -368,7 +368,11 @@ fn first_write_cell(events: &str, shape: &str, stmt: &str, expected: &str) -> Ou
                 if (EventNo <> 1) or (Shape = 'keep') then exit;
                 N.Open(Database::Item);
                 N.FilterGroup(1);
-                if Shape = 'replace' then N.Field(3).SetRange(4, 6) else N.Field(3).SetRange();
+                case Shape of
+                    'replace': N.Field(3).SetRange(4, 6);
+                    'open': N.Field(3).SetFilter('>=4');
+                    else N.Field(3).SetRange();
+                end;
                 N.FilterGroup(0);
                 See('post ' + Ev, RecRef);
             end;
@@ -495,6 +499,21 @@ fn a_first_modify_all_goes_on_with_the_set_its_event_made() {
     ];
     let rows = "1:1:0 2:2:30 3:3:0 4:4:30 5:5:30 6:6:30";
     assert_first_write("replace", "ModifyAll", &lines, NEW_SET, rows);
+}
+
+// Cells First_ModifyAll_replace_pk_Rec and O6_Q5_ModifyAll_event (standalone-lg5-open-range-cells-6330eb921365.json).
+#[test]
+fn a_first_modify_all_goes_on_with_the_open_range_its_event_made() {
+    let open = "Qty: >=4";
+    let lines = [
+        ("m2", SET, 5),
+        ("post m2", open, 3),
+        ("m4", open, 3),
+        ("m5", open, 3),
+        ("m6", open, 3),
+    ];
+    let rows = "1:1:0 2:2:30 3:3:0 4:4:30 5:5:30 6:6:30";
+    assert_first_write("open", "ModifyAll", &lines, open, rows);
 }
 
 // Cell First_ModifyAll_takeback_pk_Rec.

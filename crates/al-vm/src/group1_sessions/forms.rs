@@ -86,7 +86,9 @@ impl Session {
 
     /// The forms of a filter that the cells give the set of a table with database events, before a write or inside an event of
     /// it (corpus-pr2953:"LT G1N Multi Filter Tests" and the standalone runs
-    /// standalone-g1m-round-2-matrix-6df2867a6857.json and standalone-lg4-round-3-cells-3aca46f5acd6.json). Outside the
+    /// standalone-g1m-round-2-matrix-6df2867a6857.json, standalone-lg4-round-3-cells-3aca46f5acd6.json and
+    /// standalone-lg5-open-range-cells-6330eb921365.json). A range with one end ([`open_range`]) on an Integer, Decimal, Date,
+    /// Text or Code field outside the primary key and on a Code field in it. Outside the
     /// primary key: one value to another on an Integer, Decimal, Text or Date field; one value on an Integer, Code, Boolean,
     /// Option or Enum field; one of several values (`A|B`) on an Integer, Code or Option field; `A*` on a Code or Text field;
     /// `<>` one value on an Integer field. In it: one value to another and `<>` one value on a Code field. Not stored: one
@@ -108,32 +110,40 @@ impl Session {
             let sum = (field.calc.as_ref()).is_some_and(|c| matches!(c.method, al_ir::CalcMethod::Sum));
             return range && (sum || field.flow_filter && d.ty == RtType::Integer);
         }
+        let open = open_range(&f.expr);
         match (&d.ty, outside_key(t, f.field)) {
-            (RtType::Integer, true) => range || one || one_of() || matches!(f.expr, FilterExpr::Ne(_)),
-            (RtType::Code(_), false) => range || matches!(f.expr, FilterExpr::Ne(_)),
-            (RtType::Code(_), true) => one || one_of() || prefix(),
-            (RtType::Text(_), true) => range || prefix(),
-            (RtType::Decimal | RtType::Date, true) => range,
+            (RtType::Integer, true) => range || open || one || one_of() || matches!(f.expr, FilterExpr::Ne(_)),
+            (RtType::Code(_), false) => range || open || matches!(f.expr, FilterExpr::Ne(_)),
+            (RtType::Code(_), true) => open || one || one_of() || prefix(),
+            (RtType::Text(_), true) => range || open || prefix(),
+            (RtType::Decimal | RtType::Date, true) => range || open,
             (RtType::Option(_), true) => one || one_of(),
             (RtType::Boolean | RtType::Enum(_), true) => one,
             _ => false,
         }
     }
 
-    /// SetFilter of `A*` on a Text field outside the primary key of a table with database events: the one form of
-    /// [`Self::event_form_measured`] that [`Self::filter_field_measured`] does not have and a variable that does not hold the
-    /// set adds with SetFilter.
-    fn event_prefix_set(&self, rec: &Rec, method: RecordOp, args: &[Value]) -> bool {
-        let [Value::Integer(field), pattern] = args else {
+    /// SetFilter of `A*` on a Text field, or of an open range on a Text, Decimal or Code key field, of a table with database
+    /// events: the forms of [`Self::event_form_measured`] that [`Self::filter_field_measured`] does not have and a variable
+    /// that does not hold the set adds with SetFilter (cells `O3_*_gain`).
+    fn event_filter_set(&self, rec: &Rec, method: RecordOp, field: usize, args: &[Value]) -> bool {
+        let [_, text, values @ ..] = args else {
             return false;
         };
-        method == RecordOp::SetFilter
-            && al_builtins::native::text_of(pattern).is_some_and(|p| is_prefix_pattern(&p))
-            && self.event_table(rec).is_some_and(|t| {
-                usize::try_from(*field).is_ok_and(|f| {
-                    outside_key(&t, f) && (t.fields.get(f)).is_some_and(|d| d.stored && matches!(d.ty, RtType::Text(_)))
-                })
-            })
+        if method != RecordOp::SetFilter {
+            return false;
+        }
+        let (Some(t), Some(text)) = (self.event_table(rec), al_builtins::native::text_of(text)) else {
+            return false;
+        };
+        let Some(d) = t.fields.get(field).filter(|d| d.stored) else {
+            return false;
+        };
+        let enums = self.enum_members_fn();
+        al_builtins::filter::parse_filter_both_at_signs_measured(&text, values, &d.ty, &enums).is_ok_and(|expr| {
+            let added = matches!(expr, FilterExpr::Like(..)) || open_range(&expr);
+            added && self.event_form_measured(&t, &FieldFilter::new(field, expr, 1))
+        })
     }
 
     /// The table of `rec`, a database record, where the session knows that a write of it raises a database event.
@@ -191,7 +201,7 @@ impl Session {
                 || !take_back
                     && (self.filter_field_measured(rec, field)
                         || database_range && value_filter()
-                        || self.event_prefix_set(rec, method, args)));
+                        || self.event_filter_set(rec, method, field, args)));
         measured.then_some(field)
     }
 
@@ -293,6 +303,15 @@ fn one_value(expr: &FilterExpr) -> bool {
         _ => return false,
     };
     al_builtins::native::text_of(value).is_none_or(|s| !s.is_empty())
+}
+
+/// A range with one end: `>=v`, `>v`, `<=v`, `<v`, `v..` or `..v`.
+fn open_range(expr: &FilterExpr) -> bool {
+    use FilterExpr::*;
+    matches!(
+        expr,
+        Ge(_) | Gt(_) | Le(_) | Lt(_) | Range(Some(_), None) | Range(None, Some(_))
+    )
 }
 
 /// `A*`: letters and digits, then one `*` and nothing else.
