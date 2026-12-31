@@ -508,18 +508,18 @@ fn unpinned_variable_cultures_are_refused() {
     assert_refused("GlobalLanguageLabels", "Labels");
 }
 
-/// The variable's own Language is served in its first outermost Run without a request page (corpus PR 3103 "Test Report
-/// Language Start"/RunVariable1031_InitNone_NoRegion). Every later or other start of that variable is not measured.
+/// The variable's own Language is served in its first Run (corpus PR 3103 "Test Report Language Start"
+/// RunVariable1031_InitNone_NoRegion), also inside another report (corpus PR 3103 "Test Report Language Shapes"). Every later
+/// start of that variable is not measured.
 #[test]
 fn only_the_first_run_of_a_variable_with_a_language_is_served() {
     assert_eq!(text(al_testkit::run_in(FIXTURE, "SL Tests", "FirstRun")), "ran");
     let other_start = "only Language 1031 in session";
     assert_refused("SecondRun", other_start);
     assert_refused("ExecuteAfterRun", other_start);
-    assert_refused("RunWithRequestPage", other_start);
     // A Print of this report is refused before its language is looked at.
     assert_refused("PrintGerman", "Report.Print");
-    assert_refused("RunInsideReport", other_start);
+    assert_eq!(text(al_testkit::run_in(FIXTURE, "SL Tests", "RunInsideReport")), "");
     assert_refused("SaveAfterRun", "a Run or Execute used");
 }
 

@@ -176,8 +176,8 @@ impl Session {
             // the same after 1031, ibid.).
             // `Language` of a report variable outside a run: kept with the variable, read back, and the language of its SaveAs
             // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
-            ids::REPORT_LANGUAGE_1 if self.variable_outside_run(&receiver).is_some() => {
-                let inst = self.variable_outside_run(&receiver).expect("checked");
+            ids::REPORT_LANGUAGE_1 if self.language_variable(&receiver, args).is_some() => {
+                let inst = self.language_variable(&receiver, args).expect("checked");
                 let i = self.variable_culture(&inst)?;
                 match args.first() {
                     None => {
@@ -204,8 +204,9 @@ impl Session {
                     "Argument",
                 )),
                 Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
-                    self.set_report_language(*n, &running);
-                    self.saveas_language_set(*n, &running)?;
+                    if self.set_report_language(*n, &running) {
+                        self.saveas_language_set(*n, &running)?;
+                    }
                     Ok(Value::Null)
                 }
                 // Only 99999 is pinned as an unsupported language (corpus:"LT PnC Report Language"/Language_Invalid);
@@ -1325,8 +1326,7 @@ impl Session {
         record_ref: Option<Value>,
     ) -> Result<(), Signal> {
         self.report.print_only_if_detail = false;
-        let other_start = entry == Entry::Print || (entry == Entry::Run && window);
-        let variable_language = self.run_variable_language(inst, other_start)?;
+        let variable_language = self.run_variable_language(inst)?;
         let shows_page = self.note_report_start(entry == Entry::Run, window);
         self.report.report_preview_pinned.push(match entry {
             Entry::Run => crate::state::ReportStart::Run,
@@ -1337,9 +1337,6 @@ impl Session {
         // runs with no language set after Language_SetAndRead set one).
         let outer_region = self.report.format_region.take();
         let outer_property = std::mem::take(&mut self.report.region_property);
-        let outer_language = self.begin_report_language(inst);
-        let outer_run_language = self.report.run_language;
-        self.report.run_language = variable_language.or(outer_run_language);
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
         // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
         // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
@@ -1352,6 +1349,7 @@ impl Session {
             self.report.format_region = Some(r.to_string());
             self.report.region_property = true;
         }
+        let outer_language = self.begin_report_language(inst, variable_language.or(self.report.run_language));
         // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
         self.report.report_running.push(crate::state::RunningReport {
             inst: Rc::downgrade(inst),
@@ -1375,7 +1373,6 @@ impl Session {
         self.report.report_running.pop();
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
-        self.report.run_language = outer_run_language;
         self.end_report_language(outer_language);
         self.report.report_preview_pinned.pop();
         self.pop_format();
@@ -2492,8 +2489,7 @@ impl Session {
         // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
-        let outer_language = self.begin_report_language(&inst);
-        let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
+        let outer_language = self.begin_report_language(&inst, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
@@ -2502,7 +2498,6 @@ impl Session {
         });
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
-        self.report.run_language = outer_run_language;
         self.end_report_language(outer_language);
         self.report.variable_region = outer_variable_region;
         self.report.report_preview_pinned.pop();
