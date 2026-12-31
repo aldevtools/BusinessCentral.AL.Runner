@@ -18,7 +18,8 @@ OnInitReport assigns a language, at a read after Run	cells	none
 variables initialized before either runs	cells	one|two
 instance Language before the start	cells	1031|never set|read before
 start of the instance	cells	Run|RunModal|Execute|static Run/RunModal/Execute|procedure call only
-ending of the run	cells	normal|error OnPreReport|cancelled request page
+ending of the run	cells	normal|error OnPreReport|cancelled request page|error data item|error OnPreDataItem|error OnPostDataItem|error OnPostReport|error OnInitReport|error request page handler|CurrReport.Quit
 second start	cells	already run
 CurrReport.Language assigned by	cells	nobody|OnInitReport|OnPreReport|both
 read of the instance	cells	after the run|after Clear
+variable that raised	cells	by value parameter RunModal|by value parameter Run|assigned variable|array element|bare RunModal in the report

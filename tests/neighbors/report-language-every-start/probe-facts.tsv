@@ -72,3 +72,15 @@ CurrReport.Language assigned by	OnPreReport	corpus-pr3103:"Test Report Language 
 CurrReport.Language assigned by	both	corpus-pr3103:"Test Report Language State"/S01_Execute_BothTriggersAssign
 read of the instance	after the run	corpus-pr3103:"Test Report Language State"/S05_RunModal_PreAssign
 read of the instance	after Clear	corpus-pr3103:"Test Report Language State"/S02_Execute_PreAssign
+ending of the run	error data item	corpus-pr3103:"Test Report RunModal Raised"/RunModal_ErrorInDataItem_NextUseIsNewInstance
+ending of the run	error OnPreDataItem	corpus-pr3103:"Test Report RunModal Raised"/RunModal_ErrorInPreDataItem
+ending of the run	error OnPostDataItem	corpus-pr3103:"Test Report RunModal Raised"/RunModal_ErrorInPostDataItem
+ending of the run	error OnPostReport	corpus-pr3103:"Test Report RunModal Raised"/RunModal_ErrorInPostReport
+ending of the run	error OnInitReport	corpus-pr3103:"Test Report RunModal Raised"/RunModal_FirstUse_ErrorInInitReport
+ending of the run	error request page handler	corpus-pr3103:"Test Report RunModal Raised"/RunModal_ErrorInHandler
+ending of the run	CurrReport.Quit	corpus-pr3103:"Test Report RunModal Raised"/RunModal_Quit_KeepsInstance
+variable that raised	by value parameter RunModal	corpus-pr3103:"Test Report RunModal Raised"/RunModal_Error_ByValueParameter_CallerIsNew
+variable that raised	by value parameter Run	corpus-pr3103:"Test Report RunModal Raised"/Run_Error_ByValueParameter_CallerIsNew
+variable that raised	assigned variable	corpus-pr3103:"Test Report RunModal Raised"/RunModal_Error_AssignedVariableKeepsOld
+variable that raised	array element	corpus-pr3103:"Test Report RunModal Raised"/RunModal_Error_ArrayElement
+variable that raised	bare RunModal in the report	corpus-pr3103:"Test Report RunModal Raised"/BareRunModal_Error_KeepsInstance
