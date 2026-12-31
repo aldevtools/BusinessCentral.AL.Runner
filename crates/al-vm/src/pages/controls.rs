@@ -279,7 +279,11 @@ impl Session {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
             self.read_parts_that_asked_update(st, &part_updates, &mut start)?;
+            self.reread_rebuilt_parts(st, idx, &part_updates, &start.temporary_parts, update_asked || saved)?;
             self.reread_provider_after_update(st, idx, &part_updates, update_asked || saved)?;
+        } else {
+            // No trigger ran, so no part asked: the noted asks are an earlier set's.
+            self.keep_rebuild_close_reads(st, &[], &start.temporary_parts, update_asked || saved)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
@@ -878,9 +882,8 @@ impl Session {
                 }
                 // A DateTime adds that the date is not valid (corpus:"LT P106 TestField AsDateTime":
                 // P106_AsDateTime_Card, an ISO text on a table field) or that the text is no DateTime (`typed_datetime.rs`).
-                if matches!(ty, RtType::DateTime) {
-                    msg.push_str(&format!(" {}", al_builtins::pagefmt::datetime_refusal(&text, &fmt)));
-                }
+                let reason = al_builtins::pagefmt::entry_refusal_reason(&text, &ty, &fmt);
+                msg.extend(reason.iter().map(|r| format!(" {r}")));
                 // A control bound to a variable raises TestValidation (corpus:"W2 Value Tests"/Date_IsoSpellings,
                 // Enum_VariableControl_*); one bound to a table field keeps the empty code.
                 // An Enum control raises TestValidation on a card with a row too (pages/controls/
@@ -889,8 +892,8 @@ impl Session {
                 // corpus:"LT TAO Tests"/SetValue_BlankOption_AsEmptyText) and `Nope`, `5`, `2`, `Tw` (corpus:"LT N582 Test Page Edges"/N582_SetValue_OptionText_NotAMember).
                 let empty_code = rec_bound
                     && !no_row
-                    && !matches!(ty, RtType::DateTime | RtType::Enum(_))
-                    && !matches!(ty, RtType::Option(_))
+                    && reason.is_none()
+                    && !matches!(ty, RtType::Enum(_) | RtType::Option(_))
                     && !self.is_list(st);
                 // A refused number may blank the new-row line (`failed_step_blank.rs`).
                 let refused = refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" });
@@ -1231,7 +1234,7 @@ impl Session {
         self.mark_failed_step_blank(st, idx)
     }
 
-    fn entry_validation_facts(
+    pub(super) fn entry_validation_facts(
         &self,
         st: &St,
         idx: usize,
@@ -1765,7 +1768,7 @@ impl Session {
                 match page_of(&engine, st).controls[idx].prop("hidevalue") {
                     None => Ok(Value::Boolean(false)),
                     Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool("hidevalue", l)?)),
-                    Some(_) => unsupported(format!("TestField.{m} of a computed property")),
+                    Some(_) => self.client_xor_hide_value(st, idx),
                 }
             }
             PageMethod::ShowMandatory => Ok(Value::Boolean(self.test_control_show_mandatory(st, idx)?)),

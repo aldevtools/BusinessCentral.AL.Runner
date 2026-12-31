@@ -451,6 +451,7 @@ mod part_refill_pins;
 mod part_refresh_find_forward;
 mod part_reload_reads;
 mod part_reload_two_parts;
+mod part_reread_after_host_rebuild;
 mod part_save_swallowed;
 pub(crate) mod part_shown_vars;
 mod part_update_left_view;
@@ -511,7 +512,10 @@ impl Session {
                 if is_part {
                     let part = self.part_page(&p, control, runtime)?;
                     if runtime {
-                        part.borrow_mut().part_reached_by_code = true;
+                        let mut p = part.borrow_mut();
+                        p.part_reached_by_code = true;
+                        p.code_reaches += 1;
+                        drop(p);
                     }
                     return Ok(page_value(&part));
                 }

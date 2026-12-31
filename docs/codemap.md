@@ -64,7 +64,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate/separated_time.rs`: Clock texts with separated fields. Entries: `separated_time`, `clock_after_date`.
 - `evaluate/separated_time/after_date.rs`: The statement error after a date, by measured text. Entry: `statement_error`.
 - `metadata_not_found.rs`: MetadataNotFound error text. Entry: `metadata_not_found_text`.
-- `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
+- `file.rs`: `File` data type, on the host file system. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
 - `filter_option_caption.rs`: Captions an Option filter value may name. Entries: `with_captions`, `member`.
 - `filter_at_sign.rs`: `@` alone and `<>@` alone answer as BC reads the rows. Entry: `AtSignRows`.
@@ -87,9 +87,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lib.rs`: Crate root of the AL standard library: values.
 - `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
 - `mathfns.rs`: Round and Power. Entry: `round`.
-- `media.rs`: `Media` and `MediaSet` fields (corpus media/). Entry: `Id`.
+- `media.rs`: `Media` and `MediaSet` fields. Entry: `Id`.
 - `media_image_mime.rs`: MIME check. Entry: `check`.
-- `media_export.rs`: Which media `Media.ExportStream` gives back byte for byte. Entry: `exports_unchanged`.
+- `media_export.rs`: Media `Media.ExportStream` keeps byte for byte. Entry: `exports_unchanged`.
 - `media_nothing_left.rs`: ImportStream of a source with nothing left. Entry: `check`.
 - `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
@@ -118,17 +118,18 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
-- `stream.rs`: Streams over Blob fields. Entry: `BlobBuf`.
+- `stream.rs`: Blob field streams. Entry: `BlobBuf`.
 - `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
 - `stream_borrowed.rs`: .NET position in a Blob. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
 - `stream_position.rs`: Stream offset. Entry: `Position`.
 - `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
+- `stream_state.rs`: Position rule states. Entry: `state`, `use_stream`.
 - `blob_replaced.rs`: How a Blob buffer came into its record field. Entry: `Replaced`.
 - `stream_write_len.rs`: OutStream.Write(Text, Length). Entry: `text`.
-- `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
-- `buffer_assumption.rs`: The assumption mark of a record's buffer and the fields it stands for. Entry: `BufferAssumption::mark`.
+- `blob_form.rs`: All fields of a Blob buffer. Entry: `put`.
+- `buffer_assumption.rs`: A record buffer's assumption mark and its fields. Entry: `BufferAssumption::mark`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `stored_size.rs`: Stored size of a compressed Blob before CalcFields. Entry: `of`.
 - `unknown_number.rs`: Arithmetic on its unknown size. Entry: `arith`.
@@ -335,10 +336,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: Modify of a stale buffer or after a failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (7 files): Report objects. `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
+- `reports/` (8 files): `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
-- `report_save/`: Answer of a rendering save as one table of cells.
+- `report_save/`: Save answers; `document_ready.rs`: its event.
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.
 - `raise_to.rs`: `Session::raise_to`, an event raised to some…
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test…

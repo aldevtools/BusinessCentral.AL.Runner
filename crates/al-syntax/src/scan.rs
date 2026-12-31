@@ -70,6 +70,8 @@ pub struct ScannedLayout {
 pub struct ScannedSubscriber {
     /// The publisher's kind as written after `ObjectType::`, lower case (`table`, `codeunit`, ...).
     pub publisher_kind: String,
+    /// The word before `::` in the publisher argument, lower case (`database`, `codeunit`, ...); empty for a bare id.
+    pub word: String,
     /// The publisher as written after `Database::` / `Codeunit::` / ...: name parts, or one id.
     pub publisher: Vec<String>,
     /// The event name without its quotes.
@@ -478,6 +480,11 @@ fn subscriber(sig: &[Tok], at: usize) -> Option<ScannedSubscriber> {
     };
     Some(ScannedSubscriber {
         publisher_kind,
+        word: if bare_id {
+            String::new()
+        } else {
+            t(7)?.text.to_ascii_lowercase()
+        },
         publisher,
         event,
         element,
@@ -616,6 +623,8 @@ mod tests {
             ),
             ("table", vec!["Sales Header".to_string()], "OnAfterInsertEvent")
         );
+        let words: Vec<&str> = subs.iter().map(|s| s.word.as_str()).collect();
+        assert_eq!(words, ["database", "codeunit", "codeunit", "database"]);
         assert_eq!(subs[1].publisher, ["Sales-Post"]);
         assert_eq!(subs[2].publisher, ["80"]);
         assert_eq!(subs[2].event, "It's");

@@ -619,6 +619,9 @@ pub struct PageState {
     /// The page opens on the row its OnOpenPage left Rec on, not the first of the view: a list's open read also reads the
     /// rows above it (see `read_rows_above_the_moved_rec`).
     pub open_reads_above: bool,
+    /// The stored row an open left Rec on, on a page of `temp_list_opens_from_rec` (`note_temp_list_open`); taken by the
+    /// open read.
+    pub temp_list_open_row: Option<Vec<Value>>,
     /// The list opened on the row its OnOpenPage left Rec on (see `open_on_rec_moved_by_onopenpage`).
     pub opened_on_moved_rec: bool,
     /// The client read the rows around the cursor row again after a move onto a deleted row (`moved_onto_deleted`): Previous
@@ -966,6 +969,9 @@ pub struct PageState {
     pub part_open_row: Option<Vec<Value>>,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
+    /// When the part last read its rows after a host control's OnValidate: its store change counter, and whether it stood
+    /// below the first row, and how many calls the test had made on the host.
+    pub reread_at_changes: Option<(u64, bool, usize)>,
     /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
     /// `part_refill_at_open.rs`).
     pub open_read_asks: OpenReadAsks,
@@ -1329,6 +1335,8 @@ pub struct PageState {
     pub part_accessed: bool,
     /// A part: AL code took its page (`CurrPage.<part>.Page`) since its host opened (`open/load_lines_which.rs`).
     pub part_reached_by_code: bool,
+    /// A part: how often AL code took its page since its host opened (`part_reread_after_host_rebuild.rs`).
+    pub code_reaches: usize,
     /// What the test did on this page before `New()` (`new_row_focus.rs`).
     pub before_new: super::new_row_focus::BeforeNew,
     /// Set while New() left the focus in the new row and no other call followed: the focus of before (`new_row_focus.rs`).
