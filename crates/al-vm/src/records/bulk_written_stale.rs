@@ -8,8 +8,10 @@
 //! - the row's last write was a one-statement ModifyAll: its row version is in `TxState::set_versions`.
 //! - LockTable is in effect on the table now.
 //!
-//! The rule answers only where its cells are: no other write in the log that concerns the row (`NoCell::Other`), and no lock
-//! on the row now but LockTable and the writing variable's own UpdLock (`locks_on_row`).
+//! The rule answers only where its cells are: no other write in the log that concerns the row (`NoCell::Other`), and no
+//! ReadIsolation lock of another variable and no other unpinned lock (`locks_on_row`). The writing variable's own
+//! ReadIsolation, set after the Get, decides nothing at any level: a local BC of the 28 series answered each level like no
+//! level, on both ModifyAll routes (standalone app, neighbor rows `BWS OwnLevel Tests`; the corpus cases are not pushed).
 //!
 //! | last write of the row | buffer | answer |
 //! |---|---|---|
