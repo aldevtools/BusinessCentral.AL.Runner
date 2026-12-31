@@ -2,7 +2,9 @@
 # Expected values: standalone sweeps of "My Company" on the 27, 28 and 29 series, al-runner issue 12177. The corpus PR number is still missing.
 NB ET Tests::Swept_Empty_Table	ASSUMED other-company-empty-tables (corpus PR TBD)
 NB ET Tests::Swept_Empty_Table_Written_First	ASSUMED other-company-empty-tables (corpus PR TBD)
-NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR TBD)
-NB ET Tests::Rows_From_The_28_Series_On	ASSUMED other-company-empty-tables (corpus PR TBD)	27
-NB ET Tests::Rows_On_The_29_Series_Only	ASSUMED other-company-empty-tables (corpus PR TBD)	27
-NB ET Tests::Rows_On_The_29_Series_Only	ASSUMED other-company-empty-tables (corpus PR TBD)	28
+NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR TBD)	28
+NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR TBD)	29
+NB ET Tests::Rows_From_The_28_Series_On	ASSUMED other-company-empty-tables,ran-after-refused-step (corpus PR TBD)	27
+NB ET Tests::Rows_On_The_29_Series_Only	ASSUMED other-company-empty-tables,ran-after-refused-step (corpus PR TBD)	27
+NB ET Tests::Rows_On_The_29_Series_Only	ASSUMED other-company-empty-tables,ran-after-refused-step (corpus PR TBD)	28
+NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED ran-after-refused-step the 27 series has no test isolation property, StartSession fails on main and head alike	27
