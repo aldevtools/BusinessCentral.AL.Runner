@@ -35,3 +35,15 @@ HSI Tests::T41_Raised_UseRequestPageFalse	ASSUMED ran-after-refused-step,report-
 HSI Tests::T42_Raised_HtmlSave	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
 HSI Tests::T47_Raised_ThenQuit_Procedure	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
 HSI Tests::T48_TwoHtmlSaves	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T44_Raised_Run	ASSUMED ran-after-refused-step,report-html-save-init,report-run-without-output (corpus PR 3119)
+HSI Tests::T53_QuitRerun_ThenHtml	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T54_QuitRerun_ThenXmlStatement	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T55_QuitRerun_ThenExecute	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T56_QuitRerun_ThenRun	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T57_Raised_Run	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T58_Raised_Execute	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T59_Raised_XmlStatement	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T60_Quit_XmlStatement	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+# Kept at main's answer, no row (BC's cell is Rdlc_RaiseThenQuits or Page_RaiseThenQuits of corpus PR 3119):
+# a rerun that quits after a `Rep.Run()` that raised (Run gives the variable a new instance, the raise is forgotten),
+# and a report with a request page and no layout (the rerun gate `html_layout` does not serve it).

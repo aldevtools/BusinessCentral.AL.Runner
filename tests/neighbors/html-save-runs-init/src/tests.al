@@ -477,6 +477,10 @@ codeunit 50131 "HSI Tests"
                     Res := Format(Rep.SaveAs('', ReportFormat::Xml, O));
                 'run':
                     Rep.Run();
+                'xmlstmt':
+                    Rep.SaveAs('', ReportFormat::Xml, O);
+                'execute':
+                    Rep.Execute('');
                 'clear':
                     Clear(Rep);
             end;
@@ -518,9 +522,10 @@ codeunit 50131 "HSI Tests"
         exit(R);
     end;
 
-    // T39 to T42 and T48 expect BC's cells of corpus PR 3119, codeunit "H8 Html Globals Tests"
-    // (Variable_InitError, Variable_InitErrorThenSucceeds, Variable_TwoSaves). No cell measures
-    // the others: they expect main's answer.
+    // T39 to T42, T44, T47, T48 and T53 to T59 expect BC's cells of corpus PR 3119, codeunits
+    // "H8 Html Globals Tests" (Variable_InitError, Variable_InitErrorThenSucceeds,
+    // Variable_TwoSaves) and "H8 Init State Tests" (Rdlc_RaiseThenReturns, Rdlc_RaiseThenQuits).
+    // No cell measures the others: they expect main's answer.
     [Test]
     procedure T39_Raised_Procedure()
     begin
@@ -552,9 +557,9 @@ codeunit 50131 "HSI Tests"
     end;
 
     [Test]
-    procedure T44_Raised_RunKept()
+    procedure T44_Raised_Run()
     begin
-        Expect('poke=|boom|i; run=|ok| poke=g1|ok|i;', Ops(true, 'poke', 'run', 'poke'));
+        Expect('poke=|boom|i; run=|ok|i; poke=g1|ok|i;', Ops(true, 'poke', 'run', 'poke'));
     end;
 
     [Test]
@@ -584,9 +589,82 @@ codeunit 50131 "HSI Tests"
         Log.SetQuitting(true);
         R += Op(Rep, 'poke', O);
         Log.SetQuitting(false);
-        // The second run of OnInitReport is measured; what its Quit does to the call is not, so
-        // the value is main's.
         Expect('poke=|boom|i; poke=1|ok|i;', R);
+    end;
+
+    // A raised OnInitReport, then a rerun that quits, then one more use.
+    local procedure QuitRerunThen(Use: Text): Text
+    var
+        Rep: Report "HSI Switch";
+        O: OutStream;
+        R: Text;
+    begin
+        Start(O);
+        Log.SetQuitting(false);
+        Log.SetRaising(true);
+        R := Op(Rep, 'poke', O) + ' ';
+        Log.SetRaising(false);
+        Log.SetQuitting(true);
+        R += Op(Rep, 'poke', O) + ' ';
+        R += Op(Rep, Use, O) + ' ';
+        Log.SetQuitting(false);
+        R += Op(Rep, 'poke', O);
+        exit(R);
+    end;
+
+    [Test]
+    procedure T53_QuitRerun_ThenHtml()
+    begin
+        Expect('poke=|boom|i; poke=1|ok|i; html=No|ok| poke=2|ok|', QuitRerunThen('html'));
+    end;
+
+    [Test]
+    procedure T54_QuitRerun_ThenXmlStatement()
+    begin
+        Expect('poke=|boom|i; poke=1|ok|i; xmlstmt=|ok| poke=2|ok|', QuitRerunThen('xmlstmt'));
+    end;
+
+    [Test]
+    procedure T55_QuitRerun_ThenExecute()
+    begin
+        Expect('poke=|boom|i; poke=1|ok|i; execute=|ok| poke=2|ok|', QuitRerunThen('execute'));
+    end;
+
+    [Test]
+    procedure T56_QuitRerun_ThenRun()
+    begin
+        Expect('poke=|boom|i; poke=1|ok|i; run=|ok| poke=g1|ok|i;', QuitRerunThen('run'));
+    end;
+
+    [Test]
+    procedure T60_Quit_XmlStatement()
+    var
+        Rep: Report "HSI Switch";
+        O: OutStream;
+    begin
+        Start(O);
+        Log.SetRaising(false);
+        Log.SetQuitting(true);
+        Expect('xmlstmt=|ok|i;', Op(Rep, 'xmlstmt', O));
+        Log.SetQuitting(false);
+    end;
+
+    [Test]
+    procedure T57_Raised_Run()
+    begin
+        Expect('poke=|boom|i; run=|boom|i; poke=g1|ok|i;', RaisedThen('run'));
+    end;
+
+    [Test]
+    procedure T58_Raised_Execute()
+    begin
+        Expect('poke=|boom|i; execute=|boom|i; poke=g1|ok|i;', RaisedThen('execute'));
+    end;
+
+    [Test]
+    procedure T59_Raised_XmlStatement()
+    begin
+        Expect('poke=|boom|i; xmlstmt=|boom|i; poke=g1|ok|i;', RaisedThen('xmlstmt'));
     end;
 
     [Test]

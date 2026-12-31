@@ -48,10 +48,18 @@ raised: next use	UseRequestPage(false)	corpus-pr3119:"H8 Html Globals Tests"/Var
 raised: next use	SetTableView	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
 raised: next use	Html save	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
 raised: next use	SaveAsHtml	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
-raised: next use	UseRequestPage getter, Run, other save formats	NOT MEASURED not in the probe
+raised: next use	Run	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
+raised: next use	Execute empty	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
+raised: next use	Xml save statement	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
+raised: next use	UseRequestPage getter, UseRequestPage(true), RunModal, Execute with parameters, Print, other save formats, file saves	NOT MEASURED not in the probe
+raised: use that raised first	18 uses, all the same	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
+quit: next use	Html save	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit
+quit: next use	Xml save statement	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit
+quit: next use	Execute empty	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit
+quit: next use	Run	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit
 raised: rerun ends	error	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
 raised: rerun ends	success	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitErrorThenSucceeds
-raised: rerun ends	quit	NOT MEASURED not in the probe
+raised: rerun ends	quit	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenQuits
 raised: error kind	literal	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError
 raised: error kind	Label with parameters	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitLabelError
 raised: error kind	failed Get	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitFailedGet
