@@ -94,6 +94,31 @@ report 50303 "RV Trigger Report"
     end;
 }
 
+// Its data item saves "RV Trigger Report", which finds a printer row of its own; no row is ever there for this report.
+report 50306 "RV Outer Report"
+{
+    UsageCategory = None;
+    DefaultLayout = RDLC;
+    RDLCLayout = 'src/l.rdlc';
+
+    dataset
+    {
+        dataitem(Row; "RV Row")
+        {
+            column(No; "No.") { }
+
+            trigger OnPreDataItem()
+            var
+                TempBlob: Codeunit "Temp Blob";
+                OutStr: OutStream;
+            begin
+                TempBlob.CreateOutStream(OutStr);
+                Report.SaveAs(Report::"RV Trigger Report", '', ReportFormat::Xml, OutStr);
+            end;
+        }
+    }
+}
+
 // No layout at all: the run raises BC's error before it renders anything.
 report 50305 "RV No Layout Report"
 {
@@ -320,6 +345,25 @@ codeunit 50331 "RV Trigger State Tests"
     begin
         Start(13);
         Save(ReportFormat::Pdf);
+    end;
+
+    // The row of a nested save is no state of the outer run or save.
+    [Test]
+    procedure NestedReportsPrinterRowRun()
+    begin
+        Start(1);
+        Report.RunModal(Report::"RV Outer Report", false);
+    end;
+
+    [Test]
+    procedure NestedReportsPrinterRowSaveAs()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+    begin
+        Start(1);
+        TempBlob.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"RV Outer Report", '', ReportFormat::Pdf, OutStr);
     end;
 
     [Test]

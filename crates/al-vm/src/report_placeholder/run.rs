@@ -114,10 +114,22 @@ impl Session {
     ///
     /// Every render of a run and of a save ends here, so here is the one question about the state ReportManagement's
     /// subscribers would read: asked before any end of a render is answered, an error's included. A run or save that ended
-    /// before its render (`Run::past_pre_report`) is not asked.
+    /// before its render (`Run::past_pre_report`) is not asked. What a run started from a trigger noted for its own report
+    /// ends with that run, so the outer one does not count it.
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
-        let at = self.bound_at();
-        let since = self.since(at, false);
+        let since = self.since(self.bound_at(), false);
+        let ran = self.render_after_page(run, schema, since);
+        self.report.management_state_seen = since.seen;
+        ran
+    }
+
+    fn render_after_page(
+        &mut self,
+        run: &crate::reports::Run,
+        schema: &Schema,
+        since: crate::report_save::Since,
+    ) -> Result<bool, Signal> {
+        let at = since.at;
         let ran = self.report_triggers_and_items(run, schema, since);
         if schema.report().output.is_empty() {
             return ran;
