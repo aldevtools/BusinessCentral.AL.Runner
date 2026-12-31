@@ -1,0 +1,24 @@
+# test	entry
+PN Edge Tests::DownloadSubscriber_Refused	REFUSED a later event, a silent end or an empty report beside a visible subscriber (run_events.rs)
+PN Edge Tests::PlatformSubscriberAndPrintReady_Refused	REFUSED a later event, a silent end or an empty report beside a visible subscriber (run_events.rs)
+PN Edge Tests::PlatformSubscriberWithoutARow_Refused	REFUSED a later event, a silent end or an empty report beside a visible subscriber (run_events.rs)
+PN Late Tests::BoundInPreReport_IsTooLate	ASSUMED report-run-without-output
+PN Late Tests::LayoutSelectionRow_KeepsMain	ASSUMED report-run-without-output
+PN Tests::BoundDuringTheNameEvent_GetsTheTrayEvent	ASSUMED report-run-without-output
+PN Tests::Draft1303_RunModal_PrinterRow	ASSUMED report-run-without-output
+PN Tests::NameBlankedBySubscriber	ASSUMED report-run-without-output
+PN Tests::NameSetBySubscriber	ASSUMED report-run-without-output
+PN Tests::Own_Execute_PrinterRow	ASSUMED report-run-without-output
+PN Tests::Own_Run_NoPrinterRow	ASSUMED report-run-without-output
+PN Tests::Own_Run_PrinterRow	ASSUMED report-run-without-output
+PN Tests::PlatformSubscriber_NameThenTrayThenPreReport	ASSUMED report-run-without-output
+PN Tests::PrinterRowOrder	ASSUMED report-run-without-output
+PN Tests::ProForma1302_Run_PrinterRow	ASSUMED report-run-without-output
+PN Tests::Quote1304_RunModal_PrinterRow	ASSUMED report-run-without-output
+PN Tests::Quote1304_Run_NoPrinterRow	ASSUMED report-run-without-output
+PN Tests::Quote1304_Run_PrinterRow	ASSUMED report-run-without-output
+PN Tests::SaveAsPdf_RaisesNoNameEvent	ASSUMED report-pdf-placeholder
+PN Tests::TwoSubscribers	ASSUMED report-run-without-output
+PN Tests::UnboundDownloadSubscriberBesideABinder	ASSUMED report-run-without-output
+PN Tests::UnboundDuringTheNameEvent_GetsNoTrayEvent	ASSUMED report-run-without-output
+PN Tests::Word_Run_PrinterRow	ASSUMED report-run-without-output

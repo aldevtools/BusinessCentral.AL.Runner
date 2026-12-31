@@ -1,0 +1,143 @@
+# axis	value	cell
+1304	1.norow	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	1.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	3.norow	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	3.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	4.norow	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	4.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1302	1.norow	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	1.printer	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	3.norow	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	3.printer	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	4.norow	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	4.printer	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1303	1.norow	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	1.printer	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	3.norow	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	3.printer	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	4.norow	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	4.printer	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1306	1.norow	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	1.printer	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	3.norow	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	3.printer	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	4.norow	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	4.printer	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+del	1304.norow	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithoutTheTenantRowChangesOnlyTheLayout
+del	1304.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithoutTheTenantRowChangesOnlyTheLayout
+del	1304.modal.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithoutTheTenantRowChangesOnlyTheLayout
+three	norow	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	norow.printer	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W1	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.printer	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.modal	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.exec	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	R1	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	R1.printer	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	nolayout	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.company	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.otherco	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.me	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.otheruser	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.me.company	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	blankR1+meW2	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	blankR1+coW2	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	coR1+meW2	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+g2R	tray.norow	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	tray.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	ftray.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	traybad.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	tray+ftray.exec	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	blank.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2R	fblank.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2R	fblank+name.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2R	fname.norow	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2R	blank+fname.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	tray.norow	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	tray.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	ftray.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	traybad.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	tray+ftray.exec	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	blank.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	fblank.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	fblank+name.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	fname.norow	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	blank+fname.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g8	low+high	corpus-pr3144:"Test Report Printer Answers"::PrinterNameSubscribers_RunByCodeunitId
+g8	low.name	corpus-pr3144:"Test Report Printer Answers"::PrinterNameSubscribers_RunByCodeunitId
+g8	high.name	corpus-pr3144:"Test Report Printer Answers"::PrinterNameSubscribers_RunByCodeunitId
+g8	mf+fname	corpus-pr3144:"Test Report Printer Answers"::PrinterNameSubscribers_RunByCodeunitId
+g5	v1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v1
+g5	v-1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v-1
+g5	v0	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v0
+g5	v2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2
+g5	v3	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v3
+g5	vbig	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 vbig
+g5	v1.5	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v1.5
+g5	v"1"	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v"1"
+g5	empty	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty
+g5	noversion	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 noversion
+g5	notrays	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 notrays
+g5	emptytrays	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 emptytrays
+g5	emptytray	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 emptytray
+g5	extraroot	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 extraroot
+g5	extratray	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 extratray
+g5	sourceonly	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 sourceonly
+g5	kindonly	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 kindonly
+g5	badsource	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 badsource
+g5	badkind	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 badkind
+g5	2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 2
+g5	3	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 3
+g5	repeat	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 repeat
+g5	good,emptytray	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 good,emptytray
+g5	many20	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 many20
+g5	v1.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v1.name
+g5	empty.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty.name
+g5	v2.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2.name
+g5	v1.word	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v1.word
+g5	v2.word	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2.word
+g5	empty.word.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty.word.name
+g5	good+good	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 good+good
+g5	good+empty	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 good+empty
+g5	empty+good	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty+good
+g5	v2+empty	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2+empty
+g5	empty+v2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty+v2
+g5	good+v2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 good+v2
+g5	v2+good	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2+good
+g6	base	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 base
+g6	code	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 code
+g6	succ	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 succ
+g6	code+succ	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 code+succ
+g6	type1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 type1
+g6	type2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 type2
+g6	type3+code+succ	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 type3+code+succ
+g6	type4	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 type4
+g6	hcl1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl1
+g6	hcl2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl2
+g6	hcl3	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl3
+g6	hcl4	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl4
+g6	sbl1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 sbl1
+g6	sbl2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 sbl2
+g6	sbl3	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 sbl3
+g6	sbl4	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 sbl4
+g6	hcl1+sbl2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl1+sbl2
+g6	msapp	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 msapp
+g6	msapp.rdlc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 msapp.rdlc
+g7R	base	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R base
+g7R	intsucc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R intsucc
+g7R	intsucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R intsucc+write
+g7R	rdysucc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R rdysucc
+g7R	rdysucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R rdysucc+write
+g7R	rdysucc+write.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R rdysucc+write.name
+g7W	base	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W base
+g7W	intsucc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W intsucc
+g7W	intsucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W intsucc+write
+g7W	rdysucc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W rdysucc
+g7W	rdysucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W rdysucc+write
+g7W	rdysucc+write.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W rdysucc+write.name
+GetFilename-values	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
+document-stream-reads	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
+Report.Print-and-others	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
+BC-27.5-29.0	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
+Preview-with-name	NOT MEASURED	NOT MEASURED by a corpus test in this change; -

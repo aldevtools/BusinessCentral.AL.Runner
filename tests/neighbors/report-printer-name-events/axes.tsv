@@ -1,0 +1,19 @@
+# gate: al-vm/src/report_placeholder/run_events.rs, printer_events_measured
+1302	cells	1.norow|1.printer|3.norow|3.printer|4.norow|4.printer
+1303	cells	1.norow|1.printer|3.norow|3.printer|4.norow|4.printer
+1304	cells	1.norow|1.printer|3.norow|3.printer|4.norow|4.printer
+1306	cells	1.norow|1.printer|3.norow|3.printer|4.norow|4.printer
+del	cells	1304.norow|1304.printer|1304.modal.printer
+three	rule
+g2R	cells	tray.norow|tray.row|ftray.row|traybad.row|tray+ftray.exec|blank.row|fblank.row|fblank+name.row|fname.norow|blank+fname.row
+g2W	cells	tray.norow|tray.row|ftray.row|traybad.row|tray+ftray.exec|blank.row|fblank.row|fblank+name.row|fname.norow|blank+fname.row
+g8	cells	low+high|low.name|high.name|mf+fname
+g5	no-shape	SetupPrinters payloads: this gate raises no SetupPrinters; a visible subscriber refuses as on main
+g6	no-shape	layout events: this gate raises none; main's refusal stays
+g7R	no-shape	OnDocumentReady answers: not read by this gate
+g7W	no-shape	OnDocumentReady answers: not read by this gate
+BC-27.5-29.0	no-shape	the gate has no version condition
+Report.Print-and-others	no-shape	Print does not reach this gate
+document-stream-reads	no-shape	this gate makes no document
+GetFilename-values	no-shape	this gate raises no GetFilename
+Preview-with-name	no-shape	a shown request page is not served
