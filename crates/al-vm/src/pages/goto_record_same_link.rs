@@ -6,7 +6,6 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 use al_builtins::value::RtType;
-use al_data::Store;
 use al_ir::{self as ir, LinkEntry};
 
 use super::parts::LINK_GROUP;
@@ -79,7 +78,8 @@ impl Session {
         let table = self.table(&rec)?;
         let cx = self.cx_for(&rec, &table)?;
         let stamp = self.store_for(&rec)?.table_stamp(&cx, &table);
-        child.borrow_mut().link_read_stamp = Some(stamp);
+        let rollbacks = self.rollbacks_made();
+        child.borrow_mut().link_read_stamp = Some((stamp, rollbacks));
         Ok(())
     }
 
@@ -204,27 +204,19 @@ impl Session {
         if rec.borrow().key != 0 || !rec.borrow().ascending {
             return Ok(false);
         }
-        let shown: Vec<_> = {
+        {
             let c = child.borrow();
-            match c.cursor == Cursor::Row && c.test_filters.is_empty() {
-                true => (0..c.window.len()).map(|i| c.window[i].clone()).collect(),
-                false => Vec::new(),
+            if c.cursor != Cursor::Row || !c.test_filters.is_empty() || c.window.is_empty() {
+                return Ok(false);
             }
-        };
+        }
         let cx = self.cx_for(&rec, &table)?;
+        let rollbacks = self.rollbacks_made();
         let noted = child.borrow().link_read_stamp;
         let store = self.store_for(&rec)?;
-        // A virtual table's stamp never moves, so it shows no write. The rows the part holds are still the stored ones: a
-        // rollback puts an earlier stamp back under rows read in between.
-        if shown.is_empty() || store.is_virtual(&table) || noted != Some(store.table_stamp(&cx, &table)) {
-            return Ok(false);
-        }
-        Ok(store.read_silently(|s| {
-            shown.iter().all(|w| {
-                let pk = table.primary_key(&w.stored);
-                matches!(s.get(&cx, &table, &pk), Ok(Some(row)) if Self::same_values(&row, &w.stored))
-            })
-        }))
+        // A virtual table's stamp never moves, so it shows no write. A rollback puts an earlier stamp back under rows the
+        // part read in between, so it keeps the old read too.
+        Ok(!store.is_virtual(&table) && noted == Some((store.table_stamp(&cx, &table), rollbacks)))
     }
 
     /// The part and host fields of the one `field()` entry, when the part is as the cells have it: a ListPart,

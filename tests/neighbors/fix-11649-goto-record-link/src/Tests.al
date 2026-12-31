@@ -1128,6 +1128,32 @@ codeunit 79890 "NGL Tests"
         Host.Close();
     end;
 
+    [Test]
+    procedure GoToRecord_PartRowsRolledBack()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        AddLine(2, 'A');
+        Commit();
+        Host.OpenEdit();
+        Line.Get(2);
+        Line.Delete();
+        Host.Lines.Filter.Ascending(false);
+        Host.Lines.Filter.Ascending(true);
+        asserterror Error('roll back');
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
     local procedure NameLines(Value: Text)
     var
         Line: Record "NGL Line";
