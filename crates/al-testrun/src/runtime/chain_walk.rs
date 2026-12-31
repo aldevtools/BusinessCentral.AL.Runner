@@ -274,7 +274,8 @@ impl ChainWalk<'_> {
                     }
                     match left.as_mut() {
                         Some(l) if self.sequential => report.strict_left.record(&units[k], &r, l),
-                        _ => {}
+                        Some(l) => self.known.bound(&units[k], &r, l),
+                        None => {}
                     }
                     if !self.sequential {
                         r.note_carry(carried.iter().rposition(|c| c.0 == si), Some(carried.len()));

@@ -23,6 +23,7 @@ codeunit 50703 "Probe State"
 codeunit 60700 "Probe Setter"
 {
     Subtype = Test;
+    TestPermissions = Disabled;
     [Test] procedure SetsTheFlag() var S: Codeunit "Probe State"; begin S.SetFlag('left'); end;
 }
 codeunit 60701 "Probe Reader"
