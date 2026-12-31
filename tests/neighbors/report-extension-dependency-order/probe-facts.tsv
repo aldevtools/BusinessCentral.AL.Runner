@@ -1,0 +1,75 @@
+# axis	value	cell
+order: paths between the apps	none	corpus-pr2134:"RPT SV Order Tests"/TwoApps_M2B1_DatasetAndTriggers
+order: paths between the apps	one holder, the others depend on it	corpus-pr2134:"RPT SV Order Tests"/DependencyPath_A2B2D1_DatasetAndTriggers
+order: paths between the apps	only some other pairs	corpus-pr3054:"RXI Tests"/O1_TwoChainsDiamondAndIndependent
+order: ids along a path	rising	corpus:"LT Y64 Xapp Run Order"
+order: ids along a path	falling	corpus-pr2134:"RPT SV Order Tests"/DependencyPath_A2B2D1_DatasetAndTriggers
+order: extensions per app	1	corpus-pr2134:"RPT SV Order Tests"/DependencyPath_A2B2D1_DatasetAndTriggers
+order: extensions per app	2	corpus-pr2134:"RPT SV Order Tests"/DependencyPath_A2B2D1_DatasetAndTriggers
+order: extensions per app	3	corpus-pr2134:"RPT SV Order Tests"/ThreeApps_M3B1F1_DatasetAndTriggers
+order: paths between the apps that add labels	none	corpus-pr2134:"RPT SV Order Tests"/TwoApps_M2B1_Labels
+order: paths between the apps that add labels	one holder, the others depend on it	corpus-pr2134:"RPT SV Order Tests"/DependencyPath_A2B2D1_Labels
+order: labels per extension	1	corpus-pr2134:"RPT SV Order Tests"/DependencyPath_A2B2D1_Labels
+items: start	SaveAs by id	corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem
+items: start	SaveAs of a variable	corpus-pr3054:"RXI Tests"/S01_SaveAsOfVariable
+items: start	Run of a variable	corpus-pr3054:"RXI Tests"/S03_RunNoPage
+items: start	Run by id	corpus-pr3054:"RXI Tests"/S05_StaticRunNoPage
+items: start	Execute by id	corpus-pr3054:"RXI Tests"/S11_Execute
+items: start	SaveAsXml of the handler	corpus-pr3054:"RXI Tests"/S13_RunModalPageSaveAsXml
+items: start	RunRequestPage	corpus-pr3054:"RXI Tests"/S12_RunRequestPageThenExecute
+items: request page closed by	no page	corpus-pr3054:"RXI Tests"/S02_RunModalNoPage
+items: request page closed by	OK	corpus-pr3054:"RXI Tests"/S07_RunPageFilterOnItem
+items: request page closed by	Cancel	corpus-pr3054:"RXI Tests"/S10_RunModalPageCancel
+items: request page closed by	SaveAsXml of a RunModal	corpus-pr3054:"RXI Tests"/S13_RunModalPageSaveAsXml
+items: request page closed by	SaveAsXml of a Run	NOT MEASURED a Run that is not modal
+items: SaveAs arguments	XML stream, empty parameters	corpus-pr3054:"RXI Tests"/S01_SaveAsOfVariable
+items: SaveAs arguments	the same with a RecordRef	corpus-pr3054:"RXI Tests"/S14_SaveAsWithRecordRef
+items: SaveAs arguments	parameters or another format	NOT MEASURED not in the probe
+items: Execute arguments	empty parameters	corpus-pr3054:"RXI Tests"/S11_Execute
+items: Execute arguments	a parameters text	corpus-pr3054:"RXI Tests"/S12_RunRequestPageThenExecute
+items: Execute arguments	a RecordRef	NOT MEASURED not in the probe
+items: report handler	none	corpus-pr3054:"RXI Tests"/S02_RunModalNoPage
+items: report handler	takes the report	NOT MEASURED not in the probe
+items: place of the added item	addlast	corpus-pr3054:"RXI Tests"/I01_AddLastTop
+items: place of the added item	addfirst	corpus-pr3054:"RXI Tests"/I02_AddFirstTop
+items: place of the added item	addbefore	corpus-pr3054:"RXI Tests"/I03_AddBeforeNested
+items: place of the added item	addafter	corpus-pr3054:"RXI Tests"/I04_AddAfterNested
+items: place of the added item	nested in the item of the owner	corpus-pr3054:"RXI Tests"/I07_NestedInOwnersItem
+items: owner app	the report app	corpus-pr3054:"RXI Tests"/I16_OwnerIsTheReportsApp
+items: owner app	the consumer app	corpus-pr3054:"RXI Tests"/I17_OwnerAndConsumerInOneApp
+items: owner app	a direct dependency	corpus-pr3054:"RXI Tests"/I01_AddLastTop
+items: owner app	a dependency of a dependency	corpus-pr3054:"RXI Tests"/I19_TransitiveOwner
+items: temporary item	false	corpus-pr3054:"RXI Tests"/I01_AddLastTop
+items: temporary item	true	corpus-pr3054:"RXI Tests"/I11_TemporaryItem
+items: item name	unique	corpus-pr3054:"RXI Tests"/I01_AddLastTop
+items: item name	shared with another item or variable	NOT MEASURED not in the probe
+items: modify property	none	corpus-pr2717:"RMI Modify Added DataItems"/ModifyAddedDataItem_DemandAll_EveryTriggerKindRunsThroughBothExtensionsInObjectIdOrder
+items: modify property	RequestFilterFields	corpus-pr3054:"RXI Tests"/S02_RunModalNoPage
+items: modify property	another property	NOT MEASURED not in the probe
+items: modify has a trigger	true	corpus-pr3054:"RXI Tests"/I01_AddLastTop
+items: modify has a trigger	false	NOT MEASURED not in the probe
+items: Break or Skip	Break before the data item	corpus-pr3054:"RXI Tests"/I14_BreakBeforePre
+items: Break or Skip	Skip before the row	corpus-pr3054:"RXI Tests"/I12_SkipBeforeRow
+items: Break or Skip	Skip after the row	corpus-pr3054:"RXI Tests"/I13_SkipAfterRow
+items: Break or Skip	Break in a row trigger or Skip in a data item trigger	NOT MEASURED not in the probe
+items: DataItemLinkReference	none	corpus-pr3054:"RXI Tests"/I01_AddLastTop
+items: DataItemLinkReference	the data item above the parent	corpus-pr3054:"RXI Tests"/I22_LinkReferenceToGrandparent
+items: the item the consumer names	modified	corpus-pr3054:"RXI Tests"/I01_AddLastTop
+items: the item the consumer names	parent of an item of the consumer	corpus-pr3054:"RXI Tests"/I08_ConsumerNestsUnderItem
+items: the item the consumer names	beside an item of the consumer	corpus-pr3054:"RXI Tests"/I09_ConsumerBesideSiblingItem
+items: the item the consumer names	linked to by the item the consumer adds last in it	corpus-pr3054:"RXI Tests"/C5_LinkOwnerLower
+items: DataItemLinkReference	the parent, the item above it or the root, added at any place	corpus-pr3054:"RXI Tests"/B1_LinkNoForeignItem
+items: DataItemLinkReference	the same with use of another extension's item	corpus-pr3054:"RXI Tests"/B2_LinkWithForeignItem
+items: owner object id in the consumer app	lower	corpus-pr3054:"RXI Tests"/C1_ModifyOwnerLower
+items: owner object id in the consumer app	higher	NOT MEASURED BC does not compile it (AL0699)
+save from the page: requestpage section of the extension	none	corpus-pr3054:"RXI Page Tests"/A_LoNN
+save from the page: requestpage section of the extension	one of two	corpus-pr3054:"RXI Page Tests"/A_LoBN
+save from the page: requestpage section of the extension	both	corpus-pr3054:"RXI Page Tests"/A_LoBB
+save from the page: requestpage section of the extension	one extension, none	corpus-pr3054:"RXI Page Tests"/A_OneNoPage
+order: apps between a dependent and its dependencies	D's walk differs from app id order	corpus-pr3054:"RXI Tests"/D5_AboveXY_TopHighId
+order: apps between a dependent and its dependencies	D's walk equals it	corpus-pr3054:"RXI Tests"/D4_AboveNoX_YAfterA
+order: number of extending apps	2	corpus-pr3054:"RXI Tests"/D6_TwoLeavesOnly
+order: number of extending apps	3	corpus-pr3054:"RXI Tests"/D1_AboveXY_XFirst
+order: number of extending apps	4	corpus-pr3054:"RXI Tests"/K12_FourApps
+order: number of extending apps	6	corpus-pr3054:"RXI Tests"/K10_SixApps
+order: number of extending apps	9	corpus-pr3054:"RXI Tests"/K09F_NineApps

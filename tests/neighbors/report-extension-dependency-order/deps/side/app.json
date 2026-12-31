@@ -1,0 +1,30 @@
+{
+ "id": "5f1e2a10-0000-4000-8000-000000006105",
+ "name": "Report Ext Order side",
+ "publisher": "alrunner",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "application": "27.0.0.0",
+ "runtime": "15.0",
+ "target": "Cloud",
+ "dependencies": [
+  {
+   "id": "5f1e2a10-0000-4000-8000-000000006100",
+   "name": "Report Ext Order base",
+   "publisher": "alrunner",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "5f1e2a10-0000-4000-8000-000000006101",
+   "name": "Report Ext Order lib",
+   "publisher": "alrunner",
+   "version": "1.0.0.0"
+  }
+ ],
+ "idRanges": [
+  {
+   "from": 61780,
+   "to": 61789
+  }
+ ]
+}

@@ -626,6 +626,7 @@ impl Session {
                 // PW_RaisedEvents_ProcessingOnlyRuns `SubstituteReport(86147,Execute,in=-1)`).
                 let number = self.substitute_static(args.first(), 2, parameters.as_deref().unwrap_or(""))?;
                 let (inst, schema) = self.report_start_by_number(id, number.as_ref().or(args.first()))?;
+                self.admit_execute_by_id(schema.object, parameters.as_deref(), args.get(2))?;
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
@@ -861,9 +862,7 @@ impl Session {
         } else {
             self.report_schema(&inst)?
         };
-        if id != ids::REPORT_SAVEAS_2 {
-            self.admit_start(schema.object, Start::Other)?;
-        }
+        self.admit_start_by_number(id, schema.object)?;
         Ok((inst, schema))
     }
 
@@ -1589,8 +1588,7 @@ impl Session {
         // Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
         if shows_page {
             let closed = self.show_request_page(inst, schema, &run)?;
-            let modal = self.report.run_modal;
-            self.admit_start(schema.object, Start::PageClosed { modal, closed })?;
+            self.admit_page_closed(schema.object, closed)?;
             match closed {
                 RequestClosed::Cancel => return Ok(false),
                 // The handler's `SaveAsXml` ran the report there and then
@@ -1708,7 +1706,7 @@ impl Session {
                 return Ok(false);
             }
         }
-        // The base first, then the extensions in object id order (corpus reportextensiontrigger/
+        // The base first, then the extensions in their order (al-sema `lower/ext_order.rs`; corpus reportextensiontrigger/
         // corpus:"Probe Report Ext Base Members"/Extensions_ShareTheBaseReportsInstance_AndRunInObjectIdOrder, ADR-025).
         for k in 0..run.exts.len() {
             let (ext_inst, e) = &run.exts[k];
@@ -1820,7 +1818,7 @@ impl Session {
                     .push(al_builtins::filter::FieldFilter::new(own, range, LINK_GROUP));
             }
         }
-        // The `modify` blocks of the extensions that name this item, in object id order.
+        // The `modify` blocks of the extensions that name this item, in the extensions' order.
         let modifies: Vec<(usize, &ir::ReportExtModify)> = (0..run.exts.len())
             .filter_map(|k| {
                 run.ext_ir(k)
@@ -1833,9 +1831,9 @@ impl Session {
             })
             .collect();
         // `OnPreDataItem` of the base, with the extensions' OnBefore/OnAfterPreDataItem around it,
-        // each in object id order (corpus:"Probe Report Ext Base Members":
+        // each in the extensions' order (corpus:"Probe Report Ext Base Members":
         // "for every trigger the base runs first, then the extensions").
-        let mut no_rows = self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePre)?;
+        let mut no_rows = self.modify_triggers(run, &modifies, ModifyTrigger::BeforePre)?;
         if let Some(t) = item.on_pre {
             match self.report_trigger_call(object, t, owner.clone(), TrigKind::PreItem)? {
                 Some(Flow::Quit) => return Ok(true),
@@ -1843,7 +1841,7 @@ impl Session {
                 _ => {}
             }
         }
-        no_rows |= self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterPre)?;
+        no_rows |= self.modify_triggers(run, &modifies, ModifyTrigger::AfterPre)?;
         // A `ClearAll` in `OnPreDataItem` gave the item a fresh record, with no filters; the rows are read into that one
         // (corpus:"LT P135 ClearAll Report Tests"/P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
         rec = self.report_item_record(run, r)?;
@@ -1868,7 +1866,7 @@ impl Session {
             if run.dataset {
                 self.dataset_autocalc(run, r, &rec)?;
             }
-            self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforeRow)?;
+            let left = self.modify_triggers(run, &modifies, ModifyTrigger::BeforeRow)?;
             let mut flow = None;
             if let Some(t) = item.on_after_get {
                 flow = self.report_trigger_call(object, t, owner.clone(), TrigKind::Row)?;
@@ -1878,8 +1876,7 @@ impl Session {
                 Some(Flow::Break) => break 'rows,
                 _ => {}
             }
-            if flow.is_none() {
-                self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterRow)?;
+            if flow.is_none() && !(self.modify_triggers(run, &modifies, ModifyTrigger::AfterRow)? || left) {
                 if run.dataset {
                     self.dataset_begin(run, r, &rec)?;
                 }
@@ -1931,13 +1928,13 @@ impl Session {
         if let Some(before) = parent_uncarried {
             self.count_uncarried_row(run, before)?;
         }
-        self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePost)?;
+        self.modify_triggers(run, &modifies, ModifyTrigger::BeforePost)?;
         if let Some(t) = item.on_post {
             if self.report_trigger_call(object, t, owner.clone(), TrigKind::PostItem)? == Some(Flow::Quit) {
                 return Ok(true);
             }
         }
-        self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterPost)?;
+        self.modify_triggers(run, &modifies, ModifyTrigger::AfterPost)?;
         Ok(false)
     }
 }
@@ -1956,7 +1953,7 @@ pub(crate) struct Run {
     /// The report's object index.
     object: usize,
     base: Inst,
-    /// The instance and object index of each extension that changes the run, in object id order.
+    /// The instance and object index of each extension that changes the run, in the order they apply.
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
     pub(crate) dataset: bool,
@@ -2031,7 +2028,7 @@ impl Run {
     }
 }
 
-/// A report and the reportextensions that change it (in object id order), as IR: the tree of data items a run walks and
+/// A report and the reportextensions that change it (in the order they apply), as IR: the tree of data items a run walks and
 /// `Report.WordXmlPart` lists.
 pub(crate) struct ItemTree<'a> {
     report: &'a ir::Report,
@@ -2061,7 +2058,7 @@ impl<'a> ItemTree<'a> {
                     .map(ItemRef::Base),
             );
         }
-        // Each extension in object id order inserts next to its anchor, so the later extension ends
+        // Each extension in the order they apply inserts next to its anchor, so the later extension ends
         // nearest it (corpus reports/extensions/TestReportExtensionSamePlaceContracts.al:251:
         // `addfirst` G1 F1 F2, `addbefore` X1 X2 Y1 ChildA, `addafter` ChildA Z2 Z1).
         for k in 0..self.exts.len() {
@@ -2282,10 +2279,10 @@ impl Session {
         let mut output = SaveOutput::Dataset;
         // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
         let mut document_ready = false;
-        let plain_xml = dependency_items::plain_xml_save(&format, &parameters, record_ref, &target);
+        let save_shape = dependency_items::save_shape(&format, &parameters, record_ref, &target);
         let (inst, schema, quit) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
-            self.admit_start(inst.borrow().object as usize, Start::SaveVariable { plain_xml })?;
+            self.admit_start(inst.borrow().object as usize, Start::SaveVariable(save_shape))?;
             let schema = self.report_schema_started(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
             // false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
@@ -2299,7 +2296,7 @@ impl Session {
             (inst, schema, quit)
         } else {
             let (mut inst, mut schema) = self.report_start_by_number(id, args.first())?;
-            self.admit_start(schema.object, Start::SaveById { plain_xml })?;
+            self.admit_start(schema.object, Start::SaveById(save_shape))?;
             // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
             // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
@@ -2312,7 +2309,7 @@ impl Session {
             {
                 if let Some(n) = self.substitute_static(args.first(), 4, &parameters)? {
                     (inst, schema) = self.report_start_by_number(id, Some(&n))?;
-                    self.admit_start(schema.object, Start::SaveById { plain_xml })?;
+                    self.admit_start(schema.object, Start::SaveById(save_shape))?;
                 }
             }
             // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
@@ -2338,7 +2335,7 @@ impl Session {
                 let xml = Value::Text(parameters.to_string().into());
                 if let Some(new_id) = self.raise_substitute_save(&schema, xml)? {
                     let (i, s) = self.report_start_by_number(id, Some(&Value::Integer(new_id)))?;
-                    self.admit_start(s.object, Start::SaveById { plain_xml })?;
+                    self.admit_start(s.object, Start::SaveById(save_shape))?;
                     if !self.save_as_raises_events(&s, &format, &parameters, record_ref, &target, true) {
                         return unsupported(format!(
                             "SubstituteReport set report {new_id} \"{}\" for an Xml SaveAs: only a report with an RDLC layout \
@@ -3269,10 +3266,8 @@ impl Session {
         let engine = self.engine.clone();
         // The Labels block: the caption labels of the base report's IncludeCaption columns, data items in declaration order
         // (nested ones where they stand), then the labels it declares, then for an extension the caption labels of its columns in
-        // the order of its `add` blocks and then its labels; independent apps' extensions that each declare one label and no caption
-        // label: corpus:"RPT Order Rule Tests"/OrderRule_Labels (corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order,
+        // the order of its `add` blocks and then its labels (several extensions: `label_order`; corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order,
         // /Sq_TwoDataItems_ExtensionLabels_Order; corpus:"LT SM RptMrg Labels"; corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
-        // Two extensions adding captions or labels (order not pinned) are refused when the dataset is written.
         // (label, is a caption label): a caption label is written once, a declared one as often as it is declared.
         let mut labels: Vec<((String, String), bool)> = Vec::new();
         let push = |label: (String, String), labels: &mut Vec<((String, String), bool)>| {
@@ -3286,7 +3281,7 @@ impl Session {
             }
         }
         labels.extend(schema.report().labels.iter().cloned().map(|l| (l, false)));
-        let (mut contributing, mut one_label_each) = (0, schema.report().independent_extension_apps);
+        let (mut contributing, mut one_label_each) = (0, true);
         for &e in &schema.report().extensions {
             let Some(x) = engine.program.objects[e].report_ext.as_ref() else {
                 continue;
@@ -3302,12 +3297,9 @@ impl Session {
             labels.extend(x.labels.iter().cloned().map(|l| (l, false)));
         }
         let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");
-        if contributing > 1 && !one_label_each {
-            // Observable only in the written dataset (`Dataset::finish`).
-            ds.labels_unpinned = Some(
-                "a report with two extensions that add caption labels or labels (their order is not pinned)"
-                    .to_string(),
-            );
+        // Observable only in the written dataset (`Dataset::finish`).
+        if let Some(why) = label_order::unpinned(schema.report(), contributing, one_label_each) {
+            ds.labels_unpinned = Some(why);
         }
         for (label, caption) in labels {
             if !caption || !ds.labels.contains(&label) {
@@ -3599,6 +3591,7 @@ pub(crate) mod format_region;
 mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
+mod label_order;
 mod object_id;
 mod permission_gates;
 mod pre_rendering;

@@ -185,10 +185,10 @@ fn the_object_id_decides_not_the_file_order() {
 
 // Pinned by corpus:"Probe Report Ext Same Place" (bump 6): two items one
 // extension adds after the same anchor and two extensions adding last under one item are not refused.
-// Still refused until a probe pins them (ADR-025): extensions of different apps whose object ids go against the
-// dependency path (corpus:"LT Y64 Xapp Run Order" pins only ids that rise along it).
+// Extensions of different apps whose object ids go against the dependency path apply dependency first
+// (assumption `report-ext-independent-app-order`, corpus pull request 2134, DependencyPath_A2B2D1_DatasetAndTriggers).
 #[test]
-fn same_place_placements_are_accepted_and_cross_app_extensions_are_refused() {
+fn same_place_placements_and_cross_app_extensions_are_accepted() {
     let two_after = format!(
         "{PLACED_BASE}\nreportextension 69113 \"MR E\" extends \"MR Base\" {{ dataset {{ addafter(ChildA) {{ {} {} }} }} }}",
         item("Z1"),
@@ -211,7 +211,7 @@ fn same_place_placements_are_accepted_and_cross_app_extensions_are_refused() {
         "{PLACED_BASE}\nreportextension 69114 \"MR E1\" extends \"MR Base\" {{ trigger OnPreReport() begin end; }}\n//--app1\nreportextension 69113 \"MR E2\" extends \"MR Base\" {{ trigger OnPreReport() begin end; }}"
     );
     let r = reasons(&cross, 2);
-    assert!(r.iter().any(|x| x.contains("different apps")), "{r:?}");
+    assert!(!r.iter().any(|x| x.contains("different apps")), "{r:?}");
 }
 
 // corpus:"Test Extension Declared Events"/ReportExtEvent_SubscriberBoundToBaseReport_FiresOnceWithArgument pins an event a reportextension declares and raises: a subscriber

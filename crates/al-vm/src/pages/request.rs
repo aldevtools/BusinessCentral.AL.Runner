@@ -758,7 +758,8 @@ impl Session {
         schema: &crate::reports::Schema,
         (xml, output): (bool, Option<&crate::report_placeholder::SaveOutput>),
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
-        self.admit_start(object, crate::reports::dependency_items::Start::Other)?;
+        use crate::reports::dependency_items::Start;
+        self.admit_start(object, if xml { Start::SaveAsXmlFromPage } else { Start::Other })?;
         // On the instance `report_prepare` made for each, also one that adds nothing to the request page.
         let on_page: Vec<usize> = st.borrow().ext_instances.iter().map(|(e, _)| *e).collect();
         let ext = self.request_page_extensions(inst, &schema.report().extensions, &on_page);

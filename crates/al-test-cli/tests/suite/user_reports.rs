@@ -3722,14 +3722,6 @@ fn report_extension_refuses_unmeasured_parent_references() {
     let fixture = include_str!("../fixtures/report-added-item-parent-link.al");
     for (shape, source, refusal) in [
         (
-            "grandparent",
-            fixture.replace(
-                "DataItemLinkReference = AddedHeader;",
-                "DataItemLinkReference = Header;",
-            ),
-            "DataItemLinkReference",
-        ),
-        (
             "sibling",
             fixture.replace("DataItemLinkReference = Header;", "DataItemLinkReference = Line;"),
             "DataItemLinkReference",
@@ -3743,23 +3735,6 @@ fn report_extension_refuses_unmeasured_parent_references() {
             "no link",
             fixture.replacen("DataItemLink = ParentId = field(Id);", "", 1),
             "DataItemLinkReference",
-        ),
-        // The pin adds the item with addbefore of a base sibling (corpus:reportextension:"RPT Parent Link Extension"): the other
-        // anchors that name the same parent are not measured.
-        (
-            "addlast",
-            fixture.replace("addbefore(Line)", "addlast(Header)"),
-            "DataItemLinkReference on an item added",
-        ),
-        (
-            "addfirst",
-            fixture.replace("addbefore(Line)", "addfirst(Header)"),
-            "DataItemLinkReference on an item added",
-        ),
-        (
-            "addafter",
-            fixture.replace("addbefore(Line)", "addafter(Line)"),
-            "DataItemLinkReference on an item added",
         ),
     ] {
         let outcomes = run_with_deps(&[], &source);
@@ -4785,35 +4760,112 @@ fn measured_report_extension_targets_dependency_data_items() {
     }
 }
 
+/// The trace and the dataset of the fixture test codeunit with `call` in place of its static SaveAs to XML.
+fn dependency_report_call(test: &str, call: &str) -> String {
+    test.replace(
+        "Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Xml, Output);",
+        call,
+    )
+    .replace(
+        "        Number: Integer;",
+        "        Number: Integer; Ref: RecordRef; ReportVariable: Report \"Cross Report Base\";",
+    )
+}
+
+/// Starts BC answers as the static SaveAs to XML: by id with a RecordRef (corpus-pr3054:"RXI Tests"/S14_SaveAsWithRecordRef),
+/// SaveAs of a variable (S01_SaveAsOfVariable), and Run and RunModal by id without the request page, which run the same
+/// triggers and write no dataset (S04_StaticRunModalNoPage, S05_StaticRunNoPage, a ProcessingOnly report as theirs).
+#[test]
+fn dependency_report_extension_runs_measured_entry_points() {
+    let base = include_str!("../fixtures/cross-app-report-items-base.al");
+    let processing = base.replace("ProcessingOnly = false;", "ProcessingOnly = true;");
+    let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
+    let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
+    let test = include_str!("../fixtures/cross-app-report-items-tests.al");
+    let no_dataset = test.replace(
+        "not Xml.Contains('<Column name=\"DependentNo\">2</Column>')",
+        "Xml <> ''",
+    );
+    for (base, test, call) in [
+        (
+            base,
+            test,
+            "Ref.Open(50850); Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Xml, Output, Ref);",
+        ),
+        (base, test, "ReportVariable.SaveAs('', ReportFormat::Xml, Output);"),
+        (
+            &processing,
+            &no_dataset,
+            "Report.Run(Report::\"Cross Report Base\", false);",
+        ),
+        (
+            &processing,
+            &no_dataset,
+            "Report.RunModal(Report::\"Cross Report Base\", false);",
+        ),
+    ] {
+        let src = dependency_report_call(test, call);
+        all_pass(dependency_report_graph(
+            &[(base, &[]), (owner, &[0]), (consumer, &[0, 1]), (&src, &[0, 1, 2])],
+            0,
+        ));
+    }
+}
+
 #[test]
 fn dependency_report_extension_refuses_unmeasured_entry_points() {
     let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
     let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
     let test = include_str!("../fixtures/cross-app-report-items-tests.al");
-    let xml = "Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Xml, Output);";
     for call in [
-        "Report.Run(Report::\"Cross Report Base\", false);",
-        "Report.RunModal(Report::\"Cross Report Base\", false);",
-        "Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Xml, Output, Ref);",
         "Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Word, Output);",
         "Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Excel, Output);",
         "Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Html, Output);",
-        "ReportVariable.SaveAs('', ReportFormat::Xml, Output);",
         "Report.RunRequestPage(Report::\"Cross Report Base\");",
         "Report.SaveAsXml(Report::\"Cross Report Base\", 'unused.xml');",
         "Report.WordXmlPart(Report::\"Cross Report Base\");",
         "Report.SaveAs(Report::\"Cross Report Base\", 'params', ReportFormat::Xml, Output);",
         "Report.SaveAs(Report::\"Cross Report Base\", '', ReportFormat::Pdf, Output);",
     ] {
-        let src = test.replace(xml, call).replace(
-            "        Number: Integer;",
-            "        Number: Integer; Ref: RecordRef; ReportVariable: Report \"Cross Report Base\";",
-        );
-        let outcomes = dependency_report_outcomes(owner, consumer, &src);
+        let outcomes = dependency_report_outcomes(owner, consumer, &dependency_report_call(test, call));
         assert!(
-            matches!(&outcomes[0].1, Outcome::NotRun(why) if why.contains("dependency report data items") || (call.contains("SaveAsXml") && why.to_ascii_lowercase().contains("saveasxml"))),
+            matches!(&outcomes[0].1, Outcome::NotRun(why) if why.contains("uses a data item of another extension") || (call.contains("SaveAsXml") && why.contains("SaveAsXml"))),
             "{call}: {outcomes:?}"
         );
+    }
+}
+
+const DEPENDENCY_TRACE: &str = "owner=2|dependent=2|before|footer|after=2|";
+
+/// Data items and triggers a consumer places at another extension's items, each with the trace BC gives:
+/// corpus-pr3054:"RXI Tests"/I07_NestedInOwnersItem (`modify` and `add` of a nested item), I10_ConsumerBesideLastItem
+/// (`addbefore` of the owner's top item) and I08_ConsumerNestsUnderItem (`addfirst` into it).
+#[test]
+fn dependency_report_extension_runs_measured_targets() {
+    let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
+    let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
+    let test = include_str!("../fixtures/cross-app-report-items-tests.al");
+    for (from, to, trace) in [
+        (
+            "modify(AddedRow)",
+            "modify(FooterRow)",
+            "owner=2|before|footer|dependent=2|after=2|",
+        ),
+        ("add(AddedRow)", "add(FooterRow)", DEPENDENCY_TRACE),
+        (
+            "addbefore(FooterRow)",
+            "addbefore(AddedRow)",
+            "before|owner=2|dependent=2|footer|after=2|",
+        ),
+        ("addbefore(FooterRow)", "addfirst(AddedRow)", DEPENDENCY_TRACE),
+        ("addafter(FooterRow)", "addlast(AddedRow)", DEPENDENCY_TRACE),
+    ] {
+        let changed = consumer.replace(from, to);
+        all_pass(dependency_report_outcomes(
+            owner,
+            &changed,
+            &test.replace(DEPENDENCY_TRACE, trace),
+        ));
     }
 }
 
@@ -4822,25 +4874,12 @@ fn dependency_report_extension_refuses_unmeasured_targets() {
     let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
     let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
     let test = include_str!("../fixtures/cross-app-report-items-tests.al");
-    for (from, to, refusal) in [
-        ("modify(AddedRow)", "modify(FooterRow)", "modify(FooterRow)"),
-        ("add(AddedRow)", "add(FooterRow)", "add("),
-        ("addbefore(FooterRow)", "addbefore(AddedRow)", "add"),
-        ("addbefore(FooterRow)", "addfirst(AddedRow)", "add"),
-        ("addafter(FooterRow)", "addlast(AddedRow)", "add"),
-        (
-            "DataItemLinkReference = AddedRow",
-            "DataItemLinkReference = BaseRow",
-            "DataItemLinkReference",
-        ),
-    ] {
-        let changed = consumer.replace(from, to);
-        let outcomes = dependency_report_outcomes(owner, &changed, test);
-        assert!(
-            matches!(&outcomes[0].1, Outcome::NotRun(why) if why.contains(refusal)),
-            "{from}: {outcomes:?}"
-        );
-    }
+    let changed = consumer.replace("DataItemLinkReference = AddedRow", "DataItemLinkReference = BaseRow");
+    let outcomes = dependency_report_outcomes(owner, &changed, test);
+    assert!(
+        matches!(&outcomes[0].1, Outcome::NotRun(why) if why.contains("DataItemLinkReference")),
+        "{outcomes:?}"
+    );
 }
 
 #[test]
@@ -4868,18 +4907,22 @@ fn dependency_report_extension_without_foreign_references_can_run_normally() {
 }
 
 #[test]
-fn dependency_report_extension_refuses_unmeasured_owners_and_modifications() {
+fn dependency_report_extension_runs_measured_owners_and_modifications() {
     let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
     let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al").replace("50880", "50891");
     let test = include_str!("../fixtures/cross-app-report-items-tests.al");
-    for (owner, consumer) in [
-        (
-            owner.replace("DataItemTableView = where(Number = const(2));", "UseTemporary = true;"),
-            consumer.clone(),
-        ),
+    let temporary = owner
+        .replace("DataItemTableView = where(Number = const(2));", "UseTemporary = true;")
+        .replace(
+            "column(AddedNo; Number) { }",
+            "column(AddedNo; Number) { } trigger OnPreDataItem() begin AddedRow.Number := 2; AddedRow.Insert(); end;",
+        );
+    for (owner, consumer, trace) in [
+        (temporary, consumer.clone(), DEPENDENCY_TRACE),
         (
             owner.to_string(),
             consumer.replace("OnAfterAfterGetRecord", "OnBeforeAfterGetRecord"),
+            "dependent=2|owner=2|before|footer|after=2|",
         ),
         (
             owner.to_string(),
@@ -4887,26 +4930,28 @@ fn dependency_report_extension_refuses_unmeasured_owners_and_modifications() {
                 "trigger OnAfterAfterGetRecord",
                 "RequestFilterFields = Number; trigger OnAfterAfterGetRecord",
             ),
+            DEPENDENCY_TRACE,
         ),
         (
             owner.to_string(),
             format!(
                 "{consumer} reportextension 50892 Third extends \"Cross Report Base\" {{ dataset {{ add(BaseRow) {{ column(ThirdNo; Number) {{ }} }} }} }}"
             ),
+            DEPENDENCY_TRACE,
         ),
     ] {
-        // Remove the reference in the trigger and column expressions so the refusal is about the dataset shape.
-        let consumer = consumer.replace("AddedRow.Number", "2");
-        let outcomes = dependency_report_outcomes(&owner, &consumer, test);
-        assert!(matches!(&outcomes[0].1, Outcome::NotRun(_)), "{outcomes:?}");
+        all_pass(dependency_report_outcomes(
+            &owner,
+            &consumer,
+            &test.replace(DEPENDENCY_TRACE, trace),
+        ));
     }
 }
 
 /// Shapes next to the pinned ones (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem) that the corpus does not
-/// measure: a consumer modify without the one OnAfterAfterGetRecord trigger (corpus:reportextension:"RPT Dependency Uses Added Rows"),
-/// an owner item added with addfirst instead of addlast (corpus:reportextension:"RPT Dependency Adds Rows"), an
-/// addafter item without DataItemLinkReference (the pinned one has it, corpus:reportextension:"RPT Dependency Uses Added Rows"), and a
-/// consumer variable named like an owner item. Each refuses, in both extension ID orders.
+/// measure: a consumer modify without a trigger, an addafter item with a DataItemLink and no DataItemLinkReference (the
+/// pinned one has it, corpus:reportextension:"RPT Dependency Uses Added Rows"), and a consumer variable named like an owner
+/// item. Each refuses, in both extension ID orders.
 #[test]
 fn dependency_report_extension_refuses_unmeasured_neighbors() {
     let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
@@ -4930,23 +4975,9 @@ fn dependency_report_extension_refuses_unmeasured_neighbors() {
             test.replace("dependent=2|", ""),
         ),
         (
-            "owner addfirst",
-            owner.replace("addlast(BaseRow)", "addfirst(BaseRow)"),
-            consumer.to_string(),
-            test.to_string(),
-        ),
-        (
             "addafter without DataItemLinkReference",
             owner.to_string(),
             consumer.replace("                DataItemLinkReference = AddedRow;\n", ""),
-            test.to_string(),
-        ),
-        (
-            "addafter without a link",
-            owner.to_string(),
-            consumer
-                .replace("                DataItemLinkReference = AddedRow;\n", "")
-                .replace("                DataItemLink = Number = field(Number);\n", ""),
             test.to_string(),
         ),
         (
@@ -4963,10 +4994,35 @@ fn dependency_report_extension_refuses_unmeasured_neighbors() {
     }
 }
 
-/// A consumer whose app reaches the owner's app only through another app keeps main's refusal: the pinned consumer
-/// depends on the owner directly (al-language-xapp-c's app.json).
+/// Shapes BC answers: the owner's item added with addfirst (corpus-pr3054:"RXI Tests"/I06_AddFirstNested), and an addafter
+/// item without any link, which reads every row (I09_ConsumerBesideSiblingItem). Both extension ID orders.
 #[test]
-fn dependency_report_extension_refuses_an_indirect_owner() {
+fn dependency_report_extension_runs_measured_neighbors() {
+    let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
+    let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
+    let test = include_str!("../fixtures/cross-app-report-items-tests.al");
+    let unlinked = consumer
+        .replace("                DataItemLinkReference = AddedRow;\n", "")
+        .replace("                DataItemLink = Number = field(Number);\n", "");
+    let every_row = test.replace("after=2|", "after=1|after=2|after=3|after=4|");
+    for (owner, consumer, test) in [
+        (
+            owner.replace("addlast(BaseRow)", "addfirst(BaseRow)"),
+            consumer.to_string(),
+            test.to_string(),
+        ),
+        (owner.to_string(), unlinked, every_row),
+    ] {
+        for consumer in [consumer.clone(), consumer.replace("50880", "50891")] {
+            all_pass(dependency_report_outcomes(&owner, &consumer, &test));
+        }
+    }
+}
+
+/// A consumer whose app reaches the owner's app only through another app uses its items too
+/// (corpus-pr3054:"RXI Tests"/I19_TransitiveOwner).
+#[test]
+fn dependency_report_extension_runs_with_an_indirect_owner() {
     let base = include_str!("../fixtures/cross-app-report-items-base.al");
     let owner = include_str!("../fixtures/cross-app-report-items-alpha.al");
     let consumer = include_str!("../fixtures/cross-app-report-items-leaf.al");
@@ -4983,7 +5039,7 @@ fn dependency_report_extension_refuses_an_indirect_owner() {
             ],
             0,
         );
-        assert!(matches!(&outcomes[0].1, Outcome::NotRun(_)), "{outcomes:?}");
+        all_pass(outcomes);
     }
 }
 

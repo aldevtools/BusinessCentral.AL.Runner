@@ -257,25 +257,51 @@ fn a_holder_app_applies_first_then_the_independent_dependents() {
         hits,
         vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
     );
+    // Both dependents' ids below the holder's, the ids of corpus pull request 2134 (DependencyPath_A2B2D1_*).
     let b = ext(62920, "B1");
-    let o = run_named(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
-    assert!(
-        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
-        "{o:?}"
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+    assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)]);
+    assert_eq!(
+        hits,
+        vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
     );
 }
 
-#[test]
-fn apps_with_a_path_and_ids_against_it_stay_refused() {
-    let a = BASE.to_string();
-    // The dependent app's extension has the lower id.
-    let b = ext(62940, "B");
-    let m = format!("{}{TEST}", ext(62930, "M"));
-    let o = run(&[(&a, &[]), (&b, &[0]), (&m, &[0, 1])]);
-    assert!(
-        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
-        "{o:?}"
+/// [`TEST`] for the extensions tagged `tags`, in that order.
+fn test_for(tags: &[&str]) -> String {
+    let each = |trigger: &str| tags.iter().map(|t| format!("{t}:{trigger};")).collect::<String>();
+    let expected = format!(
+        "{}base:predataitem;base:aftergetrecord;{}",
+        each("beforepredataitem"),
+        each("afteraftergetrecord")
     );
+    let start = TEST.find("if Got <> '").unwrap() + "if Got <> '".len();
+    let end = start + TEST[start..].find('\'').unwrap();
+    format!("{}{expected}{}", &TEST[..start], &TEST[end..])
+}
+
+/// Apps on one dependency path apply dependency first, whatever the object ids (corpus pull request 2134,
+/// DependencyPath_A2B2D1_*, a flagged pass).
+#[test]
+fn apps_with_a_path_and_ids_against_it_run_in_dependency_order() {
+    let names: Vec<String> = ["app0", "app1", "app2"].iter().map(|n| n.to_string()).collect();
+    let marked = vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])];
+    let pass = vec![("Run".to_string(), Outcome::Pass)];
+    // Two apps.
+    let b = ext(62940, "B");
+    let m = format!("{}{}", ext(62930, "M"), test_for(&["B", "M"]));
+    let (o, hits) = run_marked(&[(BASE, &[]), (&b, &[0]), (&m, &[0, 1])], &names);
+    assert_eq!((o, hits), (pass.clone(), marked.clone()));
+    // Three apps.
+    let a = format!("{BASE}{}", ext(62950, "A"));
+    let m = format!("{}{}", ext(62930, "M"), test_for(&["A", "B", "M"]));
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0, 1])], &names);
+    assert_eq!((o, hits), (pass.clone(), marked.clone()));
+    // Two extensions of one app around one of its dependent.
+    let a = format!("{BASE}{}{}", ext(62910, "A"), ext(62930, "M"));
+    let b = format!("{}{}", ext(62920, "B"), test_for(&["A", "M", "B"]));
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0])], &names[..2]);
+    assert_eq!((o, hits), (pass, marked));
 }
 
 /// A table that declares a global variable of the report, as Base Application's General Ledger Setup declares one of
@@ -338,37 +364,30 @@ codeunit 62990 T
 /// The reason `ext_order.rs` refuses the order of the extensions for.
 const ORDER_REASON: &str = "their order across apps is not pinned";
 
-/// Runs [`user_tests`] for `user` against "XO Report" with the extensions of [`a_refused_order_refuses_running_the_report_not_declaring_it`]
-/// and asserts that only running the report is refused, for the order.
-fn assert_only_the_run_is_refused(user: &str) {
+/// Runs the tests of `user` with extensions of four apps: `a` holds one, B and D depend on it alone, C depends on it and on B,
+/// so only some of the other apps have a path.
+fn run_partly_ordered(a: &str, ext: fn(u32, &str) -> String, user: &str) -> Vec<(String, Outcome)> {
+    let (b, d, c) = (ext(62940, "B"), ext(62945, "D"), ext(62935, "C"));
+    run(&[(a, &[]), (&b, &[0]), (&d, &[0]), (&c, &[0, 1]), (user, &[0, 1, 2, 3])])
+}
+
+/// A report whose extensions come from apps of which only some have a dependency path runs (corpus-pr3054:"RXI Tests" O1
+/// and O6), and an object that holds a variable of it (a table, a codeunit's local and global) runs its other code.
+#[test]
+fn a_report_extended_by_apps_of_which_only_some_have_a_path_runs() {
     let a = format!("{BASE}{HOLDER}{USERS}{}", ext(62950, "A"));
-    let b = ext(62940, "B");
-    let o = run(&[(&a, &[]), (&b, &[0]), (&user_tests(user), &[0, 1])]);
-    assert!(
-        matches!(&o[..], [(first, Outcome::Pass), (second, Outcome::NotRun(why))]
-            if first == "OtherCodeRuns" && second == "RunningTheReport" && why.contains(ORDER_REASON)),
-        "{o:?}"
-    );
-}
-
-/// The order of the extensions matters only when the report runs: a variable of the report is no reason to refuse the
-/// other code of the object that declares it. The shape of Base Application's own reportextension 99000786 "Mfg. Adjust Add.
-/// Rep. Currency" and one of a dependent app with a lower object id: ids against the dependency order, refused.
-#[test]
-fn a_refused_order_refuses_running_the_report_not_declaring_it() {
-    assert_only_the_run_is_refused(r#"Record "XO Holder""#);
-}
-
-/// A local variable of the report refuses neither the procedure that declares it nor the other procedures of its object.
-#[test]
-fn a_refused_order_does_not_refuse_a_procedure_with_a_local_variable_of_the_report() {
-    assert_only_the_run_is_refused(r#"Codeunit "XO Local User""#);
-}
-
-/// A codeunit's global of the report does not refuse the codeunit's other procedures.
-#[test]
-fn a_refused_order_does_not_refuse_a_codeunit_with_a_global_of_the_report() {
-    assert_only_the_run_is_refused(r#"Codeunit "XO Global User""#);
+    for user in [
+        r#"Record "XO Holder""#,
+        r#"Codeunit "XO Local User""#,
+        r#"Codeunit "XO Global User""#,
+    ] {
+        let o = run_partly_ordered(&a, ext, &user_tests(user));
+        assert!(
+            matches!(&o[..], [(first, Outcome::Pass), (second, Outcome::Pass)]
+                if first == "OtherCodeRuns" && second == "RunningTheReport"),
+            "{user}: {o:?}"
+        );
+    }
 }
 
 /// A report with a reason of its own besides the order: `MaxIteration = 0` (al-sema `reports.rs` admits a positive number).
@@ -397,12 +416,7 @@ fn refused_ext(id: u32, tag: &str) -> String {
 #[test]
 fn a_refused_order_and_a_reason_of_its_own_refuse_the_variable_for_that_reason() {
     let a = format!("{BASE}{REFUSED_REPORT}{}", refused_ext(62950, "A"));
-    let b = refused_ext(62940, "B");
-    let o = run(&[
-        (&a, &[]),
-        (&b, &[0]),
-        (&user_tests(r#"Codeunit "XO Refused User""#), &[0, 1]),
-    ]);
+    let o = run_partly_ordered(&a, refused_ext, &user_tests(r#"Codeunit "XO Refused User""#));
     assert!(
         matches!(&o[..], [(_, Outcome::NotRun(first)), (_, Outcome::NotRun(second))]
             if [first, second].iter().all(|w| w.contains("maxiteration") && !w.contains(ORDER_REASON))),
@@ -459,8 +473,7 @@ codeunit 62990 T
 #[test]
 fn a_procedure_call_refuses_the_request_page_oninit_extensions_add_in_a_refused_order() {
     let a = format!("{BASE}{INIT_REPORT}{}", init_ext(62950, "A"));
-    let b = init_ext(62940, "B");
-    let o = run(&[(&a, &[]), (&b, &[0]), (TEST_INIT, &[0, 1])]);
+    let o = run_partly_ordered(&a, init_ext, TEST_INIT);
     assert!(
         matches!(&o[..], [(_, Outcome::NotRun(why))]
             if why.contains("OnInit a reportextension adds") && why.contains("first uses")),
@@ -528,4 +541,147 @@ fn only_one_extension_per_independent_app_carries_the_independent_apps_bit() {
         (&d, &[0]),
         (TEST, &[0])
     ]));
+}
+
+const LABEL_REPORT: &str = r#"
+table 62980 "XL Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { } } }
+report 62981 "XL Report" { dataset { dataitem(Row; "XL Row") { column(Id; Id) { } } } }
+"#;
+
+fn labelled(id: u32, tag: &str) -> String {
+    format!("reportextension {id} \"XL Ext {tag}\" extends \"XL Report\" {{ labels {{ {tag}Label = '{tag}'; }} }}\n")
+}
+
+/// Saves "XL Report" as XML and errors unless the labels of `tags` come in that order.
+fn label_test(tags: &[&str]) -> String {
+    let checks: String = tags
+        .windows(2)
+        .map(|w| {
+            format!(
+                "if (StrPos(Xml, '{0}Label') = 0) or (StrPos(Xml, '{1}Label') <= StrPos(Xml, '{0}Label')) then Error(Xml);\n",
+                w[0], w[1]
+            )
+        })
+        .collect();
+    format!(
+        "codeunit 62982 T {{ Subtype = Test; [Test] procedure Run()
+    var Buffer: Record \"XL Row\" temporary; Output: OutStream; Input: InStream; Line: Text; Xml: Text;
+    begin
+        Buffer.Data.CreateOutStream(Output);
+        Report.SaveAs(Report::\"XL Report\", '', ReportFormat::Xml, Output);
+        Buffer.Data.CreateInStream(Input);
+        while not Input.EOS do begin Input.ReadText(Line); Xml += Line; end;
+        {checks}
+    end; }}"
+    )
+}
+
+/// Labels follow the order of the extensions, however many apps a path holds (corpus pull request 2134,
+/// DependencyPath_A2B2D1_Labels: two labels of one app in object id order, then the apps that depend on it).
+#[test]
+fn labels_follow_the_order_of_the_extensions_for_any_number_of_apps_on_a_path() {
+    let marked = vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])];
+    let pass = vec![("Run".to_string(), Outcome::Pass)];
+    let names: Vec<String> = ["app0", "app1", "app2"].iter().map(|n| n.to_string()).collect();
+    // One app, two extensions.
+    let one = format!(
+        "{LABEL_REPORT}{}{}{}",
+        labelled(62984, "Second"),
+        labelled(62983, "First"),
+        label_test(&["First", "Second"])
+    );
+    let (o, hits) = run_marked(&[(&one, &[])], &names[..1]);
+    assert_eq!((o, hits), (pass.clone(), marked.clone()));
+    // Three apps on one path, ids falling along it.
+    let a = format!("{LABEL_REPORT}{}", labelled(62985, "A"));
+    let b = labelled(62984, "B");
+    let c = format!("{}{}", labelled(62983, "C"), label_test(&["A", "B", "C"]));
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&c, &[0, 1])], &names);
+    assert_eq!((o, hits), (pass, marked));
+}
+
+/// An extension of "XO Report" with a trigger in each of the three phases.
+fn phased_ext(id: u32, tag: &str) -> String {
+    format!(
+        r#"
+reportextension {id} "XO Ext {tag}" extends "XO Report"
+{{
+    dataset
+    {{
+        modify(Row)
+        {{
+            trigger OnAfterAfterGetRecord() var Log: Codeunit "XO Log"; begin Log.Add('{tag}:row'); end;
+        }}
+    }}
+    trigger OnPreReport() var Log: Codeunit "XO Log"; begin Log.Add('{tag}:pre'); end;
+    trigger OnPostReport() var Log: Codeunit "XO Log"; begin Log.Add('{tag}:post'); end;
+}}"#
+    )
+}
+
+/// Runs "XO Report" with one app per entry of `apps` (its tag, the indexes of the apps it depends on besides the base app, and
+/// whether it extends the report), the apps in app id order, and asserts that each trigger phase runs in `order`.
+fn assert_app_order(apps: &[(&str, &[usize], bool)], order: &[&str]) {
+    let base = apps.len();
+    let each = |phase: &str| order.iter().map(|t| format!("{t}:{phase};")).collect::<String>();
+    let expected = format!(
+        "{}base:predataitem;base:aftergetrecord;{}{}",
+        each("pre"),
+        each("row"),
+        each("post")
+    );
+    let start = TEST.find("if Got <> '").unwrap() + "if Got <> '".len();
+    let end = start + TEST[start..].find('\'').unwrap();
+    let test = format!("{}{expected}{}", &TEST[..start], &TEST[end..]);
+    let mut sources: Vec<(String, Vec<usize>)> = apps
+        .iter()
+        .enumerate()
+        .map(|(i, &(tag, deps, extends))| {
+            let source = if extends {
+                phased_ext(62910 + i as u32, tag)
+            } else {
+                String::new()
+            };
+            (source, deps.iter().copied().chain([base]).collect())
+        })
+        .collect();
+    sources.push((BASE.to_string(), Vec::new()));
+    sources.push((test, (0..=base).collect()));
+    let sources: Vec<(&str, &[usize])> = sources.iter().map(|(s, d)| (s.as_str(), &d[..])).collect();
+    let names: Vec<String> = (0..sources.len()).map(|i| format!("app{i}")).collect();
+    let (o, hits) = run_marked(&sources, &names);
+    assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)], "{order:?}");
+    assert_eq!(
+        hits,
+        vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
+    );
+}
+
+/// Four and more extending apps, partly on paths: the extending apps and the apps they depend on are walked by app id,
+/// dependencies first, each once (corpus pull request 3054, BC cells measured locally on the 28 series, minor 5). In the
+/// chain k1 > k2 > k3 > k4, k3 extends nothing and reaches k4 before the unrelated u40. The second shape: the fourth
+/// extending app d4 depends on c, which extends too, and on a and b through apps that do not.
+#[test]
+fn the_order_of_any_number_of_extending_apps_walks_the_apps_they_depend_on() {
+    assert_app_order(
+        &[
+            ("k3", &[3], false),
+            ("u40", &[], true),
+            ("k2", &[0], true),
+            ("k4", &[], true),
+            ("k1", &[2], true),
+        ],
+        &["k4", "u40", "k2", "k1"],
+    );
+    assert_app_order(
+        &[
+            ("xx", &[4], false),
+            ("c", &[], true),
+            ("yy", &[3], false),
+            ("b", &[], true),
+            ("a", &[], true),
+            ("d4", &[2, 1, 0], true),
+        ],
+        &["a", "c", "b", "d4"],
+    );
 }

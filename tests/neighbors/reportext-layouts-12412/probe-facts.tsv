@@ -1,0 +1,104 @@
+# axis	value	cell
+# "layout": which layouts the base report has (al-ir report_layouts). "save": a save from the request page handler.
+preview mix: rendering layout of an extension next to an extension layout property	none	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
+layout: extension layout properties	RDLC and Word	corpus-pr3053:"XLP Layout Property Tests"/NoBaseLayout_ExtRdlcAndWord_IsRdlcReport
+layout: extension layout properties	RDLC and Excel	corpus-pr3053:"XLP Layout Property Tests"/NoBaseLayout_ExtRdlcAndExcel_IsRdlcReport
+layout: extension layout properties	Word and Excel	corpus-pr3053:"XLP Layout Property Tests"/NoBaseLayout_ExtWordAndExcel_HasNoLayout
+layout: extension layout properties	Word rendering section	corpus-pr3053:"XLP Layout Property Tests"/ExtensionRenderingWord_RdlcReportHasNoLayout
+layout: base declaration	none	corpus-pr3053:"XLP Layout Property Tests"/NoBaseLayout_ExtRdlcAndWord_IsRdlcReport
+layout: base declaration	Word property	corpus-pr3053:"XLP Layout Property Tests"/BaseWord_ExtRdlc_IsRdlcReport
+layout: base declaration	Excel property	corpus-pr3053:"XLP Layout Property Tests"/BaseExcelProperty_ExtRdlc_IsRdlcReport
+layout: base declaration	DefaultLayout Word	corpus-pr3053:"XLP Layout Property Tests"/BaseDefaultLayoutWord_ExtRdlc_StaysWord
+layout: base declaration	rendering default Word	corpus-pr3053:"XLP Layout Property Tests"/BaseRenderingWord_ExtRdlc_StaysWord
+layout: base declaration	rendering default Excel	corpus-pr3053:"XLP Layout Property Tests"/BaseRenderingExcel_ExtRdlcAndWord_StaysExcel
+layout: base DefaultLayout	Word	corpus-pr3053:"XLP Layout Property Tests"/BaseDefaultLayoutWord_ExtRdlc_StaysWord
+layout: base DefaultLayout	Excel	NOT MEASURED a run that renders stays refused
+layout: ProcessingOnly	true	corpus-pr3053:"XLP Layout Property Tests"/ProcessingOnly_ExtLayoutsChangeNothing
+layout: ProcessingOnly	false	corpus-pr3053:"XLP Layout Property Tests"/BaseWord_ExtRdlc_IsRdlcReport
+layout: rendering section without DefaultRenderingLayout	present	NOT MEASURED does not compile
+save: extension layout property	none	corpus-pr3053:"XLP Request Page Tests"/RequestPage_ExtensionWithoutALayout_ItsColumnsDataItemAndTriggersRun
+save: extension layout property	RDLC	corpus-pr3053:"XLP Request Page Tests"/RequestPage_ExtRdlcOnly_EverySaveRuns
+save: extension layout property	Word	corpus-pr3053:"XLP Request Page Tests"/RequestPage_ExtWordOnly_OnlyXmlRuns
+save: extension on the request page	no	corpus-pr3053:"XLP Request Page Tests"/RequestPage_ExtensionWithoutALayout_ItsColumnsDataItemAndTriggersRun
+save: extension on the request page	yes	corpus-pr3053:"XLP Request Page Tests"/RequestPage_TwoExtensionsWithoutALayout_OneAddsAField_TriggersOfBothRun
+save: extension content	column, data item and triggers	corpus-pr3053:"XLP Request Page Tests"/RequestPage_ExtensionWithoutALayout_ItsColumnsDataItemAndTriggersRun
+save: extension content	triggers only	corpus-pr3053:"XLP Request Page Tests"/RequestPage_TwoExtensionsWithoutALayout_OneAddsAField_TriggersOfBothRun
+save: variable stored before RunModal	yes	corpus-pr3053:"XLP Request Page Tests"/RequestPage_ExtensionVariableSetBeforeRunModal_IsSeenByItsTrigger
+save: variable stored before RunModal	no	corpus-pr3053:"XLP Request Page Tests"/RequestPage_ExtensionWithoutALayout_ItsColumnsDataItemAndTriggersRun
+save: number of extensions	1	corpus-pr3053:"XLP Request Page Tests"/RequestPage_ExtensionWithoutALayout_ItsColumnsDataItemAndTriggersRun
+save: number of extensions	2	corpus-pr3053:"XLP Request Page Tests"/RequestPage_TwoExtensionsWithoutALayout_OneAddsAField_TriggersOfBothRun
+app of the report	Base Application	NOT MEASURED in the corpus; seven Base Application reports on a local BC
+preview: default layout	none	corpus-pr3053:"XLP Preview Tests"/NoLayout_PreviewIsHidden
+preview: default layout	own RDLC property	corpus-pr3053:"XLP Preview Tests"/OwnRdlc_PreviewIsShown
+preview: default layout	own Word property	corpus-pr3053:"XLP Preview Tests"/OwnWord_PreviewIsHidden
+preview: default layout	own RDLC rendering default	corpus-pr3053:"XLP Preview Tests"/OwnRenderingRdlc_PreviewIsShown
+preview: default layout	own Excel rendering default	corpus-pr3053:"XLP Preview Tests"/OwnRenderingExcel_PreviewIsHidden
+preview: default layout	extension RDLC	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
+preview: default layout	extension Word	corpus-pr3053:"XLP Preview Tests"/ExtWord_PreviewIsHidden
+preview: default layout	extension Excel rendering	corpus-pr3053:"XLP Preview Tests"/ExtRenderingExcel_PreviewIsHidden
+preview: default layout	extension Word rendering without a property	corpus-pr3053:"XLP Preview Tests"/ExtRenderingWord_PreviewIsHidden
+preview: default layout	extension RDLC rendering without a property	corpus-pr3053:"XLP Preview Tests"/ExtRenderingRdlc_PreviewIsShown
+preview: default layout	own RDLC + extension Word rendering	corpus-pr3053:"XLP Preview Tests"/OwnRdlcAndExtRenderingWord_PreviewIsShown
+preview: default layout	own RDLC + extension Excel rendering	corpus-pr3053:"XLP Preview Tests"/OwnRdlcAndExtRenderingExcel_PreviewIsShown
+preview: default layout	own Word + extension RDLC rendering	corpus-pr3053:"XLP Preview Tests"/OwnWordAndExtRenderingRdlc_PreviewIsHidden
+preview: default layout	own Word + extension Word rendering	corpus-pr3053:"XLP Preview Tests"/OwnWordAndExtRenderingWord_PreviewIsHidden
+preview: default layout	own rendering Word + extension Word rendering	corpus-pr3053:"XLP Preview Tests"/OwnRenderingWordAndExtRenderingWord_PreviewIsHidden
+preview: default layout	own Excel + extension Excel rendering	corpus-pr3053:"XLP Preview Tests"/OwnExcelAndExtRenderingExcel_PreviewIsHidden
+preview: default layout	own Excel rendering + extension Excel rendering	corpus-pr3053:"XLP Preview Tests"/OwnRenderingExcelAndExtRenderingExcel_PreviewIsHidden
+preview: extension trigger	none	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
+preview: extension trigger	present	corpus-pr3053:"XLP Preview Tests"/ExtRdlcWithTrigger_PreviewIsShown
+preview: extension content without a layout	trigger only	corpus-pr3053:"XLP Preview Tests"/ExtTriggerOnly_PreviewIsHidden
+preview: number of extensions	1	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
+preview: number of extensions	2	corpus-pr3053:"XLP Preview Tests"/TwoExtRdlc_PreviewIsShown
+preview: opened by	Report.Run	corpus-pr3053:"XLP Preview Tests"/ExtRdlc_PreviewIsShown
+preview: opened by	Report.RunModal	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: opened by	variable Run	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: opened by	variable RunModal	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: opened by	RunRequestPage	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: variable run shape	no extension rendering layout without a property	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRdlc
+preview: variable run shape	extension Excel rendering on a report without a layout	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRenderingExcel
+# RDLC and Word layouts, and reports that declare a layout (property or rendering default): the same value as the static
+# run in every cell of standalone apps on a local BC (assumption report-extension-layout-properties). No corpus test yet;
+# the cell below is the Excel one.
+preview: variable run shape	extension rendering layout in the report's app	corpus-pr3053:"XLP Preview Tests"/EveryOpener_ExtRenderingExcel
+preview: variable run shape	extension rendering layout of another app, other than the Excel one above	NOT MEASURED keeps the refusal
+excel: default declaration	rendering default Excel	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
+excel: default declaration	DefaultLayout Excel	NOT MEASURED a run next to extensions stays refused
+excel: extensions	none	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
+excel: extensions	RDLC and a trigger split over two	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_ExtRdlcThenExtTrigger
+excel: extensions	RDLC and a trigger in one	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_ExtRdlcAndTriggerInOne
+excel: extensions	trigger only	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_ExtTriggerOnly
+excel: OnInitReport	present	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
+excel: OnInitReport	absent	corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
+excel: request page	none	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
+excel: request page	OK	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
+excel: request page	Cancel	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
+excel: request page	Preview	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
+excel: request page	Print	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
+excel: request page	return	corpus-pr3053:"XLP Excel Default Tests"/Closes_NoExtension
+excel: route	Run	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
+excel: route	variable Run	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
+excel: route	Execute	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
+excel: route	SaveAs Pdf	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPage_NoExtension
+excel: route	RunModal	corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
+excel: route	variable RunModal	corpus-pr3053:"XLP Excel Default Tests"/NoRequestPageEveryOpener_NoExtension
+preview: declaration of one app	RDLC default kind with an RDLC layout	corpus-pr3053:"XLP Preview Tests"/DefaultRdlcNoFile_ExtRenderingRdlc_VarRun
+preview: declaration of one app	RDLC default kind without an RDLC layout	corpus-pr3053:"XLP Preview Tests"/DefaultRdlcNoFile_ExtRenderingWord_VarRun
+preview: declaration of one app	Word default kind	corpus-pr3053:"XLP Preview Tests"/DefaultWordNoFile_ExtRenderingWord_VarRun
+preview: declaration of one app	Excel default kind	corpus-pr3053:"XLP Preview Tests"/OwnExcelExtRenderingExcel_VarRun
+# Review round 6, standalone apps on a local BC (the 28 series, minor 5), no corpus test: tests of "RLN Preview R6 Tests".
+# A layout property of an extension in another app (21 cells), and DefaultLayout = Excel next to an RDLC or Word layout
+# (7 cells): Visible = Yes exactly for an RDLC default kind with an RDLC layout, the four starts alike.
+# Review round 7: the declarations with a layout property of an extension in another app, now in the corpus.
+preview: declaration with another app's layout property	no layout file of its own	corpus-pr3053:"XLPX Preview Tests"/NoDeclaration_OtherAppLayoutProperty
+preview: declaration with another app's layout property	one own layout property	corpus-pr3053:"XLPX Preview Tests"/OwnWordNoDefault_OtherAppLayoutProperty
+preview: declaration with another app's layout property	two own layout properties	corpus-pr3053:"XLPX Preview Tests"/OwnRdlcOwnWord_OtherAppLayoutProperty
+preview: declaration with another app's layout property	rendering default RDLC	corpus-pr3053:"XLPX Preview Tests"/RenderingRdlc_OtherAppLayoutProperty
+preview: declaration with another app's layout property	rendering default Word	corpus-pr3053:"XLPX Preview Tests"/RenderingWord_OtherAppLayoutProperty
+preview: declaration with another app's layout property	rendering default Excel	corpus-pr3053:"XLPX Preview Tests"/RenderingExcel_OtherAppLayoutProperty
+preview: declaration with another app's layout property	other mix of kinds	NOT MEASURED keeps the refusal
+preview: extension properties of the report's app beside another app's	none	corpus-pr3053:"XLPX Preview Tests"/RenderingWord_OtherAppLayoutProperty
+preview: extension properties of the report's app beside another app's	any	NOT MEASURED keeps the refusal
+preview: reportextensions of a report with another app's property	one of another app	corpus-pr3053:"XLPX Preview Tests"/NoDeclaration_OtherAppLayoutProperty
+preview: reportextensions of a report with another app's property	two of one other app	NOT MEASURED keeps the refusal
+preview: reportextensions of a report with another app's property	of two or more other apps	NOT MEASURED keeps the refusal

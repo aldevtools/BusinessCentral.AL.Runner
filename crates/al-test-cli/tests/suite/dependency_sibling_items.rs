@@ -2,7 +2,9 @@
 //! `report-dependency-sibling-items`). The fixtures copy the shape of corpus pull request 2717 on reports 302 and 35. One test per
 //! cell with the name of the cell, then the starts `al-vm reports/dependency_items.rs` serves and refuses.
 
+use super::reportext_xapp_order::run_marked;
 use super::user_reports::{all_pass, run_with_deps};
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 const SOL: &str = "lo.sol.BeforePre|hi.sol.BeforePre|lo.sol.AfterPre|hi.sol.AfterPre|lo.sol.BeforeAGR|hi.sol.BeforeAGR|lo.sol.AfterAGR|hi.sol.AfterAGR|lo.sol.BeforePost|hi.sol.BeforePost|lo.sol.AfterPost|hi.sol.AfterPost";
@@ -195,72 +197,79 @@ fn run_error_in_the_request_page_handler_reaches_the_test() {
     all_pass(run(&codeunit("Error('From the handler');", 5, body)));
 }
 
-#[test]
-fn run_after_ok_refuses_and_names_the_open_cells() {
-    let run = "Demand.SetParameters('ALL'); Demand.Run();";
-    refused(
-        "Page.OK().Invoke();",
-        run,
-        "corpus codeunit 68756 \"RMI Run Added DataItems\"",
+/// Runs `start`, which runs the triggers of demand "All", and compares the log and what the variable holds afterwards.
+fn start_cell(handler: &str, start: &str, sales: &str, assembly: &str) {
+    let log = format!("{SOL}|{SV}|{ASM}");
+    let body = format!(
+        "{start} Same('log', Trace.Read(), '{log}');
+        Same('sales', Demand.GetSales(), '{sales}'); Same('assembly', Demand.GetAssembly(), '{assembly}');"
     );
-    for cell in [
-        "Run_Ok_DemandAll",
-        "Run_Ok_DemandAssemblyComponents",
-        "Run_Ok_RequestPageFieldOfTheExtension",
-    ] {
-        refused("Page.OK().Invoke();", run, cell);
+    all_pass(run(&codeunit(handler, 5, &body)));
+}
+
+// corpus-pr2727:"RMI Run Added DataItems"/Run_Ok_DemandAll: the triggers run as with RunModal, the variable is empty afterwards.
+#[test]
+fn run_after_ok_runs_the_triggers_and_leaves_the_variable_empty() {
+    start_cell(
+        "Page.OK().Invoke();",
+        "Demand.SetParameters('ALL'); Demand.Run();",
+        "",
+        "",
+    );
+}
+
+const START: &str = "a report whose extension uses a data item of another extension starts only with";
+
+// corpus-pr3054:"RXI Tests"/S11_Execute.
+#[test]
+fn execute_by_id_with_empty_parameters_runs() {
+    all_pass(run(&codeunit("", 5, "Report.Execute(Report::\"Get Demand\", '');")));
+}
+
+// corpus-pr3054:"RXI Tests" S02 and S03.
+#[test]
+fn run_and_run_modal_without_a_request_page_run() {
+    let start = "Demand.SetParameters('ALL'); Demand.UseRequestPage(false);";
+    start_cell("", &format!("{start} Demand.Run();"), "", "");
+    start_cell("", &format!("{start} Demand.RunModal();"), "5;", "5;");
+}
+
+// corpus-pr3054:"RXI Tests" S08 and S09.
+#[test]
+fn static_run_and_run_modal_run() {
+    for start in ["Run", "RunModal"] {
+        let body = format!("Report.{start}(Report::\"Get Demand\");");
+        all_pass(run(&codeunit("Page.OK().Invoke();", 5, &body)));
     }
 }
 
-const START: &str = "dependency report data items beside a data item of the report require";
-
+// ADR-075, amendment of 2026-12-29: what is in none of its four groups stays refused.
 #[test]
-fn execute_refuses() {
-    refused("", "Demand.Execute('');", START);
-    refused("", "Report.Execute(Report::\"Get Demand\", '');", START);
-}
-
-#[test]
-fn print_refuses() {
-    refused("", "Demand.Print('');", START);
-}
-
-#[test]
-fn run_and_run_modal_without_a_request_page_refuse() {
-    refused("", "Demand.UseRequestPage(false); Demand.Run();", START);
-    refused("", "Demand.UseRequestPage(false); Demand.RunModal();", START);
-}
-
-#[test]
-fn static_run_and_run_modal_refuse() {
-    refused("Page.OK().Invoke();", "Report.Run(Report::\"Get Demand\");", START);
-    refused("Page.OK().Invoke();", "Report.RunModal(Report::\"Get Demand\");", START);
-}
-
-#[test]
-fn save_as_in_another_format_refuses() {
-    refused("", "Entries.SaveAs('', ReportFormat::Pdf, Output);", START);
-    refused(
-        "",
+fn every_entry_point_outside_the_four_groups_refuses() {
+    for body in [
+        "Demand.Execute('');",
+        "Report.Execute(Report::\"Get Demand\", '<ReportParameters />');",
+        "Demand.Print('');",
+        "Report.Print(Report::\"Get Demand\", '');",
+        "Xml := Demand.RunRequestPage();",
+        "Xml := Report.RunRequestPage(Report::\"Get Demand\");",
+        "Xml := Entries.WordXmlPart();",
+        "Xml := Report.WordXmlPart(Report::\"Doc Entries\");",
+        "Entries.SaveAs('', ReportFormat::Pdf, Output);",
+        "Entries.SaveAs('', ReportFormat::Word, Output);",
+        "Entries.SaveAs('', ReportFormat::Excel, Output);",
+        "Entries.SaveAs('', ReportFormat::Html, Output);",
+        "Report.SaveAs(Report::\"Doc Entries\", '', ReportFormat::Pdf, Output);",
         "Report.SaveAs(Report::\"Doc Entries\", '', ReportFormat::Excel, Output);",
-        START,
-    );
-}
-
-#[test]
-fn save_as_of_a_variable_with_a_modified_item_refuses() {
-    refused("", "Demand.SaveAs('', ReportFormat::Xml, Output);", START);
-}
-
-#[test]
-fn run_request_page_and_word_xml_part_refuse() {
-    refused("Page.OK().Invoke();", "Xml := Demand.RunRequestPage();", START);
-    refused("", "Xml := Entries.WordXmlPart();", START);
+        "Entries.SaveAs('<ReportParameters />', ReportFormat::Xml, Output);",
+    ] {
+        refused("Page.OK().Invoke();", body, START);
+    }
 }
 
 /// A report whose extension in the depended-on app has the higher object id, saved to XML. The consumer modifies the item that
 /// extension adds; `owner` and `consumer` are (dataset part, other part) of the two extensions.
-fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> Outcome {
+fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> (Outcome, Vec<Assumption>) {
     let base = "table 50850 R { fields { field(1; K; Integer) { } field(2; Data; Blob) { } } keys { key(PK; K) { } } }
         report 50850 Rep { dataset { dataitem(Root; R) { column(K; K) { } dataitem(Nested; R) { column(N; K) { } } } }
             requestpage { layout { area(Content) { } } } }";
@@ -276,20 +285,30 @@ fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> Outc
         var Buffer: Record R temporary; Output: OutStream; begin
             Buffer.Data.CreateOutStream(Output); Report.SaveAs(Report::Rep, '', ReportFormat::Xml, Output);
         end; }";
-    run_with_deps(&[base, &owner, &consumer], test).remove(0).1
+    let names: Vec<String> = (0..4).map(|i| format!("app{i}")).collect();
+    let apps: [(&str, &[usize]); 4] = [(base, &[]), (&owner, &[0]), (&consumer, &[0, 1]), (test, &[0, 1, 2])];
+    let (mut outcomes, mut hits) = run_marked(&apps, &names);
+    (outcomes.remove(0).1, hits.pop().map_or_else(Vec::new, |(_, ids)| ids))
 }
 
 // The extensions of the depended-on app apply first (corpus pull request 2717: 99000858 and 99000965 of Base Application against
-// 68753 to 68755), measured only where the order of the two cannot be seen.
+// 68753 to 68755).
 #[test]
 fn lower_id_in_the_consumer_runs_where_the_order_cannot_be_seen() {
-    let outcome = lower_id_in_the_consumer(("", ""), ("", ""));
-    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    let marked = (
+        Outcome::Pass,
+        vec![
+            Assumption::ReportDependencySiblingItems,
+            Assumption::ReportExtIndependentAppOrder,
+        ],
+    );
+    assert_eq!(lower_id_in_the_consumer(("", ""), ("", "")), marked);
 }
 
-// With no measured order the extensions stay sorted by object id, so the consumer comes before the item exists.
+// Where the order can be seen it is the same one (assumption `report-ext-independent-app-order`, corpus pull request 2134,
+// DependencyPath_A2B2D1_DatasetAndTriggers: ids falling along the path), so the consumer finds the item the owner adds.
 #[test]
-fn lower_id_in_the_consumer_refuses_where_the_order_can_be_seen() {
+fn lower_id_in_the_consumer_runs_in_dependency_order_where_the_order_can_be_seen() {
     let modify = "modify(Nested) { trigger OnAfterPreDataItem() begin end; }";
     let report_trigger = "trigger OnPreReport() begin end;";
     let page_trigger = "requestpage { trigger OnOpenPage() begin end; }";
@@ -311,10 +330,15 @@ fn lower_id_in_the_consumer_refuses_where_the_order_can_be_seen() {
         ("request page triggers", ("", page_trigger), ("", page_trigger)),
         ("request page fields", ("", &field_a), ("", &field_b)),
     ] {
-        let outcome = lower_id_in_the_consumer(owner, consumer);
-        assert!(
-            matches!(&outcome, Outcome::NotRun(text) if text.contains("modify(Added): the report has no such data item")),
-            "{what}: {outcome:?}"
+        // Flagged with the ids of both rules: the modified item of another extension and the order. Where two apps add at one
+        // anchor, the insert rule itself is pinned.
+        let marked = (
+            Outcome::Pass,
+            vec![
+                Assumption::ReportDependencySiblingItems,
+                Assumption::ReportExtIndependentAppOrder,
+            ],
         );
+        assert_eq!(lower_id_in_the_consumer(owner, consumer), marked, "{what}");
     }
 }

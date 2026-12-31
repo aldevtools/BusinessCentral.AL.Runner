@@ -9,6 +9,19 @@
 
 The entry points are the ones the corpus measures: static SaveAs to XML, SaveAs to XML on a report variable for added columns, RunModal of a report variable with its request page and request-page fields (corpus pull request 2717), and Run of a report variable with its request page (codeunit 67569 for Cancel and for an error in the handler; OK only with its own cell). Assumption entry until all of them are pinned. Every other entry point stays refused.
 
+## Amendment, 2026-12-29 (owner, 2026-12-29)
+
+Four groups of entry points are added. They replace the lists of refused entry points above and under "Not probed". Conditions: each added entry point has a green corpus test on BC 27, 28 and 29, else it is refused, with a test; the passes stay assumed until the corpus update; one test proves that every other entry point is still refused. Tests are in "RXI Tests" (corpus pull request 3054) unless named.
+
+| Group | Entry point | Corpus test |
+|---|---|---|
+| SaveAs to an XML stream | of a variable, with a modified item | S01_SaveAsOfVariable |
+| | by id, with a RecordRef | S14_SaveAsWithRecordRef |
+| Run and RunModal | without a request page, variable and by id | S02 to S05 |
+| | request page closed by OK or Cancel | S06 to S10, "RMI Run Added DataItems" (corpus pull request 2727) |
+| Execute by id, empty parameters | `Report.Execute(Id, '')` | S11_Execute |
+| SaveAsXml of the handler | under RunModal | S13_RunModalPageSaveAsXml |
+
 ## Context
 
 A report extension can introduce a data item. A downstream extension in an app

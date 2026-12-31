@@ -7,7 +7,8 @@ use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
 use al_ir::ReportLayout;
 use al_ir::report_layouts::{
-    ExtendedLayout, OwnLayouts, distinct_files, extended_layout, layout_property_files, preview_visible,
+    ExtendedLayout, ExtensionProperties, OwnLayouts, distinct_files, extended_layout, layout_property_files,
+    preview_visible,
 };
 use al_syntax::ast;
 
@@ -28,13 +29,26 @@ pub(super) fn apply(
     let mut files = Vec::new();
     let mut rendering: Vec<String> = Vec::new();
     let mut changes_a_run = false;
+    let mut rendering_in_report_app = true;
+    let (mut same_app_properties, mut other_app_properties) = (Vec::new(), Vec::new());
+    let mut extensions = 0;
     for &e in ws.extensions_of(oi).iter().filter(|&&e| usable(e)) {
+        extensions += 1;
         let ext = ws.object_ast(e);
+        let other_app = ws.objects[e].app != ws.objects[oi].app;
         let own = layout_property_files(|n| object_property(&ext, n));
         changes_a_run |= !own.is_empty() && changing.contains(&e);
+        let of_app = if other_app {
+            &mut other_app_properties
+        } else {
+            &mut same_app_properties
+        };
+        of_app.extend(own.iter().map(|(kind, _)| *kind));
         files.extend(own);
         // A layout of an extension's rendering section counts like a property, next to an extension with one.
-        rendering.extend(rendering_layouts(&ext).into_iter().map(|(_, kind, ..)| kind));
+        let added = rendering_layouts(&ext);
+        rendering_in_report_app &= added.is_empty() || !other_app;
+        rendering.extend(added.into_iter().map(|(_, kind, ..)| kind));
     }
     let own = layout_property_files(|n| object_property(obj, n));
     let served = !files.is_empty() && distinct_files(own.iter().chain(&files).cloned());
@@ -51,10 +65,21 @@ pub(super) fn apply(
         .filter(|k| l.layout_properties.iter().any(|p| p == k))
         .collect();
     let declared = declared_layouts(obj, l, default_layout.as_deref(), &properties);
-    if !l.processing_only && !l.layout_file_missing && (files.is_empty() || served) {
+    // `DefaultLayout` without a file next to rendering layouts of another app's extension: no cell of Preview.
+    if !l.processing_only && (!l.layout_file_missing || rendering_in_report_app) && (files.is_empty() || served) {
         let own_rendering: Vec<&str> = l.rendering.iter().map(|(_, kind, ..)| kind.as_str()).collect();
         let ext_rendering: Vec<&str> = rendering.iter().map(String::as_str).collect();
-        l.preview_visible = preview_visible(&declared, &own_rendering, &ext_properties, &ext_rendering);
+        l.preview_visible = preview_visible(
+            &declared,
+            &own_rendering,
+            ExtensionProperties {
+                extensions,
+                same_app: &same_app_properties,
+                other_app: &other_app_properties,
+            },
+            &ext_rendering,
+            rendering_in_report_app,
+        );
     }
     if served {
         let of_rendering = rendering

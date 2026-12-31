@@ -1,0 +1,35 @@
+# gates: al-ir/src/report_layouts.rs, extended_layout ("layout"); al-vm/src/reports/dependency_items.rs, request_page_extensions ("save")
+layout: extension layout properties	rule
+layout: base declaration	rule
+layout: base DefaultLayout	cells	Word
+layout: ProcessingOnly	rule
+# gate: al-ir/src/report_layouts.rs, preview_visible, a mix of extension layout property and rendering layout ("preview mix")
+preview mix: rendering layout of an extension next to an extension layout property	cells	none
+layout: rendering section without DefaultRenderingLayout	no-shape	AL with this shape does not compile, so no report has it
+save: extension layout property	rule
+save: extension on the request page	rule
+save: extension content	rule
+save: variable stored before RunModal	rule
+save: number of extensions	no-shape	the save runs each extension of the list in turn and does not read the count
+app of the report	no-shape	the gates do not read the app of the report
+# gate: al-ir/src/report_layouts.rs, preview_visible ("preview"); al-vm/src/report_placeholder/run.rs, run_without_output ("excel")
+preview: default layout	cells	none|own RDLC property|own Word property|own RDLC rendering default|own Excel rendering default|extension RDLC|extension Word|extension Excel rendering|extension Word rendering without a property|extension RDLC rendering without a property|own RDLC + extension Word rendering|own RDLC + extension Excel rendering|own Word + extension RDLC rendering|own Word + extension Word rendering|own rendering Word + extension Word rendering|own Excel + extension Excel rendering|own Excel rendering + extension Excel rendering
+preview: extension trigger	rule
+preview: extension content without a layout	cells	trigger only
+preview: number of extensions	cells	1|2
+preview: opened by	cells	Report.Run|Report.RunModal|variable Run|variable RunModal|RunRequestPage
+# A variable run with an extension rendering layout in the report's app: the corpus opens an Excel one. RDLC, Word and the
+# layouts a report declares are measured by standalone apps on a local BC (assumption report-extension-layout-properties).
+preview: variable run shape	cells	no extension rendering layout without a property|extension Excel rendering on a report without a layout|extension rendering layout in the report's app
+excel: default declaration	cells	rendering default Excel
+excel: extensions	cells	none|RDLC and a trigger split over two|RDLC and a trigger in one|trigger only
+excel: OnInitReport	rule
+excel: request page	cells	none|OK|Cancel|Preview|Print|return
+excel: route	cells	Run|variable Run|Execute|RunModal|variable RunModal
+# gate: al-ir/src/report_layouts.rs, preview_shown: the rule for one app (BC 28.5, 51 declarations)
+preview: declaration of one app	cells	RDLC default kind with an RDLC layout|RDLC default kind without an RDLC layout|Word default kind|Excel default kind
+# gate: al-ir/src/report_layouts.rs, preview_shown and cell_of_another_app_property
+preview: declaration with another app's layout property	cells	no layout file of its own|one own layout property|two own layout properties|rendering default RDLC|rendering default Word|rendering default Excel
+# gate: al-ir/src/report_layouts.rs, preview_shown (cell_property): the cells of another app's property have one reportextension, of another app
+preview: extension properties of the report's app beside another app's	cells	none
+preview: reportextensions of a report with another app's property	cells	one of another app
