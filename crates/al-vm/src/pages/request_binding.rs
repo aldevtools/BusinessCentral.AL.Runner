@@ -106,10 +106,27 @@ impl Session {
         self.is_request_page(st) && !self.has_source(st)
     }
 
+    /// Whether neither the page, the control `idx` nor a group around it takes entries away: `Editable`, `Enabled` and
+    /// `Visible` are absent or `true`, the one value measured (corpus pull request 3134, "LT RqM Tests"). Another value
+    /// keeps the base result.
+    fn request_control_open(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let controls = &page_of(&engine, st).controls;
+        let open = |i: usize| {
+            ["editable", "enabled", "visible"].iter().all(|p| {
+                controls[i]
+                    .prop(p)
+                    .is_none_or(|v| matches!(v, ir::PropVal::Lit(v) if v.eq_ignore_ascii_case("true")))
+            })
+        };
+        !self.says_editable_false(st)
+            && std::iter::successors(Some(idx), |&i| controls[i].parent).all(open)
+    }
+
     /// The declared type of the record field or array element behind control `idx`. Asked where the value the control shows
     /// does not name its type (`control_type`).
     pub(super) fn request_bound_type(&self, st: &St, idx: usize) -> Option<RtType> {
-        if !self.sourceless_request_page(st) {
+        if !self.sourceless_request_page(st) || !self.request_control_open(st, idx) {
             return None;
         }
         let engine = self.engine();
