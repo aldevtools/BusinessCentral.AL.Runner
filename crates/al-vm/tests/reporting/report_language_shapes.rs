@@ -275,18 +275,23 @@ fn a_variable_with_a_language_ignores_later_assignments() {
     ]);
 }
 
-/// `ExecuteVariable1031_Init1036`, `SaveAsVariable1031_Init2067`, `Execute_Init1036`: the caller has its own language back.
+/// `ExecuteVariable1031_Init1036`: in a Run or Execute of a variable with a Language, the caller has its own language back.
+/// Every other start keeps the refusal it had: the OnInitReport language stays the caller's.
 #[test]
-fn any_language_of_oninitreport_leaves_with_the_run() {
+fn an_oninitreport_language_leaves_with_a_run_of_a_variable_only() {
     check(&[
         ("Plain('VR', 1036, 0, 0, '')", all(K1, 1031)),
         ("Plain('VE', 2067, 0, 0, '')", all(K1, 1031)),
-        ("Save(1031, '', 1036, 0, 0, '')", all(K1, 1031)),
-        ("Save(1031, '', 2067, 0, 0, '')", all(K1, 1031)),
-        ("Plain('R', 1036, 0, 0, '')", all(K4, 1036)),
-        ("Plain('E', 1036, 0, 0, '')", all(K4, 1036)),
-        ("Save(0, '', 1036, 0, 0, '')", all(K4, 1036)),
     ]);
+    for (call, language) in [
+        ("Save(1031, '', 1036, 0, 0, '')", "1036"),
+        ("Plain('E', 1036, 0, 0, '')", "1036"),
+    ] {
+        match run(call) {
+            Err(Signal::Unsupported(m)) if m.contains(language) => {}
+            other => panic!("{call}: {other:?}"),
+        }
+    }
 }
 
 /// `RunRegionProperty_Pre2057`, `ExecuteRegionProperty_Pre3079`, `ExecuteVariable1031_RegionProperty`.
@@ -328,8 +333,6 @@ fn a_nested_run_has_its_own_language() {
     check(&[
         ("Nested('R', 0, 1031)", nested(K1, 1031)),
         ("Nested('E', 0, 3079)", nested(K1, 3079)),
-        ("Nested('R', 1031, 0)", nested(K1, 1031)),
-        ("Nested('E', 1031, 0)", nested(K1, 1031)),
         ("Nested('VR', 0, 0)", nested(K1, 1031)),
         ("Nested('VE', 0, 0)", nested(K1, 1031)),
     ]);

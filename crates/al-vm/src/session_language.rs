@@ -84,7 +84,8 @@ impl Session {
     pub(crate) fn set_report_language(&mut self, n: i32, running: &Rc<RefCell<Instance>>) -> bool {
         let initializing = self.report.report_preview_pinned.last() == Some(&ReportStart::Init);
         let own = self.variable_culture_of(running).and_then(|(_, language, _)| language);
-        if !initializing && own.is_some_and(|own| self.variable_language_wins(own)) {
+        // Assigning the variable's own language changes nothing, so it keeps the unmarked answer.
+        if !initializing && own.is_some_and(|own| own != n && self.variable_language_wins(own)) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
             return false;
         }
@@ -97,38 +98,29 @@ impl Session {
     }
 
     /// The run of `inst` starts in `run_language`, the language of its variable or of the report around it. `CurrReport.Language`
-    /// is not set in it yet, except a language that its OnInitReport set: that one stays in the run
-    /// (`Session::language_kept_from_init`, corpus PR 2444 "LT RLN Tests" RLN_AloneSaveAs_OnInitReport_*; 1036: corpus PR 3103
-    /// "Test Report Language Shapes" Execute_Init1036). A report variable's own Language wins over it from here on
-    /// (`Session::variable_language_wins`). Whatever OnInitReport set, the caller gets the language before it back.
+    /// is not set in it yet. `own_language_run` says that Run or Execute of a report variable starts it in the variable's
+    /// own Language: a language OnInitReport set leaves with that run, and the caller gets the language before it back
+    /// (corpus PR 3103 "Test Report Language Shapes" ExecuteVariable1031_Init1036). In every other start an OnInitReport
+    /// language counts as the caller's: that differs from corpus PR 2444 "LT RLN Tests" RLN_AloneRun_OnInitReport_*, and
+    /// serving it would mark passes that never read the language.
     pub(crate) fn begin_report_language(
         &mut self,
         inst: &Rc<RefCell<Instance>>,
         run_language: Option<i32>,
+        own_language_run: bool,
     ) -> OuterReportLanguage {
         let noted = self
             .report
             .init_language
             .take_if(|(i, _)| i.as_ptr() == Rc::as_ptr(inst));
-        let variable = self.variable_culture_of(inst).and_then(|(_, language, _)| language);
         let outer_run_language = std::mem::replace(&mut self.report.run_language, run_language);
         let set = self.report.curr_report_language.take();
         let report = match noted {
-            Some((_, before)) => {
+            Some((_, before)) if own_language_run => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
-                match set {
-                    Some(n) if variable.is_none() && self.language_kept_from_init(n) => {
-                        self.report.curr_report_language = set;
-                    }
-                    // Measured only as OnInitReport's language: the run starts in it, as in the language of a variable.
-                    Some(1036) if variable.is_none() && self.no_region_in_session_1033() => {
-                        self.report.run_language = set;
-                    }
-                    _ => {}
-                }
                 before
             }
-            None => set,
+            _ => set,
         };
         OuterReportLanguage {
             report,

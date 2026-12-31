@@ -210,15 +210,6 @@ impl Session {
         }
     }
 
-    /// A SaveAs whose run kept the language OnInitReport set (`Session::begin_report_language`): the setter returned early
-    /// there, so the dataset takes the language now. A SaveAs Word, Excel or Html keeps its dataset as without the language.
-    pub(super) fn saveas_language_from_init(&mut self, running: &Inst) -> Result<(), Signal> {
-        match self.report.curr_report_language {
-            Some(n) if n == 1033 || self.language_alone_served(n) => self.saveas_language_set(n, running),
-            _ => Ok(()),
-        }
-    }
-
     /// `CurrReport.Language := n` in a trigger of a SaveAs: the dataset names the language's culture on its top data items and in
     /// its header: `de-DE` for 1031 (corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns `item
     /// language=de-DE`; corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS the header), and the cultures of [`language_culture`], whose datasets
@@ -402,13 +393,6 @@ impl Session {
                 ran: true,
             });
         }
-    }
-
-    /// Whether the language `n` that OnInitReport set stays in the run, for every start: a language set alone, or 1033 in
-    /// session 1031 (corpus PR 2444 "LT RLN Tests" RLN_Alone{SaveAs,Run}_OnInitReport_*). A start that does not serve the
-    /// language refuses its Format (`FormatCtx::region_unpinned`).
-    pub(crate) fn language_kept_from_init(&self, n: i32) -> bool {
-        self.language_alone(n) || (n == 1033 && self.global_language() == 1031)
     }
 
     /// Whether the innermost report was started by Run or Execute and a column of it is more than a field or a global variable.

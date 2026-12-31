@@ -514,14 +514,11 @@ fn only_the_first_run_of_a_variable_with_a_language_is_served() {
     assert_refused("SaveAfterRun", "a Run or Execute used");
 }
 
-/// The language OnInitReport set leaves with the run (corpus PR 2444 "LT RLN Tests" RLN_AloneSaveAs_OnInitReport_*): the
-/// caller formats in its own language again.
+/// A language OnInitReport set in a SaveAs stays the caller's, so the caller's Format is refused. Business Central gives
+/// the caller its own language back (corpus PR 2444 "LT RLN Tests" RLN_AloneSaveAs_OnInitReport_*), which is not served.
 #[test]
-fn a_language_set_in_oninitreport_leaves_with_the_run() {
-    assert_eq!(
-        text(al_testkit::run_in(FIXTURE, "SL Tests", "CallerAfterInitLanguage")),
-        "Yes"
-    );
+fn a_language_set_in_oninitreport_stays_the_callers() {
+    assert_refused("CallerAfterInitLanguage", "1031");
 }
 
 /// corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns Language_Set1031_FormatAndColumns and corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS: `CurrReport.Language := 1031`
