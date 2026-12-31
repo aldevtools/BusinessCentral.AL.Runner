@@ -125,6 +125,23 @@ page 50014 "NB Filtered"
         Rec.FindFirst();
     end;
 
+    procedure FillAndFilterKind()
+    var
+        Filler: Codeunit "NB Fill";
+    begin
+        Filler.Fill(Rec);
+        Rec.SetRange(Kind, Enum::"NB Kind"::Beta);
+        Rec.FindFirst();
+    end;
+
+    procedure FillAndGet(Id: Integer)
+    var
+        Filler: Codeunit "NB Fill";
+    begin
+        Filler.Fill(Rec);
+        Rec.Get(Id);
+    end;
+
     procedure Raise()
     begin
         OnRaise(Rec);
@@ -866,6 +883,219 @@ page 50012 "NB Silent"
     }
 }
 
+table 50015 "NB Stored"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; IsHist; Boolean) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+page 50015 "NB Stored"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Stored";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50016 "NB Unraised"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Filler: Codeunit "NB Fill";
+                begin
+                    Filler.Fill(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRaise(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+codeunit 50021 "NB Unraised Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB Unraised", 'OnRaise', '', false, false)]
+    local procedure Unraised(var Line: Record "NB Line")
+    begin
+    end;
+}
+
+codeunit 50031 "NB Row Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RowBeforeTextTemporary()
+    var
+        P: TestPage "NB Filtered";
+        Host: Page "NB Filtered";
+    begin
+        Host.FillAndGet(3);
+        P.Trap();
+        Host.Run();
+        if P.IdCtl.Value() <> '3' then
+            Error('row %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure RowBeforeTextStored()
+    var
+        Line: Record "NB Stored";
+        P: TestPage "NB Stored";
+        Host: Page "NB Stored";
+    begin
+        InsertStored();
+        Line.Get(3);
+        Host.SetRecord(Line);
+        P.Trap();
+        Host.Run();
+        if P.IdCtl.Value() <> '3' then
+            Error('row %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure RunAfterViewWithoutRow()
+    var
+        Line: Record "NB Line" temporary;
+        P: TestPage "NB Filtered";
+        Host: Page "NB Filtered";
+    begin
+        Host.FillAndGet(3);
+        Line.SetRange(Id, 50, 60);
+        Host.SetTableView(Line);
+        P.Trap();
+        Host.Run();
+        Error('first %1 row %2', P.First(), P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure RunAndTrappedEnumFilterKept()
+    var
+        P: TestPage "NB Filtered";
+        Host: Page "NB Filtered";
+    begin
+        Host.FillAndFilterKind();
+        P.Trap();
+        Host.Run();
+        P.Touch.Invoke();
+        P.Filter.SetFilter(Kind, '=0');
+        if P.Filter.GetFilter(Kind) <> '1' then
+            Error('filter %1', P.Filter.GetFilter(Kind));
+        if P.IdCtl.Value() <> '1' then
+            Error('row %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure NewRecordEmptyOpenEdit()
+    var
+        P: TestPage "NB New";
+    begin
+        P.OpenEdit();
+        P.Filter.SetFilter(IsHist, '=0');
+        Error('first %1 row %2 filter %3', P.First(), P.IdCtl.Value(), P.Filter.GetFilter(IsHist));
+    end;
+
+    [Test]
+    procedure NewRecordEmptyRunAndTrapped()
+    var
+        P: TestPage "NB New";
+        Host: Page "NB New";
+    begin
+        P.Trap();
+        Host.Run();
+        P.Filter.SetFilter(IsHist, '=0');
+        Error('first %1 row %2 filter %3', P.First(), P.IdCtl.Value(), P.Filter.GetFilter(IsHist));
+    end;
+
+    [Test]
+    procedure TwoActionsOpenEdit()
+    var
+        P: TestPage "NB Nobody";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(IsHist, '=0');
+        Error('first %1 row %2 filter %3', P.First(), P.IdCtl.Value(), P.Filter.GetFilter(IsHist));
+    end;
+
+    [Test]
+    procedure UnraisedEventEnumOpenEdit()
+    var
+        P: TestPage "NB Unraised";
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(Kind, '=0');
+        Error('first %1 row %2 filter %3', P.First(), P.IdCtl.Value(), P.Filter.GetFilter(Kind));
+    end;
+
+    local procedure InsertStored()
+    var
+        Line: Record "NB Stored";
+        I: Integer;
+    begin
+        for I := 1 to 6 do begin
+            Line.Id := I;
+            Line.Insert();
+        end;
+    end;
+}
+
 codeunit 50020 "NB Subscribers"
 {
     [EventSubscriber(ObjectType::Page, Page::"NB New", 'OnRaise', '', false, false)]
@@ -1055,7 +1285,7 @@ codeunit 50030 "NB Tests"
         Host.Run();
         P.Touch.Invoke();
         P.Filter.SetFilter(IsHist, '=1');
-        if P.Filter.GetFilter(IsHist) <> 'No' then
+        if P.Filter.GetFilter(IsHist) <> '0' then
             Error('filter %1', P.Filter.GetFilter(IsHist));
     end;
 

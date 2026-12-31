@@ -38,6 +38,78 @@ app of the subscriber and the caller	same app	corpus-pr3128:"XA R2 WCM Tests"/Ca
 kept filter on the filtered field	SetRange true on Boolean	corpus-pr3128:"XA R2 WCM Tests"/Run_FilterSameField_Bool
 kept filter on the filtered field	SetRange Beta on Enum	corpus-pr3128:"XA R2 WCM Tests"/Run_FilterSameField_Enum
 enum shape	no extension, no empty caption, no CaptionML	corpus-pr3128:"XA R2 WCM Tests"/Run_Raise_Enum
+earlier filter on the field	none	corpus-pr3128:"XA R3 WFM Tests"/Kept_None_Bool
+earlier filter on the field	SetRange true	corpus-pr3128:"XA R3 WFM Tests"/Kept_True_Bool
+earlier filter on the field	SetRange false	corpus-pr3128:"XA R3 WFM Tests"/Kept_False_Bool
+earlier filter on the field	SetFilter text	corpus-pr3128:"XA R3 WFM Tests"/Kept_Text_Bool
+earlier filter on the field	not equal	corpus-pr3128:"XA R3 WFM Tests"/Kept_NotEqual_Bool
+earlier filter on the field	two values joined by or	corpus-pr3128:"XA R3 WFM Tests"/Kept_Or_Bool
+earlier filter on the field	range false..true	corpus-pr3128:"XA R3 WFM Tests"/Kept_Range_Bool
+earlier filter on the field	replaced by an action after Run	corpus-pr3128:"XA R3 WFM Tests"/Kept_Replaced_Bool
+earlier filter on the field	removed by an action after Run	corpus-pr3128:"XA R3 WFM Tests"/Kept_Removed_Bool
+earlier filter on the field	added by an action after Run	corpus-pr3128:"XA R3 WFM Tests"/Kept_AddedByAction_Bool
+earlier Enum filter on the field	SetRange Beta	corpus-pr3128:"XA R3 WFM Tests"/Kept_Beta_Enum
+earlier Enum filter on the field	SetRange Alpha (ordinal 0)	corpus-pr3128:"XA R3 WFM Tests"/Kept_Alpha_Enum
+earlier Enum filter on the field	SetFilter text	corpus-pr3128:"XA R3 WFM Tests"/Kept_Text_Enum
+earlier Enum filter on the field	not equal	corpus-pr3128:"XA R3 WFM Tests"/Kept_NotEqual_Enum
+earlier Enum filter on the field	two members joined by or	corpus-pr3128:"XA R3 WFM Tests"/Kept_Or_Enum
+earlier Enum filter on the field	range of members	corpus-pr3128:"XA R3 WFM Tests"/Kept_Range_Enum
+earlier Enum filter on the field	replaced by an action after Run	corpus-pr3128:"XA R3 WFM Tests"/Kept_Replaced_Enum
+earlier Enum filter on the field	removed by an action after Run	corpus-pr3128:"XA R3 WFM Tests"/Kept_Removed_Enum
+earlier filter on another field	Id range, Boolean text	corpus-pr3128:"XA R3 WFM Tests"/KeptOther_Id_Bool
+earlier filter on another field	Id range, Enum text	corpus-pr3128:"XA R3 WFM Tests"/KeptOther_Id_Enum
+earlier filter on another field	Enum, Boolean text	corpus-pr3128:"XA R3 WFM Tests"/KeptOther_Kind_Bool
+earlier filter on another field	Boolean, Enum text	corpus-pr3128:"XA R3 WFM Tests"/KeptOther_Hist_Enum
+row Rec stands on before Run, temporary source	None	corpus-pr3128:"XA R3 WFM Tests"/RowTemp_None
+row Rec stands on before Run, temporary source	First	corpus-pr3128:"XA R3 WFM Tests"/RowTemp_First
+row Rec stands on before Run, temporary source	Middle	corpus-pr3128:"XA R3 WFM Tests"/RowTemp_Middle
+row Rec stands on before Run, temporary source	Fourth	corpus-pr3128:"XA R3 WFM Tests"/RowTemp_Fourth
+row Rec stands on before Run, temporary source	FindLast	corpus-pr3128:"XA R3 WFM Tests"/RowTemp_FindLast
+row Rec stands on before Run, temporary source	Outside	corpus-pr3128:"XA R3 WFM Tests"/RowTemp_Outside
+row Rec stands on before Run, temporary source	SetRecord	corpus-pr3128:"XA R3 WFM Tests"/RowTemp_SetRecord
+row Rec stands on before Run, temporary source	SetTableView	corpus-pr3128:"XA R3 WFM Tests"/RowTemp_SetTableView
+row Rec stands on before Run, stored source	None	corpus-pr3128:"XA R3 WFM Tests"/RowStored_None
+row Rec stands on before Run, stored source	First	corpus-pr3128:"XA R3 WFM Tests"/RowStored_First
+row Rec stands on before Run, stored source	Middle	corpus-pr3128:"XA R3 WFM Tests"/RowStored_Middle
+row Rec stands on before Run, stored source	Fourth	corpus-pr3128:"XA R3 WFM Tests"/RowStored_Fourth
+row Rec stands on before Run, stored source	FindLast	corpus-pr3128:"XA R3 WFM Tests"/RowStored_FindLast
+row Rec stands on before Run, stored source	Outside	corpus-pr3128:"XA R3 WFM Tests"/RowStored_Outside
+row Rec stands on before Run, stored source	SetRecord	corpus-pr3128:"XA R3 WFM Tests"/RowStored_SetRecord
+row Rec stands on before Run, stored source	SetTableView	corpus-pr3128:"XA R3 WFM Tests"/RowStored_SetTableView
+row Rec stands on before Run, stored source	TableViewAndRecord	corpus-pr3128:"XA R3 WFM Tests"/RowStored_TableViewAndRecord
+OnNewRecord page with rows	InsertAllowed true, subscriber, OpenEdit	corpus-pr3128:"XA R3 WFM Tests"/New_InsSub_Edit
+OnNewRecord page without rows	InsertAllowed true, subscriber, OpenEdit	corpus-pr3128:"XA R3 WFM Tests"/NewEmpty_InsSub_Edit
+OnNewRecord page with rows	InsertAllowed true, subscriber, trapped Run	corpus-pr3128:"XA R3 WFM Tests"/New_InsSub_Trap
+OnNewRecord page without rows	InsertAllowed true, subscriber, trapped Run	corpus-pr3128:"XA R3 WFM Tests"/NewEmpty_InsSub_Trap
+OnNewRecord page with rows	InsertAllowed true, no subscriber, OpenEdit	corpus-pr3128:"XA R3 WFM Tests"/New_InsNoSub_Edit
+OnNewRecord page without rows	InsertAllowed true, no subscriber, OpenEdit	corpus-pr3128:"XA R3 WFM Tests"/NewEmpty_InsNoSub_Edit
+OnNewRecord page with rows	InsertAllowed true, no subscriber, trapped Run	corpus-pr3128:"XA R3 WFM Tests"/New_InsNoSub_Trap
+OnNewRecord page without rows	InsertAllowed true, no subscriber, trapped Run	corpus-pr3128:"XA R3 WFM Tests"/NewEmpty_InsNoSub_Trap
+OnNewRecord page with rows	InsertAllowed false, subscriber, OpenEdit	corpus-pr3128:"XA R3 WFM Tests"/New_NoInsSub_Edit
+OnNewRecord page without rows	InsertAllowed false, subscriber, OpenEdit	corpus-pr3128:"XA R3 WFM Tests"/NewEmpty_NoInsSub_Edit
+OnNewRecord page with rows	InsertAllowed false, subscriber, trapped Run	corpus-pr3128:"XA R3 WFM Tests"/New_NoInsSub_Trap
+OnNewRecord page without rows	InsertAllowed false, subscriber, trapped Run	corpus-pr3128:"XA R3 WFM Tests"/NewEmpty_NoInsSub_Trap
+OnNewRecord page with rows	InsertAllowed false, no subscriber, OpenEdit	corpus-pr3128:"XA R3 WFM Tests"/New_NoInsNoSub_Edit
+OnNewRecord page without rows	InsertAllowed false, no subscriber, OpenEdit	corpus-pr3128:"XA R3 WFM Tests"/NewEmpty_NoInsNoSub_Edit
+OnNewRecord page with rows	InsertAllowed false, no subscriber, trapped Run	corpus-pr3128:"XA R3 WFM Tests"/New_NoInsNoSub_Trap
+OnNewRecord page without rows	InsertAllowed false, no subscriber, trapped Run	corpus-pr3128:"XA R3 WFM Tests"/NewEmpty_NoInsNoSub_Trap
+Enum members and typed ordinal	2 members, =0	corpus-pr3128:"XA R3 WFM Tests"/Member_Two_0
+Enum members and typed ordinal	2 members, =1	corpus-pr3128:"XA R3 WFM Tests"/Member_Two_1
+Enum members and typed ordinal	2 members, =7	corpus-pr3128:"XA R3 WFM Tests"/Member_Two_7
+Enum members and typed ordinal	3 members, =0	corpus-pr3128:"XA R3 WFM Tests"/Member_Three_0
+Enum members and typed ordinal	3 members, =1	corpus-pr3128:"XA R3 WFM Tests"/Member_Three_1
+Enum members and typed ordinal	3 members, =2	corpus-pr3128:"XA R3 WFM Tests"/Member_Three_2
+Enum members and typed ordinal	3 members, =7	corpus-pr3128:"XA R3 WFM Tests"/Member_Three_7
+Enum members and typed ordinal	10 members, =0	corpus-pr3128:"XA R3 WFM Tests"/Member_Many_0
+Enum members and typed ordinal	10 members, =1	corpus-pr3128:"XA R3 WFM Tests"/Member_Many_1
+Enum members and typed ordinal	10 members, =5	corpus-pr3128:"XA R3 WFM Tests"/Member_Many_5
+Enum members and typed ordinal	10 members, =9	corpus-pr3128:"XA R3 WFM Tests"/Member_Many_9
+Enum members and typed ordinal	ordinals 0 1 5 9, captions differ, =0	corpus-pr3128:"XA R3 WFM Tests"/Member_Gap_0
+Enum members and typed ordinal	ordinals 0 1 5 9, captions differ, =1	corpus-pr3128:"XA R3 WFM Tests"/Member_Gap_1
+Enum members and typed ordinal	ordinals 0 1 5 9, captions differ, =5	corpus-pr3128:"XA R3 WFM Tests"/Member_Gap_5
+Enum members and typed ordinal	ordinals 0 1 5 9, captions differ, =2	corpus-pr3128:"XA R3 WFM Tests"/Member_Gap_2
+Enum members and typed ordinal	ordinals 1 2 3, =0	corpus-pr3128:"XA R3 WFM Tests"/Member_NoZero_0
+Enum members and typed ordinal	ordinals 1 2 3, =1	corpus-pr3128:"XA R3 WFM Tests"/Member_NoZero_1
 # Not measured (corpus PR 3128): manual subscriber; event with IncludeSender; List page; table that is not temporary; InsertAllowed true;
 # part or modal page; enum with an empty caption, extensible enum, enumextension, CaptionML; other filter texts and field types;
 # OnNewRecord together with a trapped Run; the 27 and 29 series (the CI of the corpus PR).
