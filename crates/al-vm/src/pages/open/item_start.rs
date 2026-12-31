@@ -77,7 +77,7 @@ fn same_order(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
 /// direction nothing set since is that of `first` again.
 fn without_stored(r: &RecordState, first: &View, stored: &Rec) -> View {
     let mut own = View::of(r);
-    let mut took = r.clone();
+    let mut took = r.working_copy();
     first.clone().put(&mut took);
     merge_stored(&mut took, &stored.borrow());
     if crate::records::same_filters(&user_filters(&own.filters), &user_filters(&took.filters)) {

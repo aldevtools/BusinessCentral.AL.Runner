@@ -789,7 +789,7 @@ impl Session {
         let mut cursor = None;
         while let Some(row) = self.scan_plain(&all, t, true, cursor.take())? {
             cursor = Some(position(t, key, &row));
-            let mut probe = all.borrow().clone();
+            let mut probe = all.borrow().working_copy();
             probe.fields = row.into();
             let probe = Rc::new(RefCell::new(probe));
             for &ff in &ranged {

@@ -50,7 +50,7 @@ pub(crate) fn content(x: &dyn std::fmt::Debug) -> String {
 /// table's id (`temp_tables` numbers it), the record methods the variable ran (al-builtins `MethodTrail`) and the source of
 /// its row (`RowSource`, the runtime's own bookkeeping for the hand-on of a Validate, not AL-visible state).
 pub(crate) fn compared(r: &RecordState) -> RecordState {
-    let mut view = r.clone();
+    let mut view = r.working_copy();
     view.temp_id = None;
     view.methods = Default::default();
     view.row_source = Default::default();
