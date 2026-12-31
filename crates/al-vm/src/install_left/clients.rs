@@ -476,6 +476,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         run_modal,
         run_bare,
         run_by_variable,
+        run_id_and_window,
         system_printer,
         set_view_filters,
         // Back to its old value when the call ends, and read only for a date filter text.
@@ -524,6 +525,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !run_modal
         && !run_bare
         && !run_by_variable
+        && !run_id_and_window
         && !system_printer
         && weaks.none(set_view_filters, |(w, _)| reads::lives(w))
         && dataset.is_none()

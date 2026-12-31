@@ -12,8 +12,8 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The facts the measured cells have (corpus PR 2319 `handler-error-query-close/LTQCPReports.Report.al` and the neighbor
-    /// cells of `8194-reqpage-queryclose` of runner PR 10885, each read by equality): a processing-only report started by the
-    /// static `Report.Run(Id)`, whose request page has controls that are fields (one or two, bound to a Date or a Text) and
+    /// cells of `8194-reqpage-queryclose` of runner PR 10885, each read by equality; how the report was started is
+    /// `started_by_run` and `started_by_run_modal`): a processing-only report, whose request page has controls that are fields (one or two, bound to a Date or a Text) and
     /// data items (a dataset of one Integer data item), at least one field, no extension and no SaveValues, on a report no event subscriber listens to; the page is not
     /// the one of a RunRequestPage; the session language is 1033 (the veto text is measured in 1033 and 1031 only); and
     /// the handler wrote nothing to the store (its own table write raises `DB:BWTMissing`, `reports/request_handler.rs`).
@@ -25,8 +25,6 @@ impl Session {
             return false;
         };
         report.processing_only
-            && self.report.run_bare
-            && !self.report.run_modal
             && !self.report.run_by_variable
             && !st.borrow().parameters_wanted
             && !self.save_values(st)
@@ -36,6 +34,20 @@ impl Session {
             && !engine.events.any_subscriber_of(object)
             && self.global_language() == 1033
             && st.borrow().open_writes == Some(self.write_mark())
+    }
+
+    /// The report was started by the static `Report.Run(Id)`.
+    fn started_by_run(&self) -> bool {
+        self.report.run_bare && !self.report.run_modal
+    }
+
+    /// The report was started by the static `Report.RunModal(Id)` (corpus-pr3186:"QCXTests"/Plain_ExitFalse, Plain_IfExit_ExitFalse,
+    /// Plain_NamedFalse_PlainExit, Plain_NamedFalse_Fall) or `Report.RunModal(Id, true)` (runner issue 12341, cells
+    /// `Report_Clear_*`), its request page without an extension.
+    fn started_by_run_modal(&self, st: &St) -> bool {
+        self.report.run_modal
+            && (self.report.run_bare || self.report.run_id_and_window)
+            && page_of(&self.engine(), st).extensions.is_empty()
     }
 
     /// A field control is measured when it is bound to a variable of a Date, Text, Code, Decimal, Integer, DateTime, Boolean or Option type
@@ -99,6 +111,7 @@ impl Session {
     /// write of the handler: corpus PR 2494, ReportRequestHandlerWrites.al, Handler_Insert_None_VetoOnce_*). `false`: not measured.
     pub(super) fn handler_error_veto(&self, st: &St, err: &AlError) -> bool {
         if !(matches!(err.code.as_str(), "TestValidation" | "Dialog" | "DB:BWTMissing")
+            && self.started_by_run()
             && self.handler_calls_measured(st)
             && self.request_veto_measured(st))
         {
@@ -118,7 +131,8 @@ impl Session {
             let s = st.borrow();
             s.open && s.close.vetoed() && !s.close.error()
         };
-        if !(vetoed_again && self.handler_calls_measured(st) && self.request_veto_measured(st)) {
+        let started = self.started_by_run() || self.started_by_run_modal(st);
+        if !(vetoed_again && started && self.handler_calls_measured(st) && self.request_veto_measured(st)) {
             return false;
         }
         assume(Assumption::RequestPageQueryCloseFalseHandler);

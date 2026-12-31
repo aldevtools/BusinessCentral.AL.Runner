@@ -557,8 +557,8 @@ impl Session {
                     let enters = s.report_enter_world(&schema, window, ReportCall::of_static(modal, id_alone))?;
                     s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
                 };
-                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), id_alone, run)
-                    .map(|()| Value::Null)
+                let start = crate::state::RunStart::of_static(modal, args, number.is_some());
+                self.run_started_as(start, args.get(2), run).map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
