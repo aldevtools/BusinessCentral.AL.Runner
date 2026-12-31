@@ -309,7 +309,14 @@ impl Session {
         self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)
     }
 
-    fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+    /// The body of `control_set_value_now` (`shown.rs`), which turns an error into `unread` when that is set.
+    pub(super) fn control_set_value_typed(
+        &mut self,
+        st: &St,
+        idx: usize,
+        args: &mut [Value],
+        unread: &mut Option<Signal>,
+    ) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
         if st
@@ -396,7 +403,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let ctl = &page.controls[idx];
-        let current = self.control_value(st, idx)?;
+        let current = self.value_before_set(st, idx, unread)?;
         // A control bound to an expression that can be written, on a page with no source table: the write itself is pinned
         // (corpus:"LT PnG Temp Control", corpus:"W1 Controls Tests"/TempRecordControl_SetValue `set_log`, `c_after`;
         // pages/array-element-fields/PageArrayPathSetValue.al:91-200 ArrayElementField_*), with the type of the value it gives now
@@ -1135,7 +1142,7 @@ impl Session {
                 self.validated_set_value_done(st, idx, (rec_bound, own_onvalidate, empty_view), discard, start)?;
                 Ok(Value::Null)
             }
-            Err(Signal::Error(e)) => {
+            Err(Signal::Error(e)) if unread.is_none() => {
                 st.borrow_mut().refresh.cancel();
                 st.borrow_mut().dirty = was_dirty;
                 // The refused edit does not stay (corpus:"TPB Bool Tests",

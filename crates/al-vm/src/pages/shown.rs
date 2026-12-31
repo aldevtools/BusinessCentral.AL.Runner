@@ -470,6 +470,37 @@ impl Session {
         }
     }
 
+    /// The test's SetValue. It replaces the control's value and runs OnValidate whatever that value was (corpus:"LT P146 Page Expr SetValue"/P146_SetValue_BufferField_WithSourceTable),
+    /// so it serves a control whose value a test's own read refuses. The old value reaches the test only when the write
+    /// raises (the value put back, the ordinal an error names). What a read gives is not pinned there either: such a
+    /// SetValue keeps the refusal of the read.
+    pub(super) fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+        let mut unread = None;
+        match (self.control_set_value_typed(st, idx, args, &mut unread), unread) {
+            (Err(Signal::Error(_)), Some(refusal)) => Err(refusal),
+            (result, _) => result,
+        }
+    }
+
+    /// The value control `idx` holds before SetValue writes it. Where a test's read of an expression control is refused,
+    /// the value it has now, with the refusal in `unread`.
+    pub(super) fn value_before_set(
+        &mut self,
+        st: &St,
+        idx: usize,
+        unread: &mut Option<Signal>,
+    ) -> Result<Value, Signal> {
+        let refusal = match self.control_value(st, idx) {
+            Err(refusal @ Signal::Unsupported(_)) => refusal,
+            read => return read,
+        };
+        let ir::Binding::Expr(r) = page_of(&self.engine(), st).controls[idx].binding else {
+            return Err(refusal);
+        };
+        *unread = Some(refusal);
+        self.control_routine(st, idx, r)
+    }
+
     /// The value expression control `idx` of `st` shows, given `live`, its value now (see the module comment).
     pub(super) fn shown_value(
         &mut self,
