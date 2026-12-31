@@ -110,3 +110,108 @@ fn a_second_action_on_a_kept_page_raises_no_event_and_the_next_close_is_refused(
         "PageCloseRequest|T.query;E.query;again;T.query;E.query;|FormCloseNotAllowed"
     );
 }
+
+/// What the rule `gone_row_rule` reads: the route of the action (a RunObject codeunit that got Rec) and whether every
+/// subscriber of the close events has code.
+const ROUTE: &str = r#"
+table 69985 "FR Row"
+{
+    fields { field(1; Id; Integer) { } field(2; V; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+codeunit 69986 "FR Log"
+{
+    SingleInstance = true;
+    var Lines: Text;
+    procedure Add(T: Text) begin Lines += T + ';'; end;
+    procedure Take(): Text begin exit(Lines); end;
+}
+codeunit 69987 "FR Delete"
+{
+    TableNo = "FR Row";
+    trigger OnRun() begin Rec.Delete(); end;
+}
+page 69988 "FR Passed"
+{
+    PageType = Card;
+    SourceTable = "FR Row";
+    layout { area(Content) { field(Id; Rec.Id) { } } }
+    actions { area(Processing) { action(Del) { RunObject = codeunit "FR Delete"; } } }
+    var Log: Codeunit "FR Log";
+    trigger OnClosePage() begin Log.Add(StrSubstNo('T.close %1:%2', Rec.Id, Rec.V)); end;
+}
+page 69989 "FR Refused"
+{
+    PageType = Card;
+    SourceTable = "FR Row";
+    layout { area(Content) { field(Id; Rec.Id) { } } }
+    actions { area(Processing) { action(Del) { trigger OnAction() begin Rec.Delete(); end; } } }
+    var Log: Codeunit "FR Log";
+    trigger OnClosePage() begin Log.Add(StrSubstNo('T.close %1:%2', Rec.Id, Rec.V)); end;
+}
+codeunit 69990 "FR Sub"
+{
+    var Log: Codeunit "FR Log";
+    [EventSubscriber(ObjectType::Page, Page::"FR Passed", 'OnClosePageEvent', '', false, false)]
+    local procedure OnPassed(var Rec: Record "FR Row") begin Log.Add(StrSubstNo('E.close %1:%2', Rec.Id, Rec.V)); end;
+}
+codeunit 69991 "FR Sub No Code"
+{
+    var Log: Codeunit "FR Log";
+    [EventSubscriber(ObjectType::Page, Page::"FR Refused", 'OnClosePageEvent', '', false, false)]
+    local procedure OnRefused(var Rec: Record "FR Row")
+    var I: Integer;
+    begin
+        Log.Add('E.close');
+        for I := 1 to 1 do
+            if I = 2 then
+                continue;
+    end;
+    [TryFunction]
+    local procedure Continue() begin end;
+}
+codeunit 69992 "C"
+{
+    var Log: Codeunit "FR Log";
+    local procedure Rows()
+    var R: Record "FR Row"; I: Integer;
+    begin
+        for I := 1 to 2 do begin
+            R.Id := I;
+            R.V := 7;
+            R.Insert();
+        end;
+    end;
+    procedure Passed(): Text
+    var P: TestPage "FR Passed";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.First();
+        P.Del.Invoke();
+        exit(Log.Take());
+    end;
+    procedure Refused(): Text
+    var P: TestPage "FR Refused";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.First();
+        P.Del.Invoke();
+        exit(Log.Take());
+    end;
+}
+"#;
+
+/// Cell E_B_DelR_2 of `tests/neighbors/forced-close-events-review-r5`: the page does not move to the second row.
+#[test]
+fn a_codeunit_that_got_rec_and_deleted_it_leaves_its_values_to_the_close() {
+    assert_eq!(text(run_in(ROUTE, "C", "Passed")), "T.close 1:7;E.close 1:7;");
+}
+
+/// A subscriber whose body the lowering refused would turn the close into a refusal: the answer before the rule instead, the
+/// next row and only the page's own trigger.
+#[test]
+fn a_subscriber_without_code_keeps_the_close_without_events() {
+    assert_eq!(text(run_in(ROUTE, "C", "Refused")), "T.close 2:7;");
+}
