@@ -26,7 +26,7 @@ pub(crate) struct SessionLanguage {
     replaced_in_report: Option<i32>,
 }
 
-/// The test session's part of [`SessionLanguage`] while a page background task's worker runs.
+/// The test session's part of [`SessionLanguage`] while a page background task's worker or a session `StartSession` started runs.
 pub(crate) struct ParkedLanguage {
     language: i32,
     set_by: Vec<(u64, i32)>,
@@ -64,6 +64,7 @@ impl SessionLanguage {
 pub(crate) struct OuterReportLanguage {
     /// The language `CurrReport.Language` set in the report that runs around it.
     report: Option<i32>,
+    region_after_language: bool,
     session: i32,
     replaced_in_report: Option<i32>,
 }
@@ -73,6 +74,7 @@ impl Session {
     pub(crate) fn begin_report_language(&mut self) -> OuterReportLanguage {
         OuterReportLanguage {
             report: self.report.curr_report_language.take(),
+            region_after_language: std::mem::take(&mut self.report.region_after_language),
             session: self.global_language(),
             replaced_in_report: self.global_language.replaced_in_report.take(),
         }
@@ -81,6 +83,7 @@ impl Session {
     /// The report has ended. `run_language` is already that of the report around it.
     pub(crate) fn end_report_language(&mut self, outer: OuterReportLanguage) {
         self.report.curr_report_language = outer.report;
+        self.report.region_after_language = outer.region_after_language;
         let around = outer.report.or(self.report.run_language);
         let replaced = around == Some(outer.session) && self.global_language() != outer.session;
         self.global_language.replaced_in_report = replaced.then_some(outer.session).or(outer.replaced_in_report);
@@ -92,10 +95,15 @@ impl Session {
     }
 
     /// The worker has ended: the test session goes on in its own language, whatever the worker set (same test, `1031, after
-    /// that task`).
-    pub(crate) fn language_leave_worker(&mut self, parked: ParkedLanguage) {
+    /// that task`). The end of a session `StartSession` started is the same (corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_AFTER):
+    /// `assumed` is the entry of the caller.
+    pub(crate) fn language_leave_worker(
+        &mut self,
+        parked: ParkedLanguage,
+        assumed: al_builtins::assumptions::Assumption,
+    ) {
         if self.global_language() != parked.language {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HttpMockedStatusRefused);
+            al_builtins::assumptions::assume(assumed);
             self.events.caption_context_revision += 1;
             self.set_language(parked.language);
         }

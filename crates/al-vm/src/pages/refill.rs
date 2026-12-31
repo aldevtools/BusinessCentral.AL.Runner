@@ -2,6 +2,7 @@
 //! shape of page 5530 "Item Availability by Event" (corpus:"LT RM Refill Tests", al-runner issues 5779
 //! and 5780): what the client reads afterwards and which row it shows.
 
+use super::state::client_arrival::RowRoute;
 use super::*;
 use crate::pages::WindowRow;
 use al_builtins::record_op::RecordOp;
@@ -37,18 +38,26 @@ impl Session {
     }
 
     /// `temp_refill_shape`, with or without OnAfterGetCurrRecord.
-    fn temp_refill_shape_any_current(&mut self, st: &St) -> bool {
+    pub(super) fn temp_refill_shape_any_current(&mut self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         if (engine.object_facts[object].page_type != Some(al_ir::PageType::Worksheet)
             && !self.temp_list_without_writes(st))
-            || !self.has_source(st)
+            || st.borrow().cursor != Cursor::Row
+            || !self.declares(st, "onaftergetrecord")
+        {
+            return false;
+        }
+        self.temp_refill_source(st)
+    }
+
+    /// A top-level open list over a temporary source in its primary key without filters, without OnFindRecord or OnNextRecord.
+    pub(super) fn temp_refill_source(&mut self, st: &St) -> bool {
+        if !self.has_source(st)
             || !self.is_list(st)
             || st.borrow().host.is_some()
             || !st.borrow().open
-            || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
-            || !self.declares(st, "onaftergetrecord")
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
         {
@@ -98,21 +107,27 @@ impl Session {
     /// The rows of the view from its start, up to `limit` of them.
     pub(super) fn view_rows(&mut self, rec: &Rec, limit: usize) -> Result<Vec<Vec<Value>>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        let mut rows = Vec::new();
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
             Value::Boolean(true)
         ) {
-            return Ok(rows);
+            return Ok(Vec::new());
         }
+        self.rows_from(&probe, 1, limit)
+    }
+
+    /// The row `rec` stands on and the rows of the view that follow it in steps of `step`, up to `limit` rows.
+    pub(super) fn rows_from(&mut self, rec: &Rec, step: i32, limit: usize) -> Result<Vec<Vec<Value>>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let mut rows = Vec::new();
         loop {
             rows.push(probe.borrow().fields.to_vec());
             if rows.len() >= limit {
                 return Ok(rows);
             }
             self.ret_used = true;
-            if !matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0)
+            if !matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
             {
                 return Ok(rows);
             }
@@ -248,8 +263,9 @@ impl Session {
     /// row three times and runs OnAfterGetCurrRecord, or, without that trigger, reads it twice; it then holds that one row
     /// (corpus:"LT RM Refill Tests" SH_RefillFewer_WithCurrRecord_3To1 `R:R1;R:R1;R:R1;R:R1;C:R1;`, _25To1, _25To1_FromRow23 `R:R23;R:R1;R:R1;R:R1;C:R1;`,
     /// SH_RefillFewer_NoCurrRecord_3To1 and _25To1 `R:R1;R:R1;R:R1;`). With two rows up to a window it holds only those rows
-    /// (al-runner issue 6029; corpus:"LT RM Refill Tests" TD_RefillFewer_WithCurrRecord_*, the reads below). Without OnAfterGetCurrRecord,
-    /// Rec on another row of the view, and more rows than a window, are refused.
+    /// (al-runner issue 6029; corpus:"LT RM Refill Tests" TD_RefillFewer_WithCurrRecord_*, the reads below). Rec on another row of
+    /// the view, more rows than a window, and without OnAfterGetCurrRecord a client on a row reached another way than by the
+    /// open, `First` or `Next`, are refused.
     /// Returns whether it handled the action.
     pub(super) fn reread_after_refill_to_fewer_rows(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
         if !self.temp_refill_shape_any_current(st) {
@@ -264,7 +280,7 @@ impl Session {
             self.held_row_gone(st)?
         };
         if !gone {
-            return Ok(false);
+            return self.reread_kept_rows_after_unread_row(st);
         }
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
@@ -305,27 +321,82 @@ impl Session {
             self.read_refilled_rows(st, &rows, 0)?;
             return Ok(true);
         }
-        // Without OnAfterGetCurrRecord and with two rows or more, the row the client stood on is read once more when it is not
-        // the first row (RmTempRefill.al:707 TD_RefillFewer_NoCurrRecord_3To2 `R:R1;R:R1;R:R1;R:R2;R:R1;`, :772 _25To2_FromRow23
-        // `R:R23;R:R23;R:R1;R:R1;R:R2;R:R1;`): the rule behind it is not built.
+        // Without OnAfterGetCurrRecord, with two rows or more: Rec's row (the first), each row once, the first once more
+        // (corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_3To2 `R:R1;R:R1;R:R1;R:R2;R:R1;`, the first of them before
+        // the action; corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_25To3). The read before the action, and whether
+        // the client's route to its row is one that is pinned, are `note_client_row_at_action`'s.
+        let (route, long_view) = {
+            let s = st.borrow();
+            (s.client_arrival.action_route, s.client_arrival.long_view)
+        };
         if rows.len() > 1 {
-            return unsupported(
-                "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
-            );
+            // Page.Run: the pins shrink the view to two or three rows and keep its first ones; the walk after 22 rows differs
+            // from BC's (RmTempRefill.al TD_RefillMany_NoCurrRecord_25To22).
+            let kept_first = {
+                let s = st.borrow();
+                rows.len() < s.window.len()
+                    && s.window
+                        .iter()
+                        .zip(&rows)
+                        .all(|(w, r)| Self::same_key(&table.primary_key(r), &w.key))
+            };
+            let pinned_shape = rows.len() <= 3 && kept_first;
+            if list || route == RowRoute::Unbuilt || (route == RowRoute::Pinned && !pinned_shape) {
+                return unsupported(
+                    "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
+                );
+            }
         }
-        // Without OnAfterGetCurrRecord: each row once, the first once more (with one row: `R:R1;R:R1;`).
+        // Up to a load of new rows is measured (W_FillMany_Edit_H2_S2_None_N19 and _N20, _S1_None_N20).
+        if route == RowRoute::Assumed {
+            // From a view longer than a load two new rows are measured (W_Fill_Edit_H31_S1_None, _H100_S2_None) and one is
+            // read as main reads it; more are refused.
+            if long_view && rows.len() > 2 {
+                return unsupported(
+                    "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
+                );
+            }
+            // One new row is read as main reads it.
+            if rows.len() > 1 {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+            }
+        }
+        self.read_rows_from_first_again(st, &rec, &rows, true)?;
+        // From a view longer than a load the client reads the two rows, and the first, once more
+        // (corpus-pr2971:"PGWR Action Reads Tests" W_Fill_Edit_H31_S2_None `R101;R101;R102;R101;R101;R102;R101;`).
+        if route == RowRoute::Assumed && long_view && rows.len() == 2 {
+            for r in &rows {
+                self.read_refilled_row(st, &rec, r)?;
+            }
+            self.read_refilled_row(st, &rec, &rows[0])?;
+        }
+        Ok(true)
+    }
+
+    /// Without OnAfterGetCurrRecord: with two rows or more the first, then each row once and the first once more (with one
+    /// row: `R:R1;R:R1;`). The client then holds those rows.
+    fn read_rows_from_first_again(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        rows: &[Vec<Value>],
+        whole: bool,
+    ) -> Result<(), Signal> {
+        if rows.len() > 1 {
+            self.read_refilled_row(st, rec, &rows[0])?;
+        }
         let mut held = Vec::new();
-        for r in &rows {
-            held.push(self.read_refilled_row(st, &rec, r)?);
+        for r in rows {
+            held.push(self.read_refilled_row(st, rec, r)?);
         }
-        let first = self.read_refilled_row(st, &rec, &rows[0])?;
+        let first = self.read_refilled_row(st, rec, &rows[0])?;
         {
             let mut s = st.borrow_mut();
             held[0].shown = first.shown;
             s.window.set_rows(held);
             s.window.from_start = true;
-            s.window.eof = true;
-            s.window.whole = true;
+            s.window.eof = whole;
+            s.window.whole = whole;
             s.window.read_to_end = false;
             s.window_read_up = false;
             s.window_top_unread = false;
@@ -335,6 +406,41 @@ impl Session {
             s.refresh.cancel();
             s.cursor = Cursor::Row;
         }
+        Ok(())
+    }
+
+    /// After an action that read a later row once more first (`note_client_row_at_action`) and kept the rows: with Rec on the
+    /// first of them the client reads that row, each row, and the first once more, as when the held row is gone (corpus PR
+    /// 2971, W_MoveFirst_Edit_H2_S2 `R:R10;R:R10;R:R20;R:R10;`, W_Keep_Edit_H3_S2
+    /// `R:R10;R:R10;R:R20;R:R30;R:R10;`, with or without `CurrPage.Update`, W_KeepNoUpd and W_MoveFirstUpd). With Rec left on the row it was on,
+    /// the refresh main runs gives BC's reads (W_Nothing_Edit_H3_S2).
+    fn reread_kept_rows_after_unread_row(&mut self, st: &St) -> Result<bool, Signal> {
+        if !st.borrow().client_arrival.read_unread_row {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let mut rows = self.view_rows(&rec, load_size() + 1)?;
+        let longer = exceeds_a_load(rows.len());
+        rows.truncate(load_size());
+        let table = self.table(&rec)?;
+        let now = self.row_key(&rec)?;
+        let same = {
+            let s = st.borrow();
+            rows.len() == s.window.len()
+                && s.window
+                    .iter()
+                    .zip(&rows)
+                    .all(|(w, r)| Self::same_key(&table.primary_key(r), &w.key))
+        };
+        if !same
+            || !rows
+                .first()
+                .is_some_and(|r| Self::same_key(&table.primary_key(r), &now))
+        {
+            return Ok(false);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+        self.read_rows_from_first_again(st, &rec, &rows, !longer)?;
         Ok(true)
     }
 
@@ -371,7 +477,7 @@ impl Session {
 
     /// The reads from row `at` of `rows` (the view from its start), then OnAfterGetCurrRecord on it; the client then holds the
     /// rows it read.
-    fn read_refilled_rows(&mut self, st: &St, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
+    pub(super) fn read_refilled_rows(&mut self, st: &St, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
         self.read_refilled_rows_as(st, rows, at, Walk::Plain)
     }
 
@@ -414,15 +520,15 @@ impl Session {
 
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
         let part = walk != Walk::Plain;
-        // `drives`: the walk in which OnNextRecord steps, and which without OnAfterGetCurrRecord ends before the two reads of the
-        // row; Rec is put back on it unread.
+        // `drives`: the walk in which OnNextRecord steps. Without OnAfterGetCurrRecord it and a `Plain` walk
+        // (`header_refill.rs`) end before the two reads of the row; Rec is put back on it unread.
         let (which, drives) = match walk {
             Walk::Plain | Walk::Part => ("=>", false),
             Walk::NewRow(which) => (which, true),
             Walk::OtherPart => ("=>", true),
         };
         let steps = drives && self.declares(st, "onnextrecord");
-        let ends_unread = drives && !self.declares(st, "onaftergetcurrrecord");
+        let ends_unread = walk != Walk::Part && !self.declares(st, "onaftergetcurrrecord");
         st.borrow_mut().reread_at_close = false;
         let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);
@@ -493,17 +599,7 @@ impl Session {
             if let Some(w) = held.get_mut(at) {
                 w.shown = current.shown;
             }
-            s.window.set_rows(held);
-            s.window.from_start = true;
-            s.window.eof = whole;
-            s.window.whole = whole;
-            s.window.read_to_end = false;
-            s.window_read_up = false;
-            s.window_top_unread = false;
-            s.read_up_from_last = ReadUpFromLast::Off;
-            s.opened_on_moved_rec = false;
-            s.settled_first_row = false;
-            s.refresh.cancel();
+            hold_refilled_rows(&mut s, held, whole);
             s.cursor = Cursor::Row;
         }
         self.current_record_trigger(st, before)
@@ -576,4 +672,19 @@ enum Walk {
     NewRow(&'static str),
     /// A part whose host reads again (`read_other_part_rows_around`).
     OtherPart,
+}
+
+/// The client holds `held`, read from the start of the view; `whole`: these are all its rows.
+pub(super) fn hold_refilled_rows(s: &mut PageState, held: Vec<WindowRow>, whole: bool) {
+    s.window.set_rows(held);
+    s.window.from_start = true;
+    s.window.eof = whole;
+    s.window.whole = whole;
+    s.window.read_to_end = false;
+    s.window_read_up = false;
+    s.window_top_unread = false;
+    s.read_up_from_last = ReadUpFromLast::Off;
+    s.opened_on_moved_rec = false;
+    s.settled_first_row = false;
+    s.refresh.cancel();
 }

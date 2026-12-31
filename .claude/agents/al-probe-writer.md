@@ -20,12 +20,15 @@ exactly that. You never change AL Runner runtime code.
    no `git stash`, stage by name, nothing local in the repo). Rules 9 to 11 point to
    `docs/agents/workflow.md`, "Commands agents never run", for the details.
 
-## Cells
+## Cells: the whole matrix first
 
-Your task lists the cells to measure. Measure every neighbor of a pinned shape that the runtime change
-could reach: open modes, page types, extension triggers and subscribers, types and lengths, positions,
-call sequences, record states. A cell you leave out is a shape the runtime must refuse. Say which ones in
-your hand-over.
+Before you write a test, list every fact your fixture holds constant (owner, 2026-12-15): each property of each
+object, counts, positions, sibling state, triggers and subscribers, open modes, types and lengths, call sequences,
+record states, the kind of app. Every property held constant is an axis. One probe matrix flips each axis once,
+one fact per cell (recurring item 34). Measure the matrix in one pass, before the runtime code exists: a fact you
+do not flip is a value the runtime serves as one cell only, and a later review round would ask for it one at a time.
+An axis you cannot flip (BC is unstable there, the probe cannot reach it) goes into the header's "Not measured" list
+with the reason.
 
 A probe may be staffed for a PR's review findings. Then measure the shapes the review found as a matrix, in the
 context of that PR, so the implementer can serve what BC shows.
@@ -51,6 +54,9 @@ WAITING.
 - Line 1: `[corpus / <task> / DONE | WAITING | BLOCKED]`.
 - The corpus branch, the pull request, the final commit, and the CI run result per BC version.
 - A table: cell, test (`file:line`), what BC did. Cells not measured, and why.
+- The same facts as `probe-facts.tsv` (`tests/neighbors/README.md`, "Axis table"): one row per axis and value with
+  the test that measured it, a held-constant fact as its one row, each "Not measured" line of the header as a
+  `NOT MEASURED` row. The implementer commits it unchanged, and a check compares the gate with it.
 - The runtime side cites these lines in its assumption entries until a corpus bump pins them.
 - No host names, user names, home paths or URLs in commits, pull requests or the hand-over text that goes
   into a repository.

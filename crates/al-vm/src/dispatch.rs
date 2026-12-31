@@ -26,7 +26,7 @@
 
 use crate::Session;
 use al_builtins::describe::Describe;
-use al_builtins::native::{AlError, Signal, unsupported};
+use al_builtins::native::{AlError, ErrorOrigin, ExceptionKind, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
@@ -76,14 +76,32 @@ pub(crate) struct BoundIn {
     pub new_declared_local: bool,
 }
 
-/// The error of a failed `BindSubscription` statement, code `EventBinding`.
-fn binding_error(id: u32, why: &str) -> Signal {
-    Signal::Error(Box::new(AlError {
+/// Why `BindSubscription` (`bind`) or `UnbindSubscription` of an instance fails; None: it succeeds. A codeunit without
+/// `EventSubscriberInstance = Manual` fails both calls in every state, a manual one only a bind of a bound instance
+/// (corpus:"Probe Table Events"/BindSubscription_Manual_Twice_And_Static_Errors, corpus-pr3061:"Test Event Manual Binding",
+/// corpus-pr3062:"BLE Last Error Tests", assumption `subscription-failure-last-error`).
+fn subscription_failure(bind: bool, manual: bool, bound: bool) -> Option<&'static str> {
+    match (manual, bind, bound) {
+        (false, _, _) => Some("The codeunit does not use manual binding"),
+        (true, true, true) => Some("The codeunit has already been bound."),
+        (true, _, _) => None,
+    }
+}
+
+/// The error of a failed `BindSubscription` or `UnbindSubscription` of codeunit `id`, code `EventBinding`: a
+/// NavNCLEventBindingException whose text `GetLastErrorText(true)` leaves as it is (corpus PR 3062 "BLE Last Error Tests",
+/// assumption `subscription-failure-last-error`).
+fn binding_error(id: u32, why: &str, unbind: bool, raised: bool) -> AlError {
+    AlError {
         message: format!("The binding of codeunit {id} was unsuccessful. {why}"),
         code: "EventBinding".into(),
-        call_stack: String::new(),
+        exception: ExceptionKind::EventBinding { unbind, raised },
+        origin: ErrorOrigin::SameText,
+        // The statement form carries no `read_hits`: its flagged text and its exception object are unmeasured by the
+        // corpus, so those two readers mark the assumption.
+        text_read_hit: Some(al_builtins::assumptions::Assumption::SubscriptionFailureLastError),
         ..Default::default()
-    }))
+    }
 }
 
 impl Session {
@@ -129,7 +147,7 @@ impl Session {
                         Some(al_builtins::value::RtType::Variant)
                     );
                     let copy = if variant {
-                        self.record_into_variant(&rc)
+                        self.record_handed_on(&rc)
                     } else {
                         self.record_by_value_unmeasured(&rc)
                     };
@@ -455,7 +473,6 @@ impl Session {
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
             let before = isolate.then(|| self.isolated_subscriber_save());
-            let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
                 .iter()
@@ -505,7 +522,7 @@ impl Session {
             self.events.subscriber_stack.push(recursion_text);
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             self.runner_log_subscriber(isolate, true);
-            self.isolated_subscriber_enter(before);
+            self.isolated_subscriber_enter(before, Some((object, event)));
             // A call that fails before its frame is made leaves none: what an earlier error left is not this subscriber's.
             self.error_finals = None;
             let json_bound = self.receiver.bound.len();
@@ -517,7 +534,7 @@ impl Session {
                     }
                 }
             }
-            let called = self.call(s.object, s.routine, inst, call_args);
+            let called = self.call_as(crate::EffectRole::Subscriber, s.object, s.routine, inst, call_args);
             self.receiver.bound.truncate(json_bound);
             let isolated_frame = self.isolated_subscriber_leave(isolate);
             self.runner_log_subscriber(isolate, false);
@@ -551,9 +568,7 @@ impl Session {
                 Err(Signal::Error(e)) if isolate => {
                     // The subscriber's own transaction is gone with its writes since its last Commit (`isolated_commit.rs` owns what
                     // is put back, a nested one's too).
-                    let restored =
-                        self.isolated_subscriber_restore(isolated_frame.expect("frame pushed when isolating"));
-                    self.undo_isolated_subscriber(restored, phase);
+                    self.isolated_subscriber_failed(isolated_frame.expect("frame pushed when isolating"));
                     if keeps_after_error {
                         self.take_back_after_error(var_params, (&captions, &origins), args);
                     }
@@ -978,31 +993,11 @@ impl Session {
             .bindings
             .iter()
             .position(|b| b.instance.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)));
+        if let Some(why) = subscription_failure(bind, manual, at.is_some()) {
+            let id = crate::object_ids::declared_id(self.engine.program.objects[object].id)?;
+            return self.subscription_failed(binding_error(id, why, !bind, !ret_used), bind, ret_used);
+        }
         if bind {
-            // Not Manual: false, no error (corpus:"Test Event Manual Binding" Contract 5, the
-            // Boolean form only; the statement form is not pinned).
-            if !manual {
-                return if ret_used {
-                    Ok(Value::Boolean(false))
-                } else {
-                    // corpus:"Probe Table Events"/BindSubscription_Manual_Twice_And_Static_Errors
-                    Err(binding_error(
-                        crate::object_ids::declared_id(self.engine.program.objects[object].id)?,
-                        "The codeunit does not use manual binding",
-                    ))
-                };
-            }
-            if at.is_some() {
-                // Boolean form: false (Contract 4); statement form: an error (Contract 8).
-                return if ret_used {
-                    Ok(Value::Boolean(false))
-                } else {
-                    Err(binding_error(
-                        crate::object_ids::declared_id(self.engine.program.objects[object].id)?,
-                        "The codeunit has already been bound.",
-                    ))
-                };
-            }
             self.ensure_initialized(&inst);
             self.forget_page_held(&inst);
             self.events.caption_context_revision += 1;
@@ -1019,8 +1014,8 @@ impl Session {
             self.note_page_binding(&inst);
             self.sync_active_instances();
             Ok(Value::Boolean(true))
-        } else if manual {
-            // True even when it was never bound (Contract 6, "container-verified").
+        } else {
+            // True even when it was never bound (corpus:"Test Event Contracts" Contract 6).
             if let Some(i) = at {
                 self.events.bindings.remove(i);
                 self.events.caption_context_revision += 1;
@@ -1029,12 +1024,26 @@ impl Session {
             self.forget_page_held(&inst);
             self.sync_active_instances();
             Ok(Value::Boolean(true))
-        } else if ret_used {
-            // The corpus pins only that it does not raise (corpus:"Test Event Contracts" Contract 6).
-            Ok(Value::Boolean(false))
-        } else {
-            Ok(Value::Null)
         }
+    }
+
+    /// A failed bind or unbind: the statement form raises `e`; a used result is false and `e` is the last error, though no
+    /// AL code caught an error (the count of caught errors stays).
+    fn subscription_failed(&mut self, mut e: AlError, bind: bool, ret_used: bool) -> Result<Value, Signal> {
+        use al_builtins::assumptions::{Assumption, assume};
+        if !ret_used {
+            // The statement-form bind is pinned, the unbind of a non-manual codeunit not yet.
+            if !bind {
+                assume(Assumption::SubscriptionFailureLastError);
+            }
+            return Err(Signal::Error(Box::new(e)));
+        }
+        e.read_hits = e.read_hits.with(Assumption::SubscriptionFailureLastError);
+        self.add_top_frame(&mut e);
+        // The object that raised the last error goes with it, as when an error leaves a routine.
+        self.error_raised_in = self.frames.last().copied();
+        self.hold_error(e)?;
+        Ok(Value::Boolean(false))
     }
 }
 
@@ -1279,10 +1288,9 @@ pub(crate) fn visit_orders(
         .map(|a| (0..apps.len()).any(|o| o != a && graph.direct(o).contains(&a)))
         .collect();
     let visit = |roots: Vec<usize>| dependency_walk(apps.len(), graph, &roots);
-    let mut all: Vec<usize> = (0..apps.len()).collect();
-    all.sort_by_key(|&a| key(a));
-    let mut tops: Vec<usize> = all.iter().copied().filter(|&a| !depended_on[a]).collect();
-    let by_id = visit(all);
+    let mut tops: Vec<usize> = (0..apps.len()).filter(|&a| !depended_on[a]).collect();
+    tops.sort_by_key(|&a| key(a));
+    let by_id = graph.walk_by_app_id(apps);
     let tops_by_id = visit(tops.clone());
     tops.sort_by_cached_key(|&a| (apps[a].publisher.to_lowercase(), key(a).to_string()));
     let tops_by_publisher = visit(tops);

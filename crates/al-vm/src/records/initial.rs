@@ -179,6 +179,8 @@ impl Session {
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
+            get_table_lookup_key: false,
+            key_walk: Default::default(),
             uncreated_import: Default::default(),
             view_assumptions: Default::default(),
             buffer_assumption: None,
@@ -190,6 +192,7 @@ impl Session {
             page_view: Default::default(),
             codeunit_read: Default::default(),
             row_source: Default::default(),
+            request_page_source: false,
             value_marks: Default::default(),
             methods: Default::default(),
         }

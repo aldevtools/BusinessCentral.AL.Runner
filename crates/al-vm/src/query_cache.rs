@@ -68,7 +68,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::unsupported;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
-use al_data::{AccessContext, Store, TableDef, memory::MemStore};
+use al_data::{AccessContext, TableDef, memory::MemStore};
 use al_version::BulkWrite;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -958,10 +958,7 @@ impl Session {
         given: usize,
         plain: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        let fresh = self
-            .store_for(rec)?
-            .get(cx, t, pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let fresh = self.one_row(rec, cx, t, pk)?;
         if plain && given == t.keys[0].len() && rec.borrow().ascending && self.cached_form(rec, t, false)? {
             return self.cached_row(rec, cx, t, pk, fresh);
         }

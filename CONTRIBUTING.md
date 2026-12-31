@@ -196,7 +196,9 @@ For each pull request:
    - A neighbor app: `app.json`, `src/*.al` with one test for each case next to your change, and
      `differences.tsv`. The file explains every test whose result differs from `main`: the corpus test
      that pins it (`PINNED file:line`), the assumption entry it runs through (`ASSUMED id`), or the
-     refusal you added on purpose (`REFUSED text`).
+     refusal you added on purpose (`REFUSED text`). With a `PINNED` or `ASSUMED` row, the folder also holds
+     the axis table (`probe-facts.tsv` and `axes.tsv`): what the probe measured, and what your condition
+     serves. The check fails a served value that no probe test measured.
    - `none.txt`: one line that says why no neighbor app applies, for example a speed change, a
      refactor or comments only. The reviewer checks the reason.
 

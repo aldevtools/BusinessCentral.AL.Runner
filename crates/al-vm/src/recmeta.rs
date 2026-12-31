@@ -17,6 +17,7 @@ use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, enum_facts, removed_pair_measured};
+use crate::refs::FieldMembers;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -223,13 +224,32 @@ impl Session {
             let value = &fields[pos];
             match (&t.fields[pos].ty, value) {
                 (al_builtins::value::RtType::Option(_), Value::Option(o, _)) => {
-                    let Some((_, members)) = self.members_of_field(&t, pos)? else {
-                        return unsupported("Format of an Option field");
+                    let shown = |members: Option<FieldMembers>| {
+                        let Some((_, members)) = members else {
+                            return unsupported("Format of an Option field");
+                        };
+                        Ok(members
+                            .into_iter()
+                            .find(|(ord, _, _)| ord == o)
+                            .map_or_else(|| o.to_string(), |(_, _, caption)| caption))
                     };
-                    Ok(members
-                        .iter()
-                        .find(|(ord, _, _)| ord == o)
-                        .map_or_else(|| o.to_string(), |(_, _, caption)| caption.clone()))
+                    let older = self.members_of_field(&t, pos).and_then(shown);
+                    // The whole record shows the captions in force, as Format of the field does (corpus PR 3040): where
+                    // the older rule refuses, or a translation gives the field another list. A field with OptionCaptionML
+                    // keeps the older rule.
+                    let in_force = only.is_none()
+                        && self.field_property(&t, pos, "OptionCaptionML").is_none()
+                        && (matches!(older, Err(Signal::Unsupported(_)))
+                            || self.option_caption_unit(&t, pos).is_ok_and(|u| u.list.is_some()));
+                    if !in_force {
+                        return older;
+                    }
+                    let read = Some(CaptionRead::Member(*o));
+                    let caption = self.members_of_field_in(&t, pos, read).and_then(shown)?;
+                    if older.ok().as_ref() != Some(&caption) {
+                        assume(Assumption::FormatRecordTranslatedOption);
+                    }
+                    Ok(caption)
                 }
                 _ => al_builtins::format::try_format(value, 0, 0, self).map_err(Signal::unsupported),
             }
@@ -579,7 +599,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 if is_iso {
                     let before = r.read_isolation.assigned();
-                    r.read_isolation = ReadIsolation::level(*i);
+                    r.read_isolation = ReadIsolation::level(*i, self.tx.ended);
                     // The ASSIGNMENT of UpdLock or RepeatableRead on a database table opens the write transaction, the
                     // read under it does not (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState `updlock_set`,
                     // corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockRead, corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockSetWithoutRead; corpus PR 896 corpus:"LT NP4 Misc Tests" Y9_UpdLock_SetAfterCommit_FirstRead,
@@ -607,7 +627,7 @@ impl Session {
                             self.tx.open.locks.note_isolation_lock(key.0, key.1);
                         }
                         // In the company open it starts nothing: no write transaction, and a set of the transaction
-                        // type takes effect (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+                        // type takes effect (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).
                         (ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK, true) if self.opening_company => {
                             al_builtins::assumptions::assume(
                                 al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction,
@@ -1044,7 +1064,8 @@ impl Session {
         if Rc::ptr_eq(src, rec) {
             return Ok(Value::Null);
         }
-        if crate::records::media_key_marked(src) {
+        let lookup_key_mark = self.lookup_key_copy_mark(src)?;
+        if lookup_key_mark.is_none() && crate::records::media_key_marked(src) {
             return unsupported(format!("Copy of a record {}", crate::records::MEDIA_KEY));
         }
         let (s, holder) = {
@@ -1066,6 +1087,9 @@ impl Session {
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
         d.take_buffer_marks(&s);
+        // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
+        // Mark_Separate_Variables_Do_Not_Share `copied`).
+        d.take_mark_set(&s);
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
@@ -1091,6 +1115,11 @@ impl Session {
         d.filter_group = s.filter_group;
         d.key = s.key;
         d.adhoc = s.adhoc;
+        d.get_table_lookup_key = false;
+        d.key_walk = s.key_walk;
+        if lookup_key_mark.is_some() {
+            d.unpinned_buffer = lookup_key_mark;
+        }
         d.ascending = s.ascending;
         d.field_descending = s.field_descending;
         d.position = s.position;
@@ -1099,10 +1128,6 @@ impl Session {
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;
-        // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
-        // Mark_Separate_Variables_Do_Not_Share `copied`).
-        d.marks = s.marks;
-        d.marked_only = s.marked_only;
         // The SetAutoCalcFields set comes over (corpus:"LT RcB FlowFields"/SetAutoCalcFields_AfterInsertRead
         // `copy keeps autocalc`).
         d.auto_calc = s.auto_calc;
@@ -2179,6 +2204,12 @@ impl Session {
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
+        // Over no row the cell has a stored record and no RunTrigger; the other two forms keep main's answer.
+        if let Value::Decimal(d) = &value
+            && (!rows.is_empty() || !(run_trigger || rec.borrow().temporary))
+        {
+            self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
+        }
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
@@ -2288,6 +2319,9 @@ impl Session {
             }
             // The record of each row holds what it reads: a Time held past the day reads 00:00:00 (`sqltime::read_back`), which the
             // Modify below keeps as stored when the field is not the one set (`sqltime::keep_rolled`, ModifyAll's own read).
+            // Its Blobs are the record's own, so what a trigger writes into them stays out of the stored row. A bulk
+            // ModifyAll runs no AL code and copies too: its Modify still writes the buffers' marks.
+            crate::blob_copy::own_row_blobs(rec, &mut row);
             let rolled_read = row.iter().any(crate::sqltime::is_rolled).then(|| {
                 let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
                 (al_builtins::value::RolledReadBy::ModifyAll, t.primary_key(&row))

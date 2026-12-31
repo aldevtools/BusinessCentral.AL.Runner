@@ -29,13 +29,41 @@ impl al_builtins::format::FormatCtx for Session {
             .unwrap_or(self.global_language())
     }
     fn region(&self) -> Option<String> {
-        self.report.format_region.clone()
+        // An `en-US` that a trigger kept for the read-back (neither the property nor a variable) formats as no region.
+        let kept_for_reading = !self.report.region_property && !self.report.variable_region;
+        self.report
+            .format_region
+            .clone()
+            .filter(|r| !(kept_for_reading && r == "en-US"))
     }
     fn report_running(&self) -> bool {
         !self.report.report_preview_pinned.is_empty()
             || !self.report.report_running.is_empty()
             || self.report.curr_report_language.is_some()
             || self.report.run_language.is_some()
+    }
+    fn region_of_document(&self) -> bool {
+        let region = self.report.format_region.as_deref();
+        self.report.region_after_language && region.and_then(al_builtins::format::document_region).is_some()
+    }
+    fn region_set_first(&self) -> bool {
+        self.report.report_preview_pinned.last() == Some(&ReportStart::Run)
+            && !self.report.region_property
+            && !self.report.variable_region
+            && !self.report.region_after_language
+            && self.report.run_language.is_none()
+            && matches!(
+                (self.report.format_region.as_deref(), self.report.curr_report_language),
+                (Some("nl-BE"), Some(2067)) | (Some("de-DE"), None | Some(1031))
+            )
+    }
+    fn document_language(&self) -> Option<i32> {
+        let region = self.report.format_region.as_deref()?;
+        self.report
+            .curr_report_language
+            // nl-BE set before 2067 is measured too (corpus PR 3087, `Docs_RegionFirst`), and main formats nothing under it.
+            .filter(|&l| self.report.region_after_language || (l == 2067 && region == "nl-BE"))
+            .filter(|&l| al_builtins::format::document_pair(l, region))
     }
     /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
     /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
@@ -688,6 +716,9 @@ impl al_builtins::native::Ctx for Session {
         }
         ModuleLookup::NotInstalled
     }
+    fn is_codeunit_instance(&self, object: u32) -> bool {
+        self.engine.program.objects[object as usize].kind == al_ir::ObjKind::Codeunit
+    }
     fn codeunit_shape(&self, id: u32) -> al_builtins::native::CodeunitShape {
         use al_builtins::native::CodeunitShape;
         let Some(any) = self.engine.codeunit_object(Some(id)) else {
@@ -797,6 +828,9 @@ impl al_builtins::native::Ctx for Session {
     fn hub_disabled(&self) -> bool {
         self.hub_disabled
     }
+    fn starts_sessions(&self) -> bool {
+        self.background_session || self.in_test_codeunit && self.hub_disabled
+    }
     fn start_background_session(
         &mut self,
         codeunit: i32,
@@ -804,6 +838,12 @@ impl al_builtins::native::Ctx for Session {
         record: Option<Value>,
     ) -> Result<i32, Signal> {
         Session::start_background_session(self, codeunit, company, record, None)
+    }
+    fn started_session_did_not_open(&self) -> bool {
+        self.started_open.failed
+    }
+    fn unopened_session_id(&self) -> Option<i32> {
+        self.started_open.unopened
     }
     fn start_background_session_timeout(
         &mut self,
@@ -1177,6 +1217,7 @@ impl Session {
     /// Whether the report's region was set after `CurrReport.Language := n` as one of the pairs corpus:"BD Region Tests" measures.
     fn region_language_pinned_for(&self, n: i32) -> bool {
         n == 1033
+            || al_builtins::format::FormatCtx::document_language(self) == Some(n)
             || self
                 .report
                 .format_region
@@ -1232,11 +1273,14 @@ impl Session {
                     let before = s.begin_al_record_call(method, &rc);
                     // Only a call on an AL Record can account for accesses during a duplicate-copy hook.
                     let watch = s.tx.open.locks.failed_insert_hook_get.is_some()
-                        && method == al_builtins::record_op::RecordOp::Get;
+                        && matches!(
+                            method,
+                            al_builtins::record_op::RecordOp::Get | al_builtins::record_op::RecordOp::IsEmpty
+                        );
                     let start = watch.then(|| s.store.accesses());
                     let r = s.record_op_from_al(method, &rc, args);
                     if let Some(start) = start {
-                        s.note_failed_insert_hook_get(&rc, args, start);
+                        s.note_failed_insert_hook_read(method, &rc, args, &r, start);
                     }
                     s.end_al_record_call(before);
                     s.setfilter_from_al = false;
