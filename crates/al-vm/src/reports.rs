@@ -3493,7 +3493,8 @@ impl Session {
                 }
             }
             Value::Option(..) | Value::Enum(..) | Value::Duration(_) => {
-                dataset::escape(&al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?)?
+                let shown = al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?;
+                Dataset::escape_caption(self.report.dataset.as_ref(), &shown)?
             }
             Value::Blob(b) => self.blob_column_text(c, (rec, owner, own), b)?,
             // An empty Media or MediaSet field is an empty element (corpus:"BC Xml Blob"/Xml_BlobMediaColumns_EmptyAndText); one with content holds a

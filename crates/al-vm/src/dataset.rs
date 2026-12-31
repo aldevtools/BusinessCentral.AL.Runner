@@ -141,10 +141,35 @@ pub(crate) fn escape(text: &str) -> Result<String, Signal> {
 }
 
 fn escape_as(text: &str, attribute: bool) -> Result<String, Signal> {
-    escape_xml(text, attribute, false)
+    escape_xml(text, attribute, false, None)
 }
 
-fn escape_xml(text: &str, attribute: bool, column_line_breaks: bool) -> Result<String, Signal> {
+/// Whether `c`, a control character main refuses, is written in `text` of an element of a plain Xml stream save (corpus PR
+/// 3166, objects/report/general/W3ReportDataset.al `Column_ControlCharacters`, `Captions_WithATab_StayRaw`): a TAB in every
+/// element; with `value_controls` (a column over a Text value) the other measured characters too.
+fn measured_control(c: char, value_controls: bool) -> bool {
+    c == '\t' || value_controls && matches!(c, '\u{1}' | '\u{8}' | '\u{B}' | '\u{C}' | '\u{1F}' | '\u{7F}' | '\u{85}')
+}
+
+/// [`escape_xml`] of an element's text. `plain_xml`: a plain Xml stream save, where [`measured_control`] characters are
+/// written; `value`: a column over a Text value, where a CR, a LF and a CR LF are written as CR LF too.
+fn escape_element(text: &str, column_line_breaks: bool, plain_xml: bool, value: bool) -> Result<String, Signal> {
+    let new_breaks = plain_xml && value && !column_line_breaks && text.contains(['\r', '\n']);
+    let controls = plain_xml.then_some(value);
+    let out = escape_xml(text, false, column_line_breaks || new_breaks, controls)?;
+    let new_controls = plain_xml && text.chars().any(|c| measured_control(c, value));
+    if new_breaks || new_controls {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportDatasetControlCharacters);
+    }
+    Ok(out)
+}
+
+fn escape_xml(
+    text: &str,
+    attribute: bool,
+    column_line_breaks: bool,
+    controls: Option<bool>,
+) -> Result<String, Signal> {
     // Rendered content never goes into a dataset or a query file: its characters would be written as known bytes into a
     // buffer without a mark (ADR-040 amendment 2026-11-12, A3b: a use that is not in table A3 refuses).
     if al_builtins::rendered_text::holds(text) {
@@ -166,6 +191,14 @@ fn escape_xml(text: &str, attribute: bool, column_line_breaks: bool) -> Result<S
                     chars.next();
                 }
                 out.push_str("\r\n");
+            }
+            // TAB, U+007F and U+0085 stay as they are; the others are a hexadecimal character reference.
+            c if controls.is_some_and(|value| measured_control(c, value)) => {
+                if matches!(c, '\t' | '\u{7F}' | '\u{85}') {
+                    out.push(c);
+                } else {
+                    out.push_str(&format!("&#x{:X};", u32::from(c)));
+                }
             }
             c if c.is_control() => {
                 return unsupported(format!(
@@ -603,6 +636,12 @@ impl Dataset {
         }
     }
 
+    /// A caption formatted into a column (an Enum column): a TAB in it is written in a plain Xml stream save.
+    pub(crate) fn escape_caption(dataset: Option<&Self>, text: &str) -> Result<String, Signal> {
+        let plain_xml = dataset.is_some_and(|d| d.save_kind == SaveKind::PlainXml);
+        escape_element(text, false, plain_xml, false)
+    }
+
     /// The plain numeric Xml stream save uses CRLF for a column over the report's own stored Text field
     /// (corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf).
     pub(crate) fn escape_column_text(
@@ -627,7 +666,12 @@ impl Dataset {
                 .all(|line| !line.is_empty() && !line.contains(['\r', '\n']))
             && own_source
                 .is_some_and(|r| matches!(r, [al_ir::Stmt::Exit(Some(al_ir::Expr::Load(al_ir::Place::Global(_))))]));
-        let escaped = escape_xml(text, false, xml_field_breaks || pdf_global_breaks)?;
+        let escaped = escape_element(
+            text,
+            xml_field_breaks || pdf_global_breaks,
+            dataset.is_some_and(|d| d.save_kind == SaveKind::PlainXml),
+            matches!(value, Value::Text(_)),
+        )?;
         if pdf_global_breaks {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportWordPdfRecordRefCrlf);
         }
@@ -1073,7 +1117,7 @@ impl Dataset {
                 out.push_str(&format!(
                     "    <Label name=\"{}\">{}</Label>\r\n",
                     escape_as(name, true)?,
-                    escape(text)?
+                    escape_element(text, false, self.save_kind == SaveKind::PlainXml, false)?
                 ));
             }
             out.push_str("  </Labels>\r\n");
